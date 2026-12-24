@@ -160,7 +160,7 @@ Accepted: the repeat line and the Repeat field read a timed `UNTIL` in the edite
 
 Anyone can mail an invitation with a title of 900 KB or 15,000 guests. A view draws the title on every date and looks for the viewer among the guests of each, and an unfolded guest list of that size freezes the tab for minutes. So the routes that read events pass each through `shownEvent` (`mappers.ts`), which cuts an invitation's title and location where Google Calendar cuts them and its guests to a number no real meeting reaches, with the lines of the viewer and the organizer first and `remainingAttendees` for the others. Only those routes shorten: the file and its rows stay whole, because CalDAV and every write are built from them.
 
-A cut never reaches the file, since a save of an invitation keeps reminders and color alone. A save of an event the Home organizes writes back each field that was edited, and an edited guest list whole, where a missing guest reads as removed, so such an event is never cut. `apps/api/src/test/calendar/calendar-route-bounds.test.ts` pins both.
+A cut never reaches the file, since a save of an invitation keeps only the reminders, the color and the Private mark of the guest. A save of an event the Home organizes writes back each field that was edited, and an edited guest list whole, where a missing guest reads as removed, so such an event is never cut. `apps/api/src/test/calendar/calendar-route-bounds.test.ts` pins both.
 
 Accepted: a giant title or guest list on an event that is no invitation arrives whole and opens slowly. Only a member's own device, script or import can store one, or a phone that saves a stranger's file on a team's calendar. Reopen if people organize events of that size.
 
