@@ -38,7 +38,7 @@ On a wide screen, selecting an image also opens the **Image** panel on the right
 
 ## Crop an image
 
-On a computer, you can choose which part of an image shows. A phone shows the crop but can't change it.
+On a computer, you can choose which part of an image shows. A phone shows the crop, and can only take it off with **Reset image**.
 
 1. Double-click the image, or select it and click **Crop image** in the **Image** panel.
 2. Drag a black handle to choose what stays. The rest of the picture shows faded.
