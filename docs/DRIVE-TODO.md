@@ -8,8 +8,6 @@ The backlog for Drive: its routes, the mount layer under them and the Drive app.
 
 - **Upload a whole folder** (S–M): The browser's upload takes files only, so a folder with subfolders has to go over WebDAV. Take a dropped or chosen folder and make its subfolders. Do the row on uploads of many files under Speed first, since a folder brings thousands at once.
 
-- **Shared by me lists items that are only public** (S): `Drive.getSharedPathsByMe` (`apps/api/src/lib/drive/drive.ts`) lists the paths with an ACL, so an item whose only sharing is "Anyone with the link" or "Anyone signed in with the link" is missing from Drive's **Shared by me**. List a path whose `visibility` is not `private` too, read as `toDrivePath` gives it, so an ended link doesn't list ([ACL.md](ACL.md#a-public-link-opens-a-path-to-anyone-without-a-login)).
-
 ## Speed
 
 - **A bulk action in Drive sends one live event per item** ([SSE.md](SSE.md#a-burst-of-drive-events-refetches-an-open-listing-once)) (M): A 10,000-item move sends 10,000 `drive:*` events to every tab of every member, and each tab refetches its open listings at most every `BURST_MAX_WAIT_MS` (5 s) while the burst lasts (`handleDriveSSEvent` in `packages/lib/src/core/drive/sse-handlers.ts`). Mail now sends the changed row in its event, and its lists patch from it ([MAIL.md](MAIL.md#the-list-pages-by-keyset-and-patches-every-change)). Owner (8 Dec 2026): Drive follows Mail's event design once Mail's is on `develop`, in its own unit: events carry the changed row and the client patches its listings. Mail has the same row for its chunks ([KNOWN-ISSUES.md](KNOWN-ISSUES.md#mail), "A bulk action sends one live event per message"), so design one batched event shape for both. Copy Mail's lesson from the start: every cache patch goes through one helper that keeps a pending invalidation (`patchCached` in `packages/lib/src/core/bulk.ts`).
@@ -22,10 +20,10 @@ The backlog for Drive: its routes, the mount layer under them and the Drive app.
 
 ## Bugs and small fixes
 
+- **A half-typed word can miss the file** (M): `meeti` and `meetin` don't find `Meeting.txt`, because the index stores the stem `meet` (`porter` in `apps/api/src/lib/mount/db-config.ts`). Without `porter` a half-typed word is found, but `meetings` no longer finds `Meeting.txt`. A tokenizer change is a migration that rebuilds the index of names and of bodies, and mail and comment search use the same tokenizer, so decide it for all of them.
+
+- **A letter with two accents isn't found without them** (S): `ke hoach` misses `Kế hoạch.docx`, because `unicode61` strips only one accent by default. `remove_diacritics 2` strips both. It is a tokenizer change too, so it needs the same migration as the row on half-typed words, for names and bodies, and mail and comment search have the same limit.
+
 - **A `.md` preview shows its frontmatter as a heading** (S): The text preview (`apps/api/src/lib/preview/text-preview.ts`) hands a leading `---` YAML block to markdown-it, which reads it as a rule and a setext heading, so `title: Test` shows as a bold line at the top. Render the block apart, as a code block or a small table as GitHub does, or leave it out of the preview.
-
-- **A child of a public folder reads Restricted in its own dialog** (S): General access (`DriveAccessListEdit`, `packages/ui/src/components/drive/drive-access-list-edit.tsx`) shows only the item's own setting, though anyone with the folder's link can open it. Show what it inherits and from which folder, as the dialog does for people.
-
-- **Search lets a recent body hit outrank an exact name match** (S): The index ranks names first (`apps/api/src/lib/mount/search-index.ts`), then `Drive.search` and `aggregate.ts` sort by date again. Merge by rank, and by date only inside one; the rank has to travel with each result through the relay for ⌘K.
 
 - **The file picker opens any folder the arrow keys land on after a pick** (S): With a file picked, every arrow move counts as a select (`useDriveItemController`), and `DriveBrowser.handleItemClick` opens a folder on select. A key should select a folder, and only Enter or a click open it.

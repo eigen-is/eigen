@@ -68,6 +68,14 @@ export const GENERAL_ACCESS_LABELS: Record<DriveVisibility, string> = {
     link: 'Anyone with the link',
 };
 
+// A General access that opens an item: its own, or one of a folder above, which it names.
+export type OpenAccess = {
+    visibility: Exclude<DriveVisibility, 'private'>;
+    visibilityExpiresAt: Date | null;
+    sourceFolderName?: string;
+};
+export type FolderAccess = OpenAccess & { sourceFolderName: string };
+
 export type InviteResult = {
     alreadyHasAccess: boolean;
     targetPathId: string;

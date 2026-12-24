@@ -236,14 +236,14 @@ describe('versions HTTP routes', () => {
         ageIndexStamp();
         await home.drive.flushContainerDb(aliceMountId, chat.id);
         await flushContentReindex(home.drive);
-        expect(home.drive.search({ q: 'grobblev2', limit: 20 }).some((h) => h.id === chat.id)).toBe(true);
+        expect(home.drive.search({ q: 'grobblev2', limit: 20 }).some((h) => h.path.id === chat.id)).toBe(true);
 
         await restoreVersion(token, ownerId, aliceMountId, chat.id, saved.name);
 
         ageIndexStamp();
         await flushContentReindex(home.drive);
-        expect(home.drive.search({ q: 'grobblev2', limit: 20 }).some((h) => h.id === chat.id)).toBe(false);
-        expect(home.drive.search({ q: 'grobblev1', limit: 20 }).some((h) => h.id === chat.id)).toBe(true);
+        expect(home.drive.search({ q: 'grobblev2', limit: 20 }).some((h) => h.path.id === chat.id)).toBe(false);
+        expect(home.drive.search({ q: 'grobblev1', limit: 20 }).some((h) => h.path.id === chat.id)).toBe(true);
     });
 
     test('eigendoc: save + list returns parsed snapshot metadata', async () => {

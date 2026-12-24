@@ -1,6 +1,6 @@
 # Search
 
-> **TLDR:** Full-text search is SQLite FTS5 inside each domain's own database, with no search service: `emails_fts` in `mail.db`, and `paths_fts` (names) plus `paths_content_fts` (bodies) in every mount's `metadata.db`. One route, `GET /search/:ownerId`, fans out and returns `{ mail, file }`. Three things are not obvious from the code: a `bm25()` score is never compared across two indexes, so the final file list sorts by recency; the `contentDirty` bit on `paths` is the reindex queue; and a document's body comes from the same readers export and preview use. Calendar events and contacts have no index. Finding a match inside the open document is [IN_DOCUMENT_SEARCH.md](IN_DOCUMENT_SEARCH.md).
+> **TLDR:** Full-text search is SQLite FTS5 inside each domain's own database, with no search service: `emails_fts` in `mail.db`, and `paths_fts` (names) plus `paths_content_fts` (bodies) in every mount's `metadata.db`. One route, `GET /search/:ownerId`, fans out and returns `{ mail, file }`. Three things are not obvious from the code: a `bm25()` score is never compared across two indexes, so a file hit carries how it matched, and the final list goes by that and then by recency; the `contentDirty` bit on `paths` is the reindex queue; and a document's body comes from the same readers export and preview use. Calendar events and contacts have no index. Finding a match inside the open document is [IN_DOCUMENT_SEARCH.md](IN_DOCUMENT_SEARCH.md).
 
 Search answers "which mail or file holds this term". Two places ask it. The ⌘K command palette shows mail and file hits as you type ([COMMAND-PALETTE.md](COMMAND-PALETTE.md)), and the mail app's search box shows mail hits from the account on screen, the user's own or a team's. The palette's mail hits come from the user's own mailbox or, in the Mail app, from the account on screen. Its file hits come from the user's own Home: the files in their Drive mounts and their teams' drives, which the home relay reads in each team's Home ([SCALABILITY.md](SCALABILITY.md)).
 
@@ -14,11 +14,11 @@ Contacts have no index. The palette caches them and filters on the client.
 
 ## Query text becomes prefix phrases
 
-FTS5 reads punctuation as operators, so raw input never reaches `MATCH`. `sanitizeFtsQuery` (`apps/api/src/lib/core/fts.ts`) turns every run of non-letters and non-digits into a space, phrase-quotes each token and appends a prefix wildcard: `q3 budget!` becomes `"q3"* "budget"*`. Mail, drive and comment search all go through it.
+FTS5 reads punctuation as operators, so raw input never reaches `MATCH`. `sanitizeFtsQuery` (`apps/api/src/lib/core/fts.ts`) turns every run of non-letters and non-digits into a space, phrase-quotes each token and appends a prefix wildcard: `q3 budget!` becomes `"q3"* "budget"*`. The text is put in composed Unicode (NFC) first. In decomposed form an accent is a character of its own and no letter, so the split would cut a word such as `résumé` in pieces. Mail, drive and comment search all go through it.
 
 ## A search ranks ids first and hydrates them after
 
-Every search runs in two passes. Pass 1 returns ids only: for files it is raw SQL, where the FTS join ranks by `bm25()`, and for mail it sorts by date. Pass 2 selects those ids again through Drizzle and restores the order from an id-keyed map. For files the split exists because a raw `sql` result gets no Drizzle column conversion, so a `mode: 'timestamp'` column would not come back as a `Date`. For mail it keeps the bodies of messages that don't make the cut unread.
+Every search runs in two passes. Pass 1 picks the ids: for files it is raw SQL over the two indexes, and for mail it sorts by date. Pass 2 selects those ids again through Drizzle and puts the rows back in order. For files the split exists because a raw `sql` result gets no Drizzle column conversion, so a `mode: 'timestamp'` column would not come back as a `Date`. For mail it keeps the bodies of messages that don't make the cut unread.
 
 ## Mail matches the whole body, a draft only its preview
 
@@ -34,17 +34,21 @@ Trash and Junk are left out unless the caller names a mailbox. `Mail.search` (`a
 
 ## Inside one mount, a name match outranks a body match
 
-`searchPaths` (`apps/api/src/lib/mount/search-index.ts`) queries `paths_fts` for names and `paths_content_fts` for bodies, each ranked by its own `bm25()`. It lists the name hits first, then the body-only hits, deduped by id, and cuts to the limit. So a file whose name matches always makes the cut before one that matched only on its body.
+`searchPaths` (`apps/api/src/lib/mount/search-index.ts`) queries `paths_fts` for names and `paths_content_fts` for bodies, and gives each file its best match: `exact`, the whole name, then `name`, a part of it, then `body`, only the text. The cut to the limit goes in that order, so a file whose name matches always makes it before one that matched only on its body.
+
+**A name is exact when it holds the typed words and nothing else.** For `isExactName` (`packages/lib/src/types/search.ts`), case, punctuation and accents on Latin letters don't count, and the extension may be left out: `q4 budget` is the exact name of `Q4_Budget.xlsx`. Digits alone after the last dot are part of the name, so `plan 1` is not the exact name of `Plan 1.2`. A mark on any other letter does count, because it makes another word, such as `バス` (bus) and `パス` (pass). The index also stems, so it finds `Meets.txt` for `meeting`, but that is not the exact name. SQLite can't answer that, so the name query has no limit and every name hit is compared in JS. A cut on `bm25()` before that could drop the exact name when enough other names held the word more often.
+
+Names that match equally well go newest first. The bodies are still cut by `bm25()` in the SQL, so a file that is all about the word isn't lost to newer ones that mention it once.
 
 Both passes skip trashed rows and the mount root. Both also skip every path inside an Eigen container, such as its `data.db`, embedded media and comment chats, by the `inDocument` column of `paths` ([STORAGE.md](STORAGE.md#each-row-knows-whether-it-is-inside-a-document)). `getPathsByMimeType` skips the same rows, so search and the Drive UI hide the same ones. It reads a type prefix as a range of `idx_paths_mimeType`, from the prefix up to the prefix and U+10FFFF, so it costs the rows of that type; a `LIKE` read every row of the mount. The range compares bytes, so it relies on every stored type being lowercase: uploads store it so since 0.4.5, and metadata.db v14 lowercased the older ones.
 
 The `paths_fts` UPDATE trigger fires only when the name changes, so the frequent writes (size, hash, thumbnail, trash, ACL) never churn the FTS shadow tables.
 
-## Across mounts and homes, files sort by recency
+## Across mounts and homes, files go by how they matched
 
-A `bm25()` score is comparable only within one index. So `Drive.search` (`apps/api/src/lib/drive/drive.ts`) merges each mount's results and sorts them by `updatedAt`. That sort runs even for a single mount, so the name-first order decides which files make the cut but not the order they come back in.
+A `bm25()` score is comparable only within one index, so two mounts can't be merged by it. How a file matched means the same in every index. So each hit is a `FileHit`, the path with its match, and `mergeHits` (`apps/api/src/lib/mount/search-index.ts`) sorts every list by match, then by `updatedAt`, and only then cuts to the limit. `searchPaths` ends with it, and `Drive.search` (`apps/api/src/lib/drive/drive.ts`) merges the mounts with it. With a sort by date alone, a recent file that only mentions the word would push out the file with that exact name.
 
-`teams=1` goes through `aggregateFileSearch` (`lib/drive/aggregate.ts`), which asks each of the caller's team homes through the home relay's `getFromHomes` (`'drive:search'`), dedupes by path id and sorts by recency again. A team home that fails to answer, or does not open within the relay's deadline, is left out. Items other users shared into the home are not searched.
+`teams=1` goes through `aggregateFileSearch` (`lib/drive/aggregate.ts`), which asks each of the caller's team homes through the home relay's `getFromHomes` (`'drive:search'`), and merges their hits with `mergeHits` again. Each home answers with the full limit, so the best hits of all homes compete before the cut. A team home that fails to answer, or does not open within the relay's deadline, is left out. Items other users shared into the home are not searched.
 
 ## Body text lives in its own table
 
@@ -90,7 +94,7 @@ The drain clears the bit before it extracts, so a write that lands while the ext
 
 ## The route is self-only and returns domain types
 
-`GET /search/:ownerId` (`apps/api/src/routes/search.ts`) refuses guests and anyone but the owner, with one exception: for `sources=mail` alone it takes a team's id from a member, through the same `resolveMail` as the mail routes, so the Mail app's search box and its palette search the account on screen. `sources` narrows against the shared `SearchSource` union (`packages/lib/src/types/search.ts`), so the two ends can't drift. The response carries the canonical `EmailSummary` and `DrivePath`, so an app renders hits with its existing row components. No score crosses the wire.
+`GET /search/:ownerId` (`apps/api/src/routes/search.ts`) refuses guests and anyone but the owner, with one exception: for `sources=mail` alone it takes a team's id from a member, through the same `resolveMail` as the mail routes, so the Mail app's search box and its palette search the account on screen. `sources` narrows against the shared `SearchSource` union (`packages/lib/src/types/search.ts`), so the two ends can't drift. The response carries the canonical `EmailSummary` and `DrivePath`, so an app renders hits with its existing row components. No score and no match crosses the wire: the order of the list says it.
 
 ## The client caches per owner and events invalidate it
 

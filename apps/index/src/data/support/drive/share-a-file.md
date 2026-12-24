@@ -6,7 +6,7 @@ category: Sharing
 tags: [drive, sharing, permissions, collaboration]
 related: [drive/get-started]
 order: 20
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 Everything in Drive is private to you until you share it. Share a file or folder with people, with a team, or with anyone who has the link, and choose whether they can view it or also change it.
@@ -38,6 +38,8 @@ Under **General access**, a file starts as **Restricted**: only the people you a
 - **Anyone signed in with the link**: anyone who has the link and signs in to Eigen. Choose **Can view** or **Can edit** beside it.
 - **Anyone with the link**: anyone who has the link can view it, without an account. See [Share with a public link](/support/drive/share-with-a-public-link).
 
+In a folder that is open to anyone with its link, signed in or not, a file starts with what the folder gives instead of **Restricted**. The line under it shows "(inherited from /foldername)". When you pick a choice for the file itself, the folder's stays in a row below it. To change what the folder gives, use the folder's own **Share** dialog.
+
 Click **Copy link**, then **Save**, and send the link to whoever you like.
 
 ### Give the link an expiry date
@@ -48,7 +50,7 @@ A link can close by itself on a day you choose. People you added by name keep th
 2. To change the date, click it, pick another day and click **Done**. To remove it, click the date and then **Remove expiry**.
 3. Click **Save**.
 
-The link works until the end of that day. After it, the file reads as **Restricted**, and the dialog says "Access expired on 20 Jan 2027". To open it again, pick a choice under **General access** and click **Save**.
+The link works until the end of that day. After it, unless a folder above it is open, the file reads as **Restricted**, and the dialog says "Access expired on 20 Jan 2027". To open it again, pick a choice under **General access** and click **Save**.
 
 ## Let people know
 

@@ -4,6 +4,7 @@
 
 import type { DrivePath, DrivePathRef } from '@workspace/lib/types/drive';
 import type { Answerers } from '../home/home-relay';
+import type { FileHit } from '../mount/search-index';
 import type { Memberships, User } from '../user';
 
 export type DriveQueries = {
@@ -19,7 +20,7 @@ export type DriveQueries = {
     };
     'drive:shared-with': { ask: { user: User }; answer: DrivePath[] };
     'drive:mime-contents': { ask: { mimeType: string }; answer: DrivePath[] };
-    'drive:search': { ask: { q: string; limit: number }; answer: DrivePath[] };
+    'drive:search': { ask: { q: string; limit: number }; answer: FileHit[] };
 };
 
 // The kinds that list a whole drive check no user, since a member may read all of a team's drive and their callers

@@ -1,8 +1,11 @@
-// FTS5's query grammar treats " * ( ) : ^ - and similar punctuation as operators, so raw
-// user input cannot be passed through. Replace every non-letter/digit run with a space,
-// phrase-quote each token and append a prefix wildcard: 'q3 budget!' -> '"q3"* "budget"*'.
+// Turns the words a person typed into a query SQLite's full-text search takes. Every search of an index runs its text
+// through here, such as the search of mail, of Drive and of a document's comments.
+
+// FTS5 reads punctuation as operators, so each word is quoted, and it finds every word it starts: 'q3 budget!' becomes
+// '"q3"* "budget"*'. NFC keeps a letter and its accent one character, as the split would cut between them.
 export function sanitizeFtsQuery(text: string): string {
     return text
+        .normalize('NFC')
         .replace(/[^\p{L}\p{N}]+/gu, ' ')
         .split(' ')
         .filter((token) => token.length > 0)

@@ -1,6 +1,7 @@
 import { expect, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import type { DrivePath } from '../../../../types/drive';
+import type { DriveVisibility, OpenAccess } from '../../../../types/drive-access';
 import type { Reference } from '../../../../types/owner';
 import { parseReference } from '../../../../types/owner';
 import { installHappyDom } from '../../../happy-dom';
@@ -14,6 +15,7 @@ spyOn(globalThis, 'fetch').mockImplementation(
 );
 
 const { driveKeys } = await import('../../../../core/drive/hooks/keys');
+const { publicKeys } = await import('../../../../core/public/hooks/keys');
 const { useDriveAccess } = await import('../../../../core/drive/hooks/use-drive-access');
 
 function ref(value: string): Reference {
@@ -129,5 +131,137 @@ test("what the folders above give is read from the parent's breadcrumb", async (
     client.setQueryData(driveKeys.breadcrumb(OWNER, doc.mountId, folder.id), [folder]);
     const { latest, unmount } = await renderHook(() => useDriveAccess(doc), client);
     expect(latest.inheritedList.map((row) => [row.id, row.sourceFolderName])).toEqual([[JAN, 'Projects']]);
+    await unmount();
+});
+
+const MAY = new Date('2027-05-01T00:00:00Z');
+const JUNE = new Date('2027-06-01T00:00:00Z');
+
+type General = { visibility: DriveVisibility; visibilityExpiresAt?: Date };
+type GeneralCase = {
+    name: string;
+    item?: Partial<DrivePath>;
+    far?: General;
+    near?: General;
+    publicLinks?: boolean;
+    folders: string[];
+    open: string[];
+};
+
+const LINK: General = { visibility: 'link' };
+const READ: General = { visibility: 'public-read' };
+const WRITE: General = { visibility: 'public-write' };
+
+// `folders` is what the folders above give, and `open` what is in force on the item, its own access included.
+test.each<GeneralCase>([
+    { name: 'nothing open anywhere is restricted', folders: [], open: [] },
+    { name: 'the widest of several folders', far: LINK, near: READ, folders: ['link /far'], open: ['link /far'] },
+    {
+        name: 'a link and a signed-in link to edit are both shown, the link first',
+        far: WRITE,
+        near: LINK,
+        folders: ['link /near', 'public-write /far'],
+        open: ['link /near', 'public-write /far'],
+    },
+    { name: 'the nearest of two equal folders', far: LINK, near: LINK, folders: ['link /near'], open: ['link /near'] },
+    {
+        name: "the item's own access before an equal one of a folder",
+        item: LINK,
+        near: LINK,
+        folders: ['link /near'],
+        open: ['link'],
+    },
+    {
+        name: "the item's own access before one of a folder that ends the same day",
+        item: { visibility: 'link', visibilityExpiresAt: MAY },
+        near: { visibility: 'link', visibilityExpiresAt: MAY },
+        folders: ['link /near until 2027-05-01'],
+        open: ['link until 2027-05-01'],
+    },
+    {
+        name: "a folder's wider access instead of the item's own",
+        item: READ,
+        near: WRITE,
+        folders: ['public-write /near'],
+        open: ['public-write /near'],
+    },
+    {
+        name: 'an ended access gives nothing',
+        item: { visibility: 'private', visibilityExpiresAt: MAY },
+        near: { visibility: 'private', visibilityExpiresAt: MAY },
+        folders: [],
+        open: [],
+    },
+    {
+        name: 'a dated access does not cover one that lasts longer',
+        item: { visibility: 'link', visibilityExpiresAt: MAY },
+        far: READ,
+        near: { visibility: 'public-write', visibilityExpiresAt: JUNE },
+        folders: ['public-write /near until 2027-06-01', 'public-read /far'],
+        open: ['link until 2027-05-01', 'public-write /near until 2027-06-01', 'public-read /far'],
+    },
+    {
+        name: 'of two equal dated accesses the one that lasts longest',
+        far: { visibility: 'link', visibilityExpiresAt: JUNE },
+        near: { visibility: 'link', visibilityExpiresAt: MAY },
+        folders: ['link /far until 2027-06-01'],
+        open: ['link /far until 2027-06-01'],
+    },
+    {
+        name: "while public links are off a folder's link gives nothing and hides nothing",
+        far: READ,
+        near: LINK,
+        publicLinks: false,
+        folders: ['public-read /far'],
+        open: ['public-read /far'],
+    },
+    {
+        name: "while public links are off the item's own link gives nothing and hides nothing",
+        item: LINK,
+        near: READ,
+        publicLinks: false,
+        folders: ['public-read /near'],
+        open: ['public-read /near'],
+    },
+    {
+        name: 'a chat in a folder with a link opens to signed-in people',
+        item: { type: 'chat' },
+        near: LINK,
+        folders: ['public-read /near'],
+        open: ['public-read /near'],
+    },
+])('General access: $name', async ({ item: own, far, near, publicLinks = true, folders, open }) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(publicKeys.config, { publicLinks });
+    const above = [
+        item({ id: 'far', name: 'far', type: 'folder', ...far }),
+        item({ id: 'near', name: 'near', type: 'folder', ...near }),
+    ];
+    const { latest, unmount } = await renderHook(() => useDriveAccess(item({ ...own }), undefined, above), client);
+    const words = (access: OpenAccess) =>
+        access.visibility +
+        (access.sourceFolderName ? ` /${access.sourceFolderName}` : '') +
+        (access.visibilityExpiresAt ? ` until ${access.visibilityExpiresAt.toISOString().slice(0, 10)}` : '');
+    expect(latest.folderAccess?.map(words)).toEqual(folders);
+    expect(latest.openAccess?.map(words)).toEqual(open);
+    await unmount();
+});
+
+test.each<{ name: string; chain?: DrivePath[]; parentId?: null; own: DriveVisibility; open?: DriveVisibility[] }>([
+    { name: 'a private item is not known to be restricted while its chain loads', own: 'private' },
+    { name: 'a private item shared without its folder is restricted', chain: [], own: 'private', open: [] },
+    {
+        name: 'a private item without a parent is restricted, with nothing to load',
+        parentId: null,
+        own: 'private',
+        open: [],
+    },
+    { name: "an item's own access is known at once", own: 'link', open: ['link'] },
+])('$name', async ({ chain, parentId = 'folder', own, open }) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    // What the server answers for a folder the user may not read.
+    if (chain) client.setQueryData(driveKeys.breadcrumb(OWNER, 'default', 'folder'), chain);
+    const { latest, unmount } = await renderHook(() => useDriveAccess(item({ visibility: own, parentId })), client);
+    expect(latest.openAccess?.map((access): string => access.visibility)).toEqual(open);
     await unmount();
 });

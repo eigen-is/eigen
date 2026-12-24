@@ -6,7 +6,7 @@ category: Basics
 tags: [search, command-palette, navigation, getting-started]
 related: [getting-started/your-first-steps, account/light-and-dark-theme, drive/get-started]
 order: 3
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 The command palette is one box that searches your files and email, jumps to any app, and runs quick actions. You reach it from every Eigen app.
@@ -23,7 +23,7 @@ Open it without typing anything and you see your newest **Recent files**, with a
 
 ## Find a file
 
-Type part of a file or folder name. Matches show up under **Files**, and **Enter** opens the file in its editor or a preview.
+Type part of a file or folder name. Matches show up under **Files**, and **Enter** opens the file in its editor or a preview. A file with exactly the name you typed comes first, and you can leave out its ending, such as `.pdf`.
 
 Search looks at names and at the text inside your documents, spreadsheets, presentations, drawings, boards, and chats. It covers your own files and the drives of every team you belong to, so you don't have to remember where something lives.
 
