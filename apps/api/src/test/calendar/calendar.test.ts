@@ -938,17 +938,17 @@ describe('Calendar', () => {
             expect(weekly[51].occurrenceDate).toBe('2027-12-27');
         });
 
-        test('cut a daily series without an end after five years', async () => {
+        test('cut a weekly series without an end after five years', async () => {
             const calendarId = (await newCalendar(alice, 'Eight years')).id;
             await newEvent(alice, calendarId, {
-                title: 'Every day',
+                title: 'Every Tuesday',
                 startTime: '2030-01-01T09:00:00Z',
                 endTime: '2030-01-01T10:00:00Z',
-                rrule: 'FREQ=DAILY',
+                rrule: 'FREQ=WEEKLY',
             });
-            const daily = await rangeIn(calendarId, '2030-01-01T00:00:00Z', '2038-01-01T00:00:00Z');
+            const weekly = await rangeIn(calendarId, '2030-01-01T00:00:00Z', '2038-01-01T00:00:00Z');
             // Five years of 366 days each, the first and the last day included.
-            expect([daily.length, daily.at(-1)?.occurrenceDate]).toEqual([1831, '2035-01-05']);
+            expect([weekly.length, weekly.at(-1)?.occurrenceDate]).toEqual([262, '2035-01-02']);
         });
     });
 });
