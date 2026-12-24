@@ -121,6 +121,8 @@ export type CalendarEvent = {
     // Someone else organizes it, so the owner may only answer it: its organizer's stamp is not the owner, judged on
     // the series for an override.
     invitation: boolean;
+    // How many guests of an invitation `data` leaves out, there only on an event the web app reads.
+    remainingAttendees?: number;
     createdAt: Date;
     updatedAt: Date;
 };

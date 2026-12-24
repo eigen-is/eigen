@@ -6,7 +6,7 @@
 
 import { useAuth, useIsGuest } from '@workspace/lib/auth';
 import {
-    isAttendee,
+    guestMatcher,
     isSeriesOccurrence,
     isTransferableCalendarHome,
     useDeleteEvent,
@@ -92,7 +92,7 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
     useImperativeHandle(ref, () => ({ edit }));
     const canExport = !isGuest && isTransferableCalendarHome(ownerId, user?.id ?? '');
     const attendees = event.data?.attendees ?? [];
-    const myAttendeeStatus = attendees.find((a) => isAttendee(a, me))?.status;
+    const myAttendeeStatus = attendees.find(guestMatcher(me))?.status;
     // A series' question comes before its scope, so it says what the widest scope tells.
     const deleteTells = event.invitation
         ? 'The organizer is told you declined.'
@@ -182,6 +182,7 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
                     description={event.description}
                     organizer={event.data?.organizer}
                     attendees={attendees}
+                    remainingAttendees={event.remainingAttendees}
                     meta={
                         (calendarName || isPrivate || isFree) && (
                             <div className="min-w-0 space-y-1">
@@ -202,7 +203,7 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
                         )
                     }
                 >
-                    {event.invitation && myAttendeeStatus && (
+                    {!sharedCalendar && event.invitation && myAttendeeStatus && (
                         <DetailSection label="RSVP">
                             <div className="flex gap-2">
                                 {RSVP_CHOICES.map(({ status, icon: Icon, label }) => (

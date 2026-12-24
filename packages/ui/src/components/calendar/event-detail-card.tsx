@@ -5,7 +5,6 @@
 // add sections of its own, such as the reply to an invitation.
 
 import { formatEventWhen, rruleToText, viewerTimeZone } from '@workspace/lib/calendar';
-import { remainingLine } from '@workspace/lib/transfer';
 import type { Attendee, CalendarEvent, Organizer } from '@workspace/lib/types/calendar';
 import type { ReactNode } from 'react';
 import { Badge } from '../badge';
@@ -13,7 +12,6 @@ import { DetailMeta, DetailSection } from '../layout/app/detail-item';
 import { LinkedText } from '../linked-text';
 import { AttendeeList } from './attendee-list';
 
-// `remainingAttendees` counts the guests a payload capped away.
 export type EventDetailCardProps = {
     title: string;
     status?: CalendarEvent['status'] | null;
@@ -25,7 +23,7 @@ export type EventDetailCardProps = {
     location?: string | null;
     description?: string | null;
     organizer?: Organizer | null;
-    attendees?: Attendee[];
+    attendees?: readonly Attendee[];
     remainingAttendees?: number;
     meta?: ReactNode;
     children?: ReactNode;
@@ -44,7 +42,7 @@ export function EventDetailCard({
     description,
     organizer,
     attendees = [],
-    remainingAttendees = 0,
+    remainingAttendees,
     meta,
     children,
     className,
@@ -80,11 +78,6 @@ export function EventDetailCard({
             {attendees.length > 0 && (
                 <DetailSection label="Guests">
                     <AttendeeList attendees={attendees} organizer={organizer} remaining={remainingAttendees} />
-                    {remainingAttendees > 0 && (
-                        <p className="mt-1 text-xs text-muted-foreground">
-                            {remainingLine(remainingAttendees, 'guest')}
-                        </p>
-                    )}
                 </DetailSection>
             )}
 

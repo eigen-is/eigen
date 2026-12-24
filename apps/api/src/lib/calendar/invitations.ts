@@ -4,7 +4,8 @@
 // sends the guest's answer back, and the organizer's Home records it through receiveAttendeeStatus and
 // receiveRsvpForOccurrence. Callers, such as the home relay and inbound mail, use Calendar.
 
-import { isAttendee } from '@workspace/lib/calendar/calendar-utils';
+import type { GuestMatcher } from '@workspace/lib/calendar/calendar-utils';
+import { guestMatcher, isAttendee } from '@workspace/lib/calendar/calendar-utils';
 import { calendarInviteTag } from '@workspace/lib/notification/tags';
 import type {
     Attendee,
@@ -492,19 +493,6 @@ async function fileNewInvitation(
         creditBytes: replaces?.resource.size ?? 0,
     });
     return { kind: 'created', calendarId };
-}
-
-type GuestMatcher = (guest: Attendee) => boolean;
-
-// Whether a guest line is this person's. Each spelling is judged once.
-function guestMatcher(who: CalendarPerson): GuestMatcher {
-    const judged = new Map<string, boolean>();
-    return (guest) => {
-        if (guest.ref) return isAttendee(guest, who);
-        const matches = judged.get(guest.email) ?? isAttendee(guest, who);
-        judged.set(guest.email, matches);
-        return matches;
-    };
 }
 
 function answerOf(event: Pick<CalendarEvent, 'data'>, isWho: GuestMatcher): Attendee['status'] | undefined {

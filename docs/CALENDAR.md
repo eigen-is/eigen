@@ -156,6 +156,16 @@ A range read answers each event once, with the list of its dates in the window (
 
 Accepted: the repeat line and the Repeat field read a timed `UNTIL` in the edited date's own zone, so on a date made all-day or set in another zone than its series, and on an imported series in UTC or all-day with a timed `UNTIL`, the last day can read one day off. Only a change made in Custom recurrence there saves the day it reads; reading it right takes the series' zone as another field on every occurrence. Reopen if users report a wrong last day.
 
+## The web app reads a shortened invitation
+
+Anyone can mail an invitation with a title of 900 KB or 15,000 guests. A view draws the title on every date and looks for the viewer among the guests of each, and an unfolded guest list of that size freezes the tab for minutes. So the routes that read events pass each through `shownEvent` (`mappers.ts`), which cuts an invitation's title and location where Google Calendar cuts them and its guests to a number no real meeting reaches, with the lines of the viewer and the organizer first and `remainingAttendees` for the others. Only those routes shorten: the file and its rows stay whole, because CalDAV and every write are built from them.
+
+A cut never reaches the file, since a save of an invitation keeps reminders and color alone. A save of an event the Home organizes writes back each field that was edited, and an edited guest list whole, where a missing guest reads as removed, so such an event is never cut. `apps/api/src/test/calendar/calendar-route-bounds.test.ts` pins both.
+
+Accepted: a giant title or guest list on an event that is no invitation arrives whole and opens slowly. Only a member's own device, script or import can store one, or a phone that saves a stranger's file on a team's calendar. Reopen if people organize events of that size.
+
+Accepted: a mail whose guests all carry the viewer's or the organizer's own name before the @, on thousands of international domains, costs the server about 0.2 s per read, since only folding a domain tells such a guest is someone else. Reopen if such a mail arrives.
+
 ## The server does a recurring edit in one write
 
 `PUT` and `DELETE …/events/:id` take `scope` (`this`, `this-and-following`, or `all`, the default) and `occurrence`, the key of the date the user opened, and `:id` names the series: an edited date's own id answers 400, for a save, a delete and a move alike. `editSeries` (`series-edit.ts`) turns the write into edits for `applyEdits` inside the write lock, against the etag of the file the user opened, and `writeSeries` (`events.ts`) commits them and returns the series before and after for the fan-out. The browser decides no date of a series: it sends only the fields the user changed on the opened date, because `all` gives the series the text it is sent, so an edited date's own title sent back would rename the series. A date the series neither holds nor yields is a 404. A save that names no field writes nothing at any scope and answers the event as it is.

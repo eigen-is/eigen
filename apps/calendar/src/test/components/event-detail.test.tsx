@@ -190,6 +190,12 @@ const invitedUnder = (organizer: string, invitation: boolean): CalendarEventOccu
     },
 });
 
+// An answer goes to the viewer's own copy, and a colleague's calendar shows the colleague's.
+test("a colleague's copy of an invitation I am a guest of offers no replies", async () => {
+    await open({ ...invitedUnder('boss@else.test', true), calendarId: 'team' }, readOnly);
+    expect(button('Accept')).toBeUndefined();
+});
+
 test('an invitation offers its replies and no edit of its details, and my own event the reverse', async () => {
     await open(invitedUnder(session.user.email, true));
     expect(button('Accept')).toBeDefined();
@@ -201,6 +207,13 @@ test('an invitation offers its replies and no edit of its details, and my own ev
     expect(button('Accept')).toBeUndefined();
     await click('Edit event');
     expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain('Only the organizer can change');
+});
+
+test('the column and Edit event count the guests of an invitation the server left out', async () => {
+    await open({ ...invitedUnder('boss@else.test', true), remainingAttendees: 150 });
+    expect(column()?.textContent).toContain('152 guests');
+    await click('Edit event');
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('152 guests');
 });
 
 test('a reply to an invitation keeps its button busy until the write ends, and the column open after it', async () => {

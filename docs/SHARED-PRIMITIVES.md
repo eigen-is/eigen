@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2877 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2883 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -784,7 +784,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (558)
+## Types (561)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -809,6 +809,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `Table` | `@workspace/formula/text` | packages/formula/src/text/tables.ts |
 | `TableFinder` | `@workspace/formula/text` | packages/formula/src/text/tables.ts |
 | `EventTimes` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |
+| `GuestMatcher` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `LaneBar` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |
 | `TimedBlock` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |
 | `ChatPreviewOpts` | `@workspace/lib/chat` | packages/lib/src/core/chat/format-preview.ts |
@@ -989,9 +990,11 @@ rather than inlining `queryClient.invalidateQueries`.
 | `EmailSettings` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `EmailSignature` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `EmailSummary` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
+| `EventAvailability` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `EventChanges` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `EventData` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `EventInRange` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
+| `EventVisibility` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `ExportFormat` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `FileEditorContent` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `FileEvent` | `@workspace/lib/types` | packages/lib/src/types/file-history.ts |
@@ -1347,7 +1350,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1566)
+## Utilities & constants (1569)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1571,6 +1574,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `getCalendarColor` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `getInviteStatus` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `guestKey` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
+| `guestMatcher` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `handleCalendarSSEvent` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/sse-handlers.ts |
 | `ICS_METHOD_LABEL` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/preview-lines.ts |
 | `inAllDayLane` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |
@@ -2309,6 +2313,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `emailReference` | `@workspace/lib/types` | packages/lib/src/types/owner.ts |
 | `EML_MIME` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `EMPTY_S3` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
+| `EVENT_AVAILABILITIES` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
+| `EVENT_VISIBILITIES` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `EXPORT_FORMAT_LABELS` | `@workspace/lib/types` | packages/lib/src/types/drive-convert.ts |
 | `EXPORT_SUMMARY_HEADER` | `@workspace/lib/types` | packages/lib/src/types/drive-convert.ts |
 | `exportFormatsFor` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |

@@ -1,9 +1,24 @@
 // The shapes the calendar routes answer with, made from stored rows: an event, with whether it is an invitation for the
 // Home it is stored in, a calendar and a calendar someone shared. Every read of the store passes its rows through here.
+// A route that reads events also shortens an invitation for the web app, since anyone can mail one with a megabyte of
+// title or guests, while the rest of the server, such as CalDAV, reads it whole.
 
-import type { CalendarEvent, CalendarItem, EventData, SharedCalendar } from '@workspace/lib/types/calendar';
+import { guestMatcher } from '@workspace/lib/calendar/calendar-utils';
+import type {
+    CalendarEvent,
+    CalendarItem,
+    CalendarPerson,
+    EventData,
+    SharedCalendar,
+} from '@workspace/lib/types/calendar';
 import { parseOwnerId } from '@workspace/lib/types/owner';
+import { truncateText } from '@workspace/lib/validation';
 import type * as schema from './schema';
+
+// Where Google Calendar cuts both.
+const INVITATION_TITLE_MAX_LENGTH = 1024;
+const INVITATION_LOCATION_MAX_LENGTH = 1024;
+const INVITATION_MAX_ATTENDEES = 500;
 
 // The name and the hash live on the resource, so a projected row reads them there instead of keeping a copy that can drift.
 function dbEventToCalendarEvent(
@@ -54,6 +69,25 @@ export function toEvent(row: JoinedEvent, ownerId: string): CalendarEvent {
     const team = parseOwnerId(ownerId).type === 'team';
     const invitation = !!data?.organizer && (team ? !!data.organizerEventId : data.organizer.ref !== ownerId);
     return dbEventToCalendarEvent(row.events, row.resources, invitation);
+}
+
+// A save can't write an invitation's text or guests, so only an invitation is cut: what a save of the viewer's own event
+// sends back must be whole. The viewer's line leads, since every date drawn looks for it, and the organizer's is kept,
+// since a guest list draws them apart from the count of the others.
+export function shownEvent<T extends CalendarEvent>(event: T, viewer: CalendarPerson): T {
+    if (!event.invitation) return event;
+    const guests = event.data?.attendees ?? [];
+    const leading = new Set(
+        [viewer, event.data?.organizer ?? {}].flatMap((person) => guests.find(guestMatcher(person)) ?? []),
+    );
+    const attendees = [...leading, ...guests.filter((guest) => !leading.has(guest))];
+    return {
+        ...event,
+        title: truncateText(event.title, INVITATION_TITLE_MAX_LENGTH),
+        location: event.location && truncateText(event.location, INVITATION_LOCATION_MAX_LENGTH),
+        data: { ...event.data, attendees: attendees.slice(0, INVITATION_MAX_ATTENDEES) },
+        remainingAttendees: Math.max(guests.length - INVITATION_MAX_ATTENDEES, 0),
+    };
 }
 
 export function dbCalendarToCalendarItem(row: typeof schema.calendars.$inferSelect): CalendarItem {

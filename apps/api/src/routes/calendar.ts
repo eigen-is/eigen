@@ -28,13 +28,14 @@ import {
     routedCalendar,
     syncTeamCalendars,
 } from '../lib/calendar/get-calendar';
+import { shownEvent } from '../lib/calendar/mappers';
 import { ApiError, ICS_IMPORT_MAX_EVENTS, NOT_A_CALENDAR_FILE } from '../lib/core';
 import { contentDisposition, readBoundedBodyBytes } from '../lib/core/http';
 import { readImportSourceBytes } from '../lib/drive';
 import { callerOf } from '../lib/drive/acl';
 import { getHome } from '../lib/home';
 import { getMemberships } from '../lib/user';
-import { referenceOfUser } from '../lib/user/references';
+import { calendarPersonOf, referenceOfUser } from '../lib/user/references';
 import { betterAuth } from './auth';
 import { importFromDriveSchema, integerParam, optionalEnum } from './shared-schemas';
 
@@ -200,7 +201,9 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
         async ({ params, user }): Promise<EventInRange[]> => {
             requireNonGuest(user);
             const calendar = await resolveCalendar(user, params.ownerId);
-            return calendar.getEventsInRange(fromUnixSeconds(params.from), fromUnixSeconds(params.to));
+            const events = await calendar.getEventsInRange(fromUnixSeconds(params.from), fromUnixSeconds(params.to));
+            const viewer = calendarPersonOf(user);
+            return events.map((event) => shownEvent(event, viewer));
         },
         {
             params: t.Object({ ownerId: t.String(), from: integerParam, to: integerParam }),
@@ -218,7 +221,11 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
                 fromUnixSeconds(params.to),
                 params.calId,
             );
-            return visibleEvents(permission, events);
+            const viewer = calendarPersonOf(user);
+            return visibleEvents(
+                permission,
+                events.map((event) => shownEvent(event, viewer)),
+            );
         },
         {
             params: t.Object({ ownerId: t.String(), calId: t.String(), from: integerParam, to: integerParam }),
@@ -235,7 +242,7 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
             if (permission === 'free-busy') throw new ApiError(403, 'Read permission required');
             const event = await calendar.getEventById(params.calId, params.id);
             if (!event || !seesWhole(permission, event)) throw new ApiError(404, 'Event not found');
-            return event;
+            return shownEvent(event, calendarPersonOf(user));
         },
         { auth: true },
     )
