@@ -121,6 +121,21 @@ test('a list the keyboard opened gives the focus to its trigger', async () => {
     expect(focused()).toBe('Kind');
 });
 
+// The browser focuses the trigger on any button's press, and Radix opens the list on the main one alone.
+test('a list the keyboard opened after a right press on its trigger gives the focus to the trigger', async () => {
+    await render(page);
+    await focus(named('Name'));
+    await pressTrigger(selectTrigger('Kind'), 'mouse', 2);
+    expect(document.querySelector('[role="listbox"]')).toBeNull();
+    expect(focused()).toBe('Kind');
+    await pressKeyAtFocus('Enter');
+    expect(document.querySelector('[role="listbox"]')).not.toBeNull();
+    await pressKeyAtFocus('Escape');
+    await nextTask();
+    expect(document.querySelector('[role="listbox"]')).toBeNull();
+    expect(focused()).toBe('Kind');
+});
+
 test.each(['gone', 'disabled'] as const)(
     'a field that is %s by the close leaves the focus on the page',
     async (fate) => {

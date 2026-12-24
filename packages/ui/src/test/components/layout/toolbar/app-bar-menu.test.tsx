@@ -73,14 +73,14 @@ async function hover(label: string) {
 }
 
 // A press focuses the button it lands on, as a browser does, unless a handler prevents that.
-async function press(label: string) {
+async function press(label: string, button = 0) {
     await hover(label);
-    const button = trigger(label);
-    if (!(button instanceof HTMLElement)) throw new Error(`no ${label} trigger`);
+    const target = trigger(label);
+    if (!(target instanceof HTMLElement)) throw new Error(`no ${label} trigger`);
     await act(async () => {
-        const down = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 });
-        button.dispatchEvent(down);
-        if (!down.defaultPrevented) button.focus();
+        const down = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button });
+        target.dispatchEvent(down);
+        if (!down.defaultPrevented) target.focus();
     });
 }
 
@@ -455,6 +455,24 @@ test('a menu the keyboard opened gives the focus to its trigger, also after the 
     await clickRow('Undo');
     await settle();
     expect(focusedName()).toBe('Edit');
+    field.remove();
+});
+
+// The browser focuses the trigger on any button's press, and Radix opens the menu on the main one alone.
+test('a menu the keyboard opened after a right press on its trigger gives the focus to the trigger', async () => {
+    await render(1600);
+    const field = besideTheBar('input');
+    field.focus();
+    await press('Format', 2);
+    expect(openMenu()).toBe('0 menus');
+    expect(focusedName()).toBe('Format');
+    await key('Enter');
+    await settle();
+    expect(openMenu()).toBe('Format');
+    await key('Escape');
+    await settle();
+    expect(openMenu()).toBe('0 menus');
+    expect(focusedName()).toBe('Format');
     field.remove();
 });
 
