@@ -97,9 +97,8 @@ export function projectResource(resource: ICAL.Component): ProjectedResource {
     return { events: events.map(stamped), skipped, hasUnindexedRecurrence };
 }
 
-// ical.js keeps a vCard-style group in the name (RFC 5545 §3.1), so `A.ATTENDEE` is an ATTENDEE that
-// `getFirstProperty('attendee')` misses. It writes a name in upper case, which turns a dotless i into a plain one, so
-// the name is read as it will be written.
+// ical.js keeps a group in the name (RFC 5545 §3.1), so it doesn't find `A.ATTENDEE` as an ATTENDEE. It writes a name
+// in upper case, which turns a dotless i into a plain one, so the name is read as it will be written.
 export function bareName(name: string): string {
     return name
         .slice(name.lastIndexOf('.') + 1)

@@ -48,9 +48,8 @@ export function clipPlacement({ look, value }: HtmlCell, height: number): Vertic
     return ptToPx(cellFontSize(look.fs)) * LINE_HEIGHT + 1 > height ? 'top' : undefined;
 }
 
-// An inline-block as tall as the rows less their gridline, as WeasyPrint pages through a block's content past its
-// height but not an inline-block's. The text inside is placed absolutely, so centered text spills past both edges as
-// the editor's.
+// An inline-block, as WeasyPrint pages through a block's content past its height. The text inside is placed absolutely,
+// so centered text spills past both edges as the editor's.
 export function clipToRows(content: string, height: number, valign: VerticalAlignName, styles?: CssClasses): string {
     if (!content) return content;
     const clip =

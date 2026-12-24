@@ -38,9 +38,8 @@ export class AppError extends Error {
     }
 }
 
-// Elysia keeps a validation error's `message` and `summary` out of production bodies, and a rejected schema arrives
-// as `{ type, on, found }` with nothing to read, so the status has to carry the meaning there. A proxy that answers
-// for a server it can't reach sends an HTML page, which is no message either.
+// In production a rejected schema can arrive as `{ type, on, found }`, with no message to read, and a proxy that can't
+// reach the server sends an HTML page, which is none either.
 export function messageFromBody(value: unknown): string | undefined {
     if (typeof value === 'string') {
         const text = value.trim();
