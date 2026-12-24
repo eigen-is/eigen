@@ -22,7 +22,7 @@ Tap a message in Mail or a person in Contacts, and it replaces the list. The bac
 - The grid button on the left opens the list of apps.
 - The magnifying-glass button on the right opens the command palette, the same one you get with ⌘K on a computer.
 - The bell keeps its place, with the same unread count.
-- In a document that someone else has open too, a picture stands beside the bell, with a number when there are more people. Tap it to see who they are and [follow one of them](/support/getting-started/follow-someone).
+- In a document that someone else has open too, a picture is beside the bell, with a number when there are more people. Tap it to see who they are and [follow one of them](/support/getting-started/follow-someone).
 
 ## What you edit on a phone
 

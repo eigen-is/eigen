@@ -37,7 +37,7 @@ Every change saves as you type, so you can close the tab at any time without los
 
 ## Edit with others
 
-[Share the document](/support/docs/share-a-document), and everyone with **Editor** access can work on it at the same time as you. Their cursor shows in the document, labeled with their name. Their picture stands in the top bar: click it to [follow them](/support/getting-started/follow-someone) through the document.
+[Share the document](/support/docs/share-a-document), and everyone with **Editor** access can work on it at the same time as you. Their cursor shows in the document, labeled with their name. Their picture is in the top bar: click it to [follow them](/support/getting-started/follow-someone) through the document.
 
 ## Comments
 

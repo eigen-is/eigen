@@ -29,7 +29,9 @@ A presentation clicker sends those same keys, so it works too.
 
 ## Let others follow along
 
-People who have the presentation open can click your picture in the top bar to [follow you](/support/getting-started/follow-someone). They go along to each slide and see your mouse on it.
+People who have the presentation open can click your picture in the top bar to [follow you](/support/getting-started/follow-someone). They go along to each slide.
+
+Everyone in the top bar who is on the slide you show sees your mouse on it, even without following you. It disappears when your mouse rests for a moment.
 
 ## Leave the presentation
 

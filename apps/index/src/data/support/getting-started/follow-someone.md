@@ -5,7 +5,7 @@ type: how-to
 category: Sharing
 tags: [collaboration, follow, cursor, docs, sheets, slides, stickies, vector, getting-started]
 related: [getting-started/how-sharing-works, slides/present, drive/share-a-file]
-order: 5
+order: 9
 updated: 2026-12-24
 ---
 
@@ -17,7 +17,7 @@ The top bar shows a picture of everyone who has the document open, each with a r
 
 On a phone you see one picture, with a number when there are more people. Tap it for the list.
 
-You see the people you share the document with by name or through a team, and the people who can edit it. Someone who only reads it through a link isn't shown, and sees no pictures.
+You see the people you share the document with by name or through a team, and the people who can edit it. Someone who can only view it, through a link or because anyone signed in can view it, isn't shown and sees no pictures.
 
 ## Follow someone
 
@@ -26,7 +26,7 @@ You see the people you share the document with by name or through a team, and th
 
 You can follow someone and be followed when you may only view the document, too. The other person isn't told that you follow them, and your own cursor or selection stays where it was.
 
-If they reload the page or lose their connection, the bar says "Waiting for Anna de Vries". Following goes on when they are back within about half a minute.
+If they reload the page or lose their connection, the bar says "Waiting for Anna de Vries". You follow them again when they are back within about half a minute.
 
 ## Stop following
 
@@ -35,9 +35,9 @@ Do something yourself: scroll, click, or type. You can also click **Stop** in th
 ## What you see in each app
 
 - **Docs**: the same line at the top of your screen. In a [page-less document](/support/docs/page-less) it's the same paragraph, since your text can be wider or narrower than theirs. Wide tables scroll along.
-- **Sheets**: the same sheet, with the same rows and columns. If they go to another sheet while you're typing in a cell, your text is saved first. If the cell doesn't allow that text, following stops and the text is still there.
+- **Sheets**: the same sheet, with the same rows and columns. If a cell is still open for typing when they go to another sheet, your text is saved first. If the cell doesn't allow that text, following stops and the text is still there.
 - **Slides**: the slide they are on, also while they [present](/support/slides/present).
 - **Stickies**: the board and every column scroll along. Cards that your filter hides are skipped.
 - **Vector**: the whole part of the drawing they see.
 
-On a smaller screen than theirs, the view moves a bit further when that's needed to show their mouse or cursor.
+In Docs, Sheets, and Stickies, on a smaller screen than theirs, the view moves a bit further when that's needed to show their mouse or cursor.
