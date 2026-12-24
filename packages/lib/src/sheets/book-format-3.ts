@@ -82,7 +82,8 @@ const MATCHES: ReadonlyMap<string, 'contains' | 'notContains' | 'exactly'> = new
     ['exclude', 'notContains'],
     ['equal', 'exactly'],
 ]);
-// The number types eigensheets/3 stored. Its decimal takes any number, as a number rule without a kind does.
+// The number types eigensheets/3 stored. Its decimal refused whole numbers, and opens as a rule for any number, as
+// Excel's Decimal is.
 const NUMBER_TYPES = new Set(['number', 'number_integer', 'number_decimal']);
 
 // Hidden help text goes, as help now shows whenever a rule has it, and help past its bound is cut. A value that does not
