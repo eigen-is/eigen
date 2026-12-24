@@ -13,7 +13,7 @@ import { deselectFloatingObject } from '../modules/floating';
 import { getFontSet, getMeasureText } from '../modules/fonts';
 import { normalizeSelection, reshaped } from '../modules/selection';
 import { lastShownSheetRefusal } from '../modules/sheet';
-import type { Apply } from '../session';
+import type { Apply, Recipe } from '../session';
 import { REFUSED } from '../session';
 import { changeSheet } from '../view';
 import { spansOf } from './lines';
@@ -121,7 +121,7 @@ export function freezeAtFocus(ctx: Context, apply: Apply, rows: boolean, columns
 
 // Types the open edit, if any, before another tab takes the screen. False when the text is refused: the edit stays open
 // with the focus, to be fixed.
-export function saveEdit(ctx: Context, apply: Apply): boolean {
+function saveEdit(ctx: Context, apply: Apply): boolean {
     if (ctx.editingCellPosition.length === 0 || commitEdit(ctx, apply)) return true;
     ctx.getRefs().cellInput.current?.focus({ preventScroll: true });
     return false;
@@ -136,8 +136,14 @@ export function selectSheet(ctx: Context, apply: Apply, id: string): boolean {
     return ctx.currentSheetId === id;
 }
 
+// New sheet: the open edit is saved first, in a step of its own, as a step applies once.
+export function saveAndAddSheet(setContext: (recipe: Recipe) => void): void {
+    setContext(saveEdit);
+    setContext(addSheet);
+}
+
 // A new blank tab after the last one, on screen at once, as in Excel, named past the count of tabs and every SheetN in
-// any case. The caller saves the open edit in a step before it, so one still open was refused, and no tab is added.
+// any case. An edit still open was refused, so no tab is added over it.
 export function addSheet(ctx: Context, apply: Apply): void {
     if (!ctx.allowEdit || ctx.editingCellPosition.length > 0) return;
     const sheets = ctx.book.sheets();

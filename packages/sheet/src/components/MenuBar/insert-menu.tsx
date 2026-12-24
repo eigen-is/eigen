@@ -26,7 +26,7 @@ import { useWorkbook, WorkbookContext } from '../../context';
 import { useDialog } from '../../hooks/useDialog';
 import { activeCell, handleLink, hasComment } from '../../state';
 import { autosum } from '../../state/writers/cells';
-import { addSheet, saveEdit } from '../../state/writers/layout';
+import { saveAndAddSheet } from '../../state/writers/layout';
 import { insertLines } from '../../state/writers/lines';
 import { insertChart } from '../../state/writers/objects';
 import { insertTickBox } from '../../state/writers/rules';
@@ -86,12 +86,7 @@ export function InsertMenu() {
                 </DropdownMenuSubContent>
             </DropdownMenuSub>
 
-            <DropdownMenuItem
-                onClick={() => {
-                    setContext(saveEdit);
-                    setContext(addSheet);
-                }}
-            >
+            <DropdownMenuItem onClick={() => saveAndAddSheet(setContext)}>
                 <Sheet className="h-4 w-4" /> Sheet
             </DropdownMenuItem>
 

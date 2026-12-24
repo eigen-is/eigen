@@ -12,7 +12,7 @@ import { cn } from '@workspace/ui/lib/utils';
 import { ChevronsLeft, ChevronsRight, LayoutGrid, Plus } from 'lucide-react';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
-import { addSheet, saveEdit, selectSheet } from '../../state/writers/layout';
+import { saveAndAddSheet, selectSheet } from '../../state/writers/layout';
 import { SheetItem } from './SheetItem';
 import { SelectionStats } from './selection-stats';
 
@@ -60,10 +60,7 @@ export function SheetTab() {
                 <button
                     type="button"
                     className={iconButtonClass}
-                    onClick={() => {
-                        setContext(saveEdit);
-                        setContext(addSheet);
-                    }}
+                    onClick={() => saveAndAddSheet(setContext)}
                     aria-label="New sheet"
                 >
                     <Plus width={16} height={16} aria-hidden="true" />
