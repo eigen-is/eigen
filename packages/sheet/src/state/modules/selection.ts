@@ -1,14 +1,14 @@
 // The grid's cell selection: the active cell, normalizing a range around its merges into the pixel boxes the overlay
-// draws, the selection of one cell or merge, the selected ranges as rectangles, select all and the status bar's sum and
-// count. The keyboard and mouse handlers call it on the context they are changing, and the overlay places a peer's ring
-// by it.
+// draws, the selection of one cell or merge, the last range stretched from its focus, the selected ranges as
+// rectangles, select all and the status bar's sum and count. The keyboard and mouse handlers call it on the context
+// they are changing, and the overlay places a peer's ring by it.
 
 import { numberDisplay } from '@workspace/formula/format';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import type { Context, GridView } from '../context';
 import type { Selection } from '../types';
-import { mergeBorder } from './cell';
+import { mergeBorder, mergeMoveMain } from './cell';
 
 // The cell the person works from: the focus of the last range selected, or its top-left cell without one. Null
 // without a selection.
@@ -86,9 +86,42 @@ export function reshaped(held: Selection, row: number[], column: number[]): Sele
         ...held,
         row,
         column,
-        row_select: held.row_select && holds(column, held.column),
-        column_select: held.column_select && holds(row, held.row),
+        ...(held.row_select && { row_select: holds(column, held.column) }),
+        ...(held.column_select && { column_select: holds(row, held.row) }),
     };
+}
+
+// Spans the last range from its focus to row `to.row` or column `to.column`, then grows it over every merge it meets,
+// a merged focus's own included. An axis left out keeps its span.
+export function extendSelection(ctx: Context, to: { row?: number; column?: number }) {
+    const last = ctx.selections?.at(-1);
+    const focus = activeCell(ctx.selections);
+    if (!last || !focus) return;
+    let rows = to.row == null ? last.row : [Math.min(focus.row, to.row), Math.max(focus.row, to.row)];
+    let columns =
+        to.column == null ? last.column : [Math.min(focus.column, to.column), Math.max(focus.column, to.column)];
+    // Only the lines matter here: normalizeSelection sets the pixels again.
+    const grown = mergeMoveMain(ctx, columns, rows, 0, 0, 0, 0);
+    if (grown) [columns, rows] = grown;
+    replaceLast(ctx, reshaped(last, rows, columns));
+}
+
+// Spans whole rows, or whole columns, from the last range's focus to `line`, every line across that the grid lays out
+// now. They grow over no merge, as in Google Sheets, or a delete would take lines the person never pressed.
+export function extendWholeLines(ctx: Context, axis: 'row' | 'column', line: number) {
+    const last = ctx.selections?.at(-1);
+    const focus = activeCell(ctx.selections)?.[axis];
+    if (!last || focus == null) return;
+    const lines = [Math.min(focus, line), Math.max(focus, line)];
+    const whole =
+        axis === 'row'
+            ? { row: lines, column: [0, ctx.visibledatacolumn.length - 1] }
+            : { row: [0, ctx.visibledatarow.length - 1], column: lines };
+    replaceLast(ctx, { ...last, ...whole, row_select: axis === 'row', column_select: axis === 'column' });
+}
+
+export function replaceLast(ctx: Context, selection: Selection) {
+    ctx.selections = normalizeSelection(ctx, [...(ctx.selections ?? []).slice(0, -1), selection]);
 }
 
 // The selected ranges, a whole row or column to the grid's end, as Excel formats one.

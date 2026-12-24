@@ -1,14 +1,15 @@
-// A press on the row or column header strip. A plain click selects the whole row or column, Shift extends
-// the last selection and Ctrl or Cmd adds one; while a formula is being edited the press inserts a row or
-// column reference into it instead, and any other open edit is typed into its cell first. The header components
-// call handleHeaderMouseDown with their axis, and the drag that follows runs through the overlay's mouse-move handler.
+// A press on the row or column header strip. A plain click selects the whole row or column, Shift takes the whole lines
+// from the active cell to the pressed one, and Ctrl or Cmd adds one. While a formula is being edited the press inserts
+// a row or column reference into it instead, and any other open edit is typed into its cell first. The header
+// components call handleHeaderMouseDown with their axis, and the drag that follows runs through the overlay's
+// mouse-move handler.
 
 import type { Context } from '../context';
 import { deselectFloatingObject } from '../modules';
 import { mergeMoveMain } from '../modules/cell';
 import { pickFormulaRange, takesFormulaReference } from '../modules/formula-range';
 import { colLocation, rowLocation, sheetPoint } from '../modules/location';
-import { activeCell, normalizeSelection, reshaped } from '../modules/selection';
+import { extendWholeLines } from '../modules/selection';
 import { wholeLineRange } from '../modules/selection-geometry';
 import type { Apply } from '../session';
 import type { GlobalCache } from '../types';
@@ -75,25 +76,12 @@ export function handleHeaderMouseDown(
         if (!commitEdit(ctx, apply)) return;
     }
 
-    if (axis === 'row') ctx.rowsSelected = true;
-    else ctx.colsSelected = true;
+    ctx.selectionActive = true;
 
-    if (e.shiftKey) {
-        const last = ctx.selections?.at(-1);
-        const focus = activeCell(ctx.selections)?.[axis];
-        if (!last || focus == null) return;
-        const lines = [Math.min(focus, index), Math.max(focus, index)];
-        const moved = axis === 'row' ? reshaped(last, lines, last.column) : reshaped(last, last.row, lines);
-        ctx.selections = normalizeSelection(ctx, [...(ctx.selections ?? []).slice(0, -1), moved]);
-        return;
+    if (!e.shiftKey) {
+        const pressed = wholeLineRange(ctx, axis, [index, index], start, end - start - 1, index);
+        const held = e.ctrlKey || e.metaKey ? ctx.selections : [];
+        ctx.selections = held && [...held, pressed];
     }
-
-    const whole = wholeLineRange(ctx, axis, [index, index], start, end - start - 1, index);
-    const selection = axis === 'row' ? { ...whole, row_select: true } : { ...whole, column_select: true };
-    if (e.ctrlKey || e.metaKey) {
-        if (ctx.selections) ctx.selections = [...ctx.selections, selection];
-    } else {
-        ctx.selections = [selection];
-        ctx.selectionActive = true;
-    }
+    extendWholeLines(ctx, axis, index);
 }
