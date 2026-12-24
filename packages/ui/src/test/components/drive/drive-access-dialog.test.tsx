@@ -1216,18 +1216,21 @@ test('Esc closes the calendar and not the dialog', async () => {
     expect(lastDay()).toBe('Access expires 22 Jan 2027');
 });
 
-test('the role a signed-in link gives keeps its date, and another access starts without one', async () => {
+test('a role switch keeps the date just picked, and another access starts without one', async () => {
     setSystemTime(TODAY);
-    const end = endAfter(2027, 2, 31);
-    sharedPath = { ...notes, visibility: 'public-read', visibilityExpiresAt: end };
+    sharedPath = { ...notes, visibility: 'public-read', visibilityExpiresAt: endAfter(2027, 2, 31) };
     await open();
+    await click(endTrigger());
+    await click(dayButton('2027-03-30'));
+    await click(popoverButton('Done'));
+    await settle();
     await click(triggers().find((trigger) => trigger.textContent === 'Can view'));
     await click(options().find((option) => option.textContent === 'Can edit'));
-    expect(lastDay()).toBe('Access expires 31 Mar 2027');
+    expect(lastDay()).toBe('Access expires 30 Mar 2027');
     await click(button('Save'));
     await settle();
     expect(updateACL.mock.calls).toEqual([
-        [expect.objectContaining({ visibility: 'public-write', visibilityExpiresAt: end })],
+        [expect.objectContaining({ visibility: 'public-write', visibilityExpiresAt: endAfter(2027, 2, 30) })],
     ]);
     await unmount();
 
@@ -1239,6 +1242,23 @@ test('the role a signed-in link gives keeps its date, and another access starts 
     await settle();
     expect(updateACL.mock.calls).toEqual([
         [expect.objectContaining({ visibility: 'link', visibilityExpiresAt: null })],
+    ]);
+});
+
+test('a role switch sends the date it was made on, even after another sharer moved the date', async () => {
+    setSystemTime(TODAY);
+    const end = endAfter(2027, 0, 20);
+    sharedPath = { ...notes, visibility: 'public-read', visibilityExpiresAt: end };
+    ({ unmount } = await renderInDocument(createElement(RouteHarness)));
+    await click(triggers().find((trigger) => trigger.textContent === 'Can view'));
+    await click(options().find((option) => option.textContent === 'Can edit'));
+    const moved: DrivePath = { ...sharedPath, visibilityExpiresAt: endAfter(2027, 2, 31) };
+    await act(async () => showPath(moved));
+    expect(lastDay()).toBe('Access expires 20 Jan 2027');
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([
+        [{ path: moved, add: [], remove: [], visibility: 'public-write', visibilityExpiresAt: end }],
     ]);
 });
 
