@@ -37,6 +37,9 @@ export const editorRouter = new Elysia({ name: 'editor' })
                 // One etag as the read gave it, never an If-Match list or `*`, which would match any file.
                 expectedEtag: t.Optional(t.String({ pattern: '^"[^",]*"$' })),
                 force: t.Optional(t.Boolean()),
+                // A tab still on 0.5.2 sends a file's `---` block in this field. Ignored, the save would drop the block
+                // from the file. Remove this in the second release after 0.5.2.
+                frontmatter: t.Optional(t.Never()),
             }),
             auth: true,
         },
