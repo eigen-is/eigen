@@ -131,7 +131,10 @@ function PersonAvatar({ person, followed = false }: { person: DocumentPerson; fo
             reference={isGuest ? undefined : reference}
             avatar={`data:image/svg+xml,${encodeURIComponent(colorSquareSvg(person.color))}`}
             size="sm"
-            className={cn('ring-(--peer-color)', followed ? 'ring-4' : 'ring-2')}
+            className={cn(
+                'ring-(--peer-color)',
+                followed ? 'z-1 ring-3 ring-offset-2 ring-offset-background' : 'ring-2',
+            )}
             style={{ '--peer-color': person.color }}
         />
     );
