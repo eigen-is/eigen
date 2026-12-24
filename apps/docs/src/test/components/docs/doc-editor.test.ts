@@ -1,7 +1,7 @@
 // One factory builds the body's editor and each band's. A band's editor binds its own root with its own undo, its schema
 // deletes the nodes a band leaves out and keeps every mark, a paste into it drops comment anchors, and an image pasted
 // into it lands in that editor. A table is fitted to the text column of the page the doc holds, not the one on screen.
-import { afterEach, expect, jest, mock, spyOn, test } from 'bun:test';
+import { afterEach, describe, expect, jest, mock, spyOn, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -156,6 +156,60 @@ test.each([
     const empty = new Y.Doc();
     open(empty).commands.focus('end');
     expect(empty.getXmlFragment(field).length).toBe(0);
+});
+
+// Two tabs on one doc. An update that throws as a tab applies it stops there, as in a socket's message handler.
+function twoTabs(open: (doc: InstanceType<typeof Y.Doc>) => InstanceType<typeof Editor>) {
+    const yA = new Y.Doc();
+    const yB = new Y.Doc();
+    const send = (to: InstanceType<typeof Y.Doc>) => (update: Uint8Array, origin: unknown) => {
+        if (origin === 'peer') return;
+        try {
+            Y.applyUpdate(to, update, 'peer');
+        } catch {}
+    };
+    yA.on('update', send(yB));
+    yB.on('update', send(yA));
+    return { a: open(yA), b: open(yB), yA };
+}
+
+const typeAtEnd = (editor: InstanceType<typeof Editor>, text: string) =>
+    editor.commands.insertContentAt(editor.state.doc.content.size - 1, text);
+
+// No editor has the focus, as when the find bar or a panel's button has it.
+describe.each([
+    ['the body', body, (page: InstanceType<typeof Editor>) => page],
+    ['a band', (doc: InstanceType<typeof Y.Doc>) => mount(doc, HEADER), (band: InstanceType<typeof Editor>) => band],
+    [
+        "a note, whose undo is the body's",
+        body,
+        (page: InstanceType<typeof Editor>, doc: InstanceType<typeof Y.Doc>) =>
+            mount(doc, { body: () => page, onLeave: () => {}, story: 'footnote' }),
+    ],
+] as const)('after an undo in %s', (_, open, undoIn) => {
+    test("another tab's typing reaches both tabs and stays, in a text it made shorter", () => {
+        const { a, b, yA } = twoTabs(open);
+        typeAtEnd(a, 'The quick brown fox jumps over the lazy dog');
+        yUndoPluginKey.getState(a.state)?.undoManager.stopCapturing();
+        typeAtEnd(a, ' again');
+        b.commands.deleteRange({ from: 5, to: 41 });
+        undoIn(a, yA).commands.undo();
+        b.commands.insertContentAt(1, 'See ');
+        typeAtEnd(a, '!');
+        expect([a.getText(), b.getText()]).toEqual(['See The dog!', 'See The dog!']);
+    });
+
+    test("another tab's typing leaves the caret where it was", () => {
+        const { a, b, yA } = twoTabs(open);
+        typeAtEnd(a, 'The dog');
+        yUndoPluginKey.getState(a.state)?.undoManager.stopCapturing();
+        typeAtEnd(a, ' again');
+        a.commands.setTextSelection(2);
+        undoIn(a, yA).commands.undo();
+        typeAtEnd(b, '!');
+        expect(a.getText()).toBe('The dog!');
+        expect(a.state.selection.from).toBe(2);
+    });
 });
 
 // Comments don't reach a band, so a pasted anchor would mark text no card points at.
