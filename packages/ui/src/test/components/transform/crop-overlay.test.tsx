@@ -1,8 +1,9 @@
-// The crop overlay reports what a drag of a handle or of the picture does, counted from the draft the drag began with,
-// and ends each gesture once however it ends. It draws the whole picture around the frame, mirrored if it is flipped.
+// The crop overlay reports what a drag of a handle, a zoom grip or the picture does, counted from the draft the drag
+// began with, and ends each gesture once however it ends. It draws the whole picture around the frame, mirrored if it is
+// flipped.
 import { afterEach, expect, test } from 'bun:test';
 import type { CropChange, CropDraft } from '@workspace/lib/vector';
-import { cropOverlay, pointer } from '../../crop-gestures';
+import { cropHandle, cropOverlay, drag, pointer, zoomGrip } from '../../crop-gestures';
 import { installHappyDom } from '../../happy-dom';
 import { renderInDocument } from '../../render-in-document';
 
@@ -63,13 +64,13 @@ test('a dragged picture snaps flush to the frame within the same distance on scr
 });
 
 test.each([
-    ['a press that never moved', () => pointer('pointerup', document)],
-    ['an unmount', () => unmount()],
-])('%s ends the drag of the picture with no commit', async (_, end) => {
+    ['the picture', cropOverlay, []],
+    ['a zoom grip', () => zoomGrip('se'), [{ kind: 'photo', dx: 0, dy: 0, scale: 1 }]],
+] as const)('a press on %s that never moved ends with no commit', async (_, target, reported) => {
     const { heard } = await render();
-    await pointer('pointerdown', cropOverlay());
-    await end();
-    expect(heard).toEqual(['end']);
+    await pointer('pointerdown', target());
+    await pointer('pointerup', document);
+    expect(heard).toEqual([...reported, 'end']);
 });
 
 test('Escape ends the drag of the picture and goes no further', async () => {
@@ -87,6 +88,75 @@ test('Escape ends the drag of the picture and goes no further', async () => {
     expect(reached).toBe(false);
 });
 
+// What a press on a grip reports before it moves.
+const UNMOVED: CropChange = { kind: 'photo', dx: 0, dy: 0, scale: 1 };
+
+test('a zoom reports how the whole picture grew from its other corner, then commits and ends once', async () => {
+    const { heard, starts } = await render();
+    await drag(zoomGrip('se'), 200, 0);
+    await pointer('pointerup', document, 200);
+    expect(heard).toEqual([UNMOVED, { kind: 'photo', dx: 50, dy: 12.5, scale: 1.25 }, 'commit', 'end']);
+    expect(starts).toEqual([START, START]);
+});
+
+test('a zoom snaps flush to the frame within the same distance on screen as a drag', async () => {
+    const { heard } = await render();
+    await drag(zoomGrip('se'), -193, 0, false);
+    await pointer('pointermove', document, -190);
+    expect(heard).toEqual([
+        UNMOVED,
+        { kind: 'photo', dx: expect.closeTo(-50, 8), dy: expect.closeTo(-12.5, 8), scale: 0.75 },
+        { kind: 'photo', dx: -47.5, dy: -11.875, scale: 0.7625 },
+    ]);
+});
+
+test('Escape ends a zoom with the picture as it was and no commit', async () => {
+    const { heard } = await render();
+    await drag(zoomGrip('se'), 200, 0, false);
+    await act(async () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    await pointer('pointerup', document, 200);
+    expect(heard.slice(2)).toEqual([UNMOVED, 'end']);
+});
+
+const TARGETS: [string, () => Element | null][] = [
+    ['the picture', cropOverlay],
+    ['a zoom grip', () => zoomGrip('se')],
+    ['a handle', () => cropHandle('e')],
+];
+
+test.each(TARGETS)('a second finger starts nothing during a drag of %s, and can once it ended', async (_, target) => {
+    const { heard } = await render();
+    await drag(target(), 80, 0, false);
+    const during = [...heard];
+    for (const [, other] of TARGETS) {
+        await pointer('pointerdown', other(), 0, 0, { pointerId: 2 });
+        await pointer('pointermove', document, 40, 0, { pointerId: 2 });
+        await pointer('pointerup', document, 40, 0, { pointerId: 2 });
+    }
+    expect(heard).toEqual(during);
+    await pointer('pointerup', document, 80);
+    expect(heard).toEqual([...during, 'commit', 'end']);
+    for (const [, other] of TARGETS) await drag(other(), 80, 0);
+    expect(heard.filter((entry) => entry === 'end')).toHaveLength(4);
+});
+
+test.each(TARGETS)('an unmount during a drag of %s ends it once, with no commit', async (_, target) => {
+    const { heard } = await render();
+    await drag(target(), 80, 0, false);
+    await unmount();
+    unmount = async () => {};
+    expect(heard.filter((entry) => typeof entry === 'string')).toEqual(['end']);
+});
+
+test('the ring has a grip on each corner alone, under the black handles, and shows no size', async () => {
+    await render();
+    await pointer('pointerdown', zoomGrip('se'));
+    expect(document.querySelectorAll('.eigen-selection-handle').length).toBe(4);
+    expect(document.querySelectorAll('.top-full').length).toBe(0);
+    const order = [...document.querySelectorAll('.eigen-selection-handle, .eigen-crop-handle')];
+    expect(order.map((el) => el.classList.contains('eigen-crop-handle')).indexOf(true)).toBe(4);
+});
+
 test('a right-click is left to the host', async () => {
     const { heard } = await render();
     let reached = false;
@@ -100,16 +170,18 @@ test('a right-click is left to the host', async () => {
     expect(heard).toEqual([]);
 });
 
-test('the picture lies around the frame, mirrored about its middle', async () => {
+// The size is the picture's own inline style: a page's `img { height: auto }`, as a doc has, beats a class, and would
+// draw a stretched picture beside the part in the frame.
+test('the picture lies around the frame at its stretched size, mirrored about its middle', async () => {
     await render({ flipH: true, flipV: false });
-    const box = document.querySelector('img')?.parentElement;
-    expect([box?.style.left, box?.style.top, box?.style.width, box?.style.height]).toEqual([
+    const img = document.querySelector('img');
+    expect([img?.style.left, img?.style.top, img?.style.width, img?.style.height]).toEqual([
         '-50%',
         '0%',
         '200%',
         '100%',
     ]);
-    expect(box?.parentElement?.style.transform).toBe('scale(-1, 1)');
+    expect(img?.parentElement?.style.transform).toBe('scale(-1, 1)');
 });
 
 test('the faded picture leaves the frame open, for the host to draw', async () => {

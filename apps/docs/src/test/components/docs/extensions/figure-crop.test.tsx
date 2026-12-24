@@ -1,9 +1,11 @@
 // Crop mode in Docs: a double-click or Enter on a selected picture starts it, for a writer with a mouse. A black handle
-// moves the frame and a drag or an arrow key the picture under it. Nothing is written until a drop, which writes the
-// frame and the crop at once, within the column or the paper, and the edges a handle leaves alone stay where they are.
+// moves the frame, a drag or an arrow key the picture under it, and a grip zooms that picture. Nothing is written until
+// a drop, which writes the frame and the crop at once, within the column or the paper, and the edges a handle leaves
+// alone stay where they are.
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { NodeSelection } from '@tiptap/pm/state';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
+import { zoomGrip } from '@workspace/ui/test/crop-gestures';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -119,10 +121,11 @@ async function mountCropping(attrs: object = {}) {
     return mounted;
 }
 
-test('a double-click crops the picture, which draws no grips meanwhile and keeps its room on the page', async () => {
+test('a double-click crops the picture, which draws no grips but the zoom ones and keeps its room on the page', async () => {
     const { editor } = await mountCropping();
     expect(editor.state.selection.toJSON()).toEqual({ type: 'node', anchor: 2 });
-    expect(document.querySelectorAll('.eigen-selection-handle').length).toBe(0);
+    expect(document.querySelectorAll('.eigen-selection-handle').length).toBe(4);
+    expect(overlay()?.parentElement?.querySelectorAll('.eigen-selection-handle').length).toBe(4);
     expect(document.querySelectorAll('.eigen-crop-handle').length).toBe(8);
     // Paper has no overlay, so the picture prints from its own place.
     expect(content()?.querySelector('img')?.className).toContain('invisible print:visible');
@@ -236,14 +239,28 @@ test('a drag on the picture moves it under a frame that stays', async () => {
     expect(writes()).toBe(1);
 });
 
-test("a drag on the picture keeps a peer's resize done meanwhile", async () => {
+// The picture grows from its top left, from 200 × 100 to 260 × 130.
+test('a zoom writes the crop alone, once', async () => {
+    const { editor, writes } = await mountCropping({ width: 100, height: 100, crop: '0.25 0 0.25 0' });
+    const before = attrsAt(editor);
+    await drag(zoomGrip('se'), 60, 0);
+    expect(attrsAt(editor)).toEqual({ ...before, crop: '0.19231 0 0.42308 0.23077' });
+    expect(writes()).toBe(1);
+    expect(cropping()).toBe(true);
+});
+
+// The drag's 20 px are a tenth of the picture before and a thirtieth after. The zoom's 60 px make it 1.3 times as large
+// and move its middle by 30 and 15.
+test.each([
+    ['a drag on the picture', overlay, 20, '0.21667 0 0.28333 0'],
+    ['a zoom', () => zoomGrip('se'), 60, '0.26923 0.07692 0.34615 0.15385'],
+] as const)("%s keeps a peer's resize done meanwhile", async (_what, target, dx, crop) => {
     const { editor } = await mountCropping({ width: 100, height: 100, crop: '0.25 0 0.25 0' });
-    await pointer('pointerdown', overlay());
-    await pointer('pointermove', document, 20);
+    await pointer('pointerdown', target());
+    await pointer('pointermove', document, dx);
     await act(async () => void editor.commands.updateFigure({ width: 300, height: 300 }));
-    await pointer('pointerup', document, 20);
-    // The drag's 20 px are a tenth of the picture before and a thirtieth after.
-    expect(attrsAt(editor)).toMatchObject({ width: 300, height: 300, crop: '0.21667 0 0.28333 0' });
+    await pointer('pointerup', document, dx);
+    expect(attrsAt(editor)).toMatchObject({ width: 300, height: 300, crop });
 });
 
 // The frame and its crop belong together, so the last of two people who crop at once leaves no squashed picture.
@@ -286,9 +303,12 @@ test.each([
     expect(cropping()).toBe(true);
 });
 
-test('Escape during a drag drops that drag alone, and the next one ends the crop', async () => {
+test.each([
+    ['a handle', () => handle('w')],
+    ['a zoom grip', () => zoomGrip('nw')],
+])('Escape during a drag of %s drops that drag alone, and the next one ends the crop', async (_what, target) => {
     const { editor, writes } = await mountCropping();
-    await pointer('pointerdown', handle('w'));
+    await pointer('pointerdown', target());
     await pointer('pointermove', document, 50);
     await press(editor, 'Escape');
     await pointer('pointerup', document, 50);

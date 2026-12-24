@@ -2,7 +2,7 @@
 // doc: one picture, several, a selection with something else in it, and each command one undo step. Crop mode's ways in
 // and out, its drags and its arrow keys are here too. Reset, and a crop of a fitted picture, wait for the picture's size.
 import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
-import { cropHandle, cropOverlay, drag, loadPictures, pointer } from '../../../crop-gestures';
+import { cropHandle, cropOverlay, drag, loadPictures, pointer, zoomGrip } from '../../../crop-gestures';
 import { installHappyDom } from '../../../happy-dom';
 import { clickRow, menuRows } from '../../../menu-rows';
 import { renderInDocument } from '../../../render-in-document';
@@ -81,6 +81,7 @@ const ELEMENTS: (NewVectorElement & { id: string })[] = [
     { id: 'broken', type: 'image', x: 1200, ...box, mediaName: 'broken.png', crop: CROP, objectFit: 'fill' },
     { id: 'gone', type: 'image', x: 1500, ...box, mediaName: 'gone.png', crop: CROP, objectFit: 'fill' },
     { id: 'shape', type: 'rectangle', x: 1800, ...box },
+    { id: 'fits', type: 'image', x: 2100, ...box, y: 55, height: 50, mediaName: 'wide.png' },
 ];
 
 beforeEach(() => {
@@ -250,24 +251,27 @@ describe.each(DOORS)('from $door', ({ run, resetDisabled }) => {
         expect([field('wide'), field('tall')]).toEqual(before);
     });
 
-    test("Reset image takes each crop off at the picture's own ratio about its middle, in one undo step", async () => {
-        const before = [field('wide'), field('tall'), field('whole')];
-        await select(['wide', 'tall', 'whole']);
+    test('Reset image shows each picture whole at its own ratio about its middle, in one undo step', async () => {
+        const ids = ['wide', 'tall', 'whole', 'fits'];
+        const before = ids.map(field);
+        await select(ids);
         await editBefore();
-        await run(['wide', 'tall', 'whole'], 'Reset image');
-        expect([field('wide'), field('tall'), field('whole')]).toEqual([
+        await run(ids, 'Reset image');
+        expect(ids.map(field)).toEqual([
             { ...before[0], crop: '', height: 50, y: 55 },
             { ...before[1], crop: '', height: 400, y: -120 },
-            before[2],
+            { ...before[2], height: 50, y: 55 },
+            before[3],
         ]);
         expect([field('wide'), field('tall')].map(centre)).toEqual(before.slice(0, 2).map(centre));
         expect(undoManager.undoStack).toHaveLength(2);
         await act(async () => undoManager.undo());
-        expect([field('wide'), field('tall'), field('whole')]).toEqual(before);
+        expect(ids.map(field)).toEqual(before);
     });
 
     test.each([
-        ['is off for a picture with no crop', ['whole'], true],
+        ['is off for a whole picture at its own ratio', ['fits'], true],
+        ['is on for a whole picture in a box of another ratio', ['whole'], false],
         ['is on for a picture with a crop', ['wide'], false],
         ['is off for a picture whose file fails to load', ['broken'], true],
         ['is off for a picture whose file is gone', ['gone'], true],
@@ -452,6 +456,19 @@ describe('crop mode', () => {
         expect(cropOverlay()).not.toBeNull();
     });
 
+    // The picture grows from its top left to 500 × 200, so its right and lower side are cut off as seen.
+    test('a zoom writes the crop alone, once, in one undo step', async () => {
+        const before = stored('tall');
+        await select(['tall']);
+        await doubleClick('tall');
+        await drag(zoomGrip('se'), 100, 0);
+        expect(stored('tall')).toEqual({ ...before, crop: '0.2 0.2 0.4 0' });
+        expect(undoManager.undoStack).toHaveLength(1);
+        await act(async () => undoManager.undo());
+        expect(stored('tall')).toEqual(before);
+        expect(cropOverlay()).not.toBeNull();
+    });
+
     test('a handle dragged to the edge of the picture snaps, and a whole picture stores no crop', async () => {
         await select(['tall']);
         await doubleClick('tall');
@@ -550,14 +567,17 @@ describe('crop mode', () => {
         expect(stored('tall')).toEqual({ ...before, width: 260, crop: '0.25 0 0.1 0' });
     });
 
-    test('a drag of the picture moves it as a peer left it during the drag', async () => {
+    test.each([
+        ['a drag of the picture moves', cropOverlay, 40, '0.15 0 0.2 0'],
+        ['a zoom scales', () => zoomGrip('se'), 100, '0.2 0.2 0.28 0'],
+    ] as const)('%s it as a peer left it during the drag', async (_, target, dx, crop) => {
         const before = stored('tall');
         await select(['tall']);
         await doubleClick('tall');
-        await drag(cropOverlay(), 40, 0, false);
+        await drag(target(), dx, 0, false);
         await change('tall', { width: 260, crop: '0.25 0 0.1 0' });
-        await pointer('pointerup', document, 40, 0);
-        expect(stored('tall')).toEqual({ ...before, width: 260, crop: '0.15 0 0.2 0' });
+        await pointer('pointerup', document, dx, 0);
+        expect(stored('tall')).toEqual({ ...before, width: 260, crop });
     });
 
     // The picture's faded part starts at 200, left of its frame, and the shape in front of it covers its right part.
@@ -638,7 +658,7 @@ describe('crop mode', () => {
         await doubleClick('tall');
         const moved = await wheel();
         expect(await wheel()).not.toBe(moved);
-        for (const target of [cropOverlay(), cropHandle('e')]) {
+        for (const target of [cropOverlay(), cropHandle('e'), zoomGrip('se')]) {
             const before = scene()?.getAttribute('style');
             await drag(target, 30, 0, false);
             await wheel();

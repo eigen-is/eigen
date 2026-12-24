@@ -18,6 +18,8 @@ type TooltipButtonProps = {
     active?: boolean;
     preventFocusLoss?: boolean;
     type?: 'button' | 'submit' | 'reset';
+    // For a button that switches a mode on and off.
+    'aria-pressed'?: boolean;
 };
 
 export const TooltipButton = ({
@@ -31,6 +33,7 @@ export const TooltipButton = ({
     active = false,
     preventFocusLoss = false,
     type,
+    'aria-pressed': ariaPressed,
 }: TooltipButtonProps) => {
     const resolvedVariant = active ? 'secondary' : variant;
 
@@ -46,6 +49,7 @@ export const TooltipButton = ({
                     type={type}
                     // The button has no text, so the tooltip is its name.
                     aria-label={tooltipText}
+                    aria-pressed={ariaPressed}
                     onClick={onClick}
                     // Keeps the focus where it was on a press. The click still fires.
                     onMouseDown={preventFocusLoss ? (e: React.MouseEvent) => e.preventDefault() : undefined}

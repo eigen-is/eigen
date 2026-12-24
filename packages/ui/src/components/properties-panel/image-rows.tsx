@@ -8,15 +8,24 @@ import { TooltipButton } from '../layout/toolbar/tooltip-button';
 import { PropertyRow } from './properties-panel';
 
 // Pressed while the picture is being cropped, and pressed again it ends that.
-export function CropImageButton({
-    onCrop,
-    disabled,
-    cropping,
-}: {
-    onCrop: () => void;
-    disabled: boolean;
-    cropping: boolean;
-}) {
+type CropButtonProps = { onCrop: () => void; disabled: boolean; cropping: boolean };
+
+// The icon alone, for the end of a row that also says which part of the picture shows.
+export function CropImageIconButton({ onCrop, disabled, cropping }: CropButtonProps) {
+    return (
+        <TooltipButton
+            className="h-7 w-7"
+            icon={Crop}
+            tooltipText="Crop image"
+            active={cropping}
+            aria-pressed={cropping}
+            onClick={onCrop}
+            disabled={disabled}
+        />
+    );
+}
+
+export function CropImageButton({ onCrop, disabled, cropping }: CropButtonProps) {
     return (
         <Button
             variant={cropping ? 'secondary' : 'outline'}

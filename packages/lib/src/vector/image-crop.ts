@@ -1,8 +1,8 @@
 // The stored crop of a picture: which part of the source its frame shows. A crop is one string of four numbers, so two
 // people who crop at once never mix halves of two crops, and the reader takes only the text the writer writes. It also
 // says where the whole picture lies around its frame, which every surface that draws a picture asks, such as the canvas,
-// which crop draws a fitted picture, for a format that knows no fit, such as pptx, and what the frame becomes as the
-// crop comes off.
+// which crop draws a fitted picture, for a format that knows no fit, such as pptx, and when and how Reset image gives a
+// picture its own shape back.
 
 import type { ImageSize } from './image-fit';
 import type { ObjectFit } from './types';
@@ -73,8 +73,15 @@ export function fitCrop(fit: ObjectFit, picture: Partial<ImageSize>, box: ImageS
     return across ? { l: inset, t: 0, r: inset, b: 0 } : { l: 0, t: inset, r: 0, b: inset };
 }
 
-// The frame of a picture as Reset image takes its crop off: the picture's own ratio gives the height, and the width and
-// the middle hold still, as in Google Slides.
+// Whether Reset image has something to do: a crop, or a box of another ratio than the picture's. A box with one side
+// rounded to a pixel is still at the picture's ratio.
+export function isReshaped({ crop, width, height }: { crop?: string | null } & ImageSize, picture: ImageSize): boolean {
+    const ratio = picture.width / picture.height;
+    return !!crop || (Math.abs(height - width / ratio) >= 1 && Math.abs(width - height * ratio) >= 1);
+}
+
+// The frame of a picture after Reset image: the picture's own ratio gives the height, and the width and the middle hold
+// still, as in Google Slides.
 export function uncroppedFrame(
     { y, width, height }: { y: number } & ImageSize,
     picture: ImageSize,

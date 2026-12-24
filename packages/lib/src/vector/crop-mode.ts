@@ -1,7 +1,8 @@
 // The math of cropping a picture by hand: a frame that shows part of a picture, and the whole picture around it. A
-// handle moves the frame while the picture holds still on screen, and a drag or an arrow key moves the picture under a
-// still frame. It works along the frame's own turned axes and on the picture as seen, so after its flips. Every crop it
-// answers can be stored, and it says which fields a drop stores. Every host of a crop mode asks it, such as the canvas.
+// handle moves the frame while the picture holds still on screen, and a drag, an arrow key or a zoom moves or scales the
+// picture under a still frame. It works along the frame's own turned axes and on the picture as seen, so after its
+// flips. Every crop it answers can be stored, and it says which fields a drop stores. Every host of a crop mode asks
+// it, such as the canvas.
 
 import type { Box } from './geometry';
 import { boxCenter, ORIGIN, rotatePoint } from './geometry';
@@ -21,8 +22,9 @@ import type { VectorImageElement } from './types';
 
 type CropFlips = Pick<VectorImageElement, 'flipH' | 'flipV'>;
 export type CropDraft = { frame: Box; crop: ImageCrop };
-// `next` is where a handle puts the frame. `dx` and `dy` are the picture's move since the drag began, in scene units.
-export type CropChange = { kind: 'frame'; next: Box } | { kind: 'photo'; dx: number; dy: number };
+// `next` is where a handle puts the frame. `dx` and `dy` are how far the picture's middle moved since the drag began, in
+// scene units, and a zoom also has the `scale` about that middle.
+export type CropChange = { kind: 'frame'; next: Box } | { kind: 'photo'; dx: number; dy: number; scale?: number };
 
 // The stored bounds, a step of the rounding inside them.
 const MAX_SIDE = 0.99999;
@@ -47,7 +49,13 @@ export function applyCropChange(start: CropDraft, change: CropChange, flips: Cro
     const { x, y } = seenAxes(start, flips);
     if (change.kind === 'photo') {
         const move = rotatePoint({ x: change.dx, y: change.dy }, ORIGIN, -start.frame.angle);
-        return { frame: start.frame, crop: cropOf(movePhoto(x, move.x), movePhoto(y, move.y), flips) };
+        if (change.scale === undefined) {
+            return { frame: start.frame, crop: cropOf(movePhoto(x, move.x), movePhoto(y, move.y), flips) };
+        }
+        const across = zoomPath(x, move.x, change.scale);
+        const down = zoomPath(y, move.y, change.scale);
+        const t = Math.min(across.end, down.end);
+        return { frame: start.frame, crop: cropOf(across.at(t), down.at(t), flips) };
     }
     const to = spansOf(start.frame, change.next);
     const across = moveFrame(x, to.x);
@@ -73,6 +81,12 @@ export function cropWrites(
     return { crop, width, height, ...(x !== start.frame.x && { x }), ...(y !== start.frame.y && { y }) };
 }
 
+// The whole picture's box in the scene, turned as its frame is.
+export function photoBox(draft: CropDraft, flips: CropFlips): Box {
+    const { x, y } = seenAxes(draft, flips);
+    return boxOf(draft.frame, photoSpan(x), photoSpan(y));
+}
+
 // The frame, with each edge that moved held to an edge of the picture within `threshold` scene units.
 export function snapFrameToPhoto(start: CropDraft, next: Box, flips: CropFlips, threshold: number): Box {
     const { x, y } = seenAxes(start, flips);
@@ -96,6 +110,29 @@ export function snapPhotoToFrame(
     const snapped = { x: nearest(move.x, flush(x), threshold), y: nearest(move.y, flush(y), threshold) };
     const { x: sx, y: sy } = rotatePoint(snapped, ORIGIN, angle);
     return { dx: sx, dy: sy };
+}
+
+// The zoom that takes the picture to the box `next`, or to where an edge that moved is flush with the frame's if every
+// edge is within `threshold` scene units of that. A wide picture would else leap sideways to close a small gap above it.
+export function snapZoomToFrame(
+    start: CropDraft,
+    next: Box,
+    flips: CropFlips,
+    threshold: number,
+): { dx: number; dy: number; scale: number } {
+    const { x, y } = seenAxes(start, flips);
+    const to = spansOf(start.frame, next);
+    const gaps = [...edgeGaps(x, to.x), ...edgeGaps(y, to.y)].filter(({ was, now }) => Math.abs(now - was) > MOVED);
+    const furthest = Math.max(...gaps.map(({ was, now }) => Math.abs(now - was)));
+    const flush = gaps.map(({ was, now }) => was / (was - now));
+    const t = nearest(1, flush, threshold / furthest);
+    const from = photoBox(start, flips);
+    const [middle, moved] = [boxCenter(from), boxCenter(next)];
+    return {
+        dx: (moved.x - middle.x) * t,
+        dy: (moved.y - middle.y) * t,
+        scale: 1 + (next.width / from.width - 1) * t,
+    };
 }
 
 // One axis of the crop as seen: the shares cut off before and after the frame, half the frame and the whole picture's
@@ -131,6 +168,29 @@ function movePhoto({ before, after, photo }: Axis, distance: number): Cuts {
     return { before: before + step, after: after - step };
 }
 
+// A zoom goes in a straight line from the picture as it is, at 0, to the one asked for, at 1. `end` is how far this axis
+// can go within the bounds. Both axes stop at the same point, so the ratio and the fixed corner hold there too.
+function zoomPath({ before, after, photo }: Axis, distance: number, scale: number) {
+    const growth = scale - 1;
+    // How much each cut gains at 1, as a share of the picture's length at 0.
+    const gain = { before: growth / 2 - distance / photo, after: growth / 2 + distance / photo };
+    // What is left of each bound at 0, and what that gains at 1.
+    const room = [
+        [before - MIN_CROP_SIDE, gain.before - MIN_CROP_SIDE * growth],
+        [after - MIN_CROP_SIDE, gain.after - MIN_CROP_SIDE * growth],
+        [MAX_SIDE - before, MAX_SIDE * growth - gain.before],
+        [MAX_SIDE - after, MAX_SIDE * growth - gain.after],
+        [1 - before - after - MIN_KEPT, -MIN_KEPT * growth],
+    ];
+    return {
+        end: Math.min(1, ...room.map(([left, gained]) => (left + gained < 0 ? Math.max(0, -left / gained) : 1))),
+        at: (t: number): Cuts => ({
+            before: (before + gain.before * t) / (1 + growth * t),
+            after: (after + gain.after * t) / (1 + growth * t),
+        }),
+    };
+}
+
 // The cuts that hold the picture still while the frame's edges move to `to`, and the span they allow.
 function moveFrame({ before, after, half, photo }: Axis, to: Span): Cuts & { span: Span } {
     const wanted = { before: before + (to.from + half) / photo, after: after + (half - to.to) / photo };
@@ -150,15 +210,30 @@ function moveFrame({ before, after, half, photo }: Axis, to: Span): Cuts & { spa
     };
 }
 
-function snapSpan({ before, after, half, photo }: Axis, span: Span, threshold: number): Span {
-    const edges = [-half - before * photo, half + after * photo];
+function photoSpan({ before, after, half, photo }: Axis): Span {
+    return { from: -half - before * photo, to: half + after * photo };
+}
+
+// How far each edge of the picture is from the same edge of the frame, before a zoom to `to` and after it.
+function edgeGaps(axis: Axis, to: Span): { was: number; now: number }[] {
+    const { from: start, to: end } = photoSpan(axis);
+    return [
+        { was: start + axis.half, now: to.from + axis.half },
+        { was: end - axis.half, now: to.to - axis.half },
+    ];
+}
+
+function snapSpan(axis: Axis, span: Span, threshold: number): Span {
+    const { half } = axis;
+    const photo = photoSpan(axis);
+    const edges = [photo.from, photo.to];
     const from = Math.abs(span.from + half) > MOVED ? nearest(span.from, edges, threshold) : span.from;
     const to = Math.abs(span.to - half) > MOVED ? nearest(span.to, edges, threshold) : span.to;
     return from === span.from && to === span.to ? span : { from, to };
 }
 
 function nearest(value: number, edges: number[], threshold: number): number {
-    const [closest] = edges.toSorted((a, b) => Math.abs(a - value) - Math.abs(b - value));
+    const [closest = value] = edges.toSorted((a, b) => Math.abs(a - value) - Math.abs(b - value));
     return Math.abs(closest - value) < threshold ? closest : value;
 }
 

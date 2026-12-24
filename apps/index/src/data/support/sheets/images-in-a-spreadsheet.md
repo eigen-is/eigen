@@ -39,7 +39,8 @@ On a computer, you can choose which part of an image shows. A phone shows the cr
 1. Double-click the image, or select it and click **Crop image** in the **Image** panel.
 2. Drag a black handle to choose what stays. The rest of the picture shows faded.
 3. Drag the picture to move it under the frame, or use the arrow keys.
-4. Press **Enter** or **Esc**, or click a cell.
+4. Drag a blue corner to make the picture larger or smaller behind the frame.
+5. Press **Enter** or **Esc**, or click a cell.
 
 Double-click the image again to change the crop, or choose **Reset image** to see the whole picture. The image keeps its width, and its height follows the picture.
 
@@ -55,7 +56,7 @@ Right-click an image for its menu:
 
 - **Cut** and **Copy**, to paste the image here, in another spreadsheet, or in Docs, Slides, or Vector.
 - **Duplicate** puts a copy on top.
-- **Crop image**, **Flip horizontally**, **Flip vertically**, and **Reset image** change how the picture shows. The **Image** panel has them too.
+- **Crop image**, **Flip horizontally**, **Flip vertically**, and **Reset image** change how the picture shows. **Reset image** also gives a stretched picture its own proportions back. The **Image** panel has them too.
 - **Order** brings the image in front of the images and charts it overlaps, or sends it behind them.
 - **Download original image** saves the image file at its full size.
 - **Delete** removes it.

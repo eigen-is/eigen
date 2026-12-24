@@ -1,11 +1,19 @@
-// Crop mode's picture and handles: the whole picture where it lies, its cut-off part faded over the page, and black
-// handles on the frame. A handle moves the frame, and a drag on the picture moves the picture under it, both snapping
-// to each other's edges. It draws the host's draft and reports each change, while the host draws what the frame shows,
-// stores the result and owns the keys. A host, such as the canvas or a sheet, mounts it while a picture is being
-// cropped.
+// Crop mode's picture and handles: the whole picture where it lies, its cut-off part faded over the page, a selection
+// ring around it and black handles on the frame. A black handle moves the frame, a drag on the picture moves the picture
+// under it and a grip of the ring zooms the picture there, all snapping to each other's edges. It draws the host's draft
+// and reports each change, while the host draws what the frame shows, stores the result and owns the keys. A host, such
+// as the canvas or a sheet, mounts it while a picture is being cropped.
 
 import type { Box, CropChange, CropDraft, ImageCrop } from '@workspace/lib/vector';
-import { cropCss, flipCss, SNAP_SCREEN_THRESHOLD, snapFrameToPhoto, snapPhotoToFrame } from '@workspace/lib/vector';
+import {
+    cropCss,
+    flipCss,
+    photoBox,
+    SNAP_SCREEN_THRESHOLD,
+    snapFrameToPhoto,
+    snapPhotoToFrame,
+    snapZoomToFrame,
+} from '@workspace/lib/vector';
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { usePointerDrag } from '../../hooks/use-pointer-drag';
 import type { ObjectTransformProps } from './object-transform';
@@ -53,10 +61,17 @@ export function CropOverlay({
 
     const draggingRef = useRef(false);
     const startDrag = usePointerDrag(draggingRef);
-    const endDrag = useEffectEvent(() => {
-        if (draggingRef.current) onGestureEnd();
-    });
-    useEffect(() => () => endDrag(), []);
+    const reportTransform = (change: CropChange) => {
+        draggingRef.current = true;
+        onTransform(change, start);
+    };
+    const endGesture = () => {
+        if (!draggingRef.current) return;
+        draggingRef.current = false;
+        onGestureEnd();
+    };
+    const endOnUnmount = useEffectEvent(endGesture);
+    useEffect(() => () => endOnUnmount(), []);
 
     const onPhotoPointerDown = (e: React.PointerEvent) => {
         if (e.button !== 0) return;
@@ -77,9 +92,18 @@ export function CropOverlay({
     };
 
     const snap = (box: Box) => snapFrameToPhoto(start, snapBox?.(box) ?? box, flips, threshold);
+    const zoomTo = (box: Box): CropChange => ({ kind: 'photo', ...snapZoomToFrame(start, box, flips, threshold) });
 
     return (
-        <>
+        <div
+            className="eigen-crop-overlay contents"
+            // A second finger on the picture, a grip or a handle starts nothing.
+            onPointerDownCapture={(e) => {
+                if (!draggingRef.current) return;
+                e.preventDefault();
+                e.stopPropagation();
+            }}
+        >
             <div
                 data-crop-overlay
                 className="absolute cursor-move touch-none pointer-events-auto"
@@ -87,17 +111,27 @@ export function CropOverlay({
                 onPointerDown={onPhotoPointerDown}
             >
                 <div className="absolute inset-0" style={{ transform: flipCss(flips) }}>
-                    <div className="outline outline-selection-handle" style={cropCss(crop)}>
-                        <img
-                            src={src}
-                            alt=""
-                            draggable={false}
-                            className="size-full max-w-none opacity-40"
-                            style={{ clipPath: outsideFrame(crop) }}
-                        />
-                    </div>
+                    <img
+                        src={src}
+                        alt=""
+                        draggable={false}
+                        className="opacity-40"
+                        style={{ ...cropCss(crop), clipPath: outsideFrame(crop) }}
+                    />
                 </div>
             </div>
+            <ObjectTransform
+                box={photoBox(start, flips)}
+                boxToStyle={boxToStyle}
+                screenDeltaToScene={screenDeltaToScene}
+                showRotate={false}
+                resizeMode="aspect"
+                formatSize={null}
+                onTransform={(next) => reportTransform(zoomTo(next))}
+                onCommit={(next) => onCommit(zoomTo(next), start)}
+                onGestureEnd={endGesture}
+            />
+            {/* Last, so a black handle takes the press where a grip lies under it. */}
             <ObjectTransform
                 look="crop"
                 box={frame}
@@ -107,10 +141,10 @@ export function CropOverlay({
                 minSize={minSize}
                 snapBox={snap}
                 formatSize={formatSize}
-                onTransform={(next) => onTransform({ kind: 'frame', next }, start)}
+                onTransform={(next) => reportTransform({ kind: 'frame', next })}
                 onCommit={(next) => onCommit({ kind: 'frame', next }, start)}
-                onGestureEnd={onGestureEnd}
+                onGestureEnd={endGesture}
             />
-        </>
+        </div>
     );
 }

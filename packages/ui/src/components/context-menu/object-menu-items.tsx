@@ -148,7 +148,7 @@ export type ImageActions = {
     canCrop?: boolean;
     onFlip: (axis: FlipAxis) => void;
     onReset: () => void;
-    // False without a crop to take off, and while the picture's own size isn't known.
+    // False for a whole picture at its own ratio, and while the picture's own size isn't known.
     canReset: boolean;
 };
 

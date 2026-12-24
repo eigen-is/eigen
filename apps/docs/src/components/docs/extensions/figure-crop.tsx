@@ -15,6 +15,7 @@ import {
     ARROW_KEYS,
     applyCropChange,
     clamp,
+    isReshaped,
     NO_CROP,
     NUDGE_STEP,
     NUDGE_STEP_LARGE,
@@ -59,6 +60,15 @@ export function canCrop(editor: Editor, pos: number): boolean {
     return !!readFigureAttrs(node.attrs).width && (figureImage(editor.view, pos)?.naturalWidth ?? 0) > 0;
 }
 
+// Whether Reset image has something to do for the figure at `pos`: a crop, or a stored height that stretches its picture.
+export function canReset(editor: Editor, pos: number): boolean {
+    const { width, height, crop } = readFigureAttrs(editor.state.doc.nodeAt(pos)?.attrs ?? {});
+    if (crop) return true;
+    const { naturalWidth = 0, naturalHeight = 0 } = figureImage(editor.view, pos) ?? {};
+    if (!width || !height || !naturalWidth || !naturalHeight) return false;
+    return isReshaped({ width, height }, { width: naturalWidth, height: naturalHeight });
+}
+
 export function startCropping(editor: Editor, pos: number): boolean {
     const { doc, tr } = editor.state;
     const node = doc.nodeAt(pos);
@@ -101,15 +111,15 @@ function writeFrame(editor: Editor, pos: number, start: Box, { frame, crop }: Cr
     });
 }
 
-// Moves the picture as stored now under its frame, so a peer's resize done meanwhile stays.
-function movePicture(editor: Editor, pos: number, dx: number, dy: number) {
+// Moves or zooms the picture as stored now under its frame, so a peer's resize done meanwhile stays.
+function movePicture(editor: Editor, pos: number, change: Extract<CropChange, { kind: 'photo' }>) {
     const figure = readFigureAttrs(editor.state.doc.nodeAt(pos)?.attrs ?? {});
     const { width } = figure;
     const ratio = pictureRatio(editor.view, pos);
     const height = figure.height ?? (width && ratio ? width / ratio : null);
     if (!width || !height) return;
     const start = cropStart(figure, { width, height });
-    const crop = serializeCrop(applyCropChange(start, { kind: 'photo', dx, dy }, flipsOf(figure)).crop);
+    const crop = serializeCrop(applyCropChange(start, change, flipsOf(figure)).crop);
     if (crop === serializeCrop(start.crop)) return;
     editor.commands.resizeFigure(pos, { crop: crop || null, ...(!figure.height && { height: start.frame.height }) });
 }
@@ -125,7 +135,7 @@ export const CropKeys = Extension.create({
         const nudge = (dx: number, dy: number) => () => {
             const pos = selectedFigureAt(editor.state, 'figure');
             if (pos === null || !isCropping(editor.state)) return false;
-            movePicture(editor, pos, dx, dy);
+            movePicture(editor, pos, { kind: 'photo', dx, dy });
             return true;
         };
         const arrows = ARROW_KEYS.flatMap(([key, x, y]) => [
@@ -217,7 +227,7 @@ export function FigureCrop({ editor, getPos, figure, src, size, getMaxWidth, scr
                 onCommit={(change, start) => {
                     const pos = getPos();
                     if (pos === undefined) return;
-                    if (change.kind === 'photo') movePicture(editor, pos, change.dx, change.dy);
+                    if (change.kind === 'photo') movePicture(editor, pos, change);
                     else writeFrame(editor, pos, start.frame, applied(change, start));
                 }}
                 onGestureEnd={() => {

@@ -53,10 +53,10 @@ Shown only for image objects.
 
 | Control | What it does |
 |---|---|
-| **Crop image** | Lets you choose which part of the picture shows. Click it again when you're done |
 | **Flip** | Mirrors the picture horizontally or vertically |
 | **Fit** | How the picture fills its box: **Stretch**, **Fit**, or **Fill** |
-| **Reset image** | Takes a crop off. See [Flip or reset an image](/support/vector/arrange-and-align#flip-or-reset-an-image) |
+| **Crop image** | The crop button beside the **Fit** dropdown. It lets you choose which part of the picture shows. Click it again when you're done |
+| **Reset image** | Takes the crop off and gives the picture its own proportions back. See [Flip or reset an image](/support/vector/arrange-and-align#flip-or-reset-an-image) |
 
 ## Fill
 

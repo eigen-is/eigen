@@ -70,8 +70,8 @@ export type ObjectTransformProps = {
     // Snaps a resized box, such as to the canvas's guides. It is skipped while the ratio is kept or Alt resizes from
     // the center, which a snap would break.
     snapBox?: (b: Box) => Box;
-    // The text shown during a resize.
-    formatSize?: (box: Box) => string;
+    // The text shown during a resize. Null shows none.
+    formatSize?: ((box: Box) => string) | null;
     // A preview, never a write, which the host hands back as `box`. The first comes at the press, so a host can hold
     // its viewport still from there: a pan or a zoom during the drag would put the box in the wrong place.
     onTransform: (next: Box) => void;
@@ -114,6 +114,7 @@ export function ObjectTransform({
     );
 
     const startResize = (e: React.PointerEvent, mode: string) => {
+        if (e.button !== 0) return;
         e.preventDefault();
         e.stopPropagation();
         // A second finger on another grip starts nothing.
@@ -200,6 +201,7 @@ export function ObjectTransform({
     };
 
     const startRotate = (e: React.PointerEvent) => {
+        if (e.button !== 0) return;
         e.preventDefault();
         e.stopPropagation();
         if (dragAbort.current && !dragAbort.current.signal.aborted) return;
@@ -332,7 +334,7 @@ export function ObjectTransform({
                     {Math.round(normalizeAngle(box.angle))}°
                 </div>
             )}
-            {dragging && !rotating && (
+            {dragging && !rotating && formatSize && (
                 <div
                     className="absolute left-1/2 top-full mt-2 pointer-events-none whitespace-nowrap rounded bg-foreground px-1.5 py-0.5 text-xs text-background"
                     style={{ transform: `translateX(-50%) rotate(${-box.angle}deg)` }}

@@ -5,7 +5,7 @@ type: how-to
 tags: [docs, images, charts, tables, formatting, editor]
 related: [docs/format-text, docs/get-started]
 order: 50
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 Insert images, charts, and tables anywhere in a document. Images come from your device or from Drive. Charts start with sample data you then edit. Tables start as a 3×3 grid that you grow from there.
@@ -27,12 +27,12 @@ On a wide screen, selecting an image also opens the **Image** panel on the right
 - **Width** and **Height**: type a size in centimeters. Uncheck **Keep aspect ratio** to stretch the image.
 - **Style**: put the image on its own line, float it left or right with the text wrapping around it, or place it behind or in front of the text.
 - **Align**: for an image on its own line, choose left, center, or right.
-- **Alt**: add alternative text for screen readers.
 - **Cap**: add a caption beneath the image.
-- **Crop image**: choose which part of the image shows. See [Crop an image](#crop-an-image).
 - **Flip**: mirror the image horizontally or vertically.
-- **Reset image**: take a crop off and give the image its own proportions back.
+- **Alt**: add alternative text for screen readers.
+- **Crop image**: choose which part of the image shows. See [Crop an image](#crop-an-image).
 - **Replace image**: swap in a different file at the same place.
+- **Reset image**: take a crop off, and give a cropped or stretched image its own proportions back.
 
 **Format → Image** has **Replace image**, the flips, **Reset image**, and the same styles, on any screen. On a computer it has **Crop image** too.
 
@@ -43,7 +43,8 @@ On a computer, you can choose which part of an image shows. A phone shows the cr
 1. Double-click the image, or select it and click **Crop image** in the **Image** panel.
 2. Drag a black handle to choose what stays. The rest of the picture shows faded.
 3. Drag the picture to move it under the frame, or use the arrow keys.
-4. Press **Enter** or **Esc**, or click outside the picture.
+4. Drag a blue corner to make the picture larger or smaller behind the frame.
+5. Press **Enter** or **Esc**, or click outside the picture.
 
 Double-click the image again to change the crop, or choose **Reset image** to see the whole picture.
 

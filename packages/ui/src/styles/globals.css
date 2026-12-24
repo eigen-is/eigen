@@ -846,6 +846,28 @@
         @apply absolute h-3 w-3 bg-background border border-selection-handle rounded-sm;
     }
 
+    /* A finger hits the zoom grips of a crop from 12px further out, never further in, where it drags the picture. They
+       come in the order nw, ne, sw, se. */
+    @media (pointer: coarse) {
+        .eigen-crop-overlay .eigen-selection-handle::after {
+            content: "";
+            position: absolute;
+            inset: -1px;
+        }
+        .eigen-crop-overlay .eigen-selection-handle:nth-child(odd)::after {
+            left: -13px;
+        }
+        .eigen-crop-overlay .eigen-selection-handle:nth-child(even)::after {
+            right: -13px;
+        }
+        .eigen-crop-overlay .eigen-selection-handle:nth-child(-n + 2)::after {
+            top: -13px;
+        }
+        .eigen-crop-overlay .eigen-selection-handle:nth-child(n + 3)::after {
+            bottom: -13px;
+        }
+    }
+
     /* The frame of a picture being cropped. Black with a light edge, so it reads on a dark picture and a light one. */
     .eigen-crop-frame {
         outline: 1px solid rgb(0 0 0 / 0.5);

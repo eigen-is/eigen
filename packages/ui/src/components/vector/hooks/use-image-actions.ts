@@ -4,7 +4,7 @@
 
 import { useMediaResolver } from '@workspace/lib/drive';
 import type { ImageSize, VectorElement, VectorElementPatch, VectorImageElement } from '@workspace/lib/vector';
-import { drawnCrop, flipImage, uncroppedFrame } from '@workspace/lib/vector';
+import { drawnCrop, flipImage, isReshaped, uncroppedFrame } from '@workspace/lib/vector';
 import { useImageSizes } from '../../../hooks/use-image-sizes';
 import type { ImageActions } from '../../context-menu';
 
@@ -16,11 +16,14 @@ export function useImageActions(
 ): Required<ImageActions> & { cropping: boolean } {
     const { resolveMediaUrl } = useMediaResolver();
     const images = elements.filter((el): el is VectorImageElement => el.type === 'image');
-    const cropped = images.filter((el) => el.crop !== '');
     const sole = elements.length === 1 ? images[0] : undefined;
-    const sizes = useImageSizes((sole ? [sole] : cropped).flatMap((el) => resolveMediaUrl(el.mediaName) ?? []));
+    const sizes = useImageSizes(images.flatMap((el) => resolveMediaUrl(el.mediaName) ?? []));
     const sizeOf = (el: VectorImageElement): ImageSize | null | undefined =>
         sizes.get(resolveMediaUrl(el.mediaName) ?? '');
+    const resetOf = (el: VectorImageElement): VectorElementPatch | null => {
+        const size = sizeOf(el);
+        return size && isReshaped(el, size) ? { crop: '', ...uncroppedFrame(el, size) } : null;
+    };
     const canCrop = !!sole && !!resolveMediaUrl(sole.mediaName) && drawnCrop(sole, sizeOf(sole)) !== null;
     const cropping = canCrop && sole.id === croppingId;
 
@@ -29,11 +32,8 @@ export function useImageActions(
         canCrop,
         onCrop: () => setCroppingId(sole && !cropping ? sole.id : null),
         onFlip: (axis) => changeEach((el) => (el.type === 'image' ? flipImage(el, axis) : {})),
-        canReset: cropped.length > 0 && cropped.every(sizeOf),
-        onReset: () =>
-            changeEach((el) => {
-                const size = el.type === 'image' && el.crop ? sizeOf(el) : undefined;
-                return size ? { crop: '', ...uncroppedFrame(el, size) } : {};
-            }),
+        // Never half of them: a cropped picture without a size can't be reset.
+        canReset: images.some(resetOf) && images.every((el) => !el.crop || sizeOf(el)),
+        onReset: () => changeEach((el) => (el.type === 'image' && resetOf(el)) || {}),
     };
 }

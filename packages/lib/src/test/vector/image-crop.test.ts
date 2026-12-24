@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { cropCss, cropPlacement, fitCrop, parseCrop, serializeCrop } from '../../vector/image-crop';
+import { cropCss, cropPlacement, fitCrop, isReshaped, parseCrop, serializeCrop } from '../../vector/image-crop';
 
 const crop = (l: number, t: number, r: number, b: number) => ({ l, t, r, b });
 
@@ -84,9 +84,19 @@ test("a crop in CSS places the whole picture around its frame in percentages, pa
     });
 });
 
+const wide = { width: 400, height: 100 };
+const tall = { width: 100, height: 400 };
+test.each([
+    ['a cropped picture', wide, { crop: '0.25 0 0.25 0', width: 200, height: 50 }, true],
+    ['a picture in a box of another ratio', wide, { crop: '', width: 200, height: 52 }, true],
+    ['a picture at its own ratio', wide, { crop: '', width: 200, height: 50 }, false],
+    ['a wide picture with its height rounded', wide, { crop: '', width: 210, height: 53 }, false],
+    ['a tall picture with its width rounded', tall, { crop: '', width: 13, height: 50 }, false],
+])('%s has a shape to reset, or none', (_, picture, box, reshaped) => {
+    expect(isReshaped(box, picture)).toBe(reshaped);
+});
+
 describe('the crop that draws a fit', () => {
-    const wide = { width: 400, height: 100 };
-    const tall = { width: 100, height: 400 };
     const square = { width: 200, height: 200 };
 
     test.each([
