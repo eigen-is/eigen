@@ -6,101 +6,78 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Added
 
-- **Rules panel in Sheets** — **Format → Conditional formatting** and **Data → Data validation** open a panel beside the grid with every rule on the sheet. Drag on the grid to set a rule's range. The cells show a conditional format while you edit it
-- **Changing conditional formats in Sheets** — click a rule to edit it, also one from an Excel file, and move rules up or down. The top rule wins
-- **Formulas in conditional formatting** — color cells by a formula of your own, such as `=$A1>10`
-- **Text style in conditional formatting** — a rule can make text bold, italic, underlined or struck through, and **Stop if true** keeps the rules below it off its cells
-- **Color scales in Sheets** — a color can stand at a number, a percent or a percentile, typed or read from a cell with a formula such as `=F1`. Excel files keep such a scale, coming in and going out
-- **Formulas that show dates and money in Sheets** — a formula takes its number format from what it calculates with. `=TODAY()` shows a date instead of a number such as 46379, and a sum of euros shows euros
-- **Paste values only in Sheets** — Ctrl+Shift+V (Mac: ⇧⌘V, in Safari ⌥⇧⌘V) or the **Edit** or right-click menu pastes the values of copied cells without formulas or formatting. The cells you paste into keep their own look
-- **Drop-down lists in Sheets** — a new drop-down list starts with the values its cells already hold, and each option has its own line. Give an option a color, and its cells show it as a colored pill
+- **Rules panel in Sheets** — **Format → Conditional formatting** and **Data → Data validation** open a panel with every rule on the sheet. Click a conditional format to edit it, or move it up so it wins
+- **More in conditional formatting** — color cells by a formula of your own, such as `=$A1>10`, and make their text bold, italic, underlined or struck through. **Stop if true** keeps the rules below off those cells
+- **Color scales in Sheets** — a color can stand at a number, a percent or a percentile, typed or read from a cell. Excel files keep such a scale, coming in and going out
+- **Formulas that show dates and money in Sheets** — `=TODAY()` shows a date instead of a number such as 46379, and a sum of euros shows euros
+- **Paste values only in Sheets** — Ctrl+Shift+V (Mac: ⇧⌘V, in Safari ⌥⇧⌘V) or the **Edit** or right-click menu pastes the values of copied cells without formulas or formatting
+- **Drop-down lists in Sheets** — a new list starts with the values its cells already hold. Give an option a color, and its cells show it as a colored pill
 - **Cells that don't fit a rule** — while you edit a data validation rule in Sheets, the panel counts the cells that break it. On a computer, **Show** takes you to the next one
-- **Combo charts** — in Docs, Sheets, Slides and Vector, pick **Combo** as a chart's type to mix columns, lines and areas. A series can have its own axis on the right, and each line its own width. Excel, Word and PowerPoint charts of this kind come in and go out
-- **Points and smooth lines in charts** — a line in a chart can show a dot on each value and be drawn as a curve
-- **What an Office file left out** — when you convert an Excel, Word or PowerPoint file in Drive, a message counts what didn't come across, as it does after an import. In Excel files it also counts the formula results that no longer update, and no longer the data bars that did come in
-- **Quick preview of a board** — select a Stickies board in Drive and press Space to see its columns and cards. Drive's details show them too
-- **Your own folders in Mail** — **+** beside **Folders** makes one, and a folder's pencil renames or deletes it. A deleted folder's mail moves to Trash. **Move to folder → New folder** makes one and moves the mail into it
+- **Combo charts** — in Docs, Sheets, Slides and Vector, a **Combo** chart mixes columns, lines and areas, with a second axis on the right if you like. Excel, Word and PowerPoint files keep them, coming in and going out
+- **Lines in charts** — a line can show a dot on each value, be drawn as a curve and have its own width
+- **What an Office file left out** — when you convert an Excel, Word or PowerPoint file in Drive, a message counts what didn't come across, also the Excel formula results that no longer update
+- **Quick preview of a board** — select a Stickies board in Drive and press Space to see its columns and cards
+- **Your own folders in Mail** — **+** beside **Folders** makes one, and a folder's pencil renames or deletes it. A deleted folder's mail moves to Trash
 - **An expiry date on shared links in Drive** — under **General access** in the **Share** dialog, **Add expiry** closes a link after the day you pick. People you added by name keep their access. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Server metrics for Prometheus** — put `EIGEN_METRICS_TOKEN` in `.env.production`, and a monitor reads the version, backups, disk, accounts and failed sign-ins from `/eigen/metrics`. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **People from your login system** — put `EIGEN_SCIM_TOKEN` in `.env.production`, and your login system, such as authentik, creates accounts for new people on your SSO domain and deactivates the ones you disable or remove there. Reactivating stays in Admin. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Mail search by date and attachment** — type `after:2026-12-01`, `before:2027-01-01` or `has:attachment` in ⌘K or in the box above Mail's list. That box takes `from:` and `to:` now too. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Mail apps that set themselves up** — Thunderbird finds your mail server by your email address, also when your mail domain differs from your web address, and offers your calendars and contacts when the two share a domain. For that, `autoconfig.` before the mail domain must point at your server. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Invitations that were not sent** — when your server can't send a guest the email about your event, the bell says who got nothing. It also tells you when your own answer to an invitation from outside could not be sent
+- **People from your login system** — put `EIGEN_SCIM_TOKEN` in `.env.production`, and your login system, such as authentik, creates accounts for new people on your SSO domain and deactivates the ones you remove there. Only an admin can reactivate them. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Mail search by date and attachment** — type `after:2026-12-01`, `before:2027-01-01` or `has:attachment` in ⌘K or in the box above Mail's list, which takes `from:` and `to:` now too. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Mail apps that set themselves up** — Thunderbird finds your mail server also when your mail domain differs from your web address. For that, point `autoconfig.` before the mail domain at your server. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Invitations that were not sent** — when your server can't email a guest about your event, or send your answer to an outside invitation, the bell tells you
 - **Custom repeats in Calendar** — **Custom…** under an event's repeat options sets a schedule of your own, such as every two weeks on Monday and Thursday, until a date or for a number of times
-- **Crop and flip pictures in Docs, Sheets, Slides and Vector** — double-click a picture to crop it, drag a blue corner to zoom it inside the crop, and right-click to flip it or take the crop off with **Reset image**, which also gives a stretched picture its own shape back. A crop hides a part and never removes it
+- **Crop and flip pictures** — in Docs, Sheets, Slides and Vector, double-click a picture to crop it, and right-click to flip it or take the crop off with **Reset image**. A crop hides a part and never removes it
 - **Private events in Calendar** — tick **Private** in an event's form, and people who can only view the calendar see "Busy" instead of the details
-- **Require 2FA** — the owner can require two-factor authentication under **Sign-in** in Admin's **Settings**. Everyone who signs in with a password then sets it up before going on. Guests and SSO members are not asked. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Require 2FA** — the owner can require two-factor authentication under **Sign-in** in Admin's **Settings**. Everyone with an Eigen password then sets it up before going on. Thanks to [Tobias Sattler](https://github.com/seitsu)
 
 ### Changed
 
-- **Spreadsheets after the update (breaking)** — a spreadsheet converts to a new format once someone opens it, which an older Eigen shows as unreadable. A recent edit that touched a rule, a link or a crop is lost whole, its cell changes too, also in an older version you restore
+- **Spreadsheets after the update (breaking)** — a spreadsheet converts to a new format once someone opens it, and an older Eigen then shows it as unreadable. A recent edit from before the update that touched a rule or a link is lost whole, its cell changes too, also in an older version you restore
 - **No Eigen password with SSO (breaking)** — a member's SSO sign-in removes their Eigen password and 2FA. The update does so for members who already use SSO, and signs them out. Delete an unused sign-in provider first, or its members need a password reset. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Big spreadsheets** — editing and moving around a big workbook in Sheets is smoother. While you hold a key, the values that follow it keep up, also on a slower computer
-- **Opening Mail and Drive** — both build up in fewer steps, nothing moves aside as Mail loads, and Drive's **New** button has its full color at once. A loading sign shows only when a wait lasts
-- **Previews in Drive** — the details beside the list no longer go blank between two files, and a document's preview no longer flashes at full size. In Quick preview, the photos before and after load ahead, so an arrow key shows them sooner. On a film or sound you clicked, the arrow keys seek, where they did nothing
-- **Long chats, big drawings and long docs** — sending a message in a long chat, moving through a big folder in Drive, panning a big drawing, typing in a big drawing or a long deck, and pressing Enter in a long doc are smoother
-- **Filtering cards and comments** — the filter in Stickies, and on the comments in Docs, Sheets, Slides and Vector, shows how many match and what you filter by. **Clear filters** brings back resolved comments too
-- **Menus** — menus, submenus and dropdown lists open at once, without a fade
-- **Typed amounts and dates in Sheets** — €5, (5), 15 Jun 2024 and 25:00 become numbers a formula can add up, and **Filter by condition** reads €5, 25% and 15 Jun 2024 too. Type the decimals with a point: €12,50 stays text. A cell that already holds such a text changes once you type it again
-- **Typing over a number format in Sheets** — another kind of number brings its own format: 7 typed over a date shows 7, $5 over euros shows dollars, and 5% in a cell with two decimals shows 5%
+- **Speed** — big workbooks, long chats, big folders in Drive, big drawings, long decks and long docs are smoother to work in. Mail and Drive build up in fewer steps, and menus open at once, without a fade
+- **Previews in Drive** — the details beside the list no longer go blank between two files. In Quick preview, an arrow key shows the next photo sooner, and seeks in a film or sound you clicked
+- **Filtering cards and comments** — the filter in Stickies, and on comments in Docs, Sheets, Slides and Vector, shows how many match and what you filter by
+- **Typed amounts and dates in Sheets** — €5, (5), 15 Jun 2024 and 25:00 become numbers a formula can add up, also in an older cell once you type them again. Type decimals with a point: €12,50 stays text
 - **Currency as text in formulas** — a formula such as `=A1*2` counts a text such as £5 or 5 €, where it gave `#VALUE!`
-- **Number rules in Sheets** — data validation's **Criteria** has no **Decimal number** any more. Such a rule becomes a **Number** rule, which accepts whole numbers too, as Excel's does
-- **Search in Mail** — when more emails match than fit, you see the newest ones, also in ⌘K. Add `before:` with a date for older ones. A search for mail or files starts at the second letter
-- **Softer colors** — Stickies cards, comments, calendar events, drop-down pills and the ready highlight styles in Sheets share one soft tint per color. Color scales and data bars are calmer, and the color picker has a soft row and a dull row. Its rows run gray, 500, soft, dull, 300, 400, 600, 800 and 950, and the calendar, label and sheet-tab pickers leave out the soft and dull rows
+- **Typing over a number format in Sheets** — another kind of number brings its own format: 7 typed over a date shows 7, and $5 over euros shows dollars
+- **Number rules in Sheets** — a **Decimal number** rule in data validation becomes a **Number** rule, which accepts whole numbers too, as Excel's does
+- **Search in Mail and ⌘K** — when more emails match than fit, you see the newest ones. Add `before:` with a date for older ones. A search for mail or files starts at the second letter
+- **Softer colors** — Stickies cards, comments, calendar events and drop-down pills share one soft tint per color, and the color picker has a soft row and a dull row
 - **Other browsers and 2FA** — turning on two-factor authentication signs your account out in every other browser. Mail and calendar apps stay connected. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Text files in Drive** — **Edit** opens a `.md` file as plain text with highlighting, like other text files, in the app's light or dark colors. A save leaves the text you didn't touch as it was, and keeps the file's line endings
+- **Markdown files in Drive** — **Edit** opens a `.md` file as plain text with highlighting, like other text files, and a save leaves the text you didn't touch as it was
 
 ### Fixed
 
-- **Invitations to people outside Eigen** — a long guest list no longer loses emails at a mail server that takes only so many at once. When you move a repeating event, someone invited to only some of its dates no longer loses them because the cancellation of the old time came in last
-- **Links to a repeating event** — a notification or a **View in Calendar** link opens the right day of a daily event in the afternoon, not the day before
-- **Cropped and flipped pictures from Office** — Slides, Docs and Sheets show them as in the file, no longer squashed or the wrong way round. That goes for phone photos in PowerPoint and Excel files too. They stay so when you download or copy them
-- **Typing after a link** — wherever you format text, such as in Docs, Mail and Stickies, text you type after a link, such as a web address you just pasted, is plain text and no longer part of the link
-- **Undo and redo on a German keyboard** — Ctrl+Z undoes and Ctrl+Y redoes in Slides, Vector and Stickies, where both did nothing. In Sheets, Ctrl+Z undoes instead of redoing
-- **Undo after a side panel change in Docs** — Ctrl+Z (Mac: ⌘Z) right after a change in a side panel, such as an image's or a chart's, takes it back. It did nothing until you clicked in the page
-- **Undo with a menu or dialog open in Docs** — Ctrl+Z (Mac: ⌘Z) with a menu, a dialog or a panel's field in use could remove text you had typed. It now leaves the page alone
-- **Undo from the find bar in Docs** — Ctrl+Z (Mac: ⌘Z) in the find bar no longer makes the next edit of someone else in the document disappear for everyone
+- **Going back to another text file in Drive** — with the editor open, the browser's Back and Forward could leave one file's text under another file's name, and a save could overwrite that file. It no longer happens
+- **Text files in Drive** — after a save, the page shows the new text, where the old one could stay on screen, and Windows line endings stay. A file that isn't UTF-8, such as an old Windows export, shows its text instead of an error
+- **Undo in Docs** — Ctrl+Z (Mac: ⌘Z) works right after a change in a side panel. It no longer removes typed text while a menu or dialog is open, nor someone else's next edit when you press it in the find bar
 - **Pasting into Docs** — paragraphs pasted from another app into a line land as text, not in a new text box
-- **Keys after a dropdown in Slides and Vector** — after you pick from a dropdown in the properties panel with the mouse, a key such as **D** picks its tool and no longer changes the dropdown too
-- **Date rules in Sheets** — a conditional format with **Date is** colors the cells that hold that date. It never colored anything before. **Bottom 10** colors every number in a range that holds fewer than ten, not only the lowest
-- **Find bar in Sheets** — an open search counts its matches again when a cell changes
-- **Linking to cells in Sheets** — picking the range for a link only selects cells. It no longer ticks a tick box or opens a drop-down list on the way
-- **Renamed and moved cells in Sheets** — a drop-down list that takes its options from cells, and a link to a range, follow them when you rename their sheet, insert or delete rows and columns, or move them. A link to a sheet follows a rename. A link whose cells are all deleted goes away, and undo brings it back
-- **Setting up single sign-on** — when an SSO sign-in is refused because the address isn't on the provider's domain, the login page says so, and Admin's add dialog says which domain to enter. Admin's login page shows only the password form
-- **Long tables in a PDF** — in a PDF or a printout from Docs, a table's header row repeats at the top of every page the table runs over
-- **PDF export on a busy server** — a server short on processor time no longer says WeasyPrint is missing when it is installed
-- **Typing in Sheets** — what you type in a cell is saved when you go to another tab before pressing Enter. It was lost. Enter and Tab step over hidden rows and columns, where you can't type
-- **Opening a cell in Sheets** — pressing Enter in a cell you opened but didn't change keeps its number, date or quoted text. A date shown as 26/09/2008 turned into text, and 12.345% shown as 12% became 12%. Dates typed in January and February 1900 no longer show the day before
-- **Filter by color in Sheets** — a color stays ticked when another column's filter, or you, hid a row with it, so **Apply** no longer hides the rest of that color
-- **Links and formulas in Sheets** — right-click → **Insert link** on a cell that has a link opens it to edit, where it did nothing. While you pick cells for a formula, a quick drag keeps the cell you started on, and a row or column header takes the merged cells it crosses. A formula typed with spaces, such as `=A1 + B2`, outlines every cell it names
-- **Selecting rows and columns in Sheets** — Shift-clicking back to the row or column you started at selects just that one. The selection used to disappear, and deleting the row or column did nothing
-- **The small toolbar over selected text** — in Mail, on cards and in text on a canvas, its buttons show what the text already has, such as bold, and work with Enter and Space
-- **Files with # or ? in the name** — a quick preview of a PDF, video or sound file such as `#1 plan.pdf` opens instead of showing an error
-- **Going back to another text file in Drive** — with the editor open, the browser's Back and Forward could leave one file's text under the other file's name, and a save could overwrite that file. Each file opens its own text
-- **Viewing and editing text files in Drive** — after a save, the page shows the new text, where the old one could stay on screen. A file that isn't UTF-8, such as an old Windows export, shows its text instead of an error. In a file indented with tabs, Enter keeps to tabs
-- **Quotes in a file's name** — a file such as `say "hi".txt` keeps its quotes when you upload it to Drive, where they became `%22`
+- **Undo and redo on a German keyboard** — Ctrl+Z undoes and Ctrl+Y redoes in Slides, Vector and Stickies, where both did nothing. In Sheets, Ctrl+Z undoes instead of redoing
+- **Typing after a link** — text you type after a link, such as in Docs, Mail and Stickies, is plain text and no longer part of the link
+- **Cropped and flipped pictures from Office** — Slides, Docs and Sheets show them as in the file, also phone photos in PowerPoint and Excel files, no longer squashed or the wrong way round
+- **Long tables in a PDF** — in a PDF or a printout from Docs, a table's header row repeats at the top of every page
+- **Typing in Sheets** — what you type in a cell is saved when you go to another tab before pressing Enter. It was lost
+- **Opening a cell in Sheets** — pressing Enter in a cell you opened but didn't change keeps its value. A date shown as 26/09/2008 turned into text, and 12.345% shown as 12% became 12%
+- **Links and lists in Sheets** — a link to a range, and a drop-down list that takes its options from cells, follow those cells when you move them, rename their sheet, or insert or delete rows and columns
+- **Date rules in Sheets** — a conditional format with **Date is** colors the cells that hold that date. It never colored anything before
+- **Unusual file names in Drive** — a quick preview of a PDF, video or sound file with # or ? in its name opens, and a file such as `say "hi".txt` keeps its quotes when you upload it
 - **Uploading many files at once** — while someone uploads hundreds of files to Drive in one go, Eigen keeps working for everyone else. It could stand still for seconds
-- **Watching a folder in Drive** — when one file of an upload fails, people who watch the folder still hear of the files that did arrive
-- **Errors that stayed hidden** — a search in Mail that fails says so instead of "No emails found", and opening a text file that is gone from Drive says it could not be found instead of showing a blank page
-- **Sharing inside a shared folder** — someone you share a file with keeps it when you stop sharing its folder, whichever you shared first, and Share shows what the folder gives them too. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Files in an open folder** — when a folder's link also opens the files in it, their **Share** dialog and details say so and name the folder. They said **Restricted**. The **Shared with** column shows it as you browse the folder
-- **Shared by me in Drive** — the list shows the files and folders you shared only with a link too. They were missing
-- **Finding a file by its name** — in ⌘K, the file with exactly the name you type comes before newer files that only mention the word. You can leave out most accents and an ending such as `.pdf`
-- **Finding mail by sender in the search at the top** — typing only `from:anna` or `to:anna` shows just the mail it finds, no longer recent files and actions that have nothing to do with it
-- **Sharing in a file's activity** — a line shows who opened or closed a link, set its expiry date, gave someone another role or changed **Editors can share**. If you watch the file, you hear of these changes too. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Screen readers** — a team in **Share** and in a chat's toolbar is read by its name, and the number fields in the side panels of Docs, Sheets, Slides and Vector say what they set
-- **Pop-ups in chat** — a new message in the chat or comment thread you are looking at no longer raises a pop-up. It still does while the tab is in the background
-- **Repeating events in Calendar** — a date you changed on its own shows how its series repeats, instead of **Does not repeat**. An invitation to a series with fifty or more deleted dates no longer shows them again
-- **Private events on a shared calendar** — people with **Can view** no longer see the details of an event marked private, such as in Outlook or on a phone, only "Busy" and its time. **Free/busy** leaves out events marked free
-- **Team calendars update live** — a change to a team's calendar, or to one shared with a team, shows for members who have Calendar open, without a reload. So does turning a team's calendar on or off. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Huge invitations in Calendar** — an invitation with a giant title, thousands of guests or thousands of dates no longer freezes Calendar. It lists at most 500 guests and says how many more there are, and a view shows at most 500 dates of one event
-- **A full or failing disk** — a file, a mail attachment or a copy that doesn't fit on the server's disk fails with an error instead of being saved cut short, and uploads to S3 go on once there is room. Settings the disk can't read for a moment are no longer replaced by the defaults. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **A drive that can't open** — the owner of the server gets a notification that names it, at most once a day, and the team's other drives stay in the sidebar. A click on it opens the team or person in Admin, and one about a backup opens the page for that backup. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Sharing inside a shared folder** — someone you share a file with keeps it when you stop sharing its folder, whichever you shared first. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Files opened by a link in Drive** — when a folder's link also opens the files in it, their **Share** dialog says so, where it said **Restricted**. **Shared by me** also lists what you shared only with a link
+- **Sharing in a file's activity** — a line shows who opened or closed a link, set its expiry date, gave someone another role or changed **Editors can share**. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Finding a file by its name** — in ⌘K, the file with exactly the name you type comes before newer files that only mention the word
+- **Pop-ups in chat** — a new message in the chat or comment thread you are looking at no longer raises a pop-up
+- **Invitations to people outside Eigen** — a long guest list no longer loses emails at a mail server that takes only so many at once. Moving a series no longer drops someone invited to only some of its dates
+- **Repeating events in Calendar** — a link to a daily event in the afternoon opens the right day, not the day before. An invitation to a series with fifty or more deleted dates no longer shows them again
+- **Huge invitations in Calendar** — an invitation with thousands of guests or dates no longer freezes Calendar. It lists at most 500 guests, and a view shows at most 500 dates of one event
+- **Team calendars update live** — a change to a team's calendar, or to one shared with a team, shows for members who have Calendar open, without a reload. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Setting up single sign-on** — when an SSO sign-in is refused because the address isn't on the provider's domain, the login page says so
+- **A full or failing disk** — a file, a mail attachment or a copy that doesn't fit on the server's disk fails with an error instead of being saved cut short. Settings the disk can't read for a moment no longer fall back to the defaults. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **A drive that can't open** — the owner of the server gets a notification that names it, at most once a day, and the team's other drives stay in the sidebar. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Backups that miss a file** — a backup that can't read a file on the server fails or names what it left out, where it ended as a success without it
 - **Restoring a server with S3 drives** — `./eigen restore` no longer puts an older version over a file that finished uploading while the restore was being prepared
 - **Servers that host no mail** — Eigen no longer gives mail apps its own address as the mail server, which could keep Thunderbird from finding your real provider
-- **Getting edit access back** — what you typed offline while someone took your edit access away is saved once you get it back, if the document was still shared with you and you kept it open. So is what you type next
-- **Large documents on a slow connection** — a large spreadsheet or other document opens on a slow connection, where it could keep loading forever. It gets five minutes to come in. Closing a tab that is still reconnecting warns you about edits that aren't saved yet
-- **Links to a section on the public site** — a link to a heading of an About page, article or blog post stops at that heading. Pictures and films that loaded late could leave you far above it
+- **Getting edit access back** — what you typed offline while someone took your edit access away is saved once you get it back, if the document was still shared with you and you kept it open
+- **Documents on a slow connection** — a large document opens on a slow connection, where it could keep loading forever. Closing a tab that is still reconnecting warns you about edits that aren't saved yet
 
 ### Security
 
@@ -108,8 +85,8 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Forged styles in Docs** — someone who can edit a doc can no longer give its text a color, font or link that covers the whole app for everyone who opens it
 - **Deleted comments on a public link** — a document opened through its public link no longer carries the text and author of comments you deleted
 - **Team calendars** — someone with only **Free/busy** on a team's calendar sees just when the team is busy, also through Eigen's API. One address there gave every member of the team all events in full
-- **Very large requests** — someone without an account can no longer hold up the server for everyone with one very large request, and a calendar mail with a very long text, thousands of guests or deleted dates, or a repeating event made to slow it down no longer does either. Files you upload to Drive keep their own limit; a profile picture can be at most 32 MB
-- **Uploads made to slow the server down** — someone with an account can no longer hold up Eigen for everyone with an upload built for that. Eigen now refuses it
+- **Private events on a shared calendar** — people with **Can view** no longer see the details of an event marked private in Outlook or on a phone, only "Busy" and its time
+- **Requests made to slow the server down** — a very large request from someone without an account, or a calendar mail or an upload built for it, no longer holds up Eigen for everyone. A profile picture can be at most 32 MB
 
 ## [0.5.2] - 2026-12-18
 
