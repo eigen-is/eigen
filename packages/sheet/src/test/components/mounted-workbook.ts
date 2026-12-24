@@ -19,6 +19,13 @@ import { documentOf } from '../document';
 
 type Held = ContextType<typeof WorkbookContext>;
 
+export const CELL_EDITOR = '#sheet-rich-text-editor';
+export const FORMULA_BAR = '#sheet-functionbox-cell';
+export const EDITORS = [
+    ['cell editor', CELL_EDITOR],
+    ['formula bar', FORMULA_BAR],
+] as const;
+
 // Keeps the workbook's context for the test, and draws the pane under test.
 function Pane({ held, pane }: { held: { current?: Held }; pane: () => ReactNode }) {
     held.current = useContext(WorkbookContext);
@@ -26,6 +33,8 @@ function Pane({ held, pane }: { held: { current?: Held }; pane: () => ReactNode 
 }
 
 export async function mountWorkbook(specs: SheetSpec[], pane: () => ReactNode, hooks: Hooks = {}) {
+    // happy-dom keeps a selection in an unmounted editor, where this grid would still read it.
+    globalThis.document.getSelection()?.removeAllRanges();
     const workbook = createRef<WorkbookInstance>();
     const held: { current?: Held } = {};
     const document = documentOf(encodeBook(workbookOf(...specs).content()));

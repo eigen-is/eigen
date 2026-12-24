@@ -1,15 +1,9 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
 installHappyDom();
 
-const { mountWorkbook } = await import('../mounted-workbook');
-
-const CELL_EDITOR = '#sheet-rich-text-editor';
-const FORMULA_BAR = '#sheet-functionbox-cell';
-
-// happy-dom keeps a selection in an unmounted editor, where the next test's grid would still read it.
-afterEach(() => document.getSelection()?.removeAllRanges());
+const { EDITORS, FORMULA_BAR, mountWorkbook } = await import('../mounted-workbook');
 
 // D5 open with `=` typed into the editor at the selector.
 async function composing(selector: string) {
@@ -28,10 +22,7 @@ test('a formula typed in the formula bar takes the whole range of a drag over th
     expect(grid.focused()).toBe(FORMULA_BAR);
 });
 
-describe.each([
-    ['cell editor', CELL_EDITOR],
-    ['formula bar', FORMULA_BAR],
-])('a formula typed in the %s', (_, selector) => {
+describe.each(EDITORS)('a formula typed in the %s', (_, selector) => {
     test('takes the cell of a second click in place of the first, and stays open', async () => {
         const grid = await composing(selector);
         await grid.pressCell(5, 1);

@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import type { CellContent } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import type { Context } from '../../../state/context';
@@ -6,18 +6,8 @@ import type { Context } from '../../../state/context';
 installHappyDom();
 
 const { act } = await import('react');
-const { mountWorkbook } = await import('../mounted-workbook');
+const { CELL_EDITOR, EDITORS, FORMULA_BAR, mountWorkbook } = await import('../mounted-workbook');
 const { selectionTextOffsets, selectTextOffsets } = await import('../../../state/modules/cursor');
-
-const CELL_EDITOR = '#sheet-rich-text-editor';
-const FORMULA_BAR = '#sheet-functionbox-cell';
-const EDITORS = [
-    ['cell editor', CELL_EDITOR],
-    ['formula bar', FORMULA_BAR],
-];
-
-// happy-dom keeps a selection in an unmounted editor, where the next test's grid would still read it.
-afterEach(() => document.getSelection()?.removeAllRanges());
 
 const RICH: CellContent = { s: [{ v: 'Hello ' }, { v: 'World', bl: 1 }] };
 
