@@ -19,7 +19,7 @@ import { useMyTeams } from '@workspace/lib/home';
 import { usePeople, usePublicConfig } from '@workspace/lib/public';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { canHaveLink } from '@workspace/lib/types/drive';
-import type { DirectAccessItem, DriveACLDelta, DriveVisibility } from '@workspace/lib/types/drive-access';
+import type { DirectAccessItem, DriveACLDelta } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference, referenceKind, teamOwnerId } from '@workspace/lib/types/owner';
 import { cleanAddress, FIELD_MESSAGES } from '@workspace/lib/validation';
@@ -82,24 +82,21 @@ export type DriveAccessListEditProps = {
 };
 
 export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAccessListEditProps) {
-    const [directListOverride, setDirectListOverride] = useState<DirectAccessItem[] | undefined>();
+    const { directList: storedList, inheritedList, folderAccess, foldersFailed } = useDriveAccess(path);
+    const [directListOverride, setDirectListOverride] = useState<DirectAccessItem[]>();
+    const directList = directListOverride ?? storedList;
 
-    const { baseDirectList, directList, inheritedList, folderAccess, foldersFailed } = useDriveAccess(
-        path,
-        directListOverride,
-    );
-
-    // Undefined until picked here, so a save that only changes people never sends back a general access or a sharing
-    // rule another sharer has changed since.
-    const [visibilityOverride, setVisibilityOverride] = useState<DriveVisibility | undefined>();
-    const visibility = visibilityOverride ?? path.visibility;
-    const [sharingRestrictedOverride, setSharingRestrictedOverride] = useState<boolean | undefined>();
+    // Undefined until picked here, so Save never sends back what another sharer has changed since. The server takes a
+    // date only with its access, so one state holds both.
+    const [generalAccessOverride, setGeneralAccessOverride] =
+        useState<Pick<DrivePath, 'visibility' | 'visibilityExpiresAt'>>();
+    const { visibility, visibilityExpiresAt } = generalAccessOverride ?? path;
+    const [sharingRestrictedOverride, setSharingRestrictedOverride] = useState<boolean>();
     const sharingRestricted = sharingRestrictedOverride ?? path.sharingRestricted;
-    // The same for the moment the access ends; null removes it.
-    const [endOverride, setEndOverride] = useState<Date | null>();
-    const end = endOverride === undefined ? path.visibilityExpiresAt : endOverride;
     const hasChanges =
-        directListOverride !== undefined || visibilityOverride !== undefined || sharingRestrictedOverride !== undefined;
+        directListOverride !== undefined ||
+        generalAccessOverride !== undefined ||
+        sharingRestrictedOverride !== undefined;
 
     const { data: myTeams } = useMyTeams();
 
@@ -143,7 +140,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
         choice.value === 'private' ? { ...choice, ...privateChoice } : choice,
     );
     // The server keeps no date on Restricted, so one there is an access that expired.
-    const shownEnd = inherited ? inherited.visibilityExpiresAt : !visibilityOverride && path.visibilityExpiresAt;
+    const shownEnd = inherited ? inherited.visibilityExpiresAt : visibilityExpiresAt;
     const linkNote = publicConfig?.publicLinks === false ? PUBLIC_LINKS_OFF_NOTE : PUBLIC_LINK_NOTE;
     const needsFolders = visibility === 'private' && !folderAccess;
 
@@ -155,7 +152,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     // A person set to Remove comes back with the access they had, your own entry included.
     const withPerson = (id: Reference): DirectAccessItem[] => {
         const removed = directList.find((item) => item.id === id);
-        const restored = baseDirectList.find((item) => item.id === id && item.read);
+        const restored = storedList.find((item) => item.id === id && item.read);
         return removed
             ? directList.map((item) => (item === removed ? (restored ?? { ...item, read: true, write: true }) : item))
             : [...directList, { id, read: true, write: true, owner: false }];
@@ -210,31 +207,15 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     const handleAddTeam = (teamId: string) => {
         const id = teamOwnerId(teamId);
         if (directList.some((item) => item.id === id)) return;
-        setDirectListOverride((prev) => [...(prev ?? baseDirectList), { id, read: true, write: true, owner: false }]);
+        setDirectListOverride(withPerson(id));
     };
 
     const handlePermissionChange = (id: string, permission: string) => {
-        setDirectListOverride((prev) =>
-            (prev ?? baseDirectList).map((item) =>
+        setDirectListOverride(
+            directList.map((item) =>
                 item.id === id ? { ...item, read: permission !== 'remove', write: permission === 'editor' } : item,
             ),
         );
-    };
-
-    // A date travels with the access the person sees, even if another sharer changes it before Save.
-    const handleEndChange = (newEnd: Date | null) => {
-        setVisibilityOverride(visibility);
-        setEndOverride(newEnd);
-    };
-
-    // Another access starts without a date.
-    const handleGeneralAccessChange = (value: DriveVisibility) => {
-        setVisibilityOverride(value);
-        setEndOverride(null);
-    };
-
-    const handleSharingRestrictedChange = (checked: boolean | 'indeterminate') => {
-        setSharingRestrictedOverride(!checked);
     };
 
     const handleSave = async () => {
@@ -245,13 +226,13 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
         const added = typed.added && rowId(typed.added);
         if (!hasChanges && !added) return;
         const list = added ? withPerson(added) : directList;
-        const base = new Map(baseDirectList.filter((item) => !item.owner).map((item) => [item.id, item]));
+        const stored = new Map(storedList.filter((item) => !item.owner).map((item) => [item.id, item]));
         const add: NonNullable<DriveACLDelta['add']> = [];
         const remove: string[] = [];
 
         for (const item of list) {
             if (item.owner) continue;
-            const prev = base.get(item.id);
+            const prev = stored.get(item.id);
             if (item.read || item.write) {
                 if (!prev || prev.read !== item.read || prev.write !== item.write) {
                     add.push({ id: item.id, read: item.read, write: item.write });
@@ -267,8 +248,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                 path,
                 add,
                 remove,
-                // The server takes a date only with its access, so a changed date sends the access shown too.
-                ...(visibilityOverride !== undefined && { visibility, visibilityExpiresAt: end }),
+                ...generalAccessOverride,
                 sharingRestricted: sharingRestrictedOverride,
             });
         } catch (error) {
@@ -421,7 +401,9 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                                 aria-describedby={`${formId}-general-access`}
                                 // A signed-in link that lets people edit is the same choice; the picker on the right says.
                                 value={visibility === 'public-write' ? 'public-read' : visibility}
-                                onChange={handleGeneralAccessChange}
+                                onChange={(value) =>
+                                    setGeneralAccessOverride({ visibility: value, visibilityExpiresAt: null })
+                                }
                                 options={choices}
                                 className="-ml-2 max-w-[calc(100%+0.5rem)] border-transparent px-2 font-medium shadow-none hover:bg-accent data-[size=default]:h-7"
                             />
@@ -431,7 +413,12 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                         inheritedFrom={inherited?.sourceFolderName}
                         note={
                             visibility !== 'private' ? (
-                                <ExpiryPicker end={end} onChange={handleEndChange} />
+                                <ExpiryPicker
+                                    end={visibilityExpiresAt}
+                                    onChange={(end) =>
+                                        setGeneralAccessOverride({ visibility, visibilityExpiresAt: end })
+                                    }
+                                />
                             ) : (
                                 shownEnd && <AccessExpiry end={shownEnd} expired={!inherited} />
                             )
@@ -447,7 +434,9 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                             <OptionSelect
                                 aria-label="Link permission"
                                 value={visibility}
-                                onChange={setVisibilityOverride}
+                                onChange={(value) =>
+                                    setGeneralAccessOverride({ visibility: value, visibilityExpiresAt })
+                                }
                                 options={LINK_PERMISSIONS}
                                 className="h-7 w-28"
                             />
@@ -461,7 +450,10 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                 {isEffectiveOwner && (
                     <label className="flex items-center cursor-pointer">
                         <div className="w-8 h-8 flex items-center justify-center shrink-0">
-                            <Checkbox checked={!sharingRestricted} onCheckedChange={handleSharingRestrictedChange} />
+                            <Checkbox
+                                checked={!sharingRestricted}
+                                onCheckedChange={(checked) => setSharingRestrictedOverride(!checked)}
+                            />
                         </div>
                         <div className="ml-3">
                             <p className="text-sm">Editors can share</p>
@@ -483,6 +475,7 @@ type ExpiryPickerProps = { end: Date | null; onChange: (end: Date | null) => voi
 function ExpiryPicker({ end, onChange }: ExpiryPickerProps) {
     const [open, setOpen] = useState(false);
     const now = useNow();
+    const firstDay = addDays(now, 1);
     const lastDay = end ? lastDayBefore(end) : undefined;
     return (
         // Modal, so the keyboard stays in the calendar and not in the dialog under it.
@@ -501,7 +494,7 @@ function ExpiryPicker({ end, onChange }: ExpiryPickerProps) {
                 className="w-auto p-3"
                 align="start"
                 // Radix would focus the previous-month arrow, and the calendar's own autoFocus loses to the dialog's
-                // focus trap, so the picked day, else the first that can be picked, is focused here.
+                // focus trap.
                 onOpenAutoFocus={(event) => {
                     event.preventDefault();
                     if (!(event.currentTarget instanceof HTMLElement)) return;
@@ -516,9 +509,9 @@ function ExpiryPicker({ end, onChange }: ExpiryPickerProps) {
                     mode="single"
                     required
                     selected={lastDay}
-                    defaultMonth={lastDay ?? now}
+                    defaultMonth={lastDay && lastDay > firstDay ? lastDay : firstDay}
                     today={now}
-                    disabled={{ before: addDays(now, 1) }}
+                    disabled={{ before: firstDay }}
                     onSelect={(day) => onChange(addDays(day, 1))}
                 />
                 <div className="mt-2 flex items-center justify-between">
