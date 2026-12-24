@@ -18,6 +18,8 @@ The backlog for Drive: its routes, the mount layer under them and the Drive app.
 
 ## Bugs and small fixes
 
+- **An upload of many files doesn't say which one failed** (S–M): When one file of a request fails, `Drive.uploadFiles` keeps the files that did arrive and answers with the first error alone, so the user has to compare the folder with their own files. Answer with the names that failed.
+
 - **A half-typed word can miss the file** (M): `meeti` and `meetin` don't find `Meeting.txt`, because the index stores the stem `meet` (`porter` in `apps/api/src/lib/mount/db-config.ts`). Without `porter` a half-typed word is found, but `meetings` no longer finds `Meeting.txt`. A tokenizer change is a migration that rebuilds the index of names and of bodies, and mail and comment search use the same tokenizer, so decide it for all of them.
 
 - **A letter with two accents isn't found without them** (S): `ke hoach` misses `Kế hoạch.docx`, because `unicode61` strips only one accent by default. `remove_diacritics 2` strips both. It is a tokenizer change too, so it needs the same migration as the row on half-typed words, for names and bodies, and mail and comment search have the same limit.

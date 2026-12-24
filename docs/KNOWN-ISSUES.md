@@ -21,6 +21,10 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 - **`from:` and `to:` miss a capital outside ASCII** (S, a product choice): `from:Özlem` and `from:Иван` find nothing, though the plain word does, since `searchMail` compares with SQLite's `lower()`, which folds ASCII only. Asking the word index for the sender instead would fix it and end the slow scan of a rare sender, but it matches the start of a word, so `from:bank` no longer finds rabobank.
 - **A mail can be starred only with the S key** (S, a UI choice): No button or menu row stars a mail, and the key works only once keyboard shortcuts are turned on (`use-mail-shortcuts.ts` in `apps/mail`).
 
+## Contacts
+
+- **An import of a big `.vcf` file holds up the server** (S): A file of a thousand cards holds it for about a second, since `importCards` (`apps/api/src/lib/contacts/transfer.ts`) handles every card with no turn for other requests. Give it one between chunks with `inChunks`, as a delete of many contacts has.
+
 ## Storage, versions and collaboration
 
 - **A slow download reads as slow storage** (S, copy): After 10 s the loading screen of an editor says "Storage is responding slowly, still connecting…", also while a slow connection is still bringing a large document. The words are the owner's choice, and the help article `working-offline.md` quotes them.

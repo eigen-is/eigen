@@ -6,6 +6,10 @@ The backlog for the canvas apps: Slides, Vector and the canvas engine they share
 
 ## Features
 
+- **Crop mode: make the picture larger or smaller under its frame** ([CANVAS.md](CANVAS.md#crop-mode-moves-the-frame-or-the-picture-and-the-crop-follows)) (M): Google Slides and Docs give the whole picture blue handles of its own while you crop, so a drag zooms it behind a still frame. Ours takes a crop and then a resize. Docs, Slides, Sheets and Vector share `CropOverlay` and `crop-mode.ts`, so one build serves all four.
+
+- **Download a cropped picture as it shows** (S, a UI choice): The menu offers **Download image** for a chart, a drawing or a selection, not for a single picture (`DownloadImageMenuItem`), as that is a file already. A cropped or flipped picture no longer looks like its file, so offer it there too.
+
 - **Slides: tables on a slide** (L, stored format): Slides has no table, so a table in a PowerPoint file comes in as an empty box, and cells copied from Sheets can't become one ([SHEETS-TODO.md](SHEETS-TODO.md#open-questions-decide-before-building), Q9).
 
 - **pptx export: Eigen's fonts, a rounded contained picture** ([EXPORT.md](EXPORT.md#a-pptx-draws-what-drawingml-can-and-loses-the-rest)) (M): `writePptx` (`apps/api/src/lib/export/slides/pptx/`) names the four Eigen fonts without embedding them, so PowerPoint for the web substitutes all four and Google Slides substitutes Excalifont. Embed them (`p:embeddedFontLst`) once a probe shows PowerPoint for the web reads them. LibreOffice letterboxes a contained picture by its negative `a:srcRect` only on a `rect`: one with curved corners (`roundRect`) it draws stretched. PowerPoint is unchecked.
