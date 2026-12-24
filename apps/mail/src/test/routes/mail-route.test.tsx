@@ -630,11 +630,7 @@ test.each([
     expect(page.search()).toEqual({ mailId: 'm1', q: 'plans' });
 });
 
-// Projects is the first folder with a pencil once the folders before it are gone.
-const editProjects = async () => {
-    await arrive(MAILBOXES.filter((m) => !['INBOX', 'later', 'mixed'].includes(m.path)));
-    await settle(() => button('Edit folder')?.click());
-};
+const editProjects = () => settle(() => button('Edit folder Projects')?.click());
 
 test.each([
     ['the folder', 'Projects', 'Work'],

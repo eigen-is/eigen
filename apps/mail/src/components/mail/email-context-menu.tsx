@@ -25,7 +25,6 @@ import {
     Archive,
     Download,
     FolderInput,
-    FolderPlus,
     Forward,
     Inbox,
     Mail,
@@ -149,10 +148,7 @@ export function EmailContextMenu({
                                     );
                                 })}
                             <DropdownMenuSeparator />
-                            <DropdownMenuItem onClick={run(() => onNewFolder(messageIds))}>
-                                <FolderPlus />
-                                New folder
-                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={run(() => onNewFolder(messageIds))}>New folder</DropdownMenuItem>
                         </DropdownMenuSubContent>
                     </DropdownMenuSub>
                 </>

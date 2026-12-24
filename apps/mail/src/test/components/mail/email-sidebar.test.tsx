@@ -122,11 +122,11 @@ test('the Folders heading shows with its + when there are no folders yet, and th
     expect(dialogTitle()).toBe('New folder');
 });
 
-test('a custom folder has a pencil that edits it, and the standard folders have none', async () => {
+test('a custom folder has a pencil that names and edits it, and the standard folders have none', async () => {
     await labels(MAILBOXES);
-    const pencils = document.querySelectorAll('button[aria-label="Edit folder"]');
+    const pencils = document.querySelectorAll('button[aria-label^="Edit folder"]');
     expect(pencils.length).toBe(1);
-    await act(async () => button('Edit folder')?.click());
+    await act(async () => button('Edit folder Projects')?.click());
     expect(dialogTitle()).toBe('Edit folder');
 });
 
