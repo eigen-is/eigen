@@ -267,7 +267,7 @@ function PresetSwatches<Preset extends { label: string }>({
                     value={preset.label}
                     aria-label={preset.label}
                     title={preset.label}
-                    className="h-7 min-w-0 border px-0 text-xs data-[state=on]:bg-transparent data-[state=on]:ring-2 data-[state=on]:ring-ring data-[state=on]:ring-offset-1"
+                    className="eigen-paper h-7 min-w-0 border bg-background px-0 text-xs data-[state=on]:bg-background data-[state=on]:ring-2 data-[state=on]:ring-ring data-[state=on]:ring-offset-1"
                     style={lookOf(preset)}
                 >
                     {text}

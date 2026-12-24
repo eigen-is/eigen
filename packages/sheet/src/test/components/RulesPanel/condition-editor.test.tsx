@@ -594,6 +594,16 @@ test('the colors of a highlight may each be none', async () => {
     expect(panel.rule('old')).toEqual({ ...IMPORTED, look: {} });
 });
 
+test('a ready style is drawn on paper, also once it is picked', async () => {
+    const panel = await mount();
+    await panel.click('Red text');
+    const picked = panel.button('Red text');
+    expect(picked.getAttribute('aria-checked')).toBe('true');
+    // The toggle has a fill of its own for a picked item, so the paper's must name that state too.
+    expect(picked.classList.contains('data-[state=on]:bg-background')).toBe(true);
+    expect(picked.matches('.eigen-paper.bg-background')).toBe(true);
+});
+
 test('a scale names its points from the lowest, reverses them and takes a ready one, and a bar has one color', async () => {
     const panel = await mount({ scale: SCALE });
     await panel.open('Color scale');
