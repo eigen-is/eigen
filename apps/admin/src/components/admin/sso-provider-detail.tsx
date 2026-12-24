@@ -92,7 +92,7 @@ export function SsoProviderDetail({ provider, onRemoved }: SsoProviderDetailProp
                 title="Delete provider"
                 description={
                     <>
-                        Delete the sign-in provider for <strong>{domain}</strong>? Members who sign in with SSO are
+                        Delete the sign-in provider for <strong>{domain}</strong>? Members who sign in through it are
                         signed out. They have no Eigen password, so they can't sign in from a browser until an admin
                         sets one. App passwords keep working, and {domain} stays a member domain.
                         <span className="mt-2 block">
