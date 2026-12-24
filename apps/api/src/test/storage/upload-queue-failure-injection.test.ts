@@ -626,6 +626,8 @@ describe('a staged copy that changes while its upload waits for a turn', () => {
             const staged = queue.newStagingPath();
             writeFileSync(staged, bytes);
             queue.enqueueStaged('superseded.txt', staged, false);
+            // The drain reads the older row and waits for its turn, before the newer copy replaces it.
+            await eventLoopTurn();
         }
         release();
         await queue.drain();
