@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { MultipartEvent } from '../../lib/multipart';
 import { MaxFileSizeExceededError, MultipartParseError, parseMultipartRequest } from '../../lib/multipart';
-import { rejectionOf } from '../rejection-test-helpers';
+import { rejectionOf, statusOf } from '../rejection-test-helpers';
+import { present } from '../wait-test-helpers';
 
 const BOUNDARY = 'test-boundary-7MA4YWxkTrZu0gW';
 const enc = new TextEncoder();
@@ -166,23 +167,24 @@ describe('multipart parser', () => {
         expect(await rejectionOf(collect(request, 1024))).toBeInstanceOf(MaxFileSizeExceededError);
     });
 
-    test('parses quoted filenames with escaped quotes and special characters', async () => {
+    // A browser writes a quote as %22 and leaves a backslash alone. An older curl writes a quote as \".
+    test.each([
+        ['say %22hi%22.txt', 'say "hi".txt'],
+        ['we \\"love\\" ünïcode;.txt', 'we "love" ünïcode;.txt'],
+        ['back\\slash.txt', 'back\\slash.txt'],
+        ['two\\\\slashes.txt', 'two\\\\slashes.txt'],
+        ['ends in a slash\\', 'ends in a slash\\'],
+        ['slash\\%22quote.txt', 'slash\\"quote.txt'],
+        ['Icon%0D', 'Icon\r'],
+        ['two%0D%0Alines.txt', 'two\r\nlines.txt'],
+        ['50%25 off%2F.txt', '50%25 off%2F.txt'],
+    ])('reads the filename %j', async (sent, filename) => {
         const message = concat(
-            enc.encode(
-                `--${BOUNDARY}\r\n` +
-                    `Content-Disposition: form-data; name="file"; filename="we \\"love\\" ünïcode;.txt"\r\n` +
-                    `Content-Type: text/plain\r\n\r\nx\r\n`,
-            ),
+            enc.encode(`--${BOUNDARY}\r\nContent-Disposition: form-data; name="file"; filename="${sent}"\r\n\r\nx\r\n`),
             closer(),
         );
-        const events = await collect(requestOf([message]));
 
-        expect(events[0]).toEqual({
-            type: 'part',
-            name: 'file',
-            filename: 'we "love" ünïcode;.txt',
-            mediaType: 'text/plain',
-        });
+        expect((await collect(requestOf([message])))[0]).toMatchObject({ type: 'part', name: 'file', filename });
     });
 
     test('handles an empty file part', async () => {
@@ -210,7 +212,7 @@ describe('multipart parser', () => {
         // Re-wrap so the parser sees a plain streamed body, as in production.
         const request = new Request('http://localhost/upload', {
             method: 'POST',
-            headers: { 'content-type': original.headers.get('content-type')! },
+            headers: { 'content-type': present(original.headers.get('content-type'), 'a content type') },
             body: original.body,
         });
 
@@ -232,24 +234,19 @@ describe('multipart parser', () => {
         expect(await rejectionOf(collect(request))).toBeInstanceOf(MultipartParseError);
     });
 
-    test('parses a message with a 252-char boundary without hanging', async () => {
-        // A 252-char boundary makes the \r\n--boundary needle 256 bytes. A Uint8Array skip
-        // table would wrap its default to 0 and spin the body search forever; the Uint32Array
-        // table keeps the skip intact so the search terminates and the part parses normally.
-        const long = 'b'.repeat(252);
-        const message = enc.encode(
-            `--${long}\r\nContent-Disposition: form-data; name="file"; filename="a.txt"\r\n\r\n` +
-                `${'x'.repeat(4096)}\r\n--${long}--\r\n`,
-        );
-        const request = new Request('http://localhost/upload', {
-            method: 'POST',
-            headers: { 'content-type': `multipart/form-data; boundary=${long}` },
-            body: message,
-        });
-        const events = await collect(request);
-        expect(events[0]).toMatchObject({ type: 'part', filename: 'a.txt' });
-        expect(events.at(-1)).toEqual({ type: 'end', size: 4096 });
-        expect(new TextDecoder().decode(bodyOf(events))).toBe('x'.repeat(4096));
+    test('takes a boundary of 70 characters and refuses a longer one as a bad request', async () => {
+        const requestWith = (boundary: string) =>
+            requestOf(
+                [
+                    enc.encode(
+                        `--${boundary}\r\nContent-Disposition: form-data; name="k"\r\n\r\nv\r\n--${boundary}--\r\n`,
+                    ),
+                ],
+                `multipart/form-data; boundary=${boundary}`,
+            );
+
+        expect(new TextDecoder().decode(bodyOf(await collect(requestWith('b'.repeat(70)))))).toBe('v');
+        expect(await statusOf(collect(requestWith('b'.repeat(71))))).toBe(400);
     });
 
     test('rejects a multipart content type without a boundary', async () => {

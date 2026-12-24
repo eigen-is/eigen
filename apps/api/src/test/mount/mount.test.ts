@@ -43,7 +43,7 @@ import { createTestMountConfig, overwriteFile, seedFile, TEST_ACTOR, withFailing
 import { testRef } from '../reference-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
-import { eventually, present } from '../wait-test-helpers';
+import { countLoopTurns, eventually, present } from '../wait-test-helpers';
 
 const TEST_DIR = join(TEST_DATA_DIR, 'mount');
 const OWNER_ID = 'test-owner-id';
@@ -896,10 +896,15 @@ describe('getUniqueFileName', () => {
         expect(getUniqueFileName('readme', (name) => used.has(name))).toBe('readme (3)');
     });
 
-    test('handles many collisions', () => {
-        const used = new Set<string>();
-        for (let i = 2; i <= 51; i++) used.add(`file (${i}).txt`);
-        expect(getUniqueFileName('file.txt', (name) => used.has(name))).toBe('file (52).txt');
+    test('finds the number after a thousand taken ones in a few checks', () => {
+        const used = new Set(Array.from({ length: 1_000 }, (_, i) => `file (${i + 2}).txt`));
+        let checks = 0;
+        const isTaken = (name: string) => {
+            checks++;
+            return used.has(name);
+        };
+        expect(getUniqueFileName('file.txt', isTaken)).toBe('file (1002).txt');
+        expect(checks).toBeLessThanOrEqual(25);
     });
 
     test.each([
@@ -3173,7 +3178,7 @@ describe('trash/restore content reindex', () => {
     });
 });
 
-describe('content reindex failure handling', () => {
+describe('the content reindex queue', () => {
     let mount: Mount;
     let rootId: string;
 
@@ -3185,9 +3190,8 @@ describe('content reindex failure handling', () => {
         rootId = (await mount.getRootFolder()).id;
     });
 
-    // A transient extract failure (S3 503/hiccup) must NOT clear the dirty bit — otherwise the doc is
-    // dropped from body search until its next write. The failed attempt only stamps contentIndexedAt so
-    // the 2-min cap defers the retry; a later successful drain then indexes it and clears the bit.
+    // Clearing the dirty bit would drop the file from body search until its next write. The failure only stamps
+    // contentIndexedAt, so the retry waits for the cap.
     test('a failed extract keeps the path dirty; a later success indexes it and clears the bit', async () => {
         const txt = await mount.touchFile(rootId, 'reindex-retry.txt', 'text/plain');
 
@@ -3219,6 +3223,40 @@ describe('content reindex failure handling', () => {
         await queue.close();
         expect(mount.searchPaths({ q: 'flibberretry', limit: 20 }).some((h) => h.path.id === txt)).toBe(true);
         expect(getContentDirtyPaths(mount, -1, 100).map((p) => p.id)).not.toContain(txt);
+    });
+
+    // The timer fires in the second a row comes due, so a drain that finds nothing then would set it again at once.
+    test('a drain extracts a changed path in the very second the cap ends', async () => {
+        const id = await mount.touchFile(rootId, 'reindex-due.txt', 'text/plain');
+        const extracted: string[] = [];
+        const queue = new ContentReindexQueue({
+            mount,
+            label: 'due-test',
+            extract: async (_mount, path) => {
+                extracted.push(path.id);
+                return 'body text';
+            },
+        });
+
+        mount.db.run(sql`
+            UPDATE paths SET contentIndexedAt = unixepoch() - ${CONTENT_REINDEX_CAP_SECONDS} WHERE id = ${id}
+        `);
+        await queue.drain();
+        await queue.close();
+
+        expect(extracted).toEqual([id]);
+    });
+
+    test('keeps the event loop turning between the paths it extracts', async () => {
+        for (let i = 0; i < 20; i++) await mount.touchFile(rootId, `reindex-turn-${i}.txt`, 'text/plain');
+        const queue = new ContentReindexQueue({ mount, label: 'turn-test', extract: async () => 'body text' });
+
+        const turns = countLoopTurns();
+        await queue.drain().finally(turns.stop);
+        await queue.close();
+
+        expect(getContentDirtyPaths(mount, -1, 100)).toEqual([]);
+        expect(turns.read()).toBeGreaterThanOrEqual(20);
     });
 
     test('a busy refusal ends the pass, and the retry extracts the paths after it', async () => {
@@ -3324,6 +3362,30 @@ describe('content reindex failure handling', () => {
         }
         await mount.restorePath(containerId);
         expect(getContentDirtyPaths(mount, -1, 100).map((p) => p.id)).toContain(containerId);
+    });
+
+    test('a folder deleted for good while its files are extracted logs nothing', async () => {
+        const folderId = await mount.createFolder(rootId, 'reindex-deleted');
+        for (let i = 0; i < 3; i++) await mount.touchFile(folderId, `${i}.txt`, 'text/plain');
+        let extracts = 0;
+        const queue = new ContentReindexQueue({
+            mount,
+            label: 'deleted-test',
+            extract: async (m, { id }) => {
+                if (extracts++ === 0) await m.deletePath(folderId);
+                await m.getActivePath(id);
+                return 'body text';
+            },
+        });
+        const errors = spyOn(console, 'error');
+        try {
+            await queue.drain();
+            await queue.close();
+            expect(extracts).toBe(3);
+            expect(errors.mock.calls).toEqual([]);
+        } finally {
+            errors.mockRestore();
+        }
     });
 });
 

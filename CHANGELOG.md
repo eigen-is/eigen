@@ -55,6 +55,9 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Links and formulas in Sheets** — right-click → **Insert link** on a cell that has a link opens it to edit, where it did nothing. While you pick cells for a formula, a quick drag keeps the cell you started on, and a row or column header takes the merged cells it crosses
 - **The small toolbar over selected text** — in Mail, on cards and in text on a canvas, its buttons show what the text already has, such as bold, and work with Enter and Space
 - **Files with # or ? in the name** — a quick preview of a PDF, video or sound file such as `#1 plan.pdf` opens instead of showing an error
+- **Quotes in a file's name** — a file such as `say "hi".txt` keeps its quotes when you upload it to Drive, where they became `%22`
+- **Uploading many files at once** — while someone uploads hundreds of files to Drive in one go, Eigen keeps working for everyone else. It could stand still for seconds
+- **Watching a folder in Drive** — when one file of an upload fails, people who watch the folder still hear of the files that did arrive
 - **Errors that stayed hidden** — a search in Mail that fails says so instead of "No emails found", and opening a text file that is gone from Drive says it could not be found instead of showing a blank page
 - **Sharing inside a shared folder** — someone you share a file with keeps it when you stop sharing its folder, whichever you shared first, and Share shows what the folder gives them too
 - **Files in an open folder** — when a folder's link also opens the files in it, their **Share** dialog and details say so and name the folder. They said **Restricted**. The **Shared with** column shows it as you browse the folder
@@ -78,6 +81,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 - **Deleted comments on a public link** — a document opened through its public link no longer carries the text and author of comments you deleted
 - **Very large requests** — someone without an account can no longer hold up the server for everyone with one very large request, and a calendar mail with a very long text, thousands of guests or deleted dates, or very old repeating events no longer does either. Files you upload to Drive keep their own limit; a profile picture can be at most 32 MB
+- **Uploads made to slow the server down** — someone with an account can no longer hold up Eigen for everyone with an upload built for that. Eigen now refuses it
 
 ## [0.5.2] - 2026-12-18
 
