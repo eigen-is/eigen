@@ -2,10 +2,10 @@
 // the test drives, since what counts is the number y-protocols gives each state: a peer refuses a state whose number it
 // has seen before.
 
-import { afterAll, beforeEach, expect, test } from 'bun:test';
+import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
 import * as decoding from 'lib0/decoding';
 import * as encoding from 'lib0/encoding';
-import { COLLAB_AWARENESS_MESSAGE } from '../../../../constants/collab';
+import { COLLAB_AWARENESS_MESSAGE, COLLAB_EPOCH_MESSAGE } from '../../../../constants/collab';
 import { installHappyDom } from '../../../happy-dom';
 import { renderHook } from '../../../render-hook';
 
@@ -40,8 +40,27 @@ class FakeSocket {
 const realWebSocket = globalThis.WebSocket;
 Object.assign(globalThis, { WebSocket: FakeSocket });
 installHappyDom();
+
+// Two tabs of one browser, whose messages to each other arrive once the test delivers them, as a browser hands them over
+// a moment later.
+type Subscriber = (data: ArrayBuffer, origin: unknown) => void;
+const channels = new Map<string, Set<Subscriber>>();
+let posted: (() => void)[] = [];
+const realChannel = { ...(await import('lib0/broadcastchannel')) };
+mock.module('lib0/broadcastchannel', () => ({
+    subscribe: (room: string, tab: Subscriber) => {
+        channels.set(room, (channels.get(room) ?? new Set()).add(tab));
+    },
+    unsubscribe: (room: string, tab: Subscriber) => channels.get(room)?.delete(tab),
+    publish: (room: string, data: ArrayBuffer, origin: unknown) => {
+        posted.push(() => {
+            for (const tab of channels.get(room) ?? []) tab(data, origin);
+        });
+    },
+}));
 afterAll(() => {
     globalThis.WebSocket = realWebSocket;
+    mock.module('lib0/broadcastchannel', () => realChannel);
 });
 
 const { act } = await import('react');
@@ -61,6 +80,14 @@ function awarenessFrame(clientId: number, clock: number, state: unknown): Uint8A
     const frame = encoding.createEncoder();
     encoding.writeVarUint(frame, COLLAB_AWARENESS_MESSAGE);
     encoding.writeVarUint8Array(frame, encoding.toUint8Array(update));
+    return encoding.toUint8Array(frame);
+}
+
+// Names the server's data epoch, after which the tabs of one browser talk to each other.
+function epochFrame(): Uint8Array {
+    const frame = encoding.createEncoder();
+    encoding.writeVarUint(frame, COLLAB_EPOCH_MESSAGE);
+    encoding.writeVarString(frame, 'epoch');
     return encoding.toUint8Array(frame);
 }
 
@@ -94,19 +121,19 @@ async function openDocument() {
         return provider;
     };
     const socket = () => {
-        const last = FakeSocket.opened.at(-1);
-        if (!last) throw new Error('the provider opened no socket');
-        return last;
+        const current = FakeSocket.opened.find((opened) => Object.is(opened, live().ws));
+        if (!current) throw new Error('the provider has no socket');
+        return current;
     };
     return {
         socket,
         people: () => [...live().awareness.getStates().keys()].filter((id) => id !== live().awareness.clientID),
         open: () => act(() => socket().open()),
         receive: (frame: Uint8Array) => act(() => socket().onmessage?.({ data: frame })),
+        drop: () => act(() => socket().onclose?.({ code: 1006 })),
         // The provider waits before it connects again, so the test asks it to at once.
-        dropAndReopen: () =>
+        reopen: () =>
             act(() => {
-                socket().onclose?.({ code: 1006 });
                 live().connect();
                 socket().open();
             }),
@@ -114,19 +141,42 @@ async function openDocument() {
     };
 }
 
+const ANNA = awarenessFrame(ANNA_TAB, 5, { user: { name: 'Anna' } });
+
+// A second tab of the same browser on the same document, with Anna in both.
+async function openTwoTabs() {
+    const tabs = [await openDocument(), await openDocument()] as const;
+    for (const tab of tabs) {
+        tab.open();
+        tab.receive(epochFrame());
+        tab.receive(ANNA);
+    }
+    deliver();
+    for (const tab of tabs) expect(tab.people()).toContain(ANNA_TAB);
+    return tabs;
+}
+
+function deliver() {
+    act(() => {
+        while (posted.length > 0) posted.shift()?.();
+    });
+}
+
 beforeEach(() => {
     FakeSocket.opened = [];
+    posted = [];
 });
 
 test("a peer is back after this tab's connection dropped, though the peer sent nothing new", async () => {
     const tab = await openDocument();
     tab.open();
-    tab.receive(awarenessFrame(ANNA_TAB, 5, { user: { name: 'Anna' } }));
+    tab.receive(ANNA);
     expect(tab.people()).toEqual([ANNA_TAB]);
 
-    tab.dropAndReopen();
+    tab.drop();
+    tab.reopen();
     expect(tab.people()).toEqual([]);
-    tab.receive(awarenessFrame(ANNA_TAB, 5, { user: { name: 'Anna' } }));
+    tab.receive(ANNA);
     expect(tab.people()).toEqual([ANNA_TAB]);
     await tab.unmount();
 });
@@ -136,7 +186,39 @@ test('this tab numbers its own state again after a drop, so the others take it',
     tab.open();
     const before = Math.max(...sentClocks(tab.socket()));
 
-    tab.dropAndReopen();
+    tab.drop();
+    tab.reopen();
     expect(Math.max(...sentClocks(tab.socket()))).toBeGreaterThan(before);
     await tab.unmount();
+});
+
+test('both tabs of one browser have everyone back after both connections dropped at once', async () => {
+    const tabs = await openTwoTabs();
+    for (const tab of tabs) tab.drop();
+    // Each tells the other that everyone is gone.
+    deliver();
+    for (const tab of tabs) {
+        tab.reopen();
+        tab.receive(ANNA);
+        deliver();
+    }
+    for (const tab of tabs) expect(tab.people()).toContain(ANNA_TAB);
+    for (const tab of tabs) await tab.unmount();
+});
+
+test('and after one dropped a moment before the other', async () => {
+    const [first, second] = await openTwoTabs();
+    first.drop();
+    deliver();
+    second.drop();
+    deliver();
+    for (const tab of [first, second]) {
+        tab.reopen();
+        tab.receive(ANNA);
+        deliver();
+    }
+    for (const tab of [first, second]) {
+        expect(tab.people()).toContain(ANNA_TAB);
+        await tab.unmount();
+    }
 });

@@ -72,11 +72,11 @@ Everyone in the document gets every awareness message, so a view that nobody wat
 
 Accepted: someone with the document open in two visible tabs is followed in the one the follower reads first, until either view changes. Reopen if people ask why Follow picked the wrong window.
 
-## A dropped socket forgets the clocks of the others
+## A new connection forgets the clocks of who is gone
 
-Awareness numbers each state, and a client ignores one that isn't newer than what it holds. After a short drop the same states come back with the same numbers, so without help everyone would stay invisible until their next renewal, 15 s or more later. So `useCollabDoc` forgets the numbers of the others when the socket closes, and sets its own state again when it opens, which raises its number for them.
+Awareness numbers each state, and a client ignores one that isn't newer than what it holds. After a short drop the same states come back with the same numbers, so without help everyone would stay invisible until their next renewal, 15 s or more later. So when the socket opens, `useCollabDoc` forgets the number of everyone who has no state, and sets its own state again, which raises its number for them. It doesn't do that at the drop: when two tabs of one browser drop together, each still tells the other over their BroadcastChannel that everyone is gone, and that brings the old numbers back.
 
-Accepted: when one of two tabs in the same browser loses its socket alone, the other can miss people until they renew their state, because the two tabs share the removal over their BroadcastChannel. Reopen if a second tab is seen without its people for longer.
+Accepted: when a tab loses its socket while another tab of the same browser is connected, the connected one can miss people until they renew their state, up to 15 s, because it hears that everyone is gone and gets no new connection that would bring them back. Reopen if a second tab is seen without its people for longer.
 
 ## A sync step 1 over 1 MiB is dropped unread
 
