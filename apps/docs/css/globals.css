@@ -34,6 +34,13 @@
     overflow: visible;
 }
 
+/* A peer's name and the resize line stick out of the table, which would give it a scrollbar. */
+@media screen {
+    .tiptap .tableWrapper:not(:has([data-crop-overlay])) > table {
+        contain: paint;
+    }
+}
+
 .tiptap.resize-cursor,
 .tiptap.resize-cursor * {
     cursor: col-resize;
