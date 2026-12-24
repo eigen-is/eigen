@@ -583,6 +583,22 @@ describe('restore --stage and --swap', () => {
         expectRealShape(homeDirOf(dir, realShape.user.id), realShape);
     });
 
+    test('a server with a stray file in data/org restores, and the file comes back too', async () => {
+        const org = join(TEST_DATA_DIR, ORG_HOMES_DIR);
+        const stray = join(org, '.DS_Store');
+        mkdirSync(org, { recursive: true });
+        writeFileSync(stray, 'left by Finder');
+        let archive: string;
+        try {
+            archive = await backup('full');
+        } finally {
+            rmSync(stray);
+        }
+        const dir = install();
+        await stageAndSwap(dir, basename(archive));
+        expect(readFileSync(join(dir, 'data', ORG_HOMES_DIR, '.DS_Store'), 'utf8')).toBe('left by Finder');
+    });
+
     test('on a new machine, whose data/ is empty and whose .env.production is the archive’s, nothing is kept aside', async () => {
         const dir = scratch('restore-new-machine-');
         mkdirSync(join(dir, 'data'));
