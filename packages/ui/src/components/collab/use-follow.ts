@@ -75,8 +75,6 @@ export function useFollow<V>(provider: WebsocketProvider | null, view: FollowVie
         return () => clearTimeout(timer);
     }, [waiting]);
 
-    useEffect(() => (followedId ? onOwnInput(() => setFollowed(null)) : undefined), [followedId]);
-
     // The view of the latest render, for the timer and the frames below.
     const viewNow = useEffectEvent(() => view);
 
@@ -140,18 +138,26 @@ export function useFollow<V>(provider: WebsocketProvider | null, view: FollowVie
         read();
         awareness.on('change', read);
 
+        // React hears of it a moment later, and a frame in between would undo what the user just did.
+        const stop = () => {
+            cancelAnimationFrame(frame);
+            setFollowed(null);
+        };
+        const stopListening = onOwnInput(stop);
+
         let last: number | undefined;
         const step = (now: number) => {
             frame = requestAnimationFrame(step);
             // A jump is the movement after an endless wait.
             const dtMs = prefersReducedMotion() ? Number.POSITIVE_INFINITY : now - (last ?? now);
             last = now;
-            if (!mover.step(watched?.view ?? null, dtMs)) setFollowed(null);
+            if (!mover.step(watched?.view ?? null, dtMs)) stop();
             for (const next of frameSteps) next(dtMs);
         };
         let frame = requestAnimationFrame(step);
         return () => {
             cancelAnimationFrame(frame);
+            stopListening();
             awareness.off('change', read);
             setWatchedId(null);
         };

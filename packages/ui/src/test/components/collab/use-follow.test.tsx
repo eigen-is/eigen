@@ -51,6 +51,11 @@ afterAll(() => {
     globalThis.cancelAnimationFrame = realFrames.cancel;
 });
 
+function drawFrame(frameMs = FRAME_MS) {
+    now += frameMs;
+    for (const frame of frames.splice(0)) frame(now);
+}
+
 const fakeView: FollowView<View> = {
     read: (moved) => ({ page: screen.page, block: String(screen.y), moved }),
     parse: ({ view }) =>
@@ -93,9 +98,18 @@ async function openDocument() {
             <FollowBar />
         </DocumentLayout>,
     );
-    const page = container.querySelector('[data-testid="page"]') ?? container;
+    const page = container.querySelector<HTMLElement>('[data-testid="page"]') ?? container;
     const send = (event: Event, target: EventTarget = page) => act(async () => void target.dispatchEvent(event));
-    const picture = (person: string) => container.querySelector(`[aria-label="Follow ${person} Account"]`);
+    const picture = (person: string) => container.querySelector<HTMLElement>(`[aria-label="Follow ${person} Account"]`);
+    // As a mouse does it: the press comes first, and focuses the button unless a handler prevents that.
+    const clickOn = async (button: HTMLElement | null) => {
+        if (!button) throw new Error('no button to click');
+        await send(new PointerEvent('pointerdown', { bubbles: true }), button);
+        const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+        await send(press, button);
+        if (!press.defaultPrevented) button.focus();
+        await send(new MouseEvent('click', { bubbles: true }), button);
+    };
     return {
         page,
         unmount,
@@ -104,16 +118,11 @@ async function openDocument() {
             act(async () => {
                 for (let t = 0; t < ms; t += frameMs) {
                     jest.advanceTimersByTime(frameMs);
-                    now += frameMs;
-                    for (const frame of frames.splice(0)) frame(now);
+                    drawFrame(frameMs);
                 }
             }),
-        // With the press before the click, as a mouse sends it.
-        click: async (person: string) => {
-            const target = picture(person) ?? container;
-            await send(new PointerEvent('pointerdown', { bubbles: true }), target);
-            await send(new MouseEvent('click', { bubbles: true }), target);
-        },
+        click: (person: string) => clickOn(picture(person)),
+        clickStop: () => clickOn(container.querySelector('[role="status"] button')),
         press: async (key: string, target?: EventTarget) => {
             const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
             await send(event, target);
@@ -230,7 +239,7 @@ describe('what stops it', () => {
                 doc.send(new PointerEvent('pointerdown', { bubbles: true }), document.body),
             key: () => doc.press('a'),
             wheel: () => doc.wheel(),
-            Stop: () => doc.send(new MouseEvent('click', { bubbles: true }), doc.stopButton() ?? document),
+            Stop: () => doc.clickStop(),
             'the picture again': () => doc.click('anna'),
             Esc: () => doc.press('Escape'),
         };
@@ -243,6 +252,17 @@ describe('what stops it', () => {
         }
     });
 
+    test('a frame that comes before React heard of the input moves nothing', async () => {
+        const doc = await followAnna();
+        await doc.run(300);
+        const { shows } = screen;
+        await act(async () => {
+            doc.page.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 40 }));
+            drawFrame();
+        });
+        expect([doc.bar(), screen.shows]).toEqual([null, shows]);
+    });
+
     test('not a mouse that moves, a modifier key alone, or a press and a key on the pictures and the bar', async () => {
         const doc = await followAnna();
         await doc.send(new PointerEvent('pointermove', { bubbles: true }));
@@ -251,6 +271,16 @@ describe('what stops it', () => {
         await doc.send(new PointerEvent('pointerdown', { bubbles: true }), doc.stopButton() ?? document);
         await doc.send(new Event('scroll', { bubbles: true }));
         expect(doc.bar()).toBe('Following anna Account');
+    });
+
+    test('the focus stays in the document at a click on a picture and on Stop', async () => {
+        const doc = await openDocument();
+        await doc.receive({ 1: tabOf('anna', sees('middle')) });
+        doc.page.focus();
+        await doc.click('anna');
+        expect([doc.bar(), document.activeElement === doc.page]).toEqual(['Following anna Account', true]);
+        await doc.clickStop();
+        expect([doc.bar(), document.activeElement === doc.page]).toEqual([null, true]);
     });
 
     test('a wheel that still runs on from before the click does not count until it was quiet once', async () => {
