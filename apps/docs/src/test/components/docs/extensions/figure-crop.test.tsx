@@ -1,6 +1,7 @@
 // Crop mode in Docs: a double-click or Enter on a selected picture starts it, for a writer with a mouse. A black handle
-// moves the frame, a drag or an arrow key the picture under it, and a grip zooms that picture. Nothing is written until a drop, which writes the
-// frame and the crop at once, within the column or the paper, and the edges a handle leaves alone stay where they are.
+// moves the frame, a drag or an arrow key the picture under it, and a grip zooms that picture. Nothing is written until
+// a drop, which writes the frame and the crop at once, within the column or the paper, and the edges a handle leaves
+// alone stay where they are.
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { NodeSelection } from '@tiptap/pm/state';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';

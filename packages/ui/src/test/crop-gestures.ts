@@ -1,5 +1,5 @@
-// Crop mode as a browser drives it and happy-dom doesn't: drags of its handles, its zoom grips and its picture, and pictures that
-// load at a size of their own. Call `installHappyDom()` first.
+// Crop mode as a browser drives it and happy-dom doesn't: drags of its handles, its zoom grips and its picture, and
+// pictures that load at a size of their own. Call `installHappyDom()` first.
 import { afterAll } from 'bun:test';
 import type { ImageSize } from '@workspace/lib/vector';
 

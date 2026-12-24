@@ -1,5 +1,6 @@
-// The crop overlay reports what a drag of a handle, a zoom grip or the picture does, counted from the draft the drag began with,
-// and ends each gesture once however it ends. It draws the whole picture around the frame, mirrored if it is flipped.
+// The crop overlay reports what a drag of a handle, a zoom grip or the picture does, counted from the draft the drag
+// began with, and ends each gesture once however it ends. It draws the whole picture around the frame, mirrored if it is
+// flipped.
 import { afterEach, expect, test } from 'bun:test';
 import type { CropChange, CropDraft } from '@workspace/lib/vector';
 import { cropHandle, cropOverlay, drag, pointer, zoomGrip } from '../../crop-gestures';
