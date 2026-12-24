@@ -22,7 +22,7 @@ const { act, createElement, createRef, useState } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
 const { ChartPanelSections } = await import('../../../components/ChartPanelSections');
-const { PropertyGestureContext } = await import('@workspace/ui/components/properties-panel');
+const { PropertyGestureContext, PropertyHistoryContext } = await import('@workspace/ui/components/properties-panel');
 type ChartPanelState = import('../../../state').ChartPanelState;
 type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
 type RefObject<T> = import('react').RefObject<T>;
@@ -72,7 +72,11 @@ function Host({ data, workbook }: { data: ReturnType<typeof stored>; workbook: R
             createElement(
                 PropertyGestureContext.Provider,
                 { value: () => workbook.current?.beginGesture() ?? (() => {}) },
-                createElement(ChartPanelSections, { key: panel.id, panel, workbook }),
+                createElement(
+                    PropertyHistoryContext.Provider,
+                    { value: { undo: () => workbook.current?.undo(), redo: () => workbook.current?.redo() } },
+                    createElement(ChartPanelSections, { key: panel.id, panel, workbook }),
+                ),
             ),
     );
 }
@@ -192,6 +196,73 @@ test('the data range shows the chart’s block and how it reads', async () => {
     expect(toggle('Switch rows/columns')?.getAttribute('aria-checked')).toBe('false');
     expect(toggle('Use row 1 as headers')?.getAttribute('aria-checked')).toBe('true');
     expect(toggle('Use column A as labels')?.getAttribute('aria-checked')).toBe('true');
+});
+
+test('Esc puts the data range back, and leaving the field then writes nothing', async () => {
+    const { field, record } = await mount(rangeChart());
+    const before = record();
+    const input = field('input[aria-label="Data range"]');
+    await act(async () => input.focus());
+    await type(input, 'A1:B3');
+    await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(input.value).toBe('A1:B4');
+    await act(async () => input.blur());
+    expect(record()).toEqual(before);
+    // The chart is still selected, so its panel still shows.
+    expect(field('input[aria-label="Data range"]').value).toBe('A1:B4');
+});
+
+test('leaving the data range writes a typed range, and nothing when it was left as it was', async () => {
+    const { field, record, press } = await mount(rangeChart());
+    const before = record();
+    const input = field('input[aria-label="Data range"]');
+    await act(async () => input.focus());
+    await type(input, 'A1:B3');
+    await act(async () => input.blur());
+    expect(record()).not.toEqual(before);
+
+    // The range changes under a field nobody typed in, and under one typed back to what it was.
+    await act(async () => input.focus());
+    await press(false);
+    expect(input.value).toBe('A1:B4');
+    await act(async () => input.blur());
+    expect(record()).toEqual(before);
+    await press(true);
+    await act(async () => input.focus());
+    await type(input, 'A1:B');
+    await type(input, 'A1:B3');
+    await press(false);
+    await act(async () => input.blur());
+    expect(record()).toEqual(before);
+});
+
+test('⌘Z in the data range undoes the range Enter wrote', async () => {
+    const { field, record } = await mount(rangeChart());
+    const before = record();
+    const input = field('input[aria-label="Data range"]');
+    const key = (init: KeyboardEventInit) =>
+        act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { ...init, bubbles: true })));
+    await act(async () => input.focus());
+    await type(input, 'A1:B3');
+    await key({ key: 'Enter' });
+    expect(record()).not.toEqual(before);
+    await key({ key: 'z', metaKey: true });
+    expect(record()).toEqual(before);
+    expect(input.value).toBe('A1:B4');
+});
+
+test('the message of a refused data range describes the field until Esc drops the range', async () => {
+    const { field } = await mount(rangeChart());
+    const input = field('input[aria-label="Data range"]');
+    const description = () => document.getElementById(input.getAttribute('aria-describedby') ?? '')?.textContent;
+    await act(async () => input.focus());
+    await type(input, 'nowhere');
+    await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(description()).toBe('Enter a range such as A1:D10');
+    await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(input.getAttribute('aria-invalid')).toBe('false');
+    expect(description()).toBeUndefined();
 });
 
 test('a series row is named by its name cell, as the chart’s legend is', async () => {

@@ -5,7 +5,7 @@ type: how-to
 tags: [sheets, charts, graphs]
 related: [sheets/get-started, sheets/export-spreadsheet]
 order: 147
-updated: 2026-12-19
+updated: 2026-12-24
 ---
 
 Turn a table of numbers into a chart that floats over the grid. The chart reads its cells, so it changes as soon as you change a value.
@@ -27,7 +27,7 @@ Click a chart to select it and open its panel. In the **Chart** section you pick
 - **Data range** shows the cells the chart reads, such as `A1:D10`. Type another range and press Enter to chart other cells.
 - **Switch rows/columns** makes each row a series instead of each column.
 
-Further down you set the axis titles, the gridlines, and a color for each series. **Data labels**, in the **Series** section, writes each value on the chart. For lines, **Points** puts a dot on each value and **Smooth** draws curves. To change one series on its own, pick it in the **Series** list. **Sketch** sets how rough the chart looks, from **Architect** (clean) to **Cartoonist**.
+Further down you set the axis titles, the gridlines, and a color for each series. **Data labels**, in the **Series** section, writes each value on the chart. For lines, **Points** puts a dot on each value and **Smooth** draws curves. To change one series on its own, pick it in the **Series** list. A line or an area can have its own **Width** there. **Sketch** sets how rough the chart looks, from **Architect** (clean) to **Cartoonist**.
 
 Click a cell to deselect the chart and close the panel.
 

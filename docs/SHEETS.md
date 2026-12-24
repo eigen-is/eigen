@@ -294,7 +294,7 @@ A chart stores its spec as the eight JSON strings a canvas chart element and a d
 
 A series whose values ref is null, deleted with its rows or columns, is left out and the rest draw, as Google does; it keeps its id, so its style stays in the spec. No series left, or a ref that names a missing sheet, is a `'ref'` error, which the chart shows as Excel's #REF. More points than `MAX_CHART_POINTS` is `'too-many-points'`. Both are decided from the refs before a cell is read, so selecting a whole column costs nothing. Hidden rows and columns are read like visible ones, while Excel and Google skip them by default ([CHARTS-TODO](CHARTS-TODO.md)).
 
-`renderSheetChartSvg` (same file) is the chart the editor's overlay and the export both draw: the box, the look the record stores, the resolved data, and value ticks through `numberDisplay` in the axis's own format or else the first value cell's, Google's "From source data", so a percent column gets percent ticks.
+`renderSheetChartSvg` (same file) is the chart the editor's overlay and the export both draw: the box, the look the record stores, the resolved data, and value ticks through `numberDisplay` in each value axis's own format, or else that of the first value cell of the first series on that axis, Google's "From source data", so a percent column gets percent ticks.
 
 ## A chart's Setup is a block of cells, derived to refs and read back from them
 

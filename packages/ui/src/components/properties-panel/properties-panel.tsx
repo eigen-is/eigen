@@ -71,7 +71,10 @@ export function PropertyRow({
 }: PropertyRowProps) {
     return (
         <div className={cn('flex items-center gap-2', className)}>
-            <span className={cn('text-xs text-muted-foreground shrink-0 truncate', compact ? 'w-5' : 'w-14')}>
+            <span
+                title={label}
+                className={cn('text-xs text-muted-foreground shrink-0 truncate', compact ? 'w-5' : 'w-14')}
+            >
                 {label}
             </span>
             <div className="flex-1 min-w-0">
