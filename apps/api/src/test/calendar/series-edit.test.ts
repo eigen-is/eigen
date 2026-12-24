@@ -112,6 +112,31 @@ async function editedSeries(o: Organizer, input: Partial<CreateEventRequest> = {
     return master(o);
 }
 
+// A Monday series from 4 January 2027 as a file states it, with an edited date titled Extra on each of `extraDays`.
+async function importedSeries(o: Organizer, rrule: string, extraDays: readonly string[]): Promise<CalendarEvent> {
+    const event = (day: string, title: string, ...lines: string[]) => [
+        'BEGIN:VEVENT',
+        'UID:imported@eigen',
+        'DTSTAMP:20261201T000000Z',
+        `DTSTART;TZID=${TZ}:${day}T100000`,
+        `DTEND;TZID=${TZ}:${day}T110000`,
+        `SUMMARY:${title}`,
+        ...lines,
+        'END:VEVENT',
+    ];
+    const body = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//x//x//EN',
+        ...event('20270104', 'Weekly', `RRULE:${rrule}`),
+        ...extraDays.flatMap((day) => event(day, 'Extra', `RECURRENCE-ID;TZID=${TZ}:${day}T100000`)),
+        'END:VCALENDAR',
+        '',
+    ].join('\r\n');
+    expect((await putResource(o.calendar, o.calendarId, 'imported.ics', body)).ok).toBe(true);
+    return master(o);
+}
+
 const EDITED = [
     '01-04T09:00 Weekly',
     '01-11T09:00 Weekly',
@@ -958,6 +983,20 @@ describe('Splitting a series at a date', () => {
         expect(await files(o, 'RDATE')).toEqual([[], [`RDATE;TZID=${TZ}:20270107T100000`]]);
     });
 
+    test('an edited date between two dates of a rule that goes on splits the series there', async () => {
+        const o = await organizer();
+        const { id } = await importedSeries(o, 'FREQ=WEEKLY;BYDAY=MO;COUNT=5', ['20270120']);
+        await update(o, id, { scope: 'this-and-following', occurrence: '2027-01-20', title: 'Later' });
+        expect(await shown(o)).toEqual([
+            '01-04T09:00 Weekly',
+            '01-11T09:00 Weekly',
+            '01-18T09:00 Weekly',
+            '01-20T09:00 Later',
+            '01-25T09:00 Later',
+            '02-01T09:00 Later',
+        ]);
+    });
+
     test('an endless series goes on in the new one', async () => {
         const o = await organizer();
         const { id } = await series(o, { rrule: 'FREQ=WEEKLY;BYDAY=MO' });
@@ -1059,6 +1098,44 @@ describe('Splitting a series at a date', () => {
         expect(saved.uid).toBe(old.uid);
         expect(await shown(o)).toEqual(retitled(EDITED, (i) => EDITED[i].endsWith('Weekly')));
         expect(await files(o, 'UID')).toHaveLength(1);
+    });
+});
+
+describe.each([['COUNT=3'], ['UNTIL=20270118T225959Z']])('An edited date after the end of a series with %s', (end) => {
+    const RULE = `FREQ=WEEKLY;${end}`;
+    const DATES = ['01-04T09:00 Weekly', '01-11T09:00 Weekly', '01-18T09:00 Weekly'];
+
+    test.each([
+        ['no rule', undefined],
+        ["the series' own rule", RULE],
+        ['"Does not repeat"', null],
+    ])('this and following with %s edits that date alone, and the series keeps its end', async (_, rrule) => {
+        const o = await organizer();
+        const { id } = await importedSeries(o, RULE, ['20270208', '20270215']);
+        await update(o, id, { scope: 'this-and-following', occurrence: '2027-02-08', title: 'Later', rrule });
+        expect(await shown(o)).toEqual([...DATES, '02-08T09:00 Later', '02-15T09:00 Extra']);
+        expect(await files(o, 'RRULE:FREQ=WEEKLY')).toEqual([[`RRULE:${RULE}`]]);
+    });
+
+    test('deleting this and following takes every edited date from there on, and the series keeps its end', async () => {
+        const o = await organizer();
+        const { id } = await importedSeries(o, RULE, ['20270208', '20270215']);
+        await remove(o, id, 'this-and-following', '2027-02-08');
+        expect(await shown(o)).toEqual(DATES);
+        expect(await files(o, 'RRULE:FREQ=WEEKLY')).toEqual([[`RRULE:${RULE}`]]);
+    });
+
+    test('a rule picked at this and following starts a new series there, and the old one keeps its end', async () => {
+        const o = await organizer();
+        const { id } = await importedSeries(o, RULE, ['20270208']);
+        await update(o, id, {
+            scope: 'this-and-following',
+            occurrence: '2027-02-08',
+            title: 'Later',
+            rrule: 'FREQ=WEEKLY;COUNT=2',
+        });
+        expect(await shown(o)).toEqual([...DATES, '02-08T09:00 Later', '02-15T09:00 Later']);
+        expect(await files(o, 'RRULE:FREQ=WEEKLY')).toEqual([['RRULE:FREQ=WEEKLY;COUNT=2'], [`RRULE:${RULE}`]]);
     });
 });
 

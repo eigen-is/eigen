@@ -7,7 +7,7 @@ import { getHome } from '../../lib/home';
 import * as relay from '../../lib/home/home-relay';
 import * as mailer from '../../lib/mailer/mailer';
 import type { User } from '../../lib/user';
-import { defaultCalendarId, makeCalendar, storedEvents } from '../calendar-test-helpers';
+import { defaultCalendarId, makeCalendar, putResource, resourceTextOf, storedEvents } from '../calendar-test-helpers';
 import { statusOf } from '../rejection-test-helpers';
 import { getTestContext } from '../setup';
 import { eventually, findOrFail } from '../wait-test-helpers';
@@ -19,6 +19,13 @@ const DATE_GUEST = 'onedate@else.test';
 type Home = { calendar: Calendar; calendarId: string; user: User };
 
 const guest = (email: string, ref?: string): AttendeeInput => ({ email, ref, status: 'pending', role: 'required' });
+
+// A stored file whose eight dates a client cut to three, so an edited date after 18 January lies past the end.
+async function endAfterThree({ calendar, calendarId }: Home, uid: string): Promise<void> {
+    const { uri } = findOrFail(storedEvents(calendar, calendarId), (row) => row.uid === uid);
+    const text = await resourceTextOf(calendar, calendarId, uri);
+    expect((await putResource(calendar, calendarId, uri, text.replace('COUNT=8', 'COUNT=3'))).ok).toBe(true);
+}
 
 describe('Who hears a scoped write of a series', () => {
     let mailed: ReturnType<typeof spyOn<typeof mailer, 'sendMail'>>;
@@ -221,49 +228,66 @@ describe('Who hears a scoped write of a series', () => {
         await remove(scope, scope === 'this-and-following' ? '2027-01-25' : '2027-02-01');
         expect(await heard(old)).toEqual(messages.toSorted());
     });
+
+    test('deleting this and following past the end of the series cancels each edited date from there on', async () => {
+        const { o, old, update, remove } = await invited();
+        await update({ scope: 'this', occurrence: '2027-02-08', title: 'Extra' });
+        await endAfterThree(o, old.uid);
+        await heard(old);
+        await remove('this-and-following', '2027-02-01');
+        expect(await heard(old)).toEqual(
+            [
+                `${DATE_GUEST} CANCEL 02-01 old`,
+                `${SERIES_GUEST} CANCEL 02-01 old`,
+                `${SERIES_GUEST} CANCEL 02-08 old`,
+                'member CANCEL 02-01 old',
+                'member CANCEL 02-08 old',
+            ].toSorted(),
+        );
+    });
 });
 
+async function member(id: string): Promise<Home> {
+    const { calendar, user } = await getHome(id);
+    return { calendar, calendarId: findOrFail(await calendar.getCalendars(), (c) => c.isDefault).id, user };
+}
+
+// Alice invites Bob to eight Mondays, and Bob's copy arrives.
+async function invitation() {
+    const ctx = await getTestContext();
+    const alice = await member(ctx.alice.user.id);
+    const bob = await member(ctx.bob.user.id);
+    const title = `Invited ${crypto.randomUUID()}`;
+    const series = await alice.calendar.createEvent(
+        alice.calendarId,
+        {
+            title,
+            startTime: new Date('2027-01-04T09:00:00Z'),
+            endTime: new Date('2027-01-04T10:00:00Z'),
+            allDay: false,
+            rrule: 'FREQ=WEEKLY;BYDAY=MO;COUNT=8',
+            timezone: TZ,
+            data: { attendees: [guest(bob.user.email, bob.user.id)] },
+        },
+        alice.user,
+    );
+    const copy = await eventually(
+        async () => (await bob.calendar.getEventsByUid(series.uid)).find((e) => !e.parentEventId),
+        'the invitation to reach Bob',
+    );
+    // Bob's answer on each of Alice's rows, by date, the series under its own name.
+    const answers = async () =>
+        Object.fromEntries(
+            (await alice.calendar.getEventsByUid(series.uid)).map((row) => [
+                row.recurrenceDate ?? 'series',
+                row.data?.attendees?.find((a) => a.ref === bob.user.id)?.status ?? row.status,
+            ]),
+        );
+    const bobsDates = async () => (await bob.calendar.getEventsByUid(series.uid)).map((row) => row.recurrenceDate);
+    return { alice, bob, copy, answers, bobsDates };
+}
+
 describe("A guest's scoped write of an invitation", () => {
-    async function member(id: string): Promise<Home> {
-        const { calendar, user } = await getHome(id);
-        return { calendar, calendarId: findOrFail(await calendar.getCalendars(), (c) => c.isDefault).id, user };
-    }
-
-    // Alice invites Bob to eight Mondays, and Bob's copy arrives.
-    async function invitation() {
-        const ctx = await getTestContext();
-        const alice = await member(ctx.alice.user.id);
-        const bob = await member(ctx.bob.user.id);
-        const title = `Invited ${crypto.randomUUID()}`;
-        const series = await alice.calendar.createEvent(
-            alice.calendarId,
-            {
-                title,
-                startTime: new Date('2027-01-04T09:00:00Z'),
-                endTime: new Date('2027-01-04T10:00:00Z'),
-                allDay: false,
-                rrule: 'FREQ=WEEKLY;BYDAY=MO;COUNT=8',
-                timezone: TZ,
-                data: { attendees: [guest(bob.user.email, bob.user.id)] },
-            },
-            alice.user,
-        );
-        const copy = await eventually(
-            async () => (await bob.calendar.getEventsByUid(series.uid)).find((e) => !e.parentEventId),
-            'the invitation to reach Bob',
-        );
-        // Bob's answer on each of Alice's rows, by date, the series under its own name.
-        const answers = async () =>
-            Object.fromEntries(
-                (await alice.calendar.getEventsByUid(series.uid)).map((row) => [
-                    row.recurrenceDate ?? 'series',
-                    row.data?.attendees?.find((a) => a.ref === bob.user.id)?.status ?? row.status,
-                ]),
-            );
-        const bobsDates = async () => (await bob.calendar.getEventsByUid(series.uid)).map((row) => row.recurrenceDate);
-        return { alice, bob, copy, answers, bobsDates };
-    }
-
     test('deleting one date declines that date alone', async () => {
         const { bob, copy, answers } = await invitation();
         await bob.calendar.deleteEvent(copy.calendarId, copy.id, bob.user, undefined, {
@@ -365,6 +389,52 @@ describe("A guest's scoped write of an invitation", () => {
         };
         expect(await paint('#ff0000')).toBe('#ff0000');
         expect(await paint('')).toBeUndefined();
+    });
+});
+
+describe('An edited date after the end of a series, in the calendar of a guest', () => {
+    const DATES = ['01-04T09:00', '01-11T09:00', '01-18T09:00'];
+
+    // Bob holds Alice's three Mondays and an edited date on 8 and on 15 February, the second under its own title.
+    async function endedInvitation() {
+        const { alice, bob, copy } = await invitation();
+        const { id } = findOrFail(await alice.calendar.getEventsByUid(copy.uid), (row) => !row.parentEventId);
+        const update = (input: EventPatchRequest) =>
+            alice.calendar.updateEvent(alice.calendarId, id, input, alice.user);
+        const { title } = copy;
+        await update({ scope: 'this', occurrence: '2027-02-08', location: 'Room 1' });
+        await update({ scope: 'this', occurrence: '2027-02-15', title: `${title} extra` });
+        await endAfterThree(alice, copy.uid);
+        await update({ scope: 'all', description: 'Three times' });
+        // What Bob's calendar shows once every message has arrived, less the title all of its dates start with.
+        const bobSees = async () => {
+            await relay.drainHomeDeliveries();
+            const range = [new Date('2027-01-01T00:00:00Z'), new Date('2027-03-31T00:00:00Z')] as const;
+            return occurrencesOf(await bob.calendar.getEventsInRange(...range, bob.calendarId))
+                .filter((row) => row.title.startsWith(title))
+                .map((row) => row.startTime.toISOString().slice(5, 16) + row.title.slice(title.length))
+                .toSorted();
+        };
+        expect(await bobSees()).toEqual([...DATES, '02-08T09:00', '02-15T09:00 extra']);
+        return { alice, id, title, update, bobSees };
+    }
+
+    test('goes with every later one when the organizer deletes this and following', async () => {
+        const { alice, id, bobSees } = await endedInvitation();
+        const at = { scope: 'this-and-following' as const, occurrence: '2027-02-08' };
+        await alice.calendar.deleteEvent(alice.calendarId, id, alice.user, undefined, at);
+        expect(await bobSees()).toEqual(DATES);
+    });
+
+    test('shows once when the organizer picks a rule there', async () => {
+        const { title, update, bobSees } = await endedInvitation();
+        await update({
+            scope: 'this-and-following',
+            occurrence: '2027-02-08',
+            title: `${title} later`,
+            rrule: 'FREQ=WEEKLY;COUNT=3',
+        });
+        expect(await bobSees()).toEqual([...DATES, '02-08T09:00 later', '02-15T09:00 extra', '02-22T09:00 later']);
     });
 });
 
