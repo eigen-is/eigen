@@ -50,7 +50,9 @@ Accepted: a raw `#` in the path ends it for the hook but not for the router, so 
 
 An app's PATCH always sends a body, `{}` if it has nothing to say: a browser names no length on an empty one, and over HTTP/3 a proxy may then send it chunked, which answers 411.
 
-Accepted: a signed-in user can still hold up the server for about a second with a 32 MiB body made for it. Accepted: an avatar over 32 MiB is refused even where `maxUploadSizeMB` is higher, since Elysia parses that form. Reopen if someone needs either.
+Accepted: anyone signed in, a guest included, can hold up the server for up to about three seconds, depending on the machine, with each 32 MiB body made for it. A smaller limit for guests would still have to let a guest save a 5 MB text file, so it would shorten the wait and not end it. Reopen if someone does it on a real server.
+
+Accepted: an avatar over 32 MiB is refused even where `maxUploadSizeMB` is higher, since Elysia parses that form. Reopen if someone needs a larger one.
 
 ## A crashed upload's temp is swept at the next mount init
 
