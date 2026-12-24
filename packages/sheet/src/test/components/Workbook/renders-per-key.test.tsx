@@ -28,39 +28,42 @@ const UNTYPED = [
     'OverlayRegion',
     'ColumnHeader',
     'RowHeader',
-    'MatchesInView',
     'FilterMenu',
 ];
 
+let grid: Awaited<ReturnType<typeof mountWorkbook>>;
+
 // Two tabs, a chart and a validated cell, loaded and settled, then ArrowDown from A1, a value typed twice, and a scroll:
-// the renders of each commit the arrow, the second value and the scroll made, and the row the arrow moved to.
+// the renders of each commit the mount, the arrow, the second value and the scroll made, and the row the arrow moved to.
 async function gestures() {
-    const grid = await mountWorkbook(
-        [
-            {
-                id: 's1',
-                cells: { A1: 1, A2: 'Open', A3: 3 },
-                records: {
-                    chart: {
-                        c1: {
-                            index: 'a0',
-                            x: 300,
-                            y: 10,
-                            width: 400,
-                            height: 300,
-                            ...newChartSpecParts(sampleChartSpec('column')),
+    const mount = await countRenders(async () => {
+        grid = await mountWorkbook(
+            [
+                {
+                    id: 's1',
+                    cells: { A1: 1, A2: 'Open', A3: 3 },
+                    records: {
+                        chart: {
+                            c1: {
+                                index: 'a0',
+                                x: 300,
+                                y: 10,
+                                width: 400,
+                                height: 300,
+                                ...newChartSpecParts(sampleChartSpec('column')),
+                            },
                         },
+                        validation: { v1: { ranges: [[1, 0, 1, 0]], order: 'a0', rule: listRule(['Open', 'Done']) } },
                     },
-                    validation: { v1: { ranges: [[1, 0, 1, 0]], order: 'a0', rule: listRule(['Open', 'Done']) } },
                 },
-            },
-            { id: 's2', cells: { A1: 'x' } },
-        ],
-        () => null,
-    );
-    // A list rule asks the worker nothing, so a settled book has every answer the validated cell shows.
-    await waitUntil(() => !grid.context().loading && !grid.context().computing, 'the book settled');
-    await waitUntil(() => grid.container.querySelector('[data-floating-id="c1"]') !== null, 'the chart');
+                { id: 's2', cells: { A1: 'x' } },
+            ],
+            () => null,
+        );
+        // A list rule asks the worker nothing, so a settled book has every answer the validated cell shows.
+        await waitUntil(() => !grid.context().loading && !grid.context().computing, 'the book settled');
+        await waitUntil(() => grid.container.querySelector('[data-floating-id="c1"]') !== null, 'the chart');
+    });
     const input = grid.find('#sheet-rich-text-editor');
     await act(async () => input.focus());
 
@@ -105,13 +108,19 @@ async function gestures() {
     // happy-dom lays nothing out, so the arrow also scrolls, which makes a second commit. The key's own commit is the one
     // in which the name box shows the new selection.
     const key = commits.find((commit) => commit.has('NameBox'));
-    return { commits, key, focusRow, typed, value, scrolled };
+    return { mount, commits, key, focusRow, typed, value, scrolled };
 }
 
 // One run for every test: each reads its commits, which outlive the mount.
 let pressed: Awaited<ReturnType<typeof gestures>>;
 beforeAll(async () => {
     pressed = await gestures();
+});
+
+// A part renamed or not on the page would be missing from every commit the tests below read.
+test('every part listed renders as the workbook opens', () => {
+    const rendered = new Set(pressed.mount.flatMap((commit) => [...commit.keys()]));
+    expect([...UNMOVED, ...UNTYPED].filter((name) => !rendered.has(name))).toEqual([]);
 });
 
 test('an arrow key moves the selection in a commit that renders the name box once', () => {
