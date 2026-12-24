@@ -3,14 +3,14 @@ import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
 installHappyDom();
 
-const { EDITORS, FORMULA_BAR, mountWorkbook } = await import('../mounted-workbook');
+const { CELL_EDITOR, EDITORS, FORMULA_BAR, mountWorkbook } = await import('../mounted-workbook');
 const { functionCallHtml, openCellEditor, selectionText } = await import('../../../state');
 
 const CELLS = '.sheet-cell-table';
 
 // D5 open with `=` typed into the editor at the selector.
-async function composing(selector: string) {
-    const grid = await mountWorkbook([{ id: 's1', name: 'One' }], () => null);
+async function composing(selector: string, merges: string[] = []) {
+    const grid = await mountWorkbook([{ id: 's1', name: 'One', merges }], () => null);
     await grid.pressCell(4, 3);
     await grid.type(selector, '=');
     const text = () => grid.find(selector).textContent;
@@ -23,6 +23,17 @@ test('a formula typed in the formula bar takes the whole range of a drag over th
     await grid.dragCells([0, 0], [2, 2]);
     expect(grid.text()).toBe('=A1:C3');
     expect(grid.focused()).toBe(FORMULA_BAR);
+});
+
+test.each<[string, [number, number], [number, number], string]>([
+    ['on one merge names its first cell', [1, 1], [2, 2], '=B2'],
+    ['from a merge names the whole range', [1, 1], [6, 4], '=B2:E7'],
+    ['back to a merge names the whole range', [6, 4], [1, 1], '=B2:E7'],
+    ['over a merge names the whole range', [0, 0], [2, 2], '=A1:C3'],
+])('a range dragged %s', async (_, from, to, formula) => {
+    const grid = await composing(CELL_EDITOR, ['B2:C3']);
+    await grid.dragCells(from, to);
+    expect(grid.text()).toBe(formula);
 });
 
 describe.each(EDITORS)('a formula typed in the %s', (_, selector) => {

@@ -13,7 +13,7 @@ import { verticalAlign } from '../../engine/format';
 import { LAST_COLUMN, LAST_ROW } from '../../engine/formula-utils';
 import type { FormulaDependency } from '../../engine/types';
 import type { Context, GridView, RuleView } from '../context';
-import type { RangeOrWholeAxis } from '../types';
+import type { RangeOrWholeAxis, SingleRange } from '../types';
 import { shownGrid } from '../view';
 import { checkCF, conditionalStyles } from './condition-format';
 import { DEFAULT_TEXT_COLOR, hexColor, runStyleOf } from './inline-string';
@@ -170,16 +170,19 @@ export function rangeLabel(
     return `${prefix + columnIndexToLabel(column[0]) + (row[0] + 1)}:${columnIndexToLabel(column[1])}${row[1] + 1}`;
 }
 
-// The last selection's name: a selection that is one merge is named by its first cell, as one cell is, a wider one by
-// its range. The screen reader's line names it so too.
+// The range that names the given one: the first cell of a range that is one whole merge, as one cell is named, and any
+// other range itself.
+export function namedRange(ctx: Pick<Context, 'book' | 'currentSheetId'>, { row, column }: SingleRange): SingleRange {
+    const merge = ctx.book.sheet(ctx.currentSheetId)?.merge(row[0], column[0]);
+    const oneMerge = merge?.join() === [row[0], column[0], row[1], column[1]].join();
+    return oneMerge ? { row: [row[0], row[0]], column: [column[0], column[0]] } : { row, column };
+}
+
+// The last selection's name, which the screen reader's line gives too.
 export function selectionName(context: Pick<Context, 'book' | 'currentSheetId' | 'selections'>): string {
     const last = context.selections?.at(-1);
     if (!(last && last.row_focus != null && last.column_focus != null)) return '';
-    const { row, column } = last;
-    const merge = context.book.sheet(context.currentSheetId)?.merge(last.row_focus, last.column_focus);
-    const oneMerge = merge?.join() === [row[0], column[0], row[1], column[1]].join();
-    const named = merge && oneMerge ? { row: [merge[0], merge[0]], column: [merge[1], merge[1]] } : last;
-    return rangeLabel(context, context.currentSheetId, named);
+    return rangeLabel(context, context.currentSheetId, namedRange(context, last));
 }
 
 // The cells a typed reference covers, such as a highlighted range in the formula bar, as shownRange gives them.

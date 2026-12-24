@@ -5,7 +5,7 @@
 import { escapeHtml } from '@workspace/lib/html';
 import type { Context } from '../context';
 import type { PickedRange, RangeOrWholeAxis } from '../types';
-import { endPick, mergeMoveMain, rangeLabel, referenceRange } from './cell';
+import { endPick, mergeMoveMain, namedRange, rangeLabel, referenceRange } from './cell';
 import { rangeColor } from './color';
 import { selectTextOffsets } from './cursor';
 import { caretTakesRange, functionHTMLGenerate, updateFunctionHint } from './formula-editor';
@@ -89,7 +89,7 @@ export function pickFormulaRange(
         ? { row: [null, null], column: picked.column }
         : !press.column
           ? { row: picked.row, column: [null, null] }
-          : picked;
+          : namedRange(ctx, picked);
     rangeSetValue(ctx, cellInput, reference, fxInput);
 
     ctx.picker.started = press.row !== undefined && press.column !== undefined;
@@ -145,11 +145,7 @@ export function rangeSetValue(
         $editor = fxInput;
         $copyTo = cellInput;
     }
-    const [row] = selected.row;
-    const [column] = selected.column;
-    const merge = row !== null && column !== null ? ctx.book.sheet(ctx.currentSheetId)?.merge(row, column) : undefined;
-    const named = merge?.[0] === row && merge[1] === column ? { row: [row, row], column: [column, column] } : selected;
-    const range = rangeLabel(ctx, ctx.currentSheetId, named, ctx.picker.toSheet);
+    const range = rangeLabel(ctx, ctx.currentSheetId, selected, ctx.picker.toSheet);
 
     if (!caretTakesRange(ctx) && (ctx.picker.started || ctx.picker.dragColumn || ctx.picker.dragRow)) {
         const span = $editor.querySelector(`span[rangeindex='${ctx.picker.changeIndex}']`);
@@ -236,7 +232,7 @@ export function rangeDrag(
     picked.top_move = top;
     picked.height_move = height;
 
-    rangeSetValue(ctx, cellInput, { row: rowSpan, column: columnSpan }, fxInput);
+    rangeSetValue(ctx, cellInput, namedRange(ctx, picked), fxInput);
     setRangeSelect(container, left, top, height, width);
     e.preventDefault();
 }
