@@ -77,7 +77,7 @@ export async function generateTextPreview(
         const MarkdownIt = (await import('markdown-it')).default;
         const md = new MarkdownIt({ html: false, linkify: true, typographer: true });
         // Same ref-stripping sanitizer as every preview body: a `![](http://…)` image must not beacon viewers
-        const body = sanitizeExportHtml(md.render(content));
+        const body = sanitizeExportHtml(md.render(content)) || '<p></p>';
         return { body, mode };
     }
 

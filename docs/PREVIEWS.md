@@ -66,7 +66,7 @@ One generation runs per cache name at a time, image or text, first miss or backg
 
 `getTextPreview` decides on the **container type**, never the mime. A collab container renders from its Yjs document. Everything else is loose bytes, a plain file whatever its mime, and renders from its bytes through `getBytesTextPreviewMode`, because a mime is the uploader's or the sender's word. A plain file wearing an Eigen mime must not be drawn inside an A4 page or a slide frame it does not hold.
 
-Loose bytes render in one of three modes. Markdown goes through markdown-it with raw HTML off. Code goes through lowlight. Plain text becomes `<p>` paragraphs, not `<pre>`, because `eigen-prose` paints every `<pre>` as a dark code block and a `.txt` should read like prose.
+Loose bytes render in one of three modes. Markdown goes through markdown-it with raw HTML off. Code goes through lowlight. Plain text becomes `<p>` paragraphs, not `<pre>`, because `eigen-prose` paints every `<pre>` as a dark code block and a `.txt` should read like prose. An empty file previews as an empty page, not as no preview.
 
 One ceiling bounds every loose-bytes preview, Drive and mail alike: `TEXT_PREVIEW_MAX_BYTES` (1 MiB). The decode and the highlighter run on the API event loop, per request. A code file past 64 KB in no language the highlighter knows shows as plain text, as automatic detection tries every grammar. Drive refuses on the row's `size` before it reads a byte. A container is not measured against it, because its size is its databases, not the body the transform renders. `getPreviewMode` on the client applies the same gate, so the overlay shows the file card rather than a panel the route would 404.
 
