@@ -10,7 +10,7 @@ import { answerUploads } from '../../fixtures/answered-upload';
 installHappyDom();
 
 const Y = await import('yjs');
-const { Editor } = await import('@tiptap/react');
+const { Editor, getSchema } = await import('@tiptap/react');
 const { default: Collaboration } = await import('@tiptap/extension-collaboration');
 const { prosemirrorJSONToYXmlFragment, yUndoPluginKey } = await import('@tiptap/y-tiptap');
 const { BAND_EXCLUDED_NODES, DEFAULT_PAGE_SETUP, getDocExtensions, PAGE_ROOT, pagePx, pageRecord } = await import(
@@ -19,6 +19,7 @@ const { BAND_EXCLUDED_NODES, DEFAULT_PAGE_SETUP, getDocExtensions, PAGE_ROOT, pa
 const { FLAT_CHART_LOOK } = await import('@workspace/lib/charts');
 const { writeEigenClipboard } = await import('@workspace/lib/clipboard');
 const { docEditorOptions } = await import('../../../components/docs/doc-editor');
+const { linkDialogTarget } = await import('../../../components/docs/link-dialog');
 const { createDocUndoManager } = await import('../../../components/docs/page-setup');
 const { sampleChartParts } = await import('../../fixtures/chart-parts');
 
@@ -210,6 +211,151 @@ describe.each([
         expect(a.getText()).toBe('The dog!');
         expect(a.state.selection.from).toBe(2);
     });
+});
+
+const tableCell = (text: string, attrs: Record<string, unknown> = {}) => ({
+    type: 'tableCell',
+    attrs,
+    content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+});
+const tableAndCode = (rows: JSONContent[][], code: Record<string, unknown>) => ({
+    type: 'doc',
+    content: [
+        { type: 'table', content: rows.map((content) => ({ type: 'tableRow', content })) },
+        { type: 'codeBlock', attrs: code, content: [{ type: 'text', text: 'let x' }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'end' }] },
+    ],
+});
+const mergedTable = tableAndCode(
+    [
+        [tableCell('merged', { colspan: 3, rowspan: 2, colwidth: [100, 120, 0] }), tableCell('b', { colwidth: [80] })],
+        [tableCell('c', { colwidth: [80] })],
+        [
+            tableCell('d', { colwidth: [100] }),
+            tableCell('e', { colwidth: [120] }),
+            tableCell('f'),
+            tableCell('g', { colwidth: [80] }),
+        ],
+    ],
+    { language: 'typescript' },
+);
+
+// getSchema's schema reads no value, so each is stored as a peer wrote it.
+const plainSchema = getSchema(getDocExtensions({ lowlight: {} }));
+const store = (doc: InstanceType<typeof Y.Doc>, json: JSONContent) =>
+    prosemirrorJSONToYXmlFragment(plainSchema, json, doc.getXmlFragment('default'));
+
+const firstStored = (doc: InstanceType<typeof Y.Doc>, node: string) => {
+    const element = doc.getXmlFragment('default').querySelector(node);
+    if (!(element instanceof Y.XmlElement)) throw new Error(`no ${node} stored`);
+    return element;
+};
+
+function typeAfter(editor: InstanceType<typeof Editor>, text: string, typed: string) {
+    let end = -1;
+    editor.state.doc.descendants((node, pos) => {
+        if (node.text === text) end = pos + node.nodeSize;
+    });
+    editor.commands.insertContentAt(end, typed);
+}
+
+// y-tiptap makes a node of any value a peer stored. The table's libraries, the width clamp and the highlighter trust
+// it, and one that throws while the doc is open leaves the old doc, which the next edit writes over the peer's.
+describe.each(['before the open', 'while it is open'])('a value no editor writes, stored %s', (when) => {
+    test.each([
+        ['tableCell', 'colwidth', 5, null],
+        ['tableCell', 'colwidth', ['wide'], [0]],
+        ['tableCell', 'colspan', '100%', 1],
+        ['tableCell', 'colspan', 1001, 1],
+        ['tableCell', 'colspan', 1.5, 1],
+        ['tableCell', 'rowspan', 65_535, 1],
+        ['codeBlock', 'language', 5, null],
+        ['codeBlock', 'language', { a: 1 }, null],
+    ])('a %s with %s %j draws whole, and an edit elsewhere and its undo leave it stored', (node, name, value, read) => {
+        // The attribute goes on both, and a node keeps only those it has.
+        const holding = (attrs: Record<string, unknown>) =>
+            tableAndCode(
+                [
+                    [tableCell('a', attrs), tableCell('b')],
+                    [tableCell('c'), tableCell('d')],
+                ],
+                attrs,
+            );
+        const forged = holding({ [name]: value });
+        const doc = new Y.Doc();
+        store(doc, when === 'before the open' ? forged : holding({}));
+        const editor = body(doc);
+        if (when === 'while it is open') {
+            const peer = new Y.Doc();
+            Y.applyUpdate(peer, Y.encodeStateAsUpdate(doc));
+            store(peer, forged);
+            Y.applyUpdate(doc, Y.encodeStateAsUpdate(peer, Y.encodeStateVector(doc)));
+        }
+        expect(editor.getJSON()).toEqual(plainSchema.nodeFromJSON(holding({ [name]: read })).toJSON());
+
+        typeAfter(editor, 'end', '!');
+        expect(doc.getXmlFragment('default').toString()).toEndWith('>end!</paragraph>');
+        expect(firstStored(doc, node).getAttributes()).toHaveProperty(name, value);
+        editor.commands.undo();
+        expect(doc.getXmlFragment('default').toString()).toEndWith('>end</paragraph>');
+        expect(firstStored(doc, node).getAttributes()).toHaveProperty(name, value);
+    });
+});
+
+test("a sound table's and code block's stored attributes stay as they are through an edit and its undo", () => {
+    const doc = new Y.Doc();
+    store(doc, mergedTable);
+    const before = doc.getXmlFragment('default').toString();
+    const editor = body(doc);
+    typeAfter(editor, 'd', '!');
+    expect(doc.getXmlFragment('default').toString()).toBe(before.replace('>d<', '>d!<'));
+    editor.commands.undo();
+    expect(doc.getXmlFragment('default').toString()).toBe(before);
+});
+
+// y-tiptap compares a list by identity when it writes a node, so a copy would be stored again at each edit.
+test("typing in a cell with sound widths doesn't store them again", () => {
+    const doc = new Y.Doc();
+    store(doc, mergedTable);
+    const cell = firstStored(doc, 'tableCell');
+    const widths = cell.getAttribute('colwidth');
+    typeAfter(body(doc), 'merged', '!');
+    expect(cell.toString()).toContain('merged!');
+    expect(cell.getAttribute('colwidth')).toBe(widths);
+});
+
+// TipTap's link reads its address as a string, in every draw and every check of it.
+test('a link whose stored address is no string opens with an empty one, and stays stored', () => {
+    const linked = (text: string, href: unknown) => ({
+        type: 'paragraph',
+        content: [{ type: 'text', text, marks: [{ type: 'link', attrs: { href } }] }],
+    });
+    const doc = new Y.Doc();
+    store(doc, { type: 'doc', content: [linked('forged', 5), linked('sound', 'https://eigen.is'), linked('end', '')] });
+    const editor = body(doc);
+    const hrefs: unknown[] = [];
+    editor.state.doc.descendants((node) => {
+        if (node.isText) hrefs.push(node.marks[0]?.attrs['href']);
+    });
+    expect(hrefs).toEqual(['', 'https://eigen.is', '']);
+    editor.commands.setTextSelection(3);
+    expect(linkDialogTarget(editor).href).toBe('');
+
+    typeAfter(editor, 'sound', '!');
+    expect(doc.getXmlFragment('default').toString()).toContain('sound</link>!');
+    const [text] = firstStored(doc, 'paragraph').toArray();
+    expect(text instanceof Y.XmlText && text.toDelta()[0].attributes.link.href).toBe(5);
+});
+
+// Web pages write it for a full-width cell, and a paste reads its HTML through another door than the Yjs binding.
+test('a pasted cell that spans "100%" is one column wide', () => {
+    const editor = body(new Y.Doc());
+    editor.view.pasteHTML('<table><tr><td colspan="100%">a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table>');
+    const spans: unknown[] = [];
+    editor.state.doc.descendants((node) => {
+        if (node.type.name === 'tableCell') spans.push(node.attrs['colspan']);
+    });
+    expect(spans).toEqual([1, 1, 1, 1]);
 });
 
 // Comments don't reach a band, so a pasted anchor would mark text no card points at.

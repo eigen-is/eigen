@@ -59,6 +59,7 @@ export { listTypeOfStyle } from './nodes/ordered-list';
 export { PAGE_BREAK_CLASS } from './nodes/page-break';
 export type { PageNumberKind } from './nodes/page-number';
 export { PAGE_NUMBER_KINDS, PAGE_NUMBER_TEXT, PageNumberNode, readPageNumberKind } from './nodes/page-number';
+export { keepAttributesSound } from './nodes/sound-attributes';
 export type { StoryNode } from './nodes/stories';
 export {
     flattenNestedStories,

@@ -26,6 +26,7 @@ import { PageBreakNode } from './nodes/page-break';
 import { PageNumberNode } from './nodes/page-number';
 import { EigenParagraphFormat } from './nodes/paragraph-format';
 import { SmallMark } from './nodes/small-mark';
+import { SoundAttributes } from './nodes/sound-attributes';
 import { globalStyleAttributes, styleAttributes } from './nodes/style-value';
 import { EigenTableCell, EigenTableHeader } from './nodes/table-cell';
 import { TableOfContentsNode } from './nodes/table-of-contents';
@@ -100,6 +101,7 @@ export function getDocExtensions(options?: {
         EigenTableCell,
         EigenTableHeader,
         CommentMarkSchema,
+        SoundAttributes,
     ];
     return exclude ? extensions.filter((ext) => !exclude.includes(ext.name)) : extensions;
 }

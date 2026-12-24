@@ -4,10 +4,10 @@
 
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
 
-// A peer can store any JSON as the language, and after a space one of Eigen's own utilities would lay the code over
+// A peer can store any string as the language, and after a space one of Eigen's own utilities would lay the code over
 // the page. parseHTML reads one class, so a language that Eigen stores holds no whitespace.
-export function codeLanguageClass(language: unknown): string | null {
-    return typeof language === 'string' && /^\S+$/.test(language) ? `language-${language}` : null;
+export function codeLanguageClass(language: string | null): string | null {
+    return language !== null && /^\S+$/.test(language) ? `language-${language}` : null;
 }
 
 export const EigenCodeBlock = CodeBlockLowlight.extend({
