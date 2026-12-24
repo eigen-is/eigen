@@ -203,9 +203,8 @@ function MailRoute() {
     // The move or delete is not awaited: waiting for the round trip would leave the actioned email on screen.
     // So the next email to open is picked before it starts.
     const actOnOpenEmail = (action: OneClickMove | 'delete') => {
-        const id = mailId;
-        if (!id) return;
-        const idx = orderedEmails.findIndex((e) => e.id === id);
+        if (!mailId) return;
+        const idx = orderedEmails.findIndex((e) => e.id === mailId);
         // An open email missing from the list goes back to the list, not to the top row.
         const landId =
             idx < 0 || autoAdvance === 'list'
@@ -214,9 +213,9 @@ function MailRoute() {
                   ? orderedEmails[idx + 1]?.id
                   : orderedEmails[idx - 1]?.id;
         if (action === 'delete') {
-            if (!requestDeleteById(id)) return;
+            if (!requestDeleteById(mailId)) return;
         } else {
-            actions.moveEmailByIdOnly(id, action);
+            actions.moveEmailByIdOnly(mailId, action);
         }
         if (landId) openEmail(landId);
         else actions.closeDetail();
@@ -421,7 +420,7 @@ function MailRoute() {
                         notice={
                             isSearching
                                 ? listEmails.length === SEARCH_MAX_RESULTS &&
-                                  `Showing first ${SEARCH_MAX_RESULTS} results`
+                                  `Showing the newest ${SEARCH_MAX_RESULTS} results`
                                 : canonicalMailbox(mailbox) === MAILBOX_JUNK
                                   ? `Messages that have been in Spam for more than ${JUNK_MAX_AGE_DAYS} days are deleted.`
                                   : awayReply && <AwayReplyNotice reply={awayReply} />

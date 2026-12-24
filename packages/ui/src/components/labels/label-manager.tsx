@@ -1,23 +1,21 @@
-// The Labels section of a sidebar, such as Contacts': each label links to its filtered list and may take dropped
-// items, and the + and pencil buttons open LabelDialog to add, edit or delete one.
+// The Labels section of Contacts' sidebar: each label links to its filtered list and takes contacts dropped on it, and
+// the + and pencil buttons open LabelDialog to add, edit or delete one.
 
 import { useAddLabel, useDeleteLabel, useUpdateLabel } from '@workspace/lib/contacts';
 import type { Label } from '@workspace/lib/types/label';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
-import { DroppableSidebarItem, EditableSidebarItem, SidebarItem, SidebarSection } from '../layout/sidebar';
+import { DroppableSidebarItem, EditableSidebarItem, SidebarSection } from '../layout/sidebar';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
 import { LabelDialog } from './label-dialog';
-import type { LabelManagerProps } from './types';
 
-export function LabelManager({
-    labels,
-    getLabelPath = (label) => `/label/${label.id.toLowerCase()}`,
-    className,
-    condensed = false,
-    dropAcceptTypes,
-    onItemDrop,
-}: LabelManagerProps) {
+type LabelManagerProps = {
+    labels: readonly Label[];
+    condensed?: boolean;
+    onItemDrop: (itemIds: string[], labelId: string) => void;
+};
+
+export function LabelManager({ labels, condensed = false, onItemDrop }: LabelManagerProps) {
     const [selectedLabel, setSelectedLabel] = useState<Label | null>(null);
     const [dialogOpen, setDialogOpen] = useState(false);
     const { mutateAsync: addLabel } = useAddLabel();
@@ -48,37 +46,27 @@ export function LabelManager({
         <>
             <SidebarSection
                 condensed={condensed}
-                className={className}
                 title="Labels"
                 action={<TooltipButton icon={Plus} tooltipText="Add new label" onClick={handleAddLabel} />}
             >
-                {labels.map((label) => {
-                    const itemProps = {
-                        icon: <></>,
-                        label: label.name,
-                        colorDot: label.color,
-                        to: getLabelPath(label),
-                        condensed,
-                    };
-                    return (
-                        <EditableSidebarItem
-                            key={label.id}
-                            editLabel={`Edit label ${label.name}`}
-                            onEdit={() => handleEditClick(label)}
+                {labels.map((label) => (
+                    <EditableSidebarItem
+                        key={label.id}
+                        editLabel={`Edit label ${label.name}`}
+                        onEdit={() => handleEditClick(label)}
+                        condensed={condensed}
+                    >
+                        <DroppableSidebarItem
+                            acceptTypes={['contact']}
+                            onDrop={(data) => onItemDrop(data.ids, label.id)}
+                            icon={null}
+                            label={label.name}
+                            colorDot={label.color}
+                            to={`/label/${label.id.toLowerCase()}`}
                             condensed={condensed}
-                        >
-                            {dropAcceptTypes && onItemDrop ? (
-                                <DroppableSidebarItem
-                                    acceptTypes={dropAcceptTypes}
-                                    onDrop={(data) => onItemDrop(data.ids, label.id)}
-                                    {...itemProps}
-                                />
-                            ) : (
-                                <SidebarItem {...itemProps} />
-                            )}
-                        </EditableSidebarItem>
-                    );
-                })}
+                        />
+                    </EditableSidebarItem>
+                ))}
             </SidebarSection>
 
             <LabelDialog

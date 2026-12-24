@@ -160,6 +160,19 @@ test('a name a standard folder has is refused under the field', async () => {
     expect(dialogTitled('New folder')?.textContent).toContain('This name is taken by a standard folder');
 });
 
+// A mail app can make a folder with a name Eigen refuses, such as Spam beside the Junk folder shown as Spam.
+test('Save closes without a rename or an error when the name is as it was, even one Eigen would refuse', async () => {
+    await open(folder('Spam'));
+    const refusedAtClose: (string | null)[] = [];
+    onOpenChange.mockImplementationOnce(() => {
+        refusedAtClose.push(nameField().getAttribute('aria-invalid'));
+    });
+    await click(button(dialogTitled('Edit folder'), 'Save'));
+    await closed();
+    expect(rename).not.toHaveBeenCalled();
+    expect(refusedAtClose).toEqual([null]);
+});
+
 test('a name the server refuses shows under the field until the next letter typed', async () => {
     const message = 'A folder with this name already exists';
     create.mockImplementationOnce(async () => {

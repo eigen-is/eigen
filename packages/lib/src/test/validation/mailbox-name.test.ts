@@ -15,6 +15,10 @@ test.each<[string, string | false]>([
     ['a\u007fb', "A folder name can't contain control characters"],
     ['inbox', 'This name is taken by a standard folder'],
     ['Trash', 'This name is taken by a standard folder'],
+    ['junk', 'This name is taken by a standard folder'],
+    ['spam', 'This name is taken by a standard folder'],
+    ['Spam', 'This name is taken by a standard folder'],
+    ['Spam reports', false],
 ])('%p', (name, problem) => {
     expect(mailboxNameProblem(name)).toBe(problem);
 });
