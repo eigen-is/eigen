@@ -136,7 +136,6 @@ export const SheetItem: React.FC<{ id: string }> = ({ id }) => {
                         value={color ?? ''}
                         colors={IDENTITY_COLORS}
                         resetLabel="Reset color"
-                        contentClassName="sheet-mousedown-cancel"
                         onChange={(color) => setContext((ctx, apply) => colorSheet(ctx, apply, id, color))}
                     />
                     <DropdownMenuItem onClick={() => setContext((ctx, apply) => hideSheet(ctx, apply, id))}>

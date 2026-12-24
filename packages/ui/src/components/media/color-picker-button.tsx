@@ -5,7 +5,6 @@
 import { Button } from '@workspace/ui/components/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@workspace/ui/components/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workspace/ui/components/tooltip';
-import { cn } from '@workspace/ui/lib/utils';
 import type { LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { ColorPicker } from './color-picker';
@@ -21,8 +20,6 @@ type ColorPickerButtonProps = {
     showSwatch?: boolean;
     // Render the trigger in the active (secondary) variant, e.g. when a highlight is set.
     active?: boolean;
-    // Extra class for the popover content — sheets pass `sheet-mousedown-cancel`.
-    popoverClassName?: string;
     // An editor that takes the focus back on a pick passes its keep-focus handler, so Radix doesn't refocus the trigger.
     onCloseAutoFocus?: (event: Event) => void;
 };
@@ -35,7 +32,6 @@ export function ColorPickerButton({
     resetLabel,
     showSwatch = false,
     active = false,
-    popoverClassName,
     onCloseAutoFocus,
 }: ColorPickerButtonProps) {
     const [open, setOpen] = useState(false);
@@ -68,11 +64,7 @@ export function ColorPickerButton({
                     </Tooltip>
                 </Button>
             </PopoverTrigger>
-            <PopoverContent
-                className={cn('w-auto p-3', popoverClassName)}
-                align="start"
-                onCloseAutoFocus={onCloseAutoFocus}
-            >
+            <PopoverContent className="w-auto p-3" align="start" onCloseAutoFocus={onCloseAutoFocus}>
                 <ColorPicker
                     value={value}
                     resetLabel={resetLabel}

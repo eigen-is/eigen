@@ -62,7 +62,7 @@ export function InsertMenu() {
                 <DropdownMenuSubTrigger>
                     <Rows3 className="h-4 w-4" /> Row
                 </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="sheet-mousedown-cancel">
+                <DropdownMenuSubContent>
                     <DropdownMenuItem disabled={row == null} onClick={insert(true, true)}>
                         Insert 1 row above
                     </DropdownMenuItem>
@@ -76,7 +76,7 @@ export function InsertMenu() {
                 <DropdownMenuSubTrigger>
                     <Columns3 className="h-4 w-4" /> Column
                 </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="sheet-mousedown-cancel">
+                <DropdownMenuSubContent>
                     <DropdownMenuItem disabled={column == null} onClick={insert(false, true)}>
                         Insert 1 column left
                     </DropdownMenuItem>
@@ -113,7 +113,7 @@ export function InsertMenu() {
                 <DropdownMenuSubTrigger>
                     <Sigma className="h-4 w-4" /> Auto SUM
                 </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="sheet-mousedown-cancel">
+                <DropdownMenuSubContent>
                     {AUTO_SUM_FUNCTIONS.map(({ formula, label }) => (
                         <DropdownMenuItem
                             key={formula}

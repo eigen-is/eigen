@@ -193,8 +193,6 @@ The chevron is canvas paint; where it is drawn and why is in [SHEETS.md § A lis
 
 Plain React UI with no overlays: the shared `CenteredToolbar` with a menu bar in Google Sheets' style (Edit, View, Insert, Format, Data) on the left, one `AppBarMenu` per menu, and the format icon row in the middle, which folds into the Format menu as the bar narrows. `CustomBorder` is the border style picker. The workbook's keydown handler leaves the bar's keys to the bar, so Enter on a menu button opens the menu and not the cell editor.
 
-Any `DropdownMenuSubContent` rendered inside `cellArea` needs the `sheet-mousedown-cancel` class. Radix portals the submenu out of the DOM, but React's synthetic events still bubble across the portal. Without the class, `cellArea`'s mousedown guard misses the menu items and the selection jumps to the cell under the popup.
-
 ### 13. Sheet Tabs (React)
 
 **Files**: `SheetTab/index.tsx`, `SheetTab/SheetItem.tsx`

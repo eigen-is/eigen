@@ -77,7 +77,6 @@ export function FormatToolbar() {
                     value={textColor}
                     resetLabel="Default"
                     showSwatch
-                    popoverClassName="sheet-mousedown-cancel"
                     onCloseAutoFocus={refocusCellEditor}
                     onChange={(color) =>
                         setContext((ctx, apply) => formatCells(ctx, apply, { fc: color || undefined }))
@@ -90,7 +89,6 @@ export function FormatToolbar() {
                     value={fillColor}
                     resetLabel="Default"
                     showSwatch
-                    popoverClassName="sheet-mousedown-cancel"
                     onCloseAutoFocus={refocusCellEditor}
                     onChange={(color) =>
                         setContext((ctx, apply) => formatCells(ctx, apply, { bg: color || undefined }))

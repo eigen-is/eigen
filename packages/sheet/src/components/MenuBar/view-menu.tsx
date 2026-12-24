@@ -28,7 +28,7 @@ export function ViewMenu() {
                 <DropdownMenuSubTrigger>
                     <Snowflake className="h-4 w-4" /> Freeze
                 </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="sheet-mousedown-cancel">
+                <DropdownMenuSubContent>
                     <DropdownMenuItem onClick={freeze(false, false)}>Cancel freezing</DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onClick={freeze(true, false)}>Freeze to current row</DropdownMenuItem>
@@ -44,7 +44,7 @@ export function ViewMenu() {
                         <DropdownMenuSubTrigger>
                             <EyeOff className="h-4 w-4" /> Hidden sheets
                         </DropdownMenuSubTrigger>
-                        <DropdownMenuSubContent className="sheet-mousedown-cancel">
+                        <DropdownMenuSubContent>
                             {hidden.map((sheet) => (
                                 <DropdownMenuItem
                                     key={sheet.id}
