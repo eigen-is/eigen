@@ -39,14 +39,15 @@ export function parseRecurrenceKey(value: string): string | null {
     return recurrenceKey(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()) === value ? value : null;
 }
 
-// A zoned rule iterates in wall-clock space and each hit converts back. The window stays in whatever space the caller
-// asked in.
+// The first `limit` dates of a rule in a window. A zoned rule iterates in wall-clock space and each hit converts back.
+// The window stays in whatever space the caller asked in.
 export function expandWallClock(
     rrule: string,
     dtstart: Date,
     tz: string | null,
     from: Date,
     to: Date,
+    limit = MAX_OCCURRENCES,
 ): { startTime: Date; occurrenceDate: string }[] {
     // Nothing repeats past the last year a series may start in.
     if (from.getTime() > MAX_RECURRENCE_START) return [];
@@ -55,7 +56,7 @@ export function expandWallClock(
     const start = tz ? wallClockDate(dtstart, tz) : dtstart;
 
     return new RRule({ ...options, dtstart: startNear(options, start, from) })
-        .between(from, to, true, (_d, len) => len < MAX_OCCURRENCES)
+        .between(from, to, true, (_d, len) => len < limit)
         .map((date) => ({
             startTime: tz ? fromWallClock(date, tz) : date,
             occurrenceDate: occurrenceDateToString(date),

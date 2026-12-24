@@ -100,9 +100,15 @@ export function calendarInviteTag(organizerEventId: string, startTime: Date): st
     return `calendar-invite:${organizerEventId}:${startTime.getTime()}`;
 }
 
+// Each save and each answer has a row of its own: a guest a save removed is in no later one, so a shared row would
+// drop their name.
+export function calendarUnsentTag(eventId: string, startTime: Date): string {
+    return `calendar-unsent:${eventId}:${startTime.getTime()}:${crypto.randomUUID()}`;
+}
+
 export function parseCalendarInviteTag(tag: string): { eventId: string; startTime: number } | null {
     const parts = tag.split(':');
-    if (parts[0] !== 'calendar-invite' || !parts[1]) return null;
+    if ((parts[0] !== 'calendar-invite' && parts[0] !== 'calendar-unsent') || !parts[1]) return null;
     return { eventId: parts[1], startTime: Number(parts[2]) || 0 };
 }
 

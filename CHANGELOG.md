@@ -25,6 +25,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **People from your login system** — put `EIGEN_SCIM_TOKEN` in `.env.production`, and your login system, such as authentik, creates accounts for new people on your SSO domain and deactivates the ones you disable or remove there. Reactivating stays in Admin
 - **Mail search by date and attachment** — type `after:2026-12-01`, `before:2027-01-01` or `has:attachment` in ⌘K or in the box above Mail's list. That box takes `from:` and `to:` now too
 - **Mail apps that set themselves up** — Thunderbird finds your mail server by your email address, also when your mail domain differs from your web address, and offers your calendars and contacts when the two share a domain. For that, `autoconfig.` before the mail domain must point at your server
+- **Invitations that were not sent** — when your server can't send a guest the email about your event, the bell says who got nothing. It also tells you when your own answer to an invitation from outside could not be sent
 - **Custom repeats in Calendar** — **Custom…** under an event's repeat options sets a schedule of your own, such as every two weeks on Monday and Thursday, until a date or for a number of times
 - **Crop and flip pictures in Docs, Sheets, Slides and Vector** — double-click a picture to crop it, and right-click to flip it or take the crop off with **Reset image**. A crop hides a part and never removes it
 - **Private and free events in Calendar** — in the last row of an event's form, pick **Private** to show people who can only view the calendar "Busy" instead of the details, or **Free** to keep the time open. New all-day events start as **Free**
@@ -48,6 +49,8 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Fixed
 
+- **Invitations to people outside Eigen** — a long guest list no longer loses emails at a mail server that takes only so many at once. When you move a repeating event, someone invited to only some of its dates no longer loses them because the cancellation of the old time came in last
+- **Links to a repeating event** — a notification or a **View in Calendar** link opens the right day of a daily event in the afternoon, not the day before
 - **Cropped and flipped pictures from Office** — Slides, Docs and Sheets show them as in the file, no longer squashed or the wrong way round. That goes for phone photos in PowerPoint and Excel files too. They stay so when you download or copy them
 - **Typing after a link** — wherever you format text, such as in Docs, Mail and Stickies, text you type after a link, such as a web address you just pasted, is plain text and no longer part of the link
 - **Undo and redo on a German keyboard** — Ctrl+Z undoes and Ctrl+Y redoes in Slides, Vector and Stickies, where both did nothing. In Sheets, Ctrl+Z undoes instead of redoing
@@ -82,7 +85,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Repeating events in Calendar** — a date you changed on its own shows how its series repeats, instead of **Does not repeat**. An invitation to a series with fifty or more deleted dates no longer shows them again
 - **Private events on a shared calendar** — people with **Can view** no longer see the details of an event marked private, such as in Outlook or on a phone, only "Busy" and its time. **Free/busy** leaves out events marked free
 - **Team calendars update live** — a change to a team's calendar, or to one shared with a team, shows for members who have Calendar open, without a reload. So does turning a team's calendar on or off
-- **Huge invitations in Calendar** — an invitation with a giant title or thousands of guests no longer freezes Calendar. It lists at most 500 guests and says how many more there are
+- **Huge invitations in Calendar** — an invitation with a giant title, thousands of guests or thousands of dates no longer freezes Calendar. It lists at most 500 guests and says how many more there are, and a view shows at most 500 dates of one event
 - **A full or failing disk** — a file, a mail attachment or a copy that doesn't fit on the server's disk fails with an error instead of being saved cut short, and uploads to S3 go on once there is room. Settings the disk can't read for a moment are no longer replaced by the defaults
 - **A drive that can't open** — the owner of the server gets a notification that names it, at most once a day, and the team's other drives stay in the sidebar. A click on it opens the team or person in Admin, and one about a backup opens the page for that backup
 - **Restoring a server with S3 drives** — `./eigen restore` no longer puts an older version over a file that finished uploading while the restore was being prepared

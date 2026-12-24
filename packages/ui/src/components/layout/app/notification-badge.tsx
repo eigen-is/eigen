@@ -22,6 +22,7 @@ function badgeFor(type: string, pathType?: DrivePathType): { icon: LucideIcon; c
         case 'calendar-invite':
         case 'calendar-invite-updated':
         case 'calendar-invite-cancelled':
+        case 'calendar-invite-unsent':
             return { icon: Calendar, colorVar: '--app-calendar-color' };
         case 'mention-chat':
         case 'chat-message':

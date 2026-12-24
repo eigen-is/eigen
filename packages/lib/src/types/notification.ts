@@ -12,6 +12,7 @@ export type NotificationType =
     | 'calendar-invite'
     | 'calendar-invite-updated'
     | 'calendar-invite-cancelled'
+    | 'calendar-invite-unsent'
     | 'mail'
     | 'mention-chat'
     | 'mention-comment'

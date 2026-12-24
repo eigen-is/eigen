@@ -5,7 +5,7 @@ type: faq
 tags: [calendar, invitations, external, imip, rsvp]
 related: [calendar/invite-people, calendar/respond-to-invitation, calendar/create-event]
 order: 70
-updated: 2026-12-14
+updated: 2026-12-23
 ---
 
 Eigen exchanges calendar invitations with people who use other calendar apps, such as Google Calendar, Apple Calendar or Outlook. It works through standard invitation emails, which those apps read and answer.
@@ -51,4 +51,8 @@ A cancellation email arrives in Mail, and its card says "This event has been can
 
 ## Why did my guest not receive anything?
 
-Your Eigen server has to be set up to send email. Ask your Eigen administrator if you are unsure whether it is.
+Look at the bell first. When Eigen can't send the email, you get a notification such as "Invitation not sent: Team lunch", with the names of the guests who got nothing. A long list ends in a count. Let your guest know another way, and ask your Eigen administrator whether the server can send email.
+
+Once email works again, remove the guest, save, and add them again. They get a new invitation. Eigen never sends a lost cancellation again, so tell those guests yourself.
+
+Without such a notification the email left your server, but it can still bounce later. Check the address with your guest, and ask them to look in their spam folder.
