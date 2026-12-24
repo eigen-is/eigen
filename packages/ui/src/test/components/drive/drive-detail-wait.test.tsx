@@ -66,6 +66,8 @@ beforeEach(() => {
             const held = answers.get(pathname.match(/\/path\/([^/]+)$/)?.[1] ?? '');
             if (held) return held.promise;
             if (pathname.endsWith('/breadcrumb')) return Response.json(above);
+            if (/\/(vcard|ics)-preview$/.test(pathname))
+                return Response.json({ cards: [], events: [], dropped: 0, total: 0 });
             return Response.json(pathname.endsWith('/watch') ? { direct: false } : []);
         },
         { preconnect: () => {} },
