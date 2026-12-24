@@ -8,7 +8,7 @@ import type { FigureAttrs } from '@workspace/lib/docs/eigendoc';
 import { readFigureAttrs } from '@workspace/lib/docs/eigendoc';
 import type { ImageActions } from '@workspace/ui/components/context-menu';
 import { ImageMenuItems } from '@workspace/ui/components/context-menu';
-import { canCrop, endCropping, startCropping } from './extensions/figure-crop';
+import { canCrop, canReset, endCropping, startCropping } from './extensions/figure-crop';
 import { isCropping } from './extensions/figure-frame';
 
 export function imageActions(editor: Editor): Required<ImageActions> & { cropping: boolean } {
@@ -26,7 +26,7 @@ export function imageActions(editor: Editor): Required<ImageActions> & { croppin
             const { flipH, flipV } = picture();
             write(axis === 'horizontal' ? { flipH: flipH ? null : true } : { flipV: flipV ? null : true });
         },
-        canReset: !!picture().crop,
+        canReset: canReset(editor, editor.state.selection.from),
         // With no height stored, the picture draws at its own ratio.
         onReset: () => write({ crop: null, height: null }),
     };

@@ -204,10 +204,13 @@ describe.each(DOORS)('from $door', ({ run }) => {
     });
 });
 
-test('Reset image is off for an image with no crop', async () => {
-    const { select } = await mount({ crop: undefined });
+test.each([
+    ['off for a whole image at its own ratio', 50, true],
+    ['on for a stretched one', 100, false],
+])('Reset image is %s', async (_, height, disabled) => {
+    const { select } = await mount({ crop: undefined, height });
     await select();
-    expect(panelButton('Reset image')?.disabled).toBe(true);
+    expect(panelButton('Reset image')?.disabled).toBe(disabled);
 });
 
 test.each([

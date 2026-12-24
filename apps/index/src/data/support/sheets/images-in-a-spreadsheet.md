@@ -56,7 +56,7 @@ Right-click an image for its menu:
 
 - **Cut** and **Copy**, to paste the image here, in another spreadsheet, or in Docs, Slides, or Vector.
 - **Duplicate** puts a copy on top.
-- **Crop image**, **Flip horizontally**, **Flip vertically**, and **Reset image** change how the picture shows. The **Image** panel has them too.
+- **Crop image**, **Flip horizontally**, **Flip vertically**, and **Reset image** change how the picture shows. **Reset image** also gives a stretched picture its own proportions back. The **Image** panel has them too.
 - **Order** brings the image in front of the images and charts it overlaps, or sends it behind them.
 - **Download original image** saves the image file at its full size.
 - **Delete** removes it.

@@ -68,7 +68,7 @@ The Image and Chart panels share one Size section (`FigureSizeSection`): Width a
 
 The HTML of a copy, a closed note and the download carries `data-crop`, `data-flip-h` and `data-flip-v` on the `<img>`, whose `width` and `height` attributes are the frame's. A paste reads them inside Eigen's own `span.figure` alone, as it reads a height.
 
-Flip toggles one of the two flags, and Reset image takes off the crop and the height, so the picture draws whole at its own ratio and keeps its width and its flips. The Image panel, the picture's right-click menu and Format › Image share one set of actions, `imageActions` (`image-actions.tsx`), each one write that keeps the picture selected.
+Flip toggles one of the two flags, and Reset image takes off the crop and the height, so the picture draws whole at its own ratio and keeps its width and its flips. It is on for a crop, and for a stored height that is off the picture's own ratio (`canReset`), as a docx import stores the height of every picture. The Image panel, the picture's right-click menu and Format › Image share one set of actions, `imageActions` (`image-actions.tsx`), each one write that keeps the picture selected.
 
 ### Crop mode is the selected figure's state, and the page holds still until the drop
 

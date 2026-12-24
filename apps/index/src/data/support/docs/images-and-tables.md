@@ -31,7 +31,7 @@ On a wide screen, selecting an image also opens the **Image** panel on the right
 - **Cap**: add a caption beneath the image.
 - **Crop image**: choose which part of the image shows. See [Crop an image](#crop-an-image).
 - **Flip**: mirror the image horizontally or vertically.
-- **Reset image**: take a crop off and give the image its own proportions back.
+- **Reset image**: take a crop off, and give a cropped or stretched image its own proportions back.
 - **Replace image**: swap in a different file at the same place.
 
 **Format → Image** has **Replace image**, the flips, **Reset image**, and the same styles, on any screen. On a computer it has **Crop image** too.

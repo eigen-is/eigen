@@ -22,6 +22,7 @@ import {
     DUPLICATE_OFFSET,
     flipImage,
     generateNKeysBetween,
+    isReshaped,
     randomSeed,
     uncroppedFrame,
     zOrderKeys,
@@ -99,10 +100,13 @@ export function flipFloatingImage(ctx: Context, apply: Apply, id: string, axis: 
 // may have gets narrower, never squashed.
 export function resetFloatingImage(ctx: Context, apply: Apply, id: string, picture: ImageSize): void {
     writeImage(ctx, apply, id, (image) => {
-        if (!image.crop) return {};
         const frame = sheetFloatingBox(image);
+        if (!isReshaped({ ...frame, crop: image.crop }, picture)) return {};
         const width = Math.min(frame.width, (CHART_MAX_SIDE * picture.width) / picture.height);
-        return { crop: null, ...boxWrites(image, { width, ...uncroppedFrame({ ...frame, width }, picture) }) };
+        return {
+            ...(image.crop && { crop: null }),
+            ...boxWrites(image, { width, ...uncroppedFrame({ ...frame, width }, picture) }),
+        };
     });
 }
 

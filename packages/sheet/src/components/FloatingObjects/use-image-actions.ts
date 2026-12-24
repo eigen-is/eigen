@@ -3,6 +3,8 @@
 // one undo step, and a crop only starts or ends crop mode, which the image's frame on the grid runs.
 
 import { useMediaResolver } from '@workspace/lib/drive';
+import { sheetFloatingBox } from '@workspace/lib/sheets';
+import { isReshaped } from '@workspace/lib/vector';
 import type { ImageActions } from '@workspace/ui/components/context-menu';
 import { useLayout } from '@workspace/ui/components/layout/app';
 import { useImageSizes } from '@workspace/ui/hooks/use-image-sizes';
@@ -25,7 +27,7 @@ export function useSelectedImageActions(): SelectedImageActions | undefined {
     const image = useWorkbook((c) => activeFloating(c).image);
     const allowEdit = useWorkbook((c) => c.allowEdit);
     const src = (image && resolveMediaUrl(image.mediaName)) ?? undefined;
-    const size = useImageSizes(image?.crop && src ? [src] : []).get(src ?? '');
+    const size = useImageSizes(src ? [src] : []).get(src ?? '');
     if (!active || !image || !allowEdit) return undefined;
     const { id, cropping } = active;
     return {
@@ -37,7 +39,7 @@ export function useSelectedImageActions(): SelectedImageActions | undefined {
                 flipFloatingImage(ctx, apply, id, axis);
                 refocusCrop(ctx);
             }),
-        canReset: !!image.crop && !!size,
+        canReset: !!size && isReshaped({ ...sheetFloatingBox(image), crop: image.crop }, size),
         onReset: () =>
             size &&
             setContext((ctx, apply) => {

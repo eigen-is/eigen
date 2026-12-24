@@ -81,6 +81,7 @@ const ELEMENTS: (NewVectorElement & { id: string })[] = [
     { id: 'broken', type: 'image', x: 1200, ...box, mediaName: 'broken.png', crop: CROP, objectFit: 'fill' },
     { id: 'gone', type: 'image', x: 1500, ...box, mediaName: 'gone.png', crop: CROP, objectFit: 'fill' },
     { id: 'shape', type: 'rectangle', x: 1800, ...box },
+    { id: 'fits', type: 'image', x: 2100, ...box, y: 55, height: 50, mediaName: 'wide.png' },
 ];
 
 beforeEach(() => {
@@ -250,24 +251,27 @@ describe.each(DOORS)('from $door', ({ run, resetDisabled }) => {
         expect([field('wide'), field('tall')]).toEqual(before);
     });
 
-    test("Reset image takes each crop off at the picture's own ratio about its middle, in one undo step", async () => {
-        const before = [field('wide'), field('tall'), field('whole')];
-        await select(['wide', 'tall', 'whole']);
+    test('Reset image shows each picture whole at its own ratio about its middle, in one undo step', async () => {
+        const ids = ['wide', 'tall', 'whole', 'fits'];
+        const before = ids.map(field);
+        await select(ids);
         await editBefore();
-        await run(['wide', 'tall', 'whole'], 'Reset image');
-        expect([field('wide'), field('tall'), field('whole')]).toEqual([
+        await run(ids, 'Reset image');
+        expect(ids.map(field)).toEqual([
             { ...before[0], crop: '', height: 50, y: 55 },
             { ...before[1], crop: '', height: 400, y: -120 },
-            before[2],
+            { ...before[2], height: 50, y: 55 },
+            before[3],
         ]);
         expect([field('wide'), field('tall')].map(centre)).toEqual(before.slice(0, 2).map(centre));
         expect(undoManager.undoStack).toHaveLength(2);
         await act(async () => undoManager.undo());
-        expect([field('wide'), field('tall'), field('whole')]).toEqual(before);
+        expect(ids.map(field)).toEqual(before);
     });
 
     test.each([
-        ['is off for a picture with no crop', ['whole'], true],
+        ['is off for a whole picture at its own ratio', ['fits'], true],
+        ['is on for a whole picture in a box of another ratio', ['whole'], false],
         ['is on for a picture with a crop', ['wide'], false],
         ['is off for a picture whose file fails to load', ['broken'], true],
         ['is off for a picture whose file is gone', ['gone'], true],

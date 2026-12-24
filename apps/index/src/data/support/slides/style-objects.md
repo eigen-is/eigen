@@ -61,7 +61,7 @@ Crops or mirrors a picture and sets how it sits in its box.
 | **Fill** | Fills the box, cropping the overflow |
 | **Stretch** | Stretches the picture to the box, ignoring its proportions |
 | **Cropped** | Shows for a cropped picture. Pick another option to take the crop off |
-| **Reset image** | Takes the crop off. See [Flip or reset an image](/support/slides/arrange-and-align#flip-or-reset-an-image) |
+| **Reset image** | Takes the crop off and gives the picture its own proportions back. See [Flip or reset an image](/support/slides/arrange-and-align#flip-or-reset-an-image) |
 
 ## Arrows
 

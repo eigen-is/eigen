@@ -15,6 +15,7 @@ import {
     ARROW_KEYS,
     applyCropChange,
     clamp,
+    isReshaped,
     NO_CROP,
     NUDGE_STEP,
     NUDGE_STEP_LARGE,
@@ -57,6 +58,15 @@ export function canCrop(editor: Editor, pos: number): boolean {
     const node = editor.state.doc.nodeAt(pos);
     if (node?.type.name !== 'figure' || !editor.isEditable || !editor.storage.figure.crop) return false;
     return !!readFigureAttrs(node.attrs).width && (figureImage(editor.view, pos)?.naturalWidth ?? 0) > 0;
+}
+
+// Whether Reset image has something to do for the figure at `pos`: a crop, or a stored height that stretches its picture.
+export function canReset(editor: Editor, pos: number): boolean {
+    const { width, height, crop } = readFigureAttrs(editor.state.doc.nodeAt(pos)?.attrs ?? {});
+    if (crop) return true;
+    const { naturalWidth = 0, naturalHeight = 0 } = figureImage(editor.view, pos) ?? {};
+    if (!width || !height || !naturalWidth || !naturalHeight) return false;
+    return isReshaped({ width, height }, { width: naturalWidth, height: naturalHeight });
 }
 
 export function startCropping(editor: Editor, pos: number): boolean {
