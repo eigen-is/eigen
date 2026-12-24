@@ -581,6 +581,19 @@ test('Crop image starts and ends the crop', async () => {
     }
 });
 
+// The crop's keys are the editor's, and a click leaves the focus on the panel's button.
+test.each(['Flip horizontally', 'Reset image'])('%s in the panel leaves the crop its keys', async (label) => {
+    const editor = await mount({ height: 100, crop: '0.5 0 0 0' });
+    await act(async () => button('Crop image')?.click());
+    const target = label === 'Reset image' ? button(label) : toggle(label);
+    await act(async () => {
+        target?.focus();
+        target?.click();
+    });
+    expect(document.activeElement === editor.view.dom).toBe(true);
+    expect(document.querySelector('[data-crop-overlay]')).not.toBeNull();
+});
+
 // A picture still uploading resolves in this tab, so the panel has a thumbnail of it.
 test("a cropped, mirrored image's thumbnail shows the part the page shows, at most 96 px tall", async () => {
     const path = drivePath({ name: 'Letter', mimeType: DRIVE_MIME_DOC });

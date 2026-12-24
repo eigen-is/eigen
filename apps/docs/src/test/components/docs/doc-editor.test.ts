@@ -441,6 +441,7 @@ const { AuthProvider } = await import('@workspace/lib/auth');
 const { MediaResolverProvider } = await import('@workspace/lib/drive');
 const { DRIVE_MIME_DOC } = await import('@workspace/lib/types/drive');
 const { drivePath } = await import('@workspace/ui/test/drive-path');
+const { isCropping, pictureOf, setCropping } = await import('../../../components/docs/extensions/figure-frame');
 const { useBandEditors, useDocEditor, useDocMedia } = await import('../../../components/docs/doc-editor');
 
 type Media = ReturnType<typeof useDocMedia>;
@@ -568,6 +569,38 @@ test.each([
         crop: null,
         flipH: true,
     });
+});
+
+test('an image cropped while it uploads stays in crop mode as the upload lands', async () => {
+    const doc = new Y.Doc();
+    const undoManager = createDocUndoManager(doc);
+    const rendered: { editor: InstanceType<typeof Editor> | null; media: Media | null } = { editor: null, media: null };
+    function Body() {
+        const media = useDocMedia(path);
+        const target = { undoManager, cardIds: () => new Set<string>() };
+        rendered.editor = useDocEditor({ media, yDoc: doc, provider: null, editable: true, target });
+        rendered.media = media;
+        return null;
+    }
+    ({ unmount } = await render(createElement(Body)));
+    const { editor, media } = rendered;
+    if (!editor || !media) throw new Error('no editor');
+    let upload: Promise<void> | undefined;
+    await act(async () => {
+        upload = media.uploadImage(() => editor, logo);
+    });
+    await act(async () => {
+        editor.commands.setNodeSelection(1);
+        const figure = editor.state.doc.nodeAt(1);
+        if (figure) editor.view.dispatch(setCropping(editor.state.tr, pictureOf(figure)));
+    });
+    expect(isCropping(editor.state)).toBe(true);
+    await act(async () => {
+        finishUpload('logo-4.png');
+        await upload;
+    });
+    expect(editor.state.doc.nodeAt(1)?.attrs['mediaName']).toBe('logo-4.png');
+    expect(isCropping(editor.state)).toBe(true);
 });
 
 // A tab closed mid-upload leaves a pending name that a writer's tab sweeps a minute after opening the doc. A viewer's

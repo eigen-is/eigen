@@ -242,7 +242,27 @@ test("a drag on the picture keeps a peer's resize done meanwhile", async () => {
     await pointer('pointermove', document, 20);
     await act(async () => void editor.commands.updateFigure({ width: 300, height: 300 }));
     await pointer('pointerup', document, 20);
-    expect(attrsAt(editor)).toMatchObject({ width: 300, height: 300, crop: '0.15 0 0.35 0' });
+    // The drag's 20 px are a tenth of the picture before and a thirtieth after.
+    expect(attrsAt(editor)).toMatchObject({ width: 300, height: 300, crop: '0.21667 0 0.28333 0' });
+});
+
+// The frame and its crop belong together, so the last of two people who crop at once leaves no squashed picture.
+test('a drop of a handle writes both sides of its frame with the crop', async () => {
+    const { editor } = await mountCropping({ width: 200, height: 100, crop: '0 0 0.5 0' });
+    await pointer('pointerdown', handle('w'));
+    await pointer('pointermove', document, 50);
+    await act(async () => void editor.commands.updateFigure({ width: 200, height: 40, crop: '0 0.6 0.5 0' }));
+    await pointer('pointerup', document, 50);
+    expect(attrsAt(editor)).toMatchObject({ width: 150, height: 100, crop: '0.125 0 0.5 0' });
+});
+
+test("a drag on the picture moves it under a peer's crop done meanwhile", async () => {
+    const { editor } = await mountCropping({ width: 100, height: 100, crop: '0.25 0 0.25 0' });
+    await pointer('pointerdown', overlay());
+    await pointer('pointermove', document, 20);
+    await act(async () => void editor.commands.updateFigure({ width: 50, crop: '0.5 0 0.25 0' }));
+    await pointer('pointerup', document, 20);
+    expect(attrsAt(editor)).toMatchObject({ width: 50, height: 100, crop: '0.4 0 0.35 0' });
 });
 
 // The picture snaps back within 5 px or so, and the frame has no room past the column.
@@ -258,7 +278,7 @@ test.each([
 
 test.each([
     ['ArrowRight', {}, '0.245 0 0.255 0'],
-    ['ArrowLeft', { shiftKey: true }, '0.3 0 0.2 0'],
+    ['ArrowLeft', { shiftKey: true }, '0.275 0 0.225 0'],
 ])('%s moves the picture under its frame', async (key, init, crop) => {
     const { editor } = await mountCropping({ width: 100, height: 100, crop: '0.25 0 0.25 0' });
     await press(editor, key, init);

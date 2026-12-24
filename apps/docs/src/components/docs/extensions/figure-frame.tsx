@@ -1,9 +1,8 @@
 // The box a Docs figure draws in inside the editor, such as an image's or a chart's: the node view's wrapper that the
 // page's figure rules lay out, its selection ring, its grips and its comment mark. A figure in front of or behind the
 // text is that wrapper placed at its offsets, with its grips in a sibling above every layer, where a press drags it.
-// Its plugins handle a click beside the box and a drag out of its paragraph, and track the selected figure: its Keep
-// aspect ratio, whether its picture is being cropped, and the turn of its selection, which keys its panel's rows. Each
-// node view draws inside.
+// Its plugins handle a click beside the box and a drag out of its paragraph, and keep what lasts while a figure stays
+// selected, such as its crop mode. Each node view draws inside.
 
 import type { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
