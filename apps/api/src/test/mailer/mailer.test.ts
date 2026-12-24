@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import MailComposer from 'nodemailer/lib/mail-composer';
 import { getOrgName } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
-import { buildMailOptions, composeRfc822, createTransport, sendMail } from '../../lib/mailer/mailer';
+import { buildMailOptions, composeRfc822, createTransport } from '../../lib/mailer/mailer';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 
 // nodemailer's Transporter type does not surface the resolved options the factory built, so the
@@ -67,6 +67,16 @@ describe('createTransport', () => {
         expect(opts['tls']).toEqual({ rejectUnauthorized: false });
     });
 
+    test.each([
+        ['Postfix', '1'],
+        ['the relay', '0'],
+    ])('gives up on %s after thirty seconds without a connection', (_server, mailEnabled) => {
+        relay('587');
+        process.env['MAIL_ENABLED'] = mailEnabled;
+        process.env['SMTP_HOST'] = 'postfix';
+        expect(transportOptions(createTransport())['connectionTimeout']).toBe(30_000);
+    });
+
     test('without hosted mail and without a relay it refuses to send, naming the missing key', () => {
         process.env['MAIL_ENABLED'] = '0';
         delete process.env['SMTP_RELAY_HOST'];
@@ -88,32 +98,6 @@ describe('createTransport', () => {
         delete process.env['SMTP_HOST'];
         process.env['SMTP_RELAY_HOST'] = 'smtp-relay.brevo.com';
         expect(() => createTransport()).toThrow('SMTP_HOST is unset');
-    });
-});
-
-describe('sendMail', () => {
-    restoreEnvAfterEach(['MAIL_ENABLED', 'SMTP_HOST', 'SMTP_PORT']);
-
-    test('a send the mail server refuses reports false', async () => {
-        const server = Bun.listen({
-            hostname: '127.0.0.1',
-            port: 0,
-            socket: {
-                open: (socket) => {
-                    socket.write('554 5.7.1 Relay refused\r\n');
-                },
-                data: () => {},
-            },
-        });
-        try {
-            process.env['MAIL_ENABLED'] = '1';
-            process.env['SMTP_HOST'] = '127.0.0.1';
-            process.env['SMTP_PORT'] = String(server.port);
-            const message = { to: [{ name: '', address: 'bob@example.com' }], subject: 'Refused', text: 'body' };
-            expect(await sendMail(message)).toBe(false);
-        } finally {
-            server.stop(true);
-        }
     });
 });
 

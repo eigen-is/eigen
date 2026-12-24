@@ -38,6 +38,10 @@ export type OccurrenceRef = { recurrenceDate: string; recurrenceId: RecurrenceId
 // A master and its exceptions, cancelled ones included. An event that doesn't repeat is a master with no dates.
 export type Series = { master: CalendarEvent; dates: readonly CalendarEvent[] };
 
+// One series an organizer's write changed, `before` null when it is new. `splitFrom` is the organizer's id of the series
+// a new one was split from.
+export type SeriesChange = { before: Series | null; after: Series; splitFrom?: string };
+
 // What one guest hears after an organizer's write: `date` null is the whole series, and `master` is the series the
 // message names its date through, as the guest last saw it for a CANCEL and as it is now for a REQUEST.
 export type GuestMessage = {

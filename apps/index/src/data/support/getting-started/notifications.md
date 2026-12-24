@@ -19,7 +19,7 @@ Click the bell to open the **Notifications** list. Each row shows who did it, wh
 
 ## Open a notification
 
-Click a row to go straight to what it's about: a shared file opens in its editor, an email in Mail, a mention in the chat room or comment thread, and an invitation in Calendar. Opening a notification marks it as read.
+Click a row to go straight to what it's about: a shared file opens in its editor, an email in Mail, a mention in the chat room or comment thread, and an event in Calendar. Opening a notification marks it as read.
 
 - Click **Mark all read** at the top of the list to clear the count in one go.
 - To remove a row without opening it, hover it and click the **✕** on the right.
@@ -30,6 +30,7 @@ You get a notification when:
 
 - Someone shares a file, folder, or calendar with you, or takes that access away again.
 - Someone invites you to an event, changes it, or cancels it.
+- Eigen can't email a guest about your event, or can't send your answer to an invitation.
 - New email arrives.
 - Someone mentions you in a chat message or in a comment, or assigns a comment to you.
 - Someone posts in a chat room you take part in, or replies in a comment thread you are part of.

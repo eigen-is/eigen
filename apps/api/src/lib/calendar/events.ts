@@ -47,7 +47,7 @@ import * as schema from './schema';
 import { dateOf, seriesOf } from './series';
 import { editSeries } from './series-edit';
 import { checkPermission } from './shares';
-import type { CreateEventRequest, EventPatchRequest, Series } from './types';
+import type { CreateEventRequest, EventPatchRequest, Series, SeriesChange } from './types';
 
 // Where an edit writes and what it credits against the quota; the bytes are the one column no caller needs by default.
 const STORED_RESOURCE = {
@@ -121,7 +121,7 @@ async function storeNew(calendar: Calendar, calendarId: string, file: ICAL.Compo
 // The Home organizes what has guests, and they hear of it as new.
 function announceNew(calendar: Calendar, calendarId: string, added: Series, user?: User): CalendarEvent {
     calendar.announce(SSEventType.CALENDAR_EVENT_CREATED, calendarId);
-    if (user && !added.master.invitation) tell(tellGuests(calendar.home, user, null, added));
+    if (user && !added.master.invitation) tell(calendar, user, [{ before: null, after: added }]);
     return added.master;
 }
 
@@ -446,7 +446,7 @@ function tellDeleted(calendar: Calendar, calendarId: string, deleted: readonly W
             const date = scope === 'this' ? dateOf(before, key) : null;
             const held = date ? [date] : [before.master, ...before.dates];
             if (held.some((e) => e.status !== 'cancelled' && e.data?.attendees?.some((a) => isAttendee(a, me)))) {
-                answerOrganizer({ ...(date ?? before.master), recurrenceId }, owner, 'declined');
+                answerOrganizer(calendar, { ...(date ?? before.master), recurrenceId }, owner, 'declined', null);
             }
         }
         tellAll(calendar, user, written);
@@ -456,15 +456,15 @@ function tellDeleted(calendar: Calendar, calendarId: string, deleted: readonly W
 
 // Once the organizer's write commits, its guests hear it, and a split's new series invites them as new. That one goes
 // first: it takes a guest's marks from their copy of the old series, which the old one's own message may remove.
-function tellAll({ home }: Calendar, user: User | undefined, { before, after, born }: Written): void {
+function tellAll(calendar: Calendar, user: User | undefined, { before, after, born }: Written): void {
     if (!user || before.master.invitation) return;
-    const change = () => tellGuests(home, user, before, after);
-    tell(born ? tellGuests(home, user, null, born, before.master.id).then(change) : change());
+    const split = born ? [{ before: null, after: born, splitFrom: before.master.id }] : [];
+    tell(calendar, user, [...split, { before, after }]);
 }
 
-// A Home delivery from its start, so a shutdown also waits for the lookups before its first push.
-function tell(told: Promise<void>): void {
-    trackDelivery(told).catch(console.error);
+// A Home delivery from its start, so a shutdown also waits for the lookups before its first push, and for the mails.
+function tell(calendar: Calendar, user: User, changes: readonly SeriesChange[]): void {
+    trackDelivery(tellGuests(calendar, user, changes)).catch(console.error);
 }
 
 // An event a write under the lock just stored or read through its series, so only a delete since then misses it.

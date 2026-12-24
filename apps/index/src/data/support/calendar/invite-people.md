@@ -38,4 +38,4 @@ Open the event. Its details panel lists the guests under **Guests**, each with t
 
 ## Invite people outside Eigen
 
-You can add any email address. Guests who aren't on your Eigen get an invitation email they answer from their own calendar app. See [How invitations work with people outside Eigen](/support/calendar/external-invitations).
+You can add any email address. Guests who aren't on your Eigen get an invitation email they answer from their own calendar app. If Eigen can't send it, you get a notification. See [How invitations work with people outside Eigen](/support/calendar/external-invitations).
