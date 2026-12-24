@@ -86,7 +86,7 @@ Accepted: a rename that fails halfway, such as on a disk error, leaves `subscrip
 
 Accepted: a rename rewrites the rows of the folder and its subfolders in one transaction, which holds the event loop for a very large folder: about 270 ms per 5,200 rows at 100k messages ([IMAP.md](IMAP.md#the-files-are-the-truth-because-dovecot-writes-them-too)). Reopen if renames of large folders stall other requests.
 
-Accepted: a mail app that has the folder open while it is renamed or deleted sees the change on its next refresh; Dovecot lists it to an open connection after its next `NOOP` (probe 54). Reopen if a mail app loses track of mail over it.
+Accepted: a mail app that has the folder open while it is renamed or deleted sees the change on its next refresh. Probe 54 checks new connections alone; on the connection it held open, Dovecot listed the change after the next `NOOP`, which the probe prints but never fails on. Reopen if a mail app loses track of mail over it.
 
 **A tab follows the folder it shows.** The mailbox route sends a tab to the Inbox when a folder list arrives without the folder on screen, so another member's rename or delete never leaves it on "Mailbox not found". It reacts only to an arriving list, never to a new URL. The rename's mutation settles as the server answers, without waiting for the refetched list, so the tab that renamed the folder moves to the new name before a list without the old one comes in.
 
@@ -105,9 +105,9 @@ The confirm closes at once, and the sidebar hides the folder and its subfolders 
 
 Accepted: a delete racing another tab's rename of the same folder answers 200 while the folder survives under its new name. The mail the drain had moved is in Trash and the renamed folder keeps the rest, and the two edits of `subscriptions` land in either order, so the renamed folder may end up unsubscribed. Nothing is lost on disk, and a second delete takes the rest. Reopen if people report a folder that came back.
 
-Accepted: a backup or a download of the mailbox taken while a delete runs can miss a message moved during its walk, such as one waiting in a holding directory, which neither lists. It is on disk and in Trash once the delete is done. Reopen if a restore misses mail.
+Accepted: a backup or a download of the mailbox taken while a delete runs can miss a message moved during its walk, and a download also misses one waiting in a holding directory, since it reads only the Maildir. It is on disk and in Trash once the delete is done. Reopen if a restore misses mail.
 
-Accepted: a held folder whose drain keeps failing stays in `deleted-folders/`, out of every mail app, download and backup, until a drain succeeds at a later Home open, and never while the account has no mailbox (a team switched to copies, mail turned off). Nothing is deleted. Reopen if a leftover is ever reported.
+Accepted: a held folder whose drain keeps failing stays in `deleted-folders/`, out of every mail app and download, until a drain succeeds at a later Home open, and never while the account has no mailbox (a team switched to copies, mail turned off). Nothing is deleted, and a backup takes the folder along, so a Home open after a restore tries again. Reopen if a leftover is ever reported.
 
 ## A mailbox downloads as a zip of its files
 
