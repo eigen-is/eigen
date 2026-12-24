@@ -27,7 +27,7 @@ export function takesFormulaReference(ctx: Context): boolean {
 // the pressed line on each axis it picks along, as start and end pixels and index. A header press leaves one axis out.
 type FormulaPress = { range: PickedRange; row?: number[]; column?: number[] };
 
-// Puts the pressed range into the formula. Shift stretches the range being picked to the press, Ctrl closes the
+// Puts the pressed range into the formula. Shift stretches the range being picked to the press, Ctrl or ⌘ closes the
 // formula's last range with a comma and starts the next, and a plain press replaces the range being picked.
 export function pickFormulaRange(
     ctx: Context,
@@ -68,7 +68,7 @@ export function pickFormulaRange(
             from.width_move = width;
         }
         picked = from;
-    } else if (e.ctrlKey && [...cellInput.querySelectorAll('span')].at(-1)?.innerText !== ',') {
+    } else if ((e.ctrlKey || e.metaKey) && [...cellInput.querySelectorAll('span')].at(-1)?.innerText !== ',') {
         let text = cellInput.innerText;
         if (text.endsWith(')')) text = text.slice(0, -1);
         if (text.length > 0 && !',=('.includes(text.slice(-1))) text += ',';

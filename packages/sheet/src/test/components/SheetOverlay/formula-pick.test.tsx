@@ -55,6 +55,13 @@ describe.each(EDITORS)('a formula typed in the %s', (_, selector) => {
         expect(grid.text()).toBe('=B2');
     });
 
+    test.each(['ctrlKey', 'metaKey'])('adds a second cell pressed with the %s down', async (modifier) => {
+        const grid = await composing(selector);
+        await grid.pressCell(0, 0);
+        await grid.pressCell(2, 2, { [modifier]: true });
+        expect(grid.text()).toBe('=A1,C3');
+    });
+
     test('takes a range dragged from the edge of its own cell, and moves no cells', async () => {
         const grid = await composing(selector);
         const edge = { ...grid.at(4, 3), clientY: 81 };
