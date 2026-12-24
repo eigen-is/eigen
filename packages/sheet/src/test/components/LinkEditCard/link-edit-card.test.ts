@@ -44,17 +44,19 @@ const openCard = async ({
             // Its own first sheet, as a test may write into the cells.
             sheets: [isEditing ? { ...SHEETS[0], data: [[null, null]] } : linkedSheet(held), SHEETS[1]],
             scrolling,
-            linkCard: {
-                sheetId: 'id_1',
-                r: 0,
-                c: 0,
-                rc: '0_0',
-                originText: '',
-                originType,
-                originAddress,
-                position: { left: 0, top: 0, right: 74, bottom: 20 },
-                isEditing,
-            },
+            linkCard: isEditing
+                ? {
+                      sheetId: 'id_1',
+                      r: 0,
+                      c: 0,
+                      rc: '0_0',
+                      originText: '',
+                      originType,
+                      originAddress,
+                      position: { left: 0, top: 0, right: 74, bottom: 20 },
+                      isEditing,
+                  }
+                : undefined,
         },
         (context: SheetsContext) =>
             createElement(
@@ -63,6 +65,7 @@ const openCard = async ({
                 context.linkCard && createElement(LinkEditCard, context.linkCard),
             ),
     );
+    if (!isEditing) await dialog.setContext((ctx) => showLinkCard(ctx, 0, 0));
     await settle();
     return dialog;
 };
@@ -249,16 +252,10 @@ test('the pencil on the hover card opens Edit link on the link as it is', async 
     expect(dialog.context().linkCard).toBeUndefined();
 });
 
-// A rendered context is a version the grid may still read, so the pencil writes a new card.
 test("a link to a range shows its sheet's name, and Apply saves it by the sheet's id", async () => {
     const dialog = await openCard({
         isEditing: false,
-        originType: 'range',
         held: { type: 'range', ref: { sheet: 'id_2', rect: [1, 1, 2, 1] } },
-    });
-    await dialog.setContext((ctx) => {
-        ctx.linkCard = undefined;
-        showLinkCard(ctx, 0, 0);
     });
     expect(shownCard()?.textContent).toContain('Go to Sheet2!B2:B3');
     await clickLabelled('Edit link');
@@ -269,6 +266,33 @@ test("a link to a range shows its sheet's name, and Apply saves it by the sheet'
     expect(saved(dialog.applied())).toEqual({ type: 'range', ref: { sheet: 'id_1', rect: [3, 2, 3, 2] } });
 });
 
+test('an open card names its sheet as a peer renames it, and the pencil opens on that name', async () => {
+    const dialog = await openCard({
+        isEditing: false,
+        held: { type: 'range', ref: { sheet: 'id_2', rect: [1, 1, 2, 1] } },
+    });
+    await dialog.setContext((ctx) => {
+        ctx.sheets = [ctx.sheets[0], { ...ctx.sheets[1], name: 'Renamed' }];
+    });
+    expect(shownCard()?.textContent).toContain('Go to Renamed!B2:B3');
+    await clickLabelled('Edit link');
+    await settle();
+    expect(dialog.field('Cell range').value).toBe('Renamed!B2:B3');
+});
+
+test('an open card opens and copies the web page a peer links its cell to', async () => {
+    const writeText = mock(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const dialog = await openCard({ isEditing: false, held: { type: 'sheet', sheet: 'id_2' } });
+    await dialog.setContext((ctx) => {
+        ctx.sheets = [linkedSheet({ type: 'webpage', address: 'https://eigen.is/docs' }), ctx.sheets[1]];
+    });
+    expect(shownCard()?.textContent).toBe('Open link');
+    await clickLabelled('Copy link');
+    expect(writeText).toHaveBeenCalledWith('https://eigen.is/docs');
+});
+
+// A rendered context is a version the grid may still read, so the pencil writes a new card.
 test('the pencil leaves the card of the context before it as it was', async () => {
     const dialog = await openCard({ isEditing: false, originAddress: 'https://eigen.is' });
     const before = dialog.context().linkCard;
