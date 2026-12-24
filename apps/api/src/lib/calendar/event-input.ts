@@ -17,25 +17,25 @@ import type { AttendeeInput, CreateEventArgs, EventDataInput } from './types';
 
 // What a create refuses before it writes anything, so a refused event leaves the collection untouched.
 export function validateEventInput(input: { rrule?: string | null; startTime: Date; endTime: Date }): void {
-    const rruleStr = input.rrule ?? null;
-    if (rruleStr) {
+    const { rrule, startTime, endTime } = input;
+    if (rrule) {
         // The file is written through ical.js, which refuses values rrule reads, such as a 40th day of the month.
         try {
-            RRule.parseString(rruleStr);
-            ICAL.Recur.fromString(rruleStr);
+            RRule.parseString(rrule);
+            ICAL.Recur.fromString(rrule);
         } catch {
             throw new ApiError(400, 'Invalid RRULE');
         }
-        // Such a rule is never a real event and lets one range query block the event loop.
-        if (isTooCostlyRrule(rruleStr)) {
-            throw new ApiError(400, 'Sub-daily recurrence or more than 31 BYSETPOS values is not supported');
+        // Such a rule is never a real event, and every range read would pay for it on the event loop.
+        if (isTooCostlyRrule(rrule)) {
+            throw new ApiError(400, 'Sub-daily recurrence or a list of more than 31 values is not supported');
         }
-        if (isOutOfRangeRecurrenceStart(input.startTime)) {
+        if (isOutOfRangeRecurrenceStart(startTime)) {
             throw new ApiError(400, 'Recurring event start time is out of range');
         }
     }
     // Zero length stays legal: RFC 5545 §3.6.1 lets DTEND equal DTSTART.
-    if (input.endTime < input.startTime) throw new ApiError(400, 'Event end time cannot be before start time');
+    if (endTime < startTime) throw new ApiError(400, 'Event end time cannot be before start time');
 }
 
 // The shape of a row about to be written; the VCALENDAR buildResource makes of it is what the projection re-derives.
