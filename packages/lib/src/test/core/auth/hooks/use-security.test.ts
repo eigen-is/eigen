@@ -2,11 +2,9 @@
 // sign-in step and for two-factor setup alike. A sign-in step that has expired answers 401 too, but with its own code,
 // and is a toast that says so. Every other refusal, such as a locked account, is a toast, and each carries
 // better-auth's status and message. A wrong password is its form's to show too, where one is changed and where two-factor
-// is turned on or off. Whether two-factor is on comes from the session, and turning it off reads as off, or loads the
-// page again on a server that requires 2FA, which then opens the setup.
+// is turned on or off. Whether two-factor is on comes from the session, and turning it off loads the page again.
 import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
-import { TWO_FACTOR_SETUP_REQUIRED } from '@workspace/lib/constants/auth';
 import { AppError } from '../../../../core/api-error';
 import { installHappyDom } from '../../../happy-dom';
 import { renderHook } from '../../../render-hook';
@@ -25,23 +23,15 @@ const verify = async (input: { code: string; trustDevice?: boolean }) => {
 // A copy, because mock.module rewrites a loaded module's exports in place, and afterAll puts the original back.
 const realClientModule = { ...(await import('../../../../core/auth/hooks/use-auth-client')) };
 let twoFactorEnabled = true;
-let setupDue = false;
 mock.module('../../../../core/auth/hooks/use-auth-client', () => ({
     authClient: {
         changePassword: async () => answer,
-        getSession: async () =>
-            setupDue
-                ? { data: null, error: { status: 403, code: TWO_FACTOR_SETUP_REQUIRED } }
-                : { data: { user: { twoFactorEnabled } }, error: null },
+        getSession: async () => ({ data: { user: { twoFactorEnabled } }, error: null }),
         twoFactor: {
             verifyTotp: verify,
             verifyBackupCode: verify,
             enable: async () => answer,
-            disable: async () => {
-                if (answer.error) return answer;
-                twoFactorEnabled = false;
-                return { data: { status: true }, error: null };
-            },
+            disable: async () => answer,
         },
     },
 }));
@@ -66,11 +56,7 @@ const toasts: string[] = [];
 const realSonner = { ...(await import('sonner')) };
 mock.module('sonner', () => ({
     ...realSonner,
-    toast: {
-        ...realSonner.toast,
-        error: (message: string) => toasts.push(message),
-        success: (message: string) => toasts.push(message),
-    },
+    toast: { ...realSonner.toast, error: (message: string) => toasts.push(message) },
 }));
 
 afterAll(() => {
@@ -97,7 +83,7 @@ beforeEach(() => {
     sent.length = 0;
     toasts.length = 0;
     loaded.length = 0;
-    setupDue = false;
+    twoFactorEnabled = true;
 });
 
 async function failure(
@@ -189,23 +175,18 @@ for (const [name, use] of [
     });
 }
 
-test('two-factor reads as on from the session, and as off once it is turned off', async () => {
+test.each([true, false])('two-factor reads as %p from the session', async (enabled) => {
+    twoFactorEnabled = enabled;
     const seen: (boolean | undefined)[] = [];
-    let disable = (_password: string): Promise<unknown> => Promise.resolve();
     const { unmount } = await renderHook(() => {
         seen.push(useTwoFactorEnabled().data);
-        disable = useDisable2FA().mutateAsync;
     }, new QueryClient());
-    await waitUntil(() => seen.at(-1) === true, 'the session to say two-factor is on');
-    const { act } = await import('react');
-    await act(() => disable('secret-password'));
-    await waitUntil(() => seen.at(-1) === false, 'two-factor to read as off');
+    await waitUntil(() => seen.at(-1) === enabled, 'the session to say whether two-factor is on');
     await unmount();
 });
 
-test('turning two-factor off where the server requires it loads the page again, which opens the setup', async () => {
+test('turning two-factor off loads the page again, which opens the setup where the server requires it', async () => {
     const { latest, unmount } = await renderHook(useDisable2FA, new QueryClient());
-    setupDue = true;
     void latest.mutateAsync('secret-password');
     await waitUntil(() => loaded.length > 0, 'the page to load again');
     expect(loaded).toEqual([window.location.href]);

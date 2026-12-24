@@ -5,7 +5,7 @@
 // field, so no toast; a sign-in step that expired is a toast that says so.
 
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CREDENTIAL_PROVIDER_ID, TWO_FACTOR_SETUP_REQUIRED } from '@workspace/lib/constants/auth';
+import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import { toast } from 'sonner';
 import { AppError, authFailure, onMutationError } from '../../api-error';
@@ -128,20 +128,14 @@ export function useVerifyBackupCode() {
 }
 
 export function useDisable2FA() {
-    const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async (password: string) => {
             const result = await authClient.twoFactor.disable({ password });
             if (result.error) throw authFailure(result.error, 'Failed to disable two-factor authentication');
             return result.data;
         },
-        onSuccess: async () => {
-            const { error } = await authClient.getSession();
-            // The page load then opens the setup.
-            if (error?.code === TWO_FACTOR_SETUP_REQUIRED) return loadIntoSession(window.location.href);
-            queryClient.invalidateQueries({ queryKey: twoFactorKeys.all });
-            toast.success('Two-factor authentication disabled');
-        },
+        // The page shows it as off, or a server that requires 2FA opens the setup.
+        onSuccess: () => loadIntoSession(window.location.href),
         onError: onPasswordError,
     });
 }
