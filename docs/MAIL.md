@@ -109,6 +109,8 @@ Accepted: a backup or a download of the mailbox taken while a delete runs can mi
 
 Accepted: a held folder whose drain keeps failing stays in `deleted-folders/`, out of every mail app and download, until a drain succeeds at a later Home open, and never while the account has no mailbox (a team switched to copies, mail turned off). Nothing is deleted, and a backup takes the folder along, so a Home open after a restore tries again. Reopen if a leftover is ever reported.
 
+Accepted: a deleted folder's mail lands loose in Trash, so nothing there says which folder it came from. Moving the whole folder into Trash would be less code, but Trash's list would not show its messages, and Mail would need a way to put such a folder back and one to delete it for good. Reopen, with that design, if the drain needs another fix.
+
 ## A mailbox downloads as a zip of its files
 
 Space's Mail settings download a whole mailbox, the person's own or a team's they are a member of, as one zip from `GET /mail/:ownerId/export` (`serveMailExport`, `lib/mail/mail-export.ts`). It holds a folder for each Maildir folder and one `.eml` per message, named after its id as the download of one message is, with the bytes of its file as they are and the file's mtime as its date. The walk (`MaildirStore.exportMessages`) reads the disk, not the index, because the index misses mail a person would miss: a message that doesn't parse has no row, an unread message can wait in `new/`, and a folder whose name `isValidMailboxPath` refuses is never listed ([IMAP.md](IMAP.md#a-read-answers-from-the-index)). So every dot directory goes in, with both its `new/` and its `cur/`, while `tmp/` and Dovecot's own files stay out.
