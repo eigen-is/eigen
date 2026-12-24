@@ -114,7 +114,7 @@ Calendar does what people do in Google Calendar every day.
 - **File History: email digests, and one history panel** ([FILE-HISTORY.md](FILE-HISTORY.md)) (M, migration): Mail about watched files at a pace you choose, and Activity inside Version History.
 - **Look at an old version before you restore it** (M, route): Picking a version only asks whether to restore it, so you find out what it held by replacing what you have. Show it read-only first, in every editor.
 - **Search: items shared into the home** ([SEARCH.md](SEARCH.md)) (M): A path another user shared with you is never searched.
-- **See who is in a document, and follow someone** ([proposal](proposals/PROPOSAL_FOLLOW.md)) (M): A row of pictures in every editor's toolbar shows who has the document open. A click makes your view go where theirs goes, scrolling included.
+- **See who is in a document, and follow someone** ([proposal](proposals/PROPOSAL_FOLLOW.md)) (M): Pictures in the top bar show who has the document open. A click makes your view go where theirs goes, scrolling included, and shows you their mouse.
 - **Tell the owner when uploads to the bucket keep failing** (S): Eigen keeps trying and keeps the files on its own disk, but nobody hears it while the disk fills up. Send the alert a failed backup sends (`alertOwner`).
 - **Repair a drive from the admin pane** (S–M, route): A drive with damaged rows warns at every backup until someone fixes its database by hand ([BACKUP.md](BACKUP.md#an-unreadable-mount-fails-the-backup-a-lost-file-or-a-stray-row-is-a-warning)). A dry run, a copy of the database, then the backup's own rules.
 
