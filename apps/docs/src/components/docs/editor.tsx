@@ -1013,10 +1013,10 @@ const TiptapEditor = ({
                                     <div ref={setDetailProbe} className="app-detail" />
                                     <div ref={setOutlineProbe} className="app-sidebar" />
                                 </div>
-                                {/* The stable gutter ends the panel left of the scrollbar. The outline lies over the
-                                    page's left side, so like a panel it moves no page. */}
+                                {/* The stable gutter ends the panel left of the scrollbar. The outline lies over the page's left
+                                    side, so it moves no page. Both cover the arrow of the person you follow. */}
                                 {(showSidebar || outlineOverlayShown) && (
-                                    <div className="pointer-events-none absolute inset-0 overflow-hidden [scrollbar-gutter:stable]">
+                                    <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden [scrollbar-gutter:stable]">
                                         {outlineOverlayShown && (
                                             <div className="pointer-events-auto absolute inset-y-0 left-0">
                                                 <OutlineColumn
