@@ -29,8 +29,8 @@ import { buildCalendarEvent } from './sse-events';
 
 const PERMISSION_RANK = { 'free-busy': 0, read: 1, write: 2 };
 
-// A save sends the whole list back: a stored share stays, a former member's included, and an added one must name a
-// member or a team that exists now, once. A guest has no calendar, so an outside address is never shared with.
+// A save of the shares sends the whole list: a stored share stays, a former member's included, and an added one must
+// name a member or a team that exists now, once. A guest has no calendar, so an outside address is never shared with.
 export async function acceptShares(
     sent: readonly CalendarShareInput[],
     stored: readonly CalendarShare[],

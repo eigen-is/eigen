@@ -171,9 +171,8 @@ function renderCodeBlockNode(node: Node, highlight: CodeHighlighter): string {
     return `<pre><code class="${classes}">${highlighted}${trailingBreak}</code></pre>`;
 }
 
-// TipTap's table as the export draws it, at the widths withTablesFitted fitted, which may be under TipTap's 25 px
-// minimum. Where every column stores one the layout is fixed, as the auto layout widens a column to its longest word and
-// so runs off the paper. The header rows go in a <thead>, which WeasyPrint repeats on every page.
+// TipTap's table at the widths withTablesFitted fitted, which may be under TipTap's 25 px minimum. Where every column
+// stores one the layout is fixed, as the auto layout widens a column to its longest word and so runs off the paper.
 function renderFittedTable(node: Node, children: string | string[] | undefined): string {
     const widths: number[] = [];
     node.firstChild?.forEach((cell) => {
@@ -213,9 +212,8 @@ function renderTaskItemNode(node: Node, children: string | string[] | undefined)
     return `<li data-type="taskItem" data-checked="${dataChecked}"><label><input type="checkbox"${checkedAttr} disabled /></label><div>${content}</div></li>`;
 }
 
-// The box a figure and a chart share: spans, which a paragraph can hold, drawn by eigen-prose.css's .figure rules as the
-// editor's node view is. A box in front of or behind the text carries its place and width inline, and its offsets and
-// width as data attributes, so a paste of the download back into Docs keeps its place on the paper.
+// Spans, which a paragraph can hold, drawn by eigen-prose.css's .figure rules. A box in front of or behind the text
+// also carries its offsets and width as data attributes, so a paste of the download back into Docs keeps its place.
 function renderFigureFrame(attrs: FigureFrameAttrs & { width?: number | null }, content: string): string {
     const cap = attrs.caption ? `<span class="figcaption">${escapeHtml(attrs.caption)}</span>` : '';
     const place = figureLayoutStyle(attrs);
@@ -240,9 +238,8 @@ function renderFigureNode(
     const data = Object.entries(figurePictureData(attrs)).map(([name, value]) => ` ${name}="${value}"`);
     const source = `src="${escapeHtml(imgSrc)}" alt="${alt}"${lazy}${data.join('')}`;
     const { flip, place } = figurePictureStyle(attrs);
-    // A stretched or cropped picture draws in its stored box, and keeps that shape when a narrower column shrinks it.
-    // WeasyPrint ignores aspect-ratio on an image and an SVG's ratio in a narrow cell, so on paper the box's padding
-    // gives it the ratio.
+    // A stretched or cropped picture keeps its stored box's shape in a narrower column. WeasyPrint ignores aspect-ratio
+    // on an image and an SVG's ratio in a narrow cell, so on paper the box's padding gives it the ratio.
     if (options?.print && width && height) {
         const box = inlineStyle({ width: '100%', 'padding-top': `${(height / width) * 100}%`, ...flip });
         return renderFigureFrame(
@@ -273,9 +270,8 @@ function renderChartNode(attrs: ChartAttrs): string {
 
 type RenderElement = (props: { content: Node; parent?: Node }) => string | string[];
 
-// The frame's span holding the box's, as the editor's renderHTML writes it. Each paragraph renders as it does
-// elsewhere, and is then rewritten as a span that carries the attributes of its <p>. A <p> inside the body's <p>
-// would close it.
+// As the editor's renderHTML writes it. Each paragraph's <p> becomes a span with the same attributes, as a <p> inside
+// the body's <p> would close it.
 function renderTextBox(attrs: TextBoxAttrs, node: Node, renderElement: RenderElement): string {
     const box = Object.entries(textBoxHTMLAttributes(attrs))
         .map(([name, value]) => ` ${name}="${escapeHtml(value)}"`)
@@ -324,9 +320,8 @@ function footnoteList() {
     };
 }
 
-// A heading's id, `h-N` for the Nth heading of the outline, which a table of contents links to. WeasyPrint's bookmark
-// is a heading's text, its notes' numbers and its text boxes' text with it, so on paper a heading that holds a story
-// labels its bookmark with the outline's text (printExtras).
+// A table of contents links to the id `h-N`, the outline's Nth heading. WeasyPrint's bookmark would hold the text of the
+// notes and boxes in a heading too, so on paper such a heading labels its bookmark with the outline's text.
 function renderHeading(
     node: Node,
     children: string | string[] | undefined,
@@ -343,12 +338,8 @@ function renderHeading(
     return html.replace(/^<h[1-6]/, (open) => `${open}${attrs}`);
 }
 
-// The body's headings to the node's level, each a block indented by its level. With `anchors` an entry is a link to its
-// heading's id. In the preview it is plain text, as the preview's DOM is live in the drive's page. Each entry draws in
-// its level's look, and one with none draws as the body text, so an untouched one renders as it did. The nav carries the
-// node's stored attributes as its renderHTML writes them, so a paste of the download back into Docs keeps them. It also
-// names the layout it draws in when that is not Dotted. The stylesheet draws Links by that name, and the PDF's head
-// draws the page numbers by it.
+// An entry is a link only with `anchors`, as the preview's DOM is live in the drive's page. The nav carries the node's
+// stored attributes, so a paste of the download back into Docs keeps them, and names its layout for the stylesheets.
 function renderTableOfContents(
     node: Node,
     outline: OutlineHeading[],
@@ -382,9 +373,8 @@ const SYNTHESIZED_SMALL_CAPS_SIZE = '0.7em';
 
 const GRAPHEMES = new Intl.Segmenter('en', { granularity: 'grapheme' });
 
-// WeasyPrint draws small caps only from a font's own smcp glyphs and fakes none, so where the face has none
-// (hasSmallCaps) the PDF writes a small-caps text's lowercase as smaller capitals. Text without a font mark draws in
-// the doc's Normal font.
+// WeasyPrint draws small caps only from a font's own smcp glyphs and fakes none, so where the face has none the PDF
+// writes a small-caps text's lowercase as smaller capitals.
 function renderTextSynthesizingSmallCaps(doc: Node, normalFont: string): ({ node }: { node: Node }) => string {
     const quoted = new Set<Node>();
     // A node that draws italic draws an italic mark upright.

@@ -5,10 +5,8 @@
 
 import { Semaphore } from '../../utils/semaphore';
 
-// One limiter per S3 destination (endpoint+bucket), NOT one per process. What we protect is a single
-// provider's rate limit, so a slow/down destination only backs up its own uploads and never blocks
-// uploads to other destinations — essential once team mounts and user-owned endpoints each point at
-// different buckets/providers. Keyed by infra strings only; one Semaphore per distinct destination.
+// One limiter per S3 destination, its endpoint and bucket: a provider limits the rate per destination, and a slow one
+// must hold up only its own uploads.
 const MAX_CONCURRENT_UPLOADS_PER_DESTINATION = 4;
 const semaphores = new Map<string, Semaphore>();
 
@@ -21,9 +19,8 @@ export function getUploadSemaphore(destinationKey: string): Semaphore {
     return semaphore;
 }
 
-// Process shutdown only. Set before shutdownAllHomes; read by Mount.closeAllDatabases, which bounds
-// its queue flush by this absolute wall-clock deadline, and by the version snapshot, which skips its
-// close-time prune. Idle teardown leaves it null (no flush) — leftover pending rows replay on the next mount open.
+// The time by which every queue must have flushed, set only when the process shuts down. An idle close flushes nothing,
+// as its pending uploads run at the next open.
 let shutdownDrainDeadline: number | null = null;
 
 export function setShutdownDrainDeadline(deadline: number | null): void {
@@ -34,8 +31,7 @@ export function getShutdownDrainDeadline(): number | null {
     return shutdownDrainDeadline;
 }
 
-// Full-jitter exponential backoff, capped — spreads retries so a recovering backend isn't hit by a
-// synchronized thundering herd.
+// Full jitter, so a backend that recovers isn't hit by every retry at once.
 export function uploadBackoffMs(attempt: number): number {
     const ceiling = Math.min(60_000, 1_000 * 2 ** Math.min(attempt, 10));
     return Math.floor(Math.random() * ceiling);

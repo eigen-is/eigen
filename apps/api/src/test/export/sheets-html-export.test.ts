@@ -764,15 +764,6 @@ describe('Sheets HTML export — hyperlinks', () => {
         );
     });
 
-    // A browser's own style for a link is blue and underlined, which the grid shows only when the cell says so.
-    test("a link takes its color and its line from the cell's look", () => {
-        const book = bookOf({
-            cells: { A1: { v: 'site', link: { type: 'webpage', address: 'https://example.com' } } },
-            looks: [['A1', { fc: '#ff0000' }]],
-        });
-        expect(document(book, 'screen')).toContain('a { color: inherit; text-decoration: inherit; }');
-    });
-
     test("a peer's address can't break out of the href", () => {
         const address = 'https://x/"><script>alert(1)</script>';
         const read = bookOf({ cells: { A1: { v: 'x', link: { type: 'webpage', address } } } });

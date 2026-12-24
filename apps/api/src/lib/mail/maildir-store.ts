@@ -31,7 +31,7 @@ import type {
     ParsedMail,
 } from '@workspace/lib/types/mail';
 import { mailAttachmentName } from '@workspace/lib/types/mail';
-import { CONTROL_CHARS, mailboxNameProblem } from '@workspace/lib/validation';
+import { MAILBOX_CONTROL_CHARS, mailboxNameProblem } from '@workspace/lib/validation';
 import type { BunFile } from 'bun';
 import { Semaphore } from '../../utils/semaphore';
 import { PATHS } from '../config/paths';
@@ -93,7 +93,7 @@ function isValidMailboxPath(mailbox: string): boolean {
             (segment) =>
                 segment.length > 0 &&
                 segment.length <= MAILBOX_SEGMENT_MAX_LENGTH &&
-                !CONTROL_CHARS.test(segment) &&
+                !MAILBOX_CONTROL_CHARS.test(segment) &&
                 segment.trim() === segment,
         );
 }

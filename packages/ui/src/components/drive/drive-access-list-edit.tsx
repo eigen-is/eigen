@@ -91,7 +91,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     // An edit of someone another sharer removed meanwhile is left out, while someone added here stays.
     const [edits, setEdits] = useState<PeopleEdits>(new Map());
     const stored = new Map(storedList.map((item) => [item.id, item]));
-    const withEdits = (edited: PeopleEdits): DirectAccessItem[] => [
+    const listWith = (edited: PeopleEdits): DirectAccessItem[] => [
         ...storedList.map((item) => {
             const edit = edited.get(item.id);
             // Someone added here and set to Remove again keeps their row, but no say over an entry they got meanwhile.
@@ -99,25 +99,24 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
         }),
         ...[...edited.values()].filter((edit) => edit.added && !stored.has(edit.id)),
     ];
-    const directList = withEdits(edits);
-    const isEdited = (item: DirectAccessItem) => {
+    const directList = listWith(edits);
+    const isPersonEdited = (item: DirectAccessItem) => {
         const current = stored.get(item.id);
         return current ? !hasSameAccess(item, current) : givesAccess(item);
     };
 
-    // The server takes a date only with its access, so one state holds both. A role switch alone is kept apart, as it
-    // follows the date another sharer sets and must not reopen an access they closed.
-    const [pickedAccess, setPickedAccess] = useState<OwnGeneralAccess>();
-    const [pickedRole, setPickedRole] = useState<DriveVisibility>();
-    const withRole = pickedRole && isSignedIn(path.visibility) ? { ...path, visibility: pickedRole } : path;
-    const { visibility, visibilityExpiresAt } = pickedAccess ?? withRole;
+    // The server takes a date only with its access, so a pick holds both. A role switch alone holds no date: it follows
+    // the one another sharer sets, and must not reopen an access they closed.
+    const [picked, setPicked] = useState<Partial<OwnGeneralAccess>>({});
+    const isPickHeld = picked.visibilityExpiresAt !== undefined || isSignedIn(path.visibility);
+    const { visibility, visibilityExpiresAt } = { ...path, ...(isPickHeld && picked) };
     const isAccessEdited = visibility !== path.visibility || !isSameEnd(visibilityExpiresAt, path.visibilityExpiresAt);
     const [pickedRestricted, setPickedRestricted] = useState<boolean>();
     const sharingRestricted = pickedRestricted ?? path.sharingRestricted;
     const isRestrictionEdited = sharingRestricted !== path.sharingRestricted;
-    const isChanged = (list: readonly DirectAccessItem[]) =>
-        list.some(isEdited) || isAccessEdited || isRestrictionEdited;
-    const hasChanges = isChanged(directList);
+    const isAnythingEdited = (list: readonly DirectAccessItem[]) =>
+        list.some(isPersonEdited) || isAccessEdited || isRestrictionEdited;
+    const isFormEdited = isAnythingEdited(directList);
 
     const { data: myTeams } = useMyTeams();
 
@@ -170,8 +169,8 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
         const keepsEnd = isSameEnd(edited.visibilityExpiresAt, path.visibilityExpiresAt);
         const isBack = keepsEnd && edited.visibility === path.visibility;
         const isRoleAlone = keepsEnd && isSignedIn(edited.visibility) && isSignedIn(path.visibility);
-        setPickedAccess(isBack || isRoleAlone ? undefined : edited);
-        setPickedRole(isRoleAlone && !isBack ? edited.visibility : undefined);
+        if (isBack) setPicked({});
+        else setPicked(isRoleAlone ? { visibility: edited.visibility } : edited);
     };
 
     // A pick's reference, else the one a known address names, else the address typed, which the server turns into a
@@ -179,7 +178,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     const rowId = ({ email, ref }: { email: string; ref?: Reference }): Reference | undefined =>
         myRef && email === myEmail ? myRef : (ref ?? refByAddress.get(email) ?? parseReference(email)?.ref);
 
-    const withEdit = (item: DirectAccessItem): PeopleEdits => {
+    const editsWith = (item: DirectAccessItem): PeopleEdits => {
         const edited = new Map(edits);
         const current = stored.get(item.id);
         if (current && hasSameAccess(item, current)) edited.delete(item.id);
@@ -188,9 +187,9 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     };
 
     // A person set to Remove comes back with the access they had, your own entry included.
-    const withPerson = (id: Reference) => {
+    const editsWithPerson = (id: Reference) => {
         const current = stored.get(id);
-        return withEdit(current?.read ? current : { id, read: true, write: true, owner: false });
+        return editsWith(current?.read ? current : { id, read: true, write: true, owner: false });
     };
 
     // Who has access here, by reference and by the address of a member the list holds by id, so typing or picking them
@@ -226,14 +225,14 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
             if (!id) return FIELD_MESSAGES.invalidEmail;
             const setToRemove = directList.some((item) => item.id === id && !item.read);
             if (id === myRef && !setToRemove) return 'You already have access';
-            setEdits(withPerson(id));
+            setEdits(editsWithPerson(id));
         },
     });
 
     // The person an access request names waits in the list, so Save shares with them, or the server says why not.
     const addRequester = useEffectEvent((ref: Reference) => {
         if (directList.some((item) => item.id === ref && item.read)) return;
-        setEdits(withPerson(ref));
+        setEdits(editsWithPerson(ref));
     });
     useEffect(() => {
         if (requester) addRequester(requester);
@@ -245,14 +244,14 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
         const typed = contactInput.commitTyped();
         if ('refused' in typed) return false;
         const added = typed.added && rowId(typed.added);
-        const list = added ? withEdits(withPerson(added)) : directList;
-        if (!isChanged(list)) return;
+        const list = added ? listWith(editsWithPerson(added)) : directList;
+        if (!isAnythingEdited(list)) return;
 
         try {
             await updateACL.mutateAsync({
                 path,
                 add: list
-                    .filter((item) => givesAccess(item) && isEdited(item))
+                    .filter((item) => givesAccess(item) && isPersonEdited(item))
                     .map(({ id, read, write }) => ({ id, read, write })),
                 // An old entry that gives nothing goes too.
                 remove: list.filter((item) => !givesAccess(item) && stored.has(item.id)).map(({ id }) => id),
@@ -270,7 +269,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     return (
         <FormDialogForm
             submitLabel="Save"
-            changed={hasChanges || contactInput.hasText}
+            changed={isFormEdited || contactInput.hasText}
             onSubmit={handleSave}
             footerStart={
                 myTeams &&
@@ -283,7 +282,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                             {myTeams.map((team) => (
                                 <DropdownMenuItem
                                     key={team.id}
-                                    onClick={() => setEdits(withPerson(teamOwnerId(team.id)))}
+                                    onClick={() => setEdits(editsWithPerson(teamOwnerId(team.id)))}
                                     disabled={directList.some((i) => i.id === teamOwnerId(team.id))}
                                 >
                                     <Users className="h-4 w-4" />
@@ -339,10 +338,10 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                         />
                         <TooltipButton
                             icon={Mail}
-                            tooltipText={hasChanges ? 'Save changes first' : 'Email collaborators'}
+                            tooltipText={isFormEdited ? 'Save changes first' : 'Email collaborators'}
                             variant="ghost"
                             className="h-7 w-7"
-                            disabled={hasChanges}
+                            disabled={isFormEdited}
                             onClick={onEmailClick}
                         />
                     </div>
@@ -363,7 +362,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                                 value={access.read ? (access.write ? 'editor' : 'viewer') : 'remove'}
                                 onValueChange={(value) =>
                                     setEdits(
-                                        withEdit({ ...access, read: value !== 'remove', write: value === 'editor' }),
+                                        editsWith({ ...access, read: value !== 'remove', write: value === 'editor' }),
                                     )
                                 }
                             >

@@ -1,5 +1,3 @@
-// A column added and a card deleted are each their own undo step, so ⌘Z takes back that one thing and leaves the edits
-// made just before and after it, also once the board has switched to another document.
 import { afterAll, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';

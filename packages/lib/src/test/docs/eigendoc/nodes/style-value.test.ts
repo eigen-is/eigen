@@ -1,5 +1,3 @@
-// Yjs hands a stored attribute to renderHTML without a parse, so what a peer wrote lands in the inline style. The styles
-// are read as the schema writes them, as happy-dom drops a color it doesn't know, such as an oklch().
 import { describe, expect, test } from 'bun:test';
 import { getAttributesFromExtensions, getRenderedAttributes, getSchema } from '@tiptap/core';
 import { getDocExtensions } from '../../../../docs/eigendoc';
@@ -8,6 +6,7 @@ const extensions = getDocExtensions();
 const schema = getSchema(extensions);
 const attributes = getAttributesFromExtensions(extensions);
 
+// Read as the schema writes it, as happy-dom drops a color it doesn't know, such as an oklch().
 function rendered(type: string, name: string, value: unknown): Record<string, unknown> {
     const attrs = { [name]: value };
     const stored = schema.marks[type]?.create(attrs) ?? schema.nodes[type].create(attrs);

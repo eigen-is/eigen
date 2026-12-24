@@ -1,5 +1,3 @@
-// A label in the sidebar has a pencil that names it, such as Edit label Urgent. A mouse user sees it on hover only, at
-// 80% and at 100% under the pointer, and Tab reaches and shows it. Contacts dropped on a label are handed on with it.
 import { afterAll, expect, mock, test } from 'bun:test';
 import { EIGEN_DRAG_TYPE } from '../../../hooks/use-list-drag';
 import { installHappyDom } from '../../happy-dom';

@@ -7,7 +7,6 @@ import type { Extensions } from '@tiptap/core';
 import { Extension, Node } from '@tiptap/core';
 import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCaret from '@tiptap/extension-collaboration-caret';
-import { Slice } from '@tiptap/pm/model';
 import { NodeSelection, Selection } from '@tiptap/pm/state';
 import type { Editor, UseEditorOptions } from '@tiptap/react';
 import { useEditor } from '@tiptap/react';
@@ -28,9 +27,7 @@ import type { BandRoot, StoryNode } from '@workspace/lib/docs/eigendoc';
 import {
     BAND_EXCLUDED_NODES,
     DOC_PROSE_CLASS,
-    flattenNestedStories,
     getDocExtensions,
-    isStoryNode,
     PAGE_BAND_CLASS,
     PAGE_ROOT,
     pageColumnWidth,
@@ -76,7 +73,7 @@ import { TableOfContents } from './extensions/table-of-contents';
 import { TableWidthClamp } from './extensions/table-width-clamp';
 import type { TextBoxOptions } from './extensions/text-box';
 import { TextBox } from './extensions/text-box';
-import { cleanPastedHTML, unwrapPasted, withFreshStoryIds } from './paste';
+import { cleanPastedHTML, fitBodyPaste, fitStoryPaste } from './paste';
 
 const lowlight = createLowlight(common);
 
@@ -420,30 +417,7 @@ export function docEditorOptions({
                 },
             },
             transformPastedHTML: (html: string) => cleanPastedHTML(html, page(), cardIds(), normalStyle().font, !band),
-            // A story holds paragraphs only, so a list, a table or a story pasted into one leaves its text. One pasted or
-            // dropped into the body that copies a story the doc holds takes a new id; a drag that moves one keeps it.
-            transformPasted: note
-                ? (slice, view) => {
-                      const unwrapped = unwrapPasted(
-                          slice,
-                          (node) => isStoryNode(node.type.name) || (node.isBlock && !node.isTextblock),
-                      );
-                      return Slice.fromJSON(view.state.schema, {
-                          ...unwrapped.toJSON(),
-                          content: flattenNestedStories({ type: 'footnote', content: unwrapped.content.toJSON() })
-                              .content,
-                      });
-                  }
-                : band
-                  ? undefined
-                  : (slice, view) => {
-                        if (view.dragging?.move) return slice;
-                        const { schema, doc } = view.state;
-                        // A box with only defaults is ProseMirror's wrapper. A real note from before ids has only defaults
-                        // too, so notes stay.
-                        const unwrapped = unwrapPasted(slice, (node) => node.hasMarkup(schema.nodes.textBox));
-                        return withFreshStoryIds(unwrapped, doc);
-                    },
+            ...(!band && { transformPasted: note ? fitStoryPaste : fitBodyPaste }),
             handleDrop: (view, event) => {
                 if (!event.dataTransfer) return false;
                 const files = Array.from(event.dataTransfer.files);

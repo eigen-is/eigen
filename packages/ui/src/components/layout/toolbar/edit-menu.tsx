@@ -13,9 +13,8 @@ import { useFindBarRefocus } from '../../search/find-in-document-button';
 import { AppBarMenu } from './app-bar-menu';
 
 type EditMenuProps = {
-    // Whether the Undo and Redo rows show. Pass the condition the surface uses for its own undo buttons,
-    // such as Slides', which also leaves out the narrow view-only layout. Find shows either way, and
-    // Find and replace follows the bar context's canReplace.
+    // Shows the Undo and Redo rows. Pass the condition of the surface's own undo buttons, such as Slides', which also
+    // leaves out the narrow view-only layout.
     canEdit: boolean;
     canUndo: boolean;
     canRedo: boolean;

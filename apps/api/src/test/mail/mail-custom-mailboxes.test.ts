@@ -221,7 +221,7 @@ describe('A folder with a folder nested under it', () => {
 // Dovecot writes a name holding `&` or anything outside printable ASCII in modified UTF-7, and leaves the
 // rest of printable ASCII alone: all of these are folder names Eigen must list, open and move into.
 describe('A folder name outside the ASCII letters and digits', () => {
-    const NAMES = ['&AMQ-rger', 'R&-D', "O'Brien", 'C++'];
+    const NAMES = ['&AMQ-rger', 'R&-D', "O'Brien", 'C++', 'a&AIU-b'];
     let userId: string;
     let token: string;
     let email: string;
@@ -277,7 +277,16 @@ describe('A folder name outside the ASCII letters and digits', () => {
 // Anything that would break a path or the Maildir++ hierarchy, refused at every entry that builds a
 // directory from a name — never mapped onto a safe one, which would make two names one folder.
 describe('A folder name that cannot address a directory', () => {
-    const REFUSED = ['..', '.hidden', 'a/../b', 'ctrl\u0001name', 'bad..name', ' leading', 'trailing '];
+    const REFUSED = [
+        '..',
+        '.hidden',
+        'a/../b',
+        'ctrl\u0001name',
+        'ctrl\u0085name',
+        'bad..name',
+        ' leading',
+        'trailing ',
+    ];
     let userId: string;
     let token: string;
     let messageId: string;

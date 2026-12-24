@@ -1,6 +1,3 @@
-// A jump in the browser's history from one text file to another opens the second file's own page: its preview first,
-// and its own text on Edit, never the first file's text at the second file's address. Unsaved text asks before the jump
-// goes on.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { drivePath } from '@workspace/ui/test/drive-path';

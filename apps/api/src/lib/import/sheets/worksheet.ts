@@ -100,9 +100,8 @@ export function readWorksheet(rest: XmlElement | undefined, context: WorksheetCo
     return worksheet;
 }
 
-// Always set, so a sheet keeps Excel's pitch. Without defaultColWidth, Excel pads baseColWidth's digits with 5 px of
-// margin and gridline and rounds up to 8 px (ECMA-376 Part 1 § 18.3.1.81). Without defaultRowHeight, Excel's row
-// follows the Normal font, its 15 pt at Calibri 11 in proportion to the size, up to its tallest row.
+// Always set, so a sheet keeps Excel's pitch: a column pads its digits with 5 px and rounds up to 8 px (ECMA-376 Part 1
+// § 18.3.1.81), and a row follows the Normal font's size, in proportion to 15 pt at Calibri 11.
 function readDefaults(
     format: XmlElement | undefined,
     sheetWidth: number,
