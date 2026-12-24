@@ -6,6 +6,7 @@
 import { isRecord } from '@workspace/lib/guards';
 import type { DrivePathType } from '@workspace/lib/types/drive';
 import { DRIVE_TYPE_DOC, DRIVE_TYPE_SLIDES, DRIVE_TYPE_STICKIES, DRIVE_TYPE_VECTOR } from '@workspace/lib/types/drive';
+import { isStringList } from '@workspace/lib/validation';
 
 // A field that is missing or null passes, as a tab publishes its fields one by one and clears its cursor with null. So
 // does a field without a rule.
@@ -64,8 +65,8 @@ function isPoint(point: unknown): boolean {
     return isRecord(point) && Number.isFinite(point['x']) && Number.isFinite(point['y']);
 }
 
-// An id listed twice is refused too: a canvas keys each ring it draws by its id, and React never removes the second ring
-// of a key, so a peer could fill the page.
+// An id listed twice is refused too: a canvas keys each ring it draws by its id, and React can leave the second ring of
+// a key behind, so a peer could fill the page.
 function isIdList(ids: unknown): boolean {
-    return Array.isArray(ids) && ids.every((id) => typeof id === 'string') && new Set(ids).size === ids.length;
+    return isStringList(ids) && new Set(ids).size === ids.length;
 }

@@ -52,7 +52,6 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Fixed
 
-- **Edits lost through a forged cursor** — in Docs, someone with only read access could send a broken cursor that deleted other people's new text or kept the document from opening. In Slides, Vector and Stickies it could close the editor. The server refuses it
 - **Invitations to people outside Eigen** — a long guest list no longer loses emails at a mail server that takes only so many at once. When you move a repeating event, someone invited to only some of its dates no longer loses them because the cancellation of the old time came in last
 - **Links to a repeating event** — a notification or a **View in Calendar** link opens the right day of a daily event in the afternoon, not the day before
 - **Cropped and flipped pictures from Office** — Slides, Docs and Sheets show them as in the file, no longer squashed or the wrong way round. That goes for phone photos in PowerPoint and Excel files too. They stay so when you download or copy them
@@ -100,6 +99,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Security
 
+- **Forged cursors** — someone with only read access can no longer use a broken cursor to delete other people's new text in Docs, keep a doc from opening, or close the editor in Slides, Vector and Stickies
 - **Deleted comments on a public link** — a document opened through its public link no longer carries the text and author of comments you deleted
 - **Team calendars** — someone with only **Free/busy** on a team's calendar sees just when the team is busy, also through Eigen's API. One address there gave every member of the team all events in full
 - **Very large requests** — someone without an account can no longer hold up the server for everyone with one very large request, and a calendar mail with a very long text, thousands of guests or deleted dates, or very old repeating events no longer does either. Files you upload to Drive keep their own limit; a profile picture can be at most 32 MB

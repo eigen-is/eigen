@@ -19,8 +19,8 @@ import type { TestUser } from '../setup';
 import { driveGet, drivePost, firstMountId, getTestContext } from '../setup';
 
 // What a peer's live state may hold. A Docs editor draws the others' cursors in the same step that puts their edits on
-// the screen, so a cursor its library can't read keeps an edit off the screen, and the next letter typed there deletes
-// that edit for everyone. A reader may send awareness too, so the server must refuse such a state.
+// the screen, so a cursor its library can't read keeps an edit off the screen, and the next letter typed deletes that
+// edit for everyone. A reader may send awareness too, so the server must refuse such a state.
 
 const STEP_1 = syncProtocol.messageYjsSyncStep1;
 
@@ -189,7 +189,7 @@ describe('a state no editor sends is refused', () => {
         ['an id with a text for a clock', 'doc', anchorOf({ item: { client: 7, clock: 'x' } })],
         ['an id with a clock below 0', 'doc', anchorOf({ item: { client: 7, clock: -1 } })],
         ['an id with half a clock', 'doc', anchorOf({ item: { client: 7, clock: 0.5 } })],
-        ['a side that is no number', 'doc', anchorOf({ ...AT_START, assoc: { valueOf: 1 } })],
+        ['a side that is no number', 'doc', anchorOf({ ...AT_START, assoc: { toString: 1 } })],
         ['a text cursor on a drawing', 'vector', { user: ME, cursor: { anchor: IN_TEXT, head: IN_TEXT } }],
         ['a pointer without numbers', 'slides', { user: ME, cursor: { x: {}, y: 1 } }],
         ['a pointer without a height', 'vector', { user: ME, cursor: { x: 1 } }],
