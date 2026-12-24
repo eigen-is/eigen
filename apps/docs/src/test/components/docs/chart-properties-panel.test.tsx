@@ -10,6 +10,7 @@ installHappyDom();
 const Y = await import('yjs');
 const { act, createElement, useState } = await import('react');
 const { Editor, EditorContent } = await import('@tiptap/react');
+const { detectPlatform } = await import('@tanstack/react-hotkeys');
 const { AttrStep } = await import('@tiptap/pm/transform');
 const { default: Collaboration } = await import('@tiptap/extension-collaboration');
 const { chartSeriesStyle, readChartSpec, sampleChartSpec } = await import('@workspace/lib/charts');
@@ -21,6 +22,8 @@ const { PositionedFigures } = await import('../../../components/docs/extensions/
 const { createDocUndoManager } = await import('../../../components/docs/page-setup');
 const { PropertyHistoryContext } = await import('@workspace/ui/components/properties-panel');
 const { ChartDataEditor, ChartPropertiesPanel } = await import('../../../components/docs/chart-properties-panel');
+
+const MOD = detectPlatform() === 'mac' ? { metaKey: true } : { ctrlKey: true };
 
 let unmounts: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -171,12 +174,12 @@ for (const [placeholder, read] of Object.entries(fieldTitle)) {
         for (const typed of ['G', 'Go', 'Goa', 'Goal']) await type(input, typed);
         expect(read(spec())).toBe('Goal');
 
-        const undo = await press(input, { key: 'z', metaKey: true });
+        const undo = await press(input, { key: 'z', ...MOD });
         expect(undo.defaultPrevented).toBe(true);
         expect(read(spec())).toBe(before);
         expect(input?.value).toBe(before ?? '');
 
-        const redo = await press(input, { key: 'z', metaKey: true, shiftKey: true });
+        const redo = await press(input, { key: 'z', shiftKey: true, ...MOD });
         expect(redo.defaultPrevented).toBe(true);
         expect(read(spec())).toBe('Goal');
         expect(input?.value).toBe('Goal');

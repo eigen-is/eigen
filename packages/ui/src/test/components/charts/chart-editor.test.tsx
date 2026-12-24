@@ -31,6 +31,9 @@ const { act, createElement } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { PropertyGestureContext, PropertyHistoryContext } = await import('../../../components/properties-panel');
 const { ChartEditor } = await import('../../../components/charts');
+const { detectPlatform } = await import('@tanstack/react-hotkeys');
+
+const MOD = detectPlatform() === 'mac' ? { metaKey: true } : { ctrlKey: true };
 
 let cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -760,8 +763,8 @@ describe('ChartEditor', () => {
             { undo: () => undone.push('undo'), redo: () => undone.push('redo') },
         );
         for (const typed of ['P', 'Po', 'Poi']) await editor.type('Chart title', typed);
-        expect((await editor.press('Chart title', { key: 'z', metaKey: true })).defaultPrevented).toBe(true);
-        expect((await editor.press('Chart title', { key: 'y', ctrlKey: true })).defaultPrevented).toBe(true);
+        expect((await editor.press('Chart title', { key: 'z', ...MOD })).defaultPrevented).toBe(true);
+        expect((await editor.press('Chart title', { key: 'y', ...MOD })).defaultPrevented).toBe(true);
         expect(undone).toEqual(['undo', 'redo']);
         expect(released).toBe(1);
     });
@@ -772,11 +775,11 @@ describe('ChartEditor', () => {
             released += 1;
         });
         for (const typed of ['P', 'Po', 'Poi']) await editor.type('Chart title', typed);
-        expect((await editor.press('Chart title', { key: 'z', metaKey: true })).defaultPrevented).toBe(false);
+        expect((await editor.press('Chart title', { key: 'z', ...MOD })).defaultPrevented).toBe(false);
         expect(released).toBe(1);
         // A key that is no undo leaves the gesture alone.
         await editor.type('Chart title', 'Poin');
-        await editor.press('Chart title', { key: 'a', metaKey: true });
+        await editor.press('Chart title', { key: 'a', ...MOD });
         expect(released).toBe(1);
     });
 
