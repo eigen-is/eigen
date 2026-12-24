@@ -337,6 +337,12 @@ async function chooseGeneralAccess(label: string) {
     await click(options().find((option) => option.textContent === label));
 }
 
+// What a signed-in link lets people do.
+async function chooseRole(label: string) {
+    await click(field('Link permission'));
+    await click(options().find((option) => option.textContent === label));
+}
+
 async function chooseAccess(email: string, label: string) {
     const row = rows().find((r) => r?.querySelector('p')?.textContent === email);
     await click(row?.querySelector('[data-slot="select-trigger"]'));
@@ -873,8 +879,7 @@ test('General access offers three choices, and the signed-in one lets people vie
     expect(await generalAccessChoices()).toEqual([RESTRICTED, SIGNED_IN, ANYONE]);
     await chooseGeneralAccess(SIGNED_IN);
     expect(generalAccess().textContent).toBe(SIGNED_IN);
-    await click(triggers().find((trigger) => trigger.textContent === 'Can view'));
-    await click(options().find((option) => option.textContent === 'Can edit'));
+    await chooseRole('Can edit');
     await click(button('Save'));
     await settle();
     expect(updateACL.mock.calls).toEqual([
@@ -940,6 +945,17 @@ test('turning Editors can share off is a change: Esc asks first, and Save sends 
     await settle();
     expect(updateACL.mock.calls).toEqual([[{ path: notes, add: [], remove: [], sharingRestricted: true }]]);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
+});
+
+test('Editors can share put back as it was is no change, and follows another owner again', async () => {
+    await openOnRoute();
+    const checkbox = () => dialog()?.querySelector('[role="checkbox"]');
+    await click(checkbox());
+    await click(checkbox());
+    expect(isChanged()).toBe(false);
+    await savedElsewhere({ sharingRestricted: true });
+    expect(checkbox()?.getAttribute('aria-checked')).toBe('false');
+    expect(isChanged()).toBe(false);
 });
 
 test('Anyone with the link is not offered while public links are off, nor on a chat', async () => {
@@ -1356,8 +1372,7 @@ test('a role switch keeps the date just picked, and another access starts withou
     await click(dayButton('2027-03-30'));
     await click(popoverButton('Done'));
     await settle();
-    await click(triggers().find((trigger) => trigger.textContent === 'Can view'));
-    await click(options().find((option) => option.textContent === 'Can edit'));
+    await chooseRole('Can edit');
     expect(lastDay()).toBe('Access expires 30 Mar 2027');
     await click(button('Save'));
     await settle();
@@ -1377,20 +1392,94 @@ test('a role switch keeps the date just picked, and another access starts withou
     ]);
 });
 
-test('a role switch sends the date it was made on, even after another sharer moved the date', async () => {
+test('a role switch follows the date another sharer sets, and sends it', async () => {
     setSystemTime(TODAY);
-    const end = endAfter(2027, 0, 20);
-    sharedPath = { ...notes, visibility: 'public-read', visibilityExpiresAt: end };
-    ({ unmount } = await renderInDocument(createElement(RouteHarness)));
-    await click(triggers().find((trigger) => trigger.textContent === 'Can view'));
-    await click(options().find((option) => option.textContent === 'Can edit'));
-    const moved: DrivePath = { ...sharedPath, visibilityExpiresAt: endAfter(2027, 2, 31) };
-    await act(async () => showPath(moved));
-    expect(lastDay()).toBe('Access expires 20 Jan 2027');
+    sharedPath = { ...notes, visibility: 'public-read' };
+    await openOnRoute();
+    await chooseRole('Can edit');
+    const end = endAfter(2027, 2, 31);
+    await savedElsewhere({ visibilityExpiresAt: end });
+    expect(lastDay()).toBe('Access expires 31 Mar 2027');
     await click(button('Save'));
     await settle();
     expect(updateACL.mock.calls).toEqual([
-        [{ path: moved, add: [], remove: [], visibility: 'public-write', visibilityExpiresAt: end }],
+        [{ path: sharedPath, add: [], remove: [], visibility: 'public-write', visibilityExpiresAt: end }],
+    ]);
+});
+
+test('a role switch never reopens an access another sharer closed, nor carries over to another access', async () => {
+    sharedPath = { ...notes, visibility: 'public-read' };
+    await openOnRoute();
+    await chooseRole('Can edit');
+    await savedElsewhere({ visibility: 'private' });
+    expect(generalAccess().textContent).toBe(RESTRICTED);
+    expect(isChanged()).toBe(false);
+    await addByEnter(DAN.id);
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([
+        [{ path: sharedPath, add: [{ id: DAN.id, read: true, write: true }], remove: [] }],
+    ]);
+    await unmount();
+
+    sharedPath = { ...notes, visibility: 'public-read' };
+    await openOnRoute();
+    await chooseRole('Can edit');
+    await savedElsewhere({ visibility: 'link' });
+    await chooseGeneralAccess(RESTRICTED);
+    await chooseGeneralAccess(ANYONE);
+    await savedElsewhere({ visibility: 'public-read' });
+    expect(field('Link permission').textContent).toBe('Can view');
+    expect(isChanged()).toBe(false);
+});
+
+test('a general access put back as it was is no change, and follows another sharer again', async () => {
+    setSystemTime(TODAY);
+    sharedPath = { ...notes, visibility: 'public-read', visibilityExpiresAt: endAfter(2027, 0, 20) };
+    await openOnRoute();
+    await chooseRole('Can edit');
+    await click(endTrigger());
+    await click(dayButton('2027-01-22'));
+    await click(dayButton('2027-01-20'));
+    await click(popoverButton('Done'));
+    await settle();
+    // The role is still changed, and a date put back no longer pins the access.
+    expect(isChanged()).toBe(true);
+    await savedElsewhere({ visibilityExpiresAt: endAfter(2027, 2, 31) });
+    expect(lastDay()).toBe('Access expires 31 Mar 2027');
+    await chooseRole('Can view');
+    expect(isChanged()).toBe(false);
+    await savedElsewhere({ visibility: 'public-write' });
+    expect(field('Link permission').textContent).toBe('Can edit');
+
+    await savedElsewhere({ visibility: 'link', visibilityExpiresAt: null });
+    await chooseGeneralAccess(RESTRICTED);
+    await chooseGeneralAccess(ANYONE);
+    expect(isChanged()).toBe(false);
+    await savedElsewhere({ visibility: 'private' });
+    expect(generalAccess().textContent).toBe(RESTRICTED);
+});
+
+test('back on the choice the item has, its role and its date come back with it', async () => {
+    setSystemTime(TODAY);
+    sharedPath = { ...notes, visibility: 'public-write', visibilityExpiresAt: endAfter(2027, 0, 20) };
+    await openOnRoute();
+    await chooseGeneralAccess(ANYONE);
+    await chooseGeneralAccess(SIGNED_IN);
+    expect(field('Link permission').textContent).toBe('Can edit');
+    expect(lastDay()).toBe('Access expires 20 Jan 2027');
+    expect(isChanged()).toBe(false);
+});
+
+test('another access picked here is sent, even after another sharer made the item Restricted', async () => {
+    sharedPath = { ...notes, visibility: 'public-read' };
+    await openOnRoute();
+    await chooseGeneralAccess(ANYONE);
+    await savedElsewhere({ visibility: 'private' });
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([
+        [{ path: sharedPath, add: [], remove: [], visibility: 'link', visibilityExpiresAt: null }],
     ]);
 });
 
@@ -1512,7 +1601,7 @@ test('a save that only adds a person to an item its folder opens sends no genera
     ]);
 });
 
-test('an own access picked and then the inherited one again stores private', async () => {
+test('an own access picked and then the inherited one again sends nothing', async () => {
     sharedPath = inFolder;
     breadcrumb = [projects];
     await open();
@@ -1522,9 +1611,7 @@ test('an own access picked and then the inherited one again stores private', asy
     expect(generalAccess().textContent).toBe(ANYONE);
     await click(button('Save'));
     await settle();
-    expect(updateACL.mock.calls).toEqual([
-        [expect.objectContaining({ visibility: 'private', visibilityExpiresAt: null })],
-    ]);
+    expect(updateACL).not.toHaveBeenCalled();
 });
 
 test('an own access that expired is not mentioned while a folder opens the item', async () => {

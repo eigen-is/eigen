@@ -19,7 +19,7 @@ import { useMyTeams } from '@workspace/lib/home';
 import { usePeople, usePublicConfig } from '@workspace/lib/public';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { canHaveLink } from '@workspace/lib/types/drive';
-import type { DirectAccessItem, DriveACL } from '@workspace/lib/types/drive-access';
+import type { DirectAccessItem, DriveACL, DriveVisibility } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference, referenceKind, teamOwnerId } from '@workspace/lib/types/owner';
 import { cleanAddress, FIELD_MESSAGES } from '@workspace/lib/validation';
@@ -78,6 +78,8 @@ const PUBLIC_LINKS_OFF_NOTE = 'Public links are turned off on this server, so th
 // Each person or team edited here, added when the item's own list didn't hold them at the time.
 type PeopleEdits = ReadonlyMap<Reference, DirectAccessItem & { added: boolean }>;
 
+type OwnGeneralAccess = Pick<DrivePath, 'visibility' | 'visibilityExpiresAt'>;
+
 export type DriveAccessListEditProps = {
     path: DrivePath;
     onEmailClick: () => void;
@@ -103,15 +105,18 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
         return current ? !hasSameAccess(item, current) : givesAccess(item);
     };
 
-    // Undefined until picked here, so Save never sends back what another sharer has changed since. The server takes a
-    // date only with its access, so one state holds both.
-    const [generalAccessOverride, setGeneralAccessOverride] =
-        useState<Pick<DrivePath, 'visibility' | 'visibilityExpiresAt'>>();
-    const { visibility, visibilityExpiresAt } = generalAccessOverride ?? path;
-    const [sharingRestrictedOverride, setSharingRestrictedOverride] = useState<boolean>();
-    const sharingRestricted = sharingRestrictedOverride ?? path.sharingRestricted;
+    // The server takes a date only with its access, so one state holds both. A role switch alone is kept apart, as it
+    // follows the date another sharer sets and must not reopen an access they closed.
+    const [pickedAccess, setPickedAccess] = useState<OwnGeneralAccess>();
+    const [pickedRole, setPickedRole] = useState<DriveVisibility>();
+    const withRole = pickedRole && isSignedIn(path.visibility) ? { ...path, visibility: pickedRole } : path;
+    const { visibility, visibilityExpiresAt } = pickedAccess ?? withRole;
+    const isAccessEdited = visibility !== path.visibility || !isSameEnd(visibilityExpiresAt, path.visibilityExpiresAt);
+    const [pickedRestricted, setPickedRestricted] = useState<boolean>();
+    const sharingRestricted = pickedRestricted ?? path.sharingRestricted;
+    const isRestrictionEdited = sharingRestricted !== path.sharingRestricted;
     const isChanged = (list: readonly DirectAccessItem[]) =>
-        list.some(isEdited) || generalAccessOverride !== undefined || sharingRestrictedOverride !== undefined;
+        list.some(isEdited) || isAccessEdited || isRestrictionEdited;
     const hasChanges = isChanged(directList);
 
     const { data: myTeams } = useMyTeams();
@@ -160,12 +165,20 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     const linkNote = publicConfig?.publicLinks === false ? PUBLIC_LINKS_OFF_NOTE : PUBLIC_LINK_NOTE;
     const needsFolders = visibility === 'private' && !folderAccess;
 
+    // An edit back to what the item holds is dropped, so the item's own shows again, for a person below too.
+    const editGeneralAccess = (edited: OwnGeneralAccess) => {
+        const keepsEnd = isSameEnd(edited.visibilityExpiresAt, path.visibilityExpiresAt);
+        const isBack = keepsEnd && edited.visibility === path.visibility;
+        const isRoleAlone = keepsEnd && isSignedIn(edited.visibility) && isSignedIn(path.visibility);
+        setPickedAccess(isBack || isRoleAlone ? undefined : edited);
+        setPickedRole(isRoleAlone && !isBack ? edited.visibility : undefined);
+    };
+
     // A pick's reference, else the one a known address names, else the address typed, which the server turns into a
     // member's when one holds it. Your own address is your own entry.
     const rowId = ({ email, ref }: { email: string; ref?: Reference }): Reference | undefined =>
         myRef && email === myEmail ? myRef : (ref ?? refByAddress.get(email) ?? parseReference(email)?.ref);
 
-    // An edit back to what the item holds is dropped.
     const withEdit = (item: DirectAccessItem): PeopleEdits => {
         const edited = new Map(edits);
         const current = stored.get(item.id);
@@ -243,8 +256,8 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                     .map(({ id, read, write }) => ({ id, read, write })),
                 // An old entry that gives nothing goes too.
                 remove: list.filter((item) => !givesAccess(item) && stored.has(item.id)).map(({ id }) => id),
-                ...generalAccessOverride,
-                sharingRestricted: sharingRestrictedOverride,
+                ...(isAccessEdited && { visibility, visibilityExpiresAt }),
+                ...(isRestrictionEdited && { sharingRestricted }),
             });
         } catch (error) {
             // The hook toasted every other failure.
@@ -398,10 +411,14 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                             <OptionSelect
                                 aria-label="General access"
                                 aria-describedby={`${formId}-general-access`}
-                                // A signed-in link that lets people edit is the same choice; the picker on the right says.
-                                value={visibility === 'public-write' ? 'public-read' : visibility}
+                                value={choiceOf(visibility)}
+                                // Back on the item's own choice, its role and its date come back with it.
                                 onChange={(value) =>
-                                    setGeneralAccessOverride({ visibility: value, visibilityExpiresAt: null })
+                                    editGeneralAccess(
+                                        value === choiceOf(path.visibility)
+                                            ? path
+                                            : { visibility: value, visibilityExpiresAt: null },
+                                    )
                                 }
                                 options={choices}
                                 className="-ml-2 max-w-[calc(100%+0.5rem)] border-transparent px-2 font-medium shadow-none hover:bg-accent data-[size=default]:h-7"
@@ -414,9 +431,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                             visibility !== 'private' ? (
                                 <ExpiryPicker
                                     end={visibilityExpiresAt}
-                                    onChange={(end) =>
-                                        setGeneralAccessOverride({ visibility, visibilityExpiresAt: end })
-                                    }
+                                    onChange={(end) => editGeneralAccess({ visibility, visibilityExpiresAt: end })}
                                 />
                             ) : (
                                 shownEnd && <AccessExpiry end={shownEnd} expired={!inherited} />
@@ -429,13 +444,11 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                                 <GeneralAccessRole visibility={inherited.visibility} />
                             </div>
                         )}
-                        {(visibility === 'public-read' || visibility === 'public-write') && (
+                        {isSignedIn(visibility) && (
                             <OptionSelect
                                 aria-label="Link permission"
                                 value={visibility}
-                                onChange={(value) =>
-                                    setGeneralAccessOverride({ visibility: value, visibilityExpiresAt })
-                                }
+                                onChange={(value) => editGeneralAccess({ visibility: value, visibilityExpiresAt })}
                                 options={LINK_PERMISSIONS}
                                 className="h-7 w-28"
                             />
@@ -451,7 +464,9 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                         <div className="w-8 h-8 flex items-center justify-center shrink-0">
                             <Checkbox
                                 checked={!sharingRestricted}
-                                onCheckedChange={(checked) => setSharingRestrictedOverride(!checked)}
+                                onCheckedChange={(checked) =>
+                                    setPickedRestricted(!checked === path.sharingRestricted ? undefined : !checked)
+                                }
                             />
                         </div>
                         <div className="ml-3">
@@ -466,6 +481,11 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
         </FormDialogForm>
     );
 }
+
+const isSignedIn = (visibility: DriveVisibility) => visibility === 'public-read' || visibility === 'public-write';
+// A signed-in link that lets people edit is the same choice; the picker on the right says.
+const choiceOf = (visibility: DriveVisibility) => (visibility === 'public-write' ? 'public-read' : visibility);
+const isSameEnd = (a: Date | null, b: Date | null) => a?.getTime() === b?.getTime();
 
 const givesAccess = ({ read, write }: DriveACL) => read || write;
 const hasSameAccess = (a: DriveACL, b: DriveACL) => a.read === b.read && a.write === b.write;
