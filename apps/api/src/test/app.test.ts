@@ -113,7 +113,6 @@ test('a WebDAV client that names an origin of its own writes with its app passwo
     expect(await (await davRequest('GET', href, { email: user.email })).text()).toBe('written');
 });
 
-// Needs a real listening server, since only that upgrades a request.
 // A plugin's own onError takes the app's away from every route registered before it, so an unexpected error there
 // would answer its raw message and go unlogged. The app's handler is the last error hook of the route registered last;
 // CORS answers a preflight itself.
@@ -215,6 +214,7 @@ describe('The size of a body', () => {
     });
 });
 
+// Needs a real listening server, since only that upgrades a request.
 describe('A WebSocket', () => {
     let port: number | undefined;
 
