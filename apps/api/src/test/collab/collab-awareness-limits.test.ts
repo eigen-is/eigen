@@ -1,29 +1,8 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { COLLAB_AWARENESS_MESSAGE } from '@workspace/lib/constants/collab';
-import * as encoding from 'lib0/encoding';
-
 import { getHome } from '../../lib/home/get-home';
-import { makeSpyConn } from '../collab-test-helpers';
+import { awarenessFrame, makeSpyConn } from '../collab-test-helpers';
 import type { TestContext } from '../setup';
 import { driveGet, drivePost, firstMountId, getTestContext } from '../setup';
-
-// A ServerWebSocket stand-in the CollabDocument can subscribe/broadcast on, mirroring collab.test.ts.
-
-// Encode an awareness frame with full control over the entries on the wire — the layout
-// y-protocols' encodeAwarenessUpdate produces: len, then per entry clientId, clock, JSON state.
-function awarenessFrame(entries: { clientId: number; clock: number; state: unknown }[]): Uint8Array {
-    const inner = encoding.createEncoder();
-    encoding.writeVarUint(inner, entries.length);
-    for (const e of entries) {
-        encoding.writeVarUint(inner, e.clientId);
-        encoding.writeVarUint(inner, e.clock);
-        encoding.writeVarString(inner, JSON.stringify(e.state));
-    }
-    const outer = encoding.createEncoder();
-    encoding.writeVarUint(outer, COLLAB_AWARENESS_MESSAGE);
-    encoding.writeVarUint8Array(outer, encoding.toUint8Array(inner));
-    return encoding.toUint8Array(outer);
-}
 
 describe('Collab awareness limits', () => {
     let ctx: TestContext;
@@ -91,8 +70,8 @@ describe('Collab awareness limits', () => {
         }
     });
 
-    // Eight states of 16 KiB are the largest honest frame. Removals of ids nobody owns are cheap one by one, and a
-    // frame of millions of them would hold the event loop.
+    // Eight states of 16 KiB are the largest honest frame. Removals are cheap one by one, and a frame of millions of
+    // them would hold the event loop.
     test('a frame over 128 KiB of removals and one valid state is dropped: the peer receives nothing', async () => {
         const home = await getHome(ctx.alice.user.id);
         const collab = await home.drive.getCollabDocument(aliceMountId, docId);
@@ -101,10 +80,12 @@ describe('Collab awareness limits', () => {
         collab.subscribe(home.user, send);
         collab.subscribe(home.user, peer);
         try {
+            const clientId = clientIdSeq++;
+            const state = { user: { userId: home.user.id } };
+            await collab.handleMessage(send, awarenessFrame([{ clientId, clock: 1, state }]), async () => true);
             const base = peer.sent.length;
-            const removals = Array.from({ length: 16_000 }, () => ({ clientId: clientIdSeq++, clock: 1, state: null }));
-            const own = { clientId: clientIdSeq++, clock: 1, state: { user: { userId: home.user.id } } };
-            const frame = awarenessFrame([...removals, own]);
+            const removals = Array.from({ length: 20_000 }, () => ({ clientId, clock: 1, state: null }));
+            const frame = awarenessFrame([...removals, { clientId, clock: 2, state }]);
             expect(frame.byteLength).toBeGreaterThan(128 * 1024);
             await collab.handleMessage(send, frame, async () => true);
             expect(peer.sent.length).toBe(base);
@@ -229,6 +210,94 @@ describe('Collab awareness limits', () => {
             collab.unsubscribe(owner);
             collab.unsubscribe(attacker);
             collab.unsubscribe(peer);
+        }
+    });
+
+    // y-protocols remembers every id it ever saw, so ids given back one by one would still fill the server's memory.
+    test.each([
+        ['is too old to take its cursor away', 1, 8, 9],
+        ['takes its cursor away', 3, 16, 16],
+    ])(
+        'a client id counts for its connection after a removal that %s',
+        async (_label, clock, whileOpen, afterClose) => {
+            const home = await getHome(ctx.alice.user.id);
+            const collab = await home.drive.getCollabDocument(aliceMountId, docId);
+            const send = makeSpyConn();
+            const peer = makeSpyConn();
+            collab.subscribe(home.user, send);
+            collab.subscribe(home.user, peer);
+            const state = { user: { userId: home.user.id } };
+            try {
+                const start = peer.sent.length;
+                // The connection may name eight ids, so the ninth and tenth are dropped.
+                for (let i = 0; i < 10; i++) {
+                    const clientId = clientIdSeq++;
+                    await collab.handleMessage(send, awarenessFrame([{ clientId, clock: 2, state }]), async () => true);
+                    await collab.handleMessage(
+                        send,
+                        awarenessFrame([{ clientId, clock, state: null }]),
+                        async () => true,
+                    );
+                }
+                expect(peer.sent.length).toBe(start + whileOpen);
+                // The cursors still there leave with their connection, in one removal.
+                collab.unsubscribe(send);
+                expect(peer.sent.length).toBe(start + afterClose);
+            } finally {
+                collab.unsubscribe(send);
+                collab.unsubscribe(peer);
+            }
+        },
+    );
+
+    test("a reader's removal of an id it never named can't hide the tab that comes back with it", async () => {
+        const home = await getHome(ctx.alice.user.id);
+        const guest = (await getHome(ctx.bob.user.id)).user;
+        const collab = await home.drive.getCollabDocument(aliceMountId, docId);
+        const tab = makeSpyConn();
+        const reader = makeSpyConn();
+        const peer = makeSpyConn();
+        const again = makeSpyConn();
+        collab.subscribe(home.user, tab);
+        collab.subscribe(guest, reader);
+        collab.subscribe(home.user, peer);
+        try {
+            const clientId = clientIdSeq++;
+            const state = { user: { userId: home.user.id } };
+            await collab.handleMessage(tab, awarenessFrame([{ clientId, clock: 1, state }]), async () => true);
+            collab.unsubscribe(tab);
+            const removal = awarenessFrame([{ clientId, clock: Number.MAX_SAFE_INTEGER, state: null }]);
+            await collab.handleMessage(reader, removal, async () => false);
+            const base = peer.sent.length;
+            collab.subscribe(home.user, again);
+            await collab.handleMessage(again, awarenessFrame([{ clientId, clock: 2, state }]), async () => true);
+            expect(peer.sent.length).toBe(base + 1);
+        } finally {
+            for (const conn of [tab, reader, peer, again]) collab.unsubscribe(conn);
+        }
+    });
+
+    test("a state sent back by the same person's other tab doesn't take the id from the tab that comes back", async () => {
+        const home = await getHome(ctx.alice.user.id);
+        const collab = await home.drive.getCollabDocument(aliceMountId, docId);
+        const tab = makeSpyConn();
+        const other = makeSpyConn();
+        const again = makeSpyConn();
+        collab.subscribe(home.user, tab);
+        collab.subscribe(home.user, other);
+        try {
+            const clientId = clientIdSeq++;
+            const state = { user: { userId: home.user.id } };
+            const shown = awarenessFrame([{ clientId, clock: 1, state }]);
+            await collab.handleMessage(tab, shown, async () => true);
+            collab.unsubscribe(tab);
+            await collab.handleMessage(other, shown, async () => true);
+            const base = other.sent.length;
+            collab.subscribe(home.user, again);
+            await collab.handleMessage(again, awarenessFrame([{ clientId, clock: 2, state }]), async () => true);
+            expect(other.sent.length).toBe(base + 1);
+        } finally {
+            for (const conn of [tab, other, again]) collab.unsubscribe(conn);
         }
     });
 
