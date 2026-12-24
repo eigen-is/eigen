@@ -112,7 +112,8 @@ export function DriveRow({
             {...(disabled ? {} : drag.getDragProps(item))}
             {...(disabled ? {} : getDropProps(item))}
         >
-            <div className="pr-2 py-1.5 flex items-center min-w-0">
+            {/* The height goes by the window, as the ⋮ that sets it hides once the details beside the list narrow it. */}
+            <div className={cn('pr-2 py-1.5 flex items-center min-w-0', !hideActions && 'md:min-h-10')}>
                 <div className="relative mr-2 flex-shrink-0">
                     {getFileIcon(item.mimeType, item.type, item.name, {
                         className: 'h-4 w-4',

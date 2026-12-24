@@ -6,7 +6,6 @@ export { CommentCardTile } from './comment-card-tile';
 export { CommentContextMenu } from './comment-context-menu';
 export { CommentColorFilterRow } from './comment-filter-button';
 export { CommentFilterMenuItems } from './comment-filter-menu-items';
-export { FilterSummary } from './comment-filter-summary';
 export { CommentHoverCard } from './comment-hover-card';
 export { CommentIndicator } from './comment-indicator';
 export { CommentLifecycleDialogs, DeleteCommentDialog } from './comment-lifecycle-dialogs';

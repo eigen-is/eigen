@@ -6,7 +6,7 @@ category: Sharing
 tags: [sheets, sharing, permissions, comments, collaboration]
 related: [sheets/get-started, drive/share-a-file, getting-started/how-sharing-works]
 order: 120
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 A spreadsheet is private to you until you share it. Share it with people, with a team, or with anyone who has the link, and use comments to discuss a cell without changing its data.
@@ -36,7 +36,7 @@ A small triangle in the corner of the cell shows it has a comment. Rest your mou
 
 Click the **Comments** button (the speech bubble) in the top-right corner of the toolbar. The column that opens lists every comment, on every tab. Click one to jump to its cell and open its thread. A red dot means something new for you: a reply, a mention, or an assignment.
 
-The filter button (the funnel) narrows the list by **Assigned to**, **Color**, or **Status**. The list starts with the **Open** comments.
+The filter button (the funnel) narrows the list by **Assigned to**, **Color**, or **Status**. The list starts with the **Open** comments. To see them all, click **Clear filters**.
 
 Right-click a cell with a comment for **View comment**, **Comment color**, **Resolve comment**, and **Delete comment**. A resolved comment stays in the spreadsheet: set the filter to **Resolved** or **All** to see it, and right-click its cell and choose **Reopen comment** to open it again.
 

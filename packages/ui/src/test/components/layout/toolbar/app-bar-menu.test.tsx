@@ -234,12 +234,22 @@ test("a DropdownMenu nested in a bar menu's rows closes on a pick and leaves the
     expect(openMenu()).toBe('Format');
 });
 
+test('a menu shows its count after its label, zero included, and without one its label alone', async () => {
+    const menu = (label: string, count?: number) =>
+        createElement(AppBarMenu, { key: label, label, count, children: createElement(DropdownMenuItem, null, 'Row') });
+    ({ unmount } = await renderInDocument(
+        createElement(Menubar, null, [menu('None'), menu('Zero', 0), menu('Two', 2)]),
+    ));
+    const labels = [...document.querySelectorAll('button[aria-haspopup="menu"]')].map((button) => button.textContent);
+    expect(labels).toEqual(['None', 'Zero(0)', 'Two(2)']);
+});
+
 // A long member list has a search box. Its arrow keys move the caret, where in a bar menu they would move to the next
 // menu, and Home and End move it to either end, where the list would take them to its first or last person.
 test("the caret keys in the Filter menu's person search stay in the box", async () => {
     window.happyDOM.setViewport({ width: 1600, height: 900 });
     const filter = {
-        filter: { assignee: 'all' as const, colors: new Set<string>(), status: 'open' as const },
+        filter: { assignee: 'all' as const, colors: null, status: 'all' as const },
         setAssignee: () => {},
         toggleColor: () => {},
         setStatus: () => {},

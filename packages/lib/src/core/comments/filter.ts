@@ -1,8 +1,8 @@
 // The filter on a document's comment list: which assignee, colors and status it shows. useCommentFilter holds one
-// host's choice and knows whether it differs from that host's defaults, and matchesCommentFilter says whether a
-// card passes. A host such as an editor owns the state and hands it to the comment panel and the filter menu.
+// host's choice, which starts on the status the host picks, and matchesCommentFilter says whether a card passes. A host
+// such as an editor owns the state and hands it to the comments column and the filter menu.
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { CommentEntry } from '../../types/chat';
 import type { CommentCard } from '../../types/comments';
 import type { Reference } from '../../types/owner';
@@ -25,7 +25,9 @@ export const COMMENT_STATUS_LABELS: Record<CommentFilter['status'], string> = {
     all: 'All',
 };
 
-export function useCommentFilter(defaults?: Partial<CommentFilter>): {
+const NO_FILTER: CommentFilter = { assignee: 'all', colors: null, status: 'all' };
+
+export function useCommentFilter(startStatus: CommentFilter['status']): {
     filter: CommentFilter;
     setAssignee: (assignee: CommentAssigneeFilter) => void;
     toggleColor: (color: string) => void;
@@ -33,8 +35,7 @@ export function useCommentFilter(defaults?: Partial<CommentFilter>): {
     isActive: boolean;
     clear: () => void;
 } {
-    const [initial] = useState<CommentFilter>(() => ({ assignee: 'all', colors: null, status: 'open', ...defaults }));
-    const [filter, setFilter] = useState(initial);
+    const [filter, setFilter] = useState<CommentFilter>({ ...NO_FILTER, status: startStatus });
 
     const setAssignee = useCallback(
         (assignee: CommentAssigneeFilter) => setFilter((current) => ({ ...current, assignee })),
@@ -54,15 +55,9 @@ export function useCommentFilter(defaults?: Partial<CommentFilter>): {
             }),
         [],
     );
-    const clear = useCallback(() => setFilter(initial), [initial]);
+    const clear = useCallback(() => setFilter(NO_FILTER), []);
 
-    const isActive = useMemo(
-        () =>
-            filter.status !== initial.status ||
-            !sameAssignee(filter.assignee, initial.assignee) ||
-            !sameColors(filter.colors, initial.colors),
-        [filter, initial],
-    );
+    const isActive = filter.assignee !== 'all' || filter.colors !== null || filter.status !== 'all';
 
     return { filter, setAssignee, toggleColor, setStatus, isActive, clear };
 }
@@ -84,14 +79,4 @@ export function matchesCommentFilter(
 
     if (filter.colors && !filter.colors.has(card.color || '')) return false;
     return true;
-}
-
-function sameAssignee(a: CommentAssigneeFilter, b: CommentAssigneeFilter): boolean {
-    if (typeof a === 'string' || typeof b === 'string') return a === b;
-    return a.ref === b.ref;
-}
-
-function sameColors(a: ReadonlySet<string> | null, b: ReadonlySet<string> | null): boolean {
-    if (!a || !b) return a === b;
-    return a.size === b.size && [...a].every((color) => b.has(color));
 }

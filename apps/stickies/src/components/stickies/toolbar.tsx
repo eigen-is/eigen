@@ -7,7 +7,7 @@ import type { useCommentFilter } from '@workspace/lib/comments';
 import { useIsCompactToolbar } from '@workspace/lib/media';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
-import { CommentColorFilterRow, CommentFilterMenuItems, FilterSummary } from '@workspace/ui/components/comments';
+import { CommentColorFilterRow, CommentFilterMenuItems } from '@workspace/ui/components/comments';
 import { DropdownMenuItem } from '@workspace/ui/components/dropdown-menu';
 import {
     AppBarMenu,
@@ -30,6 +30,8 @@ type ToolbarProps = {
     onAddColumn: () => void;
     path: DrivePath;
     filter: ReturnType<typeof useCommentFilter>;
+    // The cards the filter lets through, while one is on.
+    filterCount?: number;
     members: readonly EffectiveMember[];
     onToggleActivity?: () => void;
     activityOpen: boolean;
@@ -44,6 +46,7 @@ export function Toolbar({
     onAddColumn,
     path,
     filter,
+    filterCount,
     members,
     onToggleActivity,
     activityOpen,
@@ -72,7 +75,7 @@ export function Toolbar({
                             </DropdownMenuItem>
                         </AppBarMenu>
                     )}
-                    <AppBarMenu label="Filter" value="filter">
+                    <AppBarMenu label="Filter" value="filter" count={filterCount}>
                         <CommentFilterMenuItems filter={filter} members={members} onClose={() => setOpenMenu('')} />
                     </AppBarMenu>
                 </Menubar>
@@ -81,7 +84,6 @@ export function Toolbar({
                 isCompact ? null : (
                     <div className="flex items-center gap-1.5">
                         <CommentColorFilterRow filter={filter} />
-                        {filter.isActive && <FilterSummary filter={filter} onClear={filter.clear} inline />}
                     </div>
                 )
             }

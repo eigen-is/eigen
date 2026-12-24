@@ -156,8 +156,7 @@ export function StickiesBoard({
     const { isMobile } = useLayout();
     const columnSettings = useDialogValue<string>();
     const editColumnId = columnSettings.value;
-    // The board shows resolved cards too by default, and clearing the filter returns to that.
-    const commentFilter = useCommentFilter({ status: 'all' });
+    const commentFilter = useCommentFilter('all');
     const isCardVisible = useCallback(
         (card: CommentCard) => matchesCommentFilter(card, entryOf(card), commentFilter.filter, me),
         [entryOf, commentFilter.filter, me],
@@ -243,6 +242,7 @@ export function StickiesBoard({
         prevColumnCardsRef.current = next;
         return next;
     }, [board, cards, isCardVisible]);
+    const shownCards = Object.values(columnCards).reduce((sum, column) => sum + column.length, 0);
 
     const sensors = useSensors(useSensor(MouseSensor, MOUSE_DRAG), useSensor(TouchSensor, TOUCH_DRAG));
 
@@ -313,6 +313,7 @@ export function StickiesBoard({
                                         onAccessDialogOpen={onAccessDialogOpen}
                                         onAddColumn={() => setIsAddColumnDialogOpen(true)}
                                         filter={commentFilter}
+                                        filterCount={commentFilter.isActive ? shownCards : undefined}
                                         members={members}
                                         // A visitor without a login gets no activity, since it lists the history.
                                         onToggleActivity={

@@ -5,6 +5,7 @@
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { getIdArray, readBoard } from '@workspace/lib/collab';
+import type { useCommentFilter } from '@workspace/lib/comments';
 import { DRIVE_MIME_STICKIES } from '@workspace/lib/types/drive';
 import type { FileEvent } from '@workspace/lib/types/file-history';
 import { drivePath } from '@workspace/ui/test/drive-path';
@@ -17,7 +18,12 @@ import * as Y from 'yjs';
 
 installHappyDom();
 
-type ToolbarProps = { onToggleActivity?: () => void; activityOpen?: boolean };
+type ToolbarProps = {
+    onToggleActivity?: () => void;
+    activityOpen?: boolean;
+    filter: ReturnType<typeof useCommentFilter>;
+    filterCount?: number;
+};
 
 // The props the toolbar, the find bar's provider and the first column were last rendered with.
 const seen: {
@@ -436,6 +442,17 @@ const pressEscape = async () => {
     });
     await settle();
 };
+
+test('the toolbar gets the number of cards a filter lets through, and none without a filter', async () => {
+    await openBoard(['/']);
+    expect(seen.toolbar?.filterCount).toBeUndefined();
+    await act(async () => seen.toolbar?.filter.setAssignee('unassigned'));
+    expect(seen.toolbar?.filterCount).toBe(1);
+    await act(async () => seen.toolbar?.filter.setAssignee('me'));
+    expect(seen.toolbar?.filterCount).toBe(0);
+    await act(async () => seen.toolbar?.filter.clear());
+    expect(seen.toolbar?.filterCount).toBeUndefined();
+});
 
 test("the toolbar's Activity pushes ?panel=activity and shows the list under the toolbar; X goes back", async () => {
     await openBoard(['/']);

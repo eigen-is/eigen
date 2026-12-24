@@ -7,12 +7,16 @@
 import type { ReactNode } from 'react';
 import { useContext, useRef } from 'react';
 import { FocusOriginContext, focusOrigin, handFocusReturnTo, returnFocusTo } from '../../../hooks/use-focus-return';
+import { cn } from '../../../lib/utils';
 import { MenubarContent, MenubarMenu, MenubarTrigger } from '../../menubar';
 
 type AppBarMenuProps = {
     label: string;
     // The menu's name in the bar, for a bar that opens or closes it itself, as Stickies' Filter.
     value?: string;
+    // Tints the trigger and shows the number after its label, such as the cards Stickies' filter lets through. Zero
+    // shows too, so a menu with nothing on leaves it out.
+    count?: number;
     // Classes for the menu content, such as its width.
     contentClassName?: string;
     onCloseAutoFocus?: (event: Event) => void;
@@ -22,7 +26,7 @@ type AppBarMenuProps = {
 const BAR = '[role="menubar"]';
 const barIsOpen = (trigger: HTMLElement) => !!trigger.closest(BAR)?.querySelector('[data-state="open"]');
 
-export function AppBarMenu({ label, value, contentClassName, onCloseAutoFocus, children }: AppBarMenuProps) {
+export function AppBarMenu({ label, value, count, contentClassName, onCloseAutoFocus, children }: AppBarMenuProps) {
     // While another menu of the bar is open, Radix opens this one as the pointer moves onto its trigger, before the
     // press the user aimed at it. That press must not close the menu again, as a press on an open trigger does.
     const openedByHoverRef = useRef(false);
@@ -33,6 +37,7 @@ export function AppBarMenu({ label, value, contentClassName, onCloseAutoFocus, c
         <MenubarMenu value={value}>
             <MenubarTrigger
                 ref={triggerRef}
+                className={cn(count !== undefined && 'gap-1 bg-(--app-current-color-soft)')}
                 onPointerEnter={(event) => {
                     if (event.currentTarget.dataset.state === 'open') return;
                     openedByHoverRef.current = barIsOpen(event.currentTarget);
@@ -53,6 +58,7 @@ export function AppBarMenu({ label, value, contentClassName, onCloseAutoFocus, c
                 }}
             >
                 {label}
+                {count !== undefined && <span className="text-(--app-current-color)">({count})</span>}
             </MenubarTrigger>
             <MenubarContent
                 className={contentClassName}

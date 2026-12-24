@@ -83,7 +83,7 @@ export type DriveTableProps = DriveViewProps & {
     sort?: DriveSortControl;
 };
 
-// A first guess only: every row is measured, as its height follows the container's width.
+// A first guess only: every row is measured, as a phone's and a picker's can be lower.
 const ROW_HEIGHT = 41;
 
 // Written out in full so Tailwind finds each class, keyed by the optional columns that show. Size shows

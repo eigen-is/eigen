@@ -6,7 +6,7 @@ category: Collaboration
 tags: [docs, comments, collaboration, review]
 related: [docs/share-a-document, docs/create-and-edit]
 order: 80
-updated: 2026-12-13
+updated: 2026-12-24
 ---
 
 Leave a note on any text or image in a document. Each comment has its own thread, so people can reply, discuss, and resolve it without touching the document itself. Anyone who can edit the document can add comments.
@@ -32,7 +32,7 @@ To read a comment without opening it, rest your mouse on its highlighted text.
 
 ## Filter and find comments
 
-Click the filter button (the funnel icon) at the top of the column to narrow the list by **Assigned to**, **Color**, or **Status**. The list starts on **Open** comments.
+Click the filter button (the funnel icon) at the top of the column to narrow the list by **Assigned to**, **Color**, or **Status**. The list starts on **Open** comments. To see them all, click **Clear filters**.
 
 ## Reply to a comment
 

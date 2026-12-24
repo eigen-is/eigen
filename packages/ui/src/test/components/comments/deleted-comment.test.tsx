@@ -148,22 +148,13 @@ test('an activity row of a comment whose card is gone opens it by its chat name'
 });
 
 test('the pane card of a re-anchored comment whose thread was swept shows the deleted state', async () => {
-    const filter = {
-        filter: { assignee: 'all', colors: null, status: 'open' } as const,
-        setAssignee: () => {},
-        toggleColor: () => {},
-        setStatus: () => {},
-        isActive: false,
-        clear: () => {},
-    };
     ({ unmount } = await renderInDocument(
         createElement(CommentPanel, {
-            cards: { [card.id]: card },
-            entries: [entry],
-            activeCardIds: new Set([card.id]),
+            comments: [{ card, entry }],
+            hidden: 0,
             isCardDeleted: () => true,
             pathId: 'doc-1',
-            filter,
+            onClearFilters: () => {},
         }),
     ));
     expect(text()).toContain('Check this');
