@@ -64,10 +64,10 @@ export function isExpandableRrule(rrule: string, dtstart: Date): boolean {
 }
 
 // A rule that stops after a number of times is counted from its first date on every read, so it has to get there in few
-// steps. A month or a year is so long that 2200 comes first.
+// steps. A month or a year is so long that 2200 comes first. rrule counts a negative number down for ever.
 function endsInReach(options: Partial<Options>, dtstart: Date): boolean {
     if (!options.count) return true;
-    if (options.count > MAX_RECURRENCE_COUNT) return false;
+    if (options.count < 1 || options.count > MAX_RECURRENCE_COUNT) return false;
     if (options.freq !== RRule.DAILY && options.freq !== RRule.WEEKLY) return true;
     const days = (options.freq === RRule.DAILY ? 1 : 7) * (options.interval || 1);
     const end = dtstart.getTime() + MAX_RECURRENCE_COUNT * days * 24 * 60 * 60 * 1000;
