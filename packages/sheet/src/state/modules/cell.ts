@@ -2,22 +2,22 @@
 // merges, a cell's CSS for the editor box and a copy as HTML, and range text such as referenceRange and selectionName.
 // cancelNormalSelected ends the open edit.
 
-import { findSheetByName, quoteSheetName } from '@workspace/formula/text';
+import { quoteSheetName } from '@workspace/formula/text';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import { cellFontName, columnIndexToLabel, SHEET_DEFAULT_FONT_SIZE } from '@workspace/lib/sheets';
 import type { CellAttrs, Rect, SheetRef } from '@workspace/lib/sheets/ops';
 import type { Book, Sheet } from '../../engine/book/handle';
-import { sheetNames } from '../../engine/book/handle';
 import type { ComputeMap } from '../../engine/conditional-format';
 import { withRuleLook } from '../../engine/conditional-format';
 import { verticalAlign } from '../../engine/format';
-import { LAST_COLUMN, LAST_ROW, resolveCellRange } from '../../engine/formula-utils';
+import { LAST_COLUMN, LAST_ROW } from '../../engine/formula-utils';
 import type { FormulaDependency } from '../../engine/types';
 import type { Context, GridView, RuleView } from '../context';
 import type { RangeOrWholeAxis } from '../types';
 import { shownGrid } from '../view';
 import { checkCF, conditionalStyles } from './condition-format';
 import { DEFAULT_TEXT_COLOR, hexColor, runStyleOf } from './inline-string';
+import { typedRef } from './rule-ranges';
 import { VERTICAL_ALIGNS } from './toolbar';
 
 // A cell's value as text, an error as its own text and an empty cell as empty.
@@ -180,11 +180,8 @@ export function selectionName(context: Pick<Context, 'book' | 'currentSheetId' |
 
 // The cells a typed reference covers, such as a highlighted range in the formula bar, as shownRange gives them.
 export function referenceRange(ctx: Pick<Context, 'book' | 'currentSheetId'>, text: string): FormulaDependency | null {
-    const named = sheetNames(ctx.book);
-    const range = resolveCellRange((name) => findSheetByName(named, name), text, ctx.currentSheetId);
-    if (!range) return null;
-    const { row, column, sheetId } = range;
-    return shownRange(ctx.book, { sheet: sheetId, rect: [row[0], column[0], row[1], column[1]] });
+    const ref = typedRef(ctx.book, text, ctx.currentSheetId);
+    return ref ? shownRange(ctx.book, ref) : null;
 }
 
 // The cells a ref covers, such as a link's or a list's source: a whole column or row stops at the end of the grid its

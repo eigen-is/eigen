@@ -16,7 +16,6 @@ import { MAX_RULE_RANGES } from '@workspace/lib/sheets';
 import type { Rect, SheetRef } from '@workspace/lib/sheets/ops';
 import type { Book } from '../../engine/book/handle';
 import { sheetNames } from '../../engine/book/handle';
-import { resolveCellRange } from '../../engine/formula-utils';
 import type { Context } from '../context';
 import { selectedRanges } from './selection';
 
@@ -36,10 +35,10 @@ export function ruleRanges(text: string): Rect[] | undefined {
     if (parts.length > MAX_RULE_RANGES) return undefined;
     const ranges: Rect[] = [];
     for (const part of parts) {
-        // No sheet name is found, so a part that names one is refused, and the sheet's id is never read.
-        const range = resolveCellRange(() => undefined, part.trim(), '');
-        if (!range) return undefined;
-        ranges.push([range.row[0], range.column[0], range.row[1], range.column[1]]);
+        // No sheet name is found, so a part that names one is refused.
+        const range = parseRangeText(part.trim(), () => undefined);
+        if (range === null || range.missing !== undefined) return undefined;
+        ranges.push(range.rect);
     }
     return ranges;
 }
