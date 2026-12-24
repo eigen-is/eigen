@@ -21,7 +21,7 @@ export function FormulaSearch({ anchorRef, open, selectedIndex, onSelect, onItem
     useScrollToIndex(listRef, selectedIndex);
 
     const items = useWorkbook((c) => c.functionCandidates);
-    const names = useMemo(() => items.map((i) => i.n), [items]);
+    const names = useMemo(() => items.map((fn) => fn.n), [items]);
 
     useEffect(() => {
         onItemsChange(names);
@@ -30,19 +30,16 @@ export function FormulaSearch({ anchorRef, open, selectedIndex, onSelect, onItem
     return (
         <FormulaPopup anchorRef={anchorRef} open={open && items.length > 0}>
             <ul ref={listRef} tabIndex={-1}>
-                {items.map((v, index) => {
+                {items.map((fn, index) => {
                     const isActive = index === selectedIndex;
                     return (
                         <li
-                            key={v.n}
+                            key={fn.n}
                             className={cn('px-2.5 py-1.5 eigen-list-item', isActive && 'eigen-list-item-active')}
-                            onMouseDown={(e) => {
-                                e.preventDefault();
-                                onSelect(v.n);
-                            }}
+                            onMouseDown={() => onSelect(fn.n)}
                         >
-                            <div className="text-sm">{v.n}</div>
-                            {isActive && v.d && <div className="text-xs text-muted-foreground">{v.d}</div>}
+                            <div className="text-sm">{fn.n}</div>
+                            {isActive && fn.d && <div className="text-xs text-muted-foreground">{fn.d}</div>}
                         </li>
                     );
                 })}

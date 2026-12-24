@@ -63,6 +63,8 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
         const cellArea = refs.cellArea.current;
         if (!cellArea || cellGlyphAtPointer(getContext(), nativeEvent, cellArea) != null) return;
         e.stopPropagation();
+        // The focus stays where it is, while a press left to the cell takes it to the grid.
+        if (handle === 'move') e.preventDefault();
         setContext((draftCtx) => {
             const container = containerRef.current;
             if (!container) return;
@@ -182,11 +184,7 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
                                         onMouseDown={(e) => onHandleMouseDown(e, 'fill')}
                                     />
                                     {(['top', 'bottom', 'left', 'right'] as const).map((side) => (
-                                        <div
-                                            key={side}
-                                            className={`sheet-cs-draghandle-${side} sheet-cs-draghandle`}
-                                            onMouseDown={(e) => e.preventDefault()}
-                                        />
+                                        <div key={side} className={`sheet-cs-draghandle-${side} sheet-cs-draghandle`} />
                                     ))}
                                 </>
                             )}

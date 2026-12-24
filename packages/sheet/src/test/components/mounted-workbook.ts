@@ -12,6 +12,7 @@ import type { WorkbookInstance } from '../../components/Workbook';
 import { Workbook } from '../../components/Workbook';
 import { WorkbookContext } from '../../context';
 import type { Hooks } from '../../state';
+import { selectTextOffsets } from '../../state/modules/cursor';
 import type { SheetSpec } from '../book';
 import { workbookOf } from '../book';
 import { documentOf } from '../document';
@@ -61,8 +62,11 @@ export async function mountWorkbook(specs: SheetSpec[], pane: () => ReactNode, h
     // A dialog is drawn outside the container, so it is passed as an element.
     const send = async (target: string | Element, type: string, init: MouseEventInit) => {
         const event = new MouseEvent(type, { bubbles: true, cancelable: true, ...init });
-        await act(async () => {
+        // React draws what the event changed before the browser moves the focus.
+        act(() => {
             (typeof target === 'string' ? find(target) : target).dispatchEvent(event);
+        });
+        await act(async () => {
             if (type === 'mousedown' && !event.defaultPrevented) find('.sheet-overlay').focus();
             // The grid takes the focus in a timer of its own, which runs before this later one, and moves in a frame.
             await new Promise((resolve) => setTimeout(resolve));
@@ -74,6 +78,21 @@ export async function mountWorkbook(specs: SheetSpec[], pane: () => ReactNode, h
         const down = await send(selector, 'mousedown', init);
         await send(selector, 'mouseup', init);
         return down;
+    };
+    // Types a text key by key into a cell editor or the formula bar, over what it holds.
+    const type = async (selector: string, text: string) => {
+        const field = find(selector);
+        await act(async () => field.focus());
+        for (let end = 1; end <= text.length; end += 1) {
+            await act(async () => {
+                // The editors only ask whether a key types, which A does.
+                const init = { key: text[end - 1], keyCode: 65, bubbles: true, cancelable: true };
+                field.dispatchEvent(new KeyboardEvent('keydown', init));
+                field.textContent = text.slice(0, end);
+                selectTextOffsets(field, end, end);
+                field.dispatchEvent(new Event('input', { bubbles: true }));
+            });
+        }
     };
     const CELLS = '.sheet-cell-table';
     return {
@@ -92,6 +111,7 @@ export async function mountWorkbook(specs: SheetSpec[], pane: () => ReactNode, h
         },
         step: (recipe: Parameters<Held['setContext']>[0]) => act(async () => held.current?.setContext(recipe)),
         send,
+        type,
         pressCell: (row: number, column: number, init: MouseEventInit = {}) =>
             press(CELLS, { ...at(row, column), ...init }),
         pressColumn: (column: number) => press('.sheet-col-header', { ...at(0, column), clientY: -5 }),

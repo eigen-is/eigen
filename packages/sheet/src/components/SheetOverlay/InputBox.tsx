@@ -11,7 +11,6 @@ import { useWorkbook, WorkbookContext } from '../../context';
 import { useFormulaAutocomplete } from '../../hooks/useFormulaAutocomplete';
 import {
     cancelNormalSelected,
-    caretTakesRange,
     editedCellLook,
     forgetEditorSelection,
     getStyleByCell,
@@ -101,7 +100,11 @@ export const InputBox: React.FC = () => {
     }, [editingLook, cellInputRef]);
 
     const [inputFocused, setInputFocused] = useState(false);
-    const formulaAutocomplete = useFormulaAutocomplete({ targetRef: cellInputRef, enabled: inputFocused });
+    const formulaAutocomplete = useFormulaAutocomplete({
+        targetRef: cellInputRef,
+        copyToRef: fxInputRef,
+        enabled: inputFocused,
+    });
     const { handleKeyDown: autocompleteKeyDown } = formulaAutocomplete;
 
     const onKeyDown = useCallback(
@@ -149,28 +152,17 @@ export const InputBox: React.FC = () => {
         [getContext, autocompleteKeyDown, cellInputRef, fxInputRef, setContext],
     );
 
-    const onChange = useCallback(
-        (isBlur: boolean) => {
-            if (cellInputRef.current) loadCellFont(editedCellLook(getContext()), cellInputRef.current.innerText);
-            const e = lastKeyDownEventRef.current;
-            if (!e?.keyCode || !typesIntoEditor(e)) return;
+    const onInput = useCallback(() => {
+        if (cellInputRef.current) loadCellFont(editedCellLook(getContext()), cellInputRef.current.innerText);
+        const e = lastKeyDownEventRef.current;
+        if (!e?.keyCode || !typesIntoEditor(e)) return;
 
-            setContext((draftCtx) => {
-                if (
-                    (draftCtx.picker.started ||
-                        draftCtx.picker.dragColumn ||
-                        draftCtx.picker.dragRow ||
-                        caretTakesRange(draftCtx)) &&
-                    isBlur
-                )
-                    return;
-                const input = cellInputRef.current;
-                if (!input) return;
-                handleFormulaInput(draftCtx, fxInputRef.current, input, e.keyCode, preText.current);
-            });
-        },
-        [getContext, cellInputRef, fxInputRef, setContext],
-    );
+        setContext((draftCtx) => {
+            const input = cellInputRef.current;
+            if (!input) return;
+            handleFormulaInput(draftCtx, fxInputRef.current, input, e.keyCode, preText.current);
+        });
+    }, [getContext, cellInputRef, fxInputRef, setContext]);
 
     // A paste into the open editor is its plain text, as in Google Sheets: it types as typed text would,
     // and the browser's undo keeps it. The grid pastes a closed cell.
@@ -220,12 +212,10 @@ export const InputBox: React.FC = () => {
                 }
             >
                 <ContentEditable
-                    innerRef={(e) => {
-                        cellInputRef.current = e;
-                    }}
+                    ref={cellInputRef}
                     className="sheet-cell-input"
                     id="sheet-rich-text-editor"
-                    onChange={onChange}
+                    onInput={onInput}
                     onKeyDown={onKeyDown}
                     onPaste={onPaste}
                     onFocus={() => setInputFocused(true)}

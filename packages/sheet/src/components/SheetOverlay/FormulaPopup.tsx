@@ -21,8 +21,8 @@ export function FormulaPopup({ anchorRef, open, children }: FormulaPopupProps) {
             return;
         }
         const update = () => {
-            const r = anchorRef.current?.getBoundingClientRect();
-            if (r) setRect({ left: r.left, top: r.top, width: r.width, height: r.height });
+            const box = anchorRef.current?.getBoundingClientRect();
+            if (box) setRect({ left: box.left, top: box.top, width: box.width, height: box.height });
         };
         update();
         window.addEventListener('resize', update);
@@ -54,6 +54,8 @@ export function FormulaPopup({ anchorRef, open, children }: FormulaPopupProps) {
                 align="start"
                 sideOffset={4}
                 className="sheet-mousedown-cancel w-80 max-h-[300px] overflow-y-auto p-0"
+                // A press on the popup leaves the focus in the editor.
+                onMouseDown={(e) => e.preventDefault()}
                 onOpenAutoFocus={(e) => e.preventDefault()}
                 onCloseAutoFocus={(e) => e.preventDefault()}
             >

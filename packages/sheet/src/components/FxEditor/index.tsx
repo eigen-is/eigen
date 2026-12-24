@@ -36,7 +36,7 @@ export function FxEditor() {
     const allowEdit = useWorkbook((c) => c.allowEdit);
     const [focused, setFocused] = useState(false);
     const lastKeyDownEventRef = useRef<KeyboardEvent>(null);
-    const recentText = useRef('');
+    const preText = useRef('');
 
     // The markup of the focus cell, which cellTextHtml built or escaped. An open edit owns the box: the text in it is the
     // user's, and a collaborative update landing mid-keystroke must not overwrite it with the cell's stored content.
@@ -65,7 +65,11 @@ export function FxEditor() {
         }
     }, [getContext, setContext]);
 
-    const formulaAutocomplete = useFormulaAutocomplete({ targetRef: fxInputRef, enabled: focused });
+    const formulaAutocomplete = useFormulaAutocomplete({
+        targetRef: fxInputRef,
+        copyToRef: cellInputRef,
+        enabled: focused,
+    });
     const { handleKeyDown: autocompleteKeyDown } = formulaAutocomplete;
 
     const onKeyDown = useCallback(
@@ -79,7 +83,7 @@ export function FxEditor() {
             // The key arrives on the fx box itself, so its ref is unset only once the box unmounts.
             const fxInput = fxInputRef.current;
             if (!fxInput) return;
-            recentText.current = fxInput.innerText;
+            preText.current = fxInput.innerText;
             if (imeOwnsKey(e.nativeEvent, editing)) return;
             if (key === 'ArrowLeft' || key === 'ArrowRight') {
                 e.stopPropagation();
@@ -121,7 +125,7 @@ export function FxEditor() {
         [getContext, autocompleteKeyDown, cellInputRef, fxInputRef, setContext],
     );
 
-    const onChange = useCallback(() => {
+    const onInput = useCallback(() => {
         if (fxInputRef.current) loadCellFont(editedCellLook(getContext()), fxInputRef.current.innerText);
         const e = lastKeyDownEventRef.current;
         if (!e?.keyCode || !typesIntoEditor(e)) return;
@@ -129,7 +133,7 @@ export function FxEditor() {
         setContext((draftCtx) => {
             const fxInput = fxInputRef.current;
             if (!fxInput) return;
-            handleFormulaInput(draftCtx, cellInputRef.current, fxInput, e.keyCode, recentText.current);
+            handleFormulaInput(draftCtx, cellInputRef.current, fxInput, e.keyCode, preText.current);
         });
     }, [getContext, cellInputRef, fxInputRef, setContext]);
 
@@ -142,16 +146,14 @@ export function FxEditor() {
                 <NameBox />
                 <div className="overflow-visible p-0 flex-1 flex items-center relative">
                     <ContentEditable
-                        innerRef={(e) => {
-                            fxInputRef.current = e;
-                        }}
+                        ref={fxInputRef}
                         className="flex-1 max-h-full overflow-y-auto pl-0.5 text-xs m-0 outline-none cursor-text whitespace-pre-wrap break-words box-border text-foreground text-left"
                         role="textbox"
                         id="sheet-functionbox-cell"
                         aria-label="Current cell input"
                         onFocus={onFocus}
                         onKeyDown={onKeyDown}
-                        onChange={onChange}
+                        onInput={onInput}
                         onBlur={() => setFocused(false)}
                         allowEdit={editable}
                     />

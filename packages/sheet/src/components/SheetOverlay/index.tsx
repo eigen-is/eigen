@@ -74,17 +74,16 @@ export const SheetOverlay: React.FC = () => {
         (event: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
             const { nativeEvent } = event;
             hooksRef.current.onCommentHover?.(null);
-            const { pickingRange } = getContext();
             // A click inside a floating UI, such as a validation dropdown, must not move the selection.
             if (event.target instanceof Element && event.target.closest('.sheet-mousedown-cancel')) return;
-            if (pickingRange) event.preventDefault();
+            if (getContext().pickingRange) event.preventDefault();
             if (event.button !== 2) {
                 setContext((draftCtx, apply) => {
                     // The recipe can run after the grid unmounts, and then its refs are unset.
                     const cellInput = cellInputRef.current;
                     const cellArea = cellAreaRef.current;
                     if (!cellInput || !cellArea) return;
-                    const consumed = handleCellAreaMouseDown(
+                    handleCellAreaMouseDown(
                         draftCtx,
                         apply,
                         globalCache,
@@ -94,11 +93,10 @@ export const SheetOverlay: React.FC = () => {
                         fxInputRef.current,
                     );
 
-                    // Focusing the off-screen cell input scrolls the cell area, and the scroll or the focus shift
-                    // closes a menu this mousedown just opened.
+                    // A press that prevented its default leaves the focus where it is, such as in the formula it put a
+                    // reference into. An open list closes when the focus moves.
                     if (
-                        !consumed &&
-                        !pickingRange &&
+                        !nativeEvent.defaultPrevented &&
                         !draftCtx.validationListOpen &&
                         draftCtx.selections?.[0] != null
                     ) {
