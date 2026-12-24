@@ -5,10 +5,8 @@
 import * as fs from 'node:fs';
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
-import { isEnoent } from '../core';
+import { unlessGone } from '../core';
 
-// Databases are captured with VACUUM INTO through the live handle, never as a file copy, and their
-// journals belong to the running server.
 const DB_FILE = /\.db(-wal|-shm)?$/;
 const JOURNAL_FILE = /\.db-(wal|shm)$/;
 
@@ -36,23 +34,15 @@ export function listFileTree(root: string, skipDir: (rel: string) => boolean = (
     return tree;
 }
 
-// What a capture of the tree stages, at most: its files and databases as they sit on disk. The room check before a
-// server backup sizes every home with it while the server runs, so a file or folder gone since its listing counts
-// nothing. A folder's files are statted together, its subfolders walked one at a time to keep few handles open.
+// The server runs meanwhile, so a file or folder gone since its listing counts nothing. A folder's files are statted
+// together, its subfolders walked one at a time to keep few handles open.
 export async function treeBytes(root: string): Promise<number> {
     const walk = async (relDir: string): Promise<number> => {
-        const entries = await fsp
-            .readdir(path.join(root, relDir), { withFileTypes: true })
-            .catch((error) => (isEnoent(error) ? [] : Promise.reject(error)));
+        const entries = (await unlessGone(fsp.readdir(path.join(root, relDir), { withFileTypes: true }))) ?? [];
         const rel = (name: string) => (relDir ? `${relDir}/${name}` : name);
         const files = entries.filter((entry) => entry.isFile() && !JOURNAL_FILE.test(entry.name));
         const sizes = await Promise.all(
-            files.map((entry) =>
-                fsp.stat(path.join(root, rel(entry.name))).then(
-                    (stat) => stat.size,
-                    (error) => (isEnoent(error) ? 0 : Promise.reject(error)),
-                ),
-            ),
+            files.map(async (entry) => (await unlessGone(fsp.stat(path.join(root, rel(entry.name)))))?.size ?? 0),
         );
         let bytes = sizes.reduce((sum, size) => sum + size, 0);
         for (const entry of entries) {
