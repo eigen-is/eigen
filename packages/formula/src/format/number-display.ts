@@ -34,7 +34,7 @@ export function numberDisplay(value: Shown, fa = 'General'): string {
     if (typeof value !== 'number') {
         if (fa.includes(';') || fa.includes('@')) return formatted(value, fa);
         if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
-        return typeof value === 'object' && value !== null ? value.text : (value ?? '');
+        return String(plain(value) ?? '');
     }
     if (!Number.isFinite(value)) return value.toString();
     // The format that hides every number, which heat maps wear on all their cells.
