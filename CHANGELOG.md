@@ -24,7 +24,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Mail search by date and attachment** — type `after:2026-12-01`, `before:2027-01-01` or `has:attachment` in ⌘K or in the box above Mail's list. That box takes `from:` and `to:` now too
 - **Mail apps that set themselves up** — Thunderbird finds your mail server by your email address, also when your mail domain differs from your web address, and offers your calendars and contacts when the two share a domain. For that, `autoconfig.` before the mail domain must point at your server
 - **Custom repeats in Calendar** — **Custom…** under an event's repeat options sets a schedule of your own, such as every two weeks on Monday and Thursday, until a date or for a number of times
-- **Require 2FA** — the owner can require two-factor authentication in Admin's **Settings**. Whoever signs in with a password and has no 2FA sets it up before going on. Guests and SSO members are not asked
+- **Require 2FA** — the owner can require two-factor authentication under **Sign-in** in Admin's **Settings**. Everyone who signs in with a password then sets it up before going on. Guests and SSO members are not asked. Thanks to [Tobias Sattler](https://github.com/seitsu)
 
 ### Changed
 
@@ -43,7 +43,6 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Fixed
 
-- **An unfinished 2FA setup** — if you began setting up 2FA long ago and never finished, you can set it up again. Eigen refused it as already on
 - **Typing after a link** — wherever you format text, such as in Docs, Mail and Stickies, text you type after a link, such as a web address you just pasted, is plain text and no longer part of the link
 - **Undo and redo on a German keyboard** — Ctrl+Z undoes and Ctrl+Y redoes in Slides, Vector and Stickies, where both did nothing. In Sheets, Ctrl+Z undoes instead of redoing
 - **Keys after a dropdown in Slides and Vector** — after you pick from a dropdown in the properties panel with the mouse, a key such as **D** picks its tool and no longer changes the dropdown too

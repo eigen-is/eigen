@@ -5,7 +5,7 @@ type: how-to
 tags: [account, security, two-factor, authenticator, recovery codes]
 related: [account/change-password, account/signed-in-browsers]
 order: 30
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 Two-factor authentication (2FA) adds a second check at sign-in. After you enter your password, Eigen asks for a six-digit code from an authenticator app on your phone. If someone gets hold of your password, they still need that code to sign in.
@@ -24,7 +24,7 @@ Two-factor authentication is now on, and Eigen shows your recovery codes. Your o
 
 ## If your organization requires it
 
-The owner of your Eigen server can require 2FA for everyone who signs in with a password. If you don't have it yet, Eigen opens **Set up two-factor authentication** after you sign in, with the same steps. Once you save your recovery codes, you go on to the page you wanted. Until then, the rest of Eigen stays closed in your browser, while the mail, calendar, and file apps you connected keep working.
+The owner of your Eigen server can require 2FA for everyone who signs in with a password. If you don't have it yet, Eigen opens **Set up two-factor authentication**, with the same steps, also if you were signed in already. Once you save your recovery codes, you go on to the page you wanted. Until then, the rest of Eigen stays closed in your browser, while the mail, calendar, and file apps you connected keep working.
 
 ## Save your recovery codes
 

@@ -5,7 +5,7 @@ type: reference
 tags: [admin, settings, quotas, storage, notifications, mail, security, two-factor]
 related: [admin/get-started, admin/storage-quotas, admin/security-log, self-hosting/back-up-and-restore, admin/landing-page-buttons]
 order: 80
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 The **Settings** page in Admin is where the server owner sets up the organization, mail, storage, sign-in, the security log, and notifications. Only the owner sees it: go to [Admin](/admin) and click **Settings** under **Server** in the sidebar.

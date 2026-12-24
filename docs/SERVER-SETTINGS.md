@@ -175,17 +175,17 @@ Accepted: anyone holding a valid session, however old, can list and end the pers
 
 With `security.requireTwoFactor` on, an account that has a password and no 2FA can do nothing but set 2FA up. The rule is one function, `mustSetUpTwoFactor` in `apps/api/src/lib/user/member.ts`, and reads the account as it is now, so it holds at once for every session, whenever it signed in, and ends with the setup. Nothing is stored on a session and nobody is signed out. Guests and members who sign in with SSO have no password, so the rule skips them. App passwords go on working, since a mail or calendar app can't ask for a code.
 
-A session reaches the server's data in four places, and each asks the function: the `auth` macro answers 403, `linkAuth` treats the person as a visitor, `getSessionUser` finds no user, which closes open documents, event streams and running exports, and the `before` hook in `apps/api/src/lib/auth/auth.ts` refuses better-auth's own routes. That hook holds a list of the few paths the setup needs, beside signing in and out, so a route a better-auth update adds is refused until someone lists it.
+One check refuses such a session: the `before` hook in `apps/api/src/lib/auth/auth.ts` answers 403 with the code `TWO_FACTOR_SETUP_REQUIRED` to every better-auth endpoint but the two the setup calls and sign-out. Eigen's own routes need no check, since each reads its session with `auth.api.getSession`, which runs the hook too. So a route that a better-auth update or Eigen adds is refused by itself. A public link refuses the person as well, where a visitor without a session would get in: they are signed in, and the page leads to the setup. What was opened before reads its session without better-auth: `getSessionUser` finds no user, which closes open documents and event streams within 15 s.
 
-`/auth/get-session` marks such a session with `mustSetUpTwoFactor`. `AuthProvider` then has no user, so every app treats the person as signed out and shows its login page, which goes on to Space's `/setup-2fa` with the way back. A page that was open when the setting went on shows refusals until it is loaded again.
+In the browser `AuthProvider` reads that code from `/auth/get-session`, at the start of a page and after a password sign-in, and loads Space's `/setup-2fa` with the page it leaves as the way back. It is a page load and not a route, since Space may be another app than the one that is open. The public site stays open, so its help on 2FA can be read during the setup. A page that was open when the setting went on shows refusals until it is loaded again; an open document loads again by itself.
 
 The owner can turn the setting on only with 2FA on their own account, so the one person who can turn it off again isn't stopped by it.
-
-A setup someone began before better-auth had its `verified` column and never finished holds no value there, which better-auth reads as 2FA in use, so it would refuse a new setup. `ensureAuthSchemaColumns` marks such a row as unverified at boot.
 
 Turning one's own 2FA off stays possible, since that is how someone moves to a new phone; Space then loads again into the setup.
 
 Accepted: until someone has set 2FA up, their password alone is enough to do it, for a thief too. The 2FA column of Admin's Users page shows who is left.
+
+Accepted: a setup someone began before better-auth had its `verified` column and never finished holds no value there, which better-auth reads as 2FA in use, so it refuses a new setup with "TOTP is already enabled". `./eigen reset-2fa` deletes the row. Reopen if more than a rare account is stuck on it.
 
 ## Setting 2FA up forgets every trusted browser and ends the other sessions
 
