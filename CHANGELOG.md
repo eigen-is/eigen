@@ -38,7 +38,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Number rules in Sheets** — data validation's **Criteria** has no **Decimal number** any more. Such a rule becomes a **Number** rule, which accepts whole numbers too, as Excel's does
 - **Search in Mail** — when more emails match than fit, you see the newest ones, also in ⌘K. Add `before:` with a date for older ones
 - **Softer colors** — Stickies cards, comments, calendar events, drop-down pills and the ready highlight styles in Sheets share one soft tint per color. Color scales and data bars are calmer, and the color picker has a soft row and a dull row. Its rows run gray, 500, soft, dull, 300, 400, 600, 800 and 950, and the calendar, label and sheet-tab pickers leave out the soft and dull rows
-- **Turning on 2FA** — signs your account out in every other browser. Mail and calendar apps stay connected
+- **Other browsers and 2FA** — turning on two-factor authentication signs your account out in every other browser. Mail and calendar apps stay connected
 - **Text files in Drive** — **Edit** opens a `.md` file as plain text with highlighting, like other text files, in the app's light or dark colors. A save changes only what you typed, line endings included
 
 ### Fixed

@@ -24,7 +24,7 @@ Two-factor authentication is now on, and Eigen shows your recovery codes. Your o
 
 ## If your organization requires it
 
-The owner of your Eigen server can require 2FA for everyone who signs in with a password. If you don't have it yet, Eigen opens **Set up two-factor authentication**, with the same steps, also if you were signed in already. Once you save your recovery codes, you go on to the page you wanted. Until then, the rest of Eigen stays closed in your browser, while the mail, calendar, and file apps you connected keep working.
+The owner of your Eigen server can require 2FA for everyone who signs in with a password. If you don't have it yet, Eigen opens **Set up two-factor authentication** when you sign in, or when you next load a page. The steps are the same. Once you save your recovery codes, you go on to the page you wanted. Until then, the rest of Eigen stays closed in your browser, while the mail, calendar, and file apps you connected keep working.
 
 ## Save your recovery codes
 

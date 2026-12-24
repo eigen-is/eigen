@@ -1,6 +1,7 @@
 // Two-factor setup ends on the recovery codes, shown once. The account's two-factor state turns on at the step before,
 // and anything may read it again meanwhile, such as a reconnect that refreshes every query, so the page keeps the
-// setup's steps until the user leaves it, which the saved button does without the question that guards them. The steps themselves are stand-ins: fa2.test.tsx pins each one.
+// setup's steps until the user leaves it, which the saved button does without the question that guards them. The steps
+// themselves are stand-ins: fa2.test.tsx pins each one.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';

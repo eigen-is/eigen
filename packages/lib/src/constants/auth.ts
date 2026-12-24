@@ -1,5 +1,5 @@
 // What an account's forms and the server's sign-in rules share: the longest name a person or an app password may have,
-// and the names better-auth gives its own records.
+// the names better-auth gives its own records, and the code of a refusal the apps act on.
 
 // better-auth's provider id for a password login; every other login is a sign-in provider's.
 export const CREDENTIAL_PROVIDER_ID = 'credential';

@@ -1,8 +1,8 @@
 // The two-factor page's forms keep the page rules: the password that turns it on, the code that checks the app, and
 // the password that turns it off. Pinned beside the contract: each sends its hook what it sent before, a wrong
-// password or code reads under its field with no toast, a copy of the recovery codes the browser refuses is a toast, and leaving the
-// recovery codes asks first, while "I've saved my recovery codes" tells the page. Below the codes the step says that
-// the other browsers are signed out.
+// password or code reads under its field with no toast, a copy of the recovery codes the browser refuses is a toast,
+// and leaving the recovery codes asks first, while "I've saved my recovery codes" tells the page. Below the codes the
+// step says that the other browsers are signed out.
 import { afterAll, afterEach, expect, mock, spyOn, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { expectFormContract } from '@workspace/ui/test/form-contract';
@@ -64,6 +64,18 @@ test('the password that turns two-factor on keeps the page rules', async () => {
         invalidField: 'Current password',
         noDraft: true,
     });
+});
+
+test('the password step offers to sign out only where the setup is all the person can do', async () => {
+    const onSignOut = mock(() => {});
+    const own = await renderInDocument(createElement(TwoFactorPasswordStep, { onEnabled: () => {} }));
+    expect(document.body.textContent).not.toContain('Sign out');
+    await own.unmount();
+
+    const required = await renderInDocument(createElement(TwoFactorPasswordStep, { onEnabled: () => {}, onSignOut }));
+    await act(async () => button('Sign out').click());
+    expect(onSignOut).toHaveBeenCalledTimes(1);
+    await required.unmount();
 });
 
 test('the code that checks the app keeps the page rules', async () => {

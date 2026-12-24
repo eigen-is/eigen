@@ -1,8 +1,8 @@
 // The steps that turn two-factor on (confirm the password, scan the QR code or type the key into an authenticator app,
-// check a code, save the recovery codes), which TwoFactorSetup shows one by one, and the form of Space's two-factor
-// page that turns it off again. Each step's form sends its own request. A wrong password or code reads under its field, and leaving
-// the codes step asks first, since those codes show only once. Turning it on signs the account's other browsers out,
-// which the codes step says.
+// check a code, save the recovery codes), which TwoFactorSetup shows one by one, and the form that turns it off again.
+// Each step's form sends its own request. A wrong password or code reads under its field, and leaving the codes step
+// asks first, since those codes show only once. Turning it on signs the account's other browsers out, which the codes
+// step says.
 
 import { isWrongCode, isWrongPassword, useDisable2FA, useInitialize2FA, useVerifyTotp } from '@workspace/lib/auth';
 import { copyToClipboard } from '@workspace/lib/clipboard';
