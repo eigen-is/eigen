@@ -189,7 +189,9 @@ describe('moveCells', () => {
 
     test('a drag drops the selection where it lands, the focus on the cell it held', () => {
         const { ctx, apply, sheet } = writerGrid({ cells: { A1: 1, A2: 2 } });
-        select(ctx, 'A1:A2');
+        select(ctx, 'A1:C3');
+        // Neither the first nor the last of the range, as a Shift press on a header can leave it.
+        ctx.selections = ctx.selections?.map((held) => ({ ...held, row_focus: 1, column_focus: 1 }));
         const { container, scrollEl } = gridElements();
         ctx.cellSelectMoving = true;
         ctx.cellSelectMoveIndex = [0, 0];
@@ -206,9 +208,7 @@ describe('moveCells', () => {
         } as MouseEvent;
         onCellsMoveEnd(ctx, apply, cache, at, scrollEl, container);
         expect([sheet().value(2, 2), sheet().value(3, 2), sheet().value(0, 0)]).toEqual([1, 2, null]);
-        expect(ctx.selections?.map(({ row, column, row_focus }) => [row, column, row_focus])).toEqual([
-            [[2, 3], [2, 2], 2],
-        ]);
+        expect(ctx.selections?.at(-1)).toMatchObject({ row: [2, 4], column: [2, 4], row_focus: 3, column_focus: 3 });
     });
 });
 
@@ -245,6 +245,14 @@ describe('autosum', () => {
         expect([row.f(1, 0), row.f(1, 1)]).toEqual(['=SUM(A1)', '=SUM(B1)']);
         const column = sumOver({ A1: 1, A2: 2 }, 'B1:B2');
         expect([column.f(0, 1), column.f(1, 1)]).toEqual(['=SUM(A1)', '=SUM(A2)']);
+    });
+
+    test('a blank row is summed whole with the active cell in its middle', () => {
+        const { ctx, apply, sheet } = writerGrid({ cells: { A1: 1, B1: 2 } });
+        select(ctx, 'A2:D2');
+        ctx.selections = ctx.selections?.map((held) => ({ ...held, column_focus: 2 }));
+        autosum(ctx, apply, 'sum');
+        expect([sheet().formula(1, 0), sheet().formula(1, 1)]).toEqual(['=SUM(A1)', '=SUM(B1)']);
     });
 
     test('a block sums its rows and its columns, in one batch', () => {
