@@ -886,6 +886,38 @@ test.each([
     expect(page.search()).toEqual({});
 });
 
+// Shift, held for `*`, is often still down for the letter after it.
+test.each([
+    ['A', ['Read', 'Unread', 'Starred']],
+    ['N', []],
+    ['R', ['Read', 'Starred']],
+    ['U', ['Unread']],
+    ['S', ['Starred']],
+    ['T', ['Read', 'Unread']],
+])('* then %s with Shift still down selects %j and does nothing else', async (key, subjects) => {
+    settings.keyboardShortcuts = true;
+    readChanges.length = 0;
+    const page = await open(`/${ME}/mixed?mailId=x1`);
+    // Starts from a selection none of the keys makes, so a key that does nothing shows.
+    await press('k');
+    await press('x');
+    expect(selectedSubjects()).toEqual(['Read']);
+    await pressStar();
+    await press(key, true);
+    expect(selectedSubjects()).toEqual(subjects);
+    expect(page.search()).toEqual({ mailId: 'x1' });
+    expect(readChanges).toEqual([]);
+});
+
+test('Shift+U with no * before it marks the open message unread and selects nothing', async () => {
+    settings.keyboardShortcuts = true;
+    readChanges.length = 0;
+    await open(`/${ME}/mixed?mailId=x1`);
+    await press('U', true);
+    expect(readChanges).toEqual(['x1 false']);
+    expect(selectedSubjects()).toEqual([]);
+});
+
 test('g i and * a typed in the search field go nowhere and select nothing', async () => {
     settings.keyboardShortcuts = true;
     const page = await open(`/${ME}/mixed`);

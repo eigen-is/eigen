@@ -3,6 +3,7 @@
 // on, and while composing or with a dialog open. Delete, Backspace and the platform's undo key work without the
 // opt-in.
 
+import type { LetterKey } from '@tanstack/react-hotkeys';
 import { useHotkey, useHotkeys } from '@tanstack/react-hotkeys';
 import { UNDO_HOTKEY } from '@workspace/lib/constants/hotkeys';
 import { MAILBOX_DRAFTS, MAILBOX_INBOX, MAILBOX_SENT, mailboxRouteSegment } from '@workspace/lib/constants/mailboxes';
@@ -170,7 +171,7 @@ export function useMailShortcuts({
         const delta = direction === 'newer' ? -1 : 1;
         const target = orderedEmails.find((e) => e.id === (open ? openEmailId : cursorId));
         if (target && !canMoveOneClick(target.mailbox, 'archive')) return;
-        if (open && openEmailId) {
+        if (open) {
             const idx = orderedEmails.findIndex((e) => e.id === openEmailId);
             // An open email missing from the list goes back to the list, not to the top row.
             const neighborId = idx < 0 ? undefined : orderedEmails[idx + delta]?.id;
@@ -216,7 +217,7 @@ export function useMailShortcuts({
     useHotkey(UNDO_HOTKEY, () => undoLast(), { enabled: platformKeysEnabled, target: surfaceRef, ignoreInputs: true });
 
     const reply = (handler: (emailId: string) => void) => {
-        const id = open && openEmailId ? openEmailId : cursorId;
+        const id = open ? openEmailId : cursorId;
         if (id) handler(id);
     };
     useHotkey('R', () => reply(onReply), { enabled });
@@ -231,13 +232,18 @@ export function useMailShortcuts({
             { hotkey: ['G', 'I'], callback: () => navigateToMailbox(mailboxRouteSegment(MAILBOX_INBOX)) },
             { hotkey: ['G', 'T'], callback: () => navigateToMailbox(mailboxRouteSegment(MAILBOX_SENT)) },
             { hotkey: ['G', 'D'], callback: () => navigateToMailbox(mailboxRouteSegment(MAILBOX_DRAFTS)) },
-            { hotkey: ['*', 'A'], callback: () => selectWhere(() => true) },
-            { hotkey: ['*', 'N'], callback: () => selection.clearSelection() },
-            { hotkey: ['*', 'R'], callback: () => selectWhere((e) => e.isRead) },
-            { hotkey: ['*', 'U'], callback: () => selectWhere((e) => !e.isRead) },
-            { hotkey: ['*', 'S'], callback: () => selectWhere((e) => e.isFlagged) },
-            { hotkey: ['*', 'T'], callback: () => selectWhere((e) => !e.isFlagged) },
+            { hotkey: afterStar('A'), callback: () => selectWhere(() => true) },
+            { hotkey: afterStar('N'), callback: () => selection.clearSelection() },
+            { hotkey: afterStar('R'), callback: () => selectWhere((e) => e.isRead) },
+            { hotkey: afterStar('U'), callback: () => selectWhere((e) => !e.isRead) },
+            { hotkey: afterStar('S'), callback: () => selectWhere((e) => e.isFlagged) },
+            { hotkey: afterStar('T'), callback: () => selectWhere((e) => !e.isFlagged) },
         ],
         { enabled },
     );
+}
+
+// `*` is typed with Shift, which is often still down for the letter, and the matcher is strict about Shift on a letter.
+function afterStar(letter: LetterKey) {
+    return { default: ['*', letter], alternates: [['*', `Shift+${letter}`]] } as const;
 }
