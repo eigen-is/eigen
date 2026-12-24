@@ -4,7 +4,6 @@
 import { Link } from '@tanstack/react-router';
 import { useLabels } from '@workspace/lib/contacts';
 import { useMyTeams } from '@workspace/lib/home';
-import type { Label } from '@workspace/lib/types/label';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { StorageUsage } from '@workspace/ui/components/home';
 import { LabelManager } from '@workspace/ui/components/labels';
@@ -15,10 +14,8 @@ import { UsersRound } from 'lucide-react';
 
 type ContactsSidebarProps = {
     condensed?: boolean;
-    onAssignLabel?: (contactIds: string[], labelId: string) => void;
+    onAssignLabel: (contactIds: string[], labelId: string) => void;
 };
-
-const getLabelPath = (label: Label) => `/label/${label.id.toLowerCase()}`;
 
 export function ContactsSidebar({ condensed = false, onAssignLabel }: ContactsSidebarProps) {
     const { data: labels = [], isLoading: loading, error } = useLabels();
@@ -58,13 +55,7 @@ export function ContactsSidebar({ condensed = false, onAssignLabel }: ContactsSi
                 ) : error ? (
                     <SidebarSection condensed={condensed} error="An error occurred while loading labels." />
                 ) : (
-                    <LabelManager
-                        labels={labels}
-                        getLabelPath={getLabelPath}
-                        condensed={condensed}
-                        dropAcceptTypes={onAssignLabel ? ['contact'] : undefined}
-                        onItemDrop={onAssignLabel}
-                    />
+                    <LabelManager labels={labels} condensed={condensed} onItemDrop={onAssignLabel} />
                 )}
             </div>
 
