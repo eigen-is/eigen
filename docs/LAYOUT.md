@@ -8,7 +8,7 @@ The things that surprise people: on a phone only one column renders and the side
 
 ## Every app is `EigenApp` around `AppShell`
 
-`EigenApp` (`layout/app/eigen-app.tsx`) holds the providers every app shares: hotkeys, query client, auth, theme, SSE, uploads, the quick-look overlay and the command palette. `AppShell` (`layout/app/app-shell.tsx`) draws the topbar, the sidebar and `<main>`. A new app wraps its `__root.tsx` in `AppShell` and makes `_auth.tsx` a `createAuthRouteOptions` route. That guard hands the signed-in user to every child route's context, so an `_auth` page reads `Route.useRouteContext().user`, never `useAuth().user!`, and a shared view it renders takes the user's id as a prop.
+`EigenApp` (`layout/app/eigen-app.tsx`) holds the providers every app shares: hotkeys, query client, auth, theme, SSE, uploads, the quick-look overlay and the command palette. `AppShell` (`layout/app/app-shell.tsx`) draws the topbar, the sidebar and `<main>`, and for an open document the pictures of the people in it and the bar of Follow, both from what the editor hands to the layout context ([COLLAB.md](COLLAB.md#the-top-bar-shows-each-person-once-whatever-their-tabs)). A new app wraps its `__root.tsx` in `AppShell` and makes `_auth.tsx` a `createAuthRouteOptions` route. That guard hands the signed-in user to every child route's context, so an `_auth` page reads `Route.useRouteContext().user`, never `useAuth().user!`, and a shared view it renders takes the user's id as a prop.
 
 Every app needs the session and the server's config (`GET /p/config`) before it can draw, so its page asks for both beside its scripts: `preloadPlugin` in `vite.shared.config.ts` puts a preload link for each in every built page but the website's, and `EigenApp` starts the config query as it mounts. Chrome and Firefox hand the preload to the app's own request, so the server sees one request each. That holds only while the two match in URL and credentials, which `preload.test.ts` (`apps/index`) and `eigen-app-boot.test.ts` (`packages/ui`) pin. Safari reuses no fetch preload in any form, so there the two small reads run twice, nothing comes sooner, and its console warns about both. The plugin preloads the interface's font too ([TYPOGRAPHY.md](TYPOGRAPHY.md#four-families-ship-with-the-app)). Dev has no preload links: there the scripts take seconds, and Chrome warns about a preload nothing has used yet.
 
@@ -408,7 +408,7 @@ A suggestion input inside a dialog is a `role="combobox"` with `aria-expanded`, 
 | Docs figure layers | -1 to 2 | a figure behind or in front of the text, and its grips, in the page's stacking context |
 | In-content floating UI | 10 | inline autocompletes, suggestion lists |
 | Sheet canvas overlays | 8 to 30 | selection, freeze handles, scrollbars, under `cellArea` |
-| The bar of Follow | 40 | "Following Anna", over anything an editor floats in its content |
+| Follow | 30 and 40 | the arrow of the person you follow, over what an editor floats in its content, and the bar "Following Anna" over that |
 | Portaled UI | 50 | shadcn and Radix menus, popovers, dialogs, tooltips; `FilePreview` |
 | In-place menu panel | 51 | the app switcher's `NavigationMenuContent`, which is not portaled |
 | Inline full-screen overlay | 100 | slides `PresentMode` |

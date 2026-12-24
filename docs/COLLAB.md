@@ -32,7 +32,7 @@ Yjs blobs (`doc_snapshots.stateData`, `doc_updates.updateData`) are compressed a
 A read-only peer can send awareness, so `CollabDocument.handleMessage` validates an update before `applyAwarenessUpdate` rather than after. Otherwise one peer could flood or hijack the shared awareness map:
 
 - at most `MAX_AWARENESS_CLIENT_IDS` (8) client ids per connection, since a real y-websocket client owns one per doc
-- at most `MAX_AWARENESS_STATE_BYTES` (16 KiB) per state, since a legitimate state is a name, a color, a user id, a cursor and a view
+- at most `MAX_AWARENESS_STATE_BYTES` (16 KiB) per state, since a legitimate state is a user and what that tab shows, such as a cursor and a view
 - at most `MAX_AWARENESS_CLIENT_IDS` × `MAX_AWARENESS_STATE_BYTES` (128 KiB) per frame, the largest honest one, checked before the entries are read: a frame of millions of removals passes every per-entry check, and the loop over them would hold the event loop for over a second
 - the state's `user.userId` must be the session user: a client may publish presence for itself only
 - a client id belongs to the connection that declared it (`clientIdOwners`), so no peer can evict or overwrite another's cursor
@@ -61,7 +61,7 @@ A click on a picture follows that person: your view goes where theirs goes until
 | Stickies | The column in the middle, and the first card in view of each column that is scrolled ([STICKIES.md](STICKIES.md#a-follower-scrolls-every-column-and-snaps-again-only-from-their-own-scroll)) | The nearest card or the column, and the spot on it |
 | Vector | The box of the drawing on the screen, and the zoom | A point of the drawing |
 
-Slides already shares its slide with everyone, as `frameId`, to show a cursor only on the right one. It sends the id as its view too, because a hidden tab shares `frameId` as well and must not lead. In Vector a follower fits the whole box, never zoomed in more than the other person. Docs, Sheets and Stickies have no zoom to fit a bigger screen. There the view also says what the person moved last, their mouse or their text cursor, cell or card, and a smaller screen goes on from the shared place just far enough to show it. A screen of the same size shows exactly the same.
+Slides already shares its slide with everyone, as `frameId`, to show a cursor only on the right one. It sends the id as its view too, because a hidden tab shares `frameId` as well and must not lead. In Vector a follower fits the whole box, never zoomed in more than the other person. Docs, Sheets and Stickies have no zoom to fit a bigger screen. There the view also says what the person moved last, their mouse or their text cursor, cell or card, and a smaller screen goes on from the shared place just far enough to show it (`scrollToShow`). What shows already moves nothing, so a screen of the same size shows exactly the same.
 
 Follow uses three awareness fields and no server code:
 
@@ -76,7 +76,7 @@ Everyone in the document gets every awareness message, so a view that nobody wat
 - **The person who is followed isn't told** (the owner's ruling). Their screen shows nothing of it, though `following` does reach the browser of everyone in the document.
 - **Follow is on a person.** A reload gives a tab a new awareness id, and someone can have two tabs, so a follower watches the tab of that person whose view changed last. While the person is gone the screen stands still, for at most half a minute.
 - **A chain ends at its last person.** Whoever follows Anna while she follows Tom watches Tom. A chain that comes back to someone in it has no leader, so both screens stand still until one of them scrolls.
-- **Input ends it, not a scroll event,** since the browser sends the same scroll event for the wheel and for Follow's own movement. `onOwnInput` listens on the window before anything else does, and only the pictures and the bar, which carry `FOLLOW_UI`, don't count.
+- **Input ends it, not a scroll event,** since the browser sends the same scroll event for the wheel and for Follow's own movement. `onOwnInput` listens on the window before anything else does. A modifier key alone doesn't end it, nor does the tail of a trackpad's scroll from before the click, nor a press, a wheel or a key on the pictures and the bar, which carry `FOLLOW_UI`. Esc counts there too, except in the open list of people, which closes on it.
 - **The view is resolved again in each frame.** What only the layout moved, such as a picture that loads above it, moves the screen at once, and what the person moved is eased. So no editor needs code for a late load, a resize or a panel that opens.
 
 `EasedPlace` is the one movement for the view and the arrow: a lerp after a lerp whose step depends on the time since the last frame. It keeps its speed when a new place comes in ten times a second, where a movement that starts again at each place jerks. All numbers of a place ease together. In Vector those are the zoom and the drawing's offset on the screen, because apart they would let the point under the mouse drift.

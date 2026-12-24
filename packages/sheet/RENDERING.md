@@ -234,7 +234,7 @@ Scrolling is the browser's own. `cellArea` (`overflow: auto`, holding a full-siz
 | 18 | Copy selection borders (dashed) | SheetOverlay |
 | 19 | Cell editor (InputBox) | SheetOverlay/InputBox |
 | 19 | Images and charts, and the selected one's transform ring | FloatingObjects |
-| 30 | The host's layer over the cells and the headers, such as the mouse of the person you follow | Workbook (`gridLayer`) |
+| 30 | The host's layer over the cells and the headers, such as the mouse of the person you follow | `FollowedPointer`, through the Workbook's `gridLayer` |
 | 50 | Data validation dropdown (portaled shadcn) | DataValidation/DropdownList |
 
 The SheetOverlay, InputBox and FloatingObjects values live inside `.sheet-cell-overlay-layer` (`z-index: 1`), in per-pane region viewports whose translated content divs are each a stacking context ([§ Scrolling](#scrolling)). So they order those elements only among themselves within a pane, and across panes the region clip rects do not overlap. The layer as a whole sits above the canvas and the cell-flow spacer. The header values (10 and 11 for the highlights, 12 for the resize handle) are likewise scoped to each header region wrapper. Across wrappers, DOM order decides: the passive regions, then the hover region. The freeze handle (20) lies beside the wrappers, on top.

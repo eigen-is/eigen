@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2908 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2904 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (357)
+## Components (356)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -74,7 +74,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `CollabPointer` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/collab-pointer.tsx |
 | `CursorLayer` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/cursor-layer.tsx |
 | `FollowedPointer` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/followed-pointer.tsx |
-| `PeopleRow` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/people-row.tsx |
 | `PresenceLabel` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/presence-label.tsx |
 | `RemoteSelectionRing` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/remote-selection-ring.tsx |
 | `Collapsible` | `@workspace/ui/components/collapsible` | packages/ui/src/components/collapsible.tsx |
@@ -414,7 +413,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `FocusOriginContext` | `@workspace/ui/hooks/use-focus-return` | packages/ui/src/hooks/use-focus-return.ts |
 
-## Hooks (372)
+## Hooks (370)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -725,10 +724,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useAwarenessIdentity` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/use-awareness-identity.ts |
 | `useAwarenessPeers` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/use-awareness-peers.ts |
 | `useAwarenessValue` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/use-awareness-value.ts |
-| `useDocumentPeople` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/use-document-people.ts |
 | `useFollow` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/use-follow.ts |
 | `useFollowMouse` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/use-follow-mouse.ts |
-| `usePersonName` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/people-row.tsx |
 | `useThrottledAwarenessField` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/use-throttled-awareness-field.ts |
 | `useCommentHost` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/use-comment-host.ts |
 | `useCommentsColumn` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/use-comments-column.ts |
@@ -791,7 +788,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (568)
+## Types (567)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1304,7 +1301,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ChatMessageInputHandle` | `@workspace/ui/components/chat` | packages/ui/src/components/chat/chat-message-input.tsx |
 | `CursorPeerState` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/cursor-layer.tsx |
 | `DocumentPeople` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/use-follow.ts |
-| `DocumentPerson` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/use-document-people.ts |
 | `Follow` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/use-follow.ts |
 | `FollowView` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/follow-view.ts |
 | `LastMoved` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/follow-view.ts |
@@ -2697,6 +2693,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PATH_COORD_MIN` | `@workspace/lib/vector` | packages/lib/src/vector/outline.ts |
 | `placeLayer` | `@workspace/lib/vector` | packages/lib/src/vector/scene-layers.ts |
 | `PLACEMENT_FIELDS` | `@workspace/lib/vector` | packages/lib/src/vector/scene-layers.ts |
+| `POINTER_PX` | `@workspace/lib/vector` | packages/lib/src/vector/viewport.ts |
 | `pointInFrame` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
 | `pointInPolygon` | `@workspace/lib/vector` | packages/lib/src/vector/outline.ts |
 | `pointsBounds` | `@workspace/lib/vector` | packages/lib/src/vector/points.ts |
@@ -2735,6 +2732,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `sceneReadingOrder` | `@workspace/lib/vector` | packages/lib/src/vector/search-scene.ts |
 | `sceneToSvg` | `@workspace/lib/vector` | packages/lib/src/vector/scene-to-svg.ts |
 | `sceneTransform` | `@workspace/lib/vector` | packages/lib/src/vector/viewport.ts |
+| `scrollToShow` | `@workspace/lib/vector` | packages/lib/src/vector/viewport.ts |
 | `searchScene` | `@workspace/lib/vector` | packages/lib/src/vector/search-scene.ts |
 | `segSegIntersect` | `@workspace/lib/vector` | packages/lib/src/vector/outline.ts |
 | `serializeBackgroundFill` | `@workspace/lib/vector` | packages/lib/src/vector/fill.ts |
@@ -2818,9 +2816,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `NEWER_CHART_DATA_NOTICE` | `@workspace/ui/components/charts` | packages/ui/src/components/charts/chart-data-dialog.tsx |
 | `getSlashTargetQuery` | `@workspace/ui/components/chat` | packages/ui/src/components/chat/chat-utils.ts |
 | `takesPerson` | `@workspace/ui/components/chat` | packages/ui/src/components/chat/chat-utils.ts |
-| `readPerson` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/use-document-people.ts |
 | `renderPresenceCaret` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/presence-label.tsx |
-| `scrollToShow` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/follow-view.ts |
 | `threadBlockTopPx` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/comments-column.tsx |
 | `EXPORTING_CONTACTS_TITLE` | `@workspace/ui/components/contacts` | packages/ui/src/components/contacts/transfer-titles.ts |
 | `IMPORTING_CONTACTS_TITLE` | `@workspace/ui/components/contacts` | packages/ui/src/components/contacts/transfer-titles.ts |

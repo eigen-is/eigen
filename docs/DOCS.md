@@ -207,7 +207,7 @@ The band editors build the schema without `BAND_EXCLUDED_NODES`: the page break,
 
 ## Everyone's carets are drawn again only when a caret changed
 
-y-tiptap draws every peer's caret again at each message about who is in the document, whatever the message says. One redraw goes through every block, and the page has five editors with a caret plugin, the body's and the four bands'. The same messages carry the view and the mouse of someone who is followed, up to thirty a second, and drawing the carets for each of those took close to half of a slow laptop's processor core in a doc of 3,000 paragraphs, also for someone who follows nobody. So `caretPresence` (`caret-presence.ts`) stands between the live connection and the caret extension, and passes a message on only when it changes a caret, a name or a color, or when someone comes or goes. This tab's own caret counts too: a structural edit hides the peers' carets, and the move of its own caret after it is what draws them again.
+y-tiptap draws every peer's caret again at each message about who is in the document, whatever the message says. One redraw goes through every block, and the page has five editors with a caret plugin, the body's and the four bands'. The same messages carry the view and the mouse of someone who is followed, up to thirty a second. In a doc of 3,000 paragraphs, on a processor core slowed down four times, drawing the carets for each of those took 46% of the core, also for someone who follows nobody. So `caretPresence` (`caret-presence.ts`) stands between the live connection and the caret extension, and passes a message on only when it changes a caret, a name or a color, or when someone comes or goes. This tab's own caret counts too: a structural edit hides the peers' carets, and the move of its own caret after it is what draws them again.
 
 ## An editor's first update shows y-tiptap what its root holds
 
@@ -386,10 +386,12 @@ Whoever follows someone sees the block at the top of that person's screen at the
 - **A block is named by its Yjs element,** whose id is the same in every tab and stays when someone types above it (`extensions/block-position.ts`, which an open story uses too). A deleted element is a place that is gone, never the neighbor its place now holds.
 - **A block is what the body stacks:** a paragraph, also one in a list or a quote, and in a table the row, so a table of many pages has a place at each row. Blocks stand under each other in order, so the one at the top is found by halving and a frame measures a few blocks of a long doc, not all. A picture that floats beside the text can't be the one at the top, since it is an atom inside a paragraph and never a block of its own.
 - **Where on a block is a part of its height,** below 0 or above 1 in the space around it, such as the header, the notes and the paper's margins. The mouse is a part of the width too. On a screen with less room beside the page, a mouse on the grey there stays at the screen's edge.
-- **Each table on the screen carries its own sideways scroll,** in page pixels, as its columns are as wide for everyone.
-- **A smaller screen moves on to what the person moved last,** their mouse or their caret, which the view names as a spot in a block like any other place. It does so only when that spot is past the end of the screen, so two equal screens show exactly the same.
+- **Each table on the screen carries its own sideways scroll,** in page pixels, as its columns are as wide for everyone, and how much of it they see, so a mouse beside the table moves no table. Only tables at the body's top level do: one in a text box or a list stays where it is.
+- **A smaller screen moves on to what the person moved last,** their mouse or their caret, which the view names as a spot in a block like any other place. What shows already moves nothing ([COLLAB.md](COLLAB.md#a-view-is-shared-as-a-place-in-the-document-never-as-pixels)).
 
 The follower's selection stays where it is.
+
+Accepted: a new doc has no Yjs block until someone types, so until then there is no place to share, and followers see no arrow.
 
 ## The outline is the body's headings, by one rule the stored JSON shares
 
