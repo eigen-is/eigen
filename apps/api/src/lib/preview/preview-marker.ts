@@ -11,7 +11,7 @@ export function renderPreviewTruncatedMarker(): string {
 
 // The renderers' budgets count blocks, slides or cells, so one enormous block passes them all. The whole body is
 // replaced, because one cut at a byte would break its markup.
-const MAX_PREVIEW_BODY_BYTES = 8_000_000;
+export const MAX_PREVIEW_BODY_BYTES = 8_000_000;
 
 export function applyPreviewByteGuard(body: string, warnings: TransformWarning[]): string {
     const bytes = Buffer.byteLength(body);

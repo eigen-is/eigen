@@ -4,6 +4,7 @@ import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
 import { JSDOM } from 'jsdom';
 import * as Y from 'yjs';
 import { renderEigenstickiesPreviewBody } from '../../lib/preview/eigenstickies-render';
+import { MAX_PREVIEW_BODY_BYTES } from '../../lib/preview/preview-marker';
 
 // The body is live DOM in the overlay and in Drive's details, and every value on the board is a peer's write.
 const COVER_URL = 'https://api.test/drive/o/m/thumb/f1.webp';
@@ -145,7 +146,7 @@ describe('renderEigenstickiesPreviewBody', () => {
     });
 
     test('byte guard replaces an oversized body with the truncated notice', () => {
-        const { body, warnings } = renderCard({ title: 'x'.repeat(8_000_001) });
+        const { body, warnings } = renderCard({ title: 'x'.repeat(MAX_PREVIEW_BODY_BYTES) });
         expect(warnings.map((warning) => warning.code)).toEqual(['byte-guard-truncated']);
         expect(body).toContain('Preview truncated');
         expect(body.length).toBeLessThan(1000);
