@@ -53,7 +53,8 @@ const MAX_WS_FRAME_BYTES = 128 * 1024 * 1024;
 // fast whatever the body holds.
 const MAX_STRANGER_BODY_BYTES = 1024 * 1024;
 const MAX_PARSED_BODY_BYTES = 32 * 1024 * 1024;
-// The routes that read their own body, or take one from the local mail server alone.
+// Routes without a session login, or that may take over 32 MiB. Each reads its own body, except the delivery from the
+// local mail server.
 const OWN_BODY_LIMIT =
     /^(\w+ \/(webdav|dav|scim)(\/|$)|POST \/(mail\/deliver\/[^/]+|mail\/[^/]+\/message\/draft\/attachment|admin\/backup\/artifacts|drive\/[^/]+\/[^/]+\/file\/[^/]+(\/import)?)$)/;
 // Per request: Elysia's store is shared, so concurrent requests would overwrite one start time.
