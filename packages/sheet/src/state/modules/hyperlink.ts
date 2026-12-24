@@ -90,16 +90,15 @@ export function goToLink(ctx: Context, apply: Apply, r: number, c: number) {
     ctx.linkCard = undefined;
 }
 
-// What a link's field shows: a web address, a sheet's name or a range with its sheet named. A sheet that is gone shows
-// nothing and a range on one #REF!.
+// A web address, a sheet's name or a range with its sheet named; #REF! once the sheet is gone.
 export function linkText(book: Book, link: CellLink): string {
     if (link.type === 'webpage') return link.address;
-    if (link.type === 'sheet') return book.sheet(link.sheet)?.fields.name ?? '';
+    if (link.type === 'sheet') return book.sheet(link.sheet)?.fields.name ?? '#REF!';
     return refText(book, link.ref);
 }
 
-// The link a card's fields make: the stored one while its type and text are as the card opened with, since a name typed
-// again could find another sheet, such as "Data" for "Data ", or the sheet a peer gave the name since.
+// The stored link while the type and text are as the dialog opened with, since the name read again could find another
+// sheet, such as one a peer gave that name since.
 export function cardLink(
     book: Book,
     card: Pick<LinkCardProps, 'sheetId' | 'originAddress' | 'originLink'>,

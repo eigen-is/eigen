@@ -76,3 +76,7 @@ describe('a range on another sheet', () => {
         expect(referenceRange(contextWith('Sales.2024'), "'Sales.2024'!A1")?.sheetId).toBe('s2');
     });
 });
+
+test('a link to a deleted sheet reads #REF!', () => {
+    expect(linkText(contextWith('Data').book, { type: 'sheet', sheet: 'gone' })).toBe('#REF!');
+});
