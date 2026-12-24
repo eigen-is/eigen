@@ -10,6 +10,7 @@ import type { CellLink } from '@workspace/lib/sheets';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import { MAX_LINE_SIZE } from '@workspace/lib/sheets/limits';
 import type { LineAttrs, Rect, SheetFields, Span } from '@workspace/lib/sheets/ops';
+import { unquoteSheetName } from '@workspace/sheet/engine/a1-notation';
 import type { XmlElement } from '../../core/xml';
 import { xmlAttr, xmlChild, xmlChildren } from '../../core/xml';
 import type { Lost } from '../../document/transform/protocol';
@@ -207,8 +208,7 @@ function readHyperlinks(rest: XmlElement, context: WorksheetContext, links: Work
 // A place in the workbook by its sheet's id: a sheet by its name, quoted or not, else a range, on this sheet when it
 // names none. A web address's scheme is checked where it is followed or exported, by resolveWebLink.
 function placeLink(location: string, { id, findSheet }: WorksheetContext): CellLink | undefined {
-    const quoted = /^'((?:[^']|'')*)'$/.exec(location);
-    const sheet = findSheet(quoted ? quoted[1].replaceAll("''", "'") : location);
+    const sheet = findSheet(unquoteSheetName(location));
     if (sheet) return { type: 'sheet', sheet: sheet.id };
     const range = parseRangeText(location, findSheet);
     if (range === null || range.missing !== undefined) return undefined;
