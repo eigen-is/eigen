@@ -41,9 +41,9 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Typing over a number format in Sheets** — another kind of number brings its own format: 7 typed over a date shows 7, and $5 over euros shows dollars
 - **Number rules in Sheets** — a **Decimal number** rule in data validation becomes a **Number** rule, which accepts whole numbers too, as Excel's does
 - **Search in Mail and ⌘K** — when more emails match than fit, you see the newest ones. Add `before:` with a date for older ones. A search for mail or files starts at the second letter
-- **Softer colors** — Stickies cards, comments, calendar events and drop-down pills share one soft tint per color, and the color picker has a soft row and a dull row
+- **Softer colors** — Stickies cards, comments, calendar events and drop-down pills share one soft tint per color, and the pickers for text, fill and border colors have a soft row and a dull row
 - **Other browsers and 2FA** — turning on two-factor authentication signs your account out in every other browser. Mail and calendar apps stay connected. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Markdown files in Drive** — **Edit** opens a `.md` file as plain text with highlighting, like other text files, and a save leaves the text you didn't touch as it was
+- **Markdown files in Drive** — **Edit** opens a `.md` file as plain text with highlighting, like other text files, and a save keeps the Markdown as you typed it
 
 ### Fixed
 
@@ -56,8 +56,11 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Cropped and flipped pictures from Office** — Slides, Docs and Sheets show them as in the file, also phone photos in PowerPoint and Excel files, no longer squashed or the wrong way round
 - **Long tables in a PDF** — in a PDF or a printout from Docs, a table's header row repeats at the top of every page
 - **Typing in Sheets** — what you type in a cell is saved when you go to another tab before pressing Enter. It was lost
+- **The formula bar in Sheets** — text you type or paste there reaches the cell and keeps its styles, where it could be lost in a cell with bold or colored words. Drag over cells to put a range in a formula you type there
 - **Opening a cell in Sheets** — pressing Enter in a cell you opened but didn't change keeps its value. A date shown as 26/09/2008 turned into text, and 12.345% shown as 12% became 12%
 - **Links and lists in Sheets** — a link to a range, and a drop-down list that takes its options from cells, follow those cells when you move them, rename their sheet, or insert or delete rows and columns
+- **Number format colors in Sheets** — a color in a number format, such as `[Red]` for negative numbers, also shows in a PDF, an HTML export and Drive's preview. The grid shows the other colors too, such as `[Blue]`
+- **Selecting rows and columns in Sheets** — Shift-click a row or column header to select everything up to it as whole rows or columns, and keep dragging from there
 - **Date rules in Sheets** — a conditional format with **Date is** colors the cells that hold that date. It never colored anything before
 - **Unusual file names in Drive** — a quick preview of a PDF, video or sound file with # or ? in its name opens, and a file such as `say "hi".txt` keeps its quotes when you upload it
 - **Uploading many files at once** — while someone uploads hundreds of files to Drive in one go, Eigen keeps working for everyone else. It could stand still for seconds
@@ -82,11 +85,12 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 ### Security
 
 - **Forged cursors** — someone with only read access can no longer use a broken cursor to delete other people's new text in Docs, keep a doc from opening, or close the editor in Slides, Vector and Stickies
-- **Forged styles in Docs** — someone who can edit a doc can no longer give its text a color, font or link that covers the whole app for everyone who opens it
+- **Forged content in Docs** — someone who can edit a doc can no longer give its text a color, font or link that covers the whole app, or store a table, code block or link that keeps others from opening it
+- **Access you took away** — saving the **Share** dialog in Drive, or a calendar's name or color, no longer gives access back to someone removed in another window after you opened it
 - **Deleted comments on a public link** — a document opened through its public link no longer carries the text and author of comments you deleted
 - **Team calendars** — someone with only **Free/busy** on a team's calendar sees just when the team is busy, also through Eigen's API. One address there gave every member of the team all events in full
 - **Private events on a shared calendar** — people with **Can view** no longer see the details of an event marked private in Outlook or on a phone, only "Busy" and its time
-- **Requests made to slow the server down** — a very large request from someone without an account, or a calendar mail or an upload built for it, no longer holds up Eigen for everyone. A profile picture can be at most 32 MB
+- **Requests made to slow the server down** — a very large request from someone without an account, or a calendar event, a mail or an upload built for it, no longer holds up Eigen for everyone. A profile picture can be at most 32 MB
 
 ## [0.5.2] - 2026-12-18
 
