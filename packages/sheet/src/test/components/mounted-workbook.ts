@@ -62,8 +62,11 @@ export async function mountWorkbook(specs: SheetSpec[], pane: () => ReactNode, h
     // A dialog is drawn outside the container, so it is passed as an element.
     const send = async (target: string | Element, type: string, init: MouseEventInit) => {
         const event = new MouseEvent(type, { bubbles: true, cancelable: true, ...init });
-        await act(async () => {
+        // React draws what the event changed before the browser moves the focus.
+        act(() => {
             (typeof target === 'string' ? find(target) : target).dispatchEvent(event);
+        });
+        await act(async () => {
             if (type === 'mousedown' && !event.defaultPrevented) find('.sheet-overlay').focus();
             // The grid takes the focus in a timer of its own, which runs before this later one, and moves in a frame.
             await new Promise((resolve) => setTimeout(resolve));

@@ -1,6 +1,6 @@
 // The keys and the insert of the function-name list under a formula being typed, for both formula editors, such as
-// the cell editor and the formula bar. Both read the workbook's function candidates; only the element the name goes
-// into differs. Arrows and Escape go through useSuggestions, and a pick inserts the name and closes the list.
+// the cell editor and the formula bar. Both read the workbook's function candidates; a pick goes into the
+// one being typed in, with a copy in the other, and closes the list. Arrows and Escape go through useSuggestions.
 
 import { useSuggestions } from '@workspace/ui/hooks/use-suggestions';
 import type React from 'react';
@@ -10,6 +10,8 @@ import { insertFormulaFunctionDom } from '../state';
 
 type UseFormulaAutocompleteOptions = {
     targetRef: { readonly current: HTMLElement | null };
+    // The other editor, which shows the same edit.
+    copyToRef: { readonly current: HTMLElement | null };
     enabled: boolean;
 };
 
@@ -23,6 +25,7 @@ type UseFormulaAutocompleteResult = {
 
 export function useFormulaAutocomplete({
     targetRef,
+    copyToRef,
     enabled,
 }: UseFormulaAutocompleteOptions): UseFormulaAutocompleteResult {
     const { setContext } = useContext(WorkbookContext);
@@ -33,12 +36,13 @@ export function useFormulaAutocomplete({
         (formulaName: string) => {
             const target = targetRef.current;
             if (!target || !insertFormulaFunctionDom(target, formulaName)) return;
+            if (copyToRef.current) copyToRef.current.innerHTML = target.innerHTML;
             setContext((draftCtx) => {
                 draftCtx.functionCandidates = [];
                 draftCtx.functionHint = formulaName;
             });
         },
-        [targetRef, setContext],
+        [targetRef, copyToRef, setContext],
     );
 
     const closeSuggest = useCallback(() => {

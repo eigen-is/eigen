@@ -167,12 +167,11 @@ export function rangeSetValue(
         const newEle = new DOMParser().parseFromString(function_str, 'text/html').body.childNodes[0];
         const refEle = ctx.picker.valueTo;
         if (refEle?.parentNode) {
-            const leftPar = document.getElementsByClassName('sheet-formula-text-lpar')?.[0];
-
             // A function picked from the suggestions puts its bracket inside the span the caret was in, and the
             // range goes in after it.
-            if (leftPar?.parentElement?.classList.contains('sheet-formula-text-color')) {
-                leftPar.parentNode?.appendChild(newEle);
+            const leftPar = $editor.querySelector('.sheet-formula-text-color > .sheet-formula-text-lpar');
+            if (leftPar) {
+                leftPar.after(newEle);
             } else {
                 refEle.parentNode.insertBefore(newEle, refEle.nextSibling);
             }
