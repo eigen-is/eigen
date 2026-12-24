@@ -52,6 +52,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Fixed
 
+- **Edits lost through a forged cursor** — in Docs, someone with only read access could send a broken cursor that deleted other people's new text or kept the document from opening. In Slides, Vector and Stickies it could close the editor. The server refuses it
 - **Invitations to people outside Eigen** — a long guest list no longer loses emails at a mail server that takes only so many at once. When you move a repeating event, someone invited to only some of its dates no longer loses them because the cancellation of the old time came in last
 - **Links to a repeating event** — a notification or a **View in Calendar** link opens the right day of a daily event in the afternoon, not the day before
 - **Cropped and flipped pictures from Office** — Slides, Docs and Sheets show them as in the file, no longer squashed or the wrong way round. That goes for phone photos in PowerPoint and Excel files too. They stay so when you download or copy them

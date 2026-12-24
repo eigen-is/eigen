@@ -1,16 +1,13 @@
+// The other people's live states on a collab document, such as their name, cursor and selection, for the editor that
+// draws them. The hook listens to the provider's Yjs awareness, leaves out the tab's own state, and re-renders only when
+// a peer's state changes or a peer comes or goes. y-protocols gives a client a new state object only when that client
+// changed, so a memoized view per peer can skip the rest.
+
 import { useEffect, useState } from 'react';
 import type { WebsocketProvider } from 'y-websocket';
 
-// Subscribes to a Yjs provider's awareness and exposes the remote peers' raw states, keyed by
-// clientId with the local client omitted. y-protocols replaces a client's state object only when
-// that client changed, so unchanged peers keep object identity across ticks — a memoized per-peer
-// view (or a host projection) can skip them. The hook re-renders only when a peer's state reference
-// actually changes or a peer joins / leaves: an awareness tick that concerns no peer (e.g. the local
-// cursor moving) is a no-op.
-//
-// `S` documents the awareness state each host publishes; it is a per-app type parameter, never a
-// shared union — every host validates its own shape. Hosts project the raw states into whatever they
-// render; the hook stays projection-free (no pre-built peers array, no pluggable comparator).
+// `S` is the state the host's app publishes. The server refuses a state with a wrong shape in a field it has a rule for,
+// so a host checks only the other fields it reads, as the sheet grid does.
 export function useAwarenessPeers<S>(provider: WebsocketProvider | null): Map<number, S> {
     const [peers, setPeers] = useState<Map<number, S>>(() => new Map());
 

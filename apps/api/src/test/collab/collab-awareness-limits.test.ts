@@ -1,29 +1,8 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { COLLAB_AWARENESS_MESSAGE } from '@workspace/lib/constants/collab';
-import * as encoding from 'lib0/encoding';
-
 import { getHome } from '../../lib/home/get-home';
-import { makeSpyConn } from '../collab-test-helpers';
+import { awarenessFrame, makeSpyConn } from '../collab-test-helpers';
 import type { TestContext } from '../setup';
 import { driveGet, drivePost, firstMountId, getTestContext } from '../setup';
-
-// A ServerWebSocket stand-in the CollabDocument can subscribe/broadcast on, mirroring collab.test.ts.
-
-// Encode an awareness frame with full control over the entries on the wire — the layout
-// y-protocols' encodeAwarenessUpdate produces: len, then per entry clientId, clock, JSON state.
-function awarenessFrame(entries: { clientId: number; clock: number; state: unknown }[]): Uint8Array {
-    const inner = encoding.createEncoder();
-    encoding.writeVarUint(inner, entries.length);
-    for (const e of entries) {
-        encoding.writeVarUint(inner, e.clientId);
-        encoding.writeVarUint(inner, e.clock);
-        encoding.writeVarString(inner, JSON.stringify(e.state));
-    }
-    const outer = encoding.createEncoder();
-    encoding.writeVarUint(outer, COLLAB_AWARENESS_MESSAGE);
-    encoding.writeVarUint8Array(outer, encoding.toUint8Array(inner));
-    return encoding.toUint8Array(outer);
-}
 
 describe('Collab awareness limits', () => {
     let ctx: TestContext;
