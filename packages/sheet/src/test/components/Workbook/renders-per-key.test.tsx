@@ -1,10 +1,3 @@
-// An arrow key moves the selection and renders only the parts that show it. The menu bar, the format toolbar for a
-// cell of the same look, the tabs, the overlay's regions, the chart's frame and the filter menu stay as they were in
-// the commit the key makes, and no more parts render than show the focus. In happy-dom nothing is laid out, so every
-// arrow also scrolls and makes a second commit: the commit counted is the one in which the name box shows the new
-// selection. A typed value renders the parts that show the cell, and none of the bar, the tabs or the overlay around
-// them in any version it makes, and a scroll renders nothing.
-
 import { beforeAll, expect, test } from 'bun:test';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { waitUntil } from '@workspace/lib/test/wait-until';
@@ -109,7 +102,10 @@ async function gestures() {
             await new Promise((resolve) => requestAnimationFrame(resolve));
         }),
     );
-    return { commits, key: commits.find((commit) => commit.has('NameBox')), focusRow, typed, value, scrolled };
+    // happy-dom lays nothing out, so the arrow also scrolls, which makes a second commit. The key's own commit is the one
+    // in which the name box shows the new selection.
+    const key = commits.find((commit) => commit.has('NameBox'));
+    return { commits, key, focusRow, typed, value, scrolled };
 }
 
 // One run for every test: each reads its commits, which outlive the mount.

@@ -1,7 +1,3 @@
-// A part of the grid reads one field of the workbook through useWorkbook: it renders again when a step replaces that
-// field, and not when a step replaces another. The readers sit under a provider whose value never changes, so only
-// their own reads of the store render them.
-
 import { beforeEach, expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 

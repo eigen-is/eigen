@@ -1,8 +1,3 @@
-// The canvas paints a frame only when something it shows changed: an arrow that keeps the view in place paints none, an
-// edit paints its cells into the frame drawn before, once, and the worker's answer that repeats them paints nothing. A
-// sheet switch, a resize and a new Session draw the frame whole. The worker's posts are kept back until a test delivers
-// them.
-
 import { afterAll, afterEach, expect, spyOn, test } from 'bun:test';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -94,6 +89,7 @@ async function mountGrid() {
     };
     draws.mockClear();
     patches.mockClear();
+    // Kept back until a test delivers them, so what an edit paints counts apart from what the worker's answer does.
     workers.keep(true);
     return { container, input, press, log, edit };
 }

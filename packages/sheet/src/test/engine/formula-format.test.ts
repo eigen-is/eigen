@@ -1,5 +1,3 @@
-// The number format a typed formula gives a General cell, read from its text and the looks of the cells it names.
-
 import { describe, expect, test } from 'bun:test';
 import { FUNCTION_ARITY } from '@workspace/formula/names';
 import { sheetFinder, storedText } from '@workspace/formula/text';

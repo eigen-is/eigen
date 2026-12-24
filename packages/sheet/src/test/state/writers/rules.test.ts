@@ -1,6 +1,3 @@
-// The rule writers in the editor's terms: a validation rule put on cells, a tick box, a conditional format
-// saved or moved, and rules deleted. Each batch is read as the wire reads it and landed on the workbook the context reads.
-
 import { describe, expect, test } from 'bun:test';
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import { MAX_RULE_RANGES } from '@workspace/lib/sheets';

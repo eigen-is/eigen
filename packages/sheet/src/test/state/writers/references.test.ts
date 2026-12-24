@@ -1,7 +1,3 @@
-// What a sheet names beside its formulas, a drop-down's source and a cell's link, through the edits a formula follows:
-// the named sheet renamed, rows inserted above the named cells, and the cells moved to another sheet. Each case reads a
-// formula over the same cells too, which has to agree.
-
 import { describe, expect, test } from 'bun:test';
 import type { Context } from '../../../state/context';
 import { dropdownItems, getCellDataValidation } from '../../../state/modules/data-validation';
@@ -33,6 +29,7 @@ const EDITS: [string, (ctx: Context, apply: Apply) => unknown, where: [sheet: st
     ],
 ];
 
+// D1 reads the cells the drop-down or the link names, so the two have to agree after an edit.
 function grid() {
     return writerGrid(
         { name: 'Main', cells: { D1: '=TEXTJOIN(",",TRUE,Data!A2:A4)' } },

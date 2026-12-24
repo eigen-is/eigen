@@ -1,7 +1,3 @@
-// A conditional format's look on the grid: the painter draws a cell's text in the bold or italic a rule gives it, strokes
-// its underline and fills it in its color, as it does the cell's own. Each case paints the grid's own draw on a 2D
-// context that records the font of every text it fills, the lines it strokes and the color of every rectangle.
-
 import { expect, test } from 'bun:test';
 import type { RuleLook } from '@workspace/lib/sheets';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';

@@ -1,6 +1,3 @@
-// patchFrame, which paints an edit into the frame drawn before: the grid's canvas ends as a whole draw of the sheet of
-// now would leave it, and the rules in view are asked again though only the changed row is painted.
-
 import { expect, test } from 'bun:test';
 import { SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, Op } from '@workspace/lib/sheets/ops';
