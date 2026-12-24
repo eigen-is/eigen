@@ -346,11 +346,14 @@ test.each([
     expect(sent).not.toHaveProperty('availability');
 });
 
-test('Private says who still sees the details before it is ticked, and goes out with the event', async () => {
+test('Private says who still sees the details once it is ticked, and goes out with the event', async () => {
     await openAt(false);
-    const explained = document.getElementById(field('Private').getAttribute('aria-describedby') ?? '');
-    expect(explained?.textContent).toBe('Only guests and people who can edit this calendar see the details.');
+    const line = 'Only guests and people who can edit this calendar see the details.';
+    expect(field('Private').hasAttribute('aria-describedby')).toBe(false);
+    expect(document.body.textContent).not.toContain(line);
     await act(async () => field('Private').click());
+    const explained = document.getElementById(field('Private').getAttribute('aria-describedby') ?? '');
+    expect(explained?.textContent).toBe(line);
 
     await type(titleField(), 'Doctor');
     await create();

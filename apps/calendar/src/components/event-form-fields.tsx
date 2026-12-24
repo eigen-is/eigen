@@ -86,6 +86,7 @@ export function EventFormFields({
 }: EventFormFieldsProps) {
     const id = useId();
     const { allDay, startDate, startTime, endDate, endTime } = times;
+    const isPrivate = details.visibility === 'private';
 
     // The end moves along, so an event past midnight or over several days keeps its length.
     const handleStartDateChange = (newStart: string) => {
@@ -272,17 +273,19 @@ export function EventFormFields({
                     <div className="flex items-center gap-2">
                         <Checkbox
                             id={`${id}-private`}
-                            aria-describedby={`${id}-private-description`}
-                            checked={details.visibility === 'private'}
+                            aria-describedby={isPrivate ? `${id}-private-description` : undefined}
+                            checked={isPrivate}
                             onCheckedChange={(checked) =>
                                 onDetailsChange({ visibility: checked ? 'private' : 'public' })
                             }
                         />
                         <Label htmlFor={`${id}-private`}>Private</Label>
                     </div>
-                    <p id={`${id}-private-description`} className="text-xs text-muted-foreground">
-                        Only guests and people who can edit this calendar see the details.
-                    </p>
+                    {isPrivate && (
+                        <p id={`${id}-private-description`} className="text-xs text-muted-foreground">
+                            Only guests and people who can edit this calendar see the details.
+                        </p>
+                    )}
                 </div>
             </div>
         </div>

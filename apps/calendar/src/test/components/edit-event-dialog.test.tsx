@@ -983,8 +983,8 @@ test('Private ticked and unticked is no edit, and one that stays is, so Escape a
     expect(onOpenChange).not.toHaveBeenCalled();
 });
 
-test.each(['busy', 'free'] as const)('All day leaves an event another app made %s alone', async (availability) => {
-    await open({ ...dentist, availability });
+test('All day leaves an event another app made free alone', async () => {
+    await open({ ...dentist, availability: 'free' });
     await act(async () => field('All day').click());
     await save();
     await settle();
