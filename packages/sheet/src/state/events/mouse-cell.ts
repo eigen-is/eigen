@@ -42,8 +42,6 @@ export function swallowMenuPress(ctx: Context, globalCache: GlobalCache, e: Mous
     return true;
 }
 
-// True when a filter button took the press, so the cell input is not focused: its scroll would close the menu the
-// press just opened.
 export function handleCellAreaMouseDown(
     ctx: Context,
     apply: Apply,
@@ -70,9 +68,9 @@ export function handleCellAreaMouseDown(
                 y: e.clientY - (y - filterButton.top) + filterButton.height,
                 col: filterButton.col,
             };
-            // Focusing the overlay on this press would close the menu through its onFocusOutside.
+            // A focus that moves on this press would close the menu through its onFocusOutside.
             e.preventDefault();
-            return true;
+            return;
         }
     }
 

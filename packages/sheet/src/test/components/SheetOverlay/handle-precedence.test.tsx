@@ -70,9 +70,11 @@ async function mount() {
                 find('.sheet-cell-table').dispatchEvent(click);
             });
         }
+        const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientX, clientY });
         await act(async () => {
-            find(handle).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX, clientY }));
+            find(handle).dispatchEvent(press);
         });
+        return press;
     };
     const moving = () => find('.sheet-cell-selected-move').style.display === 'block';
     return { find, pressHandle, moving, workbook };
@@ -95,4 +97,13 @@ test('a press on the fill handle over a list chevron starts no fill drag and no 
     await pressHandle(2, '.sheet-cs-fillhandle', left(3) - 6, 13);
     expect(moving()).toBe(false);
     expect(find('.sheet-cell-area').style.cursor).not.toBe('crosshair');
+});
+
+// A press that prevents its default leaves the focus where it is, so the arrows would not reach the grid.
+test('a press on the move band over a tick box ticks it and gives the grid the focus', async () => {
+    const { pressHandle, moving, workbook } = await mount();
+    const press = await pressHandle(3, '.sheet-cs-draghandle-bottom', left(3) + SHEET_DEFAULT_COL_WIDTH / 2, 10);
+    expect(workbook.current?.book().sheet('s1')?.value(0, 3)).toBe(true);
+    expect(moving()).toBe(false);
+    expect(press.defaultPrevented).toBe(false);
 });

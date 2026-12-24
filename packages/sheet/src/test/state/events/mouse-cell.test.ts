@@ -145,6 +145,14 @@ test('a Shift press on a cell after a column header selects up to the cell, not 
     expect(selectedRanges(ctx)).toEqual([[0, 0, 1, 1]]);
 });
 
+test('a press on a filter button opens its menu and keeps the focus from moving, which would close it', () => {
+    const ctx = workbookContextFactory();
+    const range = { startRow: 1, endRow: 3, startCol: 1, endCol: 1, left: 74, top: 20, width: 74, height: 60 };
+    ctx.filterOptions = { ...range, items: [{ col: 1, left: 128, top: 20, width: 20, height: 15 }] };
+    expect(mouseDownAt(ctx, 140, 25)).toBe(true);
+    expect(ctx.filterContextMenu?.col).toBe(1);
+});
+
 describe('handleCellAreaMouseDown — a Ctrl-click while composing a formula', () => {
     function ctrlClickA2(text: string): string {
         const ctx = tickBoxContext();

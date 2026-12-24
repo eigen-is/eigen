@@ -36,6 +36,8 @@ export function pickFormulaRange(
     fxInput: HTMLDivElement | null | undefined,
     press: FormulaPress,
 ) {
+    // The focus stays in the editor the formula is typed in.
+    e.preventDefault();
     let picked = press.range;
     let { row: rows, column: columns, top_move: top, height_move: height, left_move: left, width_move: width } = picked;
 
@@ -103,7 +105,6 @@ export function pickFormulaRange(
         createRangeHighlight(ctx, cellInput.innerHTML, rangeIndex);
     }
     ctx.formulaRangeSelect = { rangeIndex, left, top, width, height };
-    e.preventDefault();
 }
 
 export function createRangeHighlight(ctx: Context, inputInnerHtmlStr: string, ignoreRangeIndex = -1) {
@@ -147,23 +148,11 @@ export function rangeSetValue(
         $editor = fxInput;
         $copyTo = cellInput;
     }
-    let range = '';
-    const rf = selected.row[0];
-    const cf = selected.column[0];
-    const merge = rf !== null && cf !== null ? ctx.book.sheet(ctx.currentSheetId)?.merge(rf, cf) : undefined;
-    if (rf !== null && cf !== null && merge?.[0] === rf && merge[1] === cf) {
-        range = rangeLabel(
-            ctx,
-            ctx.currentSheetId,
-            {
-                column: [cf, cf],
-                row: [rf, rf],
-            },
-            ctx.picker.toSheet,
-        );
-    } else {
-        range = rangeLabel(ctx, ctx.currentSheetId, selected, ctx.picker.toSheet);
-    }
+    const [row] = selected.row;
+    const [column] = selected.column;
+    const merge = row !== null && column !== null ? ctx.book.sheet(ctx.currentSheetId)?.merge(row, column) : undefined;
+    const named = merge?.[0] === row && merge[1] === column ? { row: [row, row], column: [column, column] } : selected;
+    const range = rangeLabel(ctx, ctx.currentSheetId, named, ctx.picker.toSheet);
 
     if (!caretTakesRange(ctx) && (ctx.picker.started || ctx.picker.dragColumn || ctx.picker.dragRow)) {
         const span = $editor.querySelector(`span[rangeindex='${ctx.picker.changeIndex}']`);

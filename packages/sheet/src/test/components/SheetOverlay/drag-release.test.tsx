@@ -37,14 +37,8 @@ async function mountEditing(text: 'text' | '=') {
     const editor = grid.find(EDITOR);
     await grid.pressCell(4, 3);
     await grid.send(CELLS, 'dblclick', grid.at(4, 3));
-    await act(async () => {
-        editor.focus();
-        if (text === 'text') return;
-        editor.dispatchEvent(new KeyboardEvent('keydown', { key: text, keyCode: 187, bubbles: true }));
-        editor.textContent = text;
-        selectTextOffsets(editor, 1, 1);
-        editor.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    await act(async () => editor.focus());
+    if (text === '=') await grid.type(EDITOR, text);
     return { ...grid, editor };
 }
 
