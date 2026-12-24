@@ -4,9 +4,9 @@
 import { useMyReference } from '@workspace/lib/auth';
 import { userColor } from '@workspace/lib/constants/colors';
 import type { AuthUser } from '@workspace/lib/types/auth';
-import type { PeerPresence, WorkbookInstance } from '@workspace/sheet';
+import type { WorkbookInstance } from '@workspace/sheet';
 import { presencesFromPeers } from '@workspace/sheet';
-import { useAwarenessPeers } from '@workspace/ui/components/collab';
+import { useAwarenessValue } from '@workspace/ui/components/collab';
 import { useCallback, useEffect, useRef } from 'react';
 import type { WebsocketProvider } from 'y-websocket';
 
@@ -21,7 +21,7 @@ export function usePresence(
     const lastSelectionRef = useRef<string>('');
 
     // The hook omits this client, so a same-user entry is the user's other window and shows like any peer.
-    const peers = useAwarenessPeers<PeerPresence>(provider);
+    const presences = useAwarenessValue(provider, presencesFromPeers);
 
     const myRef = useMyReference();
     useEffect(() => {
@@ -35,8 +35,8 @@ export function usePresence(
 
     useEffect(() => {
         if (!provider || !user || !synced) return;
-        workbookRef.current?.setPresences(presencesFromPeers(peers));
-    }, [provider, user, synced, workbookRef, peers]);
+        workbookRef.current?.setPresences(presences);
+    }, [provider, user, synced, workbookRef, presences]);
 
     return useCallback(
         (sheetId: string, r: number, c: number) => {

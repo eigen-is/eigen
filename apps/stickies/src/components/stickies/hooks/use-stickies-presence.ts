@@ -4,12 +4,12 @@
 
 import type { AuthUser } from '@workspace/lib/types/auth';
 import type { CursorPeerState } from '@workspace/ui/components/collab';
-import { useAwarenessIdentity, useAwarenessPeers } from '@workspace/ui/components/collab';
+import { useAwarenessIdentity, useAwarenessValue } from '@workspace/ui/components/collab';
 import { useEffect, useMemo, useRef } from 'react';
 import type { WebsocketProvider } from 'y-websocket';
 
 // No cursor: each person scrolls the board their own way, so a pointer has no shared place on it.
-export type StickiesPeerState = CursorPeerState;
+type StickiesPeerState = CursorPeerState;
 
 // A remote peer's presence on one card: the identity to tint its outline and label with.
 export type CardPeer = { name: string; color: string };
@@ -28,22 +28,27 @@ export function useStickiesPresence(
     }, [provider, selectedCardIds]);
 }
 
-// A peer that didn't change keeps its object, so a card whose peer is the same doesn't re-render.
+// The map changes only when someone moves to another card, and a peer who stays keeps their object, so only the cards
+// that changed render again.
 export function useCardPresence(provider: WebsocketProvider | null): ReadonlyMap<string, CardPeer> {
-    const states = useAwarenessPeers<StickiesPeerState>(provider);
-    const prevRef = useRef<Map<string, CardPeer>>(new Map());
+    const peerCards = useAwarenessValue(provider, readPeerCards);
+    const prevRef = useRef<ReadonlyMap<string, CardPeer>>(new Map());
 
     return useMemo(() => {
         const next = new Map<string, CardPeer>();
-        for (const [, state] of states) {
-            if (!state.user) continue;
-            const { name, color } = state.user;
-            for (const cardId of state.selection ?? []) {
-                const prev = prevRef.current.get(cardId);
-                next.set(cardId, prev && prev.name === name && prev.color === color ? prev : { name, color });
-            }
+        for (const [cardId, peer] of peerCards) {
+            const prev = prevRef.current.get(cardId);
+            next.set(cardId, prev && prev.name === peer.name && prev.color === peer.color ? prev : peer);
         }
         prevRef.current = next;
         return next;
-    }, [states]);
+    }, [peerCards]);
+}
+
+function readPeerCards(peers: ReadonlyMap<number, StickiesPeerState>): [cardId: string, peer: CardPeer][] {
+    return [...peers.values()].flatMap(({ user, selection }) =>
+        user
+            ? (selection ?? []).map((cardId): [string, CardPeer] => [cardId, { name: user.name, color: user.color }])
+            : [],
+    );
 }
