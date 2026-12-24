@@ -728,7 +728,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useDocumentPeople` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/use-document-people.ts |
 | `useFollow` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/use-follow.ts |
 | `useFollowMouse` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/use-follow-mouse.ts |
-| `useShownPerson` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/people-row.tsx |
+| `usePersonName` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/people-row.tsx |
 | `useThrottledAwarenessField` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/use-throttled-awareness-field.ts |
 | `useCommentHost` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/use-comment-host.ts |
 | `useCommentsColumn` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/use-comments-column.ts |

@@ -4,7 +4,7 @@
 import { Button } from '../button';
 import { useLayout } from '../layout/app/layout-context';
 import { FOLLOW_UI } from './own-input';
-import { useShownPerson } from './people-row';
+import { usePersonName } from './people-row';
 import type { DocumentPerson } from './use-document-people';
 
 export function FollowBar() {
@@ -15,7 +15,7 @@ export function FollowBar() {
 }
 
 function Bar({ person, waiting, onStop }: { person: DocumentPerson; waiting: boolean; onStop: () => void }) {
-    const { name } = useShownPerson(person);
+    const name = usePersonName(person);
     return (
         // Over what an editor floats in its content, such as a sheet's scrollbars, and under every menu and dialog.
         <div className="relative z-40">

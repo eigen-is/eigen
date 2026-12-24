@@ -4,10 +4,10 @@
 // the open editor hands over the people and the click through the layout.
 
 import { usePerson } from '@workspace/lib/public';
+import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference } from '@workspace/lib/types/owner';
 import { colorSquareSvg } from '@workspace/lib/types/public';
 import { cn } from '@workspace/ui/lib/utils';
-import type { ReactNode } from 'react';
 import { useRef } from 'react';
 import { focusOrigin, returnFocusTo } from '../../hooks/use-focus-return';
 import { Button } from '../button';
@@ -48,7 +48,7 @@ export function PeopleRow() {
 
 function PersonPicture({ person }: { person: DocumentPerson }) {
     const { followed, toggleFollow } = useFollowed(person);
-    const { name, picture } = useShownPerson(person, followed);
+    const name = usePersonName(person);
     return (
         <Tooltip>
             <TooltipTrigger
@@ -60,7 +60,7 @@ function PersonPicture({ person }: { person: DocumentPerson }) {
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={toggleFollow}
             >
-                {picture}
+                <PersonAvatar person={person} followed={followed} />
             </TooltipTrigger>
             <TooltipContent>{name} is in this document</TooltipContent>
         </Tooltip>
@@ -69,7 +69,6 @@ function PersonPicture({ person }: { person: DocumentPerson }) {
 
 function PeopleList({ people, hidden }: { people: readonly DocumentPerson[]; hidden: number }) {
     const { isMobile } = useLayout();
-    const { picture } = useShownPerson(people[0]);
     const origin = useRef<ReturnType<typeof focusOrigin> | null>(null);
     return (
         <DropdownMenu>
@@ -84,7 +83,7 @@ function PeopleList({ people, hidden }: { people: readonly DocumentPerson[]; hid
                         origin.current = focusOrigin();
                     }}
                 >
-                    {isMobile ? picture : `+${hidden}`}
+                    {isMobile ? <PersonAvatar person={people[0]} /> : `+${hidden}`}
                     {isMobile && people.length > 1 && people.length}
                 </Button>
             </DropdownMenuTrigger>
@@ -110,10 +109,10 @@ function PeopleList({ people, hidden }: { people: readonly DocumentPerson[]; hid
 
 function PersonRow({ person }: { person: DocumentPerson }) {
     const { followed, toggleFollow } = useFollowed(person);
-    const { name, picture } = useShownPerson(person, followed);
+    const name = usePersonName(person);
     return (
         <DropdownMenuCheckboxItem checked={followed} onSelect={toggleFollow}>
-            {picture}
+            <PersonAvatar person={person} followed={followed} />
             {name}
         </DropdownMenuCheckboxItem>
     );
@@ -125,25 +124,32 @@ function useFollowed(person: DocumentPerson): { followed: boolean; toggleFollow:
     return { followed, toggleFollow: () => documentPeople?.follow(followed ? null : person) };
 }
 
+function PersonAvatar({ person, followed = false }: { person: DocumentPerson; followed?: boolean }) {
+    const { reference, isGuest } = usePersonAccount(person);
+    return (
+        <UserAvatar
+            reference={isGuest ? undefined : reference}
+            avatar={`data:image/svg+xml,${encodeURIComponent(colorSquareSvg(person.color))}`}
+            size="sm"
+            className={cn('ring-(--peer-color)', followed ? 'ring-4' : 'ring-2')}
+            style={{ '--peer-color': person.color }}
+        />
+    );
+}
+
+export function usePersonName(person: DocumentPerson): string {
+    const { displayName, isGuest } = usePersonAccount(person);
+    return (isGuest ? person.name : displayName) || 'Someone';
+}
+
 // The lookup names a member. It answers nobody for a guest, whose own name and color stand in, since a guest has no
 // photo either.
-export function useShownPerson(
-    { userId, name, color }: DocumentPerson,
-    followed = false,
-): { name: string; picture: ReactNode } {
+function usePersonAccount({ userId }: DocumentPerson): {
+    reference: Reference | undefined;
+    displayName: string;
+    isGuest: boolean;
+} {
     const reference = parseReference(userId)?.ref;
     const { kind, displayName } = usePerson(reference);
-    const isGuest = kind === 'nobody';
-    return {
-        name: (isGuest ? name : displayName) || 'Someone',
-        picture: (
-            <UserAvatar
-                reference={isGuest ? undefined : reference}
-                avatar={`data:image/svg+xml,${encodeURIComponent(colorSquareSvg(color))}`}
-                size="sm"
-                className={cn('ring-(--peer-color)', followed ? 'ring-4' : 'ring-2')}
-                style={{ '--peer-color': color }}
-            />
-        ),
-    };
+    return { reference, displayName, isGuest: kind === 'nobody' };
 }
