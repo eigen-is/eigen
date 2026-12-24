@@ -26,8 +26,7 @@ export function takesFormulaReference(ctx: Context): boolean {
 }
 
 // Puts the pressed cell, or the row or column of the pressed header, into the formula. Shift stretches the range being
-// picked to the press, Ctrl or ⌘ closes the formula's last range with a comma and starts the next, and a plain press
-// replaces the range being picked.
+// picked to the press, Ctrl or ⌘ closes it with a comma and starts the next, and a plain press replaces it.
 export function pickFormulaRange(
     ctx: Context,
     e: MouseEvent,
@@ -49,7 +48,7 @@ export function pickFormulaRange(
     if (e.shiftKey) {
         from = ctx.picker.picked;
         if (!from) return;
-    } else if ((e.ctrlKey || e.metaKey) && [...cellInput.querySelectorAll('span')].at(-1)?.innerText !== ',') {
+    } else if ((e.ctrlKey || e.metaKey) && !caretTakesRange(ctx)) {
         let text = cellInput.innerText;
         if (text.endsWith(')')) text = text.slice(0, -1);
         if (text.length > 0 && !',=('.includes(text.slice(-1))) text += ',';

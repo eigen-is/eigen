@@ -3,8 +3,10 @@ import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
 installHappyDom();
 
+const { act } = await import('react');
 const { CELL_EDITOR, EDITORS, FORMULA_BAR, mountWorkbook } = await import('../mounted-workbook');
 const { functionCallHtml, openCellEditor, selectionText } = await import('../../../state');
+const { selectTextOffsets } = await import('../../../state/modules/cursor');
 
 const CELLS = '.sheet-cell-table';
 
@@ -72,6 +74,21 @@ describe.each(EDITORS)('a formula typed in the %s', (_, selector) => {
         await grid.pressCell(0, 0);
         await grid.pressCell(2, 2, { [modifier]: true });
         expect(grid.text()).toBe('=A1,C3');
+    });
+
+    test('adds no comma after an operator on a press with ⌘ down', async () => {
+        const grid = await composing(selector);
+        await grid.type(selector, '=A1+');
+        await grid.pressCell(1, 1, { metaKey: true });
+        expect(grid.text()).toBe('=A1+B2');
+    });
+
+    test('is saved by a press while one of its references is selected', async () => {
+        const grid = await composing(selector);
+        await grid.type(selector, '=A1');
+        await act(async () => selectTextOffsets(grid.find(selector), 1, 3));
+        await grid.pressCell(2, 2);
+        expect(grid.book().sheet('s1')?.formula(4, 3)).toBe('=A1');
     });
 
     test('takes a range dragged from the edge of its own cell, and moves no cells', async () => {

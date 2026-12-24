@@ -355,7 +355,7 @@ export function updateFunctionHint(ctx: Context, $editor: HTMLDivElement) {
 // also notes the span the range goes after.
 export function caretTakesRange(ctx: Context) {
     const currSelection = window.getSelection();
-    if (currSelection == null) return false;
+    if (!currSelection?.isCollapsed) return false;
     let anchor = currSelection.anchorNode;
     if (!anchor?.textContent) return false;
     const element = anchor instanceof Element ? anchor : anchor.parentElement;
