@@ -1,8 +1,8 @@
 // The two-factor page's forms keep the page rules: the password that turns it on, the code that checks the app, and
 // the password that turns it off. Pinned beside the contract: each sends its hook what it sent before, a wrong
-// password or code reads under its field with no toast, a copy of the recovery codes the browser refuses is a toast, and leaving the
-// recovery codes asks first, while "I've saved my recovery codes" leaves without asking. Below the codes the
-// step points to Signed-in browsers, since browsers signed in before stay signed in.
+// password or code reads under its field with no toast, a copy of the recovery codes the browser refuses is a toast,
+// and leaving the recovery codes asks first, while "I've saved my recovery codes" tells the page. Below the codes the
+// step says that the other browsers are signed out.
 import { afterAll, afterEach, expect, mock, spyOn, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { expectFormContract } from '@workspace/ui/test/form-contract';
@@ -64,6 +64,18 @@ test('the password that turns two-factor on keeps the page rules', async () => {
         invalidField: 'Current password',
         noDraft: true,
     });
+});
+
+test('the password step offers to sign out only where the setup is all the person can do', async () => {
+    const onSignOut = mock(() => {});
+    const own = await renderInDocument(createElement(TwoFactorPasswordStep, { onEnabled: () => {} }));
+    expect(document.body.textContent).not.toContain('Sign out');
+    await own.unmount();
+
+    const required = await renderInDocument(createElement(TwoFactorPasswordStep, { onEnabled: () => {}, onSignOut }));
+    await act(async () => button('Sign out').click());
+    expect(onSignOut).toHaveBeenCalledTimes(1);
+    await required.unmount();
 });
 
 test('the code that checks the app keeps the page rules', async () => {
@@ -200,25 +212,25 @@ test('Back to the QR code lands on Continue, and Cancel on the button that opene
     expect(document.activeElement).toBe(disable());
 });
 
-test('leaving the recovery codes asks first, and the saved button leaves without asking', async () => {
-    const page = await renderAt(createElement(TwoFactorCodesStep, { backupCodes: SECRET.backupCodes }));
+test('leaving the recovery codes asks first, and the saved button tells the page', async () => {
+    const onSaved = mock(() => {});
+    const page = await renderAt(createElement(TwoFactorCodesStep, { backupCodes: SECRET.backupCodes, onSaved }));
     await act(async () => page.history.push('/'));
     expect(page.at()).toBe(SETUP);
     expect(document.body.textContent).toContain('Leave without your recovery codes?');
     await act(async () => button('Stay').click());
     expect(page.at()).toBe(SETUP);
 
+    expect(onSaved).not.toHaveBeenCalled();
     await act(async () => button("I've saved my recovery codes").click());
-    expect(page.at()).toBe('/');
+    expect(onSaved).toHaveBeenCalledTimes(1);
 });
 
-test('the recovery codes step points to Signed-in browsers', async () => {
-    await renderAt(createElement(TwoFactorCodesStep, { backupCodes: SECRET.backupCodes }));
+test('the recovery codes step says the other browsers are signed out', async () => {
+    await renderAt(createElement(TwoFactorCodesStep, { backupCodes: SECRET.backupCodes, onSaved: () => {} }));
     expect(document.body.textContent).toContain(
-        'Browsers signed in before stay signed in. Sign out your other browsers.',
+        'Your other browsers are signed out. Mail and calendar apps stay connected.',
     );
-    const link = [...document.querySelectorAll('a')].find((a) => a.textContent === 'Sign out your other browsers');
-    expect(link?.getAttribute('href')).toBe('/security/browsers');
 });
 
 // Bun fails a test on an unhandled rejection, as the browser raises a page error on one.
@@ -226,7 +238,7 @@ test('a copy of the recovery codes the browser refuses is a toast', async () => 
     const writeText = spyOn(navigator.clipboard, 'writeText').mockImplementation(async () => {
         throw new DOMException('Write permission denied', 'NotAllowedError');
     });
-    await renderAt(createElement(TwoFactorCodesStep, { backupCodes: SECRET.backupCodes }));
+    await renderAt(createElement(TwoFactorCodesStep, { backupCodes: SECRET.backupCodes, onSaved: () => {} }));
     await act(async () => button('Copy all codes').click());
     expect(writeText.mock.calls).toEqual([['aaaaa-11111\nbbbbb-22222']]);
     expect(toasts).toEqual(['Write permission denied']);

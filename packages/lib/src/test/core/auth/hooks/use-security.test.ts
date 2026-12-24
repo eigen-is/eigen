@@ -2,7 +2,7 @@
 // sign-in step and for two-factor setup alike. A sign-in step that has expired answers 401 too, but with its own code,
 // and is a toast that says so. Every other refusal, such as a locked account, is a toast, and each carries
 // better-auth's status and message. A wrong password is its form's to show too, where one is changed and where two-factor
-// is turned on or off. Whether two-factor is on comes from the session, and turning it off reads as off.
+// is turned on or off. Whether two-factor is on comes from the session, and turning it off loads the page again.
 import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { AppError } from '../../../../core/api-error';
@@ -31,11 +31,7 @@ mock.module('../../../../core/auth/hooks/use-auth-client', () => ({
             verifyTotp: verify,
             verifyBackupCode: verify,
             enable: async () => answer,
-            disable: async () => {
-                if (answer.error) return answer;
-                twoFactorEnabled = false;
-                return { data: { status: true }, error: null };
-            },
+            disable: async () => answer,
         },
     },
 }));
@@ -43,6 +39,17 @@ const realAuthContext = { ...(await import('../../../../core/auth/auth-context')
 mock.module('../../../../core/auth/auth-context', () => ({
     ...realAuthContext,
     useAuth: () => ({ user: { id: 'u1' } }),
+}));
+
+// A page load never settles, so a hook that waits for one stays pending.
+const loaded: string[] = [];
+const realSignIn = { ...(await import('../../../../core/auth/hooks/use-sign-in')) };
+mock.module('../../../../core/auth/hooks/use-sign-in', () => ({
+    ...realSignIn,
+    loadIntoSession: (href: string) => {
+        loaded.push(href);
+        return new Promise(() => {});
+    },
 }));
 
 const toasts: string[] = [];
@@ -55,6 +62,7 @@ mock.module('sonner', () => ({
 afterAll(() => {
     mock.module('../../../../core/auth/hooks/use-auth-client', () => realClientModule);
     mock.module('sonner', () => realSonner);
+    mock.module('../../../../core/auth/hooks/use-sign-in', () => realSignIn);
     mock.module('../../../../core/auth/auth-context', () => realAuthContext);
 });
 
@@ -74,6 +82,8 @@ beforeEach(() => {
     answer = { data: { token: 't' }, error: null };
     sent.length = 0;
     toasts.length = 0;
+    loaded.length = 0;
+    twoFactorEnabled = true;
 });
 
 async function failure(
@@ -165,16 +175,21 @@ for (const [name, use] of [
     });
 }
 
-test('two-factor reads as on from the session, and as off once it is turned off', async () => {
+test.each([true, false])('two-factor reads as %p from the session', async (enabled) => {
+    twoFactorEnabled = enabled;
     const seen: (boolean | undefined)[] = [];
-    let disable = (_password: string): Promise<unknown> => Promise.resolve();
     const { unmount } = await renderHook(() => {
         seen.push(useTwoFactorEnabled().data);
-        disable = useDisable2FA().mutateAsync;
     }, new QueryClient());
-    await waitUntil(() => seen.at(-1) === true, 'the session to say two-factor is on');
-    const { act } = await import('react');
-    await act(() => disable('secret-password'));
-    await waitUntil(() => seen.at(-1) === false, 'two-factor to read as off');
+    await waitUntil(() => seen.at(-1) === enabled, 'the session to say whether two-factor is on');
+    await unmount();
+});
+
+test('turning two-factor off loads the page again, which opens the setup where the server requires it', async () => {
+    const { latest, unmount } = await renderHook(useDisable2FA, new QueryClient());
+    void latest.mutateAsync('secret-password');
+    await waitUntil(() => loaded.length > 0, 'the page to load again');
+    expect(loaded).toEqual([window.location.href]);
+    expect(toasts).toEqual([]);
     await unmount();
 });

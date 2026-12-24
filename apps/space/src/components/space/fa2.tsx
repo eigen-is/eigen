@@ -1,10 +1,9 @@
-// The steps of Space's two-factor page: turning it on (confirm the password, scan the QR code or type the key into an
-// authenticator app, check a code, save the recovery codes) and the form that turns it off again. The page keeps which
-// step shows, and each step's form sends its own request. A wrong password or code reads under its field, and leaving
-// the codes step asks first, since those codes show only once. Turning it on ends no session, so the codes step points
-// to the page that signs other browsers out.
+// The steps that turn two-factor on (confirm the password, scan the QR code or type the key into an authenticator app,
+// check a code, save the recovery codes), which TwoFactorSetup shows one by one, and the form that turns it off again.
+// Each step's form sends its own request. A wrong password or code reads under its field, and leaving the codes step
+// asks first, since those codes show only once. Turning it on signs the account's other browsers out, which the codes
+// step says.
 
-import { Link, useNavigate } from '@tanstack/react-router';
 import { isWrongCode, isWrongPassword, useDisable2FA, useInitialize2FA, useVerifyTotp } from '@workspace/lib/auth';
 import { copyToClipboard } from '@workspace/lib/clipboard';
 import { SIGN_IN_CODE_LENGTH } from '@workspace/lib/constants/auth';
@@ -23,7 +22,14 @@ import { useState } from 'react';
 
 export type TwoFactorSecret = { totpURI: string; backupCodes: string[] };
 
-export function TwoFactorPasswordStep({ onEnabled }: { onEnabled: (secret: TwoFactorSecret) => void }) {
+export function TwoFactorPasswordStep({
+    onEnabled,
+    onSignOut,
+}: {
+    onEnabled: (secret: TwoFactorSecret) => void;
+    // Set where the setup is all the person can do, so signing out is the only way back.
+    onSignOut?: () => void;
+}) {
     const initialize2FA = useInitialize2FA();
     const { pending, run } = useDialogPending();
     const [password, setPassword] = useState('');
@@ -60,6 +66,11 @@ export function TwoFactorPasswordStep({ onEnabled }: { onEnabled: (secret: TwoFa
             </SettingsSection>
 
             <PageFooter>
+                {onSignOut && (
+                    <Button variant="outline" onClick={onSignOut} disabled={pending}>
+                        Sign out
+                    </Button>
+                )}
                 <Button type="submit" pending={pending}>
                     Enable two-factor authentication
                 </Button>
@@ -165,9 +176,7 @@ export function TwoFactorVerifyStep({ onBack, onVerified }: { onBack: () => void
     );
 }
 
-export function TwoFactorCodesStep({ backupCodes }: { backupCodes: readonly string[] }) {
-    const navigate = useNavigate();
-
+export function TwoFactorCodesStep({ backupCodes, onSaved }: { backupCodes: readonly string[]; onSaved: () => void }) {
     return (
         <div className="space-y-6">
             <SettingsSection>
@@ -191,11 +200,7 @@ export function TwoFactorCodesStep({ backupCodes }: { backupCodes: readonly stri
                 </Card>
 
                 <p className="text-sm text-muted-foreground">
-                    Browsers signed in before stay signed in.{' '}
-                    <Link to="/security/browsers" className="text-link hover:underline">
-                        Sign out your other browsers
-                    </Link>
-                    .
+                    Your other browsers are signed out. Mail and calendar apps stay connected.
                 </p>
             </SettingsSection>
 
@@ -207,7 +212,7 @@ export function TwoFactorCodesStep({ backupCodes }: { backupCodes: readonly stri
                     <Copy />
                     Copy all codes
                 </Button>
-                <Button onClick={() => navigate({ to: '/', ignoreBlocker: true })}>I've saved my recovery codes</Button>
+                <Button onClick={onSaved}>I've saved my recovery codes</Button>
             </PageFooter>
 
             <LeaveGuard active question={LEAVE_CODES_QUESTION} />
@@ -245,7 +250,6 @@ export function TwoFactorDisable() {
             if (isWrongPassword(error)) return false;
             throw error;
         }
-        close();
     };
 
     if (!open) {

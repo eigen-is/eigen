@@ -5,7 +5,7 @@ type: how-to
 tags: [account, security, two-factor, authenticator, recovery codes]
 related: [account/change-password, account/signed-in-browsers]
 order: 30
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 Two-factor authentication (2FA) adds a second check at sign-in. After you enter your password, Eigen asks for a six-digit code from an authenticator app on your phone. If someone gets hold of your password, they still need that code to sign in.
@@ -20,7 +20,11 @@ You need an authenticator app on your phone or tablet, such as Google Authentica
 4. Click **Continue**.
 5. Enter the six-digit code from your app in **Verification code** and click **Verify and enable**.
 
-Two-factor authentication is now on, and Eigen shows your recovery codes. Browsers that were signed in stay signed in. To sign them out, click **Sign out your other browsers** below the codes.
+Two-factor authentication is now on, and Eigen shows your recovery codes. Your other browsers are signed out, and ask for a code when you sign in there again.
+
+## If your organization requires it
+
+The owner of your Eigen server can require 2FA for everyone who signs in with a password. If you don't have it yet, Eigen opens **Set up two-factor authentication** when you sign in, or when you next load a page. The steps are the same. Once you save your recovery codes, you go on to the page you wanted. Until then, the rest of Eigen stays closed in your browser, while the mail, calendar, and file apps you connected keep working.
 
 ## Save your recovery codes
 
@@ -48,6 +52,8 @@ If you are an admin or the owner, ask whoever runs the server to remove it with 
 1. Open [**Two-factor authentication**](/space/security/2fa) in Space.
 2. Click **Disable two-factor authentication**.
 3. Enter your password in **Confirm your password** and click **Disable**.
+
+If your organization requires 2FA, Eigen then asks you to set it up again. This is how you move to a new phone.
 
 ## App passwords for other apps
 

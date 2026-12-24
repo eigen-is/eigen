@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2883 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2885 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1350,7 +1350,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1569)
+## Utilities & constants (1571)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1495,6 +1495,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `getSpaceLogin2faUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getSpacePasswordUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getSpaceProfileUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
+| `getSpaceSetup2faUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getSSEEventsUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getStickiesAppUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getSupportUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
@@ -1912,6 +1913,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `TEXT_FALLBACK_FAMILIES` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `TEXT_PREVIEW_MAX_BYTES` | `@workspace/lib/constants` | packages/lib/src/constants/preview.ts |
 | `THEME_COPY_KEY` | `@workspace/lib/constants` | packages/lib/src/constants/theme.ts |
+| `TWO_FACTOR_SETUP_REQUIRED` | `@workspace/lib/constants` | packages/lib/src/constants/auth.ts |
 | `UNDO_HOTKEY` | `@workspace/lib/constants` | packages/lib/src/constants/hotkeys.ts |
 | `UPLOAD_CAP_MAX_MB` | `@workspace/lib/constants` | packages/lib/src/constants/mount.ts |
 | `userColor` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |

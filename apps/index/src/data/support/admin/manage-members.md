@@ -5,7 +5,7 @@ type: how-to
 tags: [admin, members, users, roles, password, two-factor, sessions, deactivate]
 related: [admin/teams, admin/guests]
 order: 20
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 Members are the people with full accounts on your Eigen server. You manage them from the [**Users**](/admin/users) page in Admin, as an admin or the owner. Most of what you do starts in a member's detail panel: click their name to open it.
@@ -53,7 +53,7 @@ When a member has lost both their authenticator app and their recovery codes, tu
 2. In the **Two-factor** row, click **Remove 2FA**.
 3. Click **Remove 2FA** to confirm. It takes effect at once.
 
-The person now signs in with their password alone and can set up 2FA again. Eigen emails them who removed it and when.
+The person now signs in with their password alone and can set up 2FA again. If your server [requires 2FA](/support/admin/server-settings#sign-in), Eigen asks them to set it up before they can go on. Eigen emails them who removed it and when.
 
 If the lost phone was signed in to Eigen, [reset their password](#reset-a-members-password) as well, or [sign them out everywhere](#sign-a-member-out-everywhere) to keep their password.
 

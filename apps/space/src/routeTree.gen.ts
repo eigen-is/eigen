@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthRouteImport } from './routes/_auth'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as Login2faRouteImport } from './routes/login-2fa'
+import { Route as Setup2faRouteImport } from './routes/setup-2fa'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as AuthIndexRouteImport } from './routes/_auth.index'
 import { Route as AuthDataRouteImport } from './routes/_auth.data'
@@ -35,6 +36,11 @@ const LoginRoute = LoginRouteImport.update({
 const Login2faRoute = Login2faRouteImport.update({
   id: '/login-2fa',
   path: '/login-2fa',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const Setup2faRoute = Setup2faRouteImport.update({
+  id: '/setup-2fa',
+  path: '/setup-2fa',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SignupRoute = SignupRouteImport.update({
@@ -92,6 +98,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AuthIndexRoute
   '/login': typeof LoginRoute
   '/login-2fa': typeof Login2faRoute
+  '/setup-2fa': typeof Setup2faRoute
   '/signup': typeof SignupRoute
   '/data': typeof AuthDataRoute
   '/email': typeof AuthEmailRoute
@@ -105,6 +112,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/login-2fa': typeof Login2faRoute
+  '/setup-2fa': typeof Setup2faRoute
   '/signup': typeof SignupRoute
   '/data': typeof AuthDataRoute
   '/email': typeof AuthEmailRoute
@@ -121,6 +129,7 @@ export interface FileRoutesById {
   '/_auth': typeof AuthRouteWithChildren
   '/login': typeof LoginRoute
   '/login-2fa': typeof Login2faRoute
+  '/setup-2fa': typeof Setup2faRoute
   '/signup': typeof SignupRoute
   '/_auth/data': typeof AuthDataRoute
   '/_auth/email': typeof AuthEmailRoute
@@ -138,6 +147,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/login-2fa'
+    | '/setup-2fa'
     | '/signup'
     | '/data'
     | '/email'
@@ -151,6 +161,7 @@ export interface FileRouteTypes {
   to:
     | '/login'
     | '/login-2fa'
+    | '/setup-2fa'
     | '/signup'
     | '/data'
     | '/email'
@@ -166,6 +177,7 @@ export interface FileRouteTypes {
     | '/_auth'
     | '/login'
     | '/login-2fa'
+    | '/setup-2fa'
     | '/signup'
     | '/_auth/data'
     | '/_auth/email'
@@ -182,6 +194,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRouteWithChildren
   LoginRoute: typeof LoginRoute
   Login2faRoute: typeof Login2faRoute
+  Setup2faRoute: typeof Setup2faRoute
   SignupRoute: typeof SignupRoute
 }
 
@@ -206,6 +219,13 @@ declare module '@tanstack/react-router' {
       path: '/login-2fa'
       fullPath: '/login-2fa'
       preLoaderRoute: typeof Login2faRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/setup-2fa': {
+      id: '/setup-2fa'
+      path: '/setup-2fa'
+      fullPath: '/setup-2fa'
+      preLoaderRoute: typeof Setup2faRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/signup': {
@@ -311,6 +331,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRouteWithChildren,
   LoginRoute: LoginRoute,
   Login2faRoute: Login2faRoute,
+  Setup2faRoute: Setup2faRoute,
   SignupRoute: SignupRoute,
 }
 export const routeTree = rootRouteImport

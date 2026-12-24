@@ -234,6 +234,8 @@ export type ServerSettings = {
     security: {
         // How many whole days before today the security log keeps.
         logDays: number;
+        // An account with a password and no 2FA can only set 2FA up.
+        requireTwoFactor: boolean;
     };
 };
 

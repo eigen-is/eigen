@@ -4,6 +4,7 @@
 // taken username reads under its field, and the name stops at the length the route takes.
 
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { getSpaceAppUrl } from '@workspace/lib/api';
 import { MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
@@ -15,12 +16,19 @@ installHappyDom();
 
 type Body = { name: string; username: string; password: string };
 const register = { mutateAsync: mock(async (_body: Body) => ({})) };
-afterEach(() => register.mutateAsync.mockClear());
+afterEach(() => {
+    register.mutateAsync.mockClear();
+    loaded.length = 0;
+});
 
+const loaded: string[] = [];
 // A copy, because mock.module rewrites a loaded module's exports in place, and afterAll puts the original back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 mock.module('@workspace/lib/auth', () => ({
     ...realAuth,
+    loadIntoSession: async (href: string) => {
+        loaded.push(href);
+    },
     useInviteRegister: () => useMutation({ mutationFn: (body: Body) => register.mutateAsync(body) }),
 }));
 afterAll(() => {
@@ -56,13 +64,14 @@ test('invite sign-up keeps the page rules', async () => {
     });
 });
 
-test('sends the name, the username in lower case and the password', async () => {
+test('sends the name, the username in lower case and the password, and goes on to Space', async () => {
     await renderInDocument(form());
     await fillIn();
     await act(async () => pressEnter(field('Confirm password')));
     expect(register.mutateAsync.mock.calls).toEqual([
         [{ name: 'Ada Lovelace', username: 'ada', password: 'long-enough-password' }],
     ]);
+    expect(loaded).toEqual([getSpaceAppUrl()]);
 });
 
 // A password manager fills every field and presses the button in one go, with an input event or a change event each.

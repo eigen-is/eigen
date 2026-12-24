@@ -5,7 +5,8 @@
 // opens with nothing to save, and saves and tests the default storage with it blank. A bucket typed before a switch
 // away from S3 is still there on the way back, and a save without S3 leaves it out. Each switch is named by its label
 // and described by its sentence. The days the security log keeps are a whole number between the allowed bounds. A quota
-// can be emptied and retyped, and Save refuses an empty one under its field.
+// can be emptied and retyped, and Save refuses an empty one under its field. Only an owner with 2FA of their own gets
+// the switch that requires it.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
 import { SECURITY_LOG_DAYS_MAX, SECURITY_LOG_DAYS_MIN } from '@workspace/lib/constants/settings';
@@ -54,15 +55,17 @@ const SETTINGS: ServerSettingsView = {
         },
     },
     sharing: { publicLinks: false },
-    security: { logDays: 90 },
+    security: { logDays: 90, requireTwoFactor: false },
 };
 let settings = SETTINGS;
+let ownerHasTwoFactor = true;
 const mutation = { mutate: () => {}, mutateAsync: async () => {}, isPending: false };
 const check = mock(async (_input: object) => ({ ok: true, message: 'Connected' }));
 const save = mock(async (_parts: object) => null);
 const sendTestMail = mock(() => {});
 afterEach(() => {
     settings = SETTINGS;
+    ownerHasTwoFactor = true;
     save.mockClear();
     check.mockClear();
     sendTestMail.mockClear();
@@ -90,11 +93,17 @@ mock.module('@workspace/lib/public', () => ({
     useMailEnabled: () => true,
     useHomeDataLabel: () => 'Mail, Contacts & Calendar',
 }));
+const realAuth = { ...(await import('@workspace/lib/auth')) };
+mock.module('@workspace/lib/auth', () => ({
+    ...realAuth,
+    useTwoFactorEnabled: () => ({ data: ownerHasTwoFactor }),
+}));
 const realStatus = { ...(await import('../../../components/admin/server-status-section')) };
 mock.module('../../../components/admin/server-status-section', () => ({ ServerStatusSection: () => null }));
 afterAll(() => {
     mock.module('@workspace/lib/settings', () => realSettings);
     mock.module('@workspace/lib/public', () => realPublic);
+    mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('../../../components/admin/server-status-section', () => realStatus);
 });
 
@@ -323,6 +332,26 @@ test("the security log's days save as a whole number within the bounds, and say 
     expect(save.mock.calls).toEqual([
         [{ orgName: undefined, settings: { security: { logDays: SECURITY_LOG_DAYS_MIN } } }],
     ]);
+});
+
+test('the owner requires 2FA with a switch, and a change of the log days in the same save keeps it', async () => {
+    await openPage();
+    const required = field('Require two-factor authentication');
+    expect(required.getAttribute('aria-checked')).toBe('false');
+    await act(async () => required.click());
+    await type('Days to keep the security log', '45');
+    await act(async () => pressEnter(field('Days to keep the security log')));
+    expect(save.mock.calls).toEqual([
+        [{ orgName: undefined, settings: { security: { requireTwoFactor: true, logDays: 45 } } }],
+    ]);
+});
+
+test('an owner without 2FA gets the way to set it up in place of the switch', async () => {
+    ownerHasTwoFactor = false;
+    await openPage();
+    expect(document.querySelector('[role="switch"][aria-label="Require two-factor authentication"]')).toBeNull();
+    const link = [...document.querySelectorAll('a')].find((a) => a.textContent === 'Set up two-factor authentication');
+    expect(link?.getAttribute('href')).toEndWith('/security/2fa');
 });
 
 test('the storage type select is tied to its label', async () => {

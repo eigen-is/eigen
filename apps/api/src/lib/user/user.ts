@@ -12,6 +12,7 @@ import type { auth } from '../auth/auth';
 import { getAuthDrizzleDb } from '../auth/auth';
 import { getMailDomain, getServerConfig, isMemberDomainAddress } from '../config/server-config';
 import { getTeamExists } from '../team/team';
+import { mustSetUpTwoFactor } from './member';
 
 // Inferred from the configured `auth`, so it has the columns of the plugins and Eigen's own, such as the guest marker
 // role, and matches what getSession hands the route handlers.
@@ -74,7 +75,8 @@ export async function isFormerHolder(id: string, email: string): Promise<boolean
     return row !== undefined;
 }
 
-// A session's user as the row is now, or null once the session is gone or past its expiry.
+// A session's user as the row is now, or null once the session is gone, past its expiry or only good for setting up
+// 2FA.
 export async function getSessionUser(sessionId: string): Promise<User | null> {
     const db = getAuthDrizzleDb();
     const row = await db
@@ -83,7 +85,7 @@ export async function getSessionUser(sessionId: string): Promise<User | null> {
         .innerJoin(user, eq(user.id, session.userId))
         .where(and(eq(session.id, sessionId), gt(session.expiresAt, new Date())))
         .get();
-    return row?.user ?? null;
+    return row && !mustSetUpTwoFactor(row.user) ? row.user : null;
 }
 
 // Whether the user or team an owner id names still has its row. The org is never deleted, and what is no owner id,

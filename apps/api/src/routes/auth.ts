@@ -1,7 +1,8 @@
 // Mounts better-auth's own HTTP routes under /auth and gives every other router the `auth` macro, which turns the
 // session cookie into the signed-in user or answers 401. The few routes a public link opens use `linkAuth`, which
-// goes on without a user. A guard in front of the mount refuses self sign-up, every SSO route under /auth/sso/ but a
-// provider's callback, and in demo mode the auth calls a visitor must not make.
+// goes on without a user. Both answer 403 to a session that must set up 2FA first, as reading it throws. A guard in
+// front of the mount refuses self sign-up, every SSO route under /auth/sso/ but a provider's callback, and in demo mode
+// the auth calls a visitor must not make.
 
 import { Elysia } from 'elysia';
 import { AUTH_BASE_URL, auth } from '../lib/auth/auth';

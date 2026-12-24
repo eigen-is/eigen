@@ -1,8 +1,8 @@
 // A member's account and their role in the default org. createMember makes every member account, such as setup's
 // first admin, a waitlist registration or one an admin adds in Admin, through better-auth so its user hooks join the
 // org. One an admin adds on an SSO domain may have no password and sign in by SSO alone. allowSso gives the mark
-// that lets a member's first SSO sign-in link them, and setMemberRole is the one write of a member's role. An admin
-// signs in with a password alone, so promotionNeedsPassword says when making someone an admin must set one first.
+// that lets a member's first SSO sign-in link them, and setMemberRole is the one write of a member's role. Questions
+// about how an account signs in are answered here too, such as who must still set up the 2FA this server requires.
 
 import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
 import type { AssignableRole, OrgRole } from '@workspace/lib/types/admin';
@@ -12,6 +12,7 @@ import { account, member, user as userTable } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../auth/auth';
 import { provenSsoDomains } from '../auth/sso';
 import { getMailDomain, getServerConfig } from '../config/server-config';
+import { getServerSettings } from '../config/server-settings';
 import { ApiError } from '../core/errors';
 import { checkPasswordLength, resetUserPassword } from './reset-password';
 import type { User } from './user';
@@ -105,6 +106,11 @@ export async function setMemberRole(target: User, role: AssignableRole, password
 // True when no login is a password, or when any is a sign-in provider's, whose sign-ins only a password reset ends.
 export function promotionNeedsPassword(logins: readonly Login[]): boolean {
     return logins.some(isSsoLogin) || !hasPassword(logins);
+}
+
+// 2FA guards a password sign-in alone, so guests and members who sign in by SSO are left out.
+export function mustSetUpTwoFactor(user: User): boolean {
+    return getServerSettings().security.requireTwoFactor && !user.twoFactorEnabled && hasPassword(getLogins(user.id));
 }
 
 export function hasPassword(logins: readonly Login[]): boolean {

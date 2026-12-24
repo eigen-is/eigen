@@ -1,8 +1,10 @@
 // The admin's Server settings page, in sections such as the organization's name, the sender of the server's mail,
-// the storage quotas and defaults, how long the security log is kept, and the email notifications. Its changes
-// collect in drafts on a PageForm. Once every field is valid, Save writes the ones that changed in one save and says
-// once that the page saved.
+// the storage quotas and defaults, whether 2FA is required, how long the security log is kept, and the email
+// notifications. Its changes collect in drafts on a PageForm. Once every field is valid, Save writes the ones that
+// changed in one save and says once that the page saved.
 
+import { getSpaceAppUrl } from '@workspace/lib/api';
+import { useTwoFactorEnabled } from '@workspace/lib/auth';
 import { defaultSenderAddress } from '@workspace/lib/constants/mail';
 import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
 import {
@@ -69,6 +71,7 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
     const save = useSaveServerSettingsPage(config.orgId);
     const sendTestMail = useSendTestMail();
     const { data: status } = useServerStatus();
+    const { data: twoFactorEnabled } = useTwoFactorEnabled();
 
     const {
         draft,
@@ -93,6 +96,9 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
 
     const updateMail = (patch: Partial<ServerSettings['mail']>) =>
         setDraft((prev) => ({ ...prev, mail: { ...prev.mail, ...patch } }));
+
+    const updateSecurity = (patch: Partial<ServerSettings['security']>) =>
+        setDraft((prev) => ({ ...prev, security: { ...prev.security, ...patch } }));
 
     const orgNameChanged = orgName !== config.orgName;
     // The test mail goes out from the saved sender, so an unsaved one would test the wrong thing.
@@ -273,6 +279,28 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
                 />
             </SettingsSection>
 
+            <SettingsSection title="Sign-in">
+                <SettingsRows>
+                    {twoFactorEnabled === false ? (
+                        <SettingRow
+                            label="Require two-factor authentication"
+                            description="Set it up for your own account first."
+                        >
+                            <Button variant="outline" asChild>
+                                <a href={getSpaceAppUrl('security/2fa')}>Set up two-factor authentication</a>
+                            </Button>
+                        </SettingRow>
+                    ) : (
+                        <SwitchRow
+                            label="Require two-factor authentication"
+                            description="Everyone who signs in with a password must set up 2FA before they can use Eigen, also people who are signed in now. Guests and people who sign in with SSO are not asked."
+                            checked={current.security.requireTwoFactor}
+                            onChange={(requireTwoFactor) => updateSecurity({ requireTwoFactor })}
+                        />
+                    )}
+                </SettingsRows>
+            </SettingsSection>
+
             <SettingsSection
                 title="Security log"
                 description="Eigen keeps today and this many whole days before it, and deletes older days at the next daily sweep. Backups keep their own copy. Keep at least 90 days to look back at an incident."
@@ -283,7 +311,7 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
                         min={SECURITY_LOG_DAYS_MIN}
                         max={SECURITY_LOG_DAYS_MAX}
                         value={logDays}
-                        onChange={(value) => setDraft((prev) => ({ ...prev, security: { logDays: value } }))}
+                        onChange={(logDays) => updateSecurity({ logDays })}
                         problem={problems.logDays}
                     />
                 </SettingsRows>

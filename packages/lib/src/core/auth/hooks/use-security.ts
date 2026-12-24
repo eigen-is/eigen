@@ -12,6 +12,7 @@ import { AppError, authFailure, onMutationError } from '../../api-error';
 import { useAuth } from '../auth-context';
 import { loginKeys, twoFactorKeys } from './keys';
 import { authClient } from './use-auth-client';
+import { loadIntoSession } from './use-sign-in';
 
 export function isWrongPassword(error: unknown): error is AppError {
     return error instanceof AppError && error.code === 'INVALID_PASSWORD';
@@ -127,17 +128,14 @@ export function useVerifyBackupCode() {
 }
 
 export function useDisable2FA() {
-    const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async (password: string) => {
             const result = await authClient.twoFactor.disable({ password });
             if (result.error) throw authFailure(result.error, 'Failed to disable two-factor authentication');
             return result.data;
         },
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: twoFactorKeys.all });
-            toast.success('Two-factor authentication disabled');
-        },
+        // The page shows it as off, or a server that requires 2FA opens the setup.
+        onSuccess: () => loadIntoSession(window.location.href),
         onError: onPasswordError,
     });
 }
