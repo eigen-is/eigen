@@ -6,7 +6,7 @@ The document is a Yjs document. Yjs is a library for shared data that merges con
 
 On disk a collab document is a container: a Drive folder named like a file, such as `Notes.eigendoc`. Inside is `data.db`, a SQLite file. `doc_updates` holds every update since the last snapshot, as it arrived. `doc_snapshots` holds one snapshot, the whole document state in one blob, which the updates fold into once they hold a quarter of its size or number 5,000 ([§ The fold](#the-peers-get-an-update-before-datadb-stores-it-and-the-fold-runs-after-both)). A one-row `doc_format` table names the layout of the content ([§ The content's format](#the-contents-format-is-one-row-in-datadb)). Loading a document reads the snapshot and the updates after it. The same folder holds `comments.db`, the comment threads, the media the document embeds and its version history ([COMMENTS.md](COMMENTS.md), [MEDIA-REFERENCES.md](MEDIA-REFERENCES.md), [STORAGE.md](STORAGE.md#version-snapshots-live-inside-the-container)).
 
-A live reader's browser opens one WebSocket per document, and the server keeps one `CollabDocument` in memory for each document someone has open. The two sides first exchange what the other is missing, the sync handshake (y-websocket's sync step 1 and step 2). From then on each update goes to the server, out to the other sockets, and into `data.db`. Awareness is the second thing on the socket: who is here and where their cursor is. It is never stored.
+A live reader's browser opens one WebSocket per document, and the server keeps one `CollabDocument` in memory for each document someone has open. The two sides first exchange what the other is missing, the sync handshake (y-websocket's sync step 1 and step 2). From then on each update goes to the server, out to the other sockets, and into `data.db`. Awareness is the second thing on the socket: a small state per tab that says who is here, where their cursor is and whom they follow. It is never stored.
 
 Access is Drive's ([ACL.md](ACL.md)). Only a live reader opens the socket: someone signed in who reads the document by name, as its owner, a team member or through an ACL entry, or who may write it. The socket checks that and its session when it opens and every 15 s, and write on every update. Every other reader loads the stored state over HTTP: a visitor, someone with no login on a document a public link opens ([ACL.md § A public link opens a path to anyone without a login](ACL.md#a-public-link-opens-a-path-to-anyone-without-a-login)), or someone signed in who reads only through a link or "Anyone signed in, can view". Nothing persists in the browser, so an edit the server has not acknowledged is lost on reload, and the tab warns before that happens.
 
@@ -32,7 +32,7 @@ Yjs blobs (`doc_snapshots.stateData`, `doc_updates.updateData`) are compressed a
 A read-only peer can send awareness, so `CollabDocument.handleMessage` validates an update before `applyAwarenessUpdate` rather than after. Otherwise one peer could flood or hijack the shared awareness map:
 
 - at most `MAX_AWARENESS_CLIENT_IDS` (8) client ids per connection, since a real y-websocket client owns one per doc
-- at most `MAX_AWARENESS_STATE_BYTES` (16 KiB) per state, since a legitimate state is name + color + userId + a cursor
+- at most `MAX_AWARENESS_STATE_BYTES` (16 KiB) per state, since a legitimate state is a name, a color, a user id, a cursor and a view
 - at most `MAX_AWARENESS_CLIENT_IDS` × `MAX_AWARENESS_STATE_BYTES` (128 KiB) per frame, the largest honest one, checked before the entries are read: a frame of millions of removals passes every per-entry check, and the loop over them would hold the event loop for over a second
 - the state's `user.userId` must be the session user: a client may publish presence for itself only
 - a client id belongs to the connection that declared it (`clientIdOwners`), so no peer can evict or overwrite another's cursor
@@ -42,6 +42,41 @@ A frame that breaks any rule is dropped whole, and the socket stays open. The di
 ## A collaborator's ring is placed by the code that places your own selection
 
 Every app draws a collaborator's selection as a ring in their color with their name chip, and in every app the ring is placed by the code that places your own selection, and styled only by the shared ring class (`.eigen-selection-ring` with `.eigen-selection-ring-peer` and `--peer-color`) and the shared `PresenceLabel`. No host computes a peer's box on a path of its own. A canvas or slide host hands `CursorLayer` the same `boxToStyle` its own selection chrome uses. The sheet grid turns a peer's cell into a selection with `cellSelection`, the function a press on that cell uses, so a peer in a merge is ringed around the whole merge. In every app the name chip sits above the ring's top-left corner, and only where nothing can show above, as on a sheet pane's first row, does it hang below; a Stickies column keeps just enough top room for the chip above its top card. How the grid fits the ring and the chip to its panes is [SHEETS.md § A collaborator's ring hugs the cell from inside](SHEETS.md#a-collaborators-ring-hugs-the-cell-from-inside).
+
+## The top bar shows each person once, whatever their tabs
+
+Presence is per tab, and people think in persons. So `useDocumentPeople` turns the awareness states into one row per user id, without you, and someone who drops keeps their place for 2 s, or a reload would make their picture blink. The server checks only the user id on a state, so the pictures take the name and photo from that id. A guest can't be looked up by id and keeps the name their state carries.
+
+`AppShell` draws the top bar outside the editor, so the editor hands the people over through the layout context, as a route does the document's title. The value changes only when a person comes, goes or is followed, because each change draws every reader of that context again. For the same reason a host whose render is heavy, such as a sheet or a board, reads its peers through `useAwarenessValue`, which answers a new value only when what the host reads changed. A peer's mouse sends up to 20 messages a second.
+
+## A view is shared as a place in the document, never as pixels
+
+A click on a picture follows that person: your view goes where theirs goes until you do something yourself. Two people have other windows and zooms, so what travels is a place both screens can find, and each screen works out where that is for itself. The shared half is `useFollow` in `packages/ui/src/components/collab/`. It takes a `FollowView`, the part only an editor knows: read my view, check one from another client, turn it into a place on this screen, and go there. Slides sends no view, because every tab already shares its slide. Vector sends the box of the drawing it shows with its zoom, and a follower fits that whole box, never zoomed in more than the other person.
+
+Follow uses three awareness fields and no server code:
+
+| Field | Holds | Sent |
+|---|---|---|
+| `following` | The user id of the person this tab follows | While it follows |
+| `view` | Where this tab looks, in the editor's own shape | While someone follows its user, at most every 100 ms and only a change |
+| `mouse` | The thing under the mouse, in an editor that has no mouse in `cursor` | While someone follows its user |
+
+Everyone in the document gets every awareness message, so a view that nobody watches is not sent. A hidden tab sends none, and neither does a tab that follows someone itself.
+
+- **Follow is on a person.** A reload gives a tab a new awareness id, and someone can have two tabs, so a follower watches the tab of that person whose view changed last.
+- **A chain ends at its last person.** Whoever follows Anna while she follows Tom watches Tom. A chain that comes back to someone in it has no leader, so both screens stand still until one of them scrolls.
+- **Input ends it, not a scroll event,** since the browser sends the same scroll event for the wheel and for Follow's own movement. `onOwnInput` listens on the window before anything else does, and only the pictures and the bar, which carry `FOLLOW_UI`, don't count.
+- **The view is resolved again in each frame.** What only the layout moved, such as a picture that loads above it, moves the screen at once, and what the person moved is eased. So no editor needs code for a late load, a resize or a panel that opens.
+
+`EasedPlace` is the one movement for the view and the arrow: a lerp after a lerp whose step depends on the time since the last frame. It keeps its speed when a new place comes in ten times a second, where a movement that starts again at each place jerks. All numbers of a place ease together. In Vector those are the zoom and the drawing's offset on the screen, because apart they would let the point under the mouse drift.
+
+Accepted: someone with the document open in two visible tabs is followed in the one the follower reads first, until either view changes. Reopen if people ask why Follow picked the wrong window.
+
+## A dropped socket forgets the clocks of the others
+
+Awareness numbers each state, and a client ignores one that isn't newer than what it holds. After a short drop the same states come back with the same numbers, so without help everyone would stay invisible until their next renewal, 15 s or more later. So `useCollabDoc` forgets the numbers of the others when the socket closes, and sets its own state again when it opens, which raises its number for them.
+
+Accepted: when one of two tabs in the same browser loses its socket alone, the other can miss people until they renew their state, because the two tabs share the removal over their BroadcastChannel. Reopen if a second tab is seen without its people for longer.
 
 ## A sync step 1 over 1 MiB is dropped unread
 
