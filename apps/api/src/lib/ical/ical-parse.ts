@@ -17,7 +17,7 @@ import { IMIP_METHODS } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference } from '@workspace/lib/types/owner';
 import ICAL from 'ical.js';
-import { isExpandableRrule, isOutOfRangeRecurrenceStart, isSubDailyRrule } from './recurrence-limits';
+import { isExpandableRrule, isOutOfRangeRecurrenceStart, isTooCostlyRrule } from './recurrence-limits';
 import { vtimezoneOffset } from './vtimezone';
 import { DAY_MS, recurrenceKey, recurrenceKeyIn } from './wall-clock';
 
@@ -519,7 +519,7 @@ function readResource(
                 (!(rule instanceof ICAL.Recur && rule.freq) ||
                     (untried
                         ? !isExpandableRrule(rruleRaw, tzid ? wallClockDate(startTime, tzid) : startTime)
-                        : isSubDailyRrule(rruleRaw) || isOutOfRangeRecurrenceStart(startTime)));
+                        : isTooCostlyRrule(rruleRaw) || isOutOfRangeRecurrenceStart(startTime)));
             if (rruleRaw) untried = false;
             const rrule = stripped ? null : rruleRaw;
             if (stripped || vevent.hasProperty('rdate')) hasUnindexedRecurrence = true;

@@ -5,7 +5,7 @@ import type { CalendarEvent } from '@workspace/lib/types/calendar';
 import { RRule } from 'rrule';
 import { expandRecurrence } from '../../lib/calendar/recurrence';
 import { parseIcs, parseResource, projectResource } from '../../lib/ical';
-import { isExpandableRrule, isSubDailyRrule, MAX_DATES_IN_RANGE } from '../../lib/ical/recurrence-limits';
+import { isExpandableRrule, isTooCostlyRrule, MAX_DATES_IN_RANGE } from '../../lib/ical/recurrence-limits';
 import { computeOccurrenceTimes, DAY_MS } from '../../lib/ical/wall-clock';
 import { defaultCalendarId, makeCalendar, putResource, resourceTextOf, storedEvents } from '../calendar-test-helpers';
 import { cpuClock } from '../cpu-time';
@@ -144,7 +144,7 @@ describe('isExpandableRrule', () => {
     });
 });
 
-describe('isSubDailyRrule', () => {
+describe('isTooCostlyRrule', () => {
     test.each([
         ['FREQ=HOURLY', true],
         [`FREQ=DAILY;BYHOUR=${hours};BYMINUTE=0,30`, true],
@@ -154,7 +154,7 @@ describe('isSubDailyRrule', () => {
         [`FREQ=DAILY;BYSETPOS=${positions(31)}`, false],
         [`FREQ=DAILY;BYSETPOS=${positions(32)}`, true],
     ])('%s: %p', (rrule, expected) => {
-        expect(isSubDailyRrule(rrule)).toBe(expected);
+        expect(isTooCostlyRrule(rrule)).toBe(expected);
     });
 });
 
