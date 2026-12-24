@@ -7,7 +7,7 @@ import { driveKeys, MediaResolverProvider } from '@workspace/lib/drive';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { Batch, ChartRecord, ImageRecord } from '@workspace/lib/sheets/ops';
 import { waitUntil } from '@workspace/lib/test/wait-until';
-import { cropHandle, cropOverlay, drag, loadPictures, pointer } from '@workspace/ui/test/crop-gestures';
+import { cropHandle, cropOverlay, drag, loadPictures, pointer, zoomGrip } from '@workspace/ui/test/crop-gestures';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { clickRow, menuRows } from '@workspace/ui/test/menu-rows';
@@ -344,10 +344,22 @@ describe('crop mode', () => {
         expect(cropOverlay()).not.toBeNull();
     });
 
+    // The picture grows from its top left to 500 × 125.
+    test('a zoom writes the crop alone, in one batch and one undo step', async () => {
+        const { before, open, record, batches, undo } = await mount();
+        await open();
+        await drag(zoomGrip('se'), 100, 0);
+        expect(record()).toEqual({ ...before, crop: '0.2 0 0.4 0.2' });
+        expect(batches()).toHaveLength(1);
+        await undo();
+        expect(record()).toEqual(before);
+        expect(cropOverlay()).not.toBeNull();
+    });
+
     test('a drag shows on the image before it is stored, and Escape takes back that drag only', async () => {
         const { before, open, content, record } = await mount();
         await open();
-        for (const target of [cropOverlay, () => cropHandle('e')]) {
+        for (const target of [cropOverlay, () => cropHandle('e'), () => zoomGrip('se')]) {
             const drawn = content().innerHTML;
             await drag(target(), 40, 0, false);
             expect(content().innerHTML).not.toBe(drawn);

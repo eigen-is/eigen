@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2885 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2888 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1350,7 +1350,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1571)
+## Utilities & constants (1574)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2678,6 +2678,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `pasteAnchorOffset` | `@workspace/lib/vector` | packages/lib/src/vector/clipboard.ts |
 | `PATH_COORD_MAX` | `@workspace/lib/vector` | packages/lib/src/vector/outline.ts |
 | `PATH_COORD_MIN` | `@workspace/lib/vector` | packages/lib/src/vector/outline.ts |
+| `photoBox` | `@workspace/lib/vector` | packages/lib/src/vector/crop-mode.ts |
 | `placeLayer` | `@workspace/lib/vector` | packages/lib/src/vector/scene-layers.ts |
 | `PLACEMENT_FIELDS` | `@workspace/lib/vector` | packages/lib/src/vector/scene-layers.ts |
 | `pointInFrame` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
@@ -2744,6 +2745,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `snapFrameToPhoto` | `@workspace/lib/vector` | packages/lib/src/vector/crop-mode.ts |
 | `snapPhotoToFrame` | `@workspace/lib/vector` | packages/lib/src/vector/crop-mode.ts |
 | `snapSlideFontSize` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
+| `snapZoomToFrame` | `@workspace/lib/vector` | packages/lib/src/vector/crop-mode.ts |
 | `solidFill` | `@workspace/lib/vector` | packages/lib/src/vector/fill.ts |
 | `storedElementFields` | `@workspace/lib/vector` | packages/lib/src/vector/kinds/index.ts |
 | `storedFields` | `@workspace/lib/vector` | packages/lib/src/vector/kinds/index.ts |
@@ -2885,6 +2887,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `drag` | `@workspace/ui/test/crop-gestures` | packages/ui/src/test/crop-gestures.ts |
 | `loadPictures` | `@workspace/ui/test/crop-gestures` | packages/ui/src/test/crop-gestures.ts |
 | `pointer` | `@workspace/ui/test/crop-gestures` | packages/ui/src/test/crop-gestures.ts |
+| `zoomGrip` | `@workspace/ui/test/crop-gestures` | packages/ui/src/test/crop-gestures.ts |
 | `drivePath` | `@workspace/ui/test/drive-path` | packages/ui/src/test/drive-path.ts |
 | `deleteBackward` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `expectFormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |

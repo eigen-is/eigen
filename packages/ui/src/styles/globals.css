@@ -846,6 +846,17 @@
         @apply absolute h-3 w-3 bg-background border border-selection-handle rounded-sm;
     }
 
+    /* A finger hits the zoom grips of a crop up to 12px around them. The black handles come later in the DOM, so they keep
+       their own presses. */
+    @media (pointer: coarse) {
+        .eigen-crop-overlay .eigen-selection-handle::after {
+            content: "";
+            position: absolute;
+            /* From inside the grip's 1px border. */
+            inset: -13px;
+        }
+    }
+
     /* The frame of a picture being cropped. Black with a light edge, so it reads on a dark picture and a light one. */
     .eigen-crop-frame {
         outline: 1px solid rgb(0 0 0 / 0.5);

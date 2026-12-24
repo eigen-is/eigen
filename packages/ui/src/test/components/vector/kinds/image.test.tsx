@@ -2,7 +2,7 @@
 // doc: one picture, several, a selection with something else in it, and each command one undo step. Crop mode's ways in
 // and out, its drags and its arrow keys are here too. Reset, and a crop of a fitted picture, wait for the picture's size.
 import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
-import { cropHandle, cropOverlay, drag, loadPictures, pointer } from '../../../crop-gestures';
+import { cropHandle, cropOverlay, drag, loadPictures, pointer, zoomGrip } from '../../../crop-gestures';
 import { installHappyDom } from '../../../happy-dom';
 import { clickRow, menuRows } from '../../../menu-rows';
 import { renderInDocument } from '../../../render-in-document';
@@ -452,6 +452,19 @@ describe('crop mode', () => {
         expect(cropOverlay()).not.toBeNull();
     });
 
+    // The picture grows from its top left to 500 × 200, so its right and lower side are cut off as seen.
+    test('a zoom writes the crop alone, once, in one undo step', async () => {
+        const before = stored('tall');
+        await select(['tall']);
+        await doubleClick('tall');
+        await drag(zoomGrip('se'), 100, 0);
+        expect(stored('tall')).toEqual({ ...before, crop: '0.2 0.2 0.4 0' });
+        expect(undoManager.undoStack).toHaveLength(1);
+        await act(async () => undoManager.undo());
+        expect(stored('tall')).toEqual(before);
+        expect(cropOverlay()).not.toBeNull();
+    });
+
     test('a handle dragged to the edge of the picture snaps, and a whole picture stores no crop', async () => {
         await select(['tall']);
         await doubleClick('tall');
@@ -550,14 +563,17 @@ describe('crop mode', () => {
         expect(stored('tall')).toEqual({ ...before, width: 260, crop: '0.25 0 0.1 0' });
     });
 
-    test('a drag of the picture moves it as a peer left it during the drag', async () => {
+    test.each([
+        ['a drag of the picture moves', cropOverlay, 40, '0.15 0 0.2 0'],
+        ['a zoom scales', () => zoomGrip('se'), 100, '0.2 0.2 0.28 0'],
+    ] as const)('%s it as a peer left it during the drag', async (_, target, dx, crop) => {
         const before = stored('tall');
         await select(['tall']);
         await doubleClick('tall');
-        await drag(cropOverlay(), 40, 0, false);
+        await drag(target(), dx, 0, false);
         await change('tall', { width: 260, crop: '0.25 0 0.1 0' });
-        await pointer('pointerup', document, 40, 0);
-        expect(stored('tall')).toEqual({ ...before, width: 260, crop: '0.15 0 0.2 0' });
+        await pointer('pointerup', document, dx, 0);
+        expect(stored('tall')).toEqual({ ...before, width: 260, crop });
     });
 
     // The picture's faded part starts at 200, left of its frame, and the shape in front of it covers its right part.
@@ -638,7 +654,7 @@ describe('crop mode', () => {
         await doubleClick('tall');
         const moved = await wheel();
         expect(await wheel()).not.toBe(moved);
-        for (const target of [cropOverlay(), cropHandle('e')]) {
+        for (const target of [cropOverlay(), cropHandle('e'), zoomGrip('se')]) {
             const before = scene()?.getAttribute('style');
             await drag(target, 30, 0, false);
             await wheel();

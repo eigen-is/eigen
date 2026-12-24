@@ -101,15 +101,15 @@ function writeFrame(editor: Editor, pos: number, start: Box, { frame, crop }: Cr
     });
 }
 
-// Moves the picture as stored now under its frame, so a peer's resize done meanwhile stays.
-function movePicture(editor: Editor, pos: number, dx: number, dy: number) {
+// Moves or zooms the picture as stored now under its frame, so a peer's resize done meanwhile stays.
+function movePicture(editor: Editor, pos: number, change: Extract<CropChange, { kind: 'photo' }>) {
     const figure = readFigureAttrs(editor.state.doc.nodeAt(pos)?.attrs ?? {});
     const { width } = figure;
     const ratio = pictureRatio(editor.view, pos);
     const height = figure.height ?? (width && ratio ? width / ratio : null);
     if (!width || !height) return;
     const start = cropStart(figure, { width, height });
-    const crop = serializeCrop(applyCropChange(start, { kind: 'photo', dx, dy }, flipsOf(figure)).crop);
+    const crop = serializeCrop(applyCropChange(start, change, flipsOf(figure)).crop);
     if (crop === serializeCrop(start.crop)) return;
     editor.commands.resizeFigure(pos, { crop: crop || null, ...(!figure.height && { height: start.frame.height }) });
 }
@@ -125,7 +125,7 @@ export const CropKeys = Extension.create({
         const nudge = (dx: number, dy: number) => () => {
             const pos = selectedFigureAt(editor.state, 'figure');
             if (pos === null || !isCropping(editor.state)) return false;
-            movePicture(editor, pos, dx, dy);
+            movePicture(editor, pos, { kind: 'photo', dx, dy });
             return true;
         };
         const arrows = ARROW_KEYS.flatMap(([key, x, y]) => [
@@ -217,7 +217,7 @@ export function FigureCrop({ editor, getPos, figure, src, size, getMaxWidth, scr
                 onCommit={(change, start) => {
                     const pos = getPos();
                     if (pos === undefined) return;
-                    if (change.kind === 'photo') movePicture(editor, pos, change.dx, change.dy);
+                    if (change.kind === 'photo') movePicture(editor, pos, change);
                     else writeFrame(editor, pos, start.frame, applied(change, start));
                 }}
                 onGestureEnd={() => {
