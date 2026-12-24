@@ -483,6 +483,7 @@ type ExpiryPickerProps = { end: Date | null; onChange: (end: Date | null) => voi
 function ExpiryPicker({ end, onChange }: ExpiryPickerProps) {
     const [open, setOpen] = useState(false);
     const now = useNow();
+    const firstDay = addDays(now, 1);
     const lastDay = end ? lastDayBefore(end) : undefined;
     return (
         // Modal, so the keyboard stays in the calendar and not in the dialog under it.
@@ -501,7 +502,7 @@ function ExpiryPicker({ end, onChange }: ExpiryPickerProps) {
                 className="w-auto p-3"
                 align="start"
                 // Radix would focus the previous-month arrow, and the calendar's own autoFocus loses to the dialog's
-                // focus trap, so the picked day, else the first that can be picked, is focused here.
+                // focus trap.
                 onOpenAutoFocus={(event) => {
                     event.preventDefault();
                     if (!(event.currentTarget instanceof HTMLElement)) return;
@@ -516,9 +517,9 @@ function ExpiryPicker({ end, onChange }: ExpiryPickerProps) {
                     mode="single"
                     required
                     selected={lastDay}
-                    defaultMonth={lastDay ?? now}
+                    defaultMonth={lastDay && lastDay > firstDay ? lastDay : firstDay}
                     today={now}
-                    disabled={{ before: addDays(now, 1) }}
+                    disabled={{ before: firstDay }}
                     onSelect={(day) => onChange(addDays(day, 1))}
                 />
                 <div className="mt-2 flex items-center justify-between">

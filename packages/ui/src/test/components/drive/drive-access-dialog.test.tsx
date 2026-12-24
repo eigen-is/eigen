@@ -1146,6 +1146,20 @@ test('the calendar offers days from tomorrow on, with the focus on the last day 
     expect(focusedDay()).toBe('2026-12-22');
 });
 
+// 31 January 2027 is a Sunday, so its month shows no day after it.
+test.each([
+    { name: 'Add expiry', end: null, reads: 'Add expiry' },
+    { name: 'an access that ends tonight', end: endAfter(2027, 0, 31), reads: 'Access expires 31 Jan 2027' },
+])('on the last day of a month $name opens the next month, with the focus on its first day', async ({ end, reads }) => {
+    setSystemTime(new Date(2027, 0, 31, 10, 0));
+    sharedPath = { ...notes, visibility: 'link', visibilityExpiresAt: end };
+    await open();
+    expect(lastDay()).toBe(reads);
+    await click(endTrigger());
+    expect(popover()?.querySelector('[role="grid"]')?.getAttribute('aria-label')).toBe('February 2027');
+    expect(focusedDay()).toBe('2027-02-01');
+});
+
 test('a day picked with Enter and Done change the date without saving', async () => {
     setSystemTime(TODAY);
     sharedPath = { ...notes, visibility: 'public-read', visibilityExpiresAt: endAfter(2026, 11, 31) };
