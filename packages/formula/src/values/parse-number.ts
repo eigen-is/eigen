@@ -1,8 +1,8 @@
-// Text read as a number, the way a person could type one into a cell: a plain or decorated number, a fraction, a
-// date or a time, in one fixed notation (a point for decimals, a comma between thousands, the month before the
-// day). Whatever coerces text, such as an operator or a criterion, does it through parseNumber, so what coerces is
-// what could have been typed, and parseDateTime reads only the dates and times. It reads character codes and never
-// asks the host: no Date and no clock, so the year of a date without one is given, or such a date is no date.
+// Text read as a number, the way a person could write one: a plain or decorated number, a fraction, a date or a time,
+// in one fixed notation (a point for decimals, a comma between thousands, the month before the day). Whatever coerces
+// text, such as an operator or a criterion, does it through parseNumber, and parseDateTime reads only the dates and
+// times. A typed cell reads its numbers here too but lets fewer texts through: 1/2/2026, 4 PM and 1 1/2 are numbers to
+// a formula and text in a cell. No Date and no clock is asked, so the year of a date without one is given, or it is none.
 
 import {
     COLON,
@@ -28,7 +28,11 @@ const SLASH = 47;
 const LOWER_M = 109;
 const LOWER_P = 112;
 const ARABIC_ZERO = 1632;
-const EURO = 8364;
+const POUND = 163;
+const YEN = 165;
+// Unicode's block of currency signs, the euro among them.
+const FIRST_CURRENCY = 0x20a0;
+const LAST_CURRENCY = 0x20cf;
 
 // A typed number keeps this many significant digits; the digits after them count as zeros.
 const DIGITS_KEPT = 15;
@@ -93,7 +97,7 @@ function readDecorated(text: string, start: number, end: number): number | undef
             signed = true;
             negative = code === MINUS;
             at = spacesEnd(text, at + 1) - 1;
-        } else if (!currency && (code === DOLLAR || code === EURO)) {
+        } else if (!currency && isCurrency(code)) {
             currency = true;
             at = spacesEnd(text, at + 1) - 1;
         } else break;
@@ -146,7 +150,8 @@ function readDecorated(text: string, start: number, end: number): number | undef
     const inside = percentEnd(text, at, end);
     let percent = inside > at;
     at = inside;
-    if (!currency && at < end && text.charCodeAt(at) === EURO) at += 1;
+    const signAt = spacesEnd(text, at);
+    if (!currency && isCurrency(text.charCodeAt(signAt))) at = signAt + 1;
     if (bracketed) {
         if (text.charCodeAt(at) !== CLOSE) return undefined;
         at += 1;
@@ -213,9 +218,8 @@ function readDateTime(text: string, start: number, end: number, thisYear: number
     return date === undefined ? undefined : date + time;
 }
 
-// A date of three parts, in digits with / or - between them or with the month by name, or of two: a month and a
-// year of four digits, or that year and a month by name, which is its first day, or a month and a day of
-// `thisYear`. A year of four digits comes first or last. A month by name may touch its digits, as in 2026JANUARY1.
+// A date of three parts, such as 1/5/2026 or 2026JANUARY1, or of two: a month and a year of four digits, which is its
+// first day, or a month and a day of `thisYear`.
 function readDate(text: string, from: number, to: number, thisYear: number | undefined): number | undefined {
     const named = !isDigit(text.charCodeAt(from));
     const firstEnd = named ? lettersEnd(text, from, to) : digitsEnd(text, from, to);
@@ -337,6 +341,10 @@ function mayBeMonth(text: string, from: number, to: number): boolean {
 function digitOf(code: number): number {
     if (code >= ARABIC_ZERO && code <= ARABIC_ZERO + 9) return code - ARABIC_ZERO;
     return isDigit(code) ? code - ZERO : -1;
+}
+
+function isCurrency(code: number): boolean {
+    return code === DOLLAR || code === POUND || code === YEN || (code >= FIRST_CURRENCY && code <= LAST_CURRENCY);
 }
 
 // Past spaces and one percent sign, or `from` when no percent sign follows.

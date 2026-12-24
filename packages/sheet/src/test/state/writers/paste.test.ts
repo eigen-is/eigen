@@ -668,6 +668,17 @@ describe('a paste of a table from another program', () => {
         ]);
     });
 
+    test('a text is what the table shows: an apostrophe stays, and a date without its year is no date', () => {
+        const { sheet, paste } = pasting({});
+        paste('A1', { html: table("<tr><td>'t Hart</td><td>15-Jun</td><td>15-Jun-24</td><td>#N/A</td></tr>") });
+        expect([0, 1, 2, 3].map((column) => sheet().content(0, column))).toEqual([
+            { v: "'t Hart" },
+            { v: '15-Jun' },
+            { v: 45458 },
+            { v: '#N/A', e: 1 },
+        ]);
+    });
+
     test("reads a look from the cell's class rule and from its own style, and a percent's format from its text", () => {
         const style = `<!--td {color:black;font-weight:400;}
 .xl65 {font-weight:700;}
@@ -926,6 +937,25 @@ describe('a paste of plain text', () => {
         expect([sheet().merge(0, 1), sheet().value(0, 2), sheet().value(1, 0)]).toEqual([undefined, 'c', 'kept']);
         paste('E1', { text: 'a' });
         expect([batches.length, ctx.warning]).toEqual([1, 'This edit would cut merged cells in two.']);
+    });
+
+    test('each text is read as typed into its cell: one batch gives, keeps and clears the number formats', () => {
+        const { sheet, paste, batches } = pasting({
+            cells: { A3: 46026 },
+            looks: [
+                ['A2', { fa: '0.00' }],
+                ['A3', { fa: 'dd/MM/yyyy' }],
+            ],
+        });
+        paste('A1', { text: '€5\n€5\n5\n(€1,234.50)\n=DATE(2026,1,5)' });
+        expect([0, 1, 2, 3, 4].map((row) => sheet().display(row, 0))).toEqual([
+            '€5.00',
+            '5.00',
+            '5',
+            '-€1,234.50',
+            '05/01/2026',
+        ]);
+        expect(batches).toHaveLength(1);
     });
 
     test('a text past the bound of a batch is refused before it is read', () => {

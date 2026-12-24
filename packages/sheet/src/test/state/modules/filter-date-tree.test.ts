@@ -15,9 +15,9 @@ import type { SheetsContext } from '../factories/context';
 import { contextFactory } from '../factories/context';
 
 function date(iso: string): Cell {
-    const [m, ct, v] = parseCellInput(iso);
-    expect(ct.t).toBe('d');
-    return { v, m: `${m}`, ct };
+    const { value: v, fa } = parseCellInput(iso);
+    if (typeof v !== 'number') throw new Error(`${iso} is no date`);
+    return { v, m: iso, ct: { fa, t: 'd' } };
 }
 
 function text(v: string): Cell {

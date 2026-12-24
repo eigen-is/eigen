@@ -18,12 +18,9 @@
     "@workspace/lib": "workspace:*",
     "@workspace/ui": "workspace:*",
     "dayjs": "^1.11.23",
-    "es-toolkit": "^1.54.0",
-    "numeral": "^2.0.6",
-    "numfmt": "^4.1.5"
+    "es-toolkit": "^1.54.0"
   },
   "devDependencies": {
-    "@types/numeral": "^2.0.5",
     "happy-dom": "^21.0.4"
   },
   "peerDependencies": {

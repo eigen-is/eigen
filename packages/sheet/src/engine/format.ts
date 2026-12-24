@@ -1,35 +1,18 @@
-// A cell's value as text: what the grid shows, how General aligns it, where wrapped text breaks, and the type and
-// format that typed input infers, such as "25%" read as 0.25 in a percent format. The number format itself is the
-// formula package's numberDisplay.
+// Between a cell's value and its text, both ways. How the grid, a copy and the export show a value: its alignment, where
+// wrapped text breaks, a number on the clipboard. And what a typed text is: 25% is 0.25 in a percent format, and that
+// format and the cell's own decide which one the cell then has. The writers of typed cells and the filter menu read text
+// here; showing a number in its format is the formula package's numberDisplay.
 
-import { isError, numberDisplay } from '@workspace/formula/format';
-import { ERROR_LITERALS } from '@workspace/formula/text';
+import { formatKind, isError } from '@workspace/formula/format';
+import { parseDateTime, parseNumber, serialDate } from '@workspace/formula/text';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
-import numeral from 'numeral';
 import type { Literal } from './book/handle';
-import type { CellType } from './types';
-import { ID_CARD_NUMBER, isdatetime, isPlainNumber, isRealNum } from './validation';
+import { ID_CARD_NUMBER, isPlainNumber } from './validation';
 
-const DAY_MS = 86_400_000;
-// Excel serial 1 is 1900-01-01, and serial 60 is the 1900-02-29 that never existed
-// (the Lotus leap-year bug), so every date from 1900-03-01 on sits one day later.
-const EXCEL_EPOCH_MS = Date.UTC(1899, 11, 31);
-const LOTUS_LEAP_MS = Date.UTC(1900, 2, 1);
-
-// A Date's Excel serial, from its local calendar fields: a Date a person typed or picked means that local day, which
-// west of Greenwich is the day before in UTC.
-export function dateToSerial(value: Date): number {
-    const local = Date.UTC(
-        value.getFullYear(),
-        value.getMonth(),
-        value.getDate(),
-        value.getHours(),
-        value.getMinutes(),
-        value.getSeconds(),
-        value.getMilliseconds(),
-    );
-    return (local - EXCEL_EPOCH_MS + (local >= LOTUS_LEAP_MS ? DAY_MS : 0)) / DAY_MS;
-}
+// The formats of the menu's Date, Time and Date time, which a formula such as TODAY gives its cell too.
+export const DATE_FORMAT = 'dd/MM/yyyy';
+export const TIME_FORMAT = 'HH:mm:ss';
+export const DATE_TIME_FORMAT = `${DATE_FORMAT} ${TIME_FORMAT}`;
 
 // Excel's uppercase TRUE/FALSE, for a typed or imported boolean and a formula's alike.
 export function booleanDisplay(value: boolean): string {
@@ -80,93 +63,97 @@ export function breaksLineAfter(code: number): boolean {
     );
 }
 
-// A decimal as a person types one, such as "-1,000.50" or ".5": a sign, digits that commas group by threes, a point
-// and its fraction. The groups are its first capture and the fraction its second.
-const DECIMAL = /^\s*[+-]?(?=\.?\d)(?:\d+((?:,\d{3})+)|\d*)(?:\.(\d*))?\s*$/;
+// One number with the marks an amount has, such as "(€1,000.50)" or "-12.5 %": what stands before the digits, the
+// digits with their commas, the decimals and what stands behind.
+const AMOUNT = /^([\s(+\-\p{Sc}]*)(?=[.\d])([\d,]*)(?:\.(\d*))?([\s)%\p{Sc}]*)$/u;
 
-// A time of day on its own, such as 13:45 or 1:45:30 PM, which a cell holds as the fraction of a day it is.
-const TIME = /^(\d{1,2}):([0-5]\d)(?::([0-5]\d))?(?:\s?([AP]M))?$/i;
+// The time a text ends with, such as 13:45 or 1:45:30 PM: its hours, its seconds and its half of the day.
+const CLOCK = /(?:^|\s)(\d{1,4}):[0-5]\d(:[0-5]\d)?(\s?[AP]M)?$/i;
 
-// The format a typed decimal asks for: grouped where it is, with its decimals, up to nine.
-function decimalFormat([, groups, fraction]: RegExpExecArray): string {
-    return `${groups ? '#,##0' : '0'}${fraction ? `.${'0'.repeat(Math.min(fraction.length, 9))}` : ''}`;
+const YEAR_FIRST = /^\d{4}([/-])\d\d?\1\d\d?$/;
+
+// A date with its month by name, by what comes first: the day, the year or the month. A year is two or four digits.
+const WRITTEN =
+    /^(?:\d\d?[ /-]*[a-z]+(?:[ /-]*\d\d(?:\d\d)?)?|\d{4}[ /-]*[a-z]+(?:[ /-]*\d\d?)?|[a-z]+[ /-]*\d[\d, ]*)$/i;
+
+// A day and a month alone. One that touches its day or a mark before it, such as MAR1 or JUN-24, is a code.
+const YEARLESS = /^(?:\d\d?[ /-]+[a-z]+|[a-z]+ +\d\d?)$/i;
+
+// A year of four digits before this one is a part of a code, such as 1234-5-6, as Excel has no such dates.
+const FIRST_YEAR = 1900;
+
+// Hours, minutes or seconds that count on past a day, an hour or a minute, as in [h]:mm.
+const ELAPSED = /\[(?:h+|m+|s+)\]/i;
+
+// The no-break spaces that text copied from a web page has where a person types a space, as in 5 €.
+const NO_BREAK_SPACE = /[\u00a0\u202f]/g;
+
+// A person's typed text as a number, a boolean or itself, with the number format a number brings: 1,000.50 is 1000.5 in
+// #,##0.00, and 3.5 brings none, as in Excel. A date without a year is of `year`, or text when none is given.
+export function parseCellInput(text: string, year?: number): { value: string | number | boolean; fa?: string } {
+    const typed = text.replace(NO_BREAK_SPACE, ' ').trim();
+    if (/^(true|false)$/i.test(text)) return { value: text.toUpperCase() === 'TRUE' };
+    if (ID_CARD_NUMBER.test(typed)) return { value: text };
+    if (isPlainNumber(typed)) return { value: Number(typed) };
+    const amount = AMOUNT.exec(typed);
+    const number = amount ? parseNumber(typed) : undefined;
+    if (amount && number !== undefined) return { value: number, fa: amountFormat(amount) };
+    return readDate(typed, year) ?? { value: text };
 }
 
-// The display text, type and value a person's typed input infers, such as "1,000.50" read as 1000.5 in #,##0.00.
-export function parseCellInput(value: string | number | boolean): [string, CellType, string | number | boolean] {
-    const text = String(value);
-    const magnitude = Math.abs(parseFloat(text));
-    let m: string;
-    let ct: CellType;
-    let v: string | number | boolean = value;
-    const percent = text.endsWith('%');
-    const decimal = DECIMAL.exec(percent ? text.slice(0, -1) : text);
-    const time = TIME.exec(text);
+// A text the marks of a date or a time let through, as a formula reads it. Hours past a day alone are a duration.
+function readDate(typed: string, year: number | undefined): { value: number; fa: string } | undefined {
+    const clock = CLOCK.exec(typed);
+    const date = clock ? typed.slice(0, clock.index).trimEnd() : typed;
+    const elapsed = clock !== null && Number(clock[1]) > 23;
+    if (date !== '' && (elapsed || !(YEAR_FIRST.test(date) || WRITTEN.test(date)))) return undefined;
+    const yearless = YEARLESS.test(date);
+    // The engine reads AM and PM only after a space.
+    const value = parseDateTime(typed.replace(/\s?([AP]M)$/i, ' $1'), yearless ? year : undefined);
+    if (value === undefined || Number(/\d{4}/.exec(date)?.[0] ?? FIRST_YEAR) < FIRST_YEAR) return undefined;
+    // It also reads Feb 30 as 1 February 1930, another day than the text names.
+    if (yearless && serialDate(Math.floor(value)).day !== Number(/\d+/.exec(date)?.[0])) return undefined;
+    const time = clock && `${elapsed ? '[h]' : 'h'}:mm${clock[2] ? ':ss' : ''}${clock[3] ? ' AM/PM' : ''}`;
+    return { value, fa: [date && dateFormat(date), time].filter(Boolean).join(' ') };
+}
 
-    if (text.startsWith("'")) {
-        m = text.substring(1);
-        ct = { fa: '@', t: 's' };
-    } else if (text.toUpperCase() === 'TRUE') {
-        m = booleanDisplay(true);
-        ct = { fa: 'General', t: 'b' };
-        v = true;
-    } else if (text.toUpperCase() === 'FALSE') {
-        m = booleanDisplay(false);
-        ct = { fa: 'General', t: 'b' };
-        v = false;
-    } else if (ERROR_LITERALS.includes(text)) {
-        m = text;
-        ct = { fa: 'General', t: 'e' };
-    } else if (ID_CARD_NUMBER.test(text)) {
-        m = text;
-        ct = { fa: '@', t: 's' };
-    } else if (
-        isRealNum(value) &&
-        Number.isFinite(magnitude) &&
-        magnitude > 0 &&
-        (magnitude >= 1e11 || magnitude < 1e-9)
-    ) {
-        v = parseFloat(text);
-        const [, digits] = /\.(\d+)e/.exec(v.toExponential()) ?? [];
-        const fa = digits ? `#0.${'0'.repeat(Math.min(digits.length, 5))}E+00` : '#0.E+00';
-        ct = { fa, t: 'n' };
-        m = numberDisplay(v, fa);
-    } else if (text.includes('%')) {
-        if (percent && decimal) {
-            const fa = `${decimalFormat(decimal)}%`;
-            ct = { fa, t: 'n' };
-            v = numeral(value).value() ?? 0;
-            m = numberDisplay(v, fa);
-        } else {
-            m = text;
-            ct = { fa: '@', t: 's' };
-        }
-    } else if (decimal && /[.,]/.test(text)) {
-        const fa = decimalFormat(decimal);
-        ct = { fa, t: 'n' };
-        v = Number(text.replace(/,/g, ''));
-        m = numberDisplay(v, fa);
-    } else if (isPlainNumber(value)) {
-        v = parseFloat(text);
-        m = numberDisplay(v);
-        ct = { fa: 'General', t: 'n' };
-    } else if (isdatetime(value, '24') || isdatetime(value, '12')) {
-        v = dateToSerial(new Date(text.replace(/-/g, '/').replace(/\s?(AM|PM)/i, ' $1')));
-        const clock = `h:mm${/:\d+:/.test(text) ? ':ss' : ''}${/[AP]M$/i.test(text) ? ' AM/PM' : ''}`;
-        const fa = Number.isInteger(v) ? 'yyyy-MM-dd' : `yyyy-MM-dd ${clock}`;
-        ct = { fa, t: 'd' };
-        m = numberDisplay(v, fa);
-    } else if (time && Number(time[1]) <= (time[4] ? 12 : 23)) {
-        const [, hour, minute, second = '0', half] = time;
-        const hours = half ? (Number(hour) % 12) + (half.toUpperCase() === 'PM' ? 12 : 0) : Number(hour);
-        v = (hours * 3600 + Number(minute) * 60 + Number(second)) / 86400;
-        const fa = `h:mm${time[3] ? ':ss' : ''}${half ? ' AM/PM' : ''}`;
-        ct = { fa, t: 'd' };
-        m = numberDisplay(v, fa);
-    } else {
-        m = text;
-        ct = { fa: 'General', t: 'g' };
-    }
+// The format that shows a date as it was typed, an all-digit one with its zeros.
+function dateFormat(date: string): string {
+    if (YEAR_FIRST.test(date)) return 'yyyy-MM-dd';
+    return date
+        .replace(/[a-z]+/i, (month) => (month.length === 3 ? 'MMM' : 'MMMM'))
+        .replace(/\d{4}/, 'yyyy')
+        .replace(/^(\d\d?\D+)\d\d$/, '$1yy')
+        .replace(/0\d/, 'dd')
+        .replace(/\d+/, 'd');
+}
 
-    return [m, ct, v];
+// A currency brings two decimals however it was typed, or 7.50 typed over €5 would show €8.
+function amountFormat([, before, whole, fraction = '', behind]: RegExpExecArray): string | undefined {
+    const grouped = whole.includes(',');
+    const number = `${grouped ? '#,##0' : '0'}${fraction && `.${'0'.repeat(Math.min(fraction.length, 9))}`}`;
+    if (behind.includes('%')) return `${number}%`;
+    const [first = ''] = /\p{Sc}/u.exec(before) ?? [];
+    const [last = ''] = /\s*\p{Sc}/u.exec(behind) ?? [];
+    if (first || last) return `${first}#,##0.00${last}`;
+    return grouped ? number : undefined;
+}
+
+// The number format a cell has once a number is typed into it: its own where that shows the kind of number typed, else
+// the one the number brings. A time of day shows no duration, as 40:00 would be 16:00.
+export function formatAfter(held: string, brought = 'General'): string {
+    if (held === 'General') return brought;
+    const heldKind = formatKind(held);
+    const broughtKind = formatKind(brought);
+    if (ELAPSED.test(brought) && !ELAPSED.test(held)) return brought;
+    const own = currencyOf(held);
+    const currency = currencyOf(brought);
+    if (heldKind === broughtKind) return own && currency && !own.includes(currency) ? brought : held;
+    return heldKind === 'percent' && broughtKind === 'amount' && !currency ? held : brought;
+}
+
+// The currency a number format shows, such as € in €0.00 and in Excel's [$€-409]0.00, whose [$ is no dollar.
+export function currencyOf(fa: string): string | undefined {
+    const found = /\[\$([^\]-]+)|(?<!\[)\p{Sc}/u.exec(fa);
+    return found?.[1] ?? found?.[0];
 }

@@ -28,8 +28,8 @@ Accepted: the transcendental functions, such as `LN`, `EXP`, `LOG`, the trigonom
 | Entry | What it holds |
 |---|---|
 | `@workspace/formula` | The engine, the function registry `FUNCTIONS`, `staysFixed` and the error values |
-| `@workspace/formula/text` | The parser and printers, A1 labels, sheet names, the edit transforms, the xlsx dialect and the stored-format constants |
-| `@workspace/formula/format` | Number display and `isError` |
+| `@workspace/formula/text` | The parser and printers, A1 labels, sheet names, the edit transforms, the xlsx dialect, the stored-format constants and the reading of a typed number or date |
+| `@workspace/formula/format` | Number display, what kind of number a format shows, and `isError` |
 | `@workspace/formula/names` | The function names and their argument counts, for the formula editor's hints |
 
 The root entry is the whole engine, so a biome rule lets `packages/sheet` import it only under `src/engine/book/` and its tests. That code runs in the worker, and the page's bundle does not carry it. `packages/lib`, which every app and the server load, imports only `/format` and a few names from `/text`, its stored-format constants, the sheet-name key and finder, the range parser and the date serials ([ARCHITECTURE.md § Dependency direction](ARCHITECTURE.md#dependency-direction)).
@@ -70,7 +70,7 @@ Texts live in a string table (`src/store/strings.ts`): each distinct text once u
 
 A number, a text and a boolean are the JavaScript types, and a blank is `null` (`src/values/value.ts`). An error is one frozen object per kind, compared by identity (`src/values/errors.ts`).
 
-Each coercion is one function for operators and arguments alike (`src/values/coerce.ts`). A text is a number when a person could have typed it into a cell as one, and a failed coercion is `#VALUE!`. All values have one order (`src/values/compare.ts`): numbers, then texts, then FALSE, then TRUE. Numbers compare at Excel's 15 significant digits, so `=0.1+0.2=0.3` is TRUE, but arithmetic keeps every bit.
+Each coercion is one function for operators and arguments alike (`src/values/coerce.ts`). A text is a number when `parseNumber` (`src/values/parse-number.ts`) reads it as one, and a failed coercion is `#VALUE!`. A typed cell takes its numbers and dates from the same file but lets fewer texts through, so `1/2/2026` is a date in a formula and text in a cell ([SHEETS.md](SHEETS.md#typed-text-is-read-by-one-reader-with-no-locale)). All values have one order (`src/values/compare.ts`): numbers, then texts, then FALSE, then TRUE. Numbers compare at Excel's 15 significant digits, so `=0.1+0.2=0.3` is TRUE, but arithmetic keeps every bit.
 
 Text compares on its upper-cased key, so case never matters. Its order is the engine's own, set by Excel's recorded rows (`src/values/text-order.ts`). The runtime's collation follows the language data of whichever browser or server runs it, and a sorted lookup must find the same row on every tab and on the server.
 
@@ -250,6 +250,7 @@ Each line is a decided choice. Five more have sections of their own: [the day li
 - `&` and `CONCATENATE` past 32,767 characters are `#VALUE!`, where Excel cuts the text.
 - Text lengths count UTF-16 code units, so an emoji is 2 where Excel for the web counts 1 (`src/values/characters.ts`).
 - A date text also reads as Google Sheets reads it: a month by name may touch its digits and follow a year of four digits, and the comma after its day may go, so `2026JANUARY1` and `January 1 2026` are dates where Excel refuses them (`readDate` in `src/values/parse-number.ts`). Where a month by name touches its digits or follows its year, the year is four digits as written, so `12Dec3` stays text. As in Google, this holds wherever text is read as a number, such as a criterion of `COUNTIF`, arithmetic on text and `TEXT`.
+- A currency text is a number whatever its sign: `$`, `£`, `¥` or one of Unicode's currency block such as `€` and `₹`, before or behind the number, with or without spaces (`readDecorated`). So `="£5"*2` is 10, where Excel reads only its region's own sign. A currency by its letters, such as `5 EUR`, is text.
 - A 1×1 array is a single value: `TYPE({"a"})` is 2 where Excel says 64.
 - An exact `MATCH` finds what `=` calls equal: over `=0.1+0.2` in D1, `MATCH(0.3,D1,0)` is 1, where Excel answers `#N/A`.
 - An approximate search halves the list and assumes it is sorted. On unsorted data Excel walks cell by cell in places and can land elsewhere, but its walk reads every cell of a long run. The 47 rows that differ are `PICKED` in `src/test/functions/search-order.test.ts`.

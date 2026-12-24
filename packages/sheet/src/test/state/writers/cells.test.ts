@@ -258,6 +258,20 @@ describe('autosum', () => {
         expect(batches).toHaveLength(1);
     });
 
+    test('a sum wears the format of what it sums', () => {
+        const { ctx, apply, sheet, batches } = writerGrid({
+            cells: { A1: 5, B1: 0.5, A2: 7, B2: 0.25 },
+            looks: [
+                ['A1:A2', { fa: '€#,##0.00' }],
+                ['B1:B2', { fa: '0%' }],
+            ],
+        });
+        select(ctx, 'A1:B2');
+        autosum(ctx, apply, 'sum');
+        expect([sheet().display(2, 0), sheet().display(2, 1)]).toEqual(['€12.00', '75%']);
+        expect(batches).toHaveLength(1);
+    });
+
     test('a text stops the walk back for numbers', () => {
         expect(sumOver({ B1: 5, B2: 'x', B3: 1, B4: 2 }, 'B5').input.textContent).toBe('=SUM(B3:B4)');
     });
@@ -361,11 +375,11 @@ describe('replaceCells', () => {
         expect(replaceCells(ctx, apply, cells, 'cat', 'cow', opts, false)).toBe(3);
     });
 
-    test('keeps the case of each match where asked, and a $1 as it is', () => {
+    test('keeps the case of each match where asked, and a $& as it is', () => {
         const { ctx, apply, sheet } = writerGrid({ cells: { A1: 'Cat cat', A2: 'cat' } });
         replaceCells(ctx, apply, [{ sheetId: 's1', r: 0, c: 0 }], 'cat', 'dog', opts, true);
-        replaceCells(ctx, apply, [{ sheetId: 's1', r: 1, c: 0 }], 'cat', '$1', opts, false);
-        expect([sheet().value(0, 0), sheet().value(1, 0)]).toEqual(['Dog dog', '$1']);
+        replaceCells(ctx, apply, [{ sheetId: 's1', r: 1, c: 0 }], 'cat', '$&', opts, false);
+        expect([sheet().value(0, 0), sheet().value(1, 0)]).toEqual(['Dog dog', '$&']);
     });
 
     test('a replaced number is read as typed, a formula is left alone, and a cell that no longer matches too', () => {

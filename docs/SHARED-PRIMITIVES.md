@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2832 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2835 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -777,7 +777,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (553)
+## Types (552)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -864,7 +864,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `CellLinkType` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `CellMatrix` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `CellStyle` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
-| `CellType` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `ConditionalFormat` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `ConditionalFormatConditionName` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `ConditionalFormatRule` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
@@ -1335,7 +1334,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1533)
+## Utilities & constants (1537)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1355,6 +1354,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SPILL` | `@workspace/formula` | packages/formula/src/values/errors.ts |
 | `staysFixed` | `@workspace/formula` | packages/formula/src/eval/facts.ts |
 | `VALUE` | `@workspace/formula` | packages/formula/src/values/errors.ts |
+| `formatKind` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |
 | `isError` | `@workspace/formula/format` | packages/formula/src/values/value.ts |
 | `numberDisplay` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |
 | `numberFormatError` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |
@@ -1367,6 +1367,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `dateSerial` | `@workspace/formula/text` | packages/formula/src/values/dates.ts |
 | `daysInMonth` | `@workspace/formula/text` | packages/formula/src/values/dates.ts |
 | `editOf` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
+| `endsAt` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
 | `ERROR_LITERALS` | `@workspace/formula/text` | packages/formula/src/text/lexer.ts |
 | `findSheetByName` | `@workspace/formula/text` | packages/formula/src/text/sheet-name.ts |
 | `firstPushed` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
@@ -1389,6 +1390,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `NodeKind` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
 | `parseA1` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseA1Range` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
+| `parseDateTime` | `@workspace/formula/text` | packages/formula/src/values/parse-number.ts |
+| `parseNumber` | `@workspace/formula/text` | packages/formula/src/values/parse-number.ts |
 | `parseRangeText` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseStored` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseXlsx` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |

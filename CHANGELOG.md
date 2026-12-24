@@ -11,6 +11,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Formulas in conditional formatting** — color cells by a formula of your own, such as `=$A1>10`
 - **Text style in conditional formatting** — a rule can make text bold, italic, underlined or struck through, and **Stop if true** keeps the rules below it off its cells
 - **Color scales in Sheets** — a color can stand at a number, a percent or a percentile, typed or read from a cell with a formula such as `=F1`. Excel files keep such a scale, coming in and going out
+- **Formulas that show dates and money in Sheets** — a formula takes its number format from what it calculates with. `=TODAY()` shows a date instead of a number such as 46379, and a sum of euros shows euros
 - **Paste values only in Sheets** — Ctrl+Shift+V (Mac: ⇧⌘V, in Safari ⌥⇧⌘V) or the **Edit** or right-click menu pastes the values of copied cells without formulas or formatting. The cells you paste into keep their own look
 - **Drop-down lists in Sheets** — a new drop-down list starts with the values its cells already hold, and each option has its own line. Give an option a color, and its cells show it as a colored pill
 - **Cells that don't fit a rule** — while you edit a data validation rule in Sheets, the panel counts the cells that break it. **Show** takes you to the next one
@@ -35,6 +36,9 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Previews in Drive** — the details beside the list no longer go blank between two files, and a document's preview no longer flashes at full size. In Quick preview, the photos before and after load ahead, so an arrow key shows them sooner
 - **Long chats, big drawings and long docs** — sending a message in a long chat, moving through a big folder in Drive, panning a big drawing, typing in a big drawing or a long deck, and pressing Enter in a long doc are smoother
 - **Menus** — menus, submenus and dropdown lists open at once, without a fade
+- **Typed amounts and dates in Sheets** — €5, (5), 15 Jun 2024 and 25:00 become numbers a formula can add up, and **Filter by condition** reads €5, 25% and 15 Jun 2024 too. Type the decimals with a point: €12,50 stays text. A cell that already holds such a text changes once you type it again
+- **Typing over a number format in Sheets** — another kind of number brings its own format: 7 typed over a date shows 7, $5 over euros shows dollars, and 5% in a cell with two decimals shows 5%
+- **Currency as text in formulas** — a formula such as `=A1*2` counts a text such as £5 or 5 €, where it gave `#VALUE!`
 - **Number rules in Sheets** — data validation's **Criteria** has no **Decimal number** any more. Such a rule becomes a **Number** rule, which accepts whole numbers too, as Excel's does
 - **Search in Mail** — when more emails match than fit, you see the newest ones, also in ⌘K. Add `before:` with a date for older ones
 - **Softer colors** — Stickies cards, comments, calendar events, drop-down pills and the ready highlight styles in Sheets share one soft tint per color. Color scales and data bars are calmer, and the color picker has a soft row and a dull row. Its rows run gray, 500, soft, dull, 300, 400, 600, 800 and 950, and the calendar, label and sheet-tab pickers leave out the soft and dull rows
@@ -55,6 +59,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Long tables in a PDF** — in a PDF or a printout from Docs, a table's header row repeats at the top of every page the table runs over
 - **PDF export on a busy server** — a server short on processor time no longer says WeasyPrint is missing when it is installed
 - **Typing in Sheets** — what you type in a cell is saved when you go to another tab before pressing Enter. It was lost. Enter and Tab step over hidden rows and columns, where you can't type
+- **Opening a cell in Sheets** — pressing Enter in a cell you opened but didn't change keeps its number, date or quoted text. A date shown as 26/09/2008 turned into text, and 12.345% shown as 12% became 12%. Dates typed in January and February 1900 no longer show the day before
 - **Filter by color in Sheets** — a color stays ticked when another column's filter, or you, hid a row with it, so **Apply** no longer hides the rest of that color
 - **Links and formulas in Sheets** — right-click → **Insert link** on a cell that has a link opens it to edit, where it did nothing. While you pick cells for a formula, a quick drag keeps the cell you started on, and a row or column header takes the merged cells it crosses
 - **The small toolbar over selected text** — in Mail, on cards and in text on a canvas, its buttons show what the text already has, such as bold, and work with Enter and Space
