@@ -19,6 +19,7 @@ import {
     nodesOfType,
     unprefixed,
 } from '../../fixtures/golden-docx';
+import { markedJpeg } from '../../fixtures/marked-jpeg';
 
 // Pictures: one media file per image part, named from its content type, placed as Word places it.
 
@@ -74,6 +75,24 @@ describe('media', () => {
             ['image-1.gif', 'image/gif'],
             ['image-2.jpeg', 'image/jpeg'],
         ]);
+    });
+
+    // Docs reads Word's half turn and its flips but holds no quarter turn, so there the mark is all that stands it up.
+    test('a photo Word turns half round loses the mark that would turn it again; a quarter turn keeps it', async () => {
+        const photo = async (mark: number, rot: string) => {
+            const { json, media } = await importDocxBody(
+                paragraph(picture('rId9').replace('<a:xfrm>', `<a:xfrm rot="${rot}">`)),
+                {
+                    rels: `<Relationship Id="rId9" Type="${IMAGE_REL}" Target="media/a.jpeg"/>`,
+                    contentTypes: '<Default Extension="jpeg" ContentType="image/jpeg"/>',
+                    media: { 'word/media/a.jpeg': markedJpeg(mark) },
+                },
+            );
+            const [figure] = nodesOfType(json, 'figure');
+            return { flips: [figure.attrs?.['flipH'], figure.attrs?.['flipV']], bytes: media[0].data };
+        };
+        expect(await photo(3, '10800000')).toEqual({ flips: [true, true], bytes: markedJpeg(1) });
+        expect(await photo(6, '5400000')).toEqual({ flips: [null, null], bytes: markedJpeg(6) });
     });
 
     test('a part shown twice is stored once', async () => {

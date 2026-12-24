@@ -16,6 +16,7 @@ import { MAX_XLSX_ELEMENTS } from '../../../lib/import/sheets/package';
 import { drawingTheme, IMAGE_EXTENSION_BY_MIME } from '../../../lib/ooxml/drawingml';
 import { CHART_CONTENT_TYPE } from '../../../lib/ooxml/ooxml-chart';
 import { openPackage, optional } from '../../../lib/ooxml/opc';
+import { markedJpeg } from '../../fixtures/marked-jpeg';
 import { PIXEL_PNG } from '../../fixtures/pptx';
 import type { FixtureSheet } from '../../fixtures/xlsx';
 import { OFFICE_COLORS, xlsxFixture } from '../../fixtures/xlsx';
@@ -509,6 +510,16 @@ describe('a worksheet picture', () => {
         );
         expect([images.length, media.length]).toEqual([1, 1]);
         expect(warnings).toEqual([]);
+    });
+
+    test('a photo Excel turns loses the mark that would turn it again', () => {
+        const { images, media } = readPictures(
+            pictures(absolute(0, 0, 40 * PX, 20 * PX, pic('rIdP', turned(90))), [
+                ['rIdP', '../media/image1.jpg', new Uint8Array(markedJpeg(6))],
+            ]),
+        );
+        expect(images.map((image) => image.angle)).toEqual([90]);
+        expect(media.map(({ data }) => data)).toEqual([markedJpeg(1)]);
     });
 
     test('a two-cell, a one-cell and an absolute anchor each place it, painted in file order among the charts', () => {

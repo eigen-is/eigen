@@ -10,6 +10,7 @@ import {
 import * as customGeometryModule from '../../../lib/import/slides/custom-geometry';
 import { readPptx } from '../../../lib/import/slides/from-pptx';
 import { presetGeometry } from '../../../lib/import/slides/preset-geometry';
+import { markedJpeg } from '../../fixtures/marked-jpeg';
 import type { PptxFixture } from '../../fixtures/pptx';
 import {
     box,
@@ -1131,6 +1132,27 @@ describe('pictures', () => {
         expect(deck.media).toHaveLength(1);
         expect(deck.media[0].name).toBe(String(image.mediaName));
         expect(new Uint8Array(deck.media[0].data)).toEqual(PIXEL_PNG);
+    });
+
+    // PowerPoint keeps a phone photo's EXIF, ignores its mark and turns the shape itself, and crops the stored pixels.
+    test('a photo PowerPoint turns loses the mark that would turn it again, one file for its two uses', () => {
+        const photo = (attributes: string, srcRect: string) =>
+            pic({ xfrm: box(10, 20, 30, 40, attributes), embed: 'rId2', srcRect });
+        const deck = deckOf({
+            slides: [
+                {
+                    shapes: photo(' rot="5400000"', ' l="25000"') + photo('', ''),
+                    rels: rel('rId2', 'image', '../media/a.jpeg'),
+                },
+            ],
+            files: { 'ppt/media/a.jpeg': new Uint8Array(markedJpeg(6)) },
+        });
+        expect(deck.media.map(({ data }) => data)).toEqual([markedJpeg(1)]);
+        const [{ name }] = deck.media;
+        expect(deck.slides[0].elements.map(({ mediaName, angle, crop }) => [mediaName, angle, crop])).toEqual([
+            [name, 90, '0.25 0 0 0'],
+            [name, 0, ''],
+        ]);
     });
 
     // As the docx reader reads one, the branch the reader understands, here the fallback.
