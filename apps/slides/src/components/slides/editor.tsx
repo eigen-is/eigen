@@ -309,6 +309,7 @@ export function SlideEditor({
                     frame={frame}
                     nextFrame={doc.frames.at(frameIndex + 1)}
                     elements={doc.elements}
+                    publishCursor={publishCursor}
                     onNext={() => presentTo(1)}
                     onPrev={() => presentTo(-1)}
                     onExit={exitPresent}

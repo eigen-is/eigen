@@ -1,4 +1,4 @@
-import { afterAll, afterEach, describe, expect, mock, test } from 'bun:test';
+import { afterAll, afterEach, describe, expect, jest, mock, test } from 'bun:test';
 import type { VectorFrame, VectorImageElement } from '@workspace/lib/vector';
 import { DEFAULT_ELEMENT_PROPS, SLIDE_SIZES, serializeBackgroundFill } from '@workspace/lib/vector';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -91,6 +91,7 @@ describe('the keys of a clicker', () => {
             createElement(PresentMode, {
                 frame: frame('a'),
                 elements: [],
+                publishCursor: () => {},
                 onNext: () => moved.push('next'),
                 onPrev: () => moved.push('prev'),
                 onExit: () => {},
@@ -102,6 +103,46 @@ describe('the keys of a clicker', () => {
         // The browser turns a space into the button's click only when nothing took the key.
         expect(press.defaultPrevented).toBe(moves.length > 0);
         await unmount();
+    });
+});
+
+describe('the mouse of who presents', () => {
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
+    test("goes out in the slide's own units, and is gone when it hides and when present mode ends", async () => {
+        jest.useFakeTimers();
+        const sent: ({ x: number; y: number } | null)[] = [];
+        const { container, unmount } = await renderInDocument(
+            createElement(PresentMode, {
+                frame: frame('a'),
+                elements: [],
+                publishCursor: (point) => sent.push(point),
+                onNext: () => {},
+                onPrev: () => {},
+                onExit: () => {},
+            }),
+        );
+        const overlay = container.querySelector<HTMLElement>('[tabindex="0"]');
+        // A slide of 1920 units drawn 960 px wide, under a black bar of 60 px.
+        const slide = overlay?.querySelector<HTMLElement>('div');
+        if (!overlay || !slide) throw new Error('present mode drew no slide');
+        slide.getBoundingClientRect = () => new DOMRect(0, 60, 960, 540);
+        const move = (clientX: number, clientY: number) =>
+            act(
+                async () =>
+                    void overlay.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX, clientY })),
+            );
+
+        await move(480, 330);
+        expect(sent).toEqual([{ x: 960, y: 540 }]);
+        await act(async () => void jest.advanceTimersByTime(2_500));
+        expect(sent).toEqual([{ x: 960, y: 540 }, null]);
+
+        await move(0, 60);
+        await unmount();
+        expect(sent.slice(2)).toEqual([{ x: 0, y: 0 }, null]);
     });
 });
 
@@ -166,6 +207,7 @@ describe('the next slide loads ahead', () => {
                 frame: deck[index],
                 nextFrame: deck[index + 1],
                 elements,
+                publishCursor: () => {},
                 onNext: () => setIndex(index + 1),
                 onPrev: () => setIndex(index - 1),
                 onExit: () => {},

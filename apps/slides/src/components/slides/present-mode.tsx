@@ -1,11 +1,13 @@
 // Present mode: one slide, full screen, and nothing else. The slides editor mounts it in its own place while the user
 // presents, and moves the deck as it asks. It draws FrameView, the read-only page the rail's tiles also draw, so the
 // presenter shows what the editor showed, and links in a slide's text work. While a slide shows, the pictures of the
-// next one load, so a step forward draws them at once.
+// next one load, so a step forward draws them at once. Whoever is on the same slide sees the presenter's mouse on it, as
+// they do in the editor.
 
 import { useMediaResolver } from '@workspace/lib/drive';
 import type { MediaResolver, VectorElement, VectorFrame } from '@workspace/lib/vector';
 import { elementsInFrame, parseBackgroundFill } from '@workspace/lib/vector';
+import type { PublishCursor } from '@workspace/ui/components/vector';
 import { FrameView } from '@workspace/ui/components/vector';
 import { cn } from '@workspace/ui/lib/utils';
 import { X } from 'lucide-react';
@@ -33,15 +35,17 @@ type PresentModeProps = {
     // Absent on the last slide.
     nextFrame?: VectorFrame;
     elements: VectorElement[];
+    publishCursor: PublishCursor;
     onNext: () => void;
     onPrev: () => void;
     onExit: () => void;
 };
 
-export function PresentMode({ frame, nextFrame, elements, onNext, onPrev, onExit }: PresentModeProps) {
+export function PresentMode({ frame, nextFrame, elements, publishCursor, onNext, onPrev, onExit }: PresentModeProps) {
     const { resolveMediaUrl } = useMediaResolver();
     const [controlsVisible, setControlsVisible] = useState(true);
     const overlayRef = useRef<HTMLDivElement | null>(null);
+    const slideRef = useRef<HTMLDivElement | null>(null);
     const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
     // One string, so a peer's edit that changes none of these pictures doesn't load them again.
@@ -69,6 +73,19 @@ export function PresentMode({ frame, nextFrame, elements, onNext, onPrev, onExit
         return () => clearTimeout(timerRef.current);
     }, [revealControls]);
 
+    // The mouse leaves the others' screens when it hides on this one, and when present mode ends.
+    useEffect(() => {
+        if (controlsVisible) return () => publishCursor(null);
+    }, [controlsVisible, publishCursor]);
+
+    const onPointerMove = (e: React.PointerEvent) => {
+        revealControls();
+        const slide = slideRef.current?.getBoundingClientRect();
+        if (!slide) return;
+        const scale = frame.width / slide.width;
+        publishCursor({ x: (e.clientX - slide.left) * scale, y: (e.clientY - slide.top) * scale });
+    };
+
     // A presentation clicker sends keys, not clicks: an arrow, Page Up or Down, or space.
     const onKeyDown = (e: React.KeyboardEvent) => {
         const forward = e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ';
@@ -91,7 +108,7 @@ export function PresentMode({ frame, nextFrame, elements, onNext, onPrev, onExit
                 'fixed inset-0 z-[100] flex items-center justify-center bg-black',
                 !controlsVisible && 'cursor-none',
             )}
-            onPointerMove={revealControls}
+            onPointerMove={onPointerMove}
             onClick={(e) => {
                 revealControls();
                 if (deckOwnsClick(e.target)) onNext();
@@ -104,7 +121,7 @@ export function PresentMode({ frame, nextFrame, elements, onNext, onPrev, onExit
             }}
         >
             {/* FrameView scales to its width alone, so the width is capped at what the screen's height has room for. */}
-            <div style={{ width: `min(100%, calc(100dvh * ${frame.width} / ${frame.height}))` }}>
+            <div ref={slideRef} style={{ width: `min(100%, calc(100dvh * ${frame.width} / ${frame.height}))` }}>
                 <FrameView frame={frame} elements={elements} resolveMedia={resolveMediaUrl} interactive />
             </div>
             <button
