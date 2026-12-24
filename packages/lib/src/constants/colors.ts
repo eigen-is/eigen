@@ -345,9 +345,8 @@ export function softFill(color: string): string {
     return `color-mix(in oklab, ${tone.color} ${tone.percent}%, var(--background))`;
 }
 
-// A block in a color a person picked, such as a card or a calendar event, as its classes and its style: the soft fill
-// over the background, with a 2px stripe at its left edge in its soft mark, halfway toward the fill in light mode. The
-// app's colorSurface and the API's board preview both draw with them.
+// A block in a color a person picked, such as a card or a calendar event: the soft fill, with a 2px stripe at its left
+// edge in its soft mark, halfway toward the fill in light mode.
 export function colorSurfaceStyle(color: string): Record<'--surface-bg' | '--surface-indicator', string> {
     return { '--surface-bg': softFill(color), '--surface-indicator': softMark(color) };
 }
