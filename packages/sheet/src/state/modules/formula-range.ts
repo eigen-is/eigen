@@ -5,7 +5,7 @@
 import { escapeHtml } from '@workspace/lib/html';
 import type { Context } from '../context';
 import type { PickedRange, RangeOrWholeAxis } from '../types';
-import { endRangeSelect, mergeMoveMain, rangeLabel, referenceRange } from './cell';
+import { endPick, mergeMoveMain, rangeLabel, referenceRange } from './cell';
 import { rangeColor } from './color';
 import { selectTextOffsets } from './cursor';
 import { caretTakesRange, functionHTMLGenerate, updateFunctionHint } from './formula-editor';
@@ -73,14 +73,11 @@ export function pickFormulaRange(
         if (text.endsWith(')')) text = text.slice(0, -1);
         if (text.length > 0 && !',=('.includes(text.slice(-1))) text += ',';
         const html = functionHTMLGenerate(text);
+        endPick(ctx);
         if (text.startsWith('=')) {
             cellInput.innerHTML = html;
-            endRangeSelect(ctx);
             createRangeHighlight(ctx, html);
         }
-        ctx.picker.started = false;
-        ctx.picker.dragColumn = false;
-        ctx.picker.dragRow = false;
         if (fxInput) fxInput.innerHTML = html;
         updateFunctionHint(ctx, cellInput);
         // Notes the span the next range goes after, which rangeSetValue reads.

@@ -8,6 +8,7 @@ import { escapeHtml } from '@workspace/lib/html';
 import type { Sheet } from '../../engine/book/handle';
 import { parseCellInput } from '../../engine/format';
 import type { Context } from '../context';
+import { clearFormulaAids } from './cell';
 import { functionHTMLGenerate } from './formula-editor';
 import { createRangeHighlight } from './formula-range';
 import { placeEditorCaret, runStyleOf, runsHtml } from './inline-string';
@@ -26,6 +27,8 @@ export function openCellEditor(
     { html, caret }: { html?: string; caret?: number | 'end' } = {},
 ) {
     if (!ctx.allowEdit || (html === undefined && ctx.editingCellPosition.length > 0)) return;
+    // A function inserted over an open formula replaces it.
+    clearFormulaAids(ctx);
     ctx.editingCellPosition = [r, c];
     const input = ctx.getRefs().cellInput.current;
     if (!input) return;

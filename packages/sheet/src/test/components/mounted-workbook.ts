@@ -105,6 +105,11 @@ export async function mountWorkbook(specs: SheetSpec[], pane: () => ReactNode, h
             });
         }
     };
+    const key = (selector: string, init: KeyboardEventInit) =>
+        act(async () => {
+            find(selector).focus();
+            find(selector).dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+        });
     const CELLS = '.sheet-cell-table';
     return {
         container,
@@ -123,6 +128,7 @@ export async function mountWorkbook(specs: SheetSpec[], pane: () => ReactNode, h
         step: (recipe: Parameters<Held['setContext']>[0]) => act(async () => held.current?.setContext(recipe)),
         send,
         type,
+        key,
         pressCell: (row: number, column: number, init: MouseEventInit = {}) =>
             press(CELLS, { ...at(row, column), ...init }),
         pressColumn: (column: number) => press('.sheet-col-header', { ...at(0, column), clientY: -5 }),

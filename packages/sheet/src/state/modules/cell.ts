@@ -111,10 +111,14 @@ export function mergeMoveMain(
     return [columnSelected, rowSelected, top, height, left, width];
 }
 
-export function endRangeSelect(ctx: Context) {
-    if (ctx.picker.selectingRangeIndex === -1) {
-        ctx.formulaRangeSelect = undefined;
-    }
+// Ends the pick of a range into a formula. The next press starts another where the caret takes one, or ends the edit.
+export function endPick(ctx: Context) {
+    ctx.formulaRangeSelect = undefined;
+    ctx.picker.picked = undefined;
+    ctx.picker.selectingRangeIndex = -1;
+    ctx.picker.started = false;
+    ctx.picker.dragColumn = false;
+    ctx.picker.dragRow = false;
 }
 
 // Ends the open edit, committed or not.
@@ -123,17 +127,12 @@ export function cancelNormalSelected(ctx: Context) {
     clearFormulaAids(ctx);
 }
 
-// Takes away what a formula being typed shows: the function list and hint, and the boxes over its ranges.
+// Takes away what a formula being typed shows, the function list and hint and the boxes over its ranges, and its pick.
 export function clearFormulaAids(ctx: Context) {
-    endRangeSelect(ctx);
-
+    endPick(ctx);
     ctx.formulaRangeHighlight = [];
     ctx.functionHint = null;
     ctx.functionCandidates = [];
-
-    ctx.picker.started = false;
-    ctx.picker.dragColumn = false;
-    ctx.picker.dragRow = false;
 }
 
 function isWholeColumnRef(range: RangeOrWholeAxis): range is { row: [null, null]; column: number[] } {

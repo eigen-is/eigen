@@ -17,13 +17,7 @@ async function mount(d5: CellContent | null = null) {
     const grid = await mountWorkbook([{ id: 's1', name: 'One', cells }], () => null);
     await grid.pressCell(4, 3);
     const text = (selector: string) => grid.find(selector).textContent;
-    const key = (selector: string, init: KeyboardEventInit) =>
-        act(async () => {
-            grid.find(selector).focus();
-            const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
-            grid.find(selector).dispatchEvent(event);
-        });
-    const enter = (selector: string) => key(selector, { key: 'Enter', keyCode: 13 });
+    const enter = (selector: string) => grid.key(selector, { key: 'Enter', keyCode: 13 });
     // One change the browser makes in the field, and the input that reports it.
     const change = (selector: string, make: (field: HTMLElement) => void, init?: InputEventInit) =>
         act(async () => {
@@ -39,7 +33,7 @@ async function mount(d5: CellContent | null = null) {
             selectTextOffsets(field, caret, caret);
         });
     const stored = () => grid.book().sheet('s1')?.content(4, 3);
-    return { ...grid, text, key, enter, change, input, stored };
+    return { ...grid, text, enter, change, input, stored };
 }
 
 test('the formula bar shows the cell pressed after a text was typed in another', async () => {

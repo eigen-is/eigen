@@ -4,6 +4,7 @@ import { installHappyDom } from '@workspace/ui/test/happy-dom';
 installHappyDom();
 
 const { EDITORS, FORMULA_BAR, mountWorkbook } = await import('../mounted-workbook');
+const { functionCallHtml, openCellEditor, selectionText } = await import('../../../state');
 
 // D5 open with `=` typed into the editor at the selector.
 async function composing(selector: string) {
@@ -39,5 +40,37 @@ describe.each(EDITORS)('a formula typed in the %s', (_, selector) => {
         expect(grid.focused()).toBe(selector);
         await grid.pressCell(1, 1);
         expect(grid.text()).toBe('=B2');
+    });
+
+    test('that becomes a text takes no more presses, so the next one stores it and selects a cell', async () => {
+        const grid = await composing(selector);
+        await grid.pressCell(0, 0);
+        await grid.type(selector, 'hello');
+        await grid.pressCell(2, 2);
+        expect(grid.book().sheet('s1')?.value(4, 3)).toBe('hello');
+        expect(selectionText(grid.context(), 's1', true)).toBe('C3');
+    });
+
+    test('takes nothing on a Shift press after a pick in the formula before it', async () => {
+        const grid = await composing(selector);
+        await grid.pressCell(0, 0);
+        await grid.key(selector, { key: 'Escape', keyCode: 27 });
+        await grid.pressCell(5, 3);
+        await grid.type(selector, '=');
+        await grid.pressCell(2, 2, { shiftKey: true });
+        expect(grid.text()).toBe('=');
+    });
+
+    test('that Insert function replaces lets go of its pick and its boxes', async () => {
+        const grid = await composing(selector);
+        await grid.type(selector, '=B2+');
+        await grid.pressCell(0, 0);
+        await grid.step((ctx) => openCellEditor(ctx, 4, 3, { html: functionCallHtml('SUM'), caret: 5 }));
+        expect([grid.context().formulaRangeHighlight.length, grid.context().formulaRangeSelect]).toEqual([
+            0,
+            undefined,
+        ]);
+        await grid.pressCell(2, 2, { shiftKey: true });
+        expect(grid.text()).toBe('=SUM(');
     });
 });
