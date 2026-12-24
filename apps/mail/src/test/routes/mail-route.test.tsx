@@ -737,9 +737,9 @@ test('a search keeps its rows on screen while it refetches', async () => {
     await waitUntil(() => row(0)?.textContent?.includes('Prize') === true, 'the search to list the message in Spam');
 });
 
-test('a search that fills the list says it shows the first 50, and a shorter one does not', async () => {
+test('a search that fills the list says it shows the newest 50, and a shorter one does not', async () => {
     const hits = Array.from({ length: 50 }, (_, i) => email(`h${i}`, 'Prize', new Date('2026-01-05T13:00:00Z')));
-    const listed = () => document.body.textContent?.includes('Showing first 50 results');
+    const listed = () => document.body.textContent?.includes('Showing the newest 50 results');
     searchState.hits = hits;
     // A folder that happens to hold as many is no search.
     LISTS.full = hits;
