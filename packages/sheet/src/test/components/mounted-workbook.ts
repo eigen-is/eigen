@@ -88,7 +88,8 @@ export async function mountWorkbook(specs: SheetSpec[], pane: () => ReactNode, h
         await send(selector, 'mouseup', init);
         return down;
     };
-    // Types a text key by key into a cell editor or the formula bar, over what it holds.
+    // Types a text key by key into a cell editor or the formula bar, over what it holds; one that is not
+    // editable takes none, as in a browser.
     const type = async (selector: string, text: string) => {
         const field = find(selector);
         await act(async () => field.focus());
@@ -97,6 +98,7 @@ export async function mountWorkbook(specs: SheetSpec[], pane: () => ReactNode, h
                 // The editors only ask whether a key types, which A does.
                 const init = { key: text[end - 1], keyCode: 65, bubbles: true, cancelable: true };
                 field.dispatchEvent(new KeyboardEvent('keydown', init));
+                if (field.contentEditable !== 'true') return;
                 field.textContent = text.slice(0, end);
                 selectTextOffsets(field, end, end);
                 field.dispatchEvent(new Event('input', { bubbles: true }));

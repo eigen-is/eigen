@@ -15,7 +15,6 @@ import {
     forgetEditorSelection,
     getStyleByCell,
     imeOwnsKey,
-    isSelectionOnHiddenRowCol,
     moveHighlightCell,
     rememberEditorSelection,
     SHEET_HOTKEYS,
@@ -201,7 +200,7 @@ export const InputBox: React.FC = () => {
                     onFocus={() => setInputFocused(true)}
                     onBlur={() => setInputFocused(false)}
                     copyToRef={fxInputRef}
-                    allowEdit={allowEdit && !isSelectionOnHiddenRowCol({ book, currentSheetId, selections })}
+                    allowEdit={allowEdit}
                 />
             </div>
             <FormulaSearch

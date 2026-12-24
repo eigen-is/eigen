@@ -41,7 +41,6 @@ import {
     handleCut,
     handleLink,
     hasComment,
-    ONE_AREA_ONLY,
 } from '../../state';
 import { clearCells } from '../../state/writers/cells';
 import { createFilter, sortSelection } from '../../state/writers/data';
@@ -224,7 +223,8 @@ function ClipboardItems() {
             onCopy={() =>
                 setContext((d) => {
                     if ((d.selections?.length ?? 0) > 1) {
-                        d.warning = ONE_AREA_ONLY;
+                        d.warning =
+                            'Cannot perform this operation on multiple selection areas, please select a single area';
                         return;
                     }
                     handleCopy(d);

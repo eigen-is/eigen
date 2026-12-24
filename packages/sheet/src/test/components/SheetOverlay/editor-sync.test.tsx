@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import type { CellContent } from '@workspace/lib/sheets/ops';
+import type { CellContent, Op } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import type { Context } from '../../../state/context';
 
@@ -255,6 +255,21 @@ test.each<[string, (ctx: Context) => void, InputEventInit]>([
     await grid.step(setUp);
     await grid.change(CELL_EDITOR, (field) => field.append('x'), init);
     expect(grid.context().editingCellPosition).toEqual([]);
+});
+
+// The selection stays where it is when a peer hides its row or column.
+test.each(
+    EDITORS.flatMap(([name, selector]) =>
+        (['rows', 'columns'] as const).map((lines) => [name, lines, selector] as const),
+    ),
+)('a text typed in the %s on a cell a peer hid with its %s is stored', async (_, lines, selector) => {
+    const grid = await mount({ v: 'old' });
+    const span: [number, number] = lines === 'rows' ? [4, 4] : [3, 3];
+    const hide: Op = { kind: 'format', sheet: 's1', lines, spans: [span], set: { hidden: 1 } };
+    await grid.peers({ g: 0, now: 45_000, seed: 1, ops: [hide] });
+    await grid.type(selector, 'new');
+    await grid.enter(selector);
+    expect(grid.stored()).toEqual({ v: 'new' });
 });
 
 test.each(EDITORS)('typing goes on behind a cell pressed after a pasted reference in the %s', async (_, selector) => {
