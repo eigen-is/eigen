@@ -99,8 +99,11 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
                     linkAddress !== link.originAddress
                 }
                 onSubmit={() => {
-                    if (!typed) return false;
-                    setContext((ctx, apply) => saveLink(ctx, apply, link, displayText, linkType, linkAddress));
+                    let saved = false;
+                    setContext((ctx, apply) => {
+                        saved = saveLink(ctx, apply, link, displayText, linkType, linkAddress);
+                    });
+                    return saved ? undefined : false;
                 }}
             >
                 <LinkTextField value={displayText} onValueChange={setDisplayText} />

@@ -49,7 +49,7 @@ test('Insert link keeps the dialog contract', async () => {
         render: form.render,
         submitLabel: 'Apply',
         firstField: 'Display text',
-        onSubmit: form.write,
+        onSubmit: form.apply,
         makeChanged: () => type('Cell range', 'Sheet1!B2'),
         makeInvalid: () => type('Cell range', 'A1:'),
         invalidField: 'Cell range',
@@ -62,6 +62,23 @@ test('Apply keeps the dialog while the web address is empty', async () => {
     await dialog.click('Apply');
     expect(dialog.context().sheets[0].data?.[0]?.[0]).toBeNull();
     expect(dialog.dialogs()).toHaveLength(1);
+});
+
+// Such as while the document loads again under an open dialog.
+test('Apply keeps the dialog and what was typed while the grid takes no edit', async () => {
+    const dialog = await renderSheetDialog(openLink(), { sheets: SHEETS });
+    await dialog.type('Link address', 'https://eigen.is');
+    await dialog.setContext((ctx) => {
+        ctx.allowEdit = false;
+    });
+    await dialog.click('Apply');
+    expect(dialog.dialogs()).toHaveLength(1);
+    expect(dialog.field('Link address').value).toBe('https://eigen.is');
+    await dialog.setContext((ctx) => {
+        ctx.allowEdit = true;
+    });
+    await dialog.click('Apply');
+    expect(dialog.dialogs()).toHaveLength(0);
 });
 
 test('an empty cell range says so once Apply is pressed', async () => {

@@ -15,6 +15,7 @@ import { ModalProvider } from '../../context/modal';
 import type { Intent } from '../../engine/book/derive';
 import { useDialog } from '../../hooks/useDialog';
 import type { RefValues } from '../../state';
+import type { Apply } from '../../state/session';
 import type { SheetsContext } from '../state/factories/context';
 import { workbookContextFactory } from '../state/factories/context';
 import { bookOf } from '../state/factories/old-book';
@@ -42,14 +43,16 @@ type Harness = {
 
 type Params = Partial<SheetsContext> & { config?: SheetConfig };
 
+type HarnessParts = Pick<Harness, 'grid' | 'opensOnMount' | 'write'> & { apply?: Apply };
+
 // A workbook over the context `params` describe. A test that describes its cells as old sheets reads them through
 // the book again after it writes them; one built on a book holds no old sheets, and keeps its book.
-function harnessOf(params: Params, extra: Pick<Harness, 'grid' | 'opensOnMount' | 'write'> = {}): Harness {
+function harnessOf(params: Params, { apply, ...extra }: HarnessParts = {}): Harness {
     const refs = workbookRefs();
     const applied: Op[][] = [];
     const derived: Intent[] = [];
     const store = workbookStore(workbookContextFactory({ getRefs: () => refs, ...params }), {
-        apply: (ops) => applied.push(ops) > 0,
+        apply: apply ?? ((ops) => applied.push(ops) > 0),
         derive: (intent) => derived.push(intent) > 0,
     });
     const setContext = (recipe: Recipe) =>
@@ -92,15 +95,17 @@ function Workbook({ harness }: { harness: Harness }) {
 }
 
 // The dialog `open` opens, as an element expectFormContract renders afresh for each probe. Every write the dialog makes
-// reaches `write`, the submit the contract counts and holds. `context` reads the workbook of the last render.
+// reaches `write`, the submit the contract counts and holds; one that stays open over a refused batch passes `apply`,
+// which its batches reach. `context` reads the workbook of the last render.
 export function sheetDialogForm(open: (dialogs: Dialogs) => void, params: Params = {}) {
     let harness: Harness | undefined;
     const write = mock((recipe: Recipe) => harness?.setContext(recipe));
+    const apply = mock(() => true);
     const render = () => {
-        harness = harnessOf(params, { opensOnMount: open, write });
+        harness = harnessOf(params, { opensOnMount: open, write, apply });
         return createElement(Workbook, { harness });
     };
-    return { render, write, context: () => harness?.store.getContext() };
+    return { render, write, apply, context: () => harness?.store.getContext() };
 }
 
 export async function renderSheetDialog(

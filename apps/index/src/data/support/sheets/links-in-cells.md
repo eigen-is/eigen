@@ -5,7 +5,7 @@ type: how-to
 tags: [sheets, links, hyperlinks, cells]
 related: [sheets/enter-and-edit-data, sheets/multiple-tabs]
 order: 140
-updated: 2026-12-19
+updated: 2026-12-24
 ---
 
 Link a cell to a web page, to a range of cells, or to another sheet tab in the same spreadsheet. The cell shows the text you choose, in blue with an underline, and the link stays with the cell when you move, sort, or fill it.
@@ -24,6 +24,8 @@ Link a cell to a web page, to a range of cells, or to another sheet tab in the s
 A link to a range or a sheet follows the sheet when you rename it. A link to a range also follows its cells when you insert or delete rows or columns, and when you move all the cells it names together.
 
 If you delete all the cells a link names, the link disappears and the cell keeps its text. Undo brings the link back.
+
+If you delete the sheet a link goes to, the link stays in the cell, but it reads **Go to #REF!** and no longer takes you anywhere.
 
 ## Open a link
 
