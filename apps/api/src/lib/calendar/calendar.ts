@@ -70,7 +70,7 @@ export class Calendar {
     // PUT loses inside the lock.
     public writeLock = new Semaphore(1);
 
-    // One at a time, so a guest's cancellation never leaves before the invitation it cancels.
+    // One at a time, so a cancellation never leaves before the invitation it cancels, nor an answer before an older one.
     public mailQueue = new Semaphore(1);
 
     // A running total, since a SUM per metered write makes an N-event device sync O(N²). Each delta is applied

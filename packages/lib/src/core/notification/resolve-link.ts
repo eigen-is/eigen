@@ -27,6 +27,8 @@ import {
 
 export function isClickableNotification(type: string, tag: string | null): boolean {
     if (type === 'admin-alert') return !!tag && adminAlertLink(tag) !== null;
+    // An answer that came from deleting an invitation has no event left to open.
+    if (type === 'calendar-invite-unsent') return !!tag;
     return [
         ...CHAT_NOTIFICATION_TYPES,
         'share',
@@ -34,7 +36,6 @@ export function isClickableNotification(type: string, tag: string | null): boole
         'calendar-invite',
         'calendar-invite-updated',
         'calendar-invite-cancelled',
-        'calendar-invite-unsent',
         'mail',
         'access-request',
         'file-event',

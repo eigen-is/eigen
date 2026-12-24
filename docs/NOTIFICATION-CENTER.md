@@ -31,7 +31,7 @@ The tag also carries the ids the link is built from, so each producer's tag deci
 | `share` / `unshare` | `receiveSharedPathChange` (`lib/drive/shared-with-me.ts`) | `share:{ownerId}:{mountId}:{pathId}` / none |
 | `calendar-share` / `calendar-unshare` | `lib/calendar/shares.ts` | `calendar-share:{calId}:{ownerUserId}` / none |
 | `calendar-invite`, `-updated`, `-cancelled` | `lib/calendar/invitations.ts` | `calendar-invite:{eventId}:{startTime}`, shared by all three, so one occurrence is one row |
-| `calendar-invite-unsent` | `noticeUnsent` (`lib/calendar/invite-propagation.ts`) | `calendar-unsent:{eventId}:{startTime}:{random}`, so each save has its own row: a guest one save removed is in no later save, and a shared row would drop their name |
+| `calendar-invite-unsent` | `noticeUnsent` and `answerOrganizer` (`lib/calendar/invite-propagation.ts`) | `calendar-unsent:{eventId}:{startTime}:{random}`, so each save and each answer has its own row: a guest one save removed is in no later save, and a shared row would drop their name. None for an answer that came from deleting the event, which leaves nothing to open |
 | `mail` | `Mail` (`lib/mail/mail-domain.ts`) | `mail:new`, a constant, so all incoming mail folds into one row |
 | `mention-chat`, `mention-comment`, `chat-message`, `comment-reply` | `ChatRoom.postMessage` | built in `core/notification/tags.ts` ([the tags name the thread](#chat-and-comment-tags-name-the-thread)) |
 | `assigned` | `propagateAssignment` (`lib/drive/assignment-propagation.ts`), from `Drive.assignComment` | built in `core/notification/tags.ts` |
@@ -69,7 +69,7 @@ Accepted: an access request from a member deleted before the update keeps their 
 
 ## Your own actions and plain edits never notify
 
-Every producer skips the actor, so your own share, message or edit never notifies you. A notice about what your save failed to do is not such a row, so `calendar-invite-unsent` goes to the member who saved, beside the calendar's owner. Collaborator edits to a document notify nobody directly: that would be too noisy. They reach people only through a watch (`file-event`) and the activity panels.
+Every producer skips the actor, so your own share, message or edit never notifies you. A notice about what your save failed to do is not such a row, so `calendar-invite-unsent` goes to the member who saved, beside the calendar's owner, and an unsent answer to the guest who gave it. Collaborator edits to a document notify nobody directly: that would be too noisy. They reach people only through a watch (`file-event`) and the activity panels.
 
 ## The actor is a reference, and a team or a mail has none
 

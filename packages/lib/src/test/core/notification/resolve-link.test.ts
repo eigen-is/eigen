@@ -40,6 +40,10 @@ describe('an invitation that was not sent', () => {
             '/?date=2026-11-20&eventId=event-1',
         );
     });
+
+    test('opens nothing once the event is deleted', () => {
+        expect(isClickableNotification('calendar-invite-unsent', null)).toBe(false);
+    });
 });
 
 describe('a mail notification', () => {

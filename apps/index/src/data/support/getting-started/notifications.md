@@ -30,7 +30,7 @@ You get a notification when:
 
 - Someone shares a file, folder, or calendar with you, or takes that access away again.
 - Someone invites you to an event, changes it, or cancels it.
-- Eigen can't email a guest about your event.
+- Eigen can't email a guest about your event, or can't send your answer to an invitation.
 - New email arrives.
 - Someone mentions you in a chat message or in a comment, or assigns a comment to you.
 - Someone posts in a chat room you take part in, or replies in a comment thread you are part of.

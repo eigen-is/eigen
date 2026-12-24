@@ -437,7 +437,7 @@ function tellDeleted(calendar: Calendar, calendarId: string, deleted: readonly W
             const date = scope === 'this' ? dateOf(before, key) : null;
             const held = date ? [date] : [before.master, ...before.dates];
             if (held.some((e) => e.status !== 'cancelled' && e.data?.attendees?.some((a) => isAttendee(a, me)))) {
-                answerOrganizer({ ...(date ?? before.master), recurrenceId }, owner, 'declined');
+                answerOrganizer(calendar, { ...(date ?? before.master), recurrenceId }, owner, 'declined', null);
             }
         }
         tellAll(calendar, user, written);

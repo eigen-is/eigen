@@ -9,7 +9,7 @@ import * as imip from '../../lib/calendar/imip';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import * as relay from '../../lib/home/home-relay';
-import { eventsUrl } from '../calendar-test-helpers';
+import { drawnFrom, eventsUrl } from '../calendar-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { addMember, assertJson, call, createTeam, freshAddress, freshUser, getTestContext } from '../setup';
@@ -215,6 +215,18 @@ describe('The notice of an unsent invitation', () => {
         const event = await invite([outsider('Anna')], { by: editor });
         expect(await unsentFor(editor, event)).toEqual(['Invitation not sent to Anna']);
         expect(await unsentFor(olivia, event)).toEqual(['Invitation not sent to Anna']);
+    });
+
+    test("is not given for a member's answer, which needs no mail", async () => {
+        const mia = await freshUser('Mia Member');
+        const event = await invite([{ email: mia.email, name: mia.name, ref: mia.id }]);
+        await stopMailServer();
+        const url = eventsUrl(mia, await defaultCalendarOf(mia, mia.id));
+        const from = Date.parse(START) / 1000;
+        const drawn = await drawnFrom(await call(mia, 'GET', `/calendar/${mia.id}/event-range/${from}/${from + 60}`));
+        const copy = findOrFail(drawn, (occurrence) => occurrence.title === event.title);
+        expect((await call(mia, 'PUT', `${url}/${copy.id}/rsvp`, { status: 'accepted' })).status).toBe(200);
+        expect(await unsentNotices(mia)).toEqual([]);
     });
 
     // The team is named as the organizer by its mailbox's address, so without one its mail has no sender.

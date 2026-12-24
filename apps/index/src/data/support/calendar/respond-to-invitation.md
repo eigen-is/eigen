@@ -5,7 +5,7 @@ type: how-to
 tags: [calendar, rsvp, invitations, attendees]
 related: [calendar/invite-people, calendar/external-invitations, calendar/create-event]
 order: 50
-updated: 2026-12-18
+updated: 2026-12-24
 ---
 
 When someone invites you to an event, it appears in your calendar straight away. Answer it from the event in Calendar.
@@ -26,7 +26,7 @@ For a repeating event, Calendar then asks whether your answer is for **This even
 
 ## Invitations from outside Eigen
 
-When someone on another calendar app invites you, and your Eigen hosts your email, the invitation arrives in Mail as a card inside the message. Eigen adds the event to your default calendar, as long as it can verify the sender. Click **View in Calendar** on the card, and answer as above. Eigen sends your reply to the organizer by email.
+When someone on another calendar app invites you, and your Eigen hosts your email, the invitation arrives in Mail as a card inside the message. Eigen adds the event to your default calendar, as long as it can verify the sender. Click **View in Calendar** on the card, and answer as above. Eigen sends your reply to the organizer by email. If it can't, you get a notification such as "Answer not sent: Team lunch". Your calendar keeps your answer, but the organizer doesn't know it, so let them know another way.
 
 See [How invitations work with people outside Eigen](/support/calendar/external-invitations) for more.
 
