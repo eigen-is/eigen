@@ -1,7 +1,7 @@
 // A Stickies board's Yjs doc as the state its components read: the hook opens the doc, keeps its columns and their
-// card ids live, and adds a column. On the first sync with write it also runs the shared ref repair, seeds a new board
-// and gives each card stored without a thread its own. The board component calls it; the cards themselves go through
-// the shared comment-card code.
+// card ids live, adds a column and deletes a card. On the first sync with write it also runs the shared ref repair,
+// seeds a new board and gives each card stored without a thread its own. The board component calls it; the cards
+// themselves go through the shared comment-card code.
 
 import { useMyReference } from '@workspace/lib/auth';
 import type { CollabDoc } from '@workspace/lib/collab';
@@ -18,7 +18,7 @@ import { DEFAULT_CARD_COLOR } from '@workspace/lib/constants';
 import { useCreateDriveItem } from '@workspace/lib/drive';
 import type { BoardData, ColumnItem } from '@workspace/lib/types/stickies';
 import { nanoid } from 'nanoid';
-import { useCallback, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import * as Y from 'yjs';
 import { normalizeBoard } from '../normalize-board';
 
@@ -201,14 +201,11 @@ export const useBoard = (
     });
 
     // A stopCapturing bracket seals a column add or a card delete as its own undo step, or Y.UndoManager merges it
-    // into the previous one within its 500 ms captureTimeout. A ref, so the `[]`-deps callback reads the live manager.
-    const undoManagerRef = useRef(undoManager);
-    undoManagerRef.current = undoManager;
-
+    // into the previous one within its 500 ms captureTimeout.
     const handleAddColumn = (title: string) => {
         if (!docRef.current) return;
         const doc = docRef.current;
-        undoManagerRef.current?.stopCapturing();
+        undoManager?.stopCapturing();
         doc.transact(() => {
             const columnId = `column-${nanoid(10)}`;
             const columnsMap = getItemMapRoot(doc, 'columns');
@@ -221,15 +218,15 @@ export const useBoard = (
             columnsMap.set(columnId, newColumnMap);
             columnOrderArray.push([columnId]);
         });
-        undoManagerRef.current?.stopCapturing();
+        undoManager?.stopCapturing();
         setIsAddColumnDialogOpen(false);
     };
 
-    const deleteCardFromBoard = useCallback((cardId: string) => {
+    const deleteCardFromBoard = (cardId: string) => {
         if (!docRef.current) return;
         const doc = docRef.current;
         // One transaction, so ⌘Z restores both. The card's chat and comments.db row stay for an undo or a revert.
-        undoManagerRef.current?.stopCapturing();
+        undoManager?.stopCapturing();
         doc.transact(() => {
             const columnsMap = getItemMapRoot(doc, 'columns');
             for (const [, columnMap] of columnsMap) {
@@ -243,8 +240,8 @@ export const useBoard = (
             }
             doc.getMap('tasks').delete(cardId);
         });
-        undoManagerRef.current?.stopCapturing();
-    }, []);
+        undoManager?.stopCapturing();
+    };
 
     return {
         board,

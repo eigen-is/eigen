@@ -6,10 +6,12 @@ category: Basics
 tags: [drive, files, folders, organize, rename, move]
 related: [drive/get-started, drive/create-folders-and-documents]
 order: 70
-updated: 2026-12-13
+updated: 2026-12-24
 ---
 
 Rename any file or folder in Drive, and move items between folders by dragging them.
+
+In what others share with you, you can rename and move only items inside a folder you can edit.
 
 ## Rename a file or folder
 

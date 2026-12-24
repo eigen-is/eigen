@@ -98,7 +98,7 @@ The drain clears the bit before it extracts, so a write that lands while the ext
 
 ## The client caches per owner and events invalidate it
 
-`useSearchQuery` (`packages/lib/src/core/search/`) caches for 30 s under keys that start with the owner, so `invalidateSearchOwner` drops them all. Text alone is searched from its second letter (`isSearchQueryEnabled`): one letter starts a word in nearly every message, which took up to 3.4 s at 100,000 messages. A lone letter after another word still counts. The palette's mail and file providers each debounce and ask for their own source, and the file provider always passes `teams=1`.
+`useSearchQuery` (`packages/lib/src/core/search/`) caches for 30 s under keys that start with the owner, so `invalidateSearchOwner` drops them all. Text alone is searched from its second letter (`isSearchQueryEnabled`): one letter starts a word in nearly every message, so it costs the server the most and finds the least. A lone letter after another word still counts. The palette's mail and file providers each debounce and ask for their own source, and the file provider always passes `teams=1`.
 
 Every mail SSE event invalidates search, and so does every Drive event that can change an indexed name: created, uploaded, deleted, renamed, trashed and restored. A move does not, because it changes neither the name nor the body. The content reindex emits no event: search is a live query over an eventually consistent index, so a push would buy nothing.
 

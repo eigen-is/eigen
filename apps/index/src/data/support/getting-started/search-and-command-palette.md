@@ -6,7 +6,7 @@ category: Basics
 tags: [search, command-palette, navigation, getting-started]
 related: [getting-started/your-first-steps, account/light-and-dark-theme, drive/get-started]
 order: 3
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 The command palette is one box that searches your files and email, jumps to any app, and runs quick actions. You reach it from every Eigen app.
@@ -14,7 +14,7 @@ The command palette is one box that searches your files and email, jumps to any 
 ## Open the command palette
 
 1. Press **⌘K** on a Mac, or **Ctrl+K** on Windows. You can also click the **Search and jump anywhere** box at the top of the window.
-2. Type what you're looking for. Results appear as you type, grouped by what they are.
+2. Type what you're looking for. Results appear as you type, grouped by what they are. Type at least two letters to search all your files, email, and contacts.
 3. Use the arrow keys to pick a result, and press **Enter** to open it.
 
 Press **Esc** to close the palette.
