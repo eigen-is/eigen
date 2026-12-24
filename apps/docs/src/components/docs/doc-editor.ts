@@ -11,7 +11,7 @@ import { Slice } from '@tiptap/pm/model';
 import { NodeSelection, Selection } from '@tiptap/pm/state';
 import type { Editor, UseEditorOptions } from '@tiptap/react';
 import { useEditor } from '@tiptap/react';
-import { ySyncPluginKey } from '@tiptap/y-tiptap';
+import { ySyncPluginKey, yUndoPluginKey } from '@tiptap/y-tiptap';
 import { useAuth, useMyReference } from '@workspace/lib/auth';
 import type { ClassifiedSvg } from '@workspace/lib/clipboard';
 import {
@@ -327,7 +327,13 @@ export function docEditorOptions({
         editable,
         // y-tiptap writes nothing while the doc reads as one empty paragraph unless an earlier update saw content.
         // One update at mount shows it the root, so an edit that empties a root is saved.
-        onMount: ({ editor }) => editor.view.updateState(editor.state),
+        onMount: ({ editor }) => {
+            editor.view.updateState(editor.state);
+            // y-tiptap puts the caret kept with an undo step back only at the next change. When that is a peer's in a
+            // shorter text, it throws and this tab's next edit overwrites the peer's, so no step keeps a caret.
+            const undoManager: Y.UndoManager | undefined = yUndoPluginKey.getState(editor.state)?.undoManager;
+            undoManager?.on('stack-item-added', ({ stackItem }) => stackItem.meta.clear());
+        },
         // Tiptap's delete event has no listener here, and working it out for a bold over a long doc is slow.
         enableCoreExtensions: { delete: false },
         extensions: [
