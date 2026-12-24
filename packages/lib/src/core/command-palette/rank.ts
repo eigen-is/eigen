@@ -2,9 +2,9 @@
 // files keep only the titles that match, and the catalog commands are listed by the boost their title and keywords give.
 
 import { stripEigenExtension } from '@workspace/lib/types/drive';
-import { isExactName, isExactTitle } from '@workspace/lib/types/search';
+import { exactNameMatch, isExactTitle } from '@workspace/lib/types/search';
 
-type MatchQuality = 'exact' | 'title-prefix' | 'all-tokens-in-title';
+type MatchQuality = 'exact' | 'exact-stem' | 'title-prefix' | 'all-tokens-in-title';
 
 export function structuralMatchQuality(query: string, title: string): MatchQuality | null {
     const q = query.trim().toLowerCase();
@@ -20,7 +20,7 @@ export function structuralMatchQuality(query: string, title: string): MatchQuali
 
 // Judged by the stored name: what follows a dot in the title a document shows is part of its name, not an extension.
 export function fileMatchQuality(query: string, name: string): MatchQuality | null {
-    return isExactName(name, query) ? 'exact' : structuralMatchQuality(query, stripEigenExtension(name));
+    return exactNameMatch(name, query) ?? structuralMatchQuality(query, stripEigenExtension(name));
 }
 
 export function actionBoosts(query: string, action: { title: string; keywords?: readonly string[] }): number {

@@ -228,9 +228,26 @@ describe('The order of file hits across drives', () => {
         const { drive } = await getHome(twoDrives);
         const hits = drive.search({ q: 'quorlimat', limit: 2 });
         expect(hits.map((hit) => [hit.path.name, hit.match])).toEqual([
-            ['Quorlimat.bin', 'exact'],
+            ['Quorlimat.bin', 'exact-stem'],
             ['body-2025.bin', 'body'],
         ]);
+    });
+
+    test.each([
+        ['budget.txt', 'budget.txt.bak', 2030],
+        ['zebra.txt', 'zebra.txt.bak', 2010],
+        ['mango', 'mango.txt', 2030],
+    ])('%s in one drive comes before %s of %p in another, for one home and for teams', async (name, longer, year) => {
+        await seed(twoDrives, 0, name, 2020);
+        await seed(twoDrives, 1, longer, year);
+        const { drive } = await getHome(twoDrives);
+        expect(drive.search({ q: name, limit: 1 })[0]?.path.name).toBe(name);
+
+        await seed(ctx.alice.user.id, 0, longer, year);
+        const { sessionToken, id } = ctx.alice.user;
+        const res = await searchFiles(sessionToken, id, name, { teams: true, limit: 1 });
+        const { file } = await assertJson<SearchResponse>(res);
+        expect(file.map((path) => path.name)).toEqual([name]);
     });
 
     test('names come before bodies, and the newest first within each', async () => {

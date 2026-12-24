@@ -28,7 +28,8 @@ describe('structuralMatchQuality', () => {
 
 describe('fileMatchQuality', () => {
     test.each([
-        ['q4 budget', 'Q4 Budget.xlsx', 'exact'],
+        ['q4 budget.xlsx', 'Q4 Budget.xlsx', 'exact'],
+        ['q4 budget', 'Q4 Budget.xlsx', 'exact-stem'],
         ['report v1', 'Report v1.eigendoc', 'exact'],
         ['report v1', 'Report v1.2.eigendoc', 'title-prefix'],
         ['eigendoc', 'Report.eigendoc', null],

@@ -3,6 +3,7 @@
 // command palette also shows.
 
 import type { DrivePath } from './drive';
+import { stripEigenExtension } from './drive';
 import type { EmailSummary } from './mail';
 
 export const SEARCH_SOURCES = ['mail', 'file'] as const;
@@ -12,10 +13,11 @@ export type SearchSource = (typeof SEARCH_SOURCES)[number];
 // The most hits of one source a search answers.
 export const SEARCH_MAX_RESULTS = 50;
 
-// Whether a search asks for this very file. The extension may be left out, but digits alone are part of the name, as in
-// "Plan 1.2".
-export function isExactName(name: string, query: string): boolean {
-    return isExactTitle(name, query) || isExactTitle(name.replace(/\.(?!\d+$)[^.\s]+$/, ''), query);
+// Whether a search asks for this very file: by its whole name, as stored or as a document shows it, or by its name
+// without the extension. Digits alone are no extension, as in "Plan 1.2".
+export function exactNameMatch(name: string, query: string): 'exact' | 'exact-stem' | null {
+    if (isExactTitle(name, query) || isExactTitle(stripEigenExtension(name), query)) return 'exact';
+    return isExactTitle(name.replace(/\.(?!\d+$)[^.\s]+$/, ''), query) ? 'exact-stem' : null;
 }
 
 // Whether the title holds the typed words and nothing else. Case, punctuation and accents on Latin letters don't count,
