@@ -1,7 +1,7 @@
 // What a repeat rule may ask of an expansion. rrule walks a rule step by step and takes no step limit, so the cost
-// follows the numbers a rule states, not its size in the file. A rule past these limits stays in the stored bytes and
-// its event stays, without its repeats. The REST boundary and the iCalendar reader ask here before a row is stored, and
-// the expansion takes its bounds from here.
+// follows what the rule states, and a short one can ask for a lot. An event whose rule is past these limits is kept
+// without its repeats. The REST boundary and the iCalendar reader ask here before a row is stored, and the expansion
+// takes its bounds from here.
 
 import { LONGEST_REPEAT_GAP_YEARS, MAX_RECURRENCE_COUNT } from '@workspace/lib/constants/calendar';
 import type { Options } from 'rrule';
@@ -11,8 +11,9 @@ const SUB_DAILY_FREQUENCIES = new Set<number>([RRule.HOURLY, RRule.MINUTELY, RRu
 
 // RFC 5545's busiest daily example fires 24 times a day. More is a sub-daily rule in daily words.
 const MAX_TIMES_A_DAY = 24;
-// rrule tries every BYSETPOS value at every step, so a long list costs what a sub-daily rule does. A month has 31 days.
-const MAX_SET_POSITIONS = 31;
+// rrule goes through a list for every day, month or year it steps over. The longest a person writes out is the days of a
+// month.
+const MAX_LIST_VALUES = 31;
 
 export function isTooCostlyRrule(rrule: string): boolean {
     try {
@@ -23,9 +24,11 @@ export function isTooCostlyRrule(rrule: string): boolean {
 }
 
 function isTooCostly(options: Partial<Options>): boolean {
-    const listed = (value: number | number[] | null | undefined) => (Array.isArray(value) ? value.length : 1);
+    const listed = (value: unknown) => (Array.isArray(value) ? value.length : 1);
+    const { bysetpos, bymonth, bymonthday, byyearday, byweekno, byweekday } = options;
+    const lists = [bysetpos, bymonth, bymonthday, byyearday, byweekno, byweekday];
     return (
-        listed(options.bysetpos) > MAX_SET_POSITIONS ||
+        lists.some((list) => listed(list) > MAX_LIST_VALUES) ||
         (options.freq !== undefined && SUB_DAILY_FREQUENCIES.has(options.freq)) ||
         listed(options.byhour) * listed(options.byminute) * listed(options.bysecond) > MAX_TIMES_A_DAY
     );

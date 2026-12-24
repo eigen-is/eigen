@@ -15,8 +15,10 @@ import type { TestUser } from '../setup';
 import { assertJson, authedRequest, call, ensureServer, freshUser, getTestContext } from '../setup';
 import { findOrFail } from '../wait-test-helpers';
 
-// A legal RRULE nothing bounds: an ordinal BYDAY list for a yearly rule runs past 500 characters.
-const LONG_RRULE = `FREQ=YEARLY;BYDAY=${Array.from({ length: 53 }, (_, i) => `${i + 1}MO,${i + 1}TU`).join(',')}`;
+// Three lists as long as a rule may have run past 500 characters.
+const thirtyOne = (first: number) => Array.from({ length: 31 }, (_, i) => first + i);
+const MONDAYS = thirtyOne(10).map((week) => `+${week}MO`);
+const LONG_RRULE = `FREQ=YEARLY;BYDAY=${MONDAYS};BYYEARDAY=${thirtyOne(-301)};BYSETPOS=${thirtyOne(-130).with(0, 1)}`;
 const LONG_TEXT = 'x'.repeat(700);
 
 describe('the REST event bounds against what a CalDAV PUT stores', () => {

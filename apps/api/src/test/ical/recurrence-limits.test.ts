@@ -64,6 +64,7 @@ const REAL_RULES: [string, string, string][] = [
         `FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=${positions(10)}`,
         '2026-03-13',
     ],
+    ['every day, by day of the month', `FREQ=MONTHLY;BYMONTHDAY=${positions(31)}`, '2026-03-31'],
     ['the 31st of each month', 'FREQ=MONTHLY;BYMONTHDAY=31', '2026-03-31'],
     ['each 29 February', 'FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29', '2028-02-29'],
     ['each 29 February on a Monday', 'FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29;BYDAY=MO', '2044-02-29'],
@@ -87,6 +88,10 @@ const REAL_RULES: [string, string, string][] = [
 
 const NO_SUCH_DATE: [string, string] = ['a date no year holds', 'FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30'];
 const NEGATIVE_COUNT: [string, string] = ['a negative count of months', 'FREQ=MONTHLY;COUNT=-1'];
+const LONG_WEEKDAY_LIST: [string, string] = [
+    'more weekdays than a month has days',
+    `FREQ=MONTHLY;BYDAY=${Array.from({ length: 16 }, (_, i) => `${i + 1}MO,${i + 1}TU`).join(',')}`,
+];
 const COSTLY_RULES: [string, string][] = [
     NO_SUCH_DATE,
     NEGATIVE_COUNT,
@@ -151,15 +156,25 @@ describe('isTooCostlyRrule', () => {
         [`FREQ=DAILY;BYHOUR=${hours}`, false],
         ['FREQ=DAILY;BYHOUR=9,17;BYMINUTE=0,30', false],
         ['FREQ=WEEKLY', false],
-        [`FREQ=DAILY;BYSETPOS=${positions(31)}`, false],
-        [`FREQ=DAILY;BYSETPOS=${positions(32)}`, true],
     ])('%s: %p', (rrule, expected) => {
         expect(isTooCostlyRrule(rrule)).toBe(expected);
+    });
+
+    test.each([
+        ['BYSETPOS', '1'],
+        ['BYMONTH', '1'],
+        ['BYMONTHDAY', '1'],
+        ['BYYEARDAY', '1'],
+        ['BYWEEKNO', '1'],
+        ['BYDAY', 'MO'],
+    ])('%s may list 31 values and no more', (list, value) => {
+        const listing = (n: number) => `FREQ=YEARLY;${list}=${Array(n).fill(value).join(',')}`;
+        expect([31, 32].map((n) => isTooCostlyRrule(listing(n)))).toEqual([false, true]);
     });
 });
 
 describe('a stored rule that does not expand', () => {
-    test.each([NO_SUCH_DATE, NEGATIVE_COUNT])(
+    test.each([NO_SUCH_DATE, NEGATIVE_COUNT, LONG_WEEKDAY_LIST])(
         '%s: the event stays, without its repeats, and the bytes keep the rule',
         async (_name, rrule) => {
             const harness = await makeCalendar();
