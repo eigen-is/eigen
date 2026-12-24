@@ -1574,6 +1574,7 @@ export type SeededMail = {
     kind: 'inbox-thread' | 'all-hands';
     to?: LeadRole | string; // required for inbox-thread; role or persona key (mirrors EVENTS.attendees), or TEAM_NAME
     subject: string;
+    folder?: string; // only on an inbox-thread: its mailbox gets this folder, and what it received is filed there
     // Appends an "Open festival →" drive-reference pill to this mail's HTML body at seed time,
     // linking the shared team drive (the pathId is only known at runtime). Requires a message html.
     attachTeamDrive?: boolean;
@@ -1940,6 +1941,7 @@ export const MAILS: SeededMail[] = [
         kind: 'inbox-thread',
         to: TEAM_NAME,
         subject: 'Left my raincoat last year',
+        folder: 'Lost and found',
         messages: [
             {
                 fromExternal: { name: 'Lotte Brands', email: 'lotte.brands@example.com' },
