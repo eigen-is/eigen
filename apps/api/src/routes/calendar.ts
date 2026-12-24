@@ -12,7 +12,7 @@ import type {
     SharedCalendar,
     SharedWithMeCalendar,
 } from '@workspace/lib/types/calendar';
-import { EVENT_AVAILABILITIES, EVENT_VISIBILITIES, RECURRENCE_SCOPES } from '@workspace/lib/types/calendar';
+import { EVENT_VISIBILITIES, RECURRENCE_SCOPES } from '@workspace/lib/types/calendar';
 import { ICS_CONTENT_TYPE, isIcsFile } from '@workspace/lib/types/file-kinds';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
 import { truncateText } from '@workspace/lib/validation';
@@ -93,11 +93,6 @@ const EventDataSchema = t.Object({
 // Which dates of a series a write changes, from the date the user opened. Without them it changes the whole series.
 const SeriesScopeSchema = { scope: optionalEnum(RECURRENCE_SCOPES), occurrence: t.Optional(t.String(TEXT)) };
 
-const EventMarksSchema = {
-    visibility: optionalEnum(EVENT_VISIBILITIES),
-    availability: optionalEnum(EVENT_AVAILABILITIES),
-};
-
 const CreateEventSchema = t.Object({
     title: t.String(FREE_TEXT),
     startTime: t.Date(),
@@ -107,7 +102,7 @@ const CreateEventSchema = t.Object({
     location: t.Optional(t.Nullable(t.String(FREE_TEXT))),
     rrule: t.Optional(t.Nullable(t.String(FREE_TEXT))),
     timezone: t.Optional(t.Nullable(t.String(TEXT))),
-    ...EventMarksSchema,
+    visibility: optionalEnum(EVENT_VISIBILITIES),
     data: t.Optional(t.Nullable(EventDataSchema)),
 });
 
@@ -122,7 +117,7 @@ const EventFieldsSchema = {
     rrule: t.Optional(t.Nullable(t.String(FREE_TEXT))),
     timezone: t.Optional(t.Nullable(t.String(TEXT))),
     status: t.Optional(EventStatusSchema),
-    ...EventMarksSchema,
+    visibility: optionalEnum(EVENT_VISIBILITIES),
     data: t.Optional(t.Nullable(EventDataSchema)),
     etag: LoadedEtag,
 };

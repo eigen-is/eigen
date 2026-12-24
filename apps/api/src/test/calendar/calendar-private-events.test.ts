@@ -145,6 +145,20 @@ async function textOf(cal: Cal, uid: string): Promise<string> {
     return resourceTextOf(calendar, cal.id, uri);
 }
 
+// What a device's PUT leaves of a file once its VEVENTs, or the one date of March it names, state this TRANSP or none.
+async function restate(cal: Cal, uid: string, transp: 'TRANSPARENT' | 'OPAQUE' | null, day?: string): Promise<void> {
+    const { calendar } = await getHome(cal.owner);
+    const { uri } = findOrFail(await calendar.listResources(cal.id), (row) => row.uid === uid);
+    const text = (await textOf(cal, uid)).replace(/BEGIN:VEVENT.*?END:VEVENT/gs, (vevent) =>
+        day && !vevent.includes(`RECURRENCE-ID:202703${day}`)
+            ? vevent
+            : vevent
+                  .replace(/^TRANSP.*\r\n/m, '')
+                  .replace('END:VEVENT', `${transp ? `TRANSP:${transp}\r\n` : ''}END:VEVENT`),
+    );
+    expect((await putResource(calendar, cal.id, uri, text)).ok).toBe(true);
+}
+
 describe('a private event on a shared calendar', () => {
     test('is a block of time to a reader', async () => {
         const cal = await sharedCalendar();
@@ -231,29 +245,34 @@ describe('a save of the web app', () => {
         expect(await markLines(cal, made.uid)).toEqual([]);
     });
 
-    test('makes an event private and free, and turns each off again', async () => {
+    test('makes an event private, and public again', async () => {
         const cal = await sharedCalendar();
-        const made = await create(cal, { title: SECRET, visibility: 'private', availability: 'free' });
-        expect(made).toMatchObject({ visibility: 'private', availability: 'free' });
-        expect(await markLines(cal, made.uid)).toEqual(['CLASS:PRIVATE', 'TRANSP:TRANSPARENT']);
-
-        expect(await save(owner, cal, made.id, { availability: 'busy' })).toMatchObject({
-            visibility: 'private',
-            availability: 'busy',
-        });
+        const made = await create(cal, { title: SECRET, visibility: 'private' });
+        expect(made).toMatchObject({ visibility: 'private' });
+        expect(await markLines(cal, made.uid)).toEqual(['CLASS:PRIVATE']);
         expect(await readerSees(cal)).toEqual({ open: [], blocks: [3] });
+
         expect(await save(owner, cal, made.id, { visibility: 'public' })).toMatchObject({ visibility: 'public' });
-        expect((await markLines(cal, made.uid)).toSorted()).toEqual(['CLASS:PUBLIC', 'TRANSP:OPAQUE']);
+        expect(await markLines(cal, made.uid)).toEqual(['CLASS:PUBLIC']);
         expect(openDays(await readMarch(reader, cal))).toEqual([3]);
     });
 
     test('takes no other value', async () => {
         const cal = await sharedCalendar();
         const made = await create(cal, { title: 'Open' });
-        for (const body of [{ visibility: 'confidential' }, { availability: 'tentative' }]) {
-            expect((await call(owner, 'PUT', eventUrl(cal, made.id), body)).status).toBe(422);
-        }
+        expect((await call(owner, 'PUT', eventUrl(cal, made.id), { visibility: 'confidential' })).status).toBe(422);
         expect(await markLines(cal, made.uid)).toEqual([]);
+    });
+
+    test('drops an availability, which only another app sets, from a create, an update and a move', async () => {
+        const [cal, second] = [await sharedCalendar(), await sharedCalendar()];
+        const free = { availability: 'free' };
+        const made = await create(cal, { title: 'Holiday', allDay: true, ...free });
+        expect(made).toMatchObject({ allDay: true, availability: 'busy' });
+        expect(await save(owner, cal, made.id, { title: 'Trip', ...free })).toMatchObject({ availability: 'busy' });
+        const move = { ...free, targetCalendarId: second.id };
+        await assertJson(await call(owner, 'PUT', `${eventUrl(cal, made.id)}/move`, move));
+        expect(await markLines(second, made.uid)).toEqual([]);
     });
 
     test.each([['CLASS:CONFIDENTIAL'], ['A.CLASS:X-SECRET']])(
@@ -267,28 +286,29 @@ describe('a save of the web app', () => {
             await save(owner, cal, event.id, { title: `${SECRET} again` });
             await save(owner, cal, event.id, { startTime: '2027-03-04T09:00:00Z', endTime: '2027-03-04T10:00:00Z' });
             await save(owner, cal, event.id, { data: { color: '#ff0000' } });
-            await save(owner, cal, event.id, { visibility: 'private', availability: 'free' });
+            await save(owner, cal, event.id, { visibility: 'private' });
             expect(await markLines(cal, uid)).toEqual(lines);
         },
     );
 
-    test('carries both along in a move, within the Home and to another owner', async () => {
+    test('makes an event private in a move, within the Home and to another owner, and keeps it free', async () => {
         const cal = await sharedCalendar();
         const second = await sharedCalendar();
         const theirs = await sharedCalendar(await freshUser('Tess'));
         const marks = { visibility: 'private', availability: 'free' };
-        const made = await create(cal, { title: SECRET });
-        const within = await assertJson<CalendarEvent>(
-            await call(owner, 'PUT', `${eventUrl(cal, made.id)}/move`, { ...marks, targetCalendarId: second.id }),
-        );
-        expect(within).toMatchObject({ calendarId: second.id, ...marks });
+        const freeEvent = async () => {
+            const uid = newUid();
+            const [event] = await stored(cal, uid, veventOf(uid, [...SECRET_LINES, ...at('03'), 'TRANSP:TRANSPARENT']));
+            return event;
+        };
+        const moved = async (who: TestUser, target: object) => {
+            const url = `${eventUrl(cal, (await freeEvent()).id)}/move`;
+            return assertJson<CalendarEvent>(await call(who, 'PUT', url, { visibility: 'private', ...target }));
+        };
 
-        const other = await create(cal, { title: SECRET });
+        expect(await moved(owner, { targetCalendarId: second.id })).toMatchObject({ calendarId: second.id, ...marks });
         const target = { targetOwnerId: theirs.owner, targetCalendarId: theirs.id };
-        const moved = await assertJson<CalendarEvent>(
-            await call(writer, 'PUT', `${eventUrl(cal, other.id)}/move`, { ...marks, ...target }),
-        );
-        expect(moved).toMatchObject({ calendarId: theirs.id, ...marks });
+        expect(await moved(writer, target)).toMatchObject({ calendarId: theirs.id, ...marks });
     });
 });
 
@@ -307,25 +327,42 @@ describe('an event marked free', () => {
         expect((await readMarch(busy, cal)).text).toBe('[]');
     });
 
+    const freeSeries = async (cal: Cal, day?: string) => {
+        const series = await create(cal, { title: 'Daily', rrule: 'FREQ=DAILY;COUNT=3' });
+        if (day) await save(owner, cal, series.id, { title: 'Once', scope: 'this', occurrence: `2027-03-${day}` });
+        await restate(cal, series.uid, 'TRANSPARENT', day);
+        return series;
+    };
+
     test('leaves the busy dates of its series as blocks', async () => {
         const cal = await sharedCalendar();
-        const series = await create(cal, { title: 'Daily', rrule: 'FREQ=DAILY;COUNT=3' });
-        const saved = await save(owner, cal, series.id, {
-            availability: 'free',
-            scope: 'this',
-            occurrence: '2027-03-04',
-        });
-
-        expect(saved).toMatchObject({ recurrenceDate: '2027-03-04', availability: 'free' });
+        await freeSeries(cal, '04');
         expect(days((await readMarch(busy, cal)).blocks)).toEqual([3, 5]);
     });
 
-    test('stays free on a date somebody edits', async () => {
+    test.each([
+        ['a new title', { title: 'Again' }, { title: 'Again' }],
+        [
+            'All day',
+            { startTime: '2027-03-03T00:00:00Z', endTime: '2027-03-04T00:00:00Z', allDay: true },
+            { allDay: true },
+        ],
+    ])('stays free through a save of %s', async (_, body, saved) => {
         const cal = await sharedCalendar();
-        const series = await create(cal, { title: 'Daily', rrule: 'FREQ=DAILY;COUNT=3', availability: 'free' });
-        const at4 = { scope: 'this', occurrence: '2027-03-04' };
+        const made = await create(cal, { title: 'Open' });
+        await restate(cal, made.uid, 'TRANSPARENT');
 
-        expect(await save(owner, cal, series.id, { title: 'Once', ...at4 })).toMatchObject({ availability: 'free' });
+        expect(await save(owner, cal, made.id, body)).toMatchObject({ ...saved, availability: 'free' });
+        expect(await markLines(cal, made.uid)).toEqual(['TRANSP:TRANSPARENT']);
+    });
+
+    test.each(['this', 'this-and-following'])('stays free on every date after a save of %s', async (scope) => {
+        const cal = await sharedCalendar();
+        const series = await freeSeries(cal);
+        const saved = await save(owner, cal, series.id, { title: 'Later', scope, occurrence: '2027-03-04' });
+
+        expect(saved).toMatchObject({ title: 'Later', availability: 'free' });
+        expect(openDays(await readMarch(owner, cal))).toEqual([3, 4, 5]);
         expect((await readMarch(busy, cal)).blocks).toEqual([]);
     });
 });
@@ -380,22 +417,6 @@ describe('a mark changed on a series', () => {
         expect((await readMarch(reader, cal)).blocks).toEqual([]);
     });
 
-    test.each<[object, number[]]>([
-        [{ scope: 'all', occurrence: '2027-03-04' }, []],
-        [{ scope: 'this-and-following', ...third }, [1]],
-        [{ scope: 'this', ...third }, [1, 4, 5]],
-    ])('free at %o frees those dates beside the one free before', async (at, blocks) => {
-        const { cal, series } = await seriesWithDates(['TRANSP:TRANSPARENT']);
-        await save(owner, cal, series.id, { availability: 'free', ...at });
-        expect(days((await readMarch(busy, cal)).blocks)).toEqual(blocks);
-    });
-
-    test('busy again leaves a date free apart from its series alone', async () => {
-        const { cal, series } = await seriesWithDates(['TRANSP:TRANSPARENT']);
-        await save(owner, cal, series.id, { availability: 'busy', scope: 'all', occurrence: '2027-03-01' });
-        expect(days((await readMarch(busy, cal)).blocks)).toEqual([1, 3, 4, 5]);
-    });
-
     test.each([
         ['the date that holds them', '2027-03-02', ['CLASS:PRIVATE', 'TRANSP:TRANSPARENT'], []],
         ['a date of a series that holds them', '2027-03-03', [], ['CLASS:PRIVATE', 'TRANSP:TRANSPARENT']],
@@ -416,14 +437,13 @@ describe('the guests of an event', () => {
             return all.some((subject) => subject?.includes(title)) && all;
         }, `the mail about ${title}`);
 
-    test('hear nothing of free alone, on one date or all, and do hear of private', async () => {
+    test('hear of private, and of a free from another app with the next change', async () => {
         const cal = await sharedCalendar();
         const series = await create(cal, { title: 'First', rrule: 'FREQ=DAILY;COUNT=3', data: { attendees: guests } });
         await mailedUntil('First');
         sent.mockClear();
 
-        await save(owner, cal, series.id, { availability: 'free', scope: 'this', occurrence: '2027-03-04' });
-        await save(owner, cal, series.id, { availability: 'free' });
+        await restate(cal, series.uid, 'TRANSPARENT');
         await save(owner, cal, series.id, { title: 'Second' });
         expect(await mailedUntil('Second')).toHaveLength(1);
         expect(String(sent.mock.calls[0][0].icalEvent?.content)).toContain('\r\nTRANSP:TRANSPARENT\r\n');
@@ -432,20 +452,6 @@ describe('the guests of an event', () => {
         await save(owner, cal, series.id, { visibility: 'private' });
         await mailedUntil('Second');
         expect(String(sent.mock.calls[0][0].icalEvent?.content)).toContain('\r\nCLASS:PRIVATE\r\n');
-    });
-
-    test('do hear of free from one date on, which starts a new series', async () => {
-        const cal = await sharedCalendar();
-        const series = await create(cal, { title: 'First', rrule: 'FREQ=DAILY;COUNT=3', data: { attendees: guests } });
-        await mailedUntil('First');
-        sent.mockClear();
-
-        const from = { scope: 'this-and-following', occurrence: '2027-03-04' };
-        await save(owner, cal, series.id, { availability: 'free', ...from });
-        await eventually(
-            async () => sent.mock.calls.length === 2,
-            'the update of the old series and the new invitation',
-        );
     });
 });
 
@@ -742,9 +748,8 @@ describe('an invitation that is private', () => {
         await mailTo(guest, uid, dated('02'));
         await mailTo(guest, uid, dated('03'));
         const hidden = dateOf(await heldBy(cal), '2027-03-03');
-        await save(guest, cal, hidden.id, { visibility: 'private', availability: 'free' });
-        const first = dateOf(await heldBy(cal), '2027-03-02');
-        await save(guest, cal, first.id, { availability: 'free' });
+        await save(guest, cal, hidden.id, { visibility: 'private' });
+        await restate(cal, uid, 'TRANSPARENT');
 
         await mailTo(guest, uid, dated('04'));
         await mailTo(guest, uid, [...dated('05'), 'TRANSP:TRANSPARENT']);
@@ -885,7 +890,7 @@ describe('an invitation that is private', () => {
         await mailTo(guest, uid, [...at('03'), 'RECURRENCE-ID:20270303T090000Z', 'SEQUENCE:2']);
         expect((await heldBy(cal)).map((row) => row.availability)).toEqual(['free', 'free']);
 
-        await save(guest, cal, copy.id, { availability: 'busy' });
+        await restate(cal, uid, 'OPAQUE');
         await mailTo(guest, uid, [...DAILY, 'SEQUENCE:3', 'LOCATION:Here', 'TRANSP:TRANSPARENT']);
         const held = await heldBy(cal);
         expect(held.map((row) => row.availability)).toEqual(['busy', 'busy']);
@@ -906,8 +911,7 @@ describe('an invitation that is private', () => {
         const uid = newUid();
         const third = [...at('03'), 'RECURRENCE-ID:20270303T090000Z'];
         await mailTo(guest, uid, [...third, 'SEQUENCE:0']);
-        const [copy] = await heldBy(cal);
-        await save(guest, cal, copy.id, { availability: 'free' });
+        await restate(cal, uid, 'TRANSPARENT');
 
         await mailTo(guest, uid, [...DAILY, 'SEQUENCE:1'], [...third, 'SEQUENCE:1']);
         expect((await heldBy(cal)).map((row) => [row.recurrenceDate, row.availability])).toEqual([
@@ -921,28 +925,29 @@ describe('an invitation that is private', () => {
         const uid = newUid();
         await mailTo(guest, uid, [...DAILY, 'SEQUENCE:0', 'ATTENDEE:mailto:other@else.test']);
         const [copy] = await heldBy(cal);
-        const marks = { visibility: 'private', availability: 'free' };
+        const hidden = { visibility: 'private' };
 
-        const following = { ...marks, scope: 'this-and-following', occurrence: '2027-03-03' };
+        const following = { ...hidden, scope: 'this-and-following', occurrence: '2027-03-03' };
         expect((await call(guest, 'PUT', eventUrl(cal, copy.id), following)).status).toBe(400);
         expect(await markLines(cal, uid)).toEqual([]);
 
         await save(guest, cal, copy.id, { title: 'Mine', scope: 'this', occurrence: '2027-03-02' });
         expect(await heldBy(cal)).toHaveLength(1);
 
-        const once = { title: 'Mine', availability: 'free', scope: 'this', occurrence: '2027-03-03' };
+        const once = { title: 'Mine', ...hidden, scope: 'this', occurrence: '2027-03-03' };
         expect(await save(guest, cal, copy.id, once)).toMatchObject({
             title: `${SECRET} title`,
             recurrenceDate: '2027-03-03',
-            availability: 'free',
+            ...hidden,
         });
-        expect(await save(guest, cal, copy.id, { title: 'Mine', ...marks })).toMatchObject({
+        expect(days((await readMarch(reader, cal)).blocks)).toEqual([3]);
+        expect(await save(guest, cal, copy.id, { title: 'Mine', ...hidden })).toMatchObject({
             title: `${SECRET} title`,
-            ...marks,
+            ...hidden,
         });
-        expect(await readerSees(cal)).toEqual({ open: [], blocks: [] });
+        expect(await readerSees(cal)).toEqual({ open: [], blocks: [1, 2, 3, 4, 5] });
 
-        // The organizer hears the answer, and heard nothing of the marks before it.
+        // The organizer hears the answer, and heard nothing of private before it.
         await assertJson(await call(guest, 'PUT', `${eventUrl(cal, copy.id)}/rsvp`, { status: 'accepted' }));
         await eventually(async () => sent.mock.calls.length > 0, 'the answer');
         expect(sent.mock.calls.map(([mail]) => mail.subject)).toEqual([`Accepted: ${SECRET} title`]);
@@ -975,18 +980,15 @@ describe('an invitation that is private', () => {
         const { guest, cal } = await guestWithColleague();
         const uid = newUid();
         await mailTo(guest, uid, [...at('03'), 'SEQUENCE:0']);
-        const { calendar } = await getHome(guest.id);
-        const { uri } = findOrFail(await calendar.listResources(cal.id), (row) => row.uid === uid);
-        const putStating = async (line: string) => {
-            const text = (await textOf(cal, uid)).replace(/^TRANSP.*\r\n/m, '');
-            const put = await putResource(calendar, cal.id, uri, text.replace('END:VEVENT', `${line}END:VEVENT`));
-            expect(put.ok).toBe(true);
-            return (await heldBy(cal))[0].availability;
-        };
-
-        expect(await putStating('TRANSP:TRANSPARENT\r\n')).toBe('free');
-        expect(await putStating('')).toBe('free');
-        expect(await putStating('TRANSP:OPAQUE\r\n')).toBe('busy');
+        const steps = [
+            ['TRANSPARENT', 'free'],
+            [null, 'free'],
+            ['OPAQUE', 'busy'],
+        ] as const;
+        for (const [transp, availability] of steps) {
+            await restate(cal, uid, transp);
+            expect(await heldBy(cal)).toMatchObject([{ availability }]);
+        }
     });
 
     // The organizer's daily series of five days, its guest's copy, and what the guest made of that copy.
@@ -1024,7 +1026,8 @@ describe('an invitation that is private', () => {
     ])('keeps what the guest set when its organizer splits it, the old series heard %s the new', async (_, order) => {
         const marks = { visibility: 'private', availability: 'free' };
         const own = { reminders: [{ type: 'notification', minutes: 5 }], color: '#ff0000' };
-        const { guestCal, cal, series } = await invitedSeries({ ...marks, data: own });
+        const { guestCal, cal, series } = await invitedSeries({ visibility: 'private', data: own });
+        await restate(guestCal, series.uid, 'TRANSPARENT');
 
         const split = () => save(owner, cal, series.id, { title: `${SECRET} later`, ...FROM_THIRD });
         for (const { homes, message } of order(await messagesOf(split, 2))) await relay.pushToHomes(homes, message);

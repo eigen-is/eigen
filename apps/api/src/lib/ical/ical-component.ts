@@ -55,7 +55,8 @@ export const PRODID = '-//Eigen//CalDAV//EN';
 // no revision, and the clock stands in for its stamp.
 export type WriteContext = { now: Date; actorIsOrganizer: boolean; sequence?: number; dtstamp?: Date | null };
 
-export type EventPatch = Omit<UpdateEventInput, 'calendarId' | 'id' | 'etag'>;
+// No save names an availability, but a date that becomes the whole event brings its own along.
+export type EventPatch = Omit<UpdateEventInput, 'calendarId' | 'id' | 'etag'> & { availability?: EventAvailability };
 
 // An organizer as an event names it: its address as cleanAddress gives it, and the person its stamp names.
 export type StoredOrganizer = { address: string; ref?: Reference };
@@ -761,9 +762,9 @@ function followMaster(batch: Batch, master: ICAL.Component, { patch, ctx, moves 
             if (!added.delete(address)) dropped.add(address);
         }
     }
-    const { visibility, availability } = patch;
-    const marked = { visibility: ownVisibility(master), availability: ownAvailability(master) };
-    if (!fields.length && !added.size && !dropped.size && !visibility && !availability) return false;
+    const { visibility } = patch;
+    const marked = ownVisibility(master);
+    if (!fields.length && !added.size && !dropped.size && !visibility) return false;
 
     const uid = uidOf(master);
     const keys = new Map([...vevents].map(([key, vevent]) => [vevent, key]));
@@ -783,11 +784,8 @@ function followMaster(batch: Batch, master: ICAL.Component, { patch, ctx, moves 
             grow(vevent.getFirstProperty(name)?.toICALString() ?? '');
             followed = true;
         }
-        if (visibility && !edit?.patch.visibility && ownVisibility(vevent) === marked.visibility) {
+        if (visibility && !edit?.patch.visibility && ownVisibility(vevent) === marked) {
             followed = setVisibility(vevent, visibility) || followed;
-        }
-        if (availability && !edit?.patch.availability && ownAvailability(vevent) === marked.availability) {
-            followed = setAvailability(vevent, availability) || followed;
         }
         if ((added.size || dropped.size) && !edit?.patch.data?.attendees) {
             const own = attendeesByAddress(vevent, clean);

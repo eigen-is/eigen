@@ -423,12 +423,11 @@ export async function writeSeries(
     return { ...written, changed, saved, after, born: bornSeries };
 }
 
-// What a guest may change on an invitation: their own reminders, color, visibility and availability.
-function guestPatch({ visibility, availability, data }: EventPatch): EventPatch {
+// What a guest may change on an invitation: their own reminders, color and visibility.
+function guestPatch({ visibility, data }: EventPatch): EventPatch {
     const { reminders, color } = data ?? {};
     return {
         ...(visibility && { visibility }),
-        ...(availability && { availability }),
         ...((reminders || color !== undefined) && {
             data: { ...(reminders && { reminders }), ...(color !== undefined && { color }) },
         }),
