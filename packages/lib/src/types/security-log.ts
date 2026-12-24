@@ -23,6 +23,7 @@ export type SecurityLogKind = (typeof SECURITY_LOG_KINDS)[number];
 export type SecurityLogClient = { ip: string; browser: string | null };
 
 export type SignInMethod = 'password' | 'totp' | 'backup-code' | 'sso' | 'guest-code' | 'invite';
+export type ProtocolVia = 'mail' | 'dav';
 export type ProtocolRefusal = 'no-account' | 'deactivated' | 'wrong-app-password' | 'app-password-needed';
 
 type SecurityLogSignIn =
@@ -50,7 +51,7 @@ type SecurityLogSignIn =
     // `ip` is null for the mail server's own logins, which forward none.
     | {
           kind: 'sign-in';
-          via: 'mail' | 'dav';
+          via: ProtocolVia;
           outcome: 'failed';
           reason: ProtocolRefusal;
           who?: Reference;
@@ -143,7 +144,7 @@ type SecurityLogPasswordRemoved = { kind: 'password-removed'; target: Reference 
 // kind of own change.
 type SecurityLogCounted =
     | `web-${SignInMethod}-${SecurityLogSignIn['outcome']}`
-    | `${Exclude<SecurityLogSignIn['via'], 'web'>}-failed`
+    | `${ProtocolVia}-failed`
     | SecurityLogOwnChange['change'];
 
 // Written once when a day's counter is full, naming the account whose lines it counted. One without `who` is a counter

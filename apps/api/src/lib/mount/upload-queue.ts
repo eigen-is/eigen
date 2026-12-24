@@ -233,7 +233,7 @@ export class UploadQueue {
                 .get();
             if (earliest) this.scheduleRetry(Math.max(0, earliest.nextAttemptAt - Date.now()));
         } catch (error) {
-            // A metadata.db that takes no write, such as on a full disk, counts no attempts, so the longest backoff.
+            // A metadata.db that takes no write, such as on a full disk, counts no attempts, so wait up to a minute.
             this.scheduleRetry(uploadBackoffMs(Number.POSITIVE_INFINITY));
             throw error;
         } finally {

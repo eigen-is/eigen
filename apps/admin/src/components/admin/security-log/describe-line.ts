@@ -4,7 +4,13 @@
 
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference } from '@workspace/lib/types/owner';
-import type { ProtocolRefusal, SecurityLogLine, SettingChanges, SignInMethod } from '@workspace/lib/types/security-log';
+import type {
+    ProtocolRefusal,
+    ProtocolVia,
+    SecurityLogLine,
+    SettingChanges,
+    SignInMethod,
+} from '@workspace/lib/types/security-log';
 
 type NameOf = (ref: Reference) => string;
 type LineOf<K extends SecurityLogLine['kind']> = Extract<SecurityLogLine, { kind: K }>;
@@ -18,7 +24,7 @@ const METHODS: Record<SignInMethod, string> = {
     invite: 'an invitation',
 };
 
-const CHANNELS: Record<'mail' | 'dav', string> = { mail: 'Mail', dav: 'Calendar, contacts or file' };
+const CHANNELS: Record<ProtocolVia, string> = { mail: 'Mail', dav: 'Calendar, contacts or file' };
 
 const REFUSALS: Record<ProtocolRefusal, string> = {
     'no-account': 'no account',

@@ -4,11 +4,10 @@
 // again on every poll. An account is the email a person signs in with, in any spelling, or the owner id of a team whose
 // mailbox is opened. The refusals are counted for the monitor's metrics.
 
+import type { ProtocolVia } from '@workspace/lib/types/security-log';
 import { cleanAddress } from '@workspace/lib/validation';
 import { ApiError } from '../core/errors';
 import { WindowLimiter } from '../core/window-limiter';
-
-export type ProtocolVia = 'mail' | 'dav';
 
 const WINDOW_MS = 15 * 60 * 1000;
 const accountFailures = new WindowLimiter(WINDOW_MS, 10);

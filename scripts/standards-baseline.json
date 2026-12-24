@@ -234,7 +234,6 @@
     "packages/ui/src/test/components/mount/s3-config-card.test.tsx": 1,
     "packages/ui/src/test/components/sonner.test.tsx": 1,
     "packages/ui/src/test/components/tooltip.test.tsx": 1,
-    "packages/ui/src/test/components/user/user-item.test.tsx": 2,
     "packages/ui/src/test/components/vector/canvas-comment-hover.test.tsx": 1,
     "packages/ui/src/test/components/vector/canvas-comments-column.test.tsx": 1,
     "packages/ui/src/test/components/vector/canvas-menu-dismiss.test.tsx": 1,

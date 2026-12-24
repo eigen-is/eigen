@@ -1,8 +1,3 @@
-// A person's row with its mail link, by the real lookup over a fake fetch. A stored own-domain address, such as one
-// left in a share, never has an account, so its row offers no address to mail: it would reach today's holder of the
-// mailbox. The same address held by the caller itself, such as a contact card's, keeps its link, as does an outside
-// address. Only a viewer with a mailbox here gets a mail link at all. A team's row or picture that opens its members is a
-// button, which a screen reader calls by the team's name, and it counts them only once they have arrived.
 import { afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { teamOwnerId } from '@workspace/lib/types/owner';
@@ -29,13 +24,11 @@ const LOOKUP: Record<string, Person> = {
 
 // While held, the lookup never answers.
 let lookupHeld = false;
-let lookupsAnswered = 0;
 // What the team's member list answers.
 let teamMembers: Promise<Response>;
 
 beforeEach(() => {
     lookupHeld = false;
-    lookupsAnswered = 0;
     teamMembers = Promise.resolve(Response.json([]));
     spyOn(globalThis, 'fetch').mockImplementation(
         Object.assign(
@@ -46,7 +39,6 @@ beforeEach(() => {
                 if (!String(input).endsWith('/users/lookup')) return Response.json([]);
                 if (lookupHeld) return new Promise<Response>(() => {});
                 const { ids }: { ids: string[] } = JSON.parse(String(init?.body));
-                lookupsAnswered++;
                 return Response.json(Object.fromEntries(ids.map((id) => [id, LOOKUP[id]])));
             },
             { preconnect: fetch.preconnect },
@@ -59,17 +51,29 @@ afterEach(() => {
     window.Image = Image;
 });
 
-const { act, createElement } = await import('react');
+const { act, createElement, Fragment } = await import('react');
+const { usePerson, usePublicConfig } = await import('@workspace/lib/public');
 const { UserAvatar } = await import('../../../components/user/user-avatar');
 const { UserItem } = await import('../../../components/user/user-item');
 
-// The row once the lookup has answered: its text, and the address its mail link opens, if it has one.
+// Stands beside a row once the lookup and the config have both answered, after which its mail link no longer changes.
+function Settled({ reference }: Pick<UserItemProps, 'reference'>) {
+    const { kind } = usePerson(reference);
+    const { isSuccess } = usePublicConfig();
+    return kind && isSuccess ? createElement('hr') : null;
+}
+
+// The settled row: its text, and the address its mail link opens, if it has one.
 async function row(props: UserItemProps): Promise<{ text: string; mailTo: string | null }> {
-    const { container, unmount } = await renderInDocument(createElement(UserItem, { mailLink: true, ...props }));
-    for (let i = 0; i < 50 && lookupsAnswered === 0; i++) {
-        await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
-    }
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+    const { container, unmount } = await renderInDocument(
+        createElement(
+            Fragment,
+            null,
+            createElement(UserItem, { mailLink: true, ...props }),
+            createElement(Settled, { reference: props.reference }),
+        ),
+    );
+    await waitUntil(() => container.querySelector('hr') !== null, 'the lookup and the config to answer');
     const text = container.textContent ?? '';
     const href = container.querySelector('a')?.getAttribute('href') ?? null;
     await unmount();
@@ -94,12 +98,7 @@ test('a stored outside address keeps its mail link', async () => {
 test("a viewer on a sign-in provider's domain has no mailbox here, so no address gets a mail link", async () => {
     session.user.email = 'viewer@sso.example';
     try {
-        const { container } = await renderInDocument(createElement(UserItem, { reference: OUTSIDER, mailLink: true }));
-        // The address links until the config says who has a mailbox.
-        await waitUntil(
-            () => container.textContent === OUTSIDER && container.querySelector('a') === null,
-            'the address to lose its link',
-        );
+        expect((await row({ reference: OUTSIDER })).mailTo).toBeNull();
     } finally {
         session.user.email = 'viewer@acme.com';
     }
