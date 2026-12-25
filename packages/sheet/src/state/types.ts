@@ -30,7 +30,6 @@ export type Selection = {
     column: number[];
     row_focus?: number;
     column_focus?: number;
-    moveXY?: { x: number; y: number };
     row_select?: boolean;
     column_select?: boolean;
 };

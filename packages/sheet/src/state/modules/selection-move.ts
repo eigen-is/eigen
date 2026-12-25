@@ -21,7 +21,7 @@ export function focusCell(ctx: Context, r: number, c: number) {
 }
 
 // Moves the selection by `index` cells down or right from its focus, as an arrow, Enter and Tab do. A merge counts as
-// one cell, and the walk remembers its line across one. It ends on a line on screen, never on a hidden one.
+// one cell. The walk ends on a line on screen, never on a hidden one.
 export function moveHighlightCell(ctx: Context, position: 'down' | 'right', index: number) {
     const last = ctx.selections?.at(-1);
     const sheet = ctx.book.sheet(ctx.currentSheetId);
@@ -37,16 +37,8 @@ export function moveHighlightCell(ctx: Context, position: 'down' | 'right', inde
         column = index > 0 && position === 'right' ? merge.column[3] : merge.column[2];
     }
 
-    let x = last.moveXY?.x ?? row;
-    let y = last.moveXY?.y ?? column;
-
-    if (position === 'down') {
-        row = lineOnScreen(sheet, 'row', row + index, index);
-        x = row;
-    } else {
-        column = lineOnScreen(sheet, 'column', column + index, index);
-        y = column;
-    }
+    if (position === 'down') row = lineOnScreen(sheet, 'row', row + index, index);
+    else column = lineOnScreen(sheet, 'column', column + index, index);
     reachView(ctx, row, column);
 
     const [top, left, bottom, right] = sheet.merge(row, column) ?? [row, column, row, column];
@@ -54,7 +46,6 @@ export function moveHighlightCell(ctx: Context, position: 'down' | 'right', inde
         ...reshaped(last, [top, bottom], [left, right]),
         row_focus: top,
         column_focus: left,
-        moveXY: { x, y },
     });
     scrollToHighlightCell(ctx, top, left);
 }
