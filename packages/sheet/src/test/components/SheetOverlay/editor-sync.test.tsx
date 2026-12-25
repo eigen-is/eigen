@@ -9,6 +9,7 @@ installHappyDom();
 const { act } = await import('react');
 const { CELL_EDITOR, EDITORS, FORMULA_BAR, lines, mountWorkbook } = await import('../mounted-workbook');
 const { selectionTextOffsets, selectTextOffsets } = await import('../../../state/modules/cursor');
+const { autosum } = await import('../../../state/writers/cells');
 const { toast } = await import('sonner');
 
 const toastError = spyOn(toast, 'error');
@@ -363,7 +364,7 @@ test.each([
     await grid.peers(op);
     await grid.enter(CELL_EDITOR);
     expect(toastError.mock.calls).toEqual([
-        ['The row or column you were typing in is gone. Copy your text, then press Escape.'],
+        ['The row or column you were typing in is gone. Copy your text, then clear the cell or press Escape.'],
     ]);
     // A press on another cell saves the text first too, and selects nothing while it is refused.
     await grid.pressCell(7, 5);
@@ -373,4 +374,29 @@ test.each([
     await grid.type(CELL_EDITOR, 'next');
     await grid.enter(CELL_EDITOR);
     expect(grid.stored()).toEqual({ v: 'next' });
+});
+
+test('a cell whose row is gone closes once its text is cleared, and types nothing', async () => {
+    const grid = await mount({ v: 'old' });
+    await grid.type(CELL_EDITOR, 'mine');
+    await grid.peers(lines(true, false, 4));
+    await grid.input(CELL_EDITOR, '');
+    await grid.enter(CELL_EDITOR);
+    expect([grid.context().editingCellPosition, grid.batches, toastError.mock.calls]).toEqual([[], [], []]);
+    // Enter went a row down, as over any cleared cell, and the next text is typed as ever.
+    await grid.type(CELL_EDITOR, 'next');
+    await grid.enter(CELL_EDITOR);
+    expect(grid.book().sheet('s1')?.value(5, 3)).toBe('next');
+});
+
+test('a sum or a function takes no place of a text whose row is gone', async () => {
+    const grid = await mount({ v: 'old' });
+    await grid.type(CELL_EDITOR, 'mine');
+    await grid.peers(lines(true, false, 4));
+    await grid.step((ctx, apply) => autosum(ctx, apply, 'sum'));
+    await grid.enter(CELL_EDITOR);
+    expect([grid.text(CELL_EDITOR), grid.batches]).toEqual(['mine', []]);
+    const { picker, formulaRangeHighlight } = grid.context();
+    expect([picker.picking, formulaRangeHighlight]).toEqual([undefined, []]);
+    expect(toastError).toHaveBeenCalledTimes(2);
 });

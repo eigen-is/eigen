@@ -32,27 +32,28 @@ import { cellPassesRule, describeValidationRule } from '../modules/data-validati
 import { committedRuns, runStyleOf, sameRunStyle } from '../modules/inline-string';
 import type { CellTextParts } from '../modules/text';
 import { getCellTextInfo } from '../modules/text';
+import { CELL_GONE } from '../notices';
 import { textPartsAt } from '../render/cell-text';
 import type { Apply } from '../session';
 
 // Why a text a writer reads as typed is refused, as the person is told.
 export const TOO_LONG = { text: 'This text is too long.', formula: 'This formula is too long.' } as const;
 
-const CELL_GONE = 'The row or column you were typing in is gone. Copy your text, then press Escape.';
-
 // Types the open editor's text into its cell and ends the edit, text in another style than the cell's kept as runs. A
-// refused text, or a grid that may not edit, keeps the edit open with its text to fix, as Excel does: false then.
+// refused text, or a grid that may not edit, keeps the edit open with its text to fix, as Excel does: false then. So
+// does a text whose cell is gone, until it is cleared, as a touch keyboard has no Escape.
 export function commitEdit(ctx: Context, apply: Apply): boolean {
-    if (ctx.editingCellGone) {
-        ctx.warning = CELL_GONE;
-        return false;
-    }
     const [row, column] = ctx.editingCellPosition;
     const input = ctx.getRefs().cellInput.current;
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!input || !sheet) return false;
     // The editor ends a line of a contenteditable with a break of its own.
     const typed = input.innerText.endsWith('\n') ? input.innerText.slice(0, -1) : input.innerText;
+    if (ctx.editingCellGone) {
+        if (typed === '') cancelNormalSelected(ctx);
+        else ctx.warning = CELL_GONE;
+        return typed === '';
+    }
     const look = sheet.look(row, column);
     const runs = typed.startsWith('=') ? [] : committedRuns(input, look);
     const rich = runs.length > 1 || (runs.length === 1 && !sameRunStyle(runStyleOf(runs[0]), runStyleOf(look)));

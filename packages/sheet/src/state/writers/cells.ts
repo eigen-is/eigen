@@ -27,6 +27,11 @@ import { typeCell, typedCells } from './typing';
 
 const FILTERED_MOVE = 'Cells in rows a filter hides cannot be moved. Clear the filter first.';
 
+// The walk back over blanks for numbers to sum gives up past this many blank cells.
+const MOST_BLANKS = 40;
+
+const CLOSE_HTML = '<span dir="auto" class="sheet-formula-text-color">)</span>';
+
 // A target past the grid's end, or one that cuts a merge in two, is refused with a notice.
 export function refused(ctx: Context, sheet: Sheet, target: Rect): boolean {
     if (target[2] >= GRID_ROWS || target[3] >= GRID_COLUMNS) ctx.warning = REFUSED['grid-end'];
@@ -164,11 +169,6 @@ export function replaceCells(
     return [...bySheet.values()].reduce((count, typed) => count + typed.length, 0);
 }
 
-// The walk back over blanks for numbers to sum gives up past this many blank cells.
-const MOST_BLANKS = 40;
-
-const CLOSE_HTML = '<span dir="auto" class="sheet-formula-text-color">)</span>';
-
 // Autosum: on one cell it opens the editor on a sum of the numbers above or to the left, an empty call with none; on a
 // range it writes each sum straight past the range, in one batch.
 export function autosum(ctx: Context, apply: Apply, name: string): void {
@@ -205,7 +205,7 @@ export function autosum(ctx: Context, apply: Apply, name: string): void {
         const [top, left, bottom, right] = range;
         const reference = rangeLabel(ctx, sheet.id, { row: [top, bottom], column: [left, right] });
         const html = `${functionCallHtml(call)}<span class="sheet-formula-functionrange-cell" rangeindex="0" dir="auto" style="color:${rangeColor(0)};">${escapeHtml(reference)}</span>${CLOSE_HTML}`;
-        openCellEditor(ctx, r, c, { html, caret: call.length + 2 + reference.length });
+        if (!openCellEditor(ctx, r, c, { html, caret: call.length + 2 + reference.length })) return;
         createRangeHighlight(ctx, html);
         // A press on the grid then replaces the range, as a pick does.
         ctx.picker.picking = 'cells';
