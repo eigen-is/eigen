@@ -60,6 +60,12 @@ test.each([
     expect(sheet().content(0, 0)).toEqual({ v: 'b', link: { type: 'sheet', sheet: 'T' } });
 });
 
+test('a formula that shows no text keeps it under a new link', () => {
+    const { ctx, apply, sheet } = linkGrid({ id: 'S', cells: { A1: '=IF(1=1,"","x")' } });
+    saveLink(ctx, apply, opened(), '', LINK.type, LINK.address);
+    expect([sheet().formula(0, 0), sheet().content(0, 0)?.link]).toEqual(['=IF(1=1,"","x")', LINK]);
+});
+
 test('an empty address saves nothing', () => {
     const { ctx, apply, batches } = linkGrid({ id: 'S' });
     expect(saveLink(ctx, apply, opened('a'), 'a', 'webpage', '   ')).toBe(false);

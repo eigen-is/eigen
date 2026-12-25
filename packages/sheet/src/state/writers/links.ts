@@ -38,8 +38,9 @@ export function saveLink(
     const shown = text || address.trim();
     const look = { fc: LINK_COLOR, un: 1 } as const;
     const held = scalarText(sheet, r, c);
-    // An empty cell shows no link, so it takes the text also when that is not new.
-    const retyped = shown !== held && (text !== opened.originText || held === '');
+    // An empty cell shows no link, so it takes the text also when that is not new. A formula stays.
+    const empty = held === '' && !sheet.hasFormula(r, c);
+    const retyped = shown !== held && (text !== opened.originText || empty);
     const ops: Op[] = [
         { kind: 'format', sheet: sheet.id, ranges: [[r, c, r, c]], set: retyped ? look : { ...look, link } },
     ];
