@@ -125,7 +125,7 @@ export function InsertMenu() {
                 </DropdownMenuSubContent>
             </DropdownMenuSub>
 
-            <DropdownMenuItem onClick={() => setContext(handleLink)}>
+            <DropdownMenuItem onClick={() => saveEditThen(setContext, handleLink)}>
                 <Link className="h-4 w-4" /> Link
             </DropdownMenuItem>
 

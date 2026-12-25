@@ -13,21 +13,24 @@ import { useContext } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import { useDialog } from '../../hooks/useDialog';
 import { clearFilter, createFilter, sortSelection } from '../../state/writers/data';
+import { saveEditThen } from '../../state/writers/typing';
 import { CustomSort } from '../CustomSort';
 import { SplitColumn } from '../SplitColumn';
 
 export function DataMenu() {
-    const { getContext, setContext, refs } = useContext(WorkbookContext);
+    const { setContext, refs } = useContext(WorkbookContext);
     const { showDialog } = useDialog();
     const { hooks } = refs;
 
     const filterActive = useWorkbook((c) => (c.book.sheet(c.currentSheetId)?.records('filter').size ?? 0) > 0);
+    const sort = (ascending: boolean) => () =>
+        saveEditThen(setContext, (ctx, _, derive) => sortSelection(ctx, derive, ascending));
     // A sort works on one selected range.
     const sortable = useWorkbook((c) => c.selections?.length === 1);
-    const customSort = () => {
-        const [selection] = getContext().selections ?? [];
-        if (selection) showDialog(<CustomSort selection={selection} />);
-    };
+    const customSort = () =>
+        saveEditThen(setContext, ({ selections: [selection] = [] }) => {
+            if (selection) showDialog(<CustomSort selection={selection} />);
+        });
 
     return (
         <>
@@ -36,12 +39,8 @@ export function DataMenu() {
                     <ArrowDownAZ className="h-4 w-4" /> Sort range
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent>
-                    <DropdownMenuItem onClick={() => setContext((ctx, _, derive) => sortSelection(ctx, derive, true))}>
-                        Ascending
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setContext((ctx, _, derive) => sortSelection(ctx, derive, false))}>
-                        Descending
-                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={sort(true)}>Ascending</DropdownMenuItem>
+                    <DropdownMenuItem onClick={sort(false)}>Descending</DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onClick={customSort}>Custom sort</DropdownMenuItem>
                 </DropdownMenuSubContent>

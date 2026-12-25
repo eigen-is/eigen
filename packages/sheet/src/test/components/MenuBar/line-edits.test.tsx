@@ -1,6 +1,7 @@
 import { afterAll, afterEach, expect, spyOn, test } from 'bun:test';
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import { waitUntil } from '@workspace/lib/test/wait-until';
+import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { clickRow, openSubmenu, rowLabel } from '@workspace/ui/test/menu-rows';
 import type { SheetSpec } from '../../book';
@@ -12,6 +13,7 @@ installHappyDom();
 const { act } = await import('react');
 const { toast } = await import('sonner');
 const { CELL_EDITOR, mountWorkbook } = await import('../mounted-workbook');
+const { createFilter } = await import('../../../state/writers/data');
 
 const toastError = spyOn(toast, 'error');
 afterAll(() => {
@@ -102,6 +104,95 @@ test.each(MENUS)('%s changes no line while a rule refuses the text, which stays 
     expect([grid.context().editingCellPosition, grid.find(CELL_EDITOR).textContent]).toEqual([[2, 1], 'maybe']);
     // Radix hands the focus on a moment after a menu closes.
     await waitUntil(() => document.activeElement === grid.find(CELL_EDITOR), 'the focus on the cell');
+});
+
+// B1:B3 selected with B3 open, B1:B2 holding 3 and 1, and a filter over them for the sorts of its menu.
+async function mountSort() {
+    const grid = await mount({ B1: 3, B2: 1 });
+    await grid.step((ctx) => {
+        ctx.selections = [{ row: [0, 2], column: [1, 1], row_focus: 2, column_focus: 1 }];
+    });
+    return { ...grid, values: () => [0, 1, 2].map((row) => grid.book().sheet('s1')?.value(row, 1) ?? null) };
+}
+const clickButton = (label: string) =>
+    act(async () => [...document.querySelectorAll('button')].find(({ textContent }) => textContent === label)?.click());
+const fromCell = (row: string) => async (grid: Grid) => {
+    await grid.send('.sheet-cell-table', 'contextmenu', { ...grid.at(2, 1), button: 2 });
+    await clickRow(row);
+};
+
+const SORTS: [string, (grid: Grid) => Promise<void>, sorted: number[]][] = [
+    ['Data › Sort range', fromMenuBar('Data', 'Sort range', 'Ascending'), [1, 2, 3]],
+    ["Sort range in a cell's menu", fromCell('Sort range A → Z'), [1, 2, 3]],
+    [
+        'Custom sort',
+        async (grid) => {
+            await fromMenuBar('Data', 'Sort range', 'Custom sort')(grid);
+            await clickButton('Sort');
+        },
+        [1, 2, 3],
+    ],
+    [
+        "a sort in a filter's menu",
+        async (grid) => {
+            await grid.step((ctx, apply) => createFilter(ctx, apply));
+            grid.batches.length = 0;
+            await grid.step((ctx) => {
+                ctx.filterContextMenu = { x: 0, y: 0, col: 1 };
+            });
+            await clickButton('Descending sort');
+        },
+        [3, 2, 1],
+    ],
+];
+
+test.each(SORTS)('%s saves the text being typed, then moves it with its row', async (_, choose, sorted) => {
+    const grid = await mountSort();
+    await grid.type(CELL_EDITOR, '=1+1');
+    await choose(grid);
+    await grid.shown();
+    expect([grid.values(), grid.context().editingCellPosition]).toEqual([sorted, []]);
+});
+
+test.each(SORTS)('%s sorts nothing while a rule refuses the text, which stays open to fix', async (_, choose) => {
+    const grid = await mountSort();
+    await grid.type(CELL_EDITOR, 'maybe');
+    await choose(grid);
+    expect([grid.batches, grid.context().editingCellPosition]).toEqual([[], [2, 1]]);
+    expect(grid.find(CELL_EDITOR).textContent).toBe('maybe');
+});
+
+const LINKS: [string, (grid: Grid) => Promise<void>][] = [
+    [
+        'Insert › Link',
+        async (grid) => {
+            await grid.openMenu('Insert');
+            await clickRow('Link');
+        },
+    ],
+    ["Insert link in a cell's menu", fromCell('Insert link')],
+];
+const dialog = () => document.querySelector('[role="dialog"]');
+
+test.each(LINKS)('%s saves the text being typed, and the link lands beside it', async (_, choose) => {
+    const grid = await mount();
+    await grid.type(CELL_EDITOR, 'yes');
+    workers.keep(true);
+    await choose(grid);
+    await type('Link address', 'https://eigen.is');
+    await clickButton('Apply');
+    await act(async () => workers.deliver());
+    workers.keep(false);
+    await grid.shown();
+    const link = { type: 'webpage', address: 'https://eigen.is' } as const;
+    expect(grid.book().sheet('s1')?.content(2, 1)).toEqual({ v: 'yes', link });
+});
+
+test.each(LINKS)('%s opens no dialog while a rule refuses the text, which stays open to fix', async (_, choose) => {
+    const grid = await mount();
+    await grid.type(CELL_EDITOR, 'maybe');
+    await choose(grid);
+    expect([dialog(), grid.find(CELL_EDITOR).textContent]).toEqual([null, 'maybe']);
 });
 
 const NAMES = { A1: 'one', A2: 'two', A3: 'three', A4: 'four' };
