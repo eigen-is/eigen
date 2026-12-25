@@ -12,7 +12,8 @@ import { cn } from '@workspace/ui/lib/utils';
 import { ChevronsLeft, ChevronsRight, LayoutGrid, Plus } from 'lucide-react';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
-import { addSheet, saveEditThen, selectSheet } from '../../state/writers/layout';
+import { addSheet, selectSheet } from '../../state/writers/layout';
+import { saveEditThen } from '../../state/writers/typing';
 import { SheetItem } from './SheetItem';
 import { SelectionStats } from './selection-stats';
 

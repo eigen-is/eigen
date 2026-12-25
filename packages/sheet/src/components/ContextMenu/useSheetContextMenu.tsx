@@ -45,9 +45,10 @@ import {
 } from '../../state';
 import { clearCells } from '../../state/writers/cells';
 import { createFilter, sortSelection } from '../../state/writers/data';
-import { hideLines, saveEditThen, showLines } from '../../state/writers/layout';
+import { hideLines, showLines } from '../../state/writers/layout';
 import { deleteLines, insertLines } from '../../state/writers/lines';
 import { insertTickBox } from '../../state/writers/rules';
+import { saveEditThen } from '../../state/writers/typing';
 import { ResizeDialog } from '../ResizeDialog';
 
 export type SheetMenuArea = 'cell' | 'row' | 'column' | 'corner';

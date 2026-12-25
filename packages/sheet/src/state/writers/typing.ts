@@ -1,7 +1,8 @@
 // The writer of typing: what a person typed into a cell becomes one batch, so one undo takes all of it back: what the
 // cell then holds, the number format a number such as €5 or a formula such as =TODAY() gives it, and the height its row
-// is fitted to. `commitEdit` types the open editor, and the writers that type many cells, such as a paste of text, type
-// them through `typedCells`. `rowFit` is the row's fit, which the looks writers add too.
+// is fitted to. `commitEdit` types the open editor, `saveEdit` and `saveEditThen` do before a change that leaves its
+// cell, and the writers that type many cells, such as a paste of text, type them through `typedCells`. `rowFit` is the
+// row's fit, which the looks writers add too.
 
 import { formatKind, numberDisplay } from '@workspace/formula/format';
 import { ERROR_LITERALS, GRID_COLUMNS, sheetFinder, storedText } from '@workspace/formula/text';
@@ -34,7 +35,7 @@ import type { CellTextParts } from '../modules/text';
 import { getCellTextInfo } from '../modules/text';
 import { CELL_GONE } from '../notices';
 import { textPartsAt } from '../render/cell-text';
-import type { Apply } from '../session';
+import type { Apply, Recipe } from '../session';
 
 // Why a text a writer reads as typed is refused, as the person is told.
 export const TOO_LONG = { text: 'This text is too long.', formula: 'This formula is too long.' } as const;
@@ -60,6 +61,23 @@ export function commitEdit(ctx: Context, apply: Apply): boolean {
     if (!typeCell(ctx, apply, row, column, rich ? runs : typed)) return false;
     cancelNormalSelected(ctx);
     return true;
+}
+
+// Types the open edit, if any, before a change that would leave its cell, such as another tab on screen. False when the
+// text is refused: the edit stays open with the focus, to be fixed.
+export function saveEdit(ctx: Context, apply: Apply): boolean {
+    if (ctx.editingCellPosition.length === 0 || commitEdit(ctx, apply)) return true;
+    ctx.getRefs().cellInput.current?.focus({ preventScroll: true });
+    return false;
+}
+
+// Runs an edit that moves the open cell or leaves it, such as New sheet or a row inserted from a menu. The open edit is
+// saved first, in a step of its own, as a step applies once, and a refused one stays open with nothing else done.
+export function saveEditThen(setContext: (recipe: Recipe) => void, edit: Recipe): void {
+    setContext(saveEdit);
+    setContext((ctx, apply, derive) => {
+        if (ctx.editingCellPosition.length === 0) edit(ctx, apply, derive);
+    });
 }
 
 // False when the text or its batch is refused or the grid may not edit; true when it is written or the cell holds it

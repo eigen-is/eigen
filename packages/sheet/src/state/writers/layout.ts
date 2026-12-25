@@ -1,7 +1,7 @@
 // The writers of the sheet's layout and of the sheet list. A line's size, set by a drag, the dialog or a fit to its
 // text, and lines hidden or shown are one line `format` over the selection's spans. A freeze and a tab's name, color,
 // place and hide are fields of the sheet's record. A tab added or deleted is one `sheet` op, and so is a copy, which
-// names the tab it copies for every reader to build from its own book.
+// names the tab it copies for every reader to build from its own book. Another tab on screen saves the open edit first.
 
 import { sheetNameKey } from '@workspace/formula/text';
 import { MAX_SHEET_NAME_LENGTH, SHEET_NAME_END_QUOTES, SHEET_NAME_FORBIDDEN } from '@workspace/lib/sheets';
@@ -14,10 +14,10 @@ import { getFontSet, getMeasureText } from '../modules/fonts';
 import { normalizeSelection, reshaped, selectAll } from '../modules/selection';
 import { lastShownSheetRefusal } from '../modules/sheet';
 import { REFUSED } from '../notices';
-import type { Apply, Recipe } from '../session';
+import type { Apply } from '../session';
 import { changeSheet } from '../view';
 import { spansOf } from './lines';
-import { commitEdit } from './typing';
+import { saveEdit } from './typing';
 
 // The least a drag leaves a line, in pixels, and the room a fitted column keeps around its widest text.
 const LEAST_DRAGGED = 10;
@@ -119,14 +119,6 @@ export function freezeAtFocus(ctx: Context, apply: Apply, rows: boolean, columns
     freeze(ctx, apply, { rows: rows ? bottom + 1 : 0, columns: columns ? right + 1 : 0 });
 }
 
-// Types the open edit, if any, before a change that would leave its cell, such as another tab on screen. False when the
-// text is refused: the edit stays open with the focus, to be fixed.
-function saveEdit(ctx: Context, apply: Apply): boolean {
-    if (ctx.editingCellPosition.length === 0 || commitEdit(ctx, apply)) return true;
-    ctx.getRefs().cellInput.current?.focus({ preventScroll: true });
-    return false;
-}
-
 // Puts a tab on screen for the person, such as by a click on it. The text being typed is saved first, and a refused
 // one keeps its sheet with the edit open, so no switch loses it. False when the tab is not the one on screen after it.
 export function selectSheet(ctx: Context, apply: Apply, id: string): boolean {
@@ -139,15 +131,6 @@ export function selectSheet(ctx: Context, apply: Apply, id: string): boolean {
 // Selects the whole sheet, as the grid's corner and the Edit menu do.
 export function selectWholeSheet(ctx: Context, apply: Apply): void {
     if (saveEdit(ctx, apply)) selectAll(ctx);
-}
-
-// Runs an edit that moves the open cell or leaves it, such as New sheet or a row inserted from a menu. The open edit is
-// saved first, in a step of its own, as a step applies once, and a refused one stays open with nothing else done.
-export function saveEditThen(setContext: (recipe: Recipe) => void, edit: Recipe): void {
-    setContext(saveEdit);
-    setContext((ctx, apply, derive) => {
-        if (ctx.editingCellPosition.length === 0) edit(ctx, apply, derive);
-    });
 }
 
 // A new blank tab after the last one, on screen at once, as in Excel, named past the count of tabs and every SheetN in

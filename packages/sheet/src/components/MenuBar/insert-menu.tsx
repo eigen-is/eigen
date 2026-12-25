@@ -26,10 +26,11 @@ import { useWorkbook, WorkbookContext } from '../../context';
 import { useDialog } from '../../hooks/useDialog';
 import { activeCell, handleLink, hasComment } from '../../state';
 import { autosum } from '../../state/writers/cells';
-import { addSheet, saveEditThen } from '../../state/writers/layout';
+import { addSheet } from '../../state/writers/layout';
 import { insertLines } from '../../state/writers/lines';
 import { insertChart } from '../../state/writers/objects';
 import { insertTickBox } from '../../state/writers/rules';
+import { saveEditThen } from '../../state/writers/typing';
 import { InsertFunctionDialog } from '../InsertFunctionDialog';
 
 const AUTO_SUM_FUNCTIONS = [
