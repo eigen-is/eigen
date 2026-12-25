@@ -2132,6 +2132,47 @@ describe('the door: an edit shows at once', () => {
         });
     });
 
+    // The editor opened with the text of the row it stood on, or was typed in to replace it.
+    test.each<[string, (session: Session, land: () => void) => void, number[], boolean | undefined]>([
+        [
+            'with its row after an undo of an insert above',
+            (session, land) => {
+                session.step((ctx, apply) => {
+                    ctx.selections = [{ row: [2, 2], column: [0, 0] }];
+                    insertLines(ctx, apply, true, true);
+                });
+                land();
+                session.step((ctx) => {
+                    ctx.selections = [{ row: [5, 5], column: [0, 0] }];
+                });
+                session.undo(false);
+            },
+            [4, 0],
+            undefined,
+        ],
+        [
+            'nowhere after a delete of its row',
+            (session) => {
+                session.step((ctx, apply) => {
+                    ctx.selections = [{ row: [5, 5], column: [0, 0] }];
+                    deleteLines(ctx, apply, true);
+                });
+            },
+            [5, 0],
+            true,
+        ],
+    ])('a cell opened where the person stands in the wait goes %s, over no other text', (_, act, to, gone) => {
+        const cells = Object.fromEntries(Array.from({ length: 9 }, (_, row) => [`A${row + 1}`, `s${row + 1}`]));
+        const { session, land } = door([{ id: 'S', cells }]);
+        act(session, land);
+        session.step((ctx) => {
+            ctx.editingCellPosition = [5, 0];
+        });
+        land();
+        const { editingCellPosition, editingCellGone, selections } = session.context();
+        expect([editingCellPosition, editingCellGone, selections?.[0].row[0]]).toEqual([to, gone, to[0]]);
+    });
+
     test.each([false, true])("a paste after a peer's insert lands the cells that were copied, cut %p", (cut) => {
         const { session, sheet, land, document } = door([{ id: 'S', cells: { A1: 'one', A2: 'two', A3: 'three' } }]);
         session.step((ctx) => {

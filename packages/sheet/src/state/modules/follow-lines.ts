@@ -15,7 +15,7 @@ import type { Selection, TakenCells, TakenRange } from '../types';
 type Follow = (rows: boolean, first: number, last: number) => Span | null;
 
 // `stays` says that the person still stands on the cell an own edit or press was sent from, such as on the row it
-// inserted: the selection then keeps its address, and so does a cell opened on it since.
+// inserted: the selection then keeps its address, and so does a cell opened on it since, if it holds nothing now.
 export function followLines(ctx: Context, lines: MovedLines, stays: boolean): void {
     const takenBack = lines.takenBack.map((op) => ({ op, map: new LineMap({ ...op, insert: !op.insert }) }));
     const landed = lines.landed.map((op) => ({ op, map: new LineMap(op) }));
@@ -45,10 +45,12 @@ export function followLines(ctx: Context, lines: MovedLines, stays: boolean): vo
     const here = follow(ctx.currentSheetId);
     // A field that picks a range takes a selection that moved for a pick. An open cell takes the selection along, as its
     // editor is drawn there.
-    const cellMoves = !stays && ctx.editingCellPosition.length > 0;
+    const open = ctx.editingCellPosition;
+    const [row, column] = open;
+    const cellMoves = open.length > 0 && (!stays || !!ctx.book.sheet(ctx.currentSheetId)?.content(row, column));
     const selectionMoves = cellMoves || (!stays && !ctx.pickingRange);
     if (cellMoves) {
-        const cell = cellAfter(here, ctx.editingCellPosition);
+        const cell = cellAfter(here, open);
         if (cell) ctx.editingCellPosition = cell;
         else ctx.editingCellGone = true;
     }
