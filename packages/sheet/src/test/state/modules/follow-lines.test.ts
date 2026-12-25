@@ -154,14 +154,21 @@ describe("the tab's own line edits", () => {
     });
 });
 
-test('a drag of cells or of a line edge goes on from the line it took', () => {
-    const drag = { cellSelectMoving: true, cellSelectMoveIndex: [4, 1], selections: [selected([3, 5], [1, 1])] };
-    expect(after(drag, rowAbove).cellSelectMoveIndex).toEqual([5, 1]);
-    // The grabbed row is deleted, so the drag holds the nearest one left.
-    expect(after(drag, linesOp(true, false, 4, 2)).cellSelectMoveIndex).toEqual([3, 1]);
-    expect(after({ rowsResizing: true, rowsResizeStart: [80, 4] }, rowAbove).rowsResizeStart).toEqual([80, 5]);
-    const column = linesOp(false, true, 0, 1);
-    expect(after({ colsResizing: true, colsResizeStart: [80, 4] }, column).colsResizeStart).toEqual([80, 5]);
+test('lines of the sheet on screen end a drag, an open list and the link card, and those of another none', () => {
+    const position = { left: 0, top: 0, right: 0, bottom: 0 };
+    const origin = { originText: '', originType: 'webpage' as const, originAddress: '' };
+    const held = {
+        cellSelectMoving: true,
+        cellSelectExtending: true,
+        rowsResizing: true,
+        colsResizing: true,
+        validationListOpen: true,
+        linkCard: { sheetId: 'S', r: 0, c: 0, ...origin, position, isEditing: false },
+    };
+    const keys = Object.keys(held);
+    const left = (ctx: Context) => keys.filter((key) => Reflect.get(ctx, key));
+    expect(left(after(held, rowAbove))).toEqual([]);
+    expect(left(after(held, { ...rowAbove, sheet: 'T' }))).toEqual(keys);
 });
 
 describe('a copied range and the format painter', () => {

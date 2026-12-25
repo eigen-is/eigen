@@ -142,7 +142,7 @@ test('the range picker opens under the cell where it stands', async () => {
 test.each([
     ['closes when its cell moves', lines(true, true, 0), false],
     ['closes when its cell is deleted', lines(true, false, 2), false],
-    ['stays when only a row below its cell moves', lines(true, true, 3), true],
+    ['stays when lines of another sheet move', { ...lines(true, true, 0), sheet: 's2' }, true],
 ])('the link card %s', async (_, op, stays) => {
     const grid = await mount(PAGE);
     await grid.step((ctx) => showLinkCard(ctx, 2, 1));

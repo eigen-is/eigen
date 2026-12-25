@@ -114,9 +114,7 @@ export function handleOverlayMouseUp(
         dropFreeze(ctx, apply, true, Math.min(viewY, height), container);
     }
 
-    if (ctx.cellSelectExtending) {
-        onDropCellSelectEnd(ctx, apply, e, cellArea, container);
-    }
+    onDropCellSelectEnd(ctx, apply, e, cellArea, container);
 }
 
 // A freeze line dropped at `at` px into the view freezes the lines before the nearer edge of the line it is on, and at

@@ -4,7 +4,7 @@ import { installHappyDom } from '@workspace/ui/test/happy-dom';
 installHappyDom();
 
 const { act, createElement } = await import('react');
-const { CELL_EDITOR, EDITORS, mountWorkbook } = await import('../mounted-workbook');
+const { CELL_EDITOR, EDITORS, lines, mountWorkbook } = await import('../mounted-workbook');
 const { CellRangeDialog } = await import('../../../components/CellRangeDialog');
 const { useDialog } = await import('../../../hooks/useDialog');
 const { selectionText } = await import('../../../state');
@@ -82,6 +82,44 @@ test('a cell drag released over the range picker ends there', async () => {
     await drag(grid, CELLS, grid.at(1, 1), grid.at(4, 2), picker);
     await grid.send(CELLS, 'mousemove', grid.at(7, 5));
     expect(selectionText(grid.context(), 's1', true)).toBe('B2:C5');
+});
+
+// D5 holds text and is selected; the drop would move, fill or size what a peer's row brings under the drag.
+test.each([
+    ['a move of cells', '.sheet-cs-draghandle', (grid: Grid) => grid.at(4, 3), '.sheet-cell-selected-move'],
+    ['a fill', '.sheet-cs-fillhandle', (grid: Grid) => grid.at(4, 3), '.sheet-cell-selected-extend'],
+    ['a row resize', '.sheet-rows-change-size', () => ROW_EDGE, '.sheet-change-size-line'],
+    ['a column resize', '.sheet-cols-change-size', () => COLUMN_EDGE, '.sheet-change-size-line'],
+] as const)(
+    "%s ends when a peer's row moves the cells, and its release writes nothing",
+    async (_, handle, from, box) => {
+        const grid = await mount();
+        await grid.pressCell(4, 3);
+        const shown = () => !grid.find(box).hidden && grid.find(box).style.display !== 'none';
+        await grid.send(handle, 'mousedown', from(grid));
+        await grid.send(CELLS, 'mousemove', grid.at(7, 5));
+        expect(shown()).toBe(true);
+        await grid.peers(lines(true, false, 4));
+        await grid.send(CELLS, 'mousemove', grid.at(8, 5));
+        await grid.send(CELLS, 'mouseup', grid.at(8, 5));
+        expect([grid.batches, shown(), grid.context().dragging]).toEqual([[], false, false]);
+        // The next one works as ever.
+        await drag(grid, handle, from(grid), grid.at(7, 5), CELLS);
+        expect(grid.batches.length).toBe(1);
+    },
+);
+
+test("a press on the selection's border that a peer's row ends takes no threshold into the next drag", async () => {
+    const grid = await mount();
+    await grid.pressCell(4, 3);
+    await grid.send('.sheet-cs-draghandle', 'mousedown', grid.at(4, 3));
+    await grid.peers(lines(true, true, 0));
+    await grid.send(CELLS, 'mouseup', grid.at(4, 3));
+    const { globalCache } = grid.context().getRefs();
+    expect([globalCache.dragCellStartPos, grid.find('.sheet-cell-selected-move').style.display]).toEqual([
+        undefined,
+        'none',
+    ]);
 });
 
 test('a switch of sheets ends a cell drag on both', async () => {

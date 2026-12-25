@@ -1468,6 +1468,7 @@ describe('the fill handle', () => {
             '200px',
             '99px',
         ]);
+        ctx.cellSelectExtending = true;
         onDropCellSelectEnd(ctx, apply, at, scrollEl, container);
         expect([sheet().value(3, 2), sheet().value(4, 2), sheet().value(2, 3)]).toEqual([5, 5, null]);
     });
@@ -1504,6 +1505,7 @@ describe('the fill handle', () => {
         expect([preview.style.height, preview.style.width]).toEqual(['199px', '99px']);
         onDropCellSelect(ctx, at, scrollEl, container);
         expect([preview.style.height, preview.style.width]).toEqual(['199px', '299px']);
+        ctx.cellSelectExtending = true;
         onDropCellSelectEnd(ctx, apply, at, scrollEl, container);
         expect([sheet().value(0, 2), sheet().value(9, 2)]).toEqual([1, null]);
     });

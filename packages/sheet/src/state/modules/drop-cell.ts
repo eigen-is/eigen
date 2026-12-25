@@ -65,8 +65,10 @@ export function onDropCellSelectEnd(
     cellArea: HTMLDivElement,
     container: HTMLDivElement,
 ) {
-    ctx.cellSelectExtending = false;
+    // Lines that move under a drag end it before the release, which still takes the preview away.
     hideDropCellSelection(container);
+    if (!ctx.cellSelectExtending) return;
+    ctx.cellSelectExtending = false;
     const { x, y } = sheetPoint(ctx, e, cellArea);
     const row = rowLocation(y, ctx.visibledatarow)[2];
     const column = colLocation(x, ctx.visibledatacolumn)[2];

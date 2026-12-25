@@ -11,6 +11,7 @@ installHappyDom();
 
 const { act, createElement } = await import('react');
 const { renderSheetDialog } = await import('../sheet-dialog');
+const { lines, mountWorkbook } = await import('../mounted-workbook');
 const { DropdownList } = await import('../../../components/DataValidation/DropdownList');
 
 const cell = (v: string): Cell => ({ v, m: v });
@@ -80,4 +81,27 @@ test('an item the cell shows in its number format is ticked, and stays as anothe
     const list = await openList(true, seven, ['7', '8']);
     await tick('8');
     expect(typed(list.applied())[0]).toMatchObject({ kind: 'input', cells: [[1, 1, { v: '7,8' }]] });
+});
+
+test.each([false, true])("a pick as a peer's row lands writes nothing, several allowed %p", async (several) => {
+    const rule = listRule(['Yes', 'No'], several);
+    const validation = { v: { ranges: [[0, 1, 9, 1] as const], order: 'a0', rule } };
+    const grid = await mountWorkbook(
+        [{ id: 's1', cells: { B2: 'Yes', B3: 'Yes' }, records: { validation } }],
+        () => null,
+    );
+    await grid.pressCell(1, 1);
+    await grid.step((ctx) => {
+        ctx.validationListOpen = true;
+    });
+    const row = [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find((el) => el.textContent === 'No');
+    if (!row) throw new Error('no item No');
+    // The click comes before the frame that would show the peer's delete and close the list.
+    await act(async () => {
+        const landed = grid.peers(lines(true, false, 1));
+        row.click();
+        await landed;
+    });
+    expect([grid.batches, grid.book().sheet('s1')?.value(1, 1)]).toEqual([[], 'Yes']);
+    expect([grid.context().validationListOpen, document.querySelector('[role="menu"]')]).toEqual([false, null]);
 });

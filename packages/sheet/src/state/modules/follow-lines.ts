@@ -59,7 +59,7 @@ export function followLines(ctx: Context, lines: MovedLines, stays: boolean): vo
     }
     // The dashed frame is of the sheet on screen, whichever sheet the copy or the painter took.
     ctx.formulaRangeSelections = rangesAfter(here, ctx.formulaRangeSelections);
-    const { copyState, linkCard } = ctx;
+    const { copyState } = ctx;
     if (copyState) {
         const copyRange = rangesAfter(follow(copyState.dataSheetId), copyState.copyRange);
         // With no cell left to copy, a paste lands the clipboard's own table.
@@ -68,20 +68,15 @@ export function followLines(ctx: Context, lines: MovedLines, stays: boolean): vo
     }
     ctx.painterSource = takenAfter(follow, ctx.painterSource);
     ctx.linkTarget = takenAfter(follow, ctx.linkTarget);
-    if (linkCard) {
-        const cell = cellAfter(follow(linkCard.sheetId), [linkCard.r, linkCard.c]);
-        // The card shows what its cell held, so it closes, and the next hover shows it where the cell stands.
-        if (cell?.[0] !== linkCard.r || cell[1] !== linkCard.c) ctx.linkCard = undefined;
-    }
-    const dragged = ctx.selections?.at(-1);
-    if (ctx.cellSelectMoving && selectionMoves && dragged) {
-        const [row, column] = ctx.cellSelectMoveIndex;
-        ctx.cellSelectMoveIndex = [lineIn(here, true, row, dragged.row), lineIn(here, false, column, dragged.column)];
-    }
-    const [y, row] = ctx.rowsResizeStart;
-    if (ctx.rowsResizing) ctx.rowsResizeStart = [y, here(true, row, row)?.[0] ?? row];
-    const [x, column] = ctx.colsResizeStart;
-    if (ctx.colsResizing) ctx.colsResizeStart = [x, here(false, column, column)?.[0] ?? column];
+    if (![...lines.takenBack, ...lines.landed].some(({ sheet }) => sheet === ctx.currentSheetId)) return;
+    // A drag, an open list and the link card hold a line of their own, so they end, as over other cells they would
+    // write there.
+    ctx.cellSelectMoving = false;
+    ctx.cellSelectExtending = false;
+    ctx.rowsResizing = false;
+    ctx.colsResizing = false;
+    ctx.validationListOpen = false;
+    ctx.linkCard = undefined;
 }
 
 // The cell where it stands now, or null when it is deleted.
