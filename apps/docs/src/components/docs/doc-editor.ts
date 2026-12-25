@@ -140,8 +140,6 @@ type DocEditorOptions = {
     editor: () => Editor | null;
 };
 
-// What every docs editor is built from: the schema, a band's without BAND_EXCLUDED_NODES, the node views, the
-// collaboration and the clipboard. useDocEditor builds it in a component; a test builds it on its own.
 export function docEditorOptions({
     yDoc,
     editable,
@@ -356,8 +354,6 @@ type UseDocEditorOptions = Omit<DocEditorOptions, 'caret' | 'coarsePointer' | 'm
     editing?: boolean;
 };
 
-// The body's editor, each band's and each story's: docEditorOptions with this tab's user and its pointer, plus the
-// sweep of pending images a closed tab left and the font-name pass, both in an editable editor only.
 export function useDocEditor(
     { media, provider, editing = true, ...options }: UseDocEditorOptions,
     deps: DependencyList = [],
