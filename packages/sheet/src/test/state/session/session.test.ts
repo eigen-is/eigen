@@ -2094,6 +2094,44 @@ describe('the door: an edit shows at once', () => {
         expect([editingCellPosition, editingCellGone, selections?.[0].row]).toEqual([[5, 0], undefined, [5, 5]]);
     });
 
+    describe('while an own insert above row 3 or its undo waits', () => {
+        const at = (row: number, open: boolean) => (ctx: Context) => {
+            ctx.selections = [{ row: [row, row], column: [0, 0] }];
+            ctx.editingCellPosition = open ? [row, 0] : [];
+        };
+        // Sent from A3, or from an open A6 for the undo, with the cell at `then` chosen or opened in the wait.
+        function landed(undo: boolean, sentOpen: boolean, then: number, open: boolean) {
+            const { session, land } = door([{ id: 'S', cells: { A9: 'x' } }]);
+            session.step(at(2, false));
+            session.step((ctx, apply) => insertLines(ctx, apply, true, true));
+            if (undo) {
+                land();
+                if (sentOpen) session.step(at(5, true));
+                session.undo(false);
+            }
+            session.step(at(then, open));
+            land();
+            const { editingCellPosition, editingCellGone, selections } = session.context();
+            return [selections?.[0].row[0], editingCellPosition, editingCellGone];
+        }
+
+        test.each<[string, Parameters<typeof landed>, ReturnType<typeof landed>]>([
+            ['a cell opened on the new row of the insert stays there', [false, false, 2, true], [2, [2, 0], undefined]],
+            ['a cell opened below the insert moves with its row', [false, false, 5, true], [6, [6, 0], undefined]],
+            ['a cell chosen below the insert moves with its row', [false, false, 5, false], [6, [], undefined]],
+            [
+                'a cell opened on the selection an undo was pressed at stays',
+                [true, false, 2, true],
+                [2, [2, 0], undefined],
+            ],
+            ['a cell opened below the row an undo deletes moves', [true, false, 5, true], [4, [4, 0], undefined]],
+            ['a cell chosen below the row an undo deletes moves', [true, false, 5, false], [4, [], undefined]],
+            ['a cell that was open at the press moves', [true, true, 5, true], [4, [4, 0], undefined]],
+        ])('%s', (_, act, after) => {
+            expect(landed(...act)).toEqual(after);
+        });
+    });
+
     test.each([false, true])("a paste after a peer's insert lands the cells that were copied, cut %p", (cut) => {
         const { session, sheet, land, document } = door([{ id: 'S', cells: { A1: 'one', A2: 'two', A3: 'three' } }]);
         session.step((ctx) => {

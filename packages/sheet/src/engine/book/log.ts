@@ -21,7 +21,7 @@ export type Notice = 'edit-lost' | 'no-undo' | 'step-too-large' | 'undo-lost' | 
 
 // The line edits one message made and whose they are: those taken back, newest first, then those that landed. One that
 // lands again is the same object in both lists, which a post keeps, as a structured clone does.
-export type MovedLines = { takenBack: LinesOp[]; landed: LinesOp[]; by: 'peer' | 'edit' | 'undo' };
+export type MovedLines = { takenBack: LinesOp[]; landed: LinesOp[]; own: boolean };
 
 // What a message did to the book: `wrote` is null when any part of the book may now read differently, and `made` is
 // the text of the batch a press or a derive built.
@@ -108,7 +108,7 @@ export class Log {
                     landed.flatMap(({ inverse }) => inverse ?? []),
                 ));
         const outcome: Outcome = { wrote: null };
-        const lines: MovedLines = { takenBack: [], landed: [], by: own ? 'edit' : 'peer' };
+        const lines: MovedLines = { takenBack: [], landed: [], own };
         if (onTop) {
             // The tab showed its own batch before it was sent: one that did not land leaves the book to show whole.
             let whole = false;
@@ -173,7 +173,7 @@ export class Log {
         this.keep(held);
         const notice = this.push(redo ? 0 : 1, held);
         const landed = linesOf(held);
-        const lines: MovedLines | undefined = landed.length > 0 ? { takenBack: [], landed, by: 'undo' } : undefined;
+        const lines: MovedLines | undefined = landed.length > 0 ? { takenBack: [], landed, own: true } : undefined;
         return { wrote: [...ops, ...held.inverse], notice, made, lines };
     }
 

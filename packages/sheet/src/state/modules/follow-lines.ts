@@ -14,7 +14,9 @@ import type { Selection, TakenCells, TakenRange } from '../types';
 // Where the lines `first` to `last` of one axis stand now, or null when none is left.
 type Follow = (rows: boolean, first: number, last: number) => Span | null;
 
-export function followLines(ctx: Context, lines: MovedLines): void {
+// `stays` says that the person still stands on the cell an own edit or press was sent from, such as on the row it
+// inserted: the selection then keeps its address, and so does a cell opened on it since.
+export function followLines(ctx: Context, lines: MovedLines, stays: boolean): void {
     const takenBack = lines.takenBack.map((op) => ({ op, map: new LineMap({ ...op, insert: !op.insert }) }));
     const landed = lines.landed.map((op) => ({ op, map: new LineMap(op) }));
     const follow = (sheet: string): Follow => {
@@ -41,19 +43,17 @@ export function followLines(ctx: Context, lines: MovedLines): void {
         };
     };
     const here = follow(ctx.currentSheetId);
-    // After an own line edit the selection stays, such as on the new row, and so does a cell opened on it since. After
-    // an undo it stays too, unless a cell is open, whose editor is drawn at the selection. A field that picks a range
-    // takes a selection that moved for a pick.
-    const peers = lines.by === 'peer';
-    const cellMoves = ctx.editingCellPosition.length > 0 && lines.by !== 'edit';
-    const selectionMoves = cellMoves || (peers && !ctx.pickingRange);
+    // A field that picks a range takes a selection that moved for a pick. An open cell takes the selection along, as its
+    // editor is drawn there.
+    const cellMoves = !stays && ctx.editingCellPosition.length > 0;
+    const selectionMoves = cellMoves || (!stays && !ctx.pickingRange);
     if (cellMoves) {
         const cell = cellAfter(here, ctx.editingCellPosition);
         if (cell) ctx.editingCellPosition = cell;
         else ctx.editingCellGone = true;
     }
     if (selectionMoves) ctx.selections = selectionsAfter(here, ctx.selections);
-    for (const [sheet, record] of peers ? Object.entries(ctx.sheetViewRecord) : []) {
+    for (const [sheet, record] of lines.own ? [] : Object.entries(ctx.sheetViewRecord)) {
         const selections = selectionsAfter(follow(sheet), record.selections);
         ctx.sheetViewRecord = { ...ctx.sheetViewRecord, [sheet]: { ...record, selections } };
     }

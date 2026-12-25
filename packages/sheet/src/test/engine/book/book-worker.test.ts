@@ -463,9 +463,9 @@ describe('the log', () => {
     test('a post names the lines an entry or a press moved, and whose they are', () => {
         const { batch, own, press } = bodyOf(spec);
         const op: Op = { kind: 'lines', sheet: 's', rows: true, insert: true, spans: [[0, 0]] };
-        expect(batch(op).lines).toEqual({ takenBack: [], landed: [op], by: 'peer' });
-        expect(own(op).lines).toEqual({ takenBack: [], landed: [op], by: 'edit' });
-        expect(press().lines).toMatchObject({ takenBack: [], landed: [{ insert: false }], by: 'undo' });
+        expect(batch(op).lines).toEqual({ takenBack: [], landed: [op], own: false });
+        expect(own(op).lines).toEqual({ takenBack: [], landed: [op], own: true });
+        expect(press().lines).toMatchObject({ takenBack: [], landed: [{ insert: false }], own: true });
     });
 
     test('an entry before the ones it can take back posts reload, once, and the book takes nothing more', () => {

@@ -234,12 +234,12 @@ describe('the lines that moved under the tab', () => {
     test('a batch on top and a press name their line edits in order and whose they are, and a refused one names none', () => {
         const tab = tabOf(spec);
         const landed = [above, lower];
-        expect(tab.end(false, above, typed([9, 9], 1), lower)?.lines).toEqual({ takenBack: [], landed, by: 'peer' });
+        expect(tab.end(false, above, typed([9, 9], 1), lower)?.lines).toEqual({ takenBack: [], landed, own: false });
         expect(tab.end(false, typed([9, 9], 2))?.lines).toBeUndefined();
-        expect(tab.end(true, above)?.lines).toEqual({ takenBack: [], landed: [above], by: 'edit' });
+        expect(tab.end(true, above)?.lines).toEqual({ takenBack: [], landed: [above], own: true });
         const back = linesOp(true, false, 0, 1);
-        expect(tab.press().lines).toEqual({ takenBack: [], landed: [back], by: 'undo' });
-        expect(tab.press(true).lines).toMatchObject({ takenBack: [], landed: [above], by: 'undo' });
+        expect(tab.press().lines).toEqual({ takenBack: [], landed: [back], own: true });
+        expect(tab.press(true).lines).toMatchObject({ takenBack: [], landed: [above], own: true });
         tab.end(true, typed([9, 9], 3));
         expect(tab.press().lines).toBeUndefined();
         tab.end(false, lastRow);
@@ -257,7 +257,7 @@ describe('the lines that moved under the tab', () => {
         expect(lines).toEqual({
             takenBack: [lower, columns, above],
             landed: [theirs, above, columns, lower],
-            by: 'peer',
+            own: false,
         });
         // One object in both lists, by which an address on a line that lands again finds it.
         expect(lines?.takenBack.map((op) => lines.landed.indexOf(op))).toEqual([3, 2, 1]);
@@ -269,7 +269,7 @@ describe('the lines that moved under the tab', () => {
         tab.end(true, above);
         const late = tab.take(0, false, textOf(lastRow));
         expect(late?.notice).toBe('edit-lost');
-        expect(late?.lines).toEqual({ takenBack: [above], landed: [], by: 'peer' });
+        expect(late?.lines).toEqual({ takenBack: [above], landed: [], own: false });
         tab.same();
     });
 });

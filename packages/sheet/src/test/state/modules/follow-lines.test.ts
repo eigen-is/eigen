@@ -13,14 +13,15 @@ import { DrawnCases, seedChunks } from '../../seeds';
 import { blankView } from '../session/frames';
 
 // The Context on sheet S after a message moved these lines.
-function afterLines(set: Partial<Context>, lines: MovedLines): Context {
+function afterLines(set: Partial<Context>, lines: MovedLines, stays = false): Context {
     const ctx: Context = { ...blankView(), currentSheetId: 'S', ...set };
-    followLines(ctx, lines);
+    followLines(ctx, lines, stays);
     return ctx;
 }
-const afterBy = (by: MovedLines['by'], set: Partial<Context>, ...landed: LinesOp[]) =>
-    afterLines(set, { takenBack: [], landed, by });
-const after = (set: Partial<Context>, ...landed: LinesOp[]) => afterBy('peer', set, ...landed);
+const after = (set: Partial<Context>, ...landed: LinesOp[]) => afterLines(set, { takenBack: [], landed, own: false });
+// The same after an own edit or press, sent from the cell the person still stands on or since left.
+const afterOwn = (stays: boolean, set: Partial<Context>, ...landed: LinesOp[]) =>
+    afterLines(set, { takenBack: [], landed, own: true }, stays);
 
 const rowAbove = linesOp(true, true, 0, 1);
 const selected = (row: number[], column: number[], more: Partial<Selection> = {}): Selection => ({
@@ -107,7 +108,7 @@ describe('the selection', () => {
     test('of a new line stays on it through a replay, and a longer one that starts there leaves it out', () => {
         const own = linesOp(true, true, 5, 1);
         // As the worker's post brings it, where the insert that lands again is still one object.
-        const replay: MovedLines = structuredClone({ takenBack: [own], landed: [rowAbove, own], by: 'peer' });
+        const replay: MovedLines = structuredClone({ takenBack: [own], landed: [rowAbove, own], own: false });
         const rows = (...row: number[]) =>
             afterLines({ selections: [selected(row, [0, 0])] }, replay).selections?.[0].row;
         // The line an own insert made stands on the row that insert names; the ones beside it moved with the peer's.
@@ -120,26 +121,13 @@ describe('the selection', () => {
 describe("the tab's own line edits", () => {
     const rowGone = linesOp(true, false, 0, 1);
     const held = { selections: [selected([3, 3], [1, 1])] };
+    const open = { ...held, editingCellPosition: [3, 1] };
     const record = { scrollLeft: 0, scrollTop: 0, ...held };
 
-    test.each([
-        ['edit', rowAbove],
-        ['edit', rowGone],
-        ['undo', rowAbove],
-        ['undo', rowGone],
-    ] as const)("leave a selection where it was, another sheet's and a drag of it too, by %s of %j", (by, op) => {
-        const selections = [selected([3, 5], [1, 1])];
-        const drag = { selections, cellSelectMoving: true, cellSelectMoveIndex: [4, 1] };
-        const ctx = afterBy(by, { ...drag, sheetViewRecord: { T: record } }, op, { ...op, sheet: 'T' });
-        expect(ctx.selections).toBe(selections);
-        expect(ctx.sheetViewRecord['T']).toBe(record);
-        expect(ctx.cellSelectMoveIndex).toEqual([4, 1]);
-    });
-
     test.each([rowAbove, rowGone, linesOp(true, false, 3, 1)])(
-        'leave a cell opened right after them on the selection, by %j',
+        'leave the selection they were sent from where it was, and a cell opened on it since, by %j',
         (op) => {
-            const ctx = afterBy('edit', { ...held, editingCellPosition: [3, 1] }, op);
+            const ctx = afterOwn(true, open, op);
             expect([ctx.editingCellPosition, ctx.editingCellGone, ctx.selections]).toEqual([
                 [3, 1],
                 undefined,
@@ -148,16 +136,21 @@ describe("the tab's own line edits", () => {
         },
     );
 
-    test('move an open cell and the selection it is drawn at with an undo, and say when its row is gone', () => {
-        const open = { ...held, editingCellPosition: [3, 1] };
-        const moved = afterBy('undo', open, rowGone);
+    test('move a cell chosen or opened since, and say when its row is gone', () => {
+        expect(afterOwn(false, held, rowGone).selections).toEqual([selected([2, 2], [1, 1])]);
+        const moved = afterOwn(false, open, rowGone);
         expect([moved.editingCellPosition, moved.selections]).toEqual([[2, 1], [selected([2, 2], [1, 1])]]);
-        const gone = afterBy('undo', open, linesOp(true, false, 3, 1));
+        const gone = afterOwn(false, open, linesOp(true, false, 3, 1));
         expect([gone.editingCellPosition, gone.editingCellGone, gone.selections]).toEqual([
             [3, 1],
             true,
             held.selections,
         ]);
+    });
+
+    test('leave the selection another sheet opens with again, which they were sent from', () => {
+        const ctx = afterOwn(false, { sheetViewRecord: { T: record } }, { ...rowAbove, sheet: 'T' });
+        expect(ctx.sheetViewRecord['T']).toBe(record);
     });
 });
 
@@ -191,19 +184,15 @@ describe('a copied range and the format painter', () => {
         ['inside it', linesOp(true, true, 4, 1), grown],
         ['below it', linesOp(true, true, 5, 1), range],
     ] as const)('move with their cells, the dashed frame too, whoever inserts a row %s', (_, op, to) => {
-        for (const by of ['peer', 'edit', 'undo'] as const) {
-            expect(ranges(afterBy(by, copied('S', range), op))).toEqual([[to], to, [to]]);
+        for (const ctx of [after(copied('S', range), op), afterOwn(true, copied('S', range), op)]) {
+            expect(ranges(ctx)).toEqual([[to], to, [to]]);
         }
     });
 
-    test.each(['peer', 'edit'] as const)(
-        'of another sheet follow the lines of that sheet, and the frame those of the sheet on screen, by %s',
-        (by) => {
-            expect(ranges(afterBy(by, copied('T', range), rowAbove))).toEqual([[range], range, [moved]]);
-            const there = { ...rowAbove, sheet: 'T' };
-            expect(ranges(afterBy(by, copied('T', range), there))).toEqual([[moved], moved, [range]]);
-        },
-    );
+    test('of another sheet follow the lines of that sheet, and the frame those of the sheet on screen', () => {
+        expect(ranges(after(copied('T', range), rowAbove))).toEqual([[range], range, [moved]]);
+        expect(ranges(after(copied('T', range), { ...rowAbove, sheet: 'T' }))).toEqual([[moved], moved, [range]]);
+    });
 
     test('end when all their cells are deleted, and a copy keeps the ranges that are left', () => {
         const gone = linesOp(true, false, 2, 4);
@@ -213,23 +202,20 @@ describe('a copied range and the format painter', () => {
             undefined,
             [],
         ]);
-        const below = { row: [8, 8], column: [1, 2] };
+        const lower = { row: [8, 8], column: [1, 2] };
         const left = { row: [4, 4], column: [1, 2] };
-        expect(ranges(after(copied('S', range, below), gone))).toEqual([[left], undefined, [left]]);
+        expect(ranges(after(copied('S', range, lower), gone))).toEqual([[left], undefined, [left]]);
     });
 
-    test.each(['peer', 'edit'] as const)(
-        'of whole columns or rows stay whole when their other lines move, by %s',
-        (by) => {
-            const columns = { row: [0, 99], column: [1, 2], column_select: true };
-            const rows = { row: [3, 4], column: [0, 25], row_select: true };
-            const right = { ...columns, row: [0, 100], column: [2, 3] };
-            const down = { ...rows, row: [4, 5], column: [0, 26] };
-            const ctx = afterBy(by, copied('S', columns, rows), rowAbove, linesOp(false, true, 0, 1));
-            expect(ctx.copyState?.copyRange).toEqual([right, down]);
-            expect(ctx.formulaRangeSelections).toEqual([right, down]);
-        },
-    );
+    test('of whole columns or rows stay whole when their other lines move', () => {
+        const columns = { row: [0, 99], column: [1, 2], column_select: true };
+        const rows = { row: [3, 4], column: [0, 25], row_select: true };
+        const right = { ...columns, row: [0, 100], column: [2, 3] };
+        const down = { ...rows, row: [4, 5], column: [0, 26] };
+        const ctx = after(copied('S', columns, rows), rowAbove, linesOp(false, true, 0, 1));
+        expect(ctx.copyState?.copyRange).toEqual([right, down]);
+        expect(ctx.formulaRangeSelections).toEqual([right, down]);
+    });
 });
 
 describe('the law of a followed cell', () => {
@@ -285,8 +271,7 @@ describe('the law of a followed cell', () => {
                     const ctx = afterLines({ copyState, editingCellPosition: [row, 0] }, lines);
                     const to = moved.get(text);
                     expect([text, ctx.copyState?.copyRange[0].row[0]]).toEqual([text, to]);
-                    // An open cell goes with it, but one opened as an own edit landed stays with the selection.
-                    const open = own ? [row, undefined] : [to ?? row, to === undefined ? true : undefined];
+                    const open = [to ?? row, to === undefined ? true : undefined];
                     expect([text, ctx.editingCellPosition[0], ctx.editingCellGone]).toEqual([text, ...open]);
                     const which = path === 'replayed' && text.startsWith('n') ? 'new line replayed' : path;
                     drawn.count(`${which} ${to === undefined ? 'gone' : 'there'}`);
