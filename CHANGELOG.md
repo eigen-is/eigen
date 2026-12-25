@@ -50,12 +50,14 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Going back to another text file in Drive** — with the editor open, the browser's Back and Forward could leave one file's text under another file's name, and a save could overwrite that file. It no longer happens
 - **Text files in Drive** — after a save, the page shows the new text, where the old one could stay on screen, and Windows line endings stay. A file that isn't UTF-8, such as an old Windows export, shows its text instead of an error
 - **Undo in Docs** — Ctrl+Z (Mac: ⌘Z) works right after a change in a side panel. It no longer removes typed text while a menu or dialog is open, nor someone else's next edit when you press it in the find bar
+- **Working together in Docs** — the page no longer jumps back to your cursor while someone else types, so you can read and scroll elsewhere. An undo no longer leaves you with other text than the others see
 - **Pasting into Docs** — paragraphs pasted from another app into a line land as text, not in a new text box
 - **Undo and redo on a German keyboard** — Ctrl+Z undoes and Ctrl+Y redoes in Slides, Vector and Stickies, where both did nothing. In Sheets, Ctrl+Z undoes instead of redoing
 - **Typing after a link** — text you type after a link, such as in Docs, Mail and Stickies, is plain text and no longer part of the link
 - **Cropped and flipped pictures from Office** — Slides, Docs and Sheets show them as in the file, also phone photos in PowerPoint and Excel files, no longer squashed or the wrong way round
 - **Long tables in a PDF** — in a PDF or a printout from Docs, a table's header row repeats at the top of every page
-- **Typing in Sheets** — what you type in a cell is saved when you go to another tab before pressing Enter, and when its row or column is hidden. It was lost
+- **Typing in Sheets** — what you type in a cell is saved when you go to another tab before pressing Enter, sort or insert rows from a menu, or when its row or column is hidden. It could be lost
+- **Working together in Sheets** — when someone inserts or deletes rows or columns, the cell you type in, your selection and what you copied stay on their own cells. Your text could land in another cell
 - **The formula bar in Sheets** — text you type or paste there reaches the cell, where it could be lost in a cell with bold or colored words. Those words keep their styles
 - **Picking cells for a formula in Sheets** — drag over cells while you type in the formula bar to put their range in. A drag from the edge of the open cell picks a range too, where it moved the cell, and ⌘-click adds a second one on a Mac
 - **Opening a cell in Sheets** — pressing Enter in a cell you opened but didn't change keeps its value. A date shown as 26/09/2008 turned into text, and 12.345% shown as 12% became 12%
