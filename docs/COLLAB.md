@@ -243,6 +243,15 @@ The share cluster's offline icon waits 1.5 s after a disconnect, so a blip or th
 
 Nothing persists in the browser, so a reload loses whatever the server has not acknowledged. `unsyncedEdits` arms on an update while the socket is down, and on this tab's own while a sync is still on its way. It also arms on the disconnect event when this tab made updates since the last handshake: a silently dead socket looks connected until y-websocket's 30 s silence check, so the close is the first honest signal. For that check, updates y-websocket applied itself (from the server or a sibling tab) don't count, so a reader is never warned about someone else's edits. The flag clears on the next sync. Every editor renders `UnsyncedEditsGuard` once, which asks before a reload, a close or an in-app navigation to another page. A change of the page's search, such as opening a comment thread at `?chat=`, keeps the editor and its document, so it passes (`allowSearchChange`); a page form's guard still asks on one, since a switch such as Admin's `?userId=` replaces its draft.
 
+## Undo runs on a patched Yjs
+
+Docs, Slides, Vector and Stickies undo through `Y.UndoManager`, and a sheet has an undo of its own ([SHEETS.md](SHEETS.md)). Yjs never revives a deleted paragraph or shape: an undo inserts a copy, and an older undo step then has to find its place in that copy. Yjs 13.6.33 can get that wrong in several ways. `patches/yjs@13.6.33.patch` mends two of them in `redoItem`, an undo that throws and one after which the tabs show different text:
+
+- **The copy is gone.** A new edit clears the redo stack, after which a peer's delete of the copy discards its content. An older step that reached into it threw, and the rest of that step, such as the next paragraph it had deleted, never came back.
+- **The neighbours are crossed.** When typing had split a restored word and the paragraph was then deleted and brought back, a piece of the word could get a left neighbour that comes after its right one. This tab then showed one text, and the server, every peer and this tab after a reload another. One person alone could cause it.
+
+The patch makes every tab agree, not every undo right: one can still leave a piece of text behind or bring text back in the wrong order, the same for everyone, and in a rare case where unpatched Yjs gets it right ([DOCS-TODO.md](DOCS-TODO.md#bugs-and-small-fixes)). It holds the fix of [yjs#818](https://github.com/yjs/yjs/pull/818) and a few lines of [yjs#810](https://github.com/yjs/yjs/pull/810), whose rest mends more. Only `dist/yjs.mjs` is patched, as no app, server or test loads `yjs.cjs`. The guard test and the upgrade rule are in [CONTRIBUTING.md](CONTRIBUTING.md#dependency-patches).
+
 ## What we could add next
 
 - A document could move to a new content layout on open, with a handshake that keeps a stale tab from writing the old one ([ROADMAP-POST-1.md § Format-change work](ROADMAP-POST-1.md#format-change-work)).

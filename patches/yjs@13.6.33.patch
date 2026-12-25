@@ -1,0 +1,35 @@
+diff --git a/dist/yjs.mjs b/dist/yjs.mjs
+index bd77560daff905e0c1785080a1b2ca4c52425e2b..a9fa15b59115893a139fc9f89833d6040c4057da 100644
+--- a/dist/yjs.mjs
++++ b/dist/yjs.mjs
+@@ -9656,7 +9656,11 @@ const redoItem = (transaction, item, redoitems, itemsToDelete, ignoreRemoteMapCh
+     }
+     while (parentItem.redone !== null) {
+       parentItem = getItemCleanStart(transaction, parentItem.redone);
++      // Patched (Eigen, patches/): a peer's delete can have collected the restored parent, with nothing left to restore into.
++      if (!(parentItem instanceof Item)) return null;
+     }
++    // Patched (Eigen, patches/): as above, where the parent stands but its content was collected.
++    if (!(parentItem.content instanceof ContentType)) return null;
+   }
+   const parentType = parentItem === null ? /** @type {AbstractType<any>} */ (item.parent) : /** @type {ContentType} */ (parentItem.content).type;
+ 
+@@ -9673,6 +9677,9 @@ const redoItem = (transaction, item, redoitems, itemsToDelete, ignoreRemoteMapCh
+       // trace redone until parent matches
+       while (leftTrace !== null && /** @type {AbstractType<any>} */ (leftTrace.parent)._item !== parentItem) {
+         leftTrace = leftTrace.redone === null ? null : getItemCleanStart(transaction, leftTrace.redone);
++        // Patched (Eigen, patches/): skips a copy in the list being walked. Taken, left can land at or past right, and
++        // then each peer orders the restored text its own way. The order can still be wrong, but it is the same for all.
++        if (leftTrace !== null && leftTrace.parent === item.parent) leftTrace = null;
+       }
+       if (leftTrace !== null && /** @type {AbstractType<any>} */ (leftTrace.parent)._item === parentItem) {
+         left = leftTrace;
+@@ -9688,6 +9695,8 @@ const redoItem = (transaction, item, redoitems, itemsToDelete, ignoreRemoteMapCh
+       // trace redone until parent matches
+       while (rightTrace !== null && /** @type {AbstractType<any>} */ (rightTrace.parent)._item !== parentItem) {
+         rightTrace = rightTrace.redone === null ? null : getItemCleanStart(transaction, rightTrace.redone);
++        // Patched (Eigen, patches/): as above.
++        if (rightTrace !== null && rightTrace.parent === item.parent) rightTrace = null;
+       }
+       if (rightTrace !== null && /** @type {AbstractType<any>} */ (rightTrace.parent)._item === parentItem) {
+         right = rightTrace;
