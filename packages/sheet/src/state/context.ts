@@ -67,8 +67,8 @@ export type Context = {
     searchHighlights?: SearchHighlight[];
     searchActive?: SearchHighlight | null;
     linkCard?: LinkCardProps;
-    // The cell the link dialog last opened on, none once it is deleted. It outlasts the dialog, which a range pick
-    // closes for a while.
+    // The cell the link dialog last opened on, which moves with its row and column, or none once it is deleted. It
+    // outlasts the dialog, which a range pick closes for a while.
     linkTarget?: TakenCells;
     // A notice for the overlay to toast, such as why an edit was refused. The overlay clears it once shown.
     warning?: string;

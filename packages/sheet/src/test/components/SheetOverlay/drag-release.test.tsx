@@ -7,7 +7,7 @@ const { act, createElement } = await import('react');
 const { CELL_EDITOR, EDITORS, lines, mountWorkbook } = await import('../mounted-workbook');
 const { CellRangeDialog } = await import('../../../components/CellRangeDialog');
 const { useDialog } = await import('../../../hooks/useDialog');
-const { selectionText } = await import('../../../state');
+const { handleFormatPainter, selectionText } = await import('../../../state');
 const { changeSheet } = await import('../../../state/view');
 const { selectionTextOffsets, selectTextOffsets } = await import('../../../state/modules/cursor');
 type Op = import('@workspace/lib/sheets/ops').Op;
@@ -109,17 +109,28 @@ test.each([
     },
 );
 
-test("a press on the selection's border that a peer's row ends takes no threshold into the next drag", async () => {
+test("a press on the selection's border that a peer's row ends leaves no preview, and the next drag moves", async () => {
     const grid = await mount();
     await grid.pressCell(4, 3);
     await grid.send('.sheet-cs-draghandle', 'mousedown', grid.at(4, 3));
     await grid.peers(lines(true, true, 0));
     await grid.send(CELLS, 'mouseup', grid.at(4, 3));
-    const { globalCache } = grid.context().getRefs();
-    expect([globalCache.dragCellStartPos, grid.find('.sheet-cell-selected-move').style.display]).toEqual([
-        undefined,
-        'none',
+    expect(grid.find('.sheet-cell-selected-move').style.display).toBe('none');
+    await drag(grid, '.sheet-cs-draghandle', grid.at(5, 3), grid.at(7, 5), CELLS);
+    expect(grid.batches).toEqual([
+        [{ kind: 'move', sheet: 's1', from: [5, 3, 5, 3], toSheet: 's1', toRow: 7, toColumn: 5 }],
     ]);
+});
+
+test.each([
+    ['row', '.sheet-row-header', { clientX: -5, clientY: 29 }],
+    ['column', '.sheet-col-header', { clientX: 130, clientY: -5 }],
+])('a right click on a %s header paints no format, and leaves the painter on', async (_, header, at) => {
+    const grid = await mount();
+    await grid.pressCell(4, 3);
+    await grid.step(handleFormatPainter);
+    for (const type of ['mousedown', 'mouseup']) await grid.send(header, type, { ...at, button: 2 });
+    expect([grid.batches, grid.context().painterSource?.sheetId]).toEqual([[], 's1']);
 });
 
 test('a switch of sheets ends a cell drag on both', async () => {

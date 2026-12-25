@@ -1,6 +1,7 @@
 import { afterAll, afterEach, expect, spyOn, test } from 'bun:test';
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import { waitUntil } from '@workspace/lib/test/wait-until';
+import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { clickRow, openSubmenu, rowLabel } from '@workspace/ui/test/menu-rows';
 import type { SheetSpec } from '../../book';
@@ -12,6 +13,8 @@ installHappyDom();
 const { act } = await import('react');
 const { toast } = await import('sonner');
 const { CELL_EDITOR, mountWorkbook } = await import('../mounted-workbook');
+const { selectionTextOffsets, selectTextOffsets } = await import('../../../state/modules/cursor');
+const { createFilter } = await import('../../../state/writers/data');
 
 const toastError = spyOn(toast, 'error');
 afterAll(() => {
@@ -104,11 +107,118 @@ test.each(MENUS)('%s changes no line while a rule refuses the text, which stays 
     await waitUntil(() => document.activeElement === grid.find(CELL_EDITOR), 'the focus on the cell');
 });
 
+test.each<[string, (grid: Grid) => Promise<unknown>]>([
+    ['another cell', (grid) => grid.pressCell(6, 0)],
+    ['New sheet', (grid) => grid.send('button[aria-label="New sheet"]', 'click', {})],
+])('a text a rule refuses keeps its caret after a click on %s', async (_, click) => {
+    const grid = await mount();
+    await grid.type(CELL_EDITOR, 'maybe');
+    const editor = grid.find(CELL_EDITOR);
+    await act(async () => {
+        selectTextOffsets(editor, 2, 2);
+        document.dispatchEvent(new Event('selectionchange'));
+        // The press takes the caret out of the editor, as in a browser.
+        document.getSelection()?.removeAllRanges();
+        editor.blur();
+    });
+    await click(grid);
+    expect([document.activeElement === editor, selectionTextOffsets(editor)]).toEqual([true, { start: 2, end: 2 }]);
+});
+
+// B1:B3 selected with B3 open, B1:B2 holding 3 and 1, and a filter over them for the sorts of its menu.
+async function mountSort() {
+    const grid = await mount({ B1: 3, B2: 1 });
+    await grid.step((ctx) => {
+        ctx.selections = [{ row: [0, 2], column: [1, 1], row_focus: 2, column_focus: 1 }];
+    });
+    return { ...grid, values: () => [0, 1, 2].map((row) => grid.book().sheet('s1')?.value(row, 1) ?? null) };
+}
+const clickButton = (label: string) =>
+    act(async () => [...document.querySelectorAll('button')].find(({ textContent }) => textContent === label)?.click());
+const fromCell = (row: string) => async (grid: Grid) => {
+    await grid.send('.sheet-cell-table', 'contextmenu', { ...grid.at(2, 1), button: 2 });
+    await clickRow(row);
+};
+
+const SORTS: [string, (grid: Grid) => Promise<void>, sorted: number[]][] = [
+    ['Data › Sort range', fromMenuBar('Data', 'Sort range', 'Ascending'), [1, 2, 3]],
+    ["Sort range in a cell's menu", fromCell('Sort range A → Z'), [1, 2, 3]],
+    [
+        'Custom sort',
+        async (grid) => {
+            await fromMenuBar('Data', 'Sort range', 'Custom sort')(grid);
+            await clickButton('Sort');
+        },
+        [1, 2, 3],
+    ],
+    [
+        "a sort in a filter's menu",
+        async (grid) => {
+            await grid.step((ctx, apply) => createFilter(ctx, apply));
+            grid.batches.length = 0;
+            await grid.step((ctx) => {
+                ctx.filterContextMenu = { x: 0, y: 0, col: 1 };
+            });
+            await clickButton('Descending sort');
+        },
+        [3, 2, 1],
+    ],
+];
+
+test.each(SORTS)('%s saves the text being typed, then moves it with its row', async (_, choose, sorted) => {
+    const grid = await mountSort();
+    await grid.type(CELL_EDITOR, '=1+1');
+    await choose(grid);
+    await grid.shown();
+    expect([grid.values(), grid.context().editingCellPosition]).toEqual([sorted, []]);
+});
+
+test.each(SORTS)('%s sorts nothing while a rule refuses the text, which stays open to fix', async (_, choose) => {
+    const grid = await mountSort();
+    await grid.type(CELL_EDITOR, 'maybe');
+    await choose(grid);
+    expect([grid.batches, grid.context().editingCellPosition]).toEqual([[], [2, 1]]);
+    expect(grid.find(CELL_EDITOR).textContent).toBe('maybe');
+});
+
+const LINKS: [string, (grid: Grid) => Promise<void>][] = [
+    [
+        'Insert › Link',
+        async (grid) => {
+            await grid.openMenu('Insert');
+            await clickRow('Link');
+        },
+    ],
+    ["Insert link in a cell's menu", fromCell('Insert link')],
+];
+const dialog = () => document.querySelector('[role="dialog"]');
+
+test.each(LINKS)('%s saves the text being typed, and the link lands beside it', async (_, choose) => {
+    const grid = await mount();
+    await grid.type(CELL_EDITOR, 'yes');
+    workers.keep(true);
+    await choose(grid);
+    await type('Link address', 'https://eigen.is');
+    await clickButton('Apply');
+    await act(async () => workers.deliver());
+    workers.keep(false);
+    await grid.shown();
+    const link = { type: 'webpage', address: 'https://eigen.is' } as const;
+    expect(grid.book().sheet('s1')?.content(2, 1)).toEqual({ v: 'yes', link });
+});
+
+test.each(LINKS)('%s opens no dialog while a rule refuses the text, which stays open to fix', async (_, choose) => {
+    const grid = await mount();
+    await grid.type(CELL_EDITOR, 'maybe');
+    await choose(grid);
+    expect([dialog(), grid.find(CELL_EDITOR).textContent]).toEqual([null, 'maybe']);
+});
+
 const NAMES = { A1: 'one', A2: 'two', A3: 'three', A4: 'four' };
 
-// The keys of a copy, a cut and a paste, each with the clipboard event a browser fires after it.
-async function clipboard(grid: Grid, type: 'copy' | 'cut' | 'paste', clipboardData = new DataTransfer()) {
-    const key = { copy: 'c', cut: 'x', paste: 'v' }[type];
+// The keys of a cut and a paste, each with the clipboard event a browser fires after it.
+async function clipboard(grid: Grid, type: 'cut' | 'paste', clipboardData = new DataTransfer()) {
+    const key = { cut: 'x', paste: 'v' }[type];
     await grid.key(CELL_EDITOR, { key, code: `Key${key.toUpperCase()}`, ctrlKey: true });
     await act(async () => {
         const event = new ClipboardEvent(type, { clipboardData, bubbles: true, cancelable: true });
@@ -117,20 +227,6 @@ async function clipboard(grid: Grid, type: 'copy' | 'cut' | 'paste', clipboardDa
     await grid.shown();
     return clipboardData;
 }
-
-test.each([
-    ['copy', ['one', null, 'two', 'three', 'four', null, 'four', null, null]],
-    ['cut', ['one', null, 'two', 'three', null, null, 'four', null, null]],
-] as const)('a paste after a %s lands the cell from where Insert › Row moved it', async (type, column) => {
-    const grid = await mount(NAMES);
-    await grid.pressCell(3, 0);
-    const held = await clipboard(grid, type);
-    await grid.pressCell(1, 0);
-    await grid.insertRow();
-    await grid.pressCell(6, 0);
-    await clipboard(grid, 'paste', held);
-    expect(grid.column()).toEqual([...column]);
-});
 
 test('a paste after a cut whose row was deleted lands the text that was cut, and moves no cell', async () => {
     const grid = await mount(NAMES);
@@ -162,7 +258,7 @@ test('a text typed in a new row stays open and is typed nowhere once Undo takes 
     await grid.undo();
     await grid.key(CELL_EDITOR, { key: 'Enter', keyCode: 13 });
     expect(toastError.mock.calls).toEqual([
-        ['The row or column you were typing in is gone. Copy your text, then clear the cell or press Escape.'],
+        ['The row or column you were typing in is gone. Copy your text, then clear the text or press Escape.'],
     ]);
     expect(grid.find(CELL_EDITOR).textContent).toBe('mine');
     expect(grid.column().slice(0, 5)).toEqual(['one', 'two', 'three', 'four', null]);

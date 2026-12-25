@@ -176,7 +176,7 @@ Modes 2 and 3 are portaled shared dialogs, not positioned cards, so there is no 
 
 **Files**: `state/render/cells.ts` (`renderDropdownChevron`), `DataValidation/DropdownList.tsx`
 
-The chevron is canvas paint; where it is drawn and why is in [SHEETS.md § A list chevron is painted on every cell its rule covers](../../docs/SHEETS.md#a-list-chevron-is-painted-on-every-cell-its-rule-covers). The menu is a portaled shadcn `DropdownMenu` (checkbox items for a multi-select rule, plain items otherwise) on shadcn's default `z-index: 50`, not a bespoke high z-index. Its trigger div is a pure anchor: invisible, `pointer-events: none`, positioned on the focus cell by `placeListAnchor`. The canvas hit test in `state/events/mouse-cell.ts` opens the menu.
+The chevron is canvas paint; where it is drawn and why is in [SHEETS.md § A list chevron is painted on every cell its rule covers](../../docs/SHEETS.md#a-list-chevron-is-painted-on-every-cell-its-rule-covers). The menu is a portaled shadcn `DropdownMenu` (checkbox items for a multi-select rule, plain items otherwise) on shadcn's default `z-index: 50`, not a bespoke high z-index. Its trigger div is a pure anchor: invisible, `pointer-events: none`, positioned on the focus cell by `cellFocus`. The canvas hit test in `state/events/mouse-cell.ts` opens the menu.
 
 ### 11. Context Menus (React + shadcn)
 

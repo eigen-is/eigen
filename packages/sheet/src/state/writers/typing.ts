@@ -30,7 +30,7 @@ import type { Context } from '../context';
 import { cancelNormalSelected } from '../modules/cell';
 import { cellEditText } from '../modules/cell-editor';
 import { cellPassesRule, describeValidationRule } from '../modules/data-validation';
-import { committedRuns, runStyleOf, sameRunStyle } from '../modules/inline-string';
+import { committedRuns, restoreEditorSelection, runStyleOf, sameRunStyle } from '../modules/inline-string';
 import type { CellTextParts } from '../modules/text';
 import { getCellTextInfo } from '../modules/text';
 import { CELL_GONE } from '../notices';
@@ -66,7 +66,8 @@ export function commitEdit(ctx: Context, apply: Apply): boolean {
 // text is refused: the edit stays open with the focus, to be fixed.
 export function saveEdit(ctx: Context, apply: Apply): boolean {
     if (ctx.editingCellPosition.length === 0 || commitEdit(ctx, apply)) return true;
-    ctx.getRefs().cellInput.current?.focus({ preventScroll: true });
+    const input = ctx.getRefs().cellInput.current;
+    if (input) restoreEditorSelection(input);
     return false;
 }
 

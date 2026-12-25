@@ -17,7 +17,7 @@ installHappyDom();
 const { act, createElement, useContext, useState } = await import('react');
 const { LayoutContext } = await import('@workspace/ui/components/layout/app');
 const { useWorkbook } = await import('../../../context');
-const { mountWorkbook } = await import('../mounted-workbook');
+const { lines, mountWorkbook } = await import('../mounted-workbook');
 const { RulesPanel, Workbook } = await import('../../../components');
 const { changeSheet } = await import('../../../state');
 const { byCell } = await import('../../cell-styles');
@@ -175,7 +175,7 @@ async function mount(rules: Record<string, ConditionalFormatRecord> = {}) {
     };
 }
 
-const ROW_ABOVE: Op = { kind: 'lines', sheet: 's1', rows: true, insert: true, spans: [[0, 0]] };
+const ROW_ABOVE = lines(true, true, 0);
 
 test('the editor keeps the form contract', async () => {
     const onSubmit = mock(() => undefined);

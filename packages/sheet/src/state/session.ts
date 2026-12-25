@@ -9,7 +9,6 @@ import type { Batch, Op } from '@workspace/lib/sheets/ops';
 import { isStructural } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
-import { isEqual } from 'es-toolkit';
 import type { FromWorker, ToWorker } from '../engine/book/book-worker';
 import { heaviest } from '../engine/book/commutes';
 import type { Intent } from '../engine/book/derive';
@@ -21,8 +20,7 @@ import { ValueView } from '../engine/book/value-view';
 import { writeAhead } from './ahead';
 import type { Context } from './context';
 import { followLines } from './modules/follow-lines';
-import { activeCell } from './modules/selection';
-import { NOTICES, REFUSED } from './notices';
+import { CELL_GONE, NOTICES, REFUSED } from './notices';
 import { RuleAnswers } from './rule-answers';
 import type { Changed } from './view';
 import { settleView } from './view';
@@ -55,8 +53,11 @@ export type Recipe = (ctx: Context, apply: Apply, derive: Derive) => void;
 export type Listener = (changed: Changed) => void;
 
 // A press of undo or redo, an intent, or an own batch that renumbers rows, columns or cells, sent under what `sent` was
-// with it and not yet answered by a post. `from` is the cell the person stood on, none while a cell was open.
-type Waiting = { n: number; kind: 'undo' | 'lines' | Intent['kind']; from?: ReturnType<typeof standing> };
+// with it and not yet answered by a post.
+type Waiting = { n: number; kind: 'undo' | 'lines' | Intent['kind'] };
+
+// The line edits one post names, and the ops of the tab's own batches the worker had not answered before it.
+type Moved = { lines: MovedLines; asked: Op[] };
 
 // What an own edit made while one waits for its post is told: it would land on what that one moves.
 const BUSY: Record<Waiting['kind'], string> = {
@@ -65,11 +66,6 @@ const BUSY: Record<Waiting['kind'], string> = {
     values: 'Pasting, one moment.',
     lines: 'Updating rows and columns, one moment.',
 };
-
-// The cell the person stands on.
-function standing({ currentSheetId, selections }: Context) {
-    return { sheet: currentSheetId, ...activeCell(selections) };
-}
 
 // The tab's clock as a batch carries it: the local time as a serial of the engine's day line, where 25,569 is the
 // first day of 1970, and a seed of 32 bits drawn here.
@@ -239,7 +235,7 @@ export class Session {
         if (this.posts.length > 0) this.show();
         if (!this.ctx.allowEdit || this.g === undefined || this.waiting) return;
         this.sent += 1;
-        this.wait('undo', this.ctx);
+        this.waiting = { n: this.sent, kind: 'undo' };
         this.send({ t: 'undo', redo, ...stamp() });
         this.version([], false);
     };
@@ -256,13 +252,18 @@ export class Session {
         };
     };
 
+    // Refuses the tab's own edits and intents for now, with the notice that says why. While a text stands open whose row
+    // is gone, the selection is on the cells that took its place, so a write would land on those.
+    private refuses(ctx: Context): boolean {
+        if (ctx.editingCellGone) ctx.warning = CELL_GONE;
+        else if (this.waiting) ctx.warning = BUSY[this.waiting.kind];
+        else return false;
+        return true;
+    }
+
     // The step's intent, sent for the worker to build its edit at its turn, which a read-only grid ignores.
     private derive(ctx: Context, intent: Intent): boolean {
-        if (!ctx.allowEdit || this.g === undefined) return false;
-        if (this.waiting) {
-            ctx.warning = BUSY[this.waiting.kind];
-            return false;
-        }
+        if (!ctx.allowEdit || this.g === undefined || this.refuses(ctx)) return false;
         this.sent += 1;
         this.waiting = { n: this.sent, kind: intent.kind };
         this.send({ t: 'derive', intent, ...stamp() });
@@ -276,10 +277,7 @@ export class Session {
         const { g } = this;
         if (!ctx.allowEdit || g === undefined) return null;
         if (ops.length === 0) return [];
-        if (this.waiting) {
-            ctx.warning = BUSY[this.waiting.kind];
-            return null;
-        }
+        if (this.refuses(ctx)) return null;
         const over = fits(
             heaviest(this.dress, { ...this.dress.weight(), ...this.view.weight() }, ops, this.view),
             MIDWAY,
@@ -303,17 +301,13 @@ export class Session {
         this.log(this.document.append(text), [text], true, this.gesture);
         this.pending.push({ n: this.sent, ops: read.ops });
         // The next own edit would be built on the places as they were before these ops moved them.
-        if (read.ops.some((op) => isStructural(op) && op.kind !== 'sheet')) this.wait('lines', ctx);
+        if (read.ops.some((op) => isStructural(op) && op.kind !== 'sheet'))
+            this.waiting = { n: this.sent, kind: 'lines' };
         const { cells, laysOut } = writeAhead(this.dress, this.view, read.ops);
         ctx.book = cellsOf(this.dress, this.view);
         ctx.computing = true;
         settleView(ctx, cells, laysOut);
         return cells;
-    }
-
-    private wait(kind: 'undo' | 'lines', ctx: Context): void {
-        const from = ctx.editingCellPosition.length === 0 ? standing(ctx) : undefined;
-        this.waiting = { n: this.sent, kind, from };
     }
 
     private log(at: number, entries: (string | null)[], own: boolean, join?: number): void {
@@ -392,8 +386,7 @@ export class Session {
         let laysOut = false;
         let landed = false;
         let answered: ChangedCells | undefined;
-        const moved: MovedLines[] = [];
-        const from = this.waiting?.from;
+        const moved: Moved[] = [];
         for (const post of this.posts.splice(0)) {
             if (post.t !== 'book') {
                 answered = [...(answered ?? []), ...this.rules.land(post.id, post.answer)];
@@ -408,9 +401,12 @@ export class Session {
                 // A book that is not the document's takes no edit.
                 this.g = post.refusal === undefined ? post.g : undefined;
             }
+            const { taken } = this;
+            if (post.lines) {
+                moved.push({ lines: post.lines, asked: this.pending.flatMap(({ n, ops }) => (n > taken ? ops : [])) });
+            }
             this.taken = post.taken;
             this.steps = post.steps;
-            if (post.lines) moved.push(post.lines);
             if (post.notice) this.notice = NOTICES[post.notice];
             // A load's refusal is why the book shows blank, which the Context says.
             else if (post.refusal && !fresh) this.notice = REFUSED[post.refusal];
@@ -435,18 +431,12 @@ export class Session {
                 laysOut ||= ahead.laysOut;
             }
         }
-        this.version(all ? 'all' : parts.flat(), all || laysOut, answered, moved, from);
+        this.version(all ? 'all' : parts.flat(), all || laysOut, answered, moved);
     };
 
     // `answered` are the cells that new rule answers may color otherwise: the book did not change there, but the canvas
-    // paints them again. `from` is where the person stood as the own ones of the `moved` lines were sent.
-    private version(
-        changed: Changed,
-        laysOut: boolean,
-        answered?: ChangedCells,
-        moved: readonly MovedLines[] = [],
-        from?: Waiting['from'],
-    ): void {
+    // paints them again.
+    private version(changed: Changed, laysOut: boolean, answered?: ChangedCells, moved: readonly Moved[] = []): void {
         const { refusal, settled, notice } = this;
         this.notice = undefined;
         const ctx = this.draft();
@@ -458,7 +448,7 @@ export class Session {
         ctx.computing = this.taken < this.sent || !settled;
         if (ctx.steps[0] !== this.steps[0] || ctx.steps[1] !== this.steps[1]) ctx.steps = this.steps;
         if (refusal) ctx.allowEdit = false;
-        for (const lines of moved) followLines(ctx, lines, lines.own && isEqual(from, standing(ctx)));
+        for (const { lines, asked } of moved) followLines(ctx, lines, asked);
         settleView(ctx, changed, laysOut);
         this.commit(ctx, changed === 'all' ? 'all' : [...changed, ...(answered ?? [])]);
     }

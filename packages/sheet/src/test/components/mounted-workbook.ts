@@ -16,6 +16,7 @@ import { selectTextOffsets } from '../../state/modules/cursor';
 import type { SheetSpec } from '../book';
 import { workbookOf } from '../book';
 import { documentOf } from '../document';
+import { linesOp } from '../engine/book/book-fixtures';
 
 type Held = ContextType<typeof WorkbookContext>;
 
@@ -28,12 +29,8 @@ export const EDITORS = [
 
 // One row or column of sheet s1 inserted before, or deleted at, `line`.
 export const lines = (rows: boolean, insert: boolean, line: number): LinesOp => ({
-    kind: 'lines',
+    ...linesOp(rows, insert, line, 1, insert ? line : -1),
     sheet: 's1',
-    rows,
-    insert,
-    spans: [[line, line]],
-    ...(insert && { like: 'after' }),
 });
 
 // Keeps the workbook's context for the test, and draws the pane under test.

@@ -322,7 +322,9 @@ function SortItem({ ascending, label }: { ascending: boolean; label: string }) {
     const { setContext } = useContext(WorkbookContext);
     const Icon = ascending ? ArrowDownAZ : ArrowDownZA;
     return (
-        <DropdownMenuItem onClick={() => setContext((d, _, derive) => sortSelection(d, derive, ascending))}>
+        <DropdownMenuItem
+            onClick={() => saveEditThen(setContext, (d, _, derive) => sortSelection(d, derive, ascending))}
+        >
             <Icon className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -332,7 +334,7 @@ function SortItem({ ascending, label }: { ascending: boolean; label: string }) {
 function LinkItem() {
     const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem onClick={() => setContext(handleLink)}>
+        <DropdownMenuItem onClick={() => saveEditThen(setContext, handleLink)}>
             <Link className="size-4" />
             Insert link
         </DropdownMenuItem>

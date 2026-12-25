@@ -13,15 +13,17 @@ import { DrawnCases, seedChunks } from '../../seeds';
 import { blankView } from '../session/frames';
 
 // The Context on sheet S after a message moved these lines.
-function afterLines(set: Partial<Context>, lines: MovedLines, stays = false): Context {
+function afterLines(set: Partial<Context>, lines: MovedLines, asked: Op[] = []): Context {
     const ctx: Context = { ...blankView(), currentSheetId: 'S', ...set };
-    followLines(ctx, lines, stays);
+    followLines(ctx, lines, asked);
     return ctx;
 }
 const after = (set: Partial<Context>, ...landed: LinesOp[]) => afterLines(set, { takenBack: [], landed, own: false });
-// The same after an own edit or press, sent from the cell the person still stands on or since left.
-const afterOwn = (stays: boolean, set: Partial<Context>, ...landed: LinesOp[]) =>
-    afterLines(set, { takenBack: [], landed, own: true }, stays);
+// The same after an own edit the person asked for, or after a press, whose lines the worker made.
+const afterAsked = (set: Partial<Context>, ...landed: LinesOp[]) =>
+    afterLines(set, { takenBack: [], landed, own: true }, landed);
+const afterPress = (set: Partial<Context>, ...landed: LinesOp[]) =>
+    afterLines(set, { takenBack: [], landed, own: true });
 
 const rowAbove = linesOp(true, true, 0, 1);
 const selected = (row: number[], column: number[], more: Partial<Selection> = {}): Selection => ({
@@ -87,6 +89,16 @@ describe('the selection', () => {
         expect(after({ selections }, linesOp(true, false, 2, 1)).selections).toEqual([selected([2, 2], [1, 1])]);
     });
 
+    test('drops a range that ends up on the cells of a later one, so the grid draws each box once', () => {
+        const lines = linesOp(true, false, 2, 1);
+        const active = { ...selected([2, 3], [1, 1]), row_focus: 3 };
+        const others = [selected([3, 3], [1, 1]), selected([8, 8], [1, 1])];
+        expect(after({ selections: [...others, active] }, lines).selections).toEqual([
+            selected([7, 7], [1, 1]),
+            selected([2, 2], [1, 1]),
+        ]);
+    });
+
     test('a sheet has open again follows the lines of that sheet, and the open cell does not', () => {
         const record = { scrollLeft: 0, scrollTop: 0, selections: [selected([3, 3], [1, 1])] };
         const ctx = after(
@@ -124,23 +136,39 @@ describe("the tab's own line edits", () => {
     const open = { ...held, editingCellPosition: [3, 1] };
     const record = { scrollLeft: 0, scrollTop: 0, ...held };
 
-    test.each([rowAbove, rowGone, linesOp(true, false, 3, 1)])(
-        'leave the selection they were sent from where it was, and a cell opened on it since, by %j',
-        (op) => {
-            const ctx = afterOwn(true, open, op);
-            expect([ctx.editingCellPosition, ctx.editingCellGone, ctx.selections]).toEqual([
-                [3, 1],
-                undefined,
-                held.selections,
-            ]);
-        },
-    );
+    const rowHere = linesOp(true, true, 3, 1);
 
-    test('move a cell chosen or opened since, and say when its row is gone', () => {
-        expect(afterOwn(false, held, rowGone).selections).toEqual([selected([2, 2], [1, 1])]);
-        const moved = afterOwn(false, open, rowGone);
+    test('leave the selection and a cell opened on it on the new line of an insert the person asked for', () => {
+        const ctx = afterAsked(open, rowHere);
+        expect([ctx.editingCellPosition, ctx.editingCellGone, ctx.selections]).toEqual([
+            [3, 1],
+            undefined,
+            held.selections,
+        ]);
+        const column = afterAsked(open, linesOp(false, true, 1, 1));
+        expect([column.editingCellPosition, column.selections]).toEqual([[3, 1], held.selections]);
+    });
+
+    test("hold both there under a peer's lines that land while the insert waits, and no longer", () => {
+        const peers: MovedLines = { takenBack: [], landed: [rowAbove], own: false };
+        const waiting = afterLines(open, peers, [rowHere]);
+        expect([waiting.editingCellPosition, waiting.selections]).toEqual([[3, 1], held.selections]);
+        const answered = afterLines(open, peers);
+        expect([answered.editingCellPosition, answered.selections]).toEqual([[4, 1], [selected([4, 4], [1, 1])]]);
+    });
+
+    test('leave the selection on a line a press gives back, and move a cell open there off its text', () => {
+        expect(afterPress(held, rowHere).selections).toBe(held.selections);
+        const moved = afterPress(open, rowHere);
+        expect([moved.editingCellPosition, moved.selections]).toEqual([[4, 1], [selected([4, 4], [1, 1])]]);
+    });
+
+    test('move a cell chosen or opened anywhere else, and say when its row is gone', () => {
+        expect(afterAsked(held, rowAbove).selections).toEqual([selected([4, 4], [1, 1])]);
+        expect(afterAsked(held, rowGone).selections).toEqual([selected([2, 2], [1, 1])]);
+        const moved = afterAsked(open, rowGone);
         expect([moved.editingCellPosition, moved.selections]).toEqual([[2, 1], [selected([2, 2], [1, 1])]]);
-        const gone = afterOwn(false, open, linesOp(true, false, 3, 1));
+        const gone = afterAsked(open, linesOp(true, false, 3, 1));
         expect([gone.editingCellPosition, gone.editingCellGone, gone.selections]).toEqual([
             [3, 1],
             true,
@@ -149,7 +177,7 @@ describe("the tab's own line edits", () => {
     });
 
     test('leave the selection another sheet opens with again, which they were sent from', () => {
-        const ctx = afterOwn(false, { sheetViewRecord: { T: record } }, { ...rowAbove, sheet: 'T' });
+        const ctx = afterAsked({ sheetViewRecord: { T: record } }, { ...rowAbove, sheet: 'T' });
         expect(ctx.sheetViewRecord['T']).toBe(record);
     });
 });
@@ -191,7 +219,7 @@ describe('a copied range and the format painter', () => {
         ['inside it', linesOp(true, true, 4, 1), grown],
         ['below it', linesOp(true, true, 5, 1), range],
     ] as const)('move with their cells, the dashed frame too, whoever inserts a row %s', (_, op, to) => {
-        for (const ctx of [after(copied('S', range), op), afterOwn(true, copied('S', range), op)]) {
+        for (const ctx of [after(copied('S', range), op), afterAsked(copied('S', range), op)]) {
             expect(ranges(ctx)).toEqual([[to], to, [to]]);
         }
     });

@@ -26,6 +26,7 @@ import {
     hasComment,
     notePress,
     reachView,
+    restoreEditorSelection,
     showLinkCard,
 } from '../../state';
 import { selectWholeSheet } from '../../state/writers/layout';
@@ -101,7 +102,11 @@ export const SheetOverlay: React.FC = () => {
                         draftCtx.selections?.[0] != null
                     ) {
                         setTimeout(() => {
-                            cellInputRef.current?.focus();
+                            const input = cellInputRef.current;
+                            if (!input) return;
+                            // A press that left a refused text open leaves its caret where it was.
+                            if (getContext().editingCellPosition.length > 0) restoreEditorSelection(input);
+                            else input.focus();
                         });
                     }
                 });

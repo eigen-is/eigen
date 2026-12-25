@@ -108,7 +108,6 @@ export class Log {
                     landed.flatMap(({ inverse }) => inverse ?? []),
                 ));
         const outcome: Outcome = { wrote: null };
-        const lines: MovedLines = { takenBack: [], landed: [], own };
         if (onTop) {
             // The tab showed its own batch before it was sent: one that did not land leaves the book to show whole.
             let whole = false;
@@ -122,11 +121,9 @@ export class Log {
                 }
                 if (own) outcome.refusal = refusal ?? outcome.refusal;
                 wrote.push(held.batch?.ops ?? [], held.inverse ?? []);
-                if (held.inverse) lines.landed.push(...linesOf(held));
             }
             if (!whole) outcome.wrote = wrote.flat();
         } else {
-            lines.takenBack = landed.flatMap(linesOf).reverse();
             takeBack(
                 this.book,
                 landed.toReversed().flatMap(({ inverse }) => inverse ?? []),
@@ -135,7 +132,6 @@ export class Log {
                 const before = held.inverse !== null;
                 this.land(held);
                 if (held.own && before && !held.inverse) outcome.notice = 'edit-lost';
-                if (held.inverse) lines.landed.push(...linesOf(held));
             }
             for (const side of [0, 1] as const) {
                 this.cut[side] ||= this.stacks[side].length > 0;
@@ -147,8 +143,13 @@ export class Log {
             const last = this.ring.findLast(({ inverse }) => inverse !== null)?.batch ?? this.base;
             this.book.setClock(last.now, last.seed);
         }
-        this.trimRing();
+        const lines: MovedLines = {
+            takenBack: onTop ? [] : landed.flatMap(linesOf).reverse(),
+            landed: (onTop ? late : this.ring.slice(from)).filter(({ inverse }) => inverse !== null).flatMap(linesOf),
+            own,
+        };
         if (lines.takenBack.length + lines.landed.length > 0) outcome.lines = lines;
+        this.trimRing();
         return outcome;
     }
 

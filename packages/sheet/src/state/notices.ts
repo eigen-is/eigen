@@ -1,5 +1,6 @@
-// The words for an edit that is refused or lost, by the key the engine gives its reason under. The Session shows them
-// as a notice, and a writer that sees a refusal coming, such as a paste past the grid's end, says the same words.
+// The words for an edit that is refused or lost, most by the key the engine gives its reason under. The Session shows
+// them as a notice, and a writer that sees a refusal coming, such as a paste past the grid's end, says the same words.
+// What an edit made during a wait is told, such as while a sort runs, stands beside that wait in the Session.
 
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import type { Notice } from '../engine/book/log';
@@ -16,7 +17,7 @@ export const NOTICES: Record<Notice, string> = {
 
 // Why a text whose row or column was deleted under the open editor is typed nowhere.
 export const CELL_GONE =
-    'The row or column you were typing in is gone. Copy your text, then clear the cell or press Escape.';
+    'The row or column you were typing in is gone. Copy your text, then clear the text or press Escape.';
 
 // Why the workbook refused the tab's own edit, as the person is told.
 export const REFUSED: Record<RefusalKey, string> = {

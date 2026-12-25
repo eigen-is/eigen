@@ -15,7 +15,7 @@ installHappyDom();
 const { act, createElement, useContext, useState } = await import('react');
 const { LayoutContext } = await import('@workspace/ui/components/layout/app');
 const { useWorkbook } = await import('../../../context');
-const { mountWorkbook } = await import('../mounted-workbook');
+const { lines, mountWorkbook } = await import('../mounted-workbook');
 const { RulesPanel, Workbook } = await import('../../../components');
 const { changeSheet } = await import('../../../state');
 const { Sheet } = await import('../../../engine/book/handle');
@@ -325,7 +325,7 @@ test('a help text alone leaves imported values as they were, and a row inserted 
     await panel.tick('Show help text for a selected cell');
     await type('Help text', 'Pick one');
     await panel.tick('Reject the input');
-    await panel.peer({ kind: 'lines', sheet: 's1', rows: true, insert: true, spans: [[0, 0]] });
+    await panel.peer(lines(true, true, 0));
     await panel.click('Done');
     expect(panel.batches).toHaveLength(1);
     expect(panel.rule('v')).toEqual(

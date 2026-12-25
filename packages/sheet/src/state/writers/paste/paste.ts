@@ -101,9 +101,14 @@ function placeCopy(ctx: Context, sheet: Sheet, { dataSheetId, copyRange }: CopyS
     const { rows, columns } = lines;
     const [top, bottom] = at.row;
     const [left, right] = at.column;
-    const tiled = (bottom - top + 1) % rows.length === 0 && (right - left + 1) % columns.length === 0;
+    // Whole columns or rows fit each other whatever their length, which is the view's as each was selected.
+    const wholeColumns = at.column_select && copyRange.every(({ column_select }) => column_select);
+    const wholeRows = at.row_select && copyRange.every(({ row_select }) => row_select);
+    const height = wholeColumns ? rows.length : bottom - top + 1;
+    const width = wholeRows ? columns.length : right - left + 1;
+    const tiled = height % rows.length === 0 && width % columns.length === 0;
     const target: Rect = tiled
-        ? [top, left, bottom, right]
+        ? [top, left, top + height - 1, left + width - 1]
         : [top, left, top + rows.length - 1, left + columns.length - 1];
     return refused(ctx, sheet, target) ? undefined : { rows, columns, target };
 }
