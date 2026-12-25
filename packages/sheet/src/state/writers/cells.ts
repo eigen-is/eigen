@@ -77,13 +77,8 @@ export function toggleTickBox(ctx: Context, apply: Apply, row: number, column: n
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const rule = getCellDataValidation(ctx, row, column);
     if (!sheet || rule?.type !== 'tickBox' || !holdsTickBox(ctx, row, column)) return false;
-    typeCell(
-        ctx,
-        apply,
-        row,
-        column,
-        isCheckboxChecked(rule, sheet.scalar(row, column)) ? rule.unchecked : rule.checked,
-    );
+    const checked = isCheckboxChecked(rule, sheet.scalar(row, column));
+    typeCell(ctx, apply, row, column, checked ? rule.unchecked : rule.checked);
     return true;
 }
 
@@ -192,18 +187,17 @@ export function autosum(ctx: Context, apply: Apply, name: string): void {
         }
         return start;
     };
+    const referenceTo = ([top, left, bottom, right]: Rect) =>
+        rangeLabel(ctx, sheet.id, { row: [top, bottom], column: [left, right] });
     const write = (r: number, c: number, range: Rect) => {
-        const [top, left, bottom, right] = range;
-        const reference = rangeLabel(ctx, sheet.id, { row: [top, bottom], column: [left, right] });
-        sums.set(`${r}_${c}`, [r, c, `=${call}(${reference})`]);
+        sums.set(`${r}_${c}`, [r, c, `=${call}(${referenceTo(range)})`]);
     };
     const open = (r: number, c: number, range?: Rect) => {
         if (!range) {
             openCellEditor(ctx, r, c, { html: `${functionCallHtml(call)}${CLOSE_HTML}`, caret: call.length + 2 });
             return;
         }
-        const [top, left, bottom, right] = range;
-        const reference = rangeLabel(ctx, sheet.id, { row: [top, bottom], column: [left, right] });
+        const reference = referenceTo(range);
         const html = `${functionCallHtml(call)}<span class="sheet-formula-functionrange-cell" rangeindex="0" dir="auto" style="color:${rangeColor(0)};">${escapeHtml(reference)}</span>${CLOSE_HTML}`;
         if (!openCellEditor(ctx, r, c, { html, caret: call.length + 2 + reference.length })) return;
         createRangeHighlight(ctx, html);
@@ -211,25 +205,25 @@ export function autosum(ctx: Context, apply: Apply, name: string): void {
         ctx.picker.picking = 'cells';
         ctx.picker.changeIndex = 0;
     };
-    // One line of cells, `fix` a column when `down`, summed over [first, last]: a blank line sums what lies before
+    // One line of cells, the column `line` when `down`, summed over [first, last]: a blank line sums what lies before
     // each of its cells, a line of numbers sums itself into the first free cell past it.
-    const sumLine = (down: boolean, fix: number, [first, last]: number[], focus: number, blanksSum: boolean) => {
-        const cell = (at: number): [number, number] => (down ? [at, fix] : [fix, at]);
+    const sumLine = (down: boolean, line: number, [first, last]: number[], focus: number, blanksSum: boolean) => {
+        const cell = (at: number): [number, number] => (down ? [at, line] : [line, at]);
         const numbers = Array.from({ length: last - first + 1 }, (_, at) => number(...cell(first + at)));
         const blank = numbers.every((isNumber, at) => !isNumber && !held(...cell(first + at)));
         if (blank && blanksSum) {
             // From an end of the line, though the active cell can be anywhere in it.
             const from = focus === last ? last : first;
-            if (numbersStart(from, fix, down) === undefined) {
-                open(...(down ? ([focus, fix] as const) : ([fix, focus] as const)));
+            if (numbersStart(from, line, down) === undefined) {
+                open(...cell(focus));
                 return;
             }
             for (let step = 0; step <= last - first; step += 1) {
                 const at = from === first ? first + step : last - step;
-                const start = numbersStart(at, fix, down);
+                const start = numbersStart(at, line, down);
                 if (start === undefined) break;
                 const [r, c] = cell(at);
-                write(r, c, down ? [r, start, r, fix - 1] : [start, c, fix - 1, c]);
+                write(r, c, down ? [r, start, r, line - 1] : [start, c, line - 1, c]);
             }
             return;
         }
@@ -238,7 +232,7 @@ export function autosum(ctx: Context, apply: Apply, name: string): void {
         const end = down ? GRID_ROWS : GRID_COLUMNS;
         let at = last + 1;
         while (at < end && held(...cell(at))) at += 1;
-        if (at < end) write(...cell(at), down ? [first, fix, last, fix] : [fix, first, fix, last]);
+        if (at < end) write(...cell(at), down ? [first, line, last, line] : [line, first, line, last]);
     };
     for (const { row, column, row_focus, column_focus } of ctx.selections ?? []) {
         const [top, bottom] = row;

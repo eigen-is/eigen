@@ -79,17 +79,16 @@ export function rangeLabel(ctx: Pick<Context, 'book' | 'currentSheetId'>, sheetI
     }
 
     if (isWholeColumnRef(range)) {
-        return `${prefix + columnIndexToLabel(range.column[0])}:${columnIndexToLabel(range.column[1])}`;
+        return `${prefix}${columnIndexToLabel(range.column[0])}:${columnIndexToLabel(range.column[1])}`;
     }
     if (isWholeRowRef(range)) {
-        return `${prefix + (range.row[0] + 1)}:${range.row[1] + 1}`;
+        return `${prefix}${range.row[0] + 1}:${range.row[1] + 1}`;
     }
 
     const { row, column } = range;
-    if (column[0] === column[1] && row[0] === row[1]) {
-        return prefix + columnIndexToLabel(column[0]) + (row[0] + 1);
-    }
-    return `${prefix + columnIndexToLabel(column[0]) + (row[0] + 1)}:${columnIndexToLabel(column[1])}${row[1] + 1}`;
+    const first = `${prefix}${columnIndexToLabel(column[0])}${row[0] + 1}`;
+    if (column[0] === column[1] && row[0] === row[1]) return first;
+    return `${first}:${columnIndexToLabel(column[1])}${row[1] + 1}`;
 }
 
 // The range that names the given one: the first cell of a range that is one whole merge, as one cell is named, and any
@@ -107,7 +106,7 @@ export function selectionName(context: Pick<Context, 'book' | 'currentSheetId' |
     return rangeLabel(context, context.currentSheetId, namedRange(context, last));
 }
 
-// The cells a typed reference covers, such as a highlighted range in the formula bar, as shownRange gives them.
+// The cells a typed reference covers, such as a highlighted range in the formula bar.
 export function referenceRange(ctx: Pick<Context, 'book' | 'currentSheetId'>, text: string): FormulaDependency | null {
     const ref = typedRef(ctx.book, text, ctx.currentSheetId);
     return ref ? shownRange(ctx.book, ref) : null;

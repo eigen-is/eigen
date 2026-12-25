@@ -153,7 +153,7 @@ function copiedCellText(sheet: Sheet, r: number, c: number): string {
     const value = sheet.value(r, c);
     if (value === null) return '';
     const fa = sheet.look(r, c).fa ?? 'General';
-    if (/^(w|W)((0?)|(0\.0+))$/.test(fa)) return scalarText(sheet, r, c);
+    if (/^w(0(\.0+)?)?$/i.test(fa)) return scalarText(sheet, r, c);
     // General cuts a number to 11 characters; the clipboard carries Excel's 15 significant digits instead.
     if (typeof value === 'number' && fa === 'General') return numberText(value);
     return sheet.display(r, c);
