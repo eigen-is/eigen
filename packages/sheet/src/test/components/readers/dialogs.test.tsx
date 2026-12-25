@@ -71,7 +71,6 @@ test("the link dialog lists the book's sheets in tab order", async () => {
         originText: '',
         originType: 'sheet' as const,
         originAddress: '',
-        rc: '0_0',
         sheetId: 's1',
     };
     await renderSheetDialog(

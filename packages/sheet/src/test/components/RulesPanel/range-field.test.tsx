@@ -44,7 +44,6 @@ const NEW_LINK = createElement(LinkEditDialog, {
         sheetId: 's1',
         r: 0,
         c: 0,
-        rc: '0_0',
         originText: '',
         originType: 'range',
         originAddress: '',

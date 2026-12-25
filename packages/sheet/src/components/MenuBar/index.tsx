@@ -55,8 +55,8 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: WorkbookMenuBarP
         });
     };
 
-    const deleteFocused = (type: 'row' | 'column') =>
-        saveEditThen(setContext, (draftCtx, apply) => deleteLines(draftCtx, apply, type === 'row'));
+    const deleteSelected = (rows: boolean) =>
+        saveEditThen(setContext, (draftCtx, apply) => deleteLines(draftCtx, apply, rows));
 
     return (
         <div ref={ref} className="app-toolbar @container bg-background">
@@ -99,10 +99,10 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: WorkbookMenuBarP
                                                     <DropdownMenuItem onClick={() => setContext(clearCells)}>
                                                         Clear contents
                                                     </DropdownMenuItem>
-                                                    <DropdownMenuItem onClick={() => deleteFocused('row')}>
+                                                    <DropdownMenuItem onClick={() => deleteSelected(true)}>
                                                         Row
                                                     </DropdownMenuItem>
-                                                    <DropdownMenuItem onClick={() => deleteFocused('column')}>
+                                                    <DropdownMenuItem onClick={() => deleteSelected(false)}>
                                                         Column
                                                     </DropdownMenuItem>
                                                 </DropdownMenuSubContent>

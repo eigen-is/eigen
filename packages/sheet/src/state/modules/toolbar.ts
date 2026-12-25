@@ -5,7 +5,7 @@
 import type { Sheet } from '../../engine/book/handle';
 import type { Context } from '../context';
 import { showLinkCard } from './hyperlink';
-import { activeCell } from './selection';
+import { activeCell, takenRange } from './selection';
 import { hasPartMC } from './validation';
 
 // A cell stores its alignment as the index of its name here: `ht` 0 is center, 1 left and 2 right.
@@ -29,8 +29,7 @@ export function anchorLook(ctx: Pick<Context, 'book' | 'currentSheetId' | 'selec
 }
 
 export function cancelFormatPainter(ctx: Context) {
-    // The marching ants are drawn from ctx.formulaRangeSelections, which only shows the current sheet, so a source on
-    // another sheet has nothing on screen here.
+    // The dashed frame is of the sheet on screen, so a source on another sheet has none here.
     if (ctx.painterSource?.sheetId === ctx.currentSheetId) ctx.formulaRangeSelections = [];
     ctx.painterSource = undefined;
 }
@@ -43,8 +42,7 @@ export function handleFormatPainter(ctx: Context) {
         return;
     }
 
-    const { row, column, row_select, column_select } = selection;
-    const range = { row, column, row_select, column_select };
+    const range = takenRange(selection);
     ctx.formulaRangeSelections = [range];
     ctx.painterSource = { sheetId: ctx.currentSheetId, range };
 }

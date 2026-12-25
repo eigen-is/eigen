@@ -7,7 +7,7 @@ import { numberDisplay } from '@workspace/formula/format';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import type { Context, GridView } from '../context';
-import type { Selection, SingleRange } from '../types';
+import type { Selection, SingleRange, TakenRange } from '../types';
 import { grownOverMerges, mergeBorder } from './cell';
 
 // The cell the person works from: the focus of the last range selected, or its top-left cell without one. Null
@@ -150,6 +150,11 @@ export function selectAll(ctx: Context) {
             column_select: true,
         },
     ]);
+}
+
+// A selection as an action takes it to act on later, without the pixel boxes and the focus.
+export function takenRange({ row, column, row_select, column_select }: Selection): TakenRange {
+    return { row, column, row_select, column_select };
 }
 
 // Whether two of the selected ranges share a cell.

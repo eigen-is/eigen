@@ -50,7 +50,6 @@ const openCard = async ({
                       sheetId: 'id_1',
                       r: 0,
                       c: 0,
-                      rc: '0_0',
                       originText: '',
                       originType,
                       originAddress,
@@ -129,7 +128,7 @@ test('the pointer moving on to the next link gets the card a new anchor, which R
     await dialog.setContext((ctx) => {
         const row = ctx.sheets[0].data?.[0];
         if (row) row[1] = { v: 'next', link: { type: 'webpage', address: 'https://eigen.is/next' } };
-        if (ctx.linkCard) ctx.linkCard = { ...ctx.linkCard, c: 1, rc: '0_1' };
+        if (ctx.linkCard) ctx.linkCard = { ...ctx.linkCard, c: 1 };
     });
     expect(document.querySelector('.absolute')).not.toBe(first);
 });
@@ -393,7 +392,6 @@ describe('the range picker', () => {
         sheetId: 'id_1',
         r: 0,
         c: 0,
-        rc: '0_0',
         originText: '',
         originType: 'webpage' as const,
         originAddress: 'https://eigen.is',

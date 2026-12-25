@@ -25,6 +25,7 @@ import { getStyleByCell, scalarText } from './cell';
 import type { RuleRead } from './condition-format';
 import { conditionalStyles } from './condition-format';
 import { hexColor } from './inline-string';
+import { takenRange } from './selection';
 
 // Marks clipboard HTML as copied from a sheet.
 export const COPY_ACTION_TABLE_MARKER = 'sheet-copy-action-table';
@@ -125,12 +126,7 @@ export function copy(ctx: Context, cut = false) {
     }
 
     const id = crypto.randomUUID();
-    const copyRange = ranges.map(({ row, column, row_select, column_select }) => ({
-        row,
-        column,
-        row_select,
-        column_select,
-    }));
+    const copyRange = ranges.map(takenRange);
     ctx.formulaRangeSelections = copyRange;
     const plainText = cellsToTsv(text);
     // The engine's own clipboard: the copied ranges, which a paste in this tab reads back from the live cells.

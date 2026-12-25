@@ -188,7 +188,7 @@ function inSelection(ctx: Context, row: number | null, column: number | null): b
 }
 
 // A real right click and a long press, which has no mouse event, select the same way.
-type ContextMenuPoint = { clientX: number; clientY: number; metaKey?: boolean; ctrlKey?: boolean };
+export type ContextMenuPoint = { clientX: number; clientY: number; metaKey?: boolean; ctrlKey?: boolean };
 
 export function handleContextMenu(
     ctx: Context,

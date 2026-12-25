@@ -11,6 +11,7 @@ import {
 import type { ConditionalFormatRecord, Rect } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import type { CommentCard } from '@workspace/lib/types/comments';
+import type { RefObject } from 'react';
 import type { Book } from '../engine/book/handle';
 import type { CellGlyph } from './modules/cell-glyph';
 import type { ActiveObject } from './modules/floating';
@@ -29,10 +30,6 @@ import type {
     TakenRange,
 } from './types';
 
-type MutableRefObject<T> = {
-    current: T;
-};
-
 type FunctionCandidate = {
     n: string;
     d?: string;
@@ -40,12 +37,12 @@ type FunctionCandidate = {
 
 export type RefValues = {
     globalCache: GlobalCache;
-    cellInput: MutableRefObject<HTMLDivElement | null>;
-    fxInput: MutableRefObject<HTMLDivElement | null>;
-    canvas: MutableRefObject<HTMLCanvasElement | null>;
-    cellArea: MutableRefObject<HTMLDivElement | null>;
-    workbookContainer: MutableRefObject<HTMLDivElement | null>;
-    hooks: MutableRefObject<Hooks>;
+    cellInput: RefObject<HTMLDivElement | null>;
+    fxInput: RefObject<HTMLDivElement | null>;
+    canvas: RefObject<HTMLCanvasElement | null>;
+    cellArea: RefObject<HTMLDivElement | null>;
+    workbookContainer: RefObject<HTMLDivElement | null>;
+    hooks: RefObject<Hooks>;
 };
 
 export type Context = {

@@ -23,8 +23,8 @@ export type Notice = 'edit-lost' | 'no-undo' | 'step-too-large' | 'undo-lost' | 
 // step that lands it again: an address on such a line waits for that step, unchanged.
 export type LineStep = { op: LinesOp; again?: number };
 
-// The line edits one message made, in the book's order, and whose they are. A replay is the peer's that caused it: the
-// own edits in it were named as they first landed, and the steps that take them back undo just that.
+// The line edits one message made, in the book's order, and whose they are. A replay is the peer's that caused it, with
+// the own edits it lands again.
 export type MovedLines = { steps: LineStep[]; by: 'peer' | 'edit' | 'undo' };
 
 // What a message did to the book: `wrote` is null when any part of the book may now read differently, and `made` is
@@ -183,9 +183,7 @@ export class Log {
         const held: Held = { batch, inverse: null, own: true, size: made.length, back: 0 };
         const refusal = this.land(held);
         if (!held.inverse) return { wrote: ops, refusal };
-        this.ring.push(held);
-        this.ringWeight += held.size;
-        this.trimRing();
+        this.keep(held);
         const notice = this.push(redo ? 0 : 1, held);
         const steps = linesOf(held).map((op): LineStep => ({ op }));
         const lines: MovedLines | undefined = steps.length > 0 ? { steps, by: 'undo' } : undefined;
@@ -205,10 +203,15 @@ export class Log {
         const held: Held = { batch, inverse: null, own: true, size: made.length, back: 0 };
         const refusal = this.land(held);
         if (!held.inverse) return { wrote: ops, refusal };
+        this.keep(held);
+        return { wrote: [...ops, ...held.inverse], notice: this.landedOnTop(held), made };
+    }
+
+    // An entry this tab makes ends the ring. Its inverse is weighed as it lands.
+    private keep(held: Held): void {
         this.ring.push(held);
         this.ringWeight += held.size;
         this.trimRing();
-        return { wrote: [...ops, ...held.inverse], notice: this.landedOnTop(held), made };
     }
 
     // Applies an entry's batch, with its clock, and keeps the inverse, weighed for the ring. A refused batch leaves

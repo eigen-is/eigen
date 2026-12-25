@@ -89,7 +89,6 @@ export type LinkCardProps = {
     sheetId: string;
     r: number;
     c: number;
-    rc: string;
     originText: string;
     originType: CellLinkType;
     originAddress: string;

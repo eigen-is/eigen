@@ -713,7 +713,6 @@ describe('links', () => {
             ...card,
             r: 0,
             c: 0,
-            rc: '0_0',
             originText: 'a',
             originType: 'webpage',
             position,

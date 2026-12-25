@@ -28,7 +28,6 @@ const openLink =
                     sheetId: 'id_1',
                     r: 0,
                     c: 0,
-                    rc: '0_0',
                     originText: '',
                     originType,
                     originAddress,

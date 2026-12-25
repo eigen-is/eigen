@@ -23,37 +23,30 @@ export function getCellHyperlink(ctx: Pick<Context, 'book' | 'currentSheetId'>, 
 // The card over a cell's link, or with `isEditing` the request that opens the link dialog on the cell.
 export function showLinkCard(ctx: Context, r: number, c: number, isEditing = false, isMouseDown = false) {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (sheet == null) return;
-    const shown = ctx.linkCard?.sheetId === sheet.id && ctx.linkCard.r === r && ctx.linkCard.c === c;
-    if (shown && !isEditing) return;
+    if (!sheet) return;
+    const card = ctx.linkCard?.sheetId === sheet.id ? ctx.linkCard : undefined;
     const link = sheet.content(r, c)?.link;
-    if (
-        !isEditing &&
-        link == null &&
-        (isMouseDown || !ctx.linkCard?.isEditing || ctx.linkCard.sheetId !== ctx.currentSheetId)
-    ) {
-        ctx.linkCard = undefined;
-        return;
+    if (!isEditing) {
+        if (card?.r === r && card.c === c) return;
+        // A request to edit is kept until a press: the pointer moving on takes no card in its place.
+        if (card?.isEditing && !isMouseDown) return;
+        if (!link) {
+            ctx.linkCard = undefined;
+            return;
+        }
     }
-    if (
-        isEditing ||
-        (link != null && (!ctx.linkCard?.isEditing || isMouseDown)) ||
-        ctx.linkCard?.sheetId !== ctx.currentSheetId
-    ) {
-        ctx.linkCard = {
-            sheetId: ctx.currentSheetId,
-            r,
-            c,
-            rc: `${r}_${c}`,
-            originText: scalarText(sheet, r, c),
-            originType: link?.type ?? 'webpage',
-            originAddress: link ? linkText(ctx.book, link) : '',
-            originLink: link,
-            position: cellRectAt(ctx, r, c),
-            isEditing,
-        };
-        if (isEditing) ctx.linkTarget = { sheetId: sheet.id, range: { row: [r, r], column: [c, c] } };
-    }
+    ctx.linkCard = {
+        sheetId: sheet.id,
+        r,
+        c,
+        originText: scalarText(sheet, r, c),
+        originType: link?.type ?? 'webpage',
+        originAddress: link ? linkText(ctx.book, link) : '',
+        originLink: link,
+        position: cellRectAt(ctx, r, c),
+        isEditing,
+    };
+    if (isEditing) ctx.linkTarget = { sheetId: sheet.id, range: { row: [r, r], column: [c, c] } };
 }
 
 export function goToLink(ctx: Context, apply: Apply, r: number, c: number) {
