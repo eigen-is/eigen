@@ -13,8 +13,6 @@ import {
     formatCells,
     mergeCells,
     paintFormat,
-    removeLink,
-    saveLink,
     toggleLook,
 } from '../../../state/writers/looks';
 import type { SheetSpec } from '../../book';
@@ -691,76 +689,5 @@ describe('mergeCells', () => {
         mergeCells(ctx, apply, 'merge-cancel');
         expect(sheet().records('merge').size).toBe(0);
         expect(ctx.warning).toBeUndefined();
-    });
-});
-
-describe('links', () => {
-    const target = { sheetId: 'S', r: 0, c: 0, originAddress: '' };
-
-    test('a web address is saved without the spaces around it, blue and underlined, and the card closes', () => {
-        const { ctx, apply, batches, sheet } = grid({ id: 'S', cells: { A1: 'a' } });
-        const position = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
-        ctx.linkCard = {
-            ...target,
-            rc: '0_0',
-            originText: 'a',
-            originType: 'webpage',
-            originAddress: '',
-            position,
-            isEditing: true,
-        };
-        saveLink(ctx, apply, target, 'a', 'webpage', '  eigen.is  ');
-        expect(sheet().content(0, 0)).toEqual({ v: 'a', link: { type: 'webpage', address: 'eigen.is' } });
-        expect(sheet().look(0, 0)).toEqual({ fc: '#0000ff', un: 1 });
-        expect(ctx.linkCard).toBeUndefined();
-        expect(batches).toHaveLength(1);
-    });
-
-    test('text unchanged keeps a number and a rich cell, and new text writes over them plain', () => {
-        const { ctx, apply, sheet } = grid({ id: 'S', cells: { A1: 42, A2: { s: [{ v: 'x', bl: 1 }] } } });
-        saveLink(ctx, apply, target, '42', LINK.type, LINK.address);
-        saveLink(ctx, apply, { ...target, r: 1 }, 'x', LINK.type, LINK.address);
-        expect([sheet().value(0, 0), sheet().content(1, 0)?.s]).toEqual([
-            42,
-            [{ v: 'x', bl: 1, fc: '#0000ff', un: 1 }],
-        ]);
-        saveLink(ctx, apply, { ...target, r: 1 }, 'new', LINK.type, LINK.address);
-        expect(sheet().content(1, 0)).toEqual({ v: 'new', link: LINK });
-    });
-
-    // Typed again, a name would find "Data" for "Data ", or the sheet a peer named "Old" after the card opened.
-    test.each([
-        ['beside a sheet whose name differs by a space', 'Data ', 'Data', 'Data '],
-        ['after a peer renamed it', 'New', 'Old', 'Old'],
-    ])('new text keeps the stored link to a sheet %s', (_, linked, other, shownAtOpen) => {
-        const { ctx, apply, sheet } = grid({ id: 'S', cells: { A1: 'a' } }, { id: 'T', name: linked }, { name: other });
-        const card = { ...target, originAddress: shownAtOpen, originLink: { type: 'sheet', sheet: 'T' } as const };
-        saveLink(ctx, apply, card, 'b', 'sheet', shownAtOpen);
-        expect(sheet().content(0, 0)).toEqual({ v: 'b', link: { type: 'sheet', sheet: 'T' } });
-    });
-
-    test('an empty address saves nothing', () => {
-        const { ctx, apply, batches } = grid({ id: 'S' });
-        expect(saveLink(ctx, apply, target, 'a', 'webpage', '   ')).toBe(false);
-        expect(batches).toEqual([]);
-    });
-
-    test('a save says whether the workbook took it', () => {
-        const { ctx, apply } = grid({ id: 'S' });
-        expect(saveLink(ctx, () => false, target, 'a', LINK.type, LINK.address)).toBe(false);
-        expect(saveLink(ctx, apply, target, 'a', LINK.type, LINK.address)).toBe(true);
-    });
-
-    test('a removal takes only the link and its look', () => {
-        const { ctx, apply, batches, sheet } = grid({
-            id: 'S',
-            cells: { A1: { v: 'a', link: LINK } },
-            looks: [['A1', { fc: '#0000ff', un: 1, bl: 1 }]],
-        });
-        removeLink(ctx, apply, target);
-        expect([sheet().content(0, 0), sheet().look(0, 0)]).toEqual([{ v: 'a' }, { bl: 1 }]);
-        expect(batches).toEqual([
-            [{ kind: 'format', sheet: 'S', ranges: [[0, 0, 0, 0]], clear: ['link', 'fc', 'un'] }],
-        ]);
     });
 });

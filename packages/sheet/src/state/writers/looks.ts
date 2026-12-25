@@ -1,15 +1,14 @@
-// The writers of how cells look, each one batch: keys of the look set over the selection, such as bold, a font, a
-// fill or a number format, borders drawn in a layout, clear formatting and the format painter; a merge and an unmerge;
-// and a cell's link saved or removed. A format skips the rows the filter leaves out and writes a row hidden by hand,
-// and a font size or a wrap fits its rows in the same batch. While the cell editor is open on text, a key that
-// styles text goes to the editor's selected characters instead, which the commit then reads.
+// The writers of how cells look, each one batch: a look over the selection, such as bold, a fill or a number format,
+// borders, clear formatting, the format painter, and a merge and an unmerge. A format skips the rows a filter leaves out
+// and writes a row hidden by hand, and a font size or a wrap fits its rows in the same batch. While the cell editor is
+// open on text, a key that styles text goes to the characters selected there instead, which the commit then reads.
 
 import { GRID_COLUMNS, GRID_ROWS, sheetFinder, storedText } from '@workspace/formula/text';
 import { BORDER_LOOK_KEYS } from '@workspace/lib/sheets';
 import type { CellAttrs, FormatOp, InputContent, Op, Rect, RunStyle } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS, RUN_KEYS } from '@workspace/lib/sheets/ops';
 import { disjoint, meets, outsideOf, WHOLE_GRID, within } from '@workspace/lib/sheets/rect';
-import type { BorderSide, BorderType, CellLinkType } from '@workspace/lib/sheets/types';
+import type { BorderSide, BorderType } from '@workspace/lib/sheets/types';
 import { omit, omitBy, pick } from 'es-toolkit';
 import { restyled } from '../../engine/book/apply-format';
 import type { Landing } from '../../engine/book/block-ops';
@@ -26,15 +25,12 @@ import type { Sheet } from '../../engine/book/handle';
 import { sheetNames } from '../../engine/book/handle';
 import type { Context } from '../context';
 import { carriedLines } from '../modules/carry';
-import { scalarText } from '../modules/cell';
-import { cardLink } from '../modules/hyperlink';
 import { editorSelectionStyle, formatEditorSelection, runStyleOf } from '../modules/inline-string';
 import { selectedRanges } from '../modules/selection';
 import type { CellTextParts } from '../modules/text';
 import { hasPartMC } from '../modules/validation';
 import { textPartsAt } from '../render/cell-text';
 import type { Apply } from '../session';
-import type { LinkCardProps } from '../types';
 import { rowFit } from './typing';
 
 export type MergeType = 'merge-all' | 'merge-horizontal' | 'merge-vertical' | 'merge-cancel';
@@ -42,7 +38,6 @@ export type MergeType = 'merge-all' | 'merge-horizontal' | 'merge-vertical' | 'm
 type BorderKey = (typeof BORDER_LOOK_KEYS)[number][1];
 
 const BORDER_KEYS = BORDER_LOOK_KEYS.map(([, key]) => key);
-const LINK_COLOR = '#0000ff';
 const OVERLAP_REFUSAL = 'Cannot merge ranges that overlap.';
 const CUT_REFUSAL = 'Cannot merge part of a merged cell. Select all of it, or unmerge it first.';
 // The side a cell across each edge holds of the same line.
@@ -257,41 +252,6 @@ export function mergeCells(ctx: Context, apply: Apply, type: MergeType): void {
         }
     }
     if (ops.length > 0) apply([...formats, ...ops]);
-}
-
-// Saves a cell's link, blue and underlined, and says whether it landed. Text that differs from what the cell holds
-// replaces its value, its formula and a rich cell's runs, as in Excel.
-export function saveLink(
-    ctx: Context,
-    apply: Apply,
-    target: Pick<LinkCardProps, 'sheetId' | 'r' | 'c' | 'originAddress' | 'originLink'>,
-    text: string,
-    type: CellLinkType,
-    address: string,
-): boolean {
-    const sheet = ctx.book.sheet(target.sheetId);
-    const link = cardLink(ctx.book, target, type, address);
-    if (!sheet || !ctx.allowEdit || !link) return false;
-    const { r, c } = target;
-    const shown = text || address.trim();
-    const look = { fc: LINK_COLOR, un: 1 } as const;
-    const retyped = shown !== scalarText(sheet, r, c);
-    const ops: Op[] = [
-        { kind: 'format', sheet: sheet.id, ranges: [[r, c, r, c]], set: retyped ? look : { ...look, link } },
-    ];
-    if (retyped) ops.push({ kind: 'input', sheet: sheet.id, cells: [[r, c, { v: shown, link }]] });
-    if (!apply(ops)) return false;
-    ctx.linkCard = undefined;
-    return true;
-}
-
-// Takes the link off a cell with the blue and the underline it wore.
-export function removeLink(ctx: Context, apply: Apply, target: { sheetId: string; r: number; c: number }): void {
-    const { sheetId, r, c } = target;
-    if (!ctx.allowEdit || !ctx.book.sheet(sheetId)) return;
-    if (apply([{ kind: 'format', sheet: sheetId, ranges: [[r, c, r, c]], clear: ['link', 'fc', 'un'] }])) {
-        ctx.linkCard = undefined;
-    }
 }
 
 // While the cell editor is open on text, and not on a formula, a text style goes to the characters it selects.

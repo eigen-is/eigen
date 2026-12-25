@@ -65,20 +65,11 @@ test('Column width opens empty on columns of different widths', async () => {
 });
 
 test("the link dialog lists the book's sheets in tab order", async () => {
-    const link = {
-        r: 0,
-        c: 0,
-        originText: '',
-        originType: 'sheet' as const,
-        originAddress: '',
-        rc: '0_0',
-        sheetId: 's1',
-    };
     await renderSheetDialog(
         (d) =>
             d.showDialog(
                 createElement(LinkEditDialog, {
-                    link: { ...link, position: { left: 0, top: 0, right: 74, bottom: 20 }, isEditing: true },
+                    link: { originText: '', originType: 'sheet', originAddress: '' },
                     draft: { text: '', type: 'sheet', address: 'Second' },
                 }),
             ),

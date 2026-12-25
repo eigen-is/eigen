@@ -12,8 +12,27 @@ import {
 } from '@workspace/ui/components/dropdown-menu';
 import { useContext, useMemo } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
-import { dropdownItems, getCellDataValidation, scalarText } from '../../state';
+import type { Context } from '../../state';
+import { activeCell, dropdownItems, getCellDataValidation, scalarText } from '../../state';
 import { typeCell } from '../../state/writers/typing';
+
+// The list the focus cell's rule offers, with the items the cell holds, or null without a rule there.
+function listAt(ctx: Pick<Context, 'book' | 'currentSheetId' | 'selections'>) {
+    const cell = activeCell(ctx.selections);
+    const rule = cell && getCellDataValidation(ctx, cell.row, cell.column);
+    if (!rule) return null;
+    const { row, column } = cell;
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    // The item 7 in a 0.00 cell shows as 7.00, and May 2026 is held as a day number.
+    const texts = sheet ? [sheet.display(row, column), scalarText(sheet, row, column)] : [];
+    return {
+        row,
+        column,
+        items: [...dropdownItems(ctx, rule).options.keys()],
+        allowsSeveral: rule.type === 'list' && rule.several === 1,
+        selected: texts.flatMap((text) => text.split(',')),
+    };
+}
 
 export function DropdownList() {
     const { setContext } = useContext(WorkbookContext);
@@ -23,22 +42,10 @@ export function DropdownList() {
     const book = useWorkbook((c) => (c.validationListOpen ? c.book : undefined));
     const currentSheetId = useWorkbook((c) => c.currentSheetId);
 
-    const cellInfo = useMemo(() => {
-        if (!book) return null;
-        const last = selections?.at(-1);
-        const row = last?.row_focus;
-        const column = last?.column_focus;
-        if (row == null || column == null) return null;
-        const rule = getCellDataValidation({ book, currentSheetId }, row, column);
-        if (!rule) return null;
-        const list = [...dropdownItems({ book }, rule).options.keys()];
-        const allowsSeveral = rule.type === 'list' && rule.several === 1;
-        const sheet = book.sheet(currentSheetId);
-        // The item 7 in a 0.00 cell shows as 7.00, and May 2026 is held as a day number.
-        const texts = sheet ? [sheet.display(row, column), scalarText(sheet, row, column)] : [];
-        const selected = texts.flatMap((text) => text.split(','));
-        return { row, column, list, allowsSeveral, selected };
-    }, [book, currentSheetId, selections]);
+    const list = useMemo(
+        () => (book ? listAt({ book, currentSheetId, selections }) : null),
+        [book, currentSheetId, selections],
+    );
 
     // The hint card hangs over the same corner of the cell and hides while this flag is set.
     const setOpen = (next: boolean) => {
@@ -49,11 +56,13 @@ export function DropdownList() {
 
     const pick = (item: string, ticked: boolean) =>
         setContext((ctx, apply) => {
-            if (!cellInfo) return;
-            const { row, column, list, allowsSeveral, selected } = cellInfo;
+            // Rows or columns that moved since the last render close the list in this same step, before the pick.
+            const picked = ctx.validationListOpen ? listAt(ctx) : null;
+            if (!picked) return;
+            const { row, column, items, allowsSeveral, selected } = picked;
             const kept = new Set(selected.filter((held) => held !== item));
             if (ticked) kept.add(item);
-            const typed = allowsSeveral ? list.filter((listed) => kept.has(listed)).join(',') : item;
+            const typed = allowsSeveral ? items.filter((listed) => kept.has(listed)).join(',') : item;
             if (typeCell(ctx, apply, row, column, typed) && !allowsSeveral) ctx.validationListOpen = false;
         });
 
@@ -67,12 +76,12 @@ export function DropdownList() {
             {/* React events bubble through the portal, and the class keeps a click on an item from selecting the cell
                 under the menu. */}
             <DropdownMenuContent align="start" className="sheet-mousedown-cancel text-xs">
-                {cellInfo?.list.map((item) => {
-                    if (cellInfo.allowsSeveral) {
+                {list?.items.map((item) => {
+                    if (list.allowsSeveral) {
                         return (
                             <DropdownMenuCheckboxItem
                                 key={item}
-                                checked={cellInfo.selected.includes(item)}
+                                checked={list.selected.includes(item)}
                                 onCheckedChange={(ticked) => pick(item, ticked === true)}
                                 onSelect={(e) => e.preventDefault()}
                             >

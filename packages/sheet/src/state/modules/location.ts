@@ -1,7 +1,8 @@
 // Where a pointer is on the sheet. sheetPoint measures every mouse event of the grid and its headers from the cell
 // area, whatever element received it, such as a press on a cell or a fill drag over a header. visibledatarow and
 // visibledatacolumn hold each row's and column's far edge, so rowLocation and colLocation turn the point's sheet
-// position into a row or a column, and cellRectAt gives a cell's rectangle, a merge's included.
+// position into a row or a column, getCellRowColumn into a cell, and cellRectAt gives a cell's rectangle, a merge's
+// included.
 
 import { sortedIndex } from 'es-toolkit/compat';
 import type { Context, GridView } from '../context';
@@ -82,4 +83,20 @@ export function cellRectAt(ctx: GridView, r: number, c: number): CellRect {
         [rect.left, rect.right] = merge.column;
     }
     return rect;
+}
+
+// The cell under the pointer, or none in the blank margin a scroll to the end shows past the last row or column.
+export function getCellRowColumn(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement) {
+    const { x, y } = sheetPoint(ctx, e, cellArea);
+    if (x > (ctx.visibledatacolumn.at(-1) ?? 0) || y > (ctx.visibledatarow.at(-1) ?? 0)) return undefined;
+    let r = rowLocation(y, ctx.visibledatarow)[2];
+    let c = colLocation(x, ctx.visibledatacolumn)[2];
+
+    const merged = mergeBorder(ctx, r, c);
+    if (merged) {
+        [, , r] = merged.row;
+        [, , c] = merged.column;
+    }
+
+    return { r, c };
 }

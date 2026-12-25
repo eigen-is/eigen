@@ -11,10 +11,10 @@ import { copy } from '../modules/clipboard';
 import type { RuleRead } from '../modules/condition-format';
 import { conditionalStyles } from '../modules/condition-format';
 import { selectIsOverlap } from '../modules/selection';
-import { cancelPaintModel } from '../modules/toolbar';
+import { cancelFormatPainter } from '../modules/toolbar';
 
 export function handleCopy(ctx: Context, cut = false) {
-    cancelPaintModel(ctx);
+    cancelFormatPainter(ctx);
 
     const ranges = ctx.selections ?? [];
     const sheet = ctx.book.sheet(ctx.currentSheetId);

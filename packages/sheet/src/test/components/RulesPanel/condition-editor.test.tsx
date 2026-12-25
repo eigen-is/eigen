@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'bun:test';
 import type { ScaleStop } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
-import type { Batch, ConditionalFormatRecord, Op, Rect } from '@workspace/lib/sheets/ops';
+import type { ConditionalFormatRecord, Op, Rect } from '@workspace/lib/sheets/ops';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -170,12 +170,11 @@ async function mount(rules: Record<string, ConditionalFormatRecord> = {}) {
         editing: () => document.querySelector('[data-slot="detail-column"] form') !== null,
         asking: () => texts('[role="dialog"] h2').includes('Discard changes?'),
         rule: (id: string) => grid.book().sheet('s1')?.records('conditionalFormat').get(id),
-        peer: (...ops: Op[]) => grid.peers(batch(...ops)),
+        peer: grid.peers,
         focused: () => labelOf(document.activeElement ?? document.body),
     };
 }
 
-const batch = (...ops: Op[]): Batch => ({ g: 0, now: 45_000, seed: 1, ops });
 const ROW_ABOVE: Op = { kind: 'lines', sheet: 's1', rows: true, insert: true, spans: [[0, 0]] };
 
 test('the editor keeps the form contract', async () => {

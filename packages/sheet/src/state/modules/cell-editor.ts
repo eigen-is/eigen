@@ -8,6 +8,7 @@ import { escapeHtml } from '@workspace/lib/html';
 import type { Sheet } from '../../engine/book/handle';
 import { parseCellInput } from '../../engine/format';
 import type { Context } from '../context';
+import { CELL_GONE } from '../notices';
 import { clearFormulaAids } from './cell';
 import { functionHTMLGenerate } from './formula-editor';
 import { createRangeHighlight } from './formula-range';
@@ -18,24 +19,29 @@ const MINUTE = 1 / (24 * 60);
 // Past this a time is a time stamp. The hours of a typed duration are at most four digits, which is 416 days.
 const MOST_ELAPSED_DAYS = 400;
 
-// `html` replaces the cell's text, in the bar too, and must be markup we built or escaped. Without `caret` the caret stays
-// put, because moving it would break a composition the typed key starts.
+// `html` replaces the text, in the bar too, and must be markup we built or escaped. Without `caret` the caret stays put,
+// as moving it would break a composition the typed key starts. False when the editor did not take the cell's text or `html`.
 export function openCellEditor(
     ctx: Context,
     r: number,
     c: number,
     { html, caret }: { html?: string; caret?: number | 'end' } = {},
-) {
-    if (!ctx.allowEdit || (html === undefined && ctx.editingCellPosition.length > 0)) return;
+): boolean {
+    if (!ctx.allowEdit || (html === undefined && ctx.editingCellPosition.length > 0)) return false;
+    if (ctx.editingCellGone) {
+        ctx.warning = CELL_GONE;
+        return false;
+    }
     // A function inserted over an open formula replaces it.
     clearFormulaAids(ctx);
     ctx.editingCellPosition = [r, c];
     const input = ctx.getRefs().cellInput.current;
-    if (!input) return;
+    if (!input) return true;
     input.innerHTML = html ?? loadCellHtml(ctx, r, c);
     const fxInput = ctx.getRefs().fxInput.current;
     if (html !== undefined && fxInput) fxInput.innerHTML = html;
     if (caret !== undefined) placeEditorCaret(input, caret);
+    return true;
 }
 
 // A rich cell opens as its runs. The text and the CSS are escaped: both come from the cell, which any collaborator or

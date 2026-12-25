@@ -1,20 +1,31 @@
-import { expect, test } from 'bun:test';
+import { afterAll, afterEach, expect, spyOn, test } from 'bun:test';
 import type { CellContent, Op } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import type { Hooks } from '../../../state';
 import type { Context } from '../../../state/context';
 
 installHappyDom();
 
 const { act } = await import('react');
-const { CELL_EDITOR, EDITORS, FORMULA_BAR, mountWorkbook } = await import('../mounted-workbook');
+const { CELL_EDITOR, EDITORS, FORMULA_BAR, lines, mountWorkbook } = await import('../mounted-workbook');
 const { selectionTextOffsets, selectTextOffsets } = await import('../../../state/modules/cursor');
+const { autosum } = await import('../../../state/writers/cells');
+const { toast } = await import('sonner');
+
+const toastError = spyOn(toast, 'error');
+afterAll(() => {
+    toastError.mockRestore();
+});
+afterEach(() => {
+    toastError.mockClear();
+});
 
 const RICH: CellContent = { s: [{ v: 'Hello ' }, { v: 'World', bl: 1 }] };
 
 // D5 selected, and F8 holds 8.
-async function mount(d5: CellContent | null = null) {
+async function mount(d5: CellContent | null = null, hooks: Hooks = {}) {
     const cells = { F8: 8, ...(d5 && { D5: d5 }) };
-    const grid = await mountWorkbook([{ id: 's1', name: 'One', cells }], () => null);
+    const grid = await mountWorkbook([{ id: 's1', name: 'One', cells }], () => null, hooks);
     await grid.pressCell(4, 3);
     const text = (selector: string) => grid.find(selector).textContent;
     const enter = (selector: string) => grid.key(selector, { key: 'Enter', keyCode: 13 });
@@ -288,7 +299,7 @@ test.each(
     const grid = await mount({ v: 'old' });
     const span: [number, number] = lines === 'rows' ? [4, 4] : [3, 3];
     const hide: Op = { kind: 'format', sheet: 's1', lines, spans: [span], set: { hidden: 1 } };
-    await grid.peers({ g: 0, now: 45_000, seed: 1, ops: [hide] });
+    await grid.peers(hide);
     await grid.type(selector, 'new');
     await grid.enter(selector);
     expect(grid.stored()).toEqual({ v: 'new' });
@@ -301,4 +312,91 @@ test.each(EDITORS)('typing goes on behind a cell pressed after a pasted referenc
     await grid.pressCell(1, 1);
     expect(grid.text(selector)).toBe('=A1+B2');
     expect(document.getSelection()?.anchorNode?.parentElement?.closest('span')?.textContent).toBe('B2');
+});
+
+test.each<[string, Op, [row: number, column: number]]>([
+    ['a row inserted above', lines(true, true, 0), [5, 3]],
+    ['a row deleted above', lines(true, false, 0), [3, 3]],
+    ['a column inserted before', lines(false, true, 0), [4, 4]],
+    ['a column deleted before', lines(false, false, 0), [4, 2]],
+    ['a row inserted below', lines(true, true, 5), [4, 3]],
+])("Enter types into the open cell where %s by a peer moved it, beside the peer's text", async (_, op, to) => {
+    const picked: [number | undefined, number | undefined][] = [];
+    const hooks: Hooks = {
+        afterSelectionChange: (_id, { row_focus, column_focus }) => picked.push([row_focus, column_focus]),
+    };
+    const grid = await mount({ v: 'old' }, hooks);
+    await grid.type(CELL_EDITOR, '=A1+typed');
+    const field = grid.find(CELL_EDITOR);
+    selectTextOffsets(field, 2, 2);
+    const nodes = [...field.childNodes];
+    const beside: Op = { kind: 'input', sheet: 's1', cells: [[to[0] + 1, to[1], { v: 'theirs' }]] };
+    await grid.peers(op, beside);
+    expect(grid.context().editingCellPosition).toEqual(to);
+    // A peer's ring stands on the cell this hook hears of.
+    expect(picked.at(-1)).toEqual(to);
+    // The browser would lose the caret and its own undo if a node of the text were made again.
+    expect([field.childNodes.length, ...nodes.map((node, at) => node === field.childNodes[at])]).toEqual([
+        nodes.length,
+        ...nodes.map(() => true),
+    ]);
+    expect(selectionTextOffsets(field)).toEqual({ start: 2, end: 2 });
+    await grid.input(CELL_EDITOR, 'mine');
+    await grid.enter(CELL_EDITOR);
+    const sheet = grid.book().sheet('s1');
+    expect([sheet?.value(...to), sheet?.value(to[0] + 1, to[1])]).toEqual(['mine', 'theirs']);
+});
+
+test('Delete clears the selected cell where a row a peer inserted moved it', async () => {
+    const grid = await mount({ v: 'mine' });
+    await grid.peers(lines(true, true, 0), { kind: 'input', sheet: 's1', cells: [[4, 3, { v: 'theirs' }]] });
+    await grid.key(CELL_EDITOR, { key: 'Delete', keyCode: 46 });
+    const sheet = grid.book().sheet('s1');
+    expect([sheet?.value(4, 3), sheet?.value(5, 3)]).toEqual(['theirs', null]);
+});
+
+test.each([
+    ['row', lines(true, false, 4)],
+    ['column', lines(false, false, 3)],
+])('a text whose %s a peer deleted stays open and is typed nowhere, until Escape', async (_, op) => {
+    const grid = await mount({ v: 'old' });
+    await grid.type(CELL_EDITOR, 'mine');
+    await grid.peers(op);
+    await grid.enter(CELL_EDITOR);
+    expect(toastError.mock.calls).toEqual([
+        ['The row or column you were typing in is gone. Copy your text, then clear the cell or press Escape.'],
+    ]);
+    // A press on another cell saves the text first too, and selects nothing while it is refused.
+    await grid.pressCell(7, 5);
+    expect([grid.text(CELL_EDITOR), grid.context().editingCellPosition, grid.batches]).toEqual(['mine', [4, 3], []]);
+    await grid.key(CELL_EDITOR, { key: 'Escape', keyCode: 27 });
+    expect([grid.text(CELL_EDITOR), grid.context().editingCellPosition]).toEqual(['', []]);
+    await grid.type(CELL_EDITOR, 'next');
+    await grid.enter(CELL_EDITOR);
+    expect(grid.stored()).toEqual({ v: 'next' });
+});
+
+test('a cell whose row is gone closes once its text is cleared, and types nothing', async () => {
+    const grid = await mount({ v: 'old' });
+    await grid.type(CELL_EDITOR, 'mine');
+    await grid.peers(lines(true, false, 4));
+    await grid.input(CELL_EDITOR, '');
+    await grid.enter(CELL_EDITOR);
+    expect([grid.context().editingCellPosition, grid.batches, toastError.mock.calls]).toEqual([[], [], []]);
+    // Enter went a row down, as over any cleared cell, and the next text is typed as ever.
+    await grid.type(CELL_EDITOR, 'next');
+    await grid.enter(CELL_EDITOR);
+    expect(grid.book().sheet('s1')?.value(5, 3)).toBe('next');
+});
+
+test('a sum or a function takes no place of a text whose row is gone', async () => {
+    const grid = await mount({ v: 'old' });
+    await grid.type(CELL_EDITOR, 'mine');
+    await grid.peers(lines(true, false, 4));
+    await grid.step((ctx, apply) => autosum(ctx, apply, 'sum'));
+    await grid.enter(CELL_EDITOR);
+    expect([grid.text(CELL_EDITOR), grid.batches]).toEqual(['mine', []]);
+    const { picker, formulaRangeHighlight } = grid.context();
+    expect([picker.picking, formulaRangeHighlight]).toEqual([undefined, []]);
+    expect(toastError).toHaveBeenCalledTimes(2);
 });

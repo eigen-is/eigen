@@ -164,7 +164,6 @@ describe('no comment', () => {
             sheetId: ctx.currentSheetId,
             r: 0,
             c: 0,
-            rc: '0_0',
             originText: 'Site',
             originType: 'webpage',
             originAddress: 'https://example.com',
@@ -172,7 +171,7 @@ describe('no comment', () => {
             isEditing: false,
         };
         expect(hoverAt(ctx, 5, 5)).toBeNull();
-        ctx.linkCard = { ...ctx.linkCard, r: 1, rc: '1_0' };
+        ctx.linkCard = { ...ctx.linkCard, r: 1 };
         expect(hoverAt(ctx, 5, 5)).not.toBeNull();
     });
 

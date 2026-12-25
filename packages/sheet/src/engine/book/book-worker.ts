@@ -15,7 +15,7 @@ import type { DressPart, DressPost } from './dress';
 import { DRESS_PARTS } from './dress';
 import { engineBook, limitNumber, ruleHolds } from './handle';
 import { blankBook, loadBook } from './load-book';
-import type { Notice, Outcome } from './log';
+import type { MovedLines, Notice, Outcome } from './log';
 import { Log } from './log';
 import type { Run, ValuePost } from './value-view';
 import type { Workbook } from './workbook';
@@ -45,6 +45,7 @@ type BookPost = {
     refusal?: RefusalKey;
     notice?: Notice;
     made?: string;
+    lines?: MovedLines;
     steps: [undo: number, redo: number];
     dress?: DressPost;
     values: ValuePost;
@@ -125,7 +126,7 @@ export class BookWorker {
 
     // The post after entries of the log or a press. A refused batch too can leave a formula to compute and give a text
     // or a formula another id, so its values are given like those of one that stays.
-    private tell({ wrote, refusal, notice, made }: Outcome): void {
+    private tell({ wrote, refusal, notice, made, lines }: Outcome): void {
         // Lines, a move, a sheet and a sheet's fields can change any formula and any part: the copy takes all anew. A
         // reorder changes its rectangle's cells and its sheet's looks, extras and comments.
         const whole =
@@ -179,6 +180,7 @@ export class BookWorker {
             refusal,
             notice,
             made,
+            lines,
             dress: whole ? this.dress(null) : parts.size > 0 ? this.dress(parts) : undefined,
             values: whole ? this.everything() : this.values(runs),
         });

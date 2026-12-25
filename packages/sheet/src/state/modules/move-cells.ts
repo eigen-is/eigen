@@ -87,13 +87,13 @@ export function onCellsMoveEnd(
     cellArea: HTMLDivElement,
     container: HTMLDivElement,
 ) {
+    // Lines that move under a drag end it before the release, which still takes the preview away.
+    showMovePreview(container, null);
+    const stayed = globalCache.dragCellStartPos != null;
+    globalCache.dragCellStartPos = undefined;
     if (!ctx.cellSelectMoving) return;
     ctx.cellSelectMoving = false;
-    showMovePreview(container, null);
-    if (globalCache.dragCellStartPos != null) {
-        globalCache.dragCellStartPos = undefined;
-        return;
-    }
+    if (stayed) return;
 
     const last = ctx.selections?.at(-1);
     if (last == null) return;

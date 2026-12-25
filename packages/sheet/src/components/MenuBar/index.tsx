@@ -23,6 +23,7 @@ import { copyActiveObject, flushPendingCopy, handleCopy, handleCut, handleFormat
 import { clearCells } from '../../state/writers/cells';
 import { selectWholeSheet } from '../../state/writers/layout';
 import { deleteLines } from '../../state/writers/lines';
+import { saveEditThen } from '../../state/writers/typing';
 import { DataMenu } from './data-menu';
 import { FormatMenu } from './format-menu';
 import { FormatToolbar } from './format-toolbar';
@@ -55,8 +56,8 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: WorkbookMenuBarP
         });
     };
 
-    const deleteFocused = (type: 'row' | 'column') =>
-        setContext((draftCtx, apply) => deleteLines(draftCtx, apply, type === 'row'));
+    const deleteSelected = (rows: boolean) =>
+        saveEditThen(setContext, (draftCtx, apply) => deleteLines(draftCtx, apply, rows));
 
     return (
         <div ref={ref} className="app-toolbar @container bg-background">
@@ -99,10 +100,10 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: WorkbookMenuBarP
                                                     <DropdownMenuItem onClick={() => setContext(clearCells)}>
                                                         Clear contents
                                                     </DropdownMenuItem>
-                                                    <DropdownMenuItem onClick={() => deleteFocused('row')}>
+                                                    <DropdownMenuItem onClick={() => deleteSelected(true)}>
                                                         Row
                                                     </DropdownMenuItem>
-                                                    <DropdownMenuItem onClick={() => deleteFocused('column')}>
+                                                    <DropdownMenuItem onClick={() => deleteSelected(false)}>
                                                         Column
                                                     </DropdownMenuItem>
                                                 </DropdownMenuSubContent>
