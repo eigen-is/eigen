@@ -42,6 +42,8 @@ The backlog for the Docs app: the editor, its docx and PDF round trip, and the p
 
 Verified, bounded, cheap to fix on the next touch.
 
+- **A peer's Enter moves the page under a reader, and a peer's typing slows a long doc** (S–M, a *patch* of y-tiptap): 3.0.6 to 3.0.9 build every node of the doc anew on each peer's edit (`this.mapping.clear()` in `_typeChanged`), so the editor rewrites every paragraph below a new line. In a doc of 2,000 paragraphs with tables, pictures and notes, three colleagues typing make your own letters come seconds late. Taking only that line out can lose a peer's edit, as it also heals a node this tab made that differs from the shared one, so reuse only nodes built from Yjs; the page then still moves for someone who reads between the new line and a paragraph they typed in. 3.3.3 has neither fault but waits for the split fix in [ROADMAP.md](ROADMAP.md#p1-high-value-per-effort-start-next).
+- **While a colleague types, ⌘Z takes back one letter at a time** (S): y-tiptap ends the undo step at the first change of the caret or a peer's cursor after a peer's edit (`stopCapturing` in `ySyncPlugin`), its latest version too. Nothing is lost. The fix belongs in y-tiptap.
 - **A Word file's suggested changes are accepted without a word** (S): The import keeps every insertion and drops every deletion, and the message after it says nothing. Count them and say so.
 
 - **A peer's new paragraph above a picture ends a drag on it** (S–M): The paragraph rebuilds the picture's node view, so a drag of a resize grip or a crop handle snaps back and writes nothing. The resize grips did this before crop mode came; dragging again works.

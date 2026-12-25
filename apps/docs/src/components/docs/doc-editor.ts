@@ -416,6 +416,12 @@ export function docEditorOptions({
                     return true;
                 },
             },
+            // y-tiptap scrolls to the selection's head on a peer's edit while any of the selection is in the window, even
+            // behind the toolbar, so a reader who scrolls away from it would be pulled back.
+            handleScrollToSelection: (view) => {
+                const sync = ySyncPluginKey.getState(view.state);
+                return !!sync?.isChangeOrigin && !sync.isUndoRedoOperation;
+            },
             transformPastedHTML: (html: string) => cleanPastedHTML(html, page(), cardIds(), normalStyle().font, !band),
             ...(!band && { transformPasted: note ? fitStoryPaste : fitBodyPaste }),
             handleDrop: (view, event) => {

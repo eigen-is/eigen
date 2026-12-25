@@ -12,7 +12,7 @@ installHappyDom();
 const Y = await import('yjs');
 const { Editor, getSchema } = await import('@tiptap/react');
 const { default: Collaboration } = await import('@tiptap/extension-collaboration');
-const { prosemirrorJSONToYXmlFragment, yUndoPluginKey } = await import('@tiptap/y-tiptap');
+const { prosemirrorJSONToYXmlFragment, ySyncPluginKey, yUndoPluginKey } = await import('@tiptap/y-tiptap');
 const { BAND_EXCLUDED_NODES, DEFAULT_PAGE_SETUP, getDocExtensions, PAGE_ROOT, pagePx, pageRecord } = await import(
     '@workspace/lib/docs/eigendoc'
 );
@@ -211,6 +211,31 @@ describe.each([
         expect(a.getText()).toBe('The dog!');
         expect(a.state.selection.from).toBe(2);
     });
+});
+
+// Someone reads further down with the caret left behind, and only their own edits and undo bring them back to it.
+test("another tab's typing doesn't scroll to the caret, and one's own scroll and undo do", () => {
+    const { a, b } = twoTabs(body);
+    typeAtEnd(a, 'The dog');
+    // y-tiptap looks for the caret in the window only in a browser, which lib0 says Bun is not.
+    ySyncPluginKey.getState(a.state).binding._isLocalCursorInView = () => true;
+    a.view.focus();
+    const scrollBy = spyOn(window, 'scrollBy').mockImplementation(() => {});
+    const coords = spyOn(a.view, 'coordsAtPos').mockReturnValue({ left: 0, right: 0, top: -500, bottom: -480 });
+    try {
+        typeAtEnd(b, '!');
+        expect(a.getText()).toBe('The dog!');
+        expect(scrollBy.mock.calls.length).toBe(0);
+        a.commands.scrollIntoView();
+        expect(scrollBy.mock.calls.length).toBeGreaterThan(0);
+        scrollBy.mockClear();
+        a.commands.undo();
+        expect(a.getText()).toBe('!');
+        expect(scrollBy.mock.calls.length).toBeGreaterThan(0);
+    } finally {
+        scrollBy.mockRestore();
+        coords.mockRestore();
+    }
 });
 
 const tableCell = (text: string, attrs: Record<string, unknown> = {}) => ({
