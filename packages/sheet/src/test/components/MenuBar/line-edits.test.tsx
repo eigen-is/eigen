@@ -13,6 +13,7 @@ installHappyDom();
 const { act } = await import('react');
 const { toast } = await import('sonner');
 const { CELL_EDITOR, mountWorkbook } = await import('../mounted-workbook');
+const { selectionTextOffsets, selectTextOffsets } = await import('../../../state/modules/cursor');
 const { createFilter } = await import('../../../state/writers/data');
 
 const toastError = spyOn(toast, 'error');
@@ -104,6 +105,24 @@ test.each(MENUS)('%s changes no line while a rule refuses the text, which stays 
     expect([grid.context().editingCellPosition, grid.find(CELL_EDITOR).textContent]).toEqual([[2, 1], 'maybe']);
     // Radix hands the focus on a moment after a menu closes.
     await waitUntil(() => document.activeElement === grid.find(CELL_EDITOR), 'the focus on the cell');
+});
+
+test.each<[string, (grid: Grid) => Promise<unknown>]>([
+    ['another cell', (grid) => grid.pressCell(6, 0)],
+    ['New sheet', (grid) => grid.send('button[aria-label="New sheet"]', 'click', {})],
+])('a text a rule refuses keeps its caret after a click on %s', async (_, click) => {
+    const grid = await mount();
+    await grid.type(CELL_EDITOR, 'maybe');
+    const editor = grid.find(CELL_EDITOR);
+    await act(async () => {
+        selectTextOffsets(editor, 2, 2);
+        document.dispatchEvent(new Event('selectionchange'));
+        // The press takes the caret out of the editor, as in a browser.
+        document.getSelection()?.removeAllRanges();
+        editor.blur();
+    });
+    await click(grid);
+    expect([document.activeElement === editor, selectionTextOffsets(editor)]).toEqual([true, { start: 2, end: 2 }]);
 });
 
 // B1:B3 selected with B3 open, B1:B2 holding 3 and 1, and a filter over them for the sorts of its menu.
