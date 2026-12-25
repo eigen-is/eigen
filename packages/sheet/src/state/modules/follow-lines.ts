@@ -5,7 +5,7 @@
 // open editor's text or caret.
 
 import type { Span } from '@workspace/lib/sheets/ops';
-import { clamp } from 'es-toolkit';
+import { clamp, mapValues, uniqBy } from 'es-toolkit';
 import type { MovedLines } from '../../engine/book/log';
 import { LineMap } from '../../engine/book/record-lines';
 import type { Context } from '../context';
@@ -55,9 +55,11 @@ export function followLines(ctx: Context, lines: MovedLines, stays: boolean): vo
         else ctx.editingCellGone = true;
     }
     if (selectionMoves) ctx.selections = selectionsAfter(here, ctx.selections);
-    for (const [sheet, record] of lines.own ? [] : Object.entries(ctx.sheetViewRecord)) {
-        const selections = selectionsAfter(follow(sheet), record.selections);
-        ctx.sheetViewRecord = { ...ctx.sheetViewRecord, [sheet]: { ...record, selections } };
+    if (!lines.own) {
+        ctx.sheetViewRecord = mapValues(ctx.sheetViewRecord, (record, sheet) => ({
+            ...record,
+            selections: selectionsAfter(follow(sheet), record.selections),
+        }));
     }
     // The dashed frame is of the sheet on screen, whichever sheet the copy or the painter took.
     ctx.formulaRangeSelections = rangesAfter(here, ctx.formulaRangeSelections);
@@ -93,10 +95,12 @@ function takenAfter(follow: (sheet: string) => Follow, held: TakenCells | undefi
     return range ? { ...held, range } : undefined;
 }
 
-// With all its cells deleted the selection stays on its address, as a key needs a cursor.
+// With all its cells deleted the selection stays on its address, as a key needs a cursor. Of two ranges a delete left
+// on the same cells the later one stays, as the last range holds the active cell.
 function selectionsAfter(follow: Follow, held: Selection[] | undefined): Selection[] | undefined {
     const after = held?.flatMap((selection) => selectionAfter(follow, selection) ?? []);
-    return after?.length ? after : held;
+    if (!after?.length) return held;
+    return uniqBy(after.reverse(), ({ row, column }) => `${row}-${column}`).reverse();
 }
 
 function selectionAfter(follow: Follow, held: Selection): Selection | null {

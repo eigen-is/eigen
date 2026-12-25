@@ -87,6 +87,16 @@ describe('the selection', () => {
         expect(after({ selections }, linesOp(true, false, 2, 1)).selections).toEqual([selected([2, 2], [1, 1])]);
     });
 
+    test('drops a range that ends up on the cells of a later one, so the grid draws each box once', () => {
+        const lines = linesOp(true, false, 2, 1);
+        const active = { ...selected([2, 3], [1, 1]), row_focus: 3 };
+        const others = [selected([3, 3], [1, 1]), selected([8, 8], [1, 1])];
+        expect(after({ selections: [...others, active] }, lines).selections).toEqual([
+            selected([7, 7], [1, 1]),
+            selected([2, 2], [1, 1]),
+        ]);
+    });
+
     test('a sheet has open again follows the lines of that sheet, and the open cell does not', () => {
         const record = { scrollLeft: 0, scrollTop: 0, selections: [selected([3, 3], [1, 1])] };
         const ctx = after(
