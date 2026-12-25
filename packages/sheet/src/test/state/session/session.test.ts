@@ -25,6 +25,7 @@ import { sheetChartSvg } from '../../../state/modules/chart';
 import { conditionalStyles } from '../../../state/modules/condition-format';
 import { createFilterOptions } from '../../../state/modules/filter';
 import { showLinkCard } from '../../../state/modules/hyperlink';
+import { extendWholeLines } from '../../../state/modules/selection';
 import { handleFormatPainter } from '../../../state/modules/toolbar';
 import { CELL_GONE } from '../../../state/notices';
 import type { Recipe } from '../../../state/session';
@@ -1689,6 +1690,16 @@ const ids = (session: Session) =>
 const cell = (row: number, column: number, content: ListedCell | null, sheet = 'S') =>
     inputOp(sheet, { cells: [[row, column, content]] });
 
+// The paste of the tab's own copy, whose values paste brings the text alone.
+const pasteCopied =
+    (valuesOnly: boolean): Recipe =>
+    (ctx, apply, derive) => {
+        const { id, text = '' } = ctx.copyState ?? {};
+        const html = valuesOnly ? '' : `<table data-copy-id="${id}"></table>`;
+        const clipboard = { getData: (type: string) => (type === 'text/html' ? html : text), files: [] };
+        pasteCells(ctx, apply, derive, clipboard, valuesOnly);
+    };
+
 describe('the door: a step', () => {
     test('writes its own copy of the Context: the version before stays as it was, and the readers are told once', () => {
         const { session } = door([{ id: 'S' }]);
@@ -2198,18 +2209,9 @@ describe('the door: an edit shows at once', () => {
             grid.land();
             return grid;
         }
-        const paste =
-            (valuesOnly: boolean): Recipe =>
-            (ctx, apply, derive) => {
-                const text = ctx.copyState?.text ?? '';
-                const html = valuesOnly ? '' : `<table data-copy-id="${ctx.copyState?.id}"></table>`;
-                const clipboard = { getData: (type: string) => (type === 'text/html' ? html : text), files: [] };
-                pasteCells(ctx, apply, derive, clipboard, valuesOnly);
-            };
-
         test.each<[string, Recipe]>([
-            ['a paste', paste(false)],
-            ['a paste of values', paste(true)],
+            ['a paste', pasteCopied(false)],
+            ['a paste of values', pasteCopied(true)],
             ['Delete', clearCells],
             ['a format', (ctx, apply) => formatCells(ctx, apply, { bg: '#ff0000' })],
             ['a tick box', (ctx, apply) => void toggleTickBox(ctx, apply, 0, 1)],
@@ -2257,15 +2259,49 @@ describe('the door: an edit shows at once', () => {
         const op: Op = { kind: 'lines', sheet: 'S', rows: true, insert: true, spans: [[0, 0]] };
         document.peers(0, { g: 0, now: 45_000, seed: 1, ops: [op] });
         land();
-        session.step((ctx, apply, derive) => {
+        session.step((ctx) => {
             ctx.selections = [{ row: [6, 6], column: [0, 0] }];
-            const html = `<table data-copy-id="${ctx.copyState?.id}"></table>`;
-            const clipboard = { getData: (type: string) => (type === 'text/html' ? html : 'two'), files: [] };
-            pasteCells(ctx, apply, derive, clipboard, false);
         });
+        session.step(pasteCopied(false));
         land();
         expect([1, 2, 3, 6].map((row) => sheet().value(row, 0))).toEqual(['one', cut ? null : 'two', 'three', 'two']);
     });
+
+    test.each<['row' | 'column', boolean]>([
+        ['column', false],
+        ['column', true],
+        ['row', false],
+        ['row', true],
+    ])(
+        'a whole %s copied before an own insert across it fills every whole one it is pasted on, values %p',
+        (axis, valuesOnly) => {
+            const columns = axis === 'column';
+            const { session, sheet, land } = door([{ id: 'S', cells: { A1: 'one' } }]);
+            const selectLines = (ctx: Context, first: number, last: number) => {
+                ctx.selections = [{ row: [first, first], column: [first, first] }];
+                extendWholeLines(ctx, axis, last);
+            };
+            session.step((ctx) => {
+                selectLines(ctx, 0, 0);
+                handleCopy(ctx);
+            });
+            session.step((ctx, apply) => {
+                ctx.selections = [{ row: [1, 1], column: [1, 1] }];
+                insertLines(ctx, apply, columns, true);
+            });
+            land();
+            const { copyState, visibledatarow, visibledatacolumn } = session.context();
+            const [copied] = copyState?.copyRange ?? [];
+            expect((columns ? copied.row : copied.column)[1]).toBe(
+                (columns ? visibledatarow : visibledatacolumn).length,
+            );
+            session.step((ctx) => selectLines(ctx, 4, 6));
+            session.step(pasteCopied(valuesOnly));
+            land();
+            const first = (line: number) => (columns ? sheet().value(0, line) : sheet().value(line, 0));
+            expect([4, 5, 6, 7].map(first)).toEqual(['one', 'one', 'one', null]);
+        },
+    );
 
     test("an own insert moves a copied cell once, and a peer's insert before it in the log moves it on once", () => {
         const { session, sheet, land, document } = door([{ id: 'S', cells: { A3: 'three' } }]);
