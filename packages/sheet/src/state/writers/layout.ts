@@ -119,8 +119,8 @@ export function freezeAtFocus(ctx: Context, apply: Apply, rows: boolean, columns
     freeze(ctx, apply, { rows: rows ? bottom + 1 : 0, columns: columns ? right + 1 : 0 });
 }
 
-// Types the open edit, if any, before another tab takes the screen or the whole sheet is selected. False when the text
-// is refused: the edit stays open with the focus, to be fixed.
+// Types the open edit, if any, before a change that would leave its cell, such as another tab on screen. False when the
+// text is refused: the edit stays open with the focus, to be fixed.
 function saveEdit(ctx: Context, apply: Apply): boolean {
     if (ctx.editingCellPosition.length === 0 || commitEdit(ctx, apply)) return true;
     ctx.getRefs().cellInput.current?.focus({ preventScroll: true });
@@ -141,16 +141,19 @@ export function selectWholeSheet(ctx: Context, apply: Apply): void {
     if (saveEdit(ctx, apply)) selectAll(ctx);
 }
 
-// New sheet: the open edit is saved first, in a step of its own, as a step applies once.
-export function saveAndAddSheet(setContext: (recipe: Recipe) => void): void {
+// Runs an edit that moves the open cell or leaves it, such as New sheet or a row inserted from a menu. The open edit is
+// saved first, in a step of its own, as a step applies once, and a refused one stays open with nothing else done.
+export function saveEditThen(setContext: (recipe: Recipe) => void, edit: Recipe): void {
     setContext(saveEdit);
-    setContext(addSheet);
+    setContext((ctx, apply, derive) => {
+        if (ctx.editingCellPosition.length === 0) edit(ctx, apply, derive);
+    });
 }
 
 // A new blank tab after the last one, on screen at once, as in Excel, named past the count of tabs and every SheetN in
-// any case. An edit still open was refused, so no tab is added over it.
+// any case.
 export function addSheet(ctx: Context, apply: Apply): void {
-    if (!ctx.allowEdit || ctx.editingCellPosition.length > 0) return;
+    if (!ctx.allowEdit) return;
     const sheets = ctx.book.sheets();
     if (sheets.length >= MAX_SHEETS) {
         ctx.warning = REFUSED['too-many-sheets'];

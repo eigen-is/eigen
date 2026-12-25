@@ -44,7 +44,7 @@ import {
 } from '../../state';
 import { clearCells } from '../../state/writers/cells';
 import { createFilter, sortSelection } from '../../state/writers/data';
-import { hideLines, showLines } from '../../state/writers/layout';
+import { hideLines, saveEditThen, showLines } from '../../state/writers/layout';
 import { deleteLines, insertLines } from '../../state/writers/lines';
 import { insertTickBox } from '../../state/writers/rules';
 import { ResizeDialog } from '../ResizeDialog';
@@ -240,7 +240,9 @@ function ClipboardItems() {
 function InsertItem({ type, before, label }: { type: RowColType; before: boolean; label: string }) {
     const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem onClick={() => setContext((d, apply) => insertLines(d, apply, type === 'row', before))}>
+        <DropdownMenuItem
+            onClick={() => saveEditThen(setContext, (d, apply) => insertLines(d, apply, type === 'row', before))}
+        >
             <Plus className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -252,7 +254,7 @@ function DeleteItem({ type, label }: { type: RowColType; label: string }) {
     return (
         <DropdownMenuItem
             variant="destructive"
-            onClick={() => setContext((d, apply) => deleteLines(d, apply, type === 'row'))}
+            onClick={() => saveEditThen(setContext, (d, apply) => deleteLines(d, apply, type === 'row'))}
         >
             <Trash2 className="size-4" />
             {label}

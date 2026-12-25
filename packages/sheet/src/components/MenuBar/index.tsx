@@ -21,7 +21,7 @@ import { useWorkbook, WorkbookContext } from '../../context';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
 import { copyActiveObject, flushPendingCopy, handleCopy, handleCut, handleFormatPainter } from '../../state';
 import { clearCells } from '../../state/writers/cells';
-import { selectWholeSheet } from '../../state/writers/layout';
+import { saveEditThen, selectWholeSheet } from '../../state/writers/layout';
 import { deleteLines } from '../../state/writers/lines';
 import { DataMenu } from './data-menu';
 import { FormatMenu } from './format-menu';
@@ -56,7 +56,7 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: WorkbookMenuBarP
     };
 
     const deleteFocused = (type: 'row' | 'column') =>
-        setContext((draftCtx, apply) => deleteLines(draftCtx, apply, type === 'row'));
+        saveEditThen(setContext, (draftCtx, apply) => deleteLines(draftCtx, apply, type === 'row'));
 
     return (
         <div ref={ref} className="app-toolbar @container bg-background">
