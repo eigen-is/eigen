@@ -1,7 +1,7 @@
 // Builds every editor of a doc: the body's, each header and footer band's and each story's, a note's and a text box's.
 // One factory gives them the schema, the node views, the collaboration and its caret, and the copy, paste and drop
 // paths, so a band and a story edit as the body does. useDocEditor and useBandEditors add what a mounted editor runs,
-// such as the sweep of images a closed tab left mid-upload, and useDocMedia holds the image uploads they share.
+// such as the sweep of images a closed tab left mid-upload.
 
 import type { Extensions } from '@tiptap/core';
 import { Extension, Node } from '@tiptap/core';
@@ -12,15 +12,7 @@ import type { Editor, UseEditorOptions } from '@tiptap/react';
 import { useEditor } from '@tiptap/react';
 import { ySyncPluginKey, yUndoPluginKey } from '@tiptap/y-tiptap';
 import { useAuth, useMyReference } from '@workspace/lib/auth';
-import type { ClassifiedSvg } from '@workspace/lib/clipboard';
-import {
-    classifyPaste,
-    clipboardTextItemHasContent,
-    hasRichHtmlBeyondMarker,
-    materializeClipboardSvg,
-    needsReUpload,
-    reUploadImage,
-} from '@workspace/lib/clipboard';
+import { classifyPaste, clipboardTextItemHasContent, hasRichHtmlBeyondMarker } from '@workspace/lib/clipboard';
 import { userColor } from '@workspace/lib/constants/colors';
 import { FOOTNOTE_FONT_SIZE } from '@workspace/lib/constants/fonts';
 import type { BandRoot, StoryNode } from '@workspace/lib/docs/eigendoc';
@@ -37,16 +29,8 @@ import {
     STORY_NODES,
     STYLE_ROOT,
 } from '@workspace/lib/docs/eigendoc';
-import {
-    isPendingMediaName,
-    useCopyToMediaFolder,
-    useMediaResolver,
-    useUploadFile,
-    useZombieMediaSweep,
-} from '@workspace/lib/drive';
+import { isPendingMediaName, useZombieMediaSweep } from '@workspace/lib/drive';
 import { useIsCoarsePointer } from '@workspace/lib/media';
-import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
-import type { DrivePath } from '@workspace/lib/types/drive';
 import { renderPresenceCaret } from '@workspace/ui/components/collab';
 import { common, createLowlight } from 'lowlight';
 import type { DependencyList } from 'react';
@@ -54,6 +38,8 @@ import { useLayoutEffect, useRef } from 'react';
 import type { WebsocketProvider } from 'y-websocket';
 import type * as Y from 'yjs';
 import { insertEigenItems, writeDocsClipboard } from './clipboard';
+import type { DocMedia } from './doc-media';
+import { swapFigureMediaName } from './doc-media';
 import { AtomMarks } from './extensions/atom-marks';
 import type { ChartOptions } from './extensions/chart';
 import { Chart } from './extensions/chart';
@@ -61,12 +47,11 @@ import type { EquationOptions } from './extensions/equation';
 import { Equation } from './extensions/equation';
 import type { FigureOptions } from './extensions/figure';
 import { Figure } from './extensions/figure';
-import { isCropping, setCropping } from './extensions/figure-frame';
 import type { FootnoteOptions } from './extensions/footnote';
 import { Footnote } from './extensions/footnote';
 import { PageNumber } from './extensions/page-number';
 import { PositionedFigures } from './extensions/positioned-figure';
-import { STORY_EDIT, StoryDecorations, StoryFormatting } from './extensions/story';
+import { StoryDecorations, StoryFormatting } from './extensions/story';
 import { cellPosAt, EditorTable } from './extensions/table';
 import type { TableOfContentsOptions } from './extensions/table-of-contents';
 import { TableOfContents } from './extensions/table-of-contents';
@@ -78,125 +63,6 @@ import { cleanPastedHTML, fitBodyPaste, fitStoryPaste } from './paste';
 const lowlight = createLowlight(common);
 
 const NO_CARDS: ReadonlySet<string> = new Set();
-
-// What Replace image clears: the new picture takes its own size and ratio on load, and a crop was of the old one. The
-// flips stay, as in Google Slides.
-const NEW_PICTURE = { width: null, height: null, crop: null };
-
-function swapFigureMediaName(editor: Editor, pendingName: string, newName: string | null) {
-    const positions: number[] = [];
-    editor.state.doc.descendants((node, pos) => {
-        if (node.type.name === 'figure' && node.attrs.mediaName === pendingName) {
-            positions.push(pos);
-        }
-        return true;
-    });
-    if (positions.length === 0) return;
-    editor.commands.command(({ tr, dispatch }) => {
-        // Iterate in reverse so earlier positions stay valid after later deletes
-        for (let i = positions.length - 1; i >= 0; i--) {
-            const pos = positions[i];
-            const node = tr.doc.nodeAt(pos);
-            if (!node) continue;
-            if (newName === null) {
-                tr.delete(pos, pos + node.nodeSize);
-            } else {
-                tr.setNodeAttribute(pos, 'mediaName', newName);
-                // Crop mode knows its picture by name.
-                if (isCropping(editor.state) && pos === tr.selection.from) setCropping(tr, newName);
-            }
-        }
-        // A story's image takes its name too, a change to a story the body otherwise never makes.
-        if (dispatch) dispatch(tr.setMeta(STORY_EDIT, true));
-        return true;
-    });
-}
-
-// The image paths every docs editor shares. Each takes the editor it acts on as a getter, read again once an upload
-// settles: the body's editor is built anew when its handlers change, so the name swaps in whichever holds the doc then.
-export function useDocMedia(path: DrivePath) {
-    const uploadFile = useUploadFile(path.ownerId, path.mountId);
-    const { mutateAsync: copyToMediaFolder } = useCopyToMediaFolder(path.ownerId, path.mountId);
-    const { mediaFolderId, startUpload, resolveMediaPath } = useMediaResolver();
-
-    // `settle` holds the doc's fragment once the upload lands: for an image put in a note, the body, which holds every
-    // note, open or not, as the note's editor may have moved on to another.
-    const uploadImage = async (editor: () => Editor | null, file: File, settle = editor) => {
-        const target = editor();
-        if (!mediaFolderId || !file.type.startsWith('image/') || !target) return;
-        const { pendingName, promise } = startUpload(file);
-        target.chain().focus().setFigure({ mediaName: pendingName }).run();
-        const result = await promise;
-        const settled = settle();
-        if (settled && !settled.isDestroyed) swapFigureMediaName(settled, pendingName, result?.name ?? null);
-    };
-
-    return {
-        mediaFolderId,
-        resolveMediaPath,
-        uploadImage,
-        // A pasted SVG lands as a figure through the image-upload path. Its images are name-referenced (eigen-media:),
-        // so materialize re-uploads each into our media/ and rewrites the refs before the svg is stored.
-        uploadSvg: async (editor: () => Editor | null, { svg, items }: ClassifiedSvg, settle = editor) => {
-            if (!mediaFolderId) return;
-            const file = await materializeClipboardSvg(svg, items, mediaFolderId, uploadFile.mutateAsync);
-            await uploadImage(editor, file, settle);
-        },
-        insertFromDrive: async (editor: () => Editor | null, paths: DrivePath[]) => {
-            if (!mediaFolderId) return;
-            const results = await copyToMediaFolder({ paths, mediaFolderId }).catch(() => null);
-            const settled = editor();
-            if (!results || !settled || settled.isDestroyed) return;
-            for (const result of results) {
-                settled.chain().focus().setFigure({ mediaName: result.name }).run();
-            }
-        },
-        replaceImage: async (editor: () => Editor | null, file: File, settle = editor) => {
-            const target = editor();
-            if (!mediaFolderId || !file.type.startsWith('image/') || !target) return;
-            const { pendingName, promise } = startUpload(file);
-            target
-                .chain()
-                .focus()
-                .updateFigure({ mediaName: pendingName, ...NEW_PICTURE })
-                .run();
-            const result = await promise;
-            const settled = settle();
-            if (settled && !settled.isDestroyed) swapFigureMediaName(settled, pendingName, result?.name ?? null);
-        },
-        replaceFromDrive: async (editor: () => Editor | null, paths: DrivePath[]) => {
-            const target = editor();
-            if (!mediaFolderId || !target || paths.length === 0) return;
-            const replaced = target.getAttributes('figure').mediaName;
-            const result = await copyToMediaFolder({ paths: [paths[0]], mediaFolderId }).catch(() => null);
-            const settled = editor();
-            // The selection may have left the figure during the copy. The copied file then stays in media/, unused.
-            if (result?.[0] && settled && !settled.isDestroyed && settled.isActive('figure', { mediaName: replaced })) {
-                settled
-                    .chain()
-                    .focus()
-                    .updateFigure({ mediaName: result[0].name, ...NEW_PICTURE })
-                    .run();
-            }
-        },
-        // The name a pasted image item is stored under: another document's file is re-uploaded into this
-        // one's media/ first, and skipped if that fails rather than falling back to an unresolvable name.
-        pastedMediaName: async (item: EigenClipboardImageItem): Promise<string | null> => {
-            if (!needsReUpload(item.sourceParentId, mediaFolderId) || !mediaFolderId) return item.mediaName;
-            const result = await reUploadImage(
-                item.sourcePathId,
-                item.sourceOwnerId,
-                item.sourceMountId,
-                mediaFolderId,
-                uploadFile.mutateAsync,
-                item.mediaName,
-            );
-            return result?.mediaName ?? null;
-        },
-    };
-}
-
-type DocMedia = ReturnType<typeof useDocMedia>;
 
 // A story holds paragraphs, so a pasted heading, list or table lands as paragraphs.
 const StoryDocument = Node.create({ name: 'doc', topNode: true, content: 'paragraph+' });
@@ -415,6 +281,12 @@ export function docEditorOptions({
                     event.preventDefault();
                     return true;
                 },
+            },
+            // y-tiptap scrolls to the selection's head on a peer's edit while any of the selection is in the window, even
+            // behind the toolbar, so a reader who scrolls away from it would be pulled back.
+            handleScrollToSelection: (view) => {
+                const sync = ySyncPluginKey.getState(view.state);
+                return !!sync?.isChangeOrigin && !sync.isUndoRedoOperation;
             },
             transformPastedHTML: (html: string) => cleanPastedHTML(html, page(), cardIds(), normalStyle().font, !band),
             ...(!band && { transformPasted: note ? fitStoryPaste : fitBodyPaste }),

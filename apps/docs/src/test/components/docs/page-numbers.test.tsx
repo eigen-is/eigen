@@ -15,7 +15,8 @@ const { AuthProvider } = await import('@workspace/lib/auth');
 const { BAND_ROOTS, DEFAULT_PAGE_SETUP, PAGE_ROOT, readPageSetup } = await import('@workspace/lib/docs/eigendoc');
 const { DRIVE_MIME_DOC } = await import('@workspace/lib/types/drive');
 const { drivePath } = await import('@workspace/ui/test/drive-path');
-const { useBandEditors, useDocMedia } = await import('../../../components/docs/doc-editor');
+const { useBandEditors } = await import('../../../components/docs/doc-editor');
+const { useDocMedia } = await import('../../../components/docs/doc-media');
 const { useYMapRead } = await import('../../../components/docs/hooks/use-y-map-read');
 const { applyPageNumberPreset, PAGE_NUMBER_PRESETS, PageNumberItems } = await import(
     '../../../components/docs/page-numbers'

@@ -19,7 +19,8 @@ const { BAND_ROOTS, DEFAULT_PAGE_SETUP, getDocExtensions, PAGE_BAND_CLASS, readP
 );
 const { DRIVE_MIME_DOC } = await import('@workspace/lib/types/drive');
 const { drivePath } = await import('@workspace/ui/test/drive-path');
-const { useBandEditors, useDocMedia } = await import('../../../components/docs/doc-editor');
+const { useBandEditors } = await import('../../../components/docs/doc-editor');
+const { useDocMedia } = await import('../../../components/docs/doc-media');
 const { BandControls, PageBands } = await import('../../../components/docs/page-band');
 
 type Props = Parameters<typeof PageBands>[0];
