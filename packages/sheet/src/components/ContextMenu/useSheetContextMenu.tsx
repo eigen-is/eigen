@@ -33,7 +33,7 @@ import { useCallback, useContext } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
 import { useDialog, useDialogProps } from '../../hooks/useDialog';
-import type { ContextMenuPoint } from '../../state';
+import type { ContextMenuPoint, SheetMenuArea } from '../../state';
 import {
     activeCell,
     flushPendingCopy,
@@ -50,11 +50,6 @@ import { deleteLines, insertLines } from '../../state/writers/lines';
 import { insertTickBox } from '../../state/writers/rules';
 import { saveEditThen } from '../../state/writers/typing';
 import { ResizeDialog } from '../ResizeDialog';
-
-export type SheetMenuArea = 'cell' | 'row' | 'column' | 'corner';
-
-// The state layer names the right-click areas by the surface clicked, and the menus by the axis.
-const STATE_AREA = { cell: 'cell', row: 'rowHeader', column: 'columnHeader', corner: 'corner' } as const;
 
 // One menu per area, reused for every right click in it. The onContextMenu it returns selects what was clicked and
 // opens the shared ContextMenuAnchor at the pointer.
@@ -73,7 +68,7 @@ export function useSheetContextMenu(area: SheetMenuArea): {
         (point: ContextMenuPoint) =>
             setContext((d) => {
                 const cellArea = refs.cellArea.current;
-                if (cellArea) handleContextMenu(d, point, cellArea, STATE_AREA[area]);
+                if (cellArea) handleContextMenu(d, point, cellArea, area);
             }),
         [setContext, refs.cellArea, area],
     );

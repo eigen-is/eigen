@@ -538,11 +538,11 @@ describe('the frozen and scrolled cases of each remaining handler', () => {
         expect(selectedCell(cell)?.row).toEqual([12, 12]);
 
         const row = grid(FROZEN);
-        handleContextMenu(row, point(-10, ROW + 5), scrolled(), 'rowHeader');
+        handleContextMenu(row, point(-10, ROW + 5), scrolled(), 'row');
         expect(selectedCell(row)?.row).toEqual([1, 1]);
 
         const column = grid(FROZEN);
-        handleContextMenu(column, point(5, -10), scrolled(), 'columnHeader');
+        handleContextMenu(column, point(5, -10), scrolled(), 'column');
         expect(selectedCell(column)?.column).toEqual([0, 0]);
     });
 

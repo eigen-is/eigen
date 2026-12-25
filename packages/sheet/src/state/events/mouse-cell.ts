@@ -190,11 +190,14 @@ function inSelection(ctx: Context, row: number | null, column: number | null): b
 // A real right click and a long press, which has no mouse event, select the same way.
 export type ContextMenuPoint = { clientX: number; clientY: number; metaKey?: boolean; ctrlKey?: boolean };
 
+// What a right click lands on: a cell, a row's or a column's header, or the select-all corner.
+export type SheetMenuArea = 'cell' | 'row' | 'column' | 'corner';
+
 export function handleContextMenu(
     ctx: Context,
     point: ContextMenuPoint,
     cellArea: HTMLDivElement,
-    area: 'cell' | 'rowHeader' | 'columnHeader' | 'corner',
+    area: SheetMenuArea,
 ) {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet) return;
@@ -209,12 +212,12 @@ export function handleContextMenu(
         const pressed = cellSelection(ctx, row, column);
         if (!(point.metaKey || point.ctrlKey)) ctx.selections = [pressed];
         else if (ctx.selections) ctx.selections = [...ctx.selections, pressed];
-    } else if (area === 'rowHeader') {
+    } else if (area === 'row') {
         const row = lineAt(y, ctx.visibledatarow)[2];
         if (inSelection(ctx, row, null)) return;
         ctx.selections = [{ row: [row, row], column: [0, 0] }];
         extendWholeLines(ctx, 'row', row);
-    } else if (area === 'columnHeader') {
+    } else if (area === 'column') {
         const column = lineAt(x, ctx.visibledatacolumn)[2];
         if (inSelection(ctx, null, column)) return;
         ctx.selections = [{ row: [0, 0], column: [column, column] }];
