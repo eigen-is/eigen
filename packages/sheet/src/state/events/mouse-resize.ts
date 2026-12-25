@@ -4,7 +4,7 @@
 
 import type { Context } from '../context';
 import { deselectFloatingObject, takesFormulaReference } from '../modules';
-import { colLocation, rowLocation, sheetPoint } from '../modules/location';
+import { lineAt, sheetPoint } from '../modules/location';
 
 type Axis = 'rows' | 'columns';
 
@@ -33,7 +33,7 @@ export function handleSizeHandleMouseDown(
     if (takesFormulaReference(ctx)) return;
     const point = sheetPoint(ctx, e, cellArea);
     const [, edge, index] =
-        axis === 'rows' ? rowLocation(point.y, ctx.visibledatarow) : colLocation(point.x, ctx.visibledatacolumn);
+        axis === 'rows' ? lineAt(point.y, ctx.visibledatarow) : lineAt(point.x, ctx.visibledatacolumn);
     if (axis === 'rows') {
         ctx.rowsResizing = true;
         ctx.rowsResizeStart = [e.clientY, index];
@@ -58,8 +58,8 @@ export function handleFreezeHandleMouseDown(
     // The drag lines live on the main pane's transform, so they take its position even over a frozen pane.
     const edge =
         axis === 'rows'
-            ? rowLocation(point.viewY + ctx.scrollTop, ctx.visibledatarow)[1]
-            : colLocation(point.viewX + ctx.scrollLeft, ctx.visibledatacolumn)[1];
+            ? lineAt(point.viewY + ctx.scrollTop, ctx.visibledatarow)[1]
+            : lineAt(point.viewX + ctx.scrollLeft, ctx.visibledatacolumn)[1];
     if (axis === 'rows') ctx.rowsFreezeDragging = true;
     else ctx.colsFreezeDragging = true;
     ctx.dragging = true;

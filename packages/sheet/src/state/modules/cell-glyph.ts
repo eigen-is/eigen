@@ -9,7 +9,7 @@ import type { Context } from '../context';
 import type { PixelRect } from '../types';
 import { mergeBorder } from './cell';
 import { cellPassesRule, getCellDataValidation } from './data-validation';
-import { colLocation, rowLocation } from './location';
+import { lineAt } from './location';
 
 export type CellGlyph = 'dropdown' | 'checkbox';
 
@@ -31,8 +31,8 @@ const DROPDOWN_CHEVRON_MIN_WIDTH = DROPDOWN_CHEVRON_SIZE * 2 + DROPDOWN_CHEVRON_
 // Which glyph that takes a press sits under a sheet-space point, if any. Only a press on the glyph counts, so a tick
 // box can be selected, copied and filled without flipping. A cell that fails its tick box rule paints no box to press.
 export function cellGlyphAt(ctx: Context, x: number, y: number): CellGlyph | undefined {
-    let [rowPre, row, r] = rowLocation(y, ctx.visibledatarow);
-    let [colPre, col, c] = colLocation(x, ctx.visibledatacolumn);
+    let [rowPre, row, r] = lineAt(y, ctx.visibledatarow);
+    let [colPre, col, c] = lineAt(x, ctx.visibledatacolumn);
     const merged = mergeBorder(ctx, r, c);
     if (merged) {
         [rowPre, row, r] = merged.row;

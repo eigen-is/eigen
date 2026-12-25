@@ -12,7 +12,7 @@ import { getFilterButtonAtPosition } from '../modules/filter';
 import { handleFormulaInput } from '../modules/formula-editor';
 import { dragPick } from '../modules/formula-range';
 import { freezeOf, getFrozenHandleLeft, getFrozenHandleTop, scrollToFrozenRowCol } from '../modules/freeze';
-import { colLocation, rowLocation, sheetPoint } from '../modules/location';
+import { lineAt, sheetPoint } from '../modules/location';
 import { onCellsMove, onCellsMoveEnd } from '../modules/move-cells';
 import { extendSelection, extendWholeLines } from '../modules/selection';
 import { cancelFormatPainter } from '../modules/toolbar';
@@ -123,7 +123,7 @@ export function handleOverlayMouseUp(
 // A freeze line dropped at `at` px into the view freezes the lines before the nearer edge of the line it is on, and at
 // the header edge none, keeping the other axis. The drag moved the handle by hand, so it goes where the pane now ends.
 function dropFreeze(ctx: Context, apply: Apply, rows: boolean, at: number, container: HTMLDivElement) {
-    const [start, end, line] = rows ? rowLocation(at, ctx.visibledatarow) : colLocation(at, ctx.visibledatacolumn);
+    const [start, end, line] = lineAt(at, rows ? ctx.visibledatarow : ctx.visibledatacolumn);
     const count = at > (start + end) / 2 ? line + 1 : line;
     freeze(ctx, apply, rows ? { rows: count } : { columns: count });
     const handle = container.querySelector(rows ? '.sheet-rows-freeze-handle' : '.sheet-cols-freeze-handle');
@@ -183,8 +183,8 @@ function mouseRender(
 
 function renderCellSelection(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement) {
     const { x, y } = sheetPoint(ctx, e, cellArea);
-    const row = rowLocation(y, ctx.visibledatarow)[2];
-    const column = colLocation(x, ctx.visibledatacolumn)[2];
+    const row = lineAt(y, ctx.visibledatarow)[2];
+    const column = lineAt(x, ctx.visibledatacolumn)[2];
 
     const before = ctx.selections;
     const last = before?.at(-1);
@@ -241,7 +241,7 @@ function renderRowResize(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement, 
 function renderColFreezeDrag(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement, container: HTMLDivElement) {
     cellArea.scrollLeft = 0;
     const { viewX, width } = sheetPoint(ctx, e, cellArea);
-    const [colStart, colEnd] = colLocation(viewX, ctx.visibledatacolumn);
+    const [colStart, colEnd] = lineAt(viewX, ctx.visibledatacolumn);
     const col = viewX > (colStart + colEnd) / 2 ? colEnd : colStart;
 
     if (viewX < width - LINE_RIGHT_MARGIN) {
@@ -263,7 +263,7 @@ function renderColFreezeDrag(ctx: Context, e: MouseEvent, cellArea: HTMLDivEleme
 function renderRowFreezeDrag(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement, container: HTMLDivElement) {
     cellArea.scrollTop = 0;
     const { viewY, height } = sheetPoint(ctx, e, cellArea);
-    const [rowStart, rowEnd] = rowLocation(viewY, ctx.visibledatarow);
+    const [rowStart, rowEnd] = lineAt(viewY, ctx.visibledatarow);
     const row = viewY > (rowStart + rowEnd) / 2 ? rowEnd : rowStart;
 
     if (viewY < height) {

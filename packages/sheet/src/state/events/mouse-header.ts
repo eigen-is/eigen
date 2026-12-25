@@ -7,7 +7,7 @@
 import type { Context } from '../context';
 import { deselectFloatingObject } from '../modules';
 import { pickFormulaRange, takesFormulaReference } from '../modules/formula-range';
-import { colLocation, rowLocation, sheetPoint } from '../modules/location';
+import { lineAt, sheetPoint } from '../modules/location';
 import { extendWholeLines } from '../modules/selection';
 import type { Apply } from '../session';
 import type { GlobalCache } from '../types';
@@ -28,8 +28,7 @@ export function handleHeaderMouseDown(
     deselectFloatingObject(ctx);
 
     const point = sheetPoint(ctx, e, cellArea);
-    const index =
-        axis === 'row' ? rowLocation(point.y, ctx.visibledatarow)[2] : colLocation(point.x, ctx.visibledatacolumn)[2];
+    const index = axis === 'row' ? lineAt(point.y, ctx.visibledatarow)[2] : lineAt(point.x, ctx.visibledatacolumn)[2];
     // The first cell of the pressed row or column.
     const cell = axis === 'row' ? { row: index, column: 0 } : { row: 0, column: index };
     const lastAcross = (axis === 'row' ? ctx.visibledatacolumn : ctx.visibledatarow).length - 1;

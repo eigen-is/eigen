@@ -6,7 +6,7 @@ import type { Context } from '../context';
 import type { Apply } from '../session';
 import type { PixelRect, Selection } from '../types';
 import { fill } from '../writers/blocks';
-import { colLocation, rowLocation, sheetPoint } from './location';
+import { lineAt, sheetPoint } from './location';
 import { normalizeSelection } from './selection';
 
 export function createDropCellRange(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement, container: HTMLDivElement) {
@@ -14,8 +14,8 @@ export function createDropCellRange(ctx: Context, e: MouseEvent, cellArea: HTMLD
     ctx.dragging = true;
 
     const { x, y } = sheetPoint(ctx, e, cellArea);
-    const [rowTop, rowBottom] = rowLocation(y, ctx.visibledatarow);
-    const [colLeft, colRight] = colLocation(x, ctx.visibledatacolumn);
+    const [rowTop, rowBottom] = lineAt(y, ctx.visibledatarow);
+    const [colLeft, colRight] = lineAt(x, ctx.visibledatacolumn);
     showDropCellSelection(
         { left: colLeft, width: colRight - colLeft - 1, top: rowTop, height: rowBottom - rowTop - 1 },
         container,
@@ -30,8 +30,8 @@ function linesOut({ row: [top, bottom], column: [left, right] }: Selection, row:
 
 export function onDropCellSelect(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement, container: HTMLDivElement) {
     const { x, y } = sheetPoint(ctx, e, cellArea);
-    const [rowTop, rowBottom, row] = rowLocation(y, ctx.visibledatarow);
-    const [colLeft, colRight, column] = colLocation(x, ctx.visibledatacolumn);
+    const [rowTop, rowBottom, row] = lineAt(y, ctx.visibledatarow);
+    const [colLeft, colRight, column] = lineAt(x, ctx.visibledatacolumn);
     const selection = ctx.selections?.at(-1);
     if (!selection) return;
     let { top_move: top, height_move: height, left_move: left, width_move: width } = selection;
@@ -69,8 +69,8 @@ export function onDropCellSelectEnd(
     if (!ctx.cellSelectExtending) return;
     ctx.cellSelectExtending = false;
     const { x, y } = sheetPoint(ctx, e, cellArea);
-    const row = rowLocation(y, ctx.visibledatarow)[2];
-    const column = colLocation(x, ctx.visibledatacolumn)[2];
+    const row = lineAt(y, ctx.visibledatarow)[2];
+    const column = lineAt(x, ctx.visibledatacolumn)[2];
     const last = ctx.selections?.at(-1);
     if (!last) return;
     const [top, bottom] = last.row;

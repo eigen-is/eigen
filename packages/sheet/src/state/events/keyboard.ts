@@ -21,7 +21,7 @@ import type { Context } from '../context';
 import { closeCellEditor, openCellEditor } from '../modules/cell-editor';
 import { cellFocus, getCellDataValidation } from '../modules/data-validation';
 import { freezeOf } from '../modules/freeze';
-import { rowLocation } from '../modules/location';
+import { lineAt } from '../modules/location';
 import { normalizeSelection, selectAll } from '../modules/selection';
 import { extendFocusTo, focusCell, moveHighlightCell, moveHighlightRange } from '../modules/selection-move';
 import type { Apply } from '../session';
@@ -184,7 +184,7 @@ function handlePage(ctx: Context, e: KeyboardEvent) {
     const first = shownLine(rows, frozen && from >= frozen.boundary ? frozen.boundary : 0, 1);
     const lastShown = shownLine(rows, rows.length - 1, -1);
     // The row at the top of the part that scrolls, at a scroll position.
-    const topRow = (at: number) => rowLocation(at + band + 1, rows)[2];
+    const topRow = (at: number) => lineAt(at + band + 1, rows)[2];
     const passed = topRow(scroll) - topRow(ctx.scrollTop);
     const to =
         scroll === ctx.scrollTop

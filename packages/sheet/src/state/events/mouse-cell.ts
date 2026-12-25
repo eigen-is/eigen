@@ -14,7 +14,7 @@ import { cellGlyphAt } from '../modules/cell-glyph';
 import { getFilterButtonAtPosition } from '../modules/filter';
 import { pickFormulaRange, takesFormulaReference } from '../modules/formula-range';
 import { showLinkCard } from '../modules/hyperlink';
-import { colLocation, rowLocation, sheetPoint } from '../modules/location';
+import { lineAt, sheetPoint } from '../modules/location';
 import { cellSelection, extendSelection, extendWholeLines, normalizeSelection, selectAll } from '../modules/selection';
 import type { Apply } from '../session';
 import type { GlobalCache } from '../types';
@@ -74,8 +74,8 @@ export function handleCellAreaMouseDown(
     }
 
     // The pressed cell, or the merge it lies in: its start and end pixels and its first and last line on each axis.
-    const [rowStart, rowEnd, rowAt] = rowLocation(y, ctx.visibledatarow);
-    const [columnStart, columnEnd, columnAt] = colLocation(x, ctx.visibledatacolumn);
+    const [rowStart, rowEnd, rowAt] = lineAt(y, ctx.visibledatarow);
+    const [columnStart, columnEnd, columnAt] = lineAt(x, ctx.visibledatacolumn);
     const merge = mergeBorder(ctx, rowAt, columnAt);
     const [top, , row, lastRow] = merge?.row ?? [rowStart, rowEnd, rowAt, rowAt];
     const [left, , column, lastColumn] = merge?.column ?? [columnStart, columnEnd, columnAt, columnAt];
@@ -152,8 +152,8 @@ export function handleCellAreaDoubleClick(ctx: Context, e: MouseEvent, cellArea:
 
     if (getFilterButtonAtPosition(ctx, x, y) != null) return;
 
-    let row = rowLocation(y, ctx.visibledatarow)[2];
-    let column = colLocation(x, ctx.visibledatacolumn)[2];
+    let row = lineAt(y, ctx.visibledatarow)[2];
+    let column = lineAt(x, ctx.visibledatacolumn)[2];
 
     // A tick-box cell changes only through a click on its box, so a double click opens no cell editor.
     if (getCellDataValidation(ctx, row, column)?.type === 'tickBox') return;
@@ -202,20 +202,20 @@ export function handleContextMenu(
     const { x, y } = sheetPoint(ctx, point, cellArea);
 
     if (area === 'cell') {
-        const row = rowLocation(y, ctx.visibledatarow)[2];
-        const column = colLocation(x, ctx.visibledatacolumn)[2];
+        const row = lineAt(y, ctx.visibledatarow)[2];
+        const column = lineAt(x, ctx.visibledatacolumn)[2];
         // A right-click inside the selection keeps it for the menu.
         if (inSelection(ctx, row, column)) return;
         const pressed = cellSelection(ctx, row, column);
         if (!(point.metaKey || point.ctrlKey)) ctx.selections = [pressed];
         else if (ctx.selections) ctx.selections = [...ctx.selections, pressed];
     } else if (area === 'rowHeader') {
-        const row = rowLocation(y, ctx.visibledatarow)[2];
+        const row = lineAt(y, ctx.visibledatarow)[2];
         if (inSelection(ctx, row, null)) return;
         ctx.selections = [{ row: [row, row], column: [0, 0] }];
         extendWholeLines(ctx, 'row', row);
     } else if (area === 'columnHeader') {
-        const column = colLocation(x, ctx.visibledatacolumn)[2];
+        const column = lineAt(x, ctx.visibledatacolumn)[2];
         if (inSelection(ctx, null, column)) return;
         ctx.selections = [{ row: [0, 0], column: [column, column] }];
         extendWholeLines(ctx, 'column', column);

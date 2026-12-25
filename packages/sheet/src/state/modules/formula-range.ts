@@ -9,7 +9,7 @@ import { namedRange, rangeLabel, referenceRange } from './cell';
 import { rangeColor } from './color';
 import { selectTextOffsets } from './cursor';
 import { caretTakesRange, endPick, functionHTMLGenerate, updateFunctionHint } from './formula-editor';
-import { colLocation, rowLocation, sheetPoint } from './location';
+import { lineAt, sheetPoint } from './location';
 import type { Picking } from './range-picker';
 import { formulaHints, setFunctionHTMLIndex } from './range-picker';
 import { stretched } from './selection';
@@ -80,8 +80,8 @@ export function dragPick(
     const { picked, picking } = ctx.picker;
     if (!picked || !picking) return;
     const { x, y } = sheetPoint(ctx, e, cellArea);
-    const row = rowLocation(y, ctx.visibledatarow)[2];
-    const column = colLocation(x, ctx.visibledatacolumn)[2];
+    const row = lineAt(y, ctx.visibledatarow)[2];
+    const column = lineAt(x, ctx.visibledatacolumn)[2];
     const before = ctx.formulaRangeSelect;
     writePick(ctx, cellInput, fxInput, picked, picking, row, column);
     // A move inside the cell the pointer was on changes nothing, and is then no new version.

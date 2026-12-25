@@ -1,8 +1,7 @@
 // Where a pointer is on the sheet. sheetPoint measures every mouse event of the grid and its headers from the cell
 // area, whatever element received it, such as a press on a cell or a fill drag over a header. visibledatarow and
-// visibledatacolumn hold each row's and column's far edge, so rowLocation and colLocation turn the point's sheet
-// position into a row or a column, getCellRowColumn into a cell, and cellRectAt gives a cell's rectangle, a merge's
-// included.
+// visibledatacolumn hold each row's and column's far edge, so lineAt turns the point's sheet position into a row or a
+// column, getCellRowColumn into a cell, and cellRectAt gives a cell's rectangle, a merge's included.
 
 import { sortedIndex } from 'es-toolkit/compat';
 import type { Context, GridView } from '../context';
@@ -24,8 +23,8 @@ type SheetPoint = {
     pane: OverlayRegionSpec['pane'];
 };
 
-// A line's start and end pixel and its index.
-type LineSpan = [number, number, number];
+// A row's or a column's start and end pixel and its index.
+type LineEdges = [number, number, number];
 
 export function sheetPoint(
     ctx: Context,
@@ -52,45 +51,29 @@ export function sheetPoint(
     };
 }
 
-export function rowLocationByIndex(index: number, visibleRow: number[]): LineSpan {
-    return [index === 0 ? 0 : visibleRow[index - 1], visibleRow[index], index];
+export function lineEdges(index: number, edges: readonly number[]): LineEdges {
+    return [index === 0 ? 0 : edges[index - 1], edges[index], index];
 }
 
-export function rowLocation(y: number, visibleRow: number[]): LineSpan {
-    const index = sortedIndex(visibleRow, y);
-    return rowLocationByIndex(index >= visibleRow.length && y > 0 ? visibleRow.length - 1 : index, visibleRow);
-}
-
-export function colLocationByIndex(index: number, visibleCol: number[]): LineSpan {
-    return [index === 0 ? 0 : visibleCol[index - 1], visibleCol[index], index];
-}
-
-export function colLocation(x: number, visibleCol: number[]): LineSpan {
-    const index = sortedIndex(visibleCol, x);
-    return colLocationByIndex(index >= visibleCol.length && x > 0 ? visibleCol.length - 1 : index, visibleCol);
+// The row or the column at `at` px on its axis, the last one past the end.
+export function lineAt(at: number, edges: readonly number[]): LineEdges {
+    const index = sortedIndex(edges, at);
+    return lineEdges(index >= edges.length && at > 0 ? edges.length - 1 : index, edges);
 }
 
 export function cellRectAt(ctx: GridView, r: number, c: number): CellRect {
-    const rect = {
-        top: r === 0 ? 0 : ctx.visibledatarow[r - 1],
-        bottom: ctx.visibledatarow[r],
-        left: c === 0 ? 0 : ctx.visibledatacolumn[c - 1],
-        right: ctx.visibledatacolumn[c],
-    };
     const merge = mergeBorder(ctx, r, c);
-    if (merge) {
-        [rect.top, rect.bottom] = merge.row;
-        [rect.left, rect.right] = merge.column;
-    }
-    return rect;
+    const [top, bottom] = merge?.row ?? lineEdges(r, ctx.visibledatarow);
+    const [left, right] = merge?.column ?? lineEdges(c, ctx.visibledatacolumn);
+    return { top, bottom, left, right };
 }
 
 // The cell under the pointer, or none in the blank margin a scroll to the end shows past the last row or column.
 export function getCellRowColumn(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement) {
     const { x, y } = sheetPoint(ctx, e, cellArea);
     if (x > (ctx.visibledatacolumn.at(-1) ?? 0) || y > (ctx.visibledatarow.at(-1) ?? 0)) return undefined;
-    let r = rowLocation(y, ctx.visibledatarow)[2];
-    let c = colLocation(x, ctx.visibledatacolumn)[2];
+    let r = lineAt(y, ctx.visibledatarow)[2];
+    let c = lineAt(x, ctx.visibledatacolumn)[2];
 
     const merged = mergeBorder(ctx, r, c);
     if (merged) {

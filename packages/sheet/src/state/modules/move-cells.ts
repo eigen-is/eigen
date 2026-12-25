@@ -8,7 +8,7 @@ import type { Context } from '../context';
 import type { Apply } from '../session';
 import type { GlobalCache, PixelRect, Selection } from '../types';
 import { moveCells } from '../writers/cells';
-import { colLocation, colLocationByIndex, rowLocation, rowLocationByIndex, sheetPoint } from './location';
+import { lineAt, lineEdges, sheetPoint } from './location';
 import { normalizeSelection } from './selection';
 
 const DRAG_CELL_THRESHOLD = 8;
@@ -31,10 +31,10 @@ export function onCellsMoveStart(
 
     // A press on the band can sit just past the range, and the cell it grabs is the range's nearest.
     const { x, y } = sheetPoint(ctx, e, cellArea);
-    const rowGrabbed = clamp(rowLocation(y, ctx.visibledatarow)[2], range.row[0], range.row[1]);
-    const columnGrabbed = clamp(colLocation(x, ctx.visibledatacolumn)[2], range.column[0], range.column[1]);
-    const [rowStart, rowEnd] = rowLocationByIndex(rowGrabbed, ctx.visibledatarow);
-    const [columnStart, columnEnd] = colLocationByIndex(columnGrabbed, ctx.visibledatacolumn);
+    const rowGrabbed = clamp(lineAt(y, ctx.visibledatarow)[2], range.row[0], range.row[1]);
+    const columnGrabbed = clamp(lineAt(x, ctx.visibledatacolumn)[2], range.column[0], range.column[1]);
+    const [rowStart, rowEnd] = lineEdges(rowGrabbed, ctx.visibledatarow);
+    const [columnStart, columnEnd] = lineEdges(columnGrabbed, ctx.visibledatacolumn);
 
     ctx.cellSelectMoveIndex = [rowGrabbed, columnGrabbed];
 
@@ -66,9 +66,9 @@ export function onCellsMove(
     if (range == null) return;
 
     const { row, column } = moveLanding(ctx, e, cellArea, range);
-    const columnStart = column[0] === 0 ? 0 : ctx.visibledatacolumn[column[0] - 1];
+    const [columnStart] = lineEdges(column[0], ctx.visibledatacolumn);
     const columnEnd = ctx.visibledatacolumn[column[1]];
-    const rowStart = row[0] === 0 ? 0 : ctx.visibledatarow[row[0] - 1];
+    const [rowStart] = lineEdges(row[0], ctx.visibledatarow);
     const rowEnd = ctx.visibledatarow[row[1]];
 
     showMovePreview(container, {
@@ -125,8 +125,8 @@ function moveLanding(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement, rang
     const columnSpan = range.column[1] - range.column[0];
     const rowLast = ctx.visibledatarow.length - 1 - rowSpan;
     const columnLast = ctx.visibledatacolumn.length - 1 - columnSpan;
-    const row = clamp(range.row[0] - rowGrabbed + rowLocation(y, ctx.visibledatarow)[2], 0, rowLast);
-    const column = clamp(range.column[0] - columnGrabbed + colLocation(x, ctx.visibledatacolumn)[2], 0, columnLast);
+    const row = clamp(range.row[0] - rowGrabbed + lineAt(y, ctx.visibledatarow)[2], 0, rowLast);
+    const column = clamp(range.column[0] - columnGrabbed + lineAt(x, ctx.visibledatacolumn)[2], 0, columnLast);
     return { row: [row, row + rowSpan], column: [column, column + columnSpan] };
 }
 

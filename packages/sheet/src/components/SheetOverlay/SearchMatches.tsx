@@ -7,7 +7,7 @@ import { isEqual } from 'es-toolkit';
 import { useContext, useLayoutEffect, useMemo, useState } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import type { OverlayRegionSpec, SearchHighlight } from '../../state';
-import { colLocation, rangeBox, rowLocation } from '../../state';
+import { lineAt, rangeBox } from '../../state';
 
 type Props = Omit<OverlayRegionSpec, 'pane' | 'clip'>;
 
@@ -36,10 +36,10 @@ function MatchesInView({ left, top, width, height, fixedLeft, fixedTop }: Props)
             const x = left + (fixedLeft ?? refs.globalCache.scrollLeft);
             const y = top + (fixedTop ?? refs.globalCache.scrollTop);
             const shown = {
-                top: rowLocation(y, visibledatarow)[2],
-                bottom: rowLocation(y + height, visibledatarow)[2],
-                left: colLocation(x, visibledatacolumn)[2],
-                right: colLocation(x + width, visibledatacolumn)[2],
+                top: lineAt(y, visibledatarow)[2],
+                bottom: lineAt(y + height, visibledatarow)[2],
+                left: lineAt(x, visibledatacolumn)[2],
+                right: lineAt(x + width, visibledatacolumn)[2],
             };
             setLines((was) => (isEqual(was, shown) ? was : shown));
         };

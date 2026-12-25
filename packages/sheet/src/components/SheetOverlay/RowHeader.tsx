@@ -16,9 +16,9 @@ import {
     handleFreezeHandleMouseDown,
     handleHeaderMouseDown,
     handleSizeHandleMouseDown,
+    lineAt,
+    lineEdges,
     overlayRegionForCell,
-    rowLocation,
-    rowLocationByIndex,
     sheetPoint,
 } from '../../state';
 import { useSheetContextMenu } from '../ContextMenu/useSheetContextMenu';
@@ -49,7 +49,7 @@ export const RowHeader: React.FC = () => {
             if (ctx.rowsResizing) return;
             const cellArea = refs.cellArea.current;
             if (!cellArea) return;
-            setHovered(rowLocation(sheetPoint(ctx, e, cellArea).y, ctx.visibledatarow)[2]);
+            setHovered(lineAt(sheetPoint(ctx, e, cellArea).y, ctx.visibledatarow)[2]);
         },
         [getContext, refs.cellArea],
     );
@@ -115,7 +115,7 @@ export const RowHeader: React.FC = () => {
 
     // A row past the edges laid out, such as after a switch to a smaller sheet, shows nothing.
     const laidOut = line >= 0 && line < rowEdges.length;
-    const [start, end] = laidOut ? rowLocationByIndex(line, rowEdges) : [0, 0];
+    const [start, end] = laidOut ? lineEdges(line, rowEdges) : [0, 0];
     const hoverRegion = overlayRegionForCell(regions, rowFreeze, line, 0);
 
     // A read-only grid changes no lines, and while a field picks a range a press on a header only selects.

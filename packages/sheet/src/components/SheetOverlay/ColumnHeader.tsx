@@ -12,13 +12,13 @@ import { useWorkbook, WorkbookContext } from '../../context';
 import { useFreeze } from '../../hooks/useFreeze';
 import type { Freeze } from '../../state';
 import {
-    colLocation,
-    colLocationByIndex,
     computeColumnHeaderRegions,
     getFrozenHandleLeft,
     handleFreezeHandleMouseDown,
     handleHeaderMouseDown,
     handleSizeHandleMouseDown,
+    lineAt,
+    lineEdges,
     overlayRegionForCell,
     sheetPoint,
 } from '../../state';
@@ -51,7 +51,7 @@ export const ColumnHeader: React.FC = () => {
             if (ctx.colsResizing) return;
             const cellArea = refs.cellArea.current;
             if (!cellArea) return;
-            setHovered(colLocation(sheetPoint(ctx, e, cellArea).x, ctx.visibledatacolumn)[2]);
+            setHovered(lineAt(sheetPoint(ctx, e, cellArea).x, ctx.visibledatacolumn)[2]);
         },
         [getContext, refs.cellArea],
     );
@@ -125,7 +125,7 @@ export const ColumnHeader: React.FC = () => {
 
     // A column past the edges laid out, such as after a switch to a smaller sheet, shows nothing.
     const laidOut = line >= 0 && line < columnEdges.length;
-    const [start, end] = laidOut ? colLocationByIndex(line, columnEdges) : [0, 0];
+    const [start, end] = laidOut ? lineEdges(line, columnEdges) : [0, 0];
     const hoverRegion = overlayRegionForCell(regions, colFreeze, 0, line);
 
     // A read-only grid changes no lines, and while a field picks a range a press on a header only selects.

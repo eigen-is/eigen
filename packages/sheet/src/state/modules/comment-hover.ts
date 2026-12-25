@@ -6,7 +6,7 @@
 import type { CommentHoverTarget } from '@workspace/lib/types/comments';
 import type { Context } from '../context';
 import { mergeBorder } from './cell';
-import { colLocationByIndex, getCellRowColumn, rowLocationByIndex, sheetPoint } from './location';
+import { getCellRowColumn, lineEdges, sheetPoint } from './location';
 
 const CELL_SURFACE = '.sheet-cell-table, .sheet-cs-draghandle, .sheet-cs-fillhandle';
 
@@ -27,10 +27,10 @@ export function commentHoverAt(ctx: Context, e: MouseEvent, cellArea: HTMLDivEle
     const cardId = sheet.comments(r, c)[0];
     if (!cardId || !ctx.commentCards?.[cardId]) return null;
 
-    // By index, as a merge's first bound from mergeBorder sits a pixel above its row.
+    // From the lines' edges, as a merge's first bound from mergeBorder sits a pixel above its row.
     const merged = mergeBorder(ctx, r, c);
-    const [left] = colLocationByIndex(c, ctx.visibledatacolumn);
-    const [top] = rowLocationByIndex(r, ctx.visibledatarow);
+    const [left] = lineEdges(c, ctx.visibledatacolumn);
+    const [top] = lineEdges(r, ctx.visibledatarow);
     const right = ctx.visibledatacolumn[merged?.column[3] ?? c];
     const bottom = ctx.visibledatarow[merged?.row[3] ?? r];
     const { x, y } = sheetPoint(ctx, e, cellArea);
