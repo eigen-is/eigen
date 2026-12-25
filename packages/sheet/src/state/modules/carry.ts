@@ -4,6 +4,7 @@
 
 import type { Context } from '../context';
 import type { SingleRange } from '../types';
+import { rectOf } from './cell';
 
 const FILTERED_MERGE_REFUSAL = 'Cannot copy merged cells a filter partly hides. Clear the filter first.';
 
@@ -15,8 +16,8 @@ export function carriedLines(ctx: Context, sheetId: string, ranges: readonly Sin
     if (!sheet) return undefined;
     const filtered = (row: number) => sheet.row(row).filtered === 1;
     // A merge the ranges touch with both rows the filter leaves out and rows it shows.
-    const straddles = ranges.some(({ row, column }) =>
-        sheet.mergesIn([row[0], column[0], row[1], column[1]]).some(([top, , bottom]) => {
+    const straddles = ranges.some((range) =>
+        sheet.mergesIn(rectOf(range)).some(([top, , bottom]) => {
             let out = 0;
             for (let r = top; r <= bottom; r += 1) if (filtered(r)) out += 1;
             return out > 0 && out < bottom - top + 1;

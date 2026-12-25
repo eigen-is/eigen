@@ -7,6 +7,7 @@ import type { Context } from '../context';
 import type { Apply } from '../session';
 import type { Selection } from '../types';
 import { fill } from '../writers/blocks';
+import { rectOf } from './cell';
 import { lineAt, sheetPoint } from './location';
 import { normalizeSelection } from './selection';
 import { showDragPreview } from './selection-geometry';
@@ -81,7 +82,7 @@ export function onFillEnd(
         rowsOut >= columnsOut
             ? [Math.min(top, row), left, Math.max(bottom, row), right]
             : [top, Math.min(left, column), bottom, Math.max(right, column)];
-    fill(ctx, apply, [top, left, bottom, right], target, true);
+    fill(ctx, apply, rectOf(last), target, true);
     ctx.selections = normalizeSelection(ctx, [
         {
             row: [target[0], target[2]],

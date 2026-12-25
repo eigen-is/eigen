@@ -7,14 +7,15 @@ import { intersect } from '@workspace/lib/sheets/rect';
 import type { SortKey } from '../../engine/book/derive';
 import { regionAround } from '../../engine/region';
 import type { Context } from '../context';
+import { rectOf } from '../modules/cell';
 import { normalizeSelection } from '../modules/selection';
 import type { Apply, Derive } from '../session';
 
 // The menus' Ascending and Descending: the one selected range, by its first column.
 export function sortSelection(ctx: Context, derive: Derive, ascending: boolean): void {
     if (ctx.selections?.length !== 1) return;
-    const { row, column } = ctx.selections[0];
-    sortRange(ctx, derive, [row[0], column[0], row[1], column[1]], [{ column: column[0], ascending }]);
+    const [range] = ctx.selections;
+    sortRange(ctx, derive, rectOf(range), [{ column: range.column[0], ascending }]);
 }
 
 // Sorts the rows of `range` by its keys, below its first row when that row is a header. The rows past the last the

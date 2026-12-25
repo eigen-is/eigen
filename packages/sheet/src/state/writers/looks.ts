@@ -14,6 +14,7 @@ import { restyled } from '../../engine/book/apply-format';
 import type { Landing } from '../../engine/book/block-ops';
 import {
     blockRules,
+    cutsMerge,
     filteredRows,
     mergeOps,
     ruleKindsNear,
@@ -25,10 +26,10 @@ import type { Sheet } from '../../engine/book/handle';
 import { sheetNames } from '../../engine/book/handle';
 import type { Context } from '../context';
 import { carriedLines } from '../modules/carry';
+import { rectOf } from '../modules/cell';
 import { editorSelectionStyle, formatEditorSelection, runStyleOf } from '../modules/inline-string';
 import { selectedRanges } from '../modules/selection';
 import type { CellTextParts } from '../modules/text';
-import { hasPartMC } from '../modules/validation';
 import { textPartsAt } from '../render/cell-text';
 import type { Apply } from '../session';
 import { rowFit } from './typing';
@@ -146,7 +147,7 @@ export function paintFormat(ctx: Context, apply: Apply): void {
     if (top === bottom && left === right) {
         bottom = Math.min(top + rows.length - 1, GRID_ROWS - 1);
         right = Math.min(left + columns.length - 1, GRID_COLUMNS - 1);
-        if (hasPartMC(ctx, top, bottom, left, right)) return;
+        if (cutsMerge(sheet, [top, left, bottom, right])) return;
     }
     const worn = new Map<Readonly<CellAttrs>, Rect[]>();
     for (const [j, column] of columns.entries()) {
@@ -168,9 +169,7 @@ export function paintFormat(ctx: Context, apply: Apply): void {
         return ranges.length > 0 ? [{ kind: 'format', sheet: sheet.id, ranges, set: { ...look }, clear }] : [];
     });
     // The rules tile down each column as a fill's cells do, a source cell under other rules than the one before apart.
-    const { range } = painterSource;
-    const from: Rect = [range.row[0], range.column[0], range.row[1], range.column[1]];
-    const kinds = ruleKindsNear(source, from, sheet, [top, left, bottom, right]);
+    const kinds = ruleKindsNear(source, rectOf(painterSource.range), sheet, [top, left, bottom, right]);
     const landings: Landing[] = [];
     const lanes = runsOutside(top, bottom, filteredRows(sheet));
     for (const [j, column] of columns.entries()) {
@@ -191,15 +190,12 @@ export function paintFormat(ctx: Context, apply: Apply): void {
 export function mergeCells(ctx: Context, apply: Apply, type: MergeType): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet || !ctx.allowEdit) return;
-    const ranges = (ctx.selections ?? []).map(({ row, column }): Rect => [row[0], column[0], row[1], column[1]]);
+    const ranges = (ctx.selections ?? []).map(rectOf);
     if (type !== 'merge-cancel' && !disjoint(ranges)) {
         ctx.warning = OVERLAP_REFUSAL;
         return;
     }
-    if (
-        type !== 'merge-cancel' &&
-        ranges.some((range) => sheet.mergesIn(range).some((merge) => !within(merge, range)))
-    ) {
+    if (type !== 'merge-cancel' && ranges.some((range) => cutsMerge(sheet, range))) {
         ctx.warning = CUT_REFUSAL;
         return;
     }

@@ -11,7 +11,7 @@ import type { DocSearchOptions } from '@workspace/lib/types/doc-search';
 import { cutsMerge, filteredRows, runsOutside } from '../../engine/book/block-ops';
 import type { Sheet } from '../../engine/book/handle';
 import type { Context } from '../context';
-import { rangeLabel } from '../modules/cell';
+import { rangeLabel, rectOf } from '../modules/cell';
 import { openCellEditor } from '../modules/cell-editor';
 import { rangeColor } from '../modules/color';
 import { getCellDataValidation, holdsTickBox, isCheckboxChecked } from '../modules/data-validation';
@@ -49,7 +49,7 @@ export function clearCells(ctx: Context, apply: Apply): void {
         deleteFloatingObject(ctx, apply, ctx.activeObject);
         return;
     }
-    const rects = (ctx.selections ?? []).map(({ row, column }): Rect => [row[0], column[0], row[1], column[1]]);
+    const rects = (ctx.selections ?? []).map(rectOf);
     if (rects.some((rect) => cutsMerge(sheet, rect))) {
         ctx.warning = REFUSED['merge-cut'];
         return;

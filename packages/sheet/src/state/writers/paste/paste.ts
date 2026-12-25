@@ -35,6 +35,7 @@ import {
 import type { Sheet } from '../../../engine/book/handle';
 import type { Context } from '../../context';
 import { carriedLines } from '../../modules/carry';
+import { rectOf } from '../../modules/cell';
 import { normalizeSelection, rectAround } from '../../modules/selection';
 import { NOTICES } from '../../notices';
 import type { Apply, Derive } from '../../session';
@@ -86,7 +87,7 @@ function pasteCut(
     { dataSheetId, copyRange: [range] }: CopyState,
     { row: [top], column: [left] }: Selection,
 ) {
-    const from: Rect = [range.row[0], range.column[0], range.row[1], range.column[1]];
+    const from = rectOf(range);
     if (!moveCells(ctx, apply, dataSheetId, from, top, left)) return;
     ctx.copyState = undefined;
     ctx.formulaRangeSelections = [];
@@ -166,13 +167,8 @@ function pasteCopy(ctx: Context, apply: Apply, sheet: Sheet, copied: Sheet, copy
     const rowAt = new Map(rows.map((row, i) => [row, i]));
     const columnAt = new Map(columns.map((column, j) => [column, j]));
     const merges: Rect[] = [];
-    for (const { row, column } of ranges) {
-        for (const [mergeTop, mergeLeft, mergeBottom, mergeRight] of copied.mergesIn([
-            row[0],
-            column[0],
-            row[1],
-            column[1],
-        ])) {
+    for (const range of ranges) {
+        for (const [mergeTop, mergeLeft, mergeBottom, mergeRight] of copied.mergesIn(rectOf(range))) {
             const [i0, i1, j0, j1] = [
                 rowAt.get(mergeTop),
                 rowAt.get(mergeBottom),

@@ -4,9 +4,10 @@
 // ends a format painter that was on.
 
 import type { Rect } from '@workspace/lib/sheets/ops';
-import { within } from '@workspace/lib/sheets/rect';
+import { cutsMerge } from '../../engine/book/block-ops';
 import type { SingleRange } from '../../engine/types';
 import type { Context } from '../context';
+import { rectOf } from '../modules/cell';
 import { copy } from '../modules/clipboard';
 import type { RuleRead } from '../modules/condition-format';
 import { conditionalStyles } from '../modules/condition-format';
@@ -19,8 +20,8 @@ export function handleCopy(ctx: Context, cut = false) {
     const ranges = ctx.selections ?? [];
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (ranges.length === 0 || !sheet) return;
-    const rects = ranges.map(({ row, column }): Rect => [row[0], column[0], row[1], column[1]]);
-    if (rects.some((rect) => sheet.mergesIn(rect).some((merge) => !within(merge, rect)))) return;
+    const rects = ranges.map(rectOf);
+    if (rects.some((rect) => cutsMerge(sheet, rect))) return;
     if (cut && ranges.length > 1) {
         ctx.warning = "This action won't work on multiple selections.";
         return;

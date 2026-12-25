@@ -12,7 +12,7 @@ import { isRealNull, isRealNum } from '../../engine/validation';
 import type { Context, GridView } from '../context';
 import type { CellRect, DataValidationRule } from '../types';
 import { byRow } from '../utils';
-import { scalarText, shownRange } from './cell';
+import { rectOf, scalarText, shownRange } from './cell';
 import { cellRectAt } from './location';
 
 // A value checked against a rule, as a cell holds or shows it.
@@ -39,7 +39,7 @@ export function dropdownItems(ctx: Pick<Context, 'book'>, rule: DataValidationRu
         const sheet = range && ctx.book.sheet(range.sheetId);
         if (range && sheet) {
             // Row by row, as the list shows them: the book walks its cells a column at a time.
-            const held = [...sheet.values([range.row[0], range.column[0], range.row[1], range.column[1]])];
+            const held = [...sheet.values(rectOf(range))];
             for (const { r, c } of held.sort(byRow)) {
                 const value = sheet.scalar(r, c);
                 if (value === null || value === '') continue;

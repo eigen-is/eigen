@@ -18,7 +18,7 @@ import { useWorkbook, WorkbookContext } from '../../context';
 import type { SortKey } from '../../engine/book/derive';
 import { useDialogProps } from '../../hooks/useDialog';
 import type { Selection } from '../../state';
-import { clipToUsedExtent, scalarText } from '../../state';
+import { clipToUsedExtent, rectOf, scalarText } from '../../state';
 import { sortRange } from '../../state/writers/data';
 
 // `selection` is the one range selected as the dialog opened, which the sort sorts.
@@ -59,12 +59,11 @@ export function CustomSort({ selection }: { selection: Selection }) {
                 changed={hasHeaderRow || keys.length > 1 || keys[0].column !== 0 || !keys[0].ascending}
                 onSubmit={() =>
                     setContext((ctx, _, derive) => {
-                        const { row, column } = selection;
                         const byColumn = keys.map((key) => ({
                             column: columnStart + key.column,
                             ascending: key.ascending,
                         }));
-                        sortRange(ctx, derive, [row[0], column[0], row[1], column[1]], byColumn, hasHeaderRow);
+                        sortRange(ctx, derive, rectOf(selection), byColumn, hasHeaderRow);
                     })
                 }
             >

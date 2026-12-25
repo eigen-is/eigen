@@ -2,12 +2,12 @@
 // would land, and onCellsMoveEnd moves the cells there, as a cut and a paste would, and the selection with them. A
 // pointer past the view lands at the view's edge. The overlay's mouse handlers call all three.
 
-import type { Rect } from '@workspace/lib/sheets/ops';
 import { clamp } from 'es-toolkit';
 import type { Context } from '../context';
 import type { Apply } from '../session';
 import type { GlobalCache, Selection } from '../types';
 import { moveCells } from '../writers/cells';
+import { rectOf } from './cell';
 import { lineAt, lineEdges, sheetPoint } from './location';
 import { normalizeSelection } from './selection';
 import { showDragPreview } from './selection-geometry';
@@ -100,8 +100,7 @@ export function onCellsMoveEnd(
     if (last == null) return;
     const { row, column } = moveLanding(ctx, e, cellArea, last);
     if (row[0] === last.row[0] && column[0] === last.column[0]) return;
-    const from: Rect = [last.row[0], last.column[0], last.row[1], last.column[1]];
-    if (!moveCells(ctx, apply, ctx.currentSheetId, from, row[0], column[0])) return;
+    if (!moveCells(ctx, apply, ctx.currentSheetId, rectOf(last), row[0], column[0])) return;
     const moved = {
         row,
         column,

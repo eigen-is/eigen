@@ -38,11 +38,15 @@ export function mergeBorder(ctx: GridView, row: number, column: number) {
     };
 }
 
+export function rectOf({ row, column }: SingleRange): Rect {
+    return [row[0], column[0], row[1], column[1]];
+}
+
 // A range grown over every merge it meets, and over the merges those reach in turn.
-export function grownOverMerges(ctx: GridView, { row, column }: SingleRange): SingleRange {
+export function grownOverMerges(ctx: GridView, range: SingleRange): SingleRange {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (!sheet) return { row, column };
-    let grown: Rect = [row[0], column[0], row[1], column[1]];
+    if (!sheet) return range;
+    let grown = rectOf(range);
     let held: Rect;
     do {
         held = grown;
@@ -90,10 +94,10 @@ export function rangeLabel(ctx: Pick<Context, 'book' | 'currentSheetId'>, sheetI
 
 // The range that names the given one: the first cell of a range that is one whole merge, as one cell is named, and any
 // other range itself.
-export function namedRange(ctx: Pick<Context, 'book' | 'currentSheetId'>, { row, column }: SingleRange): SingleRange {
-    const merge = ctx.book.sheet(ctx.currentSheetId)?.merge(row[0], column[0]);
-    const oneMerge = merge && sameRect(merge, [row[0], column[0], row[1], column[1]]);
-    return oneMerge ? { row: [row[0], row[0]], column: [column[0], column[0]] } : { row, column };
+export function namedRange(ctx: Pick<Context, 'book' | 'currentSheetId'>, range: SingleRange): SingleRange {
+    const [row, column] = [range.row[0], range.column[0]];
+    const merge = ctx.book.sheet(ctx.currentSheetId)?.merge(row, column);
+    return merge && sameRect(merge, rectOf(range)) ? { row: [row, row], column: [column, column] } : range;
 }
 
 // The last selection's name, which the screen reader's line gives too.

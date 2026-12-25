@@ -6,9 +6,10 @@
 import { numberDisplay } from '@workspace/formula/format';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { Rect } from '@workspace/lib/sheets/ops';
+import { disjoint } from '@workspace/lib/sheets/rect';
 import type { Context, GridView } from '../context';
 import type { Selection, SingleRange, TakenRange } from '../types';
-import { grownOverMerges, mergeBorder } from './cell';
+import { grownOverMerges, mergeBorder, rectOf } from './cell';
 
 // The cell the person works from: the focus of the last range selected, or its top-left cell without one. Null
 // without a selection.
@@ -169,18 +170,7 @@ export function takenRange({ row, column, row_select, column_select }: Selection
 
 // Whether two of the selected ranges share a cell.
 export function selectIsOverlap(ctx: Context) {
-    const ranges = ctx.selections ?? [];
-    return ranges.some((a, at) =>
-        ranges
-            .slice(at + 1)
-            .some(
-                (b) =>
-                    a.row[0] <= b.row[1] &&
-                    b.row[0] <= a.row[1] &&
-                    a.column[0] <= b.column[1] &&
-                    b.column[0] <= a.column[1],
-            ),
-    );
+    return !disjoint((ctx.selections ?? []).map(rectOf));
 }
 
 // The status bar's figures over the shown cells of the selection: every value counts, and a number that is not a date
@@ -193,8 +183,8 @@ export function calcSelectionInfo(ctx: Pick<Context, 'book' | 'currentSheetId' |
     let max = -Infinity;
     let min = Infinity;
     if (sheet) {
-        for (const { row, column } of ctx.selections ?? []) {
-            for (const { r, c } of sheet.values([row[0], column[0], row[1], column[1]])) {
+        for (const range of ctx.selections ?? []) {
+            for (const { r, c } of sheet.values(rectOf(range))) {
                 const value = sheet.value(r, c);
                 if (sheet.isRowOut(r) || sheet.column(c).hidden || value === null) continue;
                 count += 1;
