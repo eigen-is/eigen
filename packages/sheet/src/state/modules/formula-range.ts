@@ -5,10 +5,10 @@
 import { isEqual } from 'es-toolkit';
 import type { Context } from '../context';
 import type { RangeOrWholeAxis, Selection } from '../types';
-import { endPick, namedRange, rangeLabel, referenceRange } from './cell';
+import { namedRange, rangeLabel, referenceRange } from './cell';
 import { rangeColor } from './color';
 import { selectTextOffsets } from './cursor';
-import { caretTakesRange, functionHTMLGenerate, updateFunctionHint } from './formula-editor';
+import { caretTakesRange, endPick, functionHTMLGenerate, updateFunctionHint } from './formula-editor';
 import { colLocation, rowLocation, sheetPoint } from './location';
 import type { Picking } from './range-picker';
 import { formulaHints, setFunctionHTMLIndex } from './range-picker';

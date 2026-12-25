@@ -6,7 +6,7 @@
 import { escapeHtml } from '@workspace/lib/html';
 import { formulaOperators, iscelldata } from '../../engine/formula-utils';
 import type { Context } from '../context';
-import { clearFormulaAids, editedCellLook, endPick } from './cell';
+import { editedCellLook } from './cell';
 import { rangeColor } from './color';
 import { selectionTextOffsets, selectTextOffsets } from './cursor';
 import { createRangeHighlight } from './formula-range';
@@ -349,6 +349,21 @@ export function updateFunctionHint(ctx: Context, $editor: HTMLDivElement) {
         ctx.functionHint = funcName?.toUpperCase();
         ctx.functionCandidates = [];
     }
+}
+
+// Takes away what a formula being typed shows, the function list and hint and the boxes over its ranges, and its pick.
+export function clearFormulaAids(ctx: Context) {
+    endPick(ctx);
+    ctx.formulaRangeHighlight = [];
+    ctx.functionHint = null;
+    ctx.functionCandidates = [];
+}
+
+// Ends the pick of a range into a formula. The next press starts another where the caret takes one, or ends the edit.
+export function endPick(ctx: Context) {
+    ctx.formulaRangeSelect = undefined;
+    ctx.picker.picked = undefined;
+    ctx.picker.picking = undefined;
 }
 
 // Whether the caret sits where a picked range goes: in a formula, after an opening bracket, a comma or an operator. It

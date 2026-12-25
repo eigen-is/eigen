@@ -20,7 +20,7 @@ import { Workbook } from '../../../engine/book/workbook';
 import * as ahead from '../../../state/ahead';
 import type { Context } from '../../../state/context';
 import { handleCopy, handleCut } from '../../../state/events/copy';
-import { closeCellEditor } from '../../../state/modules/cell';
+import { closeCellEditor } from '../../../state/modules/cell-editor';
 import { sheetChartSvg } from '../../../state/modules/chart';
 import { conditionalStyles } from '../../../state/modules/condition-format';
 import { createFilterOptions } from '../../../state/modules/filter';

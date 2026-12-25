@@ -1,6 +1,6 @@
 // Single cells and ranges in the open sheet: a cell's value as text, the merge around it, a range grown over its
 // merges, a cell's CSS for the editor box and a copy as HTML, and range text such as referenceRange and selectionName.
-// closeCellEditor ends the open edit.
+// The mouse and keyboard handlers, the overlay and the clipboard read them.
 
 import { quoteSheetName } from '@workspace/formula/text';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
@@ -56,28 +56,6 @@ export function grownOverMerges(ctx: GridView, { row, column }: SingleRange): Si
         }
     } while (!sameRect(held, grown));
     return { row: [grown[0], grown[2]], column: [grown[1], grown[3]] };
-}
-
-// Ends the pick of a range into a formula. The next press starts another where the caret takes one, or ends the edit.
-export function endPick(ctx: Context) {
-    ctx.formulaRangeSelect = undefined;
-    ctx.picker.picked = undefined;
-    ctx.picker.picking = undefined;
-}
-
-// Ends the open edit, committed or not.
-export function closeCellEditor(ctx: Context) {
-    ctx.editingCellPosition = [];
-    ctx.editingCellGone = undefined;
-    clearFormulaAids(ctx);
-}
-
-// Takes away what a formula being typed shows, the function list and hint and the boxes over its ranges, and its pick.
-export function clearFormulaAids(ctx: Context) {
-    endPick(ctx);
-    ctx.formulaRangeHighlight = [];
-    ctx.functionHint = null;
-    ctx.functionCandidates = [];
 }
 
 function isWholeColumnRef(range: RangeOrWholeAxis): range is { row: [null, null]; column: number[] } {

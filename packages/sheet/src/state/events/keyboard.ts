@@ -18,8 +18,7 @@ import {
 } from '@workspace/lib/constants/hotkeys';
 import dayjs from 'dayjs';
 import type { Context } from '../context';
-import { closeCellEditor } from '../modules/cell';
-import { openCellEditor } from '../modules/cell-editor';
+import { closeCellEditor, openCellEditor } from '../modules/cell-editor';
 import { cellFocus, getCellDataValidation } from '../modules/data-validation';
 import { freezeOf } from '../modules/freeze';
 import { rowLocation } from '../modules/location';

@@ -12,7 +12,7 @@ import type { Sheet } from '../engine/book/handle';
 import type { ChangedCells } from '../engine/book/value-view';
 import { DEFAULT_SHEET_COLUMN_COUNT, DEFAULT_SHEET_ROW_COUNT } from '../engine/defaults';
 import type { Context } from './context';
-import { closeCellEditor } from './modules/cell';
+import { closeCellEditor } from './modules/cell-editor';
 import { forgetChartDrawings } from './modules/chart';
 import { forgetRules } from './modules/condition-format';
 import { createFilterOptions } from './modules/filter';
