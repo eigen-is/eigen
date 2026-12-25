@@ -2,11 +2,12 @@
 // 5 for B2:C5. A leaf in each header pane, so a moved selection renders these bands and not the strips around them.
 
 import { useWorkbook } from '../../context';
+import type { Axis } from '../../state';
 import { lineEdges } from '../../state';
 import { spansOf } from '../../state/writers/lines';
 
 type Props = {
-    axis: 'row' | 'column';
+    axis: Axis;
     // The strip's depth across the axis: the row header's width or the column header's height.
     thickness: number;
 };

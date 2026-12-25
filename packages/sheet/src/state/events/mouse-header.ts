@@ -10,7 +10,7 @@ import { pickFormulaRange, takesFormulaReference } from '../modules/formula-rang
 import { lineAt, sheetPoint } from '../modules/location';
 import { extendWholeLines } from '../modules/selection';
 import type { Apply } from '../session';
-import type { GlobalCache } from '../types';
+import type { Axis, GlobalCache } from '../types';
 import { commitEdit } from '../writers/typing';
 import { swallowMenuPress } from './mouse-cell';
 
@@ -22,7 +22,7 @@ export function handleHeaderMouseDown(
     cellArea: HTMLDivElement,
     cellInput: HTMLDivElement,
     fxInput: HTMLDivElement | null,
-    axis: 'row' | 'column',
+    axis: Axis,
 ) {
     if (swallowMenuPress(ctx, globalCache, e)) return;
     deselectFloatingObject(ctx);

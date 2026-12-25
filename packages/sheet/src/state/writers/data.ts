@@ -5,6 +5,7 @@
 import type { FilterColumnRecord, Rect, Span } from '@workspace/lib/sheets/ops';
 import { intersect } from '@workspace/lib/sheets/rect';
 import type { SortKey } from '../../engine/book/derive';
+import { joinedSpans } from '../../engine/book/line-runs';
 import { regionAround } from '../../engine/region';
 import type { Context } from '../context';
 import { rectOf } from '../modules/cell';
@@ -42,10 +43,10 @@ export function createFilter(ctx: Context, apply: Apply): void {
     if (!sheet || !last) return;
     const [r1, r2] = last.row;
     const [c1, c2] = last.column;
-    let rect: Rect = [r1, c1, r2, c2];
+    let rect = rectOf(last);
     if (r1 === r2) {
-        const [top, left, bottom, right] = regionAround(sheet, rect);
-        rect = c1 === c2 ? [top, left, bottom, right] : [r1, c1, bottom, c2];
+        const region = regionAround(sheet, rect);
+        rect = c1 === c2 ? region : [r1, c1, region[2], c2];
     }
     const id = crypto.randomUUID();
     if (!apply([{ kind: 'record', sheet: sheet.id, type: 'filter', id, set: { rect }, whole: 1 }])) return;
@@ -78,12 +79,7 @@ export function filterColumn(
         if (held !== undefined) apply([{ kind: 'record', sheet: sheet.id, type: 'filterColumn', id: held }]);
         return;
     }
-    const rows: Span[] = [];
-    for (const row of [...new Set(hidden)].sort((a, b) => a - b)) {
-        const run = rows.at(-1);
-        if (run && run[1] === row - 1) rows[rows.length - 1] = [run[0], row];
-        else rows.push([row, row]);
-    }
+    const rows = joinedSpans(hidden.map((row): Span => [row, row]));
     const set: FilterColumnRecord = { filter, column, rows, ...(condition && { condition }) };
     const id = held ?? crypto.randomUUID();
     apply([{ kind: 'record', sheet: sheet.id, type: 'filterColumn', id, set, whole: 1 }]);

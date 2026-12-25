@@ -6,7 +6,7 @@
 
 import { pressClosesMenu } from '@workspace/ui/components/menubar';
 import type { Context } from '../context';
-import { cellFocus, deselectFloatingObject, getCellDataValidation } from '../modules';
+import { deselectFloatingObject, getCellDataValidation, placeListAnchor } from '../modules';
 import { mergeBorder } from '../modules/cell';
 import { openCellEditor } from '../modules/cell-editor';
 import type { CellGlyph } from '../modules/cell-glyph';
@@ -90,10 +90,9 @@ export function handleCellAreaMouseDown(
 
     if (glyph === 'checkbox') toggleTickBox(ctx, apply, row, column);
 
-    cellFocus(ctx, row, column);
+    placeListAnchor(ctx, row, column);
 
-    // cellFocus has just put the list's hidden anchor on this cell, and skips that when editing is not allowed, so a
-    // read-only viewer sees the chevron but gets no list.
+    // placeListAnchor skips a grid that may not edit, so a read-only viewer sees the chevron but gets no list.
     if (glyph === 'dropdown' && ctx.allowEdit) ctx.validationListOpen = true;
 
     // A cell scrolled partly out of view scrolls back in, with one request for both axes.

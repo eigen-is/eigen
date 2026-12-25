@@ -39,7 +39,7 @@ export function CustomSort({ selection }: { selection: Selection }) {
     // sorting by, and the rest would be thousands of empty choices.
     const [range] = clipToUsedExtent({ book, currentSheetId }, [selection]);
     const {
-        row: [rowStart],
+        row: [rowStart, rowEnd],
         column: [columnStart, columnEnd],
     } = range;
 
@@ -68,7 +68,7 @@ export function CustomSort({ selection }: { selection: Selection }) {
                 }
             >
                 <p className="text-sm">
-                    Sort range from {toA1(range.row[0], columnStart)} to {toA1(range.row[1], columnEnd)}
+                    Sort range from {toA1(rowStart, columnStart)} to {toA1(rowEnd, columnEnd)}
                 </p>
 
                 <Field orientation="horizontal">

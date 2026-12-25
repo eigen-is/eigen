@@ -10,15 +10,10 @@ export function SelectionStats() {
     const currentSheetId = useWorkbook((c) => c.currentSheetId);
     const selections = useWorkbook((c) => c.selections);
     const { count, numberCount, sum, average, max, min } = calcSelectionInfo({ book, currentSheetId, selections });
+    if (count === 0) return null;
 
-    const stats = [
-        count ? `Count: ${count}` : null,
-        numberCount && sum ? `Sum: ${sum}` : null,
-        numberCount && average ? `Average: ${average}` : null,
-        numberCount && max ? `Max: ${max}` : null,
-        numberCount && min ? `Min: ${min}` : null,
-    ].filter((s): s is string => s !== null);
-    if (stats.length === 0) return null;
+    const stats = [`Count: ${count}`];
+    if (numberCount > 0) stats.push(`Sum: ${sum}`, `Average: ${average}`, `Max: ${max}`, `Min: ${min}`);
 
     return (
         <div className="ml-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap pl-2">

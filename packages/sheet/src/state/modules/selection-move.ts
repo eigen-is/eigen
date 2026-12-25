@@ -1,17 +1,16 @@
 // The keyboard's walk of the selection: an arrow moves the focus cell, Shift with an arrow stretches the range from it,
 // and a jump, such as Home or a page key, puts the focus on a cell or spans the range to one. A merge counts as one
 // cell, the view scrolls after the cell the walk ends on, and a walk past the grid's end grows it. The key handlers
-// call it on the context they are changing, for the selection and for the range a formula picks.
+// call it on the context they are changing.
 
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { Sheet } from '../../engine/book/handle';
 import type { Context } from '../context';
+import type { Axis } from '../types';
 import { reachView } from '../view';
 import { grownOverMerges, mergeBorder } from './cell';
 import { freezeOf } from './freeze';
 import { cellSelection, extendSelection, replaceLast, reshaped } from './selection';
-
-type Axis = 'row' | 'column';
 
 // Selects one cell, or the whole merge it lies in with the merge's first cell the focus, and scrolls it into view.
 export function focusCell(ctx: Context, r: number, c: number) {
@@ -20,9 +19,9 @@ export function focusCell(ctx: Context, r: number, c: number) {
     scrollToHighlightCell(ctx, selection.row[0], selection.column[0]);
 }
 
-// Moves the selection by `index` cells down or right from its focus, as an arrow, Enter and Tab do. A merge counts as
+// Moves the selection by `steps` cells down or right from its focus, as an arrow, Enter and Tab do. A merge counts as
 // one cell. The walk ends on a line on screen, never on a hidden one.
-export function moveHighlightCell(ctx: Context, position: 'down' | 'right', index: number) {
+export function moveHighlightCell(ctx: Context, direction: 'down' | 'right', steps: number) {
     const last = ctx.selections?.at(-1);
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!last || !sheet) return;
@@ -33,12 +32,12 @@ export function moveHighlightCell(ctx: Context, position: 'down' | 'right', inde
     const merge = mergeBorder(ctx, row, column);
     if (merge) {
         // Forward, the walk leaves a merge from its last line along the move and its first line across.
-        row = index > 0 && position === 'down' ? merge.row[3] : merge.row[2];
-        column = index > 0 && position === 'right' ? merge.column[3] : merge.column[2];
+        row = steps > 0 && direction === 'down' ? merge.row[3] : merge.row[2];
+        column = steps > 0 && direction === 'right' ? merge.column[3] : merge.column[2];
     }
 
-    if (position === 'down') row = lineOnScreen(sheet, 'row', row + index, index);
-    else column = lineOnScreen(sheet, 'column', column + index, index);
+    if (direction === 'down') row = lineOnScreen(sheet, 'row', row + steps, steps);
+    else column = lineOnScreen(sheet, 'column', column + steps, steps);
     reachView(ctx, row, column);
 
     const [top, left, bottom, right] = sheet.merge(row, column) ?? [row, column, row, column];
@@ -50,12 +49,12 @@ export function moveHighlightCell(ctx: Context, position: 'down' | 'right', inde
     scrollToHighlightCell(ctx, top, left);
 }
 
-// The line a move by `index` to `line` ends on: the first one on screen from there on, or back from there where only
+// The line a move by `steps` to `line` ends on: the first one on screen from there on, or back from there where only
 // hidden lines follow. A move by nothing stays. A hidden run is stepped over whole, as one can reach the grid's end.
-function lineOnScreen(sheet: Sheet, axis: Axis, line: number, index: number): number {
+function lineOnScreen(sheet: Sheet, axis: Axis, line: number, steps: number): number {
     const lastLine = (axis === 'row' ? GRID_ROWS : GRID_COLUMNS) - 1;
     const to = Math.max(0, Math.min(line, lastLine));
-    if (index === 0) return to;
+    if (steps === 0) return to;
     const lines = sheet.lines(axis === 'row' ? 'rows' : 'columns');
     const hidden = lines.flatMap(([span, attrs]) => (attrs.hidden ? [span] : []));
     if (axis === 'row') {
@@ -69,7 +68,7 @@ function lineOnScreen(sheet: Sheet, axis: Axis, line: number, index: number): nu
             at = forward ? run[1] + 1 : run[0] - 1;
         }
     };
-    return walk(index > 0) ?? walk(index < 0) ?? to;
+    return walk(steps > 0) ?? walk(steps < 0) ?? to;
 }
 
 // Extends the last range to row `to.row` or column `to.column`, and the view follows its far end.
@@ -78,14 +77,14 @@ export function extendFocusTo(ctx: Context, to: { row?: number; column?: number 
     scrollToHighlightCell(ctx, to.row ?? -1, to.column ?? -1);
 }
 
-// Shift and an arrow key: moves the end of the selection away from its focus by `index` lines down or right, passing a
+// Shift and an arrow key: moves the end of the selection away from its focus by `steps` lines down or right, passing a
 // merge at that end whole. The range then grows over every merge it meets.
-export function moveHighlightRange(ctx: Context, position: 'down' | 'right', index: number) {
+export function moveHighlightRange(ctx: Context, direction: 'down' | 'right', steps: number) {
     const last = ctx.selections?.at(-1);
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet || !last || last.row_focus == null || last.column_focus == null) return;
 
-    const axis: Axis = position === 'down' ? 'row' : 'column';
+    const axis: Axis = direction === 'down' ? 'row' : 'column';
     const lines = axis === 'row' ? last.row : last.column;
     const across = axis === 'row' ? last.column : last.row;
     const focus = axis === 'row' ? last.row_focus : last.column_focus;
@@ -94,14 +93,14 @@ export function moveHighlightRange(ctx: Context, position: 'down' | 'right', ind
     let [first, end] = lines;
     const [focusFirst, focusEnd] = mergeRun(sheet, axis, focus, across, lastLine);
     if (focusFirst > first && focusEnd === end) {
-        if (index > 0) first = mergeRun(sheet, axis, first, across, lastLine)[1];
-        first += index;
+        if (steps > 0) first = mergeRun(sheet, axis, first, across, lastLine)[1];
+        first += steps;
     } else if (focusEnd < end && focusFirst === first) {
-        if (index < 0) end = mergeRun(sheet, axis, end, across, lastLine)[0];
-        end += index;
+        if (steps < 0) end = mergeRun(sheet, axis, end, across, lastLine)[0];
+        end += steps;
     } else if (lineMeetsMerge(sheet, axis, focus, across) || (focus === first && focus === end)) {
-        if (index > 0) end += index;
-        else first += index;
+        if (steps > 0) end += steps;
+        else first += steps;
     }
     first = Math.max(0, Math.min(first, lastLine));
     end = Math.max(0, Math.min(end, lastLine));

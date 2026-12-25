@@ -10,6 +10,8 @@ import type { Cell, FilterConditionName, SingleRange } from '../engine/types';
 
 export type { Cell, DataValidationRule, FilterConditionName, RuleKind, SingleRange };
 
+export type Axis = 'row' | 'column';
+
 export type PixelRect = {
     top: number;
     left: number;

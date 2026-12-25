@@ -235,26 +235,21 @@ export function getValidationHint(ctx: GridView, r: number, c: number): Validati
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet) return undefined;
 
-    let kind: HintKind | undefined;
-    let text = '';
+    const position = cellRectAt(ctx, r, c);
     // One card serves both, and a rejection wins because it is more urgent than the prompt.
     if (!isRealNull(scalarText(sheet, r, c)) && !cellPassesRule(ctx, rule, sheet.scalar(r, c), sheet.display(r, c))) {
-        kind = 'invalid';
-        text = describeValidationRule(rule, 'invalid');
-    } else if (rule.help !== undefined) {
-        kind = 'prompt';
-        text = rule.help || describeValidationRule(rule, 'prompt');
+        return { kind: 'invalid', text: describeValidationRule(rule, 'invalid'), position };
     }
-    if (!kind || !text) return undefined;
-
-    return { kind, text, position: cellRectAt(ctx, r, c) };
+    if (rule.help === undefined) return undefined;
+    const text = rule.help || describeValidationRule(rule, 'prompt');
+    return text ? { kind: 'prompt', text, position } : undefined;
 }
 
 // The side of the square the list opens from, at the right edge of its cell.
 const LIST_ANCHOR_SIZE = 20;
 
 // Moves the hidden list anchor onto the focus cell when its rule is a list, and hides it otherwise.
-export function cellFocus(ctx: Context, r: number, c: number) {
+export function placeListAnchor(ctx: Context, r: number, c: number) {
     // The list closes for everyone, viewers included. Otherwise a user who lost edit rights would keep a list the last
     // edit session left open.
     ctx.validationListOpen = false;

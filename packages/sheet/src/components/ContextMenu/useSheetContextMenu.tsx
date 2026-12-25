@@ -33,7 +33,7 @@ import { useCallback, useContext } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
 import { useDialog, useDialogProps } from '../../hooks/useDialog';
-import type { ContextMenuPoint, SheetMenuArea } from '../../state';
+import type { Axis, ContextMenuPoint, SheetMenuArea } from '../../state';
 import {
     activeCell,
     flushPendingCopy,
@@ -50,8 +50,6 @@ import { deleteLines, insertLines } from '../../state/writers/lines';
 import { insertTickBox } from '../../state/writers/rules';
 import { saveEditThen } from '../../state/writers/typing';
 import { ResizeDialog } from '../ResizeDialog';
-
-type Axis = 'row' | 'column';
 
 // One menu per area, reused for every right click in it. The onContextMenu it returns selects what was clicked and
 // opens the shared ContextMenuAnchor at the pointer.

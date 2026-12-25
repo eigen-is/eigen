@@ -86,7 +86,7 @@ export const RowHeader: React.FC = () => {
                 const workbookContainer = refs.workbookContainer.current;
                 const cellArea = refs.cellArea.current;
                 if (!workbookContainer || !cellArea) return;
-                handleSizeHandleMouseDown(draftCtx, nativeEvent, 'rows', workbookContainer, cellArea);
+                handleSizeHandleMouseDown(draftCtx, nativeEvent, 'row', workbookContainer, cellArea);
             });
             e.stopPropagation();
         },
@@ -100,7 +100,7 @@ export const RowHeader: React.FC = () => {
                 const workbookContainer = refs.workbookContainer.current;
                 const cellArea = refs.cellArea.current;
                 if (!workbookContainer || !cellArea) return;
-                handleFreezeHandleMouseDown(draftCtx, nativeEvent, 'rows', workbookContainer, cellArea);
+                handleFreezeHandleMouseDown(draftCtx, nativeEvent, 'row', workbookContainer, cellArea);
             });
             e.stopPropagation();
         },
@@ -135,9 +135,8 @@ export const RowHeader: React.FC = () => {
                 onContextMenu={onContextMenu}
                 {...longPress.bind(null)}
             >
-                {/* The container is pulled up 2px by its margin and padding. This wrapper moves 2px back down, so the
-                    regions inside use grid coordinates. The offset must sit on an ancestor, because OverlayRegion pins
-                    its content to the origin of its containing block. */}
+                {/* The strip's margin and padding pull it up 2px, and this wrapper moves the regions back onto the grid's
+                    coordinates. It is an ancestor, as OverlayRegion pins its content to its containing block. */}
                 <div style={{ position: 'absolute', top: 2, right: 0, bottom: 0, left: 0, pointerEvents: 'none' }}>
                     {/* Each region draws every selected highlight in content coordinates. Its clip shows only its own
                         part. */}

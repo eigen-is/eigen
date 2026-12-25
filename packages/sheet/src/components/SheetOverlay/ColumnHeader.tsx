@@ -88,7 +88,7 @@ export const ColumnHeader: React.FC = () => {
                 const workbookContainer = refs.workbookContainer.current;
                 const cellArea = refs.cellArea.current;
                 if (!workbookContainer || !cellArea) return;
-                handleSizeHandleMouseDown(draftCtx, nativeEvent, 'columns', workbookContainer, cellArea);
+                handleSizeHandleMouseDown(draftCtx, nativeEvent, 'column', workbookContainer, cellArea);
             });
             e.stopPropagation();
         },
@@ -110,7 +110,7 @@ export const ColumnHeader: React.FC = () => {
                 const workbookContainer = refs.workbookContainer.current;
                 const cellArea = refs.cellArea.current;
                 if (!workbookContainer || !cellArea) return;
-                handleFreezeHandleMouseDown(draftCtx, nativeEvent, 'columns', workbookContainer, cellArea);
+                handleFreezeHandleMouseDown(draftCtx, nativeEvent, 'column', workbookContainer, cellArea);
             });
             e.stopPropagation();
         },
@@ -156,7 +156,6 @@ export const ColumnHeader: React.FC = () => {
                     {changesLines && (
                         <div
                             className="sheet-cols-change-size"
-                            id="sheet-cols-change-size"
                             onMouseDown={onColSizeHandleMouseDown}
                             onDoubleClick={onColSizeHandleDoubleClick}
                             style={{

@@ -8,7 +8,7 @@ import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import { disjoint } from '@workspace/lib/sheets/rect';
 import type { Context, GridView } from '../context';
-import type { Selection, SingleRange, TakenRange } from '../types';
+import type { Axis, Selection, SingleRange, TakenRange } from '../types';
 import { grownOverMerges, rectOf } from './cell';
 import { cellRectAt, lineEdges } from './location';
 
@@ -96,7 +96,7 @@ export function extendSelection(ctx: Context, to: { row?: number; column?: numbe
 
 // Spans whole rows, or whole columns, from the last range's focus to `line`, every line across that the grid lays out
 // now. They grow over no merge, as in Google Sheets, or a delete would take lines the person never pressed.
-export function extendWholeLines(ctx: Context, axis: 'row' | 'column', line: number) {
+export function extendWholeLines(ctx: Context, axis: Axis, line: number) {
     const last = ctx.selections?.at(-1);
     const focus = activeCell(ctx.selections)?.[axis];
     if (!last || focus == null) return;
