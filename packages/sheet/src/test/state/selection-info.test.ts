@@ -23,7 +23,7 @@ function fixture() {
 describe('calcSelectionInfo', () => {
     it('computes stats for currency/accounting cells from the value, never the display string', () => {
         expect(calcSelectionInfo(fixture())).toEqual({
-            numberC: 3,
+            numberCount: 3,
             count: 4,
             sum: '1076.50',
             max: '1234.50',

@@ -80,7 +80,7 @@ A paste asked for as values that brings the copy's own text lands the copy's val
 
 A copied chart works the same way. The wire carries its inline copy, and the workbook keeps the chart itself beside it (`copiedChart` on its global cache). A paste of parts equal to that copy into the workbook it came from stores the chart's own fields, records of their own, so the duplicate stays linked to its cells, as Google's does; a paste anywhere else stores the inline copy. The note is per mounted workbook, so another tab of the same file pastes the inline copy.
 
-A sheets menu copy has no native event either, and the async writer cannot set the custom type. So `copy` keeps what it built as the pending copy and `flushPendingCopy` fires `execCommand('copy')`, and the Workbook's `copy` listener takes it with `consumePendingCopy` and writes every flavor (`packages/sheet/src/state/modules/clipboard.ts`). A docs menu copy fires `execCommand` too, for the editor's own handlers ([DOCS.md](DOCS.md#a-docs-copy-with-an-image-writes-its-items-in-order-and-a-docs-paste-reads-its-html)).
+A sheets menu copy has no native event either, and the async writer cannot set the custom type. So `copySelection` keeps what it built as the pending copy and `flushPendingCopy` fires `execCommand('copy')`, and the Workbook's `copy` listener takes it with `consumePendingCopy` and writes every flavor (`packages/sheet/src/state/modules/clipboard.ts`). A docs menu copy fires `execCommand` too, for the editor's own handlers ([DOCS.md](DOCS.md#a-docs-copy-with-an-image-writes-its-items-in-order-and-a-docs-paste-reads-its-html)).
 
 ## A canvas selection rides as its stored records
 

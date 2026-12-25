@@ -69,7 +69,7 @@ export function copyChart(
 
 // A copy or a cut of the selection, hidden cells too, as a paste in this tab would land them. The Eigen text item holds
 // the text unquoted, since a consumer reads it as text rather than as TSV.
-export function copy(ctx: Context, cut = false) {
+export function copySelection(ctx: Context, cut = false) {
     const ranges = ctx.selections ?? [];
     const sheetId = ctx.currentSheetId;
     const sheet = ctx.book.sheet(sheetId);

@@ -5,7 +5,7 @@ import { describe, expect, test } from 'bun:test';
 import type { ComputeMap } from '../../../engine/conditional-format';
 import { handleCopy } from '../../../state/events/copy';
 import { getStyleByCell } from '../../../state/modules/cell';
-import { consumePendingCopy, copy } from '../../../state/modules/clipboard';
+import { consumePendingCopy, copySelection } from '../../../state/modules/clipboard';
 import { dropdownItems } from '../../../state/modules/data-validation';
 import { workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
@@ -72,7 +72,7 @@ describe('a copy of the book', () => {
         const ctx = bookContext(sample(), {
             selections: [{ row: [2, 2], column: [0, 1], row_focus: 2, column_focus: 0 }],
         });
-        copy(ctx);
+        copySelection(ctx);
         expect(consumePendingCopy()?.html).toContain(
             'style="height:20px;background:#00ff00;text-align:right;font-weight:bold;border-left:1px solid #00ff00;border-top:1px solid #ff0000;">merged',
         );

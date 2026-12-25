@@ -9,14 +9,14 @@ export function SelectionStats() {
     const book = useWorkbook((c) => c.book);
     const currentSheetId = useWorkbook((c) => c.currentSheetId);
     const selections = useWorkbook((c) => c.selections);
-    const { count, numberC, sum, average, max, min } = calcSelectionInfo({ book, currentSheetId, selections });
+    const { count, numberCount, sum, average, max, min } = calcSelectionInfo({ book, currentSheetId, selections });
 
     const stats = [
         count ? `Count: ${count}` : null,
-        numberC && sum ? `Sum: ${sum}` : null,
-        numberC && average ? `Average: ${average}` : null,
-        numberC && max ? `Max: ${max}` : null,
-        numberC && min ? `Min: ${min}` : null,
+        numberCount && sum ? `Sum: ${sum}` : null,
+        numberCount && average ? `Average: ${average}` : null,
+        numberCount && max ? `Max: ${max}` : null,
+        numberCount && min ? `Min: ${min}` : null,
     ].filter((s): s is string => s !== null);
     if (stats.length === 0) return null;
 
