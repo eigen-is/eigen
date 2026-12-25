@@ -1,5 +1,3 @@
-// Guards patches/yjs@13.6.33.patch: each test fails without it. Yjs brings a deleted paragraph or shape back as a copy,
-// and an older undo step then has to find its place in the copy, or do nothing once a peer deleted it.
 import { expect, test } from 'bun:test';
 import * as Y from 'yjs';
 
