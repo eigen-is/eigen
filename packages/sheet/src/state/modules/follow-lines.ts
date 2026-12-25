@@ -17,8 +17,9 @@ type Follow = (rows: boolean, first: number, last: number) => Span | null;
 
 // `asked` are the tab's own batches the worker had not answered before this message. The one exception to following
 // is the line an own insert makes: the person asked for it where they stand, so a selection standing there keeps its
-// address, from the moment the insert is sent, under a peer's lines too, since the insert lands on the rows it names.
-// A cell open there stays for an asked insert only, whose line is empty: one a press gives back holds its old text.
+// row, or its column, from the moment the insert is sent, under a peer's lines too, since the insert lands on the lines
+// it names. A cell open there stays for an asked insert only, whose line is empty: one a press gives back holds its old
+// text.
 export function followLines(ctx: Context, lines: MovedLines, asked: readonly Op[]): void {
     const takenBack = lines.takenBack.map((op) => ({ op, map: new LineMap({ ...op, insert: !op.insert }) }));
     const landed = lines.landed.map((op) => ({ op, map: new LineMap(op) }));
@@ -46,23 +47,20 @@ export function followLines(ctx: Context, lines: MovedLines, asked: readonly Op[
         };
     };
     const here = follow(ctx.currentSheetId);
-    // A field that picks a range takes a selection that moved for a pick. An open cell takes the selection along, as its
-    // editor is drawn there.
     const open = ctx.editingCellPosition;
-    const [row, column] = open;
-    const cellMoves = open.length > 0 && !onNewLine(ctx, asked, { row, column });
-    const selectionMoves =
-        cellMoves ||
-        !(
-            ctx.pickingRange ||
-            onNewLine(ctx, [...asked, ...(lines.own ? lines.landed : [])], activeCell(ctx.selections))
-        );
-    if (cellMoves) {
-        const cell = cellAfter(here, open);
+    const isOpen = open.length > 0;
+    const stands = isOpen ? { row: open[0], column: open[1] } : activeCell(ctx.selections);
+    const made = isOpen || !lines.own ? asked : [...asked, ...lines.landed];
+    const held: Follow = (rows, first, last) =>
+        onNewLine(ctx, made, rows, rows ? stands?.row : stands?.column) ? [first, last] : here(rows, first, last);
+    if (isOpen) {
+        const cell = cellAfter(held, open);
         if (cell) ctx.editingCellPosition = cell;
         else ctx.editingCellGone = true;
     }
-    if (selectionMoves) ctx.selections = selectionsAfter(here, ctx.selections);
+    // A field that picks a range takes a selection that moved for a pick. An open cell takes the selection along, as its
+    // editor is drawn there.
+    if (isOpen || !ctx.pickingRange) ctx.selections = selectionsAfter(held, ctx.selections);
     if (!lines.own) {
         ctx.sheetViewRecord = mapValues(ctx.sheetViewRecord, (record, sheet) => ({
             ...record,
@@ -90,13 +88,14 @@ export function followLines(ctx: Context, lines: MovedLines, asked: readonly Op[
     ctx.linkCard = undefined;
 }
 
-// Whether one of these ops inserts a line of the sheet on screen at the address of this cell.
-function onNewLine(ctx: Context, ops: readonly Op[], cell: { row: number; column: number } | null): boolean {
-    const makes = (op: Op): op is LinesOp => op.kind === 'lines' && op.insert && op.sheet === ctx.currentSheetId;
-    return ops.filter(makes).some(({ rows, spans }) => {
-        const line = rows ? cell?.row : cell?.column;
-        return line !== undefined && spans.some(([first, last]) => first <= line && line <= last);
-    });
+// Whether one of these ops inserts this row or column of the sheet on screen.
+function onNewLine(ctx: Context, ops: readonly Op[], rows: boolean, line: number | undefined): boolean {
+    const makes = (op: Op): op is LinesOp =>
+        op.kind === 'lines' && op.insert && op.sheet === ctx.currentSheetId && op.rows === rows;
+    return (
+        line !== undefined &&
+        ops.filter(makes).some(({ spans }) => spans.some(([first, last]) => first <= line && line <= last))
+    );
 }
 
 // The cell where it stands now, or null when it is deleted.

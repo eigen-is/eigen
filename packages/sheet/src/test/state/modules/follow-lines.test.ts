@@ -157,8 +157,15 @@ describe("the tab's own line edits", () => {
         expect([answered.editingCellPosition, answered.selections]).toEqual([[4, 1], [selected([4, 4], [1, 1])]]);
     });
 
+    test("follow a peer's column while an own row waits, as the insert names only its row", () => {
+        const peers: MovedLines = { takenBack: [], landed: [linesOp(false, true, 0, 1)], own: false };
+        const waiting = afterLines(open, peers, [rowHere]);
+        expect([waiting.editingCellPosition, waiting.selections]).toEqual([[3, 2], [selected([3, 3], [2, 2])]]);
+        expect(afterLines(held, peers, [rowHere]).selections).toEqual([selected([3, 3], [2, 2])]);
+    });
+
     test('leave the selection on a line a press gives back, and move a cell open there off its text', () => {
-        expect(afterPress(held, rowHere).selections).toBe(held.selections);
+        expect(afterPress(held, rowHere).selections).toEqual(held.selections);
         const moved = afterPress(open, rowHere);
         expect([moved.editingCellPosition, moved.selections]).toEqual([[4, 1], [selected([4, 4], [1, 1])]]);
     });
