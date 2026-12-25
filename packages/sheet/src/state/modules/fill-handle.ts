@@ -1,34 +1,34 @@
-// The fill handle: dragging the selection's corner shows the range a fill would cover, and the drop fills it from
-// the selection, continuing the series its cells start. The canvas overlay's mouse handlers call in.
+// Dragging the fill handle, the selection's corner: onFillStart grabs it, onFill shows the range a fill would cover, and
+// onFillEnd fills it from the selection, continuing the series its cells start. The overlay's mouse handlers call all
+// three.
 
 import type { Rect } from '@workspace/lib/sheets/ops';
 import type { Context } from '../context';
 import type { Apply } from '../session';
-import type { PixelRect, Selection } from '../types';
+import type { Selection } from '../types';
 import { fill } from '../writers/blocks';
 import { lineAt, sheetPoint } from './location';
 import { normalizeSelection } from './selection';
+import { showDragPreview } from './selection-geometry';
 
-export function createDropCellRange(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement, container: HTMLDivElement) {
+const PREVIEW = '.sheet-cell-selected-extend';
+
+export function onFillStart(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement, container: HTMLDivElement) {
     ctx.cellSelectExtending = true;
     ctx.dragging = true;
 
     const { x, y } = sheetPoint(ctx, e, cellArea);
     const [rowTop, rowBottom] = lineAt(y, ctx.visibledatarow);
     const [colLeft, colRight] = lineAt(x, ctx.visibledatacolumn);
-    showDropCellSelection(
-        { left: colLeft, width: colRight - colLeft - 1, top: rowTop, height: rowBottom - rowTop - 1 },
-        container,
-    );
+    showDragPreview(container, PREVIEW, {
+        left: colLeft,
+        width: colRight - colLeft - 1,
+        top: rowTop,
+        height: rowBottom - rowTop - 1,
+    });
 }
 
-// How many rows and how many columns a cell lies outside the selection. A fill takes the axis it is further out on,
-// rows on a tie, in the preview and at the drop alike.
-function linesOut({ row: [top, bottom], column: [left, right] }: Selection, row: number, column: number) {
-    return [Math.max(top - row, row - bottom, 0), Math.max(left - column, column - right, 0)];
-}
-
-export function onDropCellSelect(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement, container: HTMLDivElement) {
+export function onFill(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement, container: HTMLDivElement) {
     const { x, y } = sheetPoint(ctx, e, cellArea);
     const [rowTop, rowBottom, row] = lineAt(y, ctx.visibledatarow);
     const [colLeft, colRight, column] = lineAt(x, ctx.visibledatacolumn);
@@ -53,19 +53,19 @@ export function onDropCellSelect(ctx: Context, e: MouseEvent, cellArea: HTMLDivE
         }
     }
 
-    showDropCellSelection({ left, width, top, height }, container);
+    showDragPreview(container, PREVIEW, { left, width, top, height });
 }
 
 // The drop of a fill: the selection continues toward the dropped cell, as the preview showed it, and the selection grows
 // over what it covers with its active cell kept, as in Excel.
-export function onDropCellSelectEnd(
+export function onFillEnd(
     ctx: Context,
     apply: Apply,
     e: MouseEvent,
     cellArea: HTMLDivElement,
     container: HTMLDivElement,
 ) {
-    hideDropCellSelection(container);
+    showDragPreview(container, PREVIEW, null);
     if (!ctx.cellSelectExtending) return;
     ctx.cellSelectExtending = false;
     const { x, y } = sheetPoint(ctx, e, cellArea);
@@ -92,21 +92,8 @@ export function onDropCellSelectEnd(
     ]);
 }
 
-// The extend preview renders once per overlay pane region; write every copy, as each region's clip shows its portion.
-function showDropCellSelection({ width, height, top, left }: PixelRect, container: HTMLDivElement) {
-    for (const selectedExtend of container.querySelectorAll('.sheet-cell-selected-extend')) {
-        if (!(selectedExtend instanceof HTMLElement)) continue;
-        selectedExtend.style.left = `${left}px`;
-        selectedExtend.style.width = `${width}px`;
-        selectedExtend.style.top = `${top}px`;
-        selectedExtend.style.height = `${height}px`;
-        selectedExtend.style.display = 'block';
-    }
-}
-
-function hideDropCellSelection(container: HTMLDivElement) {
-    for (const selectedExtend of container.querySelectorAll('.sheet-cell-selected-extend')) {
-        if (!(selectedExtend instanceof HTMLElement)) continue;
-        selectedExtend.style.display = 'none';
-    }
+// How many rows and how many columns a cell lies outside the selection. A fill takes the axis it is further out on,
+// rows on a tie, in the preview and at the drop alike.
+function linesOut({ row: [top, bottom], column: [left, right] }: Selection, row: number, column: number) {
+    return [Math.max(top - row, row - bottom, 0), Math.max(left - column, column - right, 0)];
 }

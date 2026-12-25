@@ -11,7 +11,7 @@ export * from './condition-format';
 export * from './currencies';
 export * from './cursor';
 export * from './data-validation';
-export * from './drop-cell';
+export * from './fill-handle';
 export * from './filter';
 export * from './filter-menu';
 export * from './floating';

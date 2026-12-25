@@ -6,11 +6,15 @@ import type { Rect } from '@workspace/lib/sheets/ops';
 import { clamp } from 'es-toolkit';
 import type { Context } from '../context';
 import type { Apply } from '../session';
-import type { GlobalCache, PixelRect, Selection } from '../types';
+import type { GlobalCache, Selection } from '../types';
 import { moveCells } from '../writers/cells';
 import { lineAt, lineEdges, sheetPoint } from './location';
 import { normalizeSelection } from './selection';
+import { showDragPreview } from './selection-geometry';
 
+const PREVIEW = '.sheet-cell-selected-move';
+
+// A press that moves fewer pixels than this on both axes is a click and moves no cells.
 const DRAG_CELL_THRESHOLD = 8;
 
 export function onCellsMoveStart(
@@ -38,7 +42,7 @@ export function onCellsMoveStart(
 
     ctx.cellSelectMoveIndex = [rowGrabbed, columnGrabbed];
 
-    showMovePreview(container, {
+    showDragPreview(container, PREVIEW, {
         left: columnStart,
         top: rowStart,
         width: columnEnd - columnStart - 1,
@@ -71,7 +75,7 @@ export function onCellsMove(
     const [rowStart] = lineEdges(row[0], ctx.visibledatarow);
     const rowEnd = ctx.visibledatarow[row[1]];
 
-    showMovePreview(container, {
+    showDragPreview(container, PREVIEW, {
         left: columnStart,
         top: rowStart,
         width: columnEnd - columnStart - 2,
@@ -87,7 +91,7 @@ export function onCellsMoveEnd(
     cellArea: HTMLDivElement,
     container: HTMLDivElement,
 ) {
-    showMovePreview(container, null);
+    showDragPreview(container, PREVIEW, null);
     if (!ctx.cellSelectMoving) return;
     ctx.cellSelectMoving = false;
     if (globalCache.dragCellStartPos != null) return;
@@ -128,20 +132,4 @@ function moveLanding(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement, rang
     const row = clamp(range.row[0] - rowGrabbed + lineAt(y, ctx.visibledatarow)[2], 0, rowLast);
     const column = clamp(range.column[0] - columnGrabbed + lineAt(x, ctx.visibledatacolumn)[2], 0, columnLast);
     return { row: [row, row + rowSpan], column: [column, column + columnSpan] };
-}
-
-// The preview renders once per pane, and each pane's clip shows its part. Null hides it.
-function showMovePreview(container: HTMLDivElement, box: PixelRect | null) {
-    for (const ele of container.querySelectorAll('.sheet-cell-selected-move')) {
-        if (!(ele instanceof HTMLElement)) continue;
-        if (!box) {
-            ele.style.display = 'none';
-            continue;
-        }
-        ele.style.left = `${box.left}px`;
-        ele.style.top = `${box.top}px`;
-        ele.style.width = `${box.width}px`;
-        ele.style.height = `${box.height}px`;
-        ele.style.display = 'block';
-    }
 }

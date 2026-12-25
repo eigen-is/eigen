@@ -15,9 +15,9 @@ import type { OverlayRegionSpec, Presence } from '../../state';
 import {
     cellGlyphAtPointer,
     cellSelection,
-    createDropCellRange,
     freezeOf,
     onCellsMoveStart,
+    onFillStart,
     paneOfCell,
     rangeBox,
 } from '../../state';
@@ -68,7 +68,7 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
             const container = containerRef.current;
             if (!container) return;
             if (handle === 'fill') {
-                createDropCellRange(draftCtx, nativeEvent, cellArea, container);
+                onFillStart(draftCtx, nativeEvent, cellArea, container);
             } else {
                 onCellsMoveStart(draftCtx, refs.globalCache, nativeEvent, cellArea, container);
             }

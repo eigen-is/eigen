@@ -7,7 +7,7 @@ import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/l
 import { isEqual } from 'es-toolkit';
 import type { Context } from '../context';
 import { cellGlyphAt } from '../modules/cell-glyph';
-import { onDropCellSelect, onDropCellSelectEnd } from '../modules/drop-cell';
+import { onFill, onFillEnd } from '../modules/fill-handle';
 import { getFilterButtonAtPosition } from '../modules/filter';
 import { handleFormulaInput } from '../modules/formula-editor';
 import { dragPick } from '../modules/formula-range';
@@ -117,7 +117,7 @@ export function handleOverlayMouseUp(
         dropFreeze(ctx, apply, true, Math.min(viewY, height), container);
     }
 
-    onDropCellSelectEnd(ctx, apply, e, cellArea, container);
+    onFillEnd(ctx, apply, e, cellArea, container);
 }
 
 // A freeze line dropped at `at` px into the view freezes the lines before the nearer edge of the line it is on, and at
@@ -169,7 +169,7 @@ function mouseRender(
     } else if (ctx.cellSelectMoving) {
         // onCellsMove draws it, so the drags below must not run during one.
     } else if (ctx.cellSelectExtending) {
-        onDropCellSelect(ctx, e, cellArea, container);
+        onFill(ctx, e, cellArea, container);
     } else if (ctx.colsResizing) {
         renderColResize(ctx, e, cellArea, container);
     } else if (ctx.rowsResizing) {
