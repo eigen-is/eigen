@@ -400,10 +400,11 @@
   },
   "trustedDependencies": [],
   "patchedDependencies": {
+    "numfmt@4.1.5": "patches/numfmt@4.1.5.patch",
     "rrule@2.8.1": "patches/rrule@2.8.1.patch",
     "ical.js@2.2.1": "patches/ical.js@2.2.1.patch",
     "elysia@1.4.33": "patches/elysia@1.4.33.patch",
-    "numfmt@4.1.5": "patches/numfmt@4.1.5.patch",
+    "yjs@13.6.33": "patches/yjs@13.6.33.patch",
   },
   "overrides": {
     "jsdom": "^29.1.1",
