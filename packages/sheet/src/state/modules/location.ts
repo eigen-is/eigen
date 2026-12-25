@@ -72,14 +72,13 @@ export function cellRectAt(ctx: GridView, r: number, c: number): CellRect {
 export function getCellRowColumn(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement) {
     const { x, y } = sheetPoint(ctx, e, cellArea);
     if (x > (ctx.visibledatacolumn.at(-1) ?? 0) || y > (ctx.visibledatarow.at(-1) ?? 0)) return undefined;
-    let r = lineAt(y, ctx.visibledatarow)[2];
-    let c = lineAt(x, ctx.visibledatacolumn)[2];
+    return cellAt(ctx, x, y);
+}
 
-    const merged = mergeBorder(ctx, r, c);
-    if (merged) {
-        [, , r] = merged.row;
-        [, , c] = merged.column;
-    }
-
+// The cell at a place on the sheet, the last one past the end, and the first one of the merge it lies in.
+export function cellAt(ctx: GridView, x: number, y: number): { r: number; c: number } {
+    const row = lineAt(y, ctx.visibledatarow)[2];
+    const column = lineAt(x, ctx.visibledatacolumn)[2];
+    const [r, c] = ctx.book.sheet(ctx.currentSheetId)?.merge(row, column) ?? [row, column];
     return { r, c };
 }
