@@ -56,7 +56,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Typing after a link** — text you type after a link, such as in Docs, Mail and Stickies, is plain text and no longer part of the link
 - **Cropped and flipped pictures from Office** — Slides, Docs and Sheets show them as in the file, also phone photos in PowerPoint and Excel files, no longer squashed or the wrong way round
 - **Long tables in a PDF** — in a PDF or a printout from Docs, a table's header row repeats at the top of every page
-- **Typing in Sheets** — what you type in a cell is saved when you go to another tab before pressing Enter, sort or insert rows from a menu, or when its row or column is hidden. It could be lost
+- **Typing in Sheets** — what you type in a cell is saved when you go to another tab before pressing Enter, sort or insert rows from a menu, or when its row or column is hidden. It could be lost or land in another cell
 - **Working together in Sheets** — when someone inserts or deletes rows or columns, the cell you type in, your selection and what you copied stay on their own cells. Your text could land in another cell
 - **The formula bar in Sheets** — text you type or paste there reaches the cell, where it could be lost in a cell with bold or colored words. Those words keep their styles
 - **Picking cells for a formula in Sheets** — drag over cells while you type in the formula bar to put their range in. A drag from the edge of the open cell picks a range too, where it moved the cell, and ⌘-click adds a second one on a Mac
