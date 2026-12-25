@@ -66,6 +66,8 @@ beforeEach(() => {
             const held = answers.get(pathname.match(/\/path\/([^/]+)$/)?.[1] ?? '');
             if (held) return held.promise;
             if (pathname.endsWith('/breadcrumb')) return Response.json(above);
+            // What a card, a message or a calendar file holds never comes: these tests look at what is asked for.
+            if (/\/(vcard|eml|ics)-preview$/.test(pathname)) return Promise.withResolvers<Response>().promise;
             return Response.json(pathname.endsWith('/watch') ? { direct: false } : []);
         },
         { preconnect: () => {} },
