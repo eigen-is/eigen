@@ -7,7 +7,7 @@ const { act, createElement } = await import('react');
 const { CELL_EDITOR, EDITORS, lines, mountWorkbook } = await import('../mounted-workbook');
 const { CellRangeDialog } = await import('../../../components/CellRangeDialog');
 const { useDialog } = await import('../../../hooks/useDialog');
-const { selectionText } = await import('../../../state');
+const { handleFormatPainter, selectionText } = await import('../../../state');
 const { changeSheet } = await import('../../../state/view');
 const { selectionTextOffsets, selectTextOffsets } = await import('../../../state/modules/cursor');
 type Op = import('@workspace/lib/sheets/ops').Op;
@@ -120,6 +120,17 @@ test("a press on the selection's border that a peer's row ends takes no threshol
         undefined,
         'none',
     ]);
+});
+
+test.each([
+    ['row', '.sheet-row-header', { clientX: -5, clientY: 29 }],
+    ['column', '.sheet-col-header', { clientX: 130, clientY: -5 }],
+])('a right click on a %s header paints no format, and leaves the painter on', async (_, header, at) => {
+    const grid = await mount();
+    await grid.pressCell(4, 3);
+    await grid.step(handleFormatPainter);
+    for (const type of ['mousedown', 'mouseup']) await grid.send(header, type, { ...at, button: 2 });
+    expect([grid.batches, grid.context().painterSource?.sheetId]).toEqual([[], 's1']);
 });
 
 test('a switch of sheets ends a cell drag on both', async () => {

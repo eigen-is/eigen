@@ -73,7 +73,8 @@ export function handleOverlayMouseUp(
         }
     }
 
-    if (ctx.selectionActive && ctx.painterSource && !ctx.pickingRange) {
+    // A right press on a header selects its line for the menu, and paints nothing.
+    if (ctx.selectionActive && ctx.painterSource && !ctx.pickingRange && e.button !== 2) {
         paintFormat(ctx, apply);
         cancelFormatPainter(ctx);
     }
