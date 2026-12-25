@@ -125,9 +125,9 @@ test.each<[string, (grid: Grid) => Promise<unknown>]>([
     expect([document.activeElement === editor, selectionTextOffsets(editor)]).toEqual([true, { start: 2, end: 2 }]);
 });
 
-// B1:B3 selected with B3 open, B1:B2 holding 3 and 1, and a filter over them for the sorts of its menu.
+// B1:B3 selected with B3 open, holding 3, 1 and no, and a filter over them for the sorts of its menu.
 async function mountSort() {
-    const grid = await mount({ B1: 3, B2: 1 });
+    const grid = await mount({ B1: 3, B2: 1, B3: 'no' });
     await grid.step((ctx) => {
         ctx.selections = [{ row: [0, 2], column: [1, 1], row_focus: 2, column_focus: 1 }];
     });
@@ -179,6 +179,8 @@ test.each(SORTS)('%s sorts nothing while a rule refuses the text, which stays op
     await choose(grid);
     expect([grid.batches, grid.context().editingCellPosition]).toEqual([[], [2, 1]]);
     expect(grid.find(CELL_EDITOR).textContent).toBe('maybe');
+    // While that menu is open the grid takes no key, so an Enter would not save the text once it is fixed.
+    expect(grid.context().filterContextMenu).toBeUndefined();
 });
 
 const LINKS: [string, (grid: Grid) => Promise<void>][] = [
@@ -258,7 +260,9 @@ test('a text typed in a new row stays open and is typed nowhere once Undo takes 
     await grid.undo();
     await grid.key(CELL_EDITOR, { key: 'Enter', keyCode: 13 });
     expect(toastError.mock.calls).toEqual([
-        ['The row or column you were typing in is gone. Copy your text, then clear the text or press Escape.'],
+        [
+            'The row or column you were typing in is gone. Copy your text, then clear it and press Enter, or press Escape.',
+        ],
     ]);
     expect(grid.find(CELL_EDITOR).textContent).toBe('mine');
     expect(grid.column().slice(0, 5)).toEqual(['one', 'two', 'three', 'four', null]);

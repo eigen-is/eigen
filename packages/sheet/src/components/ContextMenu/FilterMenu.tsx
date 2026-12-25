@@ -256,12 +256,14 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
     }, []);
 
     // The rows below the header sort, by this column.
-    const sortData = (ascending: boolean) =>
+    const sortData = (ascending: boolean) => {
         saveEditThen(setContext, (ctx, _, derive) => {
             const menu = ctx.filterContextMenu;
             const rect = shownFilterRect(ctx);
             if (menu && rect) sortRange(ctx, derive, rect, [{ column: menu.col, ascending }], true);
         });
+        close();
+    };
 
     // A condition picked wins over the ticked values: one way of filtering a column, as in Google Sheets. The rows of
     // the values and colors are read again here, as a peer may have moved them since the menu opened.
