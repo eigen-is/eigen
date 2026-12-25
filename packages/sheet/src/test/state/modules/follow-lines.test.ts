@@ -6,7 +6,7 @@ import type { LineStep } from '../../../engine/book/log';
 import { Log } from '../../../engine/book/log';
 import type { Context } from '../../../state/context';
 import { followLines } from '../../../state/modules/follow-lines';
-import type { Selection } from '../../../state/types';
+import type { Selection, SingleRange } from '../../../state/types';
 import { reader, workbookOf } from '../../book';
 import { below, linesOp, randomOf } from '../../engine/book/book-fixtures';
 import { DrawnCases, seedChunks } from '../../seeds';
@@ -131,6 +131,51 @@ test('a drag of cells or of a line edge goes on from the line it took', () => {
     expect(after({ rowsResizing: true, rowsResizeStart: [80, 4] }, rowAbove).rowsResizeStart).toEqual([80, 5]);
     const column = linesOp(false, true, 0, 1);
     expect(after({ colsResizing: true, colsResizeStart: [80, 4] }, column).colsResizeStart).toEqual([80, 5]);
+});
+
+describe('a copied range and the format painter', () => {
+    const range = { row: [3, 4], column: [1, 2] };
+    const moved = { row: [4, 5], column: [1, 2] };
+    const copied = (sheet: string, ...copyRange: SingleRange[]) => ({
+        copyState: { id: 'x', text: '', cut: false, dataSheetId: sheet, copyRange },
+        painterSource: { sheetId: sheet, range },
+        formulaRangeSelections: copyRange,
+    });
+    const ranges = ({ copyState, painterSource, formulaRangeSelections }: Context) => [
+        copyState?.copyRange,
+        painterSource?.range,
+        formulaRangeSelections,
+    ];
+
+    test('move with their cells, the dashed frame too', () => {
+        expect(ranges(after(copied('S', range), rowAbove))).toEqual([[moved], moved, [moved]]);
+    });
+
+    test('of another sheet follow the lines of that sheet, and the frame those of the sheet on screen', () => {
+        expect(ranges(after(copied('T', range), rowAbove))).toEqual([[range], range, [moved]]);
+        expect(ranges(after(copied('T', range), { ...rowAbove, sheet: 'T' }))).toEqual([[moved], moved, [range]]);
+    });
+
+    test('end when all their cells are deleted, and a copy keeps the ranges that are left', () => {
+        const gone = linesOp(true, false, 2, 4);
+        const ended = after(copied('S', range), gone);
+        expect([ended.copyState, ended.painterSource, ended.formulaRangeSelections]).toEqual([
+            undefined,
+            undefined,
+            [],
+        ]);
+        const below = { row: [8, 8], column: [1, 2] };
+        const left = { row: [4, 4], column: [1, 2] };
+        expect(ranges(after(copied('S', range, below), gone))).toEqual([[left], undefined, [left]]);
+    });
+
+    test('are the objects they were where nothing moved', () => {
+        const held = copied('S', range);
+        const ctx = after(held, linesOp(true, true, 5, 1));
+        expect(ctx.copyState).toBe(held.copyState);
+        expect(ctx.painterSource).toBe(held.painterSource);
+        expect(ctx.formulaRangeSelections).toBe(held.formulaRangeSelections);
+    });
 });
 
 describe('the law of a followed cell', () => {

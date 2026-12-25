@@ -18,7 +18,7 @@ import { loadBook } from '../../../engine/book/load-book';
 import { Workbook } from '../../../engine/book/workbook';
 import * as ahead from '../../../state/ahead';
 import type { Context } from '../../../state/context';
-import { handleCopy } from '../../../state/events/copy';
+import { handleCopy, handleCut } from '../../../state/events/copy';
 import { sheetChartSvg } from '../../../state/modules/chart';
 import { conditionalStyles } from '../../../state/modules/condition-format';
 import { createFilterOptions } from '../../../state/modules/filter';
@@ -2089,6 +2089,26 @@ describe('the door: an edit shows at once', () => {
         land();
         const { editingCellPosition, editingCellGone, selections } = session.context();
         expect([editingCellPosition, editingCellGone, selections?.[0].row]).toEqual([[5, 0], undefined, [5, 5]]);
+    });
+
+    test.each([false, true])("a paste after a peer's insert lands the cells that were copied, cut %p", (cut) => {
+        const { session, sheet, land, document } = door([{ id: 'S', cells: { A1: 'one', A2: 'two', A3: 'three' } }]);
+        session.step((ctx) => {
+            ctx.selections = [{ row: [1, 1], column: [0, 0] }];
+            if (cut) handleCut(ctx);
+            else handleCopy(ctx);
+        });
+        const op: Op = { kind: 'lines', sheet: 'S', rows: true, insert: true, spans: [[0, 0]] };
+        document.peers(0, { g: 0, now: 45_000, seed: 1, ops: [op] });
+        land();
+        session.step((ctx, apply, derive) => {
+            ctx.selections = [{ row: [6, 6], column: [0, 0] }];
+            const html = `<table data-copy-id="${ctx.copyState?.id}"></table>`;
+            const clipboard = { getData: (type: string) => (type === 'text/html' ? html : 'two'), files: [] };
+            pasteCells(ctx, apply, derive, clipboard, false);
+        });
+        land();
+        expect([1, 2, 3, 6].map((row) => sheet().value(row, 0))).toEqual(['one', cut ? null : 'two', 'three', 'two']);
     });
 
     test("while an own row delete or a move of cells waits, the next edit is refused, and a peer's edit lands", () => {

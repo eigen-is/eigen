@@ -1,7 +1,7 @@
-// The grid's own addresses after a peer inserted or deleted rows or columns, such as the open cell and the selection.
-// The Context names them by row and column, so without this a text would land on, and Delete would clear, the cell that
-// moved to the old place. The Session runs followLines in the version that shows the moved lines, before the view is
-// laid out. A range moves as its lines do, and nothing here touches the open editor's text or caret.
+// The grid's own addresses after a peer inserted or deleted rows or columns, such as the open cell, the selection and a
+// copied range. The Context names them by row and column, so without this a text would land on, and Delete would clear,
+// the cell that moved to the old place. The Session runs followLines in the version that shows the moved lines, before
+// the view is laid out. A range moves as its lines do, and nothing here touches the open editor's text or caret.
 
 import type { Span } from '@workspace/lib/sheets/ops';
 import { clamp } from 'es-toolkit';
@@ -45,6 +45,19 @@ export function followLines(ctx: Context, lines: readonly LineStep[]): void {
         if (selections === record.selections) continue;
         ctx.sheetViewRecord = { ...ctx.sheetViewRecord, [sheet]: { ...record, selections } };
     }
+    // The dashed frame is of the sheet on screen, whichever sheet the copy or the painter took.
+    ctx.formulaRangeSelections = rangesAfter(here, ctx.formulaRangeSelections);
+    const { copyState, painterSource } = ctx;
+    if (copyState) {
+        const copyRange = rangesAfter(follow(copyState.dataSheetId), copyState.copyRange);
+        // With no cell left to copy, a paste lands the clipboard's own table.
+        if (copyRange.length === 0) ctx.copyState = undefined;
+        else if (copyRange !== copyState.copyRange) ctx.copyState = { ...copyState, copyRange };
+    }
+    if (painterSource) {
+        const range = rangeAfter(follow(painterSource.sheetId), painterSource.range);
+        if (range !== painterSource.range) ctx.painterSource = range ? { ...painterSource, range } : undefined;
+    }
     const dragged = ctx.selections?.at(-1);
     if (ctx.cellSelectMoving && dragged) {
         const [row, column] = ctx.cellSelectMoveIndex;
@@ -70,6 +83,11 @@ function selectionAfter(follow: Follow, held: Selection): Selection | null {
     const column_focus = lineIn(follow, false, held.column_focus ?? held.column[0], range.column);
     const same = range === held && row_focus === held.row_focus && column_focus === held.column_focus;
     return same ? held : { ...held, ...range, row_focus, column_focus };
+}
+
+function rangesAfter(follow: Follow, held: SingleRange[]): SingleRange[] {
+    const after = held.flatMap((range) => rangeAfter(follow, range) ?? []);
+    return after.length === held.length && after.every((next, at) => next === held[at]) ? held : after;
 }
 
 // Whole columns stay whole under a row edit, and whole rows under a column edit.
