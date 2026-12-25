@@ -129,7 +129,7 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
             {formulaRangeSelections.length > 0 && (
                 <div>
                     {formulaRangeSelections.map(({ row, column }) => {
-                        const box = rangeBox(lines, row[0], row[1], column[0], column[1]);
+                        const box = rangeBox(lines, [row[0], column[0], row[1], column[1]]);
                         if (!box) return null;
                         return (
                             <div
@@ -145,7 +145,7 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
             )}
             {outlined.slice(0, MAX_OUTLINED_RANGES).map((range, at) => {
                 const shown = intersect(range, laidOut);
-                const box = shown && rangeBox(lines, shown[0], shown[2], shown[1], shown[3]);
+                const box = shown && rangeBox(lines, shown);
                 if (!box) return null;
                 return (
                     // biome-ignore lint/suspicious/noArrayIndexKey: a rule may name one range twice

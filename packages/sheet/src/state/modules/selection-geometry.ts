@@ -2,17 +2,12 @@
 // what it draws over the grid by it, such as a range a formula picks or a found cell. showDragPreview places the box a
 // drag of the selection draws, outside React, as it follows every mouse move.
 
+import type { Rect } from '@workspace/lib/sheets/ops';
 import type { Context } from '../context';
 import type { PixelRect } from '../types';
 
 // Null where a line is not laid out.
-export function rangeBox(
-    ctx: Pick<Context, 'visibledatarow' | 'visibledatacolumn'>,
-    r1: number,
-    r2: number,
-    c1: number,
-    c2: number,
-) {
+export function rangeBox(ctx: Pick<Context, 'visibledatarow' | 'visibledatacolumn'>, [r1, c1, r2, c2]: Rect) {
     const top = r1 === 0 ? 0 : ctx.visibledatarow[r1 - 1];
     const bottom = ctx.visibledatarow[r2];
     const left = c1 === 0 ? 0 : ctx.visibledatacolumn[c1 - 1];

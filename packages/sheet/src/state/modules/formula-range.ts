@@ -5,7 +5,7 @@
 import { isEqual } from 'es-toolkit';
 import type { Context } from '../context';
 import type { RangeOrWholeAxis, Selection } from '../types';
-import { namedRange, rangeLabel, referenceRange } from './cell';
+import { namedRange, rangeLabel, rectOf, referenceRange } from './cell';
 import { rangeColor } from './color';
 import { selectTextOffsets } from './cursor';
 import { caretTakesRange, endPick, functionHTMLGenerate, updateFunctionHint } from './formula-editor';
@@ -117,8 +117,7 @@ function writePick(
     writeReference(ctx, cellInput, fxInput, reference);
     ctx.picker.picked = picked;
     ctx.picker.picking = picking;
-    ctx.formulaRangeSelect =
-        rangeBox(ctx, picked.row[0], picked.row[1], picked.column[0], picked.column[1]) ?? undefined;
+    ctx.formulaRangeSelect = rangeBox(ctx, rectOf(picked)) ?? undefined;
 }
 
 export function createRangeHighlight(ctx: Context, html: string, ignoreRangeIndex = -1) {
@@ -129,7 +128,7 @@ export function createRangeHighlight(ctx: Context, html: string, ignoreRangeInde
         if (rangeIndex === ignoreRangeIndex) continue;
         const range = referenceRange(ctx, span.textContent || '');
         if (range?.sheetId !== ctx.currentSheetId) continue;
-        const box = rangeBox(ctx, range.row[0], range.row[1], range.column[0], range.column[1]);
+        const box = rangeBox(ctx, rectOf(range));
         if (box) boxes.push({ rangeIndex, ...box, backgroundColor: rangeColor(rangeIndex) });
     }
     ctx.formulaRangeHighlight = boxes;
@@ -143,16 +142,16 @@ function writeReference(
     fxInput: HTMLDivElement | null | undefined,
     reference: RangeOrWholeAxis,
 ) {
-    let $editor = cellInput;
-    let $copyTo = fxInput;
+    let editor = cellInput;
+    let copyTo = fxInput;
     if (document.activeElement?.id === 'sheet-functionbox-cell' && fxInput) {
-        $editor = fxInput;
-        $copyTo = cellInput;
+        editor = fxInput;
+        copyTo = cellInput;
     }
     const text = rangeLabel(ctx, ctx.currentSheetId, reference);
 
     if (!caretTakesRange(ctx) && ctx.picker.picking) {
-        const span = $editor.querySelector(`span[rangeindex='${ctx.picker.changeIndex}']`);
+        const span = editor.querySelector(`span[rangeindex='${ctx.picker.changeIndex}']`);
         if (span instanceof HTMLElement) {
             span.textContent = text;
             selectTextOffsets(span, text.length, text.length);
@@ -165,23 +164,23 @@ function writeReference(
         span.dir = 'auto';
         span.style.color = rangeColor(index);
         span.textContent = text;
-        const refEle = ctx.picker.valueTo;
-        if (refEle?.parentNode) {
+        const before = ctx.picker.valueTo;
+        if (before?.parentNode) {
             // A function picked from the suggestions puts its bracket inside the span the caret was in, and the
             // range goes in after it.
-            const leftPar = $editor.querySelector('.sheet-formula-text-color > .sheet-formula-text-lpar');
+            const leftPar = editor.querySelector('.sheet-formula-text-color > .sheet-formula-text-lpar');
             if (leftPar) {
                 leftPar.after(span);
             } else {
-                refEle.parentNode.insertBefore(span, refEle.nextSibling);
+                before.parentNode.insertBefore(span, before.nextSibling);
             }
         } else {
-            $editor.appendChild(span);
+            editor.appendChild(span);
         }
         ctx.picker.changeIndex = index;
         selectTextOffsets(span, text.length, text.length);
         setFunctionHTMLIndex(index + 1);
     }
 
-    if ($copyTo) $copyTo.innerHTML = $editor.innerHTML;
+    if (copyTo) copyTo.innerHTML = editor.innerHTML;
 }

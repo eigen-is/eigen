@@ -66,8 +66,8 @@ function MatchesInView({ left, top, width, height, fixedLeft, fixedTop }: Props)
     }, [searchHighlights, lines, currentSheetId, active]);
 
     return drawn.map((match) => {
-        const rect = rangeBox({ visibledatarow, visibledatacolumn }, match.r, match.r, match.c, match.c);
-        if (!rect) return null;
+        const box = rangeBox({ visibledatarow, visibledatacolumn }, [match.r, match.c, match.r, match.c]);
+        if (!box) return null;
         return (
             <div
                 key={`${match.r}_${match.c}`}
@@ -75,7 +75,7 @@ function MatchesInView({ left, top, width, height, fixedLeft, fixedTop }: Props)
                     'sheet-search-highlight eigen-search-match',
                     match === active && 'eigen-search-match-active',
                 )}
-                style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}
+                style={box}
             />
         );
     });
