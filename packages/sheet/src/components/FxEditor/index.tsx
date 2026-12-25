@@ -7,8 +7,8 @@ import { useCallback, useContext, useEffect, useState } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import { useFormulaAutocomplete } from '../../hooks/useFormulaAutocomplete';
 import {
-    cancelNormalSelected,
     cellTextHtml,
+    closeCellEditor,
     handleGlobalEnter,
     imeOwnsKey,
     moveHighlightCell,
@@ -98,7 +98,7 @@ export function FxEditor() {
                             break;
                         }
                         case 'Escape': {
-                            cancelNormalSelected(draftCtx);
+                            closeCellEditor(draftCtx);
                             moveHighlightCell(draftCtx, 'down', 0);
                             e.preventDefault();
                             e.stopPropagation();

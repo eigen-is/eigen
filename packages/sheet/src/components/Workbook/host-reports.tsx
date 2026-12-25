@@ -11,7 +11,7 @@ import type { Book } from '../../engine/book/handle';
 import { sheetNames } from '../../engine/book/handle';
 import { resolveRangeChartData, seriesName } from '../../engine/chart-data';
 import type { ChartPanelState, Settings } from '../../state';
-import { activeFloating, cancelNormalSelected, createFilterOptions } from '../../state';
+import { activeFloating, closeCellEditor, createFilterOptions } from '../../state';
 import { mayEdit } from '../../state/session';
 
 type Props = {
@@ -41,7 +41,7 @@ export function HostReports({ onChange, allowEdit, commentCards, aspectLocked }:
             ctx.aspectLocked = aspectLocked;
             if (ctx.allowEdit === editable) return;
             ctx.allowEdit = editable;
-            if (!editable) cancelNormalSelected(ctx);
+            if (!editable) closeCellEditor(ctx);
             createFilterOptions(ctx);
         });
     }, [editable, commentCards, aspectLocked, setContext]);

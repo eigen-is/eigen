@@ -18,7 +18,7 @@ import {
 } from '@workspace/lib/constants/hotkeys';
 import dayjs from 'dayjs';
 import type { Context } from '../context';
-import { cancelNormalSelected } from '../modules/cell';
+import { closeCellEditor } from '../modules/cell';
 import { openCellEditor } from '../modules/cell-editor';
 import { cellFocus, getCellDataValidation } from '../modules/data-validation';
 import { freezeOf } from '../modules/freeze';
@@ -353,7 +353,7 @@ export function handleGlobalKeyDown(
         openCellEditor(ctx, last.row_focus, last.column_focus, { caret: 'end' });
         e.preventDefault();
     } else if (key === 'Escape' && ctx.editingCellPosition.length > 0) {
-        cancelNormalSelected(ctx);
+        closeCellEditor(ctx);
         moveHighlightCell(ctx, 'down', 0);
         e.preventDefault();
     } else if (key === 'Escape') {

@@ -10,7 +10,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState 
 import { useWorkbook, WorkbookContext } from '../../context';
 import { useFormulaAutocomplete } from '../../hooks/useFormulaAutocomplete';
 import {
-    cancelNormalSelected,
+    closeCellEditor,
     editedCellLook,
     forgetEditorSelection,
     getStyleByCell,
@@ -129,7 +129,7 @@ export const InputBox: React.FC = () => {
 
             if (e.key === 'Escape' && editing) {
                 setContext((draftCtx) => {
-                    cancelNormalSelected(draftCtx);
+                    closeCellEditor(draftCtx);
                     moveHighlightCell(draftCtx, 'down', 0);
                 });
                 e.preventDefault();

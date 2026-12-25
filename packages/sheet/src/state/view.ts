@@ -12,7 +12,7 @@ import type { Sheet } from '../engine/book/handle';
 import type { ChangedCells } from '../engine/book/value-view';
 import { DEFAULT_SHEET_COLUMN_COUNT, DEFAULT_SHEET_ROW_COUNT } from '../engine/defaults';
 import type { Context } from './context';
-import { cancelNormalSelected } from './modules/cell';
+import { closeCellEditor } from './modules/cell';
 import { forgetChartDrawings } from './modules/chart';
 import { forgetRules } from './modules/condition-format';
 import { createFilterOptions } from './modules/filter';
@@ -69,7 +69,7 @@ export function changeSheet(ctx: Context, id: string): void {
             selections: ctx.selections,
         },
     };
-    cancelNormalSelected(ctx);
+    closeCellEditor(ctx);
     ctx.validationListOpen = false;
     ctx.activeObject = undefined;
     ctx.currentSheetId = id;

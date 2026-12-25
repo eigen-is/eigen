@@ -27,7 +27,7 @@ import { sheetNames } from '../../engine/book/handle';
 import { formatAfter, parseCellInput, wrapsText } from '../../engine/format';
 import { formulaFormat } from '../../engine/formula-format';
 import type { Context } from '../context';
-import { cancelNormalSelected } from '../modules/cell';
+import { closeCellEditor } from '../modules/cell';
 import { cellEditText } from '../modules/cell-editor';
 import { cellPassesRule, describeValidationRule } from '../modules/data-validation';
 import { committedRuns, restoreEditorSelection, runStyleOf, sameRunStyle } from '../modules/inline-string';
@@ -50,7 +50,7 @@ export function commitEdit(ctx: Context, apply: Apply): boolean {
     // The editor ends a line of a contenteditable with a break of its own.
     const typed = input.innerText.endsWith('\n') ? input.innerText.slice(0, -1) : input.innerText;
     if (ctx.editingCellGone) {
-        if (typed === '') cancelNormalSelected(ctx);
+        if (typed === '') closeCellEditor(ctx);
         else ctx.warning = CELL_GONE;
         return typed === '';
     }
@@ -58,7 +58,7 @@ export function commitEdit(ctx: Context, apply: Apply): boolean {
     const runs = typed.startsWith('=') ? [] : committedRuns(input, look);
     const rich = runs.length > 1 || (runs.length === 1 && !sameRunStyle(runStyleOf(runs[0]), runStyleOf(look)));
     if (!typeCell(ctx, apply, row, column, rich ? runs : typed)) return false;
-    cancelNormalSelected(ctx);
+    closeCellEditor(ctx);
     return true;
 }
 

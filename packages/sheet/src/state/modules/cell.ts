@@ -1,6 +1,6 @@
 // Single cells and ranges in the open sheet: a cell's value as text, the merge around it, a range grown over its
 // merges, a cell's CSS for the editor box and a copy as HTML, and range text such as referenceRange and selectionName.
-// cancelNormalSelected ends the open edit.
+// closeCellEditor ends the open edit.
 
 import { quoteSheetName } from '@workspace/formula/text';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
@@ -66,7 +66,7 @@ export function endPick(ctx: Context) {
 }
 
 // Ends the open edit, committed or not.
-export function cancelNormalSelected(ctx: Context) {
+export function closeCellEditor(ctx: Context) {
     ctx.editingCellPosition = [];
     ctx.editingCellGone = undefined;
     clearFormulaAids(ctx);
