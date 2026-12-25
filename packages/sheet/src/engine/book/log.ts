@@ -1,8 +1,8 @@
 // The tab's log as its worker follows it: a ring of the newest entries, each with the inverse the book returned, and
 // the tab's undo and redo stacks, bounded by count and by weight. An entry a peer got in earlier lands on top when it
 // commutes with those it overtook; otherwise they are taken back and all land again in the log's order. A press of
-// undo or redo, or an edit the worker built for the tab, lands here at once and is handed back as text to append. What
-// a peer's entry did to the lines is handed back too, for the grid's own addresses to follow.
+// undo or redo, or an edit the worker built for the tab, lands here at once and is handed back as text to append. The
+// line edits a message made are handed back too, for the grid's own addresses to follow.
 
 import { fits, MAX_BATCH_JSON, MIDWAY } from '@workspace/lib/sheets/limits';
 import type { Batch, LinesOp, Op, RecordOp } from '@workspace/lib/sheets/ops';
@@ -23,14 +23,18 @@ export type Notice = 'edit-lost' | 'no-undo' | 'step-too-large' | 'undo-lost' | 
 // step that lands it again: an address on such a line waits for that step, unchanged.
 export type LineStep = { op: LinesOp; again?: number };
 
-// What a message did to the book: `wrote` is null when any part of the book may now read differently, `made` is the
-// text of the batch a press or a derive built, and `lines` are the line edits of a peer's entries, in the book's order.
+// The line edits one message made, in the book's order, and whose they are. A replay is the peer's that caused it: the
+// own edits in it were named as they first landed, and the steps that take them back undo just that.
+export type MovedLines = { steps: LineStep[]; by: 'peer' | 'edit' | 'undo' };
+
+// What a message did to the book: `wrote` is null when any part of the book may now read differently, and `made` is
+// the text of the batch a press or a derive built.
 export type Outcome = {
     wrote: Op[] | null;
     refusal?: RefusalKey;
     notice?: Notice;
     made?: string;
-    lines?: LineStep[];
+    lines?: MovedLines;
 };
 
 // One entry of the log: `batch` is null when the entry is no batch of this book's generation, `inverse` null when it
@@ -108,7 +112,7 @@ export class Log {
                     landed.flatMap(({ inverse }) => inverse ?? []),
                 ));
         const outcome: Outcome = { wrote: null };
-        const lines: LineStep[] = [];
+        const steps: LineStep[] = [];
         if (onTop) {
             // The tab showed its own batch before it was sent: one that did not land leaves the book to show whole.
             let whole = false;
@@ -122,8 +126,7 @@ export class Log {
                 }
                 if (own) outcome.refusal = refusal ?? outcome.refusal;
                 wrote.push(held.batch?.ops ?? [], held.inverse ?? []);
-                // An own insert or delete leaves the selection where its writer put it.
-                if (!own && held.inverse) for (const op of linesOf(held)) lines.push({ op });
+                if (held.inverse) for (const op of linesOf(held)) steps.push({ op });
             }
             if (!whole) outcome.wrote = wrote.flat();
         } else {
@@ -131,7 +134,7 @@ export class Log {
             for (const op of landed.flatMap(linesOf).reverse()) {
                 const step: LineStep = { op: { ...op, insert: !op.insert } };
                 takenBack.set(op, step);
-                lines.push(step);
+                steps.push(step);
             }
             takeBack(
                 this.book,
@@ -143,8 +146,8 @@ export class Log {
                 if (held.own && before && !held.inverse) outcome.notice = 'edit-lost';
                 for (const op of held.inverse ? linesOf(held) : []) {
                     const step = takenBack.get(op);
-                    if (step) step.again = lines.length;
-                    lines.push({ op });
+                    if (step) step.again = steps.length;
+                    steps.push({ op });
                 }
             }
             for (const side of [0, 1] as const) {
@@ -158,7 +161,7 @@ export class Log {
             this.book.setClock(last.now, last.seed);
         }
         this.trimRing();
-        if (lines.length > 0) outcome.lines = lines;
+        if (steps.length > 0) outcome.lines = { steps, by: own ? 'edit' : 'peer' };
         return outcome;
     }
 
@@ -184,7 +187,9 @@ export class Log {
         this.ringWeight += held.size;
         this.trimRing();
         const notice = this.push(redo ? 0 : 1, held);
-        return { wrote: [...ops, ...held.inverse], notice, made };
+        const steps = linesOf(held).map((op): LineStep => ({ op }));
+        const lines: MovedLines | undefined = steps.length > 0 ? { steps, by: 'undo' } : undefined;
+        return { wrote: [...ops, ...held.inverse], notice, made, lines };
     }
 
     // An edit the worker built for the tab, such as a sort by computed values, lands at the log's end as the tab's

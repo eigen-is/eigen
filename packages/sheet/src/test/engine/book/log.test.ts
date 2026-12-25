@@ -231,31 +231,38 @@ describe('the lines that moved under the tab', () => {
     const lower = linesOp(true, true, 5, 1);
     const lastRow = typed([GRID_ROWS - 1, 0], 'last');
 
-    test("a peer's batch on top names its line edits in order, and an own one, a press and a refused one name none", () => {
+    test('a batch on top and a press name their line edits in order and whose they are, and a refused one names none', () => {
         const tab = tabOf(spec);
-        expect(tab.end(false, above, typed([9, 9], 1), lower)?.lines).toEqual([{ op: above }, { op: lower }]);
+        const steps = [{ op: above }, { op: lower }];
+        expect(tab.end(false, above, typed([9, 9], 1), lower)?.lines).toEqual({ steps, by: 'peer' });
         expect(tab.end(false, typed([9, 9], 2))?.lines).toBeUndefined();
-        expect(tab.end(true, above)?.lines).toBeUndefined();
+        expect(tab.end(true, above)?.lines).toEqual({ steps: [{ op: above }], by: 'edit' });
+        expect(tab.press().lines).toEqual({ steps: [{ op: linesOp(true, false, 0, 1) }], by: 'undo' });
+        expect(tab.press(true).lines).toMatchObject({ steps: [{ op: above }], by: 'undo' });
+        tab.end(true, typed([9, 9], 3));
         expect(tab.press().lines).toBeUndefined();
         tab.end(false, lastRow);
         // The book refuses an insert that would push the last row's value off the grid.
         expect(tab.end(false, above)).toEqual({ wrote: [above] });
     });
 
-    test('a replay names the edits it took back newest first, then all that landed, each with the step that lands it again', () => {
+    test("a replay is the peer's, and names the edits it took back newest first, then all that landed, each with the step that lands it again", () => {
         const tab = tabOf(spec);
         const columns = linesOp(false, false, 2, 1);
         tab.end(true, above, columns);
         tab.end(false, lower);
-        expect(tab.take(0, false, textOf(linesOp(true, false, 7, 2)))?.lines).toEqual([
-            { op: { ...lower, insert: false }, again: 6 },
-            { op: { ...columns, insert: true }, again: 5 },
-            { op: { ...above, insert: false }, again: 4 },
-            { op: linesOp(true, false, 7, 2) },
-            { op: above },
-            { op: columns },
-            { op: lower },
-        ]);
+        expect(tab.take(0, false, textOf(linesOp(true, false, 7, 2)))?.lines).toEqual({
+            steps: [
+                { op: { ...lower, insert: false }, again: 6 },
+                { op: { ...columns, insert: true }, again: 5 },
+                { op: { ...above, insert: false }, again: 4 },
+                { op: linesOp(true, false, 7, 2) },
+                { op: above },
+                { op: columns },
+                { op: lower },
+            ],
+            by: 'peer',
+        });
         tab.same();
     });
 
@@ -264,7 +271,7 @@ describe('the lines that moved under the tab', () => {
         tab.end(true, above);
         const late = tab.take(0, false, textOf(lastRow));
         expect(late?.notice).toBe('edit-lost');
-        expect(late?.lines).toEqual([{ op: { ...above, insert: false } }]);
+        expect(late?.lines).toEqual({ steps: [{ op: { ...above, insert: false } }], by: 'peer' });
         tab.same();
     });
 });

@@ -1,11 +1,12 @@
-// The grid's own addresses after a peer inserted or deleted rows or columns, such as the open cell, the selection and a
-// copied range. The Context names them by row and column, so without this a text would land on, and Delete would clear,
-// the cell that moved to the old place. The Session runs followLines in the version that shows the moved lines, before
-// the view is laid out. A range moves as its lines do, and nothing here touches the open editor's text or caret.
+// The grid's own addresses after rows or columns were inserted or deleted, by a peer or by the tab itself, such as the
+// open cell, the selection and a copied range. The Context names them by row and column, so without this a text would
+// land on, and a paste would take, the cell that moved to the old place. The Session runs followLines in the version
+// that shows the moved lines, before the view is laid out. A range moves as its lines do, and nothing here touches the
+// open editor's text or caret.
 
 import type { Span } from '@workspace/lib/sheets/ops';
 import { clamp } from 'es-toolkit';
-import type { LineStep } from '../../engine/book/log';
+import type { MovedLines } from '../../engine/book/log';
 import { LineMap } from '../../engine/book/record-lines';
 import type { Context } from '../context';
 import type { Selection, TakenRange } from '../types';
@@ -13,8 +14,8 @@ import type { Selection, TakenRange } from '../types';
 // Where the lines `first` to `last` of one axis stand now, or null when none is left.
 type Follow = (rows: boolean, first: number, last: number) => Span | null;
 
-export function followLines(ctx: Context, lines: readonly LineStep[]): void {
-    const steps = lines.map(({ op, again }) => ({ map: new LineMap(op), again }));
+export function followLines(ctx: Context, lines: MovedLines): void {
+    const steps = lines.steps.map(({ op, again }) => ({ map: new LineMap(op), again }));
     const follow = (sheet: string): Follow => {
         return (rows, first, last) => {
             let span: Span = [first, last];
@@ -31,16 +32,20 @@ export function followLines(ctx: Context, lines: readonly LineStep[]): void {
         };
     };
     const here = follow(ctx.currentSheetId);
-    const editing = ctx.editingCellPosition.length > 0;
-    if (editing) {
+    // After an own line edit the selection stays, such as on the new row, and so does a cell opened on it since. After
+    // an undo it stays too, unless a cell is open, whose editor is drawn at the selection. A field that picks a range
+    // takes a selection that moved for a pick.
+    const peers = lines.by === 'peer';
+    const cellMoves = ctx.editingCellPosition.length > 0 && lines.by !== 'edit';
+    const selectionMoves = cellMoves || (peers && !ctx.pickingRange);
+    if (cellMoves) {
         const [row, column] = ctx.editingCellPosition;
         const [atRow, atColumn] = [here(true, row, row), here(false, column, column)];
         if (!atRow || !atColumn) ctx.editingCellGone = true;
         else if (atRow[0] !== row || atColumn[0] !== column) ctx.editingCellPosition = [atRow[0], atColumn[0]];
     }
-    // A field that picks a range takes a selection that moved for a pick, but the open cell is drawn at the selection.
-    if (editing || !ctx.pickingRange) ctx.selections = selectionsAfter(here, ctx.selections);
-    for (const [sheet, record] of Object.entries(ctx.sheetViewRecord)) {
+    if (selectionMoves) ctx.selections = selectionsAfter(here, ctx.selections);
+    for (const [sheet, record] of peers ? Object.entries(ctx.sheetViewRecord) : []) {
         const selections = selectionsAfter(follow(sheet), record.selections);
         if (selections === record.selections) continue;
         ctx.sheetViewRecord = { ...ctx.sheetViewRecord, [sheet]: { ...record, selections } };
@@ -59,7 +64,7 @@ export function followLines(ctx: Context, lines: readonly LineStep[]): void {
         if (range !== painterSource.range) ctx.painterSource = range ? { ...painterSource, range } : undefined;
     }
     const dragged = ctx.selections?.at(-1);
-    if (ctx.cellSelectMoving && dragged) {
+    if (ctx.cellSelectMoving && selectionMoves && dragged) {
         const [row, column] = ctx.cellSelectMoveIndex;
         ctx.cellSelectMoveIndex = [lineIn(here, true, row, dragged.row), lineIn(here, false, column, dragged.column)];
     }

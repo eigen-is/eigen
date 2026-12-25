@@ -14,7 +14,7 @@ import { heaviest } from '../engine/book/commutes';
 import type { Intent } from '../engine/book/derive';
 import { blankSheet, DressCopy } from '../engine/book/dress';
 import { cellsOf } from '../engine/book/handle';
-import type { LineStep, Notice } from '../engine/book/log';
+import type { MovedLines, Notice } from '../engine/book/log';
 import type { ChangedCells } from '../engine/book/value-view';
 import { ValueView } from '../engine/book/value-view';
 import { writeAhead } from './ahead';
@@ -407,7 +407,7 @@ export class Session {
         let laysOut = false;
         let landed = false;
         let answered: ChangedCells | undefined;
-        const moved: LineStep[][] = [];
+        const moved: MovedLines[] = [];
         for (const post of this.posts.splice(0)) {
             if (post.t !== 'book') {
                 answered = [...(answered ?? []), ...this.rules.land(post.id, post.answer)];
@@ -459,7 +459,7 @@ export class Session {
         changed: Changed,
         laysOut: boolean,
         answered?: ChangedCells,
-        moved: readonly LineStep[][] = [],
+        moved: readonly MovedLines[] = [],
     ): void {
         const { refusal, settled, notice } = this;
         this.notice = undefined;

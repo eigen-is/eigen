@@ -592,15 +592,19 @@ In the editor the `Workbook`, its engine, `loadBook`, `applyOps` and the whole r
 - **The editor starts the worker before the first sync** (`warmBookWorker`, from `useSheet`), and the Session takes that spare once. A spare that fails before then is dropped, and the page's unmount ends one no Session took.
 - **The mirror law** (`test/engine/book/mirror-law.test.ts`) drives the body and a second `Workbook` with the same random batches, refused ones and bursts among them, and compares everything the copy reads.
 
-### The grid's addresses follow a peer's rows and columns
+### The grid's addresses follow inserted and deleted lines
 
-The Context names cells by row and column, such as the open cell and the selection, so a row a peer inserts above them would leave them on another cell: Enter would type over what the peer wrote there. So a post names the line edits it made under the tab (`LineStep` in `engine/book/log.ts`), and the Session moves the addresses in the version that shows the new lines (`followLines` in `state/modules/follow-lines.ts`). A range moves as its lines do, and so do the selections kept for the other sheets, the cells a copy or a cut took, their dashed frame and the format painter's source, each by the lines of its own sheet. A copy whose cells are all deleted is over, so a paste then lands the clipboard's own table. The open editor's text and caret are never touched.
+The Context names cells by row and column, such as the open cell and the selection, so a row inserted above them would leave them on another cell: Enter would type over what stands there now. So a post names the line edits its message made and whose they are (`MovedLines` in `engine/book/log.ts`), a peer's, the tab's own edit or its undo or redo, and the Session moves the addresses in the version that shows the new lines (`followLines` in `state/modules/follow-lines.ts`). A range moves as its lines do, whoever moved them, such as the cells a copy or a cut took, their dashed frame and the format painter's source, each by the lines of its own sheet. A copy whose cells are all deleted is over, so a paste then lands the clipboard's own table. The open editor's text and caret are never touched.
 
-An own insert or delete names nothing, because its writer leaves the selection where it belongs, such as on the new row, and after an own undo or redo the selection stays on its address. A copied range, the painter's source and a cell that is open while an own line edit lands don't follow it yet ([ROADMAP.md](ROADMAP.md)). When a peer's earlier entry overtakes own edits, the worker takes those back and lands them again, and the post names each of those steps. An own insert that is taken back deletes its new line, so its step also names the later step that brings the line back, and an address on that line waits for it.
+The selection, and the ones kept for the other sheets, follow a peer's lines only. After an own insert the selection stays on its address, which is the new row, and a cell opened there since stays with it: the menus save an open cell before they send the edit, so one that is open as it lands was opened after it. After an undo or a redo a closed selection stays too, but an open cell moves with its row and takes the selection along, as the editor is drawn there.
 
-When a peer deletes the open cell's own row or column, the cell stays open with its text, and Enter refuses with a notice until Escape closes it (`editingCellGone`), so the person can still copy the text.
+When a peer's earlier entry overtakes own edits, the worker takes those back and lands them again, and the post names each of those steps as the peer's: the own edits were named as they first landed, and the steps that take them back undo just that, so nothing counts twice. An own insert that is taken back deletes its new line, so its step also names the later step that brings the line back, and an address on that line waits for it.
+
+When the open cell's own row or column is deleted, by a peer or by an own undo, the cell stays open with its text, and Enter refuses with a notice until Escape closes it (`editingCellGone`), so the person can still copy the text.
 
 Accepted: an edit made in the moment before a peer's insert shows still lands on the old address, as the batch is already in the log when the grid hears of it. Reopen if texts landing a row off show up in use.
+
+Accepted: a cell a person clicks and opens in the short wait before their own insert or delete lands stays on its address, over the row that moved there, as nothing tells it from one opened on the new row.
 
 Accepted: an open formula's references stay as typed, as in Google Sheets (checked 25 Dec 2026), so a row a peer inserts meanwhile leaves them on the cells they name.
 

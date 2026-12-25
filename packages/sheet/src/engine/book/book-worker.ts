@@ -15,7 +15,7 @@ import type { DressPart, DressPost } from './dress';
 import { DRESS_PARTS } from './dress';
 import { engineBook, limitNumber, ruleHolds } from './handle';
 import { blankBook, loadBook } from './load-book';
-import type { LineStep, Notice, Outcome } from './log';
+import type { MovedLines, Notice, Outcome } from './log';
 import { Log } from './log';
 import type { Run, ValuePost } from './value-view';
 import type { Workbook } from './workbook';
@@ -45,7 +45,7 @@ type BookPost = {
     refusal?: RefusalKey;
     notice?: Notice;
     made?: string;
-    lines?: LineStep[];
+    lines?: MovedLines;
     steps: [undo: number, redo: number];
     dress?: DressPost;
     values: ValuePost;

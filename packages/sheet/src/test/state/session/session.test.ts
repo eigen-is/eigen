@@ -2111,6 +2111,25 @@ describe('the door: an edit shows at once', () => {
         expect([1, 2, 3, 6].map((row) => sheet().value(row, 0))).toEqual(['one', cut ? null : 'two', 'three', 'two']);
     });
 
+    test("an own insert moves a copied cell once, and a peer's insert before it in the log moves it on once", () => {
+        const { session, sheet, land, document } = door([{ id: 'S', cells: { A3: 'three' } }]);
+        session.step((ctx) => {
+            ctx.selections = [{ row: [2, 2], column: [0, 0] }];
+            handleCopy(ctx);
+        });
+        session.step((ctx, apply) => {
+            ctx.selections = [{ row: [1, 1], column: [0, 0] }];
+            insertLines(ctx, apply, true, true);
+        });
+        const copied = () => session.context().copyState?.copyRange[0].row;
+        land();
+        expect([copied(), sheet().value(3, 0)]).toEqual([[3, 3], 'three']);
+        const op: Op = { kind: 'lines', sheet: 'S', rows: true, insert: true, spans: [[0, 0]] };
+        document.peers(0, { g: 0, now: 45_000, seed: 1, ops: [op] });
+        land();
+        expect([copied(), sheet().value(4, 0)]).toEqual([[4, 4], 'three']);
+    });
+
     test("while an own row delete or a move of cells waits, the next edit is refused, and a peer's edit lands", () => {
         const names = { A1: 'Ann', A2: 'Bob', A3: 'Cid', A4: 'Dee', A5: 'Eve' };
         const { session, sheet, land, document, apply } = door([{ id: 'S', cells: names }]);

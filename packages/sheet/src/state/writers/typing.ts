@@ -38,7 +38,7 @@ import type { Apply } from '../session';
 // Why a text a writer reads as typed is refused, as the person is told.
 export const TOO_LONG = { text: 'This text is too long.', formula: 'This formula is too long.' } as const;
 
-const CELL_GONE = 'Someone deleted the row or column you were typing in. Copy your text, then press Escape.';
+const CELL_GONE = 'The row or column you were typing in is gone. Copy your text, then press Escape.';
 
 // Types the open editor's text into its cell and ends the edit, text in another style than the cell's kept as runs. A
 // refused text, or a grid that may not edit, keeps the edit open with its text to fix, as Excel does: false then.
