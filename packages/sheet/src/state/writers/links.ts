@@ -1,6 +1,6 @@
 // The writers of a cell's link, each one batch: saveLink stores what the link dialog holds, with the look a link wears,
-// and removeLink takes the link off the cell its card is over. The dialog's cell is ctx.linkTarget, which moves along
-// with inserted and deleted rows and columns, so a dialog left open still writes the cell it was opened on.
+// and removeLink takes the link off the cell its card is over. The dialog can stand open for long, so saveLink leaves
+// what a peer wrote in the cell meanwhile.
 
 import type { CellLinkType } from '@workspace/lib/sheets';
 import type { Op } from '@workspace/lib/sheets/ops';
@@ -34,6 +34,7 @@ export function saveLink(
     if (!typed) return false;
     const [r] = linkTarget.range.row;
     const [c] = linkTarget.range.column;
+    // cardLink hands back the opened link itself for fields left as they were.
     const link = typed === opened.originLink ? (sheet.content(r, c)?.link ?? typed) : typed;
     const shown = text || address.trim();
     const look = { fc: LINK_COLOR, un: 1 } as const;

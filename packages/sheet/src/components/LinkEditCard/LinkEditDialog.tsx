@@ -1,6 +1,6 @@
 // The Insert link and Edit link dialog, which the link card opens in the sheet's dialog slot. It edits a cell's link
 // to a web page, a range or a sheet in the workbook, and its Apply refuses an address Sheets can't open, with the
-// reason under the field. The cell is ctx.linkTarget, which moves as rows and columns do. Picking a range hands the
+// reason under the field. Picking a range hands the
 // dialog's place to the range picker, which opens it again with the draft, back on the link's cell.
 
 import type { CellLinkType } from '@workspace/lib/sheets';

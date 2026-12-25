@@ -73,8 +73,7 @@ export function followLines(ctx: Context, lines: MovedLines, stays: boolean): vo
     ctx.painterSource = takenAfter(follow, ctx.painterSource);
     ctx.linkTarget = takenAfter(follow, ctx.linkTarget);
     if (![...lines.takenBack, ...lines.landed].some(({ sheet }) => sheet === ctx.currentSheetId)) return;
-    // A drag, an open list and the link card hold a line of their own, so they end, as over other cells they would
-    // write there.
+    // A drag, an open list and the link card write the cells they began on, where other cells may stand now, so they end.
     ctx.cellSelectMoving = false;
     ctx.cellSelectExtending = false;
     ctx.rowsResizing = false;
