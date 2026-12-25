@@ -233,12 +233,13 @@ describe('the lines that moved under the tab', () => {
 
     test('a batch on top and a press name their line edits in order and whose they are, and a refused one names none', () => {
         const tab = tabOf(spec);
-        const steps = [{ op: above }, { op: lower }];
-        expect(tab.end(false, above, typed([9, 9], 1), lower)?.lines).toEqual({ steps, by: 'peer' });
+        const landed = [above, lower];
+        expect(tab.end(false, above, typed([9, 9], 1), lower)?.lines).toEqual({ takenBack: [], landed, by: 'peer' });
         expect(tab.end(false, typed([9, 9], 2))?.lines).toBeUndefined();
-        expect(tab.end(true, above)?.lines).toEqual({ steps: [{ op: above }], by: 'edit' });
-        expect(tab.press().lines).toEqual({ steps: [{ op: linesOp(true, false, 0, 1) }], by: 'undo' });
-        expect(tab.press(true).lines).toMatchObject({ steps: [{ op: above }], by: 'undo' });
+        expect(tab.end(true, above)?.lines).toEqual({ takenBack: [], landed: [above], by: 'edit' });
+        const back = linesOp(true, false, 0, 1);
+        expect(tab.press().lines).toEqual({ takenBack: [], landed: [back], by: 'undo' });
+        expect(tab.press(true).lines).toMatchObject({ takenBack: [], landed: [above], by: 'undo' });
         tab.end(true, typed([9, 9], 3));
         expect(tab.press().lines).toBeUndefined();
         tab.end(false, lastRow);
@@ -246,32 +247,29 @@ describe('the lines that moved under the tab', () => {
         expect(tab.end(false, above)).toEqual({ wrote: [above] });
     });
 
-    test("a replay is the peer's, and names the edits it took back newest first, then all that landed, each with the step that lands it again", () => {
+    test("a replay is the peer's, and names the edits it took back newest first, then all that landed", () => {
         const tab = tabOf(spec);
         const columns = linesOp(false, false, 2, 1);
+        const theirs = linesOp(true, false, 7, 2);
         tab.end(true, above, columns);
         tab.end(false, lower);
-        expect(tab.take(0, false, textOf(linesOp(true, false, 7, 2)))?.lines).toEqual({
-            steps: [
-                { op: { ...lower, insert: false }, again: 6 },
-                { op: { ...columns, insert: true }, again: 5 },
-                { op: { ...above, insert: false }, again: 4 },
-                { op: linesOp(true, false, 7, 2) },
-                { op: above },
-                { op: columns },
-                { op: lower },
-            ],
+        const lines = tab.take(0, false, textOf(theirs))?.lines;
+        expect(lines).toEqual({
+            takenBack: [lower, columns, above],
+            landed: [theirs, above, columns, lower],
             by: 'peer',
         });
+        // One object in both lists, by which an address on a line that lands again finds it.
+        expect(lines?.takenBack.map((op) => lines.landed.indexOf(op))).toEqual([3, 2, 1]);
         tab.same();
     });
 
-    test('a replay that refuses an edit it took back names no step that lands it again', () => {
+    test('a replay that refuses an edit it took back lands no line for it', () => {
         const tab = tabOf(spec);
         tab.end(true, above);
         const late = tab.take(0, false, textOf(lastRow));
         expect(late?.notice).toBe('edit-lost');
-        expect(late?.lines).toEqual({ steps: [{ op: { ...above, insert: false } }], by: 'peer' });
+        expect(late?.lines).toEqual({ takenBack: [above], landed: [], by: 'peer' });
         tab.same();
     });
 });

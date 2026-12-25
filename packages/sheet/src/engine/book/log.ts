@@ -16,16 +16,12 @@ import { shiftOps } from './shift-ops';
 import { stillHolding } from './still-holding';
 import type { Workbook } from './workbook';
 
-// Why the tab's person is told something about an own edit or a press, each key worded once by the Session.
+// Why the tab's person is told something about an own edit or a press.
 export type Notice = 'edit-lost' | 'no-undo' | 'step-too-large' | 'undo-lost' | 'redo-lost' | 'too-large';
 
-// A line edit the book made under the tab. One that takes an insert back deletes its lines, and `again` is the later
-// step that lands it again: an address on such a line waits for that step, unchanged.
-export type LineStep = { op: LinesOp; again?: number };
-
-// The line edits one message made, in the book's order, and whose they are. A replay is the peer's that caused it, with
-// the own edits it lands again.
-export type MovedLines = { steps: LineStep[]; by: 'peer' | 'edit' | 'undo' };
+// The line edits one message made and whose they are: those taken back, newest first, then those that landed. One that
+// lands again is the same object in both lists, which a post keeps, as a structured clone does.
+export type MovedLines = { takenBack: LinesOp[]; landed: LinesOp[]; by: 'peer' | 'edit' | 'undo' };
 
 // What a message did to the book: `wrote` is null when any part of the book may now read differently, and `made` is
 // the text of the batch a press or a derive built.
@@ -112,7 +108,7 @@ export class Log {
                     landed.flatMap(({ inverse }) => inverse ?? []),
                 ));
         const outcome: Outcome = { wrote: null };
-        const steps: LineStep[] = [];
+        const lines: MovedLines = { takenBack: [], landed: [], by: own ? 'edit' : 'peer' };
         if (onTop) {
             // The tab showed its own batch before it was sent: one that did not land leaves the book to show whole.
             let whole = false;
@@ -126,16 +122,11 @@ export class Log {
                 }
                 if (own) outcome.refusal = refusal ?? outcome.refusal;
                 wrote.push(held.batch?.ops ?? [], held.inverse ?? []);
-                if (held.inverse) for (const op of linesOf(held)) steps.push({ op });
+                if (held.inverse) lines.landed.push(...linesOf(held));
             }
             if (!whole) outcome.wrote = wrote.flat();
         } else {
-            const takenBack = new Map<LinesOp, LineStep>();
-            for (const op of landed.flatMap(linesOf).reverse()) {
-                const step: LineStep = { op: { ...op, insert: !op.insert } };
-                takenBack.set(op, step);
-                steps.push(step);
-            }
+            lines.takenBack = landed.flatMap(linesOf).reverse();
             takeBack(
                 this.book,
                 landed.toReversed().flatMap(({ inverse }) => inverse ?? []),
@@ -144,11 +135,7 @@ export class Log {
                 const before = held.inverse !== null;
                 this.land(held);
                 if (held.own && before && !held.inverse) outcome.notice = 'edit-lost';
-                for (const op of held.inverse ? linesOf(held) : []) {
-                    const step = takenBack.get(op);
-                    if (step) step.again = steps.length;
-                    steps.push({ op });
-                }
+                if (held.inverse) lines.landed.push(...linesOf(held));
             }
             for (const side of [0, 1] as const) {
                 this.cut[side] ||= this.stacks[side].length > 0;
@@ -161,7 +148,7 @@ export class Log {
             this.book.setClock(last.now, last.seed);
         }
         this.trimRing();
-        if (steps.length > 0) outcome.lines = { steps, by: own ? 'edit' : 'peer' };
+        if (lines.takenBack.length + lines.landed.length > 0) outcome.lines = lines;
         return outcome;
     }
 
@@ -185,8 +172,8 @@ export class Log {
         if (!held.inverse) return { wrote: ops, refusal };
         this.keep(held);
         const notice = this.push(redo ? 0 : 1, held);
-        const steps = linesOf(held).map((op): LineStep => ({ op }));
-        const lines: MovedLines | undefined = steps.length > 0 ? { steps, by: 'undo' } : undefined;
+        const landed = linesOf(held);
+        const lines: MovedLines | undefined = landed.length > 0 ? { takenBack: [], landed, by: 'undo' } : undefined;
         return { wrote: [...ops, ...held.inverse], notice, made, lines };
     }
 

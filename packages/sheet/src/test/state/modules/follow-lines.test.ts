@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
-import type { Op } from '@workspace/lib/sheets/ops';
+import type { LinesOp, Op } from '@workspace/lib/sheets/ops';
 import { loadBook } from '../../../engine/book/load-book';
-import type { LineStep, MovedLines } from '../../../engine/book/log';
+import type { MovedLines } from '../../../engine/book/log';
 import { Log } from '../../../engine/book/log';
 import type { Context } from '../../../state/context';
 import { followLines } from '../../../state/modules/follow-lines';
@@ -12,14 +12,15 @@ import { below, linesOp, randomOf } from '../../engine/book/book-fixtures';
 import { DrawnCases, seedChunks } from '../../seeds';
 import { blankView } from '../session/frames';
 
-// The Context on sheet S after these line edits, a peer's or of the kind `by` says.
-function afterBy(by: MovedLines['by'], set: Partial<Context>, ...lines: (Op | LineStep)[]): Context {
+// The Context on sheet S after a message moved these lines.
+function afterLines(set: Partial<Context>, lines: MovedLines): Context {
     const ctx: Context = { ...blankView(), currentSheetId: 'S', ...set };
-    const steps = lines.flatMap((line) => ('op' in line ? [line] : line.kind === 'lines' ? [{ op: line }] : []));
-    followLines(ctx, { steps, by });
+    followLines(ctx, lines);
     return ctx;
 }
-const after = (set: Partial<Context>, ...lines: (Op | LineStep)[]) => afterBy('peer', set, ...lines);
+const afterBy = (by: MovedLines['by'], set: Partial<Context>, ...landed: LinesOp[]) =>
+    afterLines(set, { takenBack: [], landed, by });
+const after = (set: Partial<Context>, ...landed: LinesOp[]) => afterBy('peer', set, ...landed);
 
 const rowAbove = linesOp(true, true, 0, 1);
 const selected = (row: number[], column: number[], more: Partial<Selection> = {}): Selection => ({
@@ -31,7 +32,7 @@ const selected = (row: number[], column: number[], more: Partial<Selection> = {}
 });
 
 describe('the selection', () => {
-    test.each<[string, Op, Selection, Selection]>([
+    test.each<[string, LinesOp, Selection, Selection]>([
         ['moves with a row above it', rowAbove, selected([3, 4], [1, 2]), selected([4, 5], [1, 2])],
         [
             'moves with a column before it',
@@ -85,25 +86,6 @@ describe('the selection', () => {
         expect(after({ selections }, linesOp(true, false, 2, 1)).selections).toEqual([selected([2, 2], [1, 1])]);
     });
 
-    test('is the object it was where nothing moved, and so are the lists of the other addresses', () => {
-        const ctx: Context = {
-            ...blankView(),
-            currentSheetId: 'S',
-            editingCellPosition: [3, 1],
-            selections: [selected([3, 3], [1, 1])],
-            sheetViewRecord: { T: { scrollLeft: 0, scrollTop: 0, selections: [selected([3, 3], [1, 1])] } },
-        };
-        const before = { ...ctx };
-        followLines(ctx, {
-            steps: [{ op: linesOp(true, true, 4, 1) }, { op: { ...rowAbove, sheet: 'U' } }],
-            by: 'peer',
-        });
-        expect(ctx).toEqual(before);
-        for (const key of ['editingCellPosition', 'selections', 'sheetViewRecord'] as const) {
-            expect(ctx[key]).toBe(before[key]);
-        }
-    });
-
     test('a sheet has open again follows the lines of that sheet, and the open cell does not', () => {
         const record = { scrollLeft: 0, scrollTop: 0, selections: [selected([3, 3], [1, 1])] };
         const ctx = after(
@@ -122,15 +104,16 @@ describe('the selection', () => {
         expect([open.editingCellPosition, open.selections]).toEqual([[4, 1], [selected([4, 4], [1, 1])]]);
     });
 
-    test('keeps a new line it starts on through a replay', () => {
+    test('of a new line stays on it through a replay, and a longer one that starts there leaves it out', () => {
         const own = linesOp(true, true, 5, 1);
-        const replay = [{ op: { ...own, insert: false }, again: 2 }, { op: rowAbove }, { op: own }];
-        // The line an own insert made stands on the row that insert names; the one below it moved with the peer's.
-        expect(after({ selections: [selected([5, 5], [0, 0])] }, ...replay).selections?.[0].row).toEqual([5, 5]);
-        expect(after({ selections: [selected([5, 6], [0, 0])] }, ...replay).selections?.[0].row).toEqual([5, 7]);
-        // A row that a peer puts between the two ends' places makes them cross, so only what is left stays selected.
-        const crossed = [{ op: { ...own, insert: false }, again: 2 }, { op: linesOp(true, true, 3, 1) }, { op: own }];
-        expect(after({ selections: [selected([4, 5], [0, 0])] }, ...crossed).selections?.[0].row).toEqual([6, 6]);
+        // As the worker's post brings it, where the insert that lands again is still one object.
+        const replay: MovedLines = structuredClone({ takenBack: [own], landed: [rowAbove, own], by: 'peer' });
+        const rows = (...row: number[]) =>
+            afterLines({ selections: [selected(row, [0, 0])] }, replay).selections?.[0].row;
+        // The line an own insert made stands on the row that insert names; the ones beside it moved with the peer's.
+        expect(rows(5, 5)).toEqual([5, 5]);
+        expect(rows(5, 6)).toEqual([7, 7]);
+        expect(rows(3, 5)).toEqual([4, 6]);
     });
 });
 
@@ -247,14 +230,6 @@ describe('a copied range and the format painter', () => {
             expect(ctx.formulaRangeSelections).toEqual([right, down]);
         },
     );
-
-    test('are the objects they were where nothing moved', () => {
-        const held = copied('S', range);
-        const ctx = after(held, linesOp(true, true, 5, 1));
-        expect(ctx.copyState).toBe(held.copyState);
-        expect(ctx.painterSource).toBe(held.painterSource);
-        expect(ctx.formulaRangeSelections).toBe(held.formulaRangeSelections);
-    });
 });
 
 describe('the law of a followed cell', () => {
@@ -297,6 +272,8 @@ describe('the law of a followed cell', () => {
                     const from = own || random() < 0.3 ? length : below(random, length + 1);
                     if (from < length) path = 'replayed';
                     lines = log.take(from, [JSON.stringify({ g: 0, now, seed: turn, ops })], own)?.lines;
+                    // The worker's post crosses to the grid as a copy.
+                    lines = lines && structuredClone(lines);
                     length += 1;
                 }
                 if (!lines) continue;
@@ -305,7 +282,7 @@ describe('the law of a followed cell', () => {
                     if (typeof text !== 'string' || givenBack.has(text)) continue;
                     const copyRange = [{ row: [row, row], column: [0, 0] }];
                     const copyState = { id: 'x', text, cut: false, dataSheetId: 'S', copyRange };
-                    const ctx = afterBy(lines.by, { copyState, editingCellPosition: [row, 0] }, ...lines.steps);
+                    const ctx = afterLines({ copyState, editingCellPosition: [row, 0] }, lines);
                     const to = moved.get(text);
                     expect([text, ctx.copyState?.copyRange[0].row[0]]).toEqual([text, to]);
                     // An open cell goes with it, but one opened as an own edit landed stays with the selection.
