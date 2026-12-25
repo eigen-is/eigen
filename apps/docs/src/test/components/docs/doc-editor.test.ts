@@ -778,7 +778,8 @@ const { MediaResolverProvider } = await import('@workspace/lib/drive');
 const { DRIVE_MIME_DOC } = await import('@workspace/lib/types/drive');
 const { drivePath } = await import('@workspace/ui/test/drive-path');
 const { isCropping, pictureOf, setCropping } = await import('../../../components/docs/extensions/figure-frame');
-const { useBandEditors, useDocEditor, useDocMedia } = await import('../../../components/docs/doc-editor');
+const { useBandEditors, useDocEditor } = await import('../../../components/docs/doc-editor');
+const { useDocMedia } = await import('../../../components/docs/doc-media');
 
 type Media = ReturnType<typeof useDocMedia>;
 
