@@ -2042,6 +2042,55 @@ describe('the door: an edit shows at once', () => {
         expect([sheet().value(4, 0), sheet().value(4, 1), sheet().value(3, 1)]).toEqual(['Dee', 42, null]);
     });
 
+    test("a peer's row and column in one frame move the open cell and the selection in the version that shows them", () => {
+        const { session, sheet, land, document } = door([{ id: 'S', cells: { B3: 'mine' } }]);
+        session.step((ctx) => {
+            ctx.selections = [{ row: [2, 2], column: [1, 1] }];
+            ctx.editingCellPosition = [2, 1];
+        });
+        const lines = (rows: boolean): Batch => {
+            return {
+                g: 0,
+                now: 45_000,
+                seed: 1,
+                ops: [{ kind: 'lines', sheet: 'S', rows, insert: true, spans: [[0, 0]] }],
+            };
+        };
+        document.peers(0, lines(true));
+        document.peers(1, lines(false));
+        const seen: unknown[] = [];
+        const quiet = session.subscribe(() => {
+            const { editingCellPosition, selections, visibledatarow, visibledatacolumn } = session.context();
+            const [{ row, column, top, left } = { row: [], column: [] }] = selections ?? [];
+            seen.push([sheet().value(3, 2), editingCellPosition, row, column]);
+            expect([top, left]).toEqual([visibledatarow[2], visibledatacolumn[1]]);
+        });
+        land();
+        quiet();
+        expect(seen[0]).toEqual(['mine', [3, 2], [3, 3], [2, 2]]);
+    });
+
+    test.each<[string, number, number]>([
+        ['on the row an own insert made', 5, 0],
+        ['below it, where the rows trade places', 0, 5],
+    ])("a cell opened %s stays there when a peer's earlier insert lands", (_, own, peers) => {
+        const { session, land, document } = door([{ id: 'S', cells: { A9: 'x' } }]);
+        session.step((ctx, apply) => {
+            ctx.selections = [{ row: [own, own], column: [0, 0] }];
+            insertLines(ctx, apply, true, true);
+        });
+        land();
+        session.step((ctx) => {
+            ctx.selections = [{ row: [5, 5], column: [0, 0] }];
+            ctx.editingCellPosition = [5, 0];
+        });
+        const op: Op = { kind: 'lines', sheet: 'S', rows: true, insert: true, spans: [[peers, peers]] };
+        document.peers(0, { g: 0, now: 45_000, seed: 1, ops: [op] });
+        land();
+        const { editingCellPosition, editingCellGone, selections } = session.context();
+        expect([editingCellPosition, editingCellGone, selections?.[0].row]).toEqual([[5, 0], undefined, [5, 5]]);
+    });
+
     test("while an own row delete or a move of cells waits, the next edit is refused, and a peer's edit lands", () => {
         const names = { A1: 'Ann', A2: 'Bob', A3: 'Cid', A4: 'Dee', A5: 'Eve' };
         const { session, sheet, land, document, apply } = door([{ id: 'S', cells: names }]);

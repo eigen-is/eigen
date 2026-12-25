@@ -30,6 +30,7 @@ export function openCellEditor(
     // A function inserted over an open formula replaces it.
     clearFormulaAids(ctx);
     ctx.editingCellPosition = [r, c];
+    ctx.editingCellGone = undefined;
     const input = ctx.getRefs().cellInput.current;
     if (!input) return;
     input.innerHTML = html ?? loadCellHtml(ctx, r, c);

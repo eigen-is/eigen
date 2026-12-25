@@ -592,6 +592,22 @@ In the editor the `Workbook`, its engine, `loadBook`, `applyOps` and the whole r
 - **The editor starts the worker before the first sync** (`warmBookWorker`, from `useSheet`), and the Session takes that spare once. A spare that fails before then is dropped, and the page's unmount ends one no Session took.
 - **The mirror law** (`test/engine/book/mirror-law.test.ts`) drives the body and a second `Workbook` with the same random batches, refused ones and bursts among them, and compares everything the copy reads.
 
+### The grid's addresses follow a peer's rows and columns
+
+The Context names cells by row and column, such as the open cell and the selection, so a row a peer inserts above them would leave them on another cell: Enter would type over what the peer wrote there. So a post names the line edits it made under the tab (`LineStep` in `engine/book/log.ts`), and the Session moves the addresses in the version that shows the new lines (`followLines` in `state/modules/follow-lines.ts`). A range moves as its lines do, and the selections kept for the other sheets move too. The open editor's text and caret are never touched.
+
+An own insert or delete names nothing, because its writer leaves the selection where it belongs, such as on the new row. When a peer's earlier entry overtakes own edits, the worker takes those back and lands them again, and the post names each of those steps. An own insert that is taken back deletes its new line, so its step also names the later step that brings the line back, and an address on that line waits for it.
+
+When a peer deletes the open cell's own row or column, the cell stays open with its text, and Enter refuses with a notice until Escape closes it (`editingCellGone`), so the person can still copy the text.
+
+Accepted: an edit made in the moment before a peer's insert shows still lands on the old address, as the batch is already in the log when the grid hears of it. Reopen if texts landing a row off show up in use.
+
+Accepted: an open formula's references stay as typed, as in Google Sheets (checked 25 Dec 2026), so a row a peer inserts meanwhile leaves them on the cells they name.
+
+Accepted: while a field picks a range, the selection stays on its address, since a selection that moves counts as a pick and would overwrite the field. With a cell open too, both move and the field takes the new range, because a text typed over a peer's cell is worse.
+
+Accepted: a document that loads again in a new Session, such as after a restore or a worker's failure, moves no address for the lines that changed meanwhile. Reopen if people lose their place that way.
+
 ### A value is computed by every reader, and a hide waits for a pass
 
 No op carries a value a formula computed. An input holds what a person typed, and a formula's value travels with it only where this build cannot compute the formula, a value an import or a paste gives. Every reader computes the rest itself, after each batch, with the same engine and the batch's clock, so an edit of a hub cell is one small op however many cells read it, and two people editing two inputs of one total see the right total on every tab and the server. The cost is that every open tab computes every edit. `content().computed` is `engine.settled()`: true only when the values are those of a finished pass, so a host writes what `content()` gives and never sets the flag by hand ([FORMULA.md § A load is computed whole](FORMULA.md#a-load-is-computed-whole-or-not-at-all)). The xlsx import hands the workbook the file's content with `computed` false, so it is computed whole once and Excel's cached values are kept only for formulas this build cannot evaluate (`importXlsxBook` in `apps/api/src/lib/import/sheets/transform.ts`). `applyOps` tells the engine the rows each sheet hides and filters once at the end of a batch that can change them (`Workbook.setRowsOut`), because `SUBTOTAL` and `AGGREGATE` read them; so after a hide, a filter change or a row edit `computed` is false until a pass, though no cell changed. A handle's `row(r)` carries `filtered` for a row the filter leaves out; a row hidden by hand is not filtered. Display follows Excel: a text, a boolean and an error take a number format's text section, through the one `numberDisplay` ([FORMULA.md § Number display](FORMULA.md#number-display-is-numfmt-behind-its-own-entry)).

@@ -150,6 +150,8 @@ export type Context = {
     rowsFreezeDragging: boolean;
 
     editingCellPosition: number[];
+    // Whether a peer deleted the row or column of the open cell: its text then has no cell to be typed in.
+    editingCellGone?: boolean;
 
     cellSelectMoving: boolean;
     cellSelectMoveIndex: number[];

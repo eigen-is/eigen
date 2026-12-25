@@ -460,6 +460,13 @@ describe('the log', () => {
         expect(view.valueOf('s', 0, 0)).toBe(3);
     });
 
+    test("a post names the lines a peer's entry moved, and none for an own one", () => {
+        const { batch, own } = bodyOf(spec);
+        const op: Op = { kind: 'lines', sheet: 's', rows: true, insert: true, spans: [[0, 0]] };
+        expect(batch(op).lines).toEqual([{ op }]);
+        expect(own(op).lines).toBeUndefined();
+    });
+
     test('an entry before the ones it can take back posts reload, once, and the book takes nothing more', () => {
         const { body, posts, books } = bodyOf(spec);
         const text = JSON.stringify({ g: 0, now: 45_000, seed: 1, ops: [typed(0, 0, 9)] });

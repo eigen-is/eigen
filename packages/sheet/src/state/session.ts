@@ -14,11 +14,12 @@ import { heaviest } from '../engine/book/commutes';
 import type { Intent } from '../engine/book/derive';
 import { blankSheet, DressCopy } from '../engine/book/dress';
 import { cellsOf } from '../engine/book/handle';
-import type { Notice } from '../engine/book/log';
+import type { LineStep, Notice } from '../engine/book/log';
 import type { ChangedCells } from '../engine/book/value-view';
 import { ValueView } from '../engine/book/value-view';
 import { writeAhead } from './ahead';
 import type { Context } from './context';
+import { followLines } from './modules/follow-lines';
 import { RuleAnswers } from './rule-answers';
 import type { Changed } from './view';
 import { settleView } from './view';
@@ -406,6 +407,7 @@ export class Session {
         let laysOut = false;
         let landed = false;
         let answered: ChangedCells | undefined;
+        const moved: LineStep[][] = [];
         for (const post of this.posts.splice(0)) {
             if (post.t !== 'book') {
                 answered = [...(answered ?? []), ...this.rules.land(post.id, post.answer)];
@@ -422,6 +424,7 @@ export class Session {
             }
             this.taken = post.taken;
             this.steps = post.steps;
+            if (post.lines) moved.push(post.lines);
             if (post.notice) this.notice = NOTICES[post.notice];
             // A load's refusal is why the book shows blank, which the Context says.
             else if (post.refusal && !fresh) this.notice = REFUSED[post.refusal];
@@ -446,12 +449,18 @@ export class Session {
                 laysOut ||= ahead.laysOut;
             }
         }
-        this.version(all ? 'all' : parts.flat(), all || laysOut, answered);
+        this.version(all ? 'all' : parts.flat(), all || laysOut, answered, moved);
     };
 
     // Cuts a new version of the Context, with a new handle of the book when a cell changed. `answered` are the cells that
-    // new rule answers may color otherwise: the book did not change there, but the canvas paints them again.
-    private version(changed: Changed, laysOut: boolean, answered?: ChangedCells): void {
+    // new rule answers may color otherwise: the book did not change there, but the canvas paints them again. `moved` are
+    // the lines each post moved, which the grid's addresses follow before the view is laid out on them.
+    private version(
+        changed: Changed,
+        laysOut: boolean,
+        answered?: ChangedCells,
+        moved: readonly LineStep[][] = [],
+    ): void {
         const { refusal, settled, notice } = this;
         this.notice = undefined;
         const ctx = this.draft();
@@ -463,6 +472,7 @@ export class Session {
         ctx.computing = this.taken < this.sent || !settled;
         if (ctx.steps[0] !== this.steps[0] || ctx.steps[1] !== this.steps[1]) ctx.steps = this.steps;
         if (refusal) ctx.allowEdit = false;
+        for (const lines of moved) followLines(ctx, lines);
         settleView(ctx, changed, laysOut);
         this.commit(ctx, changed === 'all' ? 'all' : [...changed, ...(answered ?? [])]);
     }

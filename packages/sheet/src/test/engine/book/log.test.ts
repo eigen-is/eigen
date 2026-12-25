@@ -226,6 +226,49 @@ describe('entries the log gained', () => {
     });
 });
 
+describe('the lines that moved under the tab', () => {
+    const above = linesOp(true, true, 0, 1);
+    const lower = linesOp(true, true, 5, 1);
+    const lastRow = typed([GRID_ROWS - 1, 0], 'last');
+
+    test("a peer's batch on top names its line edits in order, and an own one, a press and a refused one name none", () => {
+        const tab = tabOf(spec);
+        expect(tab.end(false, above, typed([9, 9], 1), lower)?.lines).toEqual([{ op: above }, { op: lower }]);
+        expect(tab.end(false, typed([9, 9], 2))?.lines).toBeUndefined();
+        expect(tab.end(true, above)?.lines).toBeUndefined();
+        expect(tab.press().lines).toBeUndefined();
+        tab.end(false, lastRow);
+        // The book refuses an insert that would push the last row's value off the grid.
+        expect(tab.end(false, above)).toEqual({ wrote: [above] });
+    });
+
+    test('a replay names the edits it took back newest first, then all that landed, each with the step that lands it again', () => {
+        const tab = tabOf(spec);
+        const columns = linesOp(false, false, 2, 1);
+        tab.end(true, above, columns);
+        tab.end(false, lower);
+        expect(tab.take(0, false, textOf(linesOp(true, false, 7, 2)))?.lines).toEqual([
+            { op: { ...lower, insert: false }, again: 6 },
+            { op: { ...columns, insert: true }, again: 5 },
+            { op: { ...above, insert: false }, again: 4 },
+            { op: linesOp(true, false, 7, 2) },
+            { op: above },
+            { op: columns },
+            { op: lower },
+        ]);
+        tab.same();
+    });
+
+    test('a replay that refuses an edit it took back names no step that lands it again', () => {
+        const tab = tabOf(spec);
+        tab.end(true, above);
+        const late = tab.take(0, false, textOf(lastRow));
+        expect(late?.notice).toBe('edit-lost');
+        expect(late?.lines).toEqual([{ op: { ...above, insert: false } }]);
+        tab.same();
+    });
+});
+
 describe('the ring', () => {
     test(`holds the newest ${RING_BATCHES} entries: a batch before them answers null, one at its start replays`, () => {
         const tab = tabOf(spec);

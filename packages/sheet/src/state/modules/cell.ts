@@ -68,6 +68,7 @@ export function endPick(ctx: Context) {
 // Ends the open edit, committed or not.
 export function cancelNormalSelected(ctx: Context) {
     ctx.editingCellPosition = [];
+    ctx.editingCellGone = undefined;
     clearFormulaAids(ctx);
 }
 
