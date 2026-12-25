@@ -138,6 +138,18 @@ test('the range picker opens under the cell where it stands', async () => {
     expect([left, top]).toEqual([`${visibledatacolumn[0]}px`, `${visibledatarow[3] + 5}px`]);
 });
 
+test("Edit link as a peer's row lands opens no dialog on the cell that took the card's place", async () => {
+    const grid = await mount(PAGE);
+    await grid.step((ctx) => showLinkCard(ctx, 2, 1));
+    // The click comes before the frame that would show the peer's row and close the card.
+    await act(async () => {
+        const landed = grid.peers(lines(true, true, 0));
+        await grid.click('Edit link');
+        await landed;
+    });
+    expect([grid.title(), grid.context().linkTarget]).toEqual([undefined, undefined]);
+});
+
 test("Go to as a peer's row lands follows no link of the cell that took the card's place", async () => {
     const grid = await mount(TO_C1);
     await grid.step((ctx) => showLinkCard(ctx, 2, 1));

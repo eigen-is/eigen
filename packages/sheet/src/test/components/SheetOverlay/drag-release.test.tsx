@@ -109,16 +109,16 @@ test.each([
     },
 );
 
-test("a press on the selection's border that a peer's row ends takes no threshold into the next drag", async () => {
+test("a press on the selection's border that a peer's row ends leaves no preview, and the next drag moves", async () => {
     const grid = await mount();
     await grid.pressCell(4, 3);
     await grid.send('.sheet-cs-draghandle', 'mousedown', grid.at(4, 3));
     await grid.peers(lines(true, true, 0));
     await grid.send(CELLS, 'mouseup', grid.at(4, 3));
-    const { globalCache } = grid.context().getRefs();
-    expect([globalCache.dragCellStartPos, grid.find('.sheet-cell-selected-move').style.display]).toEqual([
-        undefined,
-        'none',
+    expect(grid.find('.sheet-cell-selected-move').style.display).toBe('none');
+    await drag(grid, '.sheet-cs-draghandle', grid.at(5, 3), grid.at(7, 5), CELLS);
+    expect(grid.batches).toEqual([
+        [{ kind: 'move', sheet: 's1', from: [5, 3, 5, 3], toSheet: 's1', toRow: 7, toColumn: 5 }],
     ]);
 });
 

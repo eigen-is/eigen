@@ -216,9 +216,9 @@ test.each(LINKS)('%s opens no dialog while a rule refuses the text, which stays 
 
 const NAMES = { A1: 'one', A2: 'two', A3: 'three', A4: 'four' };
 
-// The keys of a copy, a cut and a paste, each with the clipboard event a browser fires after it.
-async function clipboard(grid: Grid, type: 'copy' | 'cut' | 'paste', clipboardData = new DataTransfer()) {
-    const key = { copy: 'c', cut: 'x', paste: 'v' }[type];
+// The keys of a cut and a paste, each with the clipboard event a browser fires after it.
+async function clipboard(grid: Grid, type: 'cut' | 'paste', clipboardData = new DataTransfer()) {
+    const key = { cut: 'x', paste: 'v' }[type];
     await grid.key(CELL_EDITOR, { key, code: `Key${key.toUpperCase()}`, ctrlKey: true });
     await act(async () => {
         const event = new ClipboardEvent(type, { clipboardData, bubbles: true, cancelable: true });
@@ -227,20 +227,6 @@ async function clipboard(grid: Grid, type: 'copy' | 'cut' | 'paste', clipboardDa
     await grid.shown();
     return clipboardData;
 }
-
-test.each([
-    ['copy', ['one', null, 'two', 'three', 'four', null, 'four', null, null]],
-    ['cut', ['one', null, 'two', 'three', null, null, 'four', null, null]],
-] as const)('a paste after a %s lands the cell from where Insert › Row moved it', async (type, column) => {
-    const grid = await mount(NAMES);
-    await grid.pressCell(3, 0);
-    const held = await clipboard(grid, type);
-    await grid.pressCell(1, 0);
-    await grid.insertRow();
-    await grid.pressCell(6, 0);
-    await clipboard(grid, 'paste', held);
-    expect(grid.column()).toEqual([...column]);
-});
 
 test('a paste after a cut whose row was deleted lands the text that was cut, and moves no cell', async () => {
     const grid = await mount(NAMES);

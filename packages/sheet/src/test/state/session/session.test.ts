@@ -1690,6 +1690,8 @@ const ids = (session: Session) =>
 const cell = (row: number, column: number, content: ListedCell | null, sheet = 'S') =>
     inputOp(sheet, { cells: [[row, column, content]] });
 
+const peersBatch = (...ops: Op[]): Batch => ({ g: 0, now: 45_000, seed: 1, ops });
+
 // The paste of the tab's own copy, whose values paste brings the text alone.
 const pasteCopied =
     (valuesOnly: boolean): Recipe =>
@@ -2061,285 +2063,6 @@ describe('the door: an edit shows at once', () => {
         expect([sheet().value(4, 0), sheet().value(4, 1), sheet().value(3, 1)]).toEqual(['Dee', 42, null]);
     });
 
-    test("a peer's row and column in one frame move the open cell and the selection in the version that shows them", () => {
-        const { session, sheet, land, document } = door([{ id: 'S', cells: { B3: 'mine' } }]);
-        session.step((ctx) => {
-            ctx.selections = [{ row: [2, 2], column: [1, 1] }];
-            ctx.editingCellPosition = [2, 1];
-        });
-        const lines = (rows: boolean): Batch => {
-            return {
-                g: 0,
-                now: 45_000,
-                seed: 1,
-                ops: [{ kind: 'lines', sheet: 'S', rows, insert: true, spans: [[0, 0]] }],
-            };
-        };
-        document.peers(0, lines(true));
-        document.peers(1, lines(false));
-        const seen: unknown[] = [];
-        const quiet = session.subscribe(() => {
-            const { editingCellPosition, selections, visibledatarow, visibledatacolumn } = session.context();
-            const [{ row, column, top, left } = { row: [], column: [] }] = selections ?? [];
-            seen.push([sheet().value(3, 2), editingCellPosition, row, column]);
-            expect([top, left]).toEqual([visibledatarow[2], visibledatacolumn[1]]);
-        });
-        land();
-        quiet();
-        expect(seen[0]).toEqual(['mine', [3, 2], [3, 3], [2, 2]]);
-    });
-
-    test.each<[string, number, number]>([
-        ['on the row an own insert made', 5, 0],
-        ['below it, where the rows trade places', 0, 5],
-    ])("a cell opened %s stays there when a peer's earlier insert lands", (_, own, peers) => {
-        const { session, land, document } = door([{ id: 'S', cells: { A9: 'x' } }]);
-        session.step((ctx, apply) => {
-            ctx.selections = [{ row: [own, own], column: [0, 0] }];
-            insertLines(ctx, apply, true, true);
-        });
-        land();
-        session.step((ctx) => {
-            ctx.selections = [{ row: [5, 5], column: [0, 0] }];
-            ctx.editingCellPosition = [5, 0];
-        });
-        const op: Op = { kind: 'lines', sheet: 'S', rows: true, insert: true, spans: [[peers, peers]] };
-        document.peers(0, { g: 0, now: 45_000, seed: 1, ops: [op] });
-        land();
-        const { editingCellPosition, editingCellGone, selections } = session.context();
-        expect([editingCellPosition, editingCellGone, selections?.[0].row]).toEqual([[5, 0], undefined, [5, 5]]);
-    });
-
-    describe('while an own insert above row 3 or its undo waits', () => {
-        const at = (row: number, open: boolean) => (ctx: Context) => {
-            ctx.selections = [{ row: [row, row], column: [0, 0] }];
-            ctx.editingCellPosition = open ? [row, 0] : [];
-        };
-        // Sent from A3, or from an open A6 for the undo, with the cell at `then` chosen or opened in the wait.
-        function landed(undo: boolean, sentOpen: boolean, then: number, open: boolean) {
-            const { session, land } = door([{ id: 'S', cells: { A9: 'x' } }]);
-            session.step(at(2, false));
-            session.step((ctx, apply) => insertLines(ctx, apply, true, true));
-            if (undo) {
-                land();
-                if (sentOpen) session.step(at(5, true));
-                session.undo(false);
-            }
-            session.step(at(then, open));
-            land();
-            const { editingCellPosition, editingCellGone, selections } = session.context();
-            return [selections?.[0].row[0], editingCellPosition, editingCellGone];
-        }
-
-        test.each<[string, Parameters<typeof landed>, ReturnType<typeof landed>]>([
-            ['a cell opened on the new row of the insert stays there', [false, false, 2, true], [2, [2, 0], undefined]],
-            ['a cell opened below the insert moves with its row', [false, false, 5, true], [6, [6, 0], undefined]],
-            ['a cell chosen below the insert moves with its row', [false, false, 5, false], [6, [], undefined]],
-            [
-                'a cell opened on the selection an undo was pressed at stays',
-                [true, false, 2, true],
-                [2, [2, 0], undefined],
-            ],
-            ['a cell opened below the row an undo deletes moves', [true, false, 5, true], [4, [4, 0], undefined]],
-            ['a cell chosen below the row an undo deletes moves', [true, false, 5, false], [4, [], undefined]],
-            ['a cell that was open at the press moves', [true, true, 5, true], [4, [4, 0], undefined]],
-        ])('%s', (_, act, after) => {
-            expect(landed(...act)).toEqual(after);
-        });
-    });
-
-    // The editor opened with the text of the row it stood on, or was typed in to replace it.
-    test.each<[string, (session: Session, land: () => void) => void, number[], boolean | undefined]>([
-        [
-            'with its row after an undo of an insert above',
-            (session, land) => {
-                session.step((ctx, apply) => {
-                    ctx.selections = [{ row: [2, 2], column: [0, 0] }];
-                    insertLines(ctx, apply, true, true);
-                });
-                land();
-                session.step((ctx) => {
-                    ctx.selections = [{ row: [5, 5], column: [0, 0] }];
-                });
-                session.undo(false);
-            },
-            [4, 0],
-            undefined,
-        ],
-        [
-            'nowhere after a delete of its row',
-            (session) => {
-                session.step((ctx, apply) => {
-                    ctx.selections = [{ row: [5, 5], column: [0, 0] }];
-                    deleteLines(ctx, apply, true);
-                });
-            },
-            [5, 0],
-            true,
-        ],
-    ])('a cell opened where the person stands in the wait goes %s, over no other text', (_, act, to, gone) => {
-        const cells = Object.fromEntries(Array.from({ length: 9 }, (_, row) => [`A${row + 1}`, `s${row + 1}`]));
-        const { session, land } = door([{ id: 'S', cells }]);
-        act(session, land);
-        session.step((ctx) => {
-            ctx.editingCellPosition = [5, 0];
-        });
-        land();
-        const { editingCellPosition, editingCellGone, selections } = session.context();
-        expect([editingCellPosition, editingCellGone, selections?.[0].row[0]]).toEqual([to, gone, to[0]]);
-    });
-
-    describe('while a text stands open whose row a peer deleted', () => {
-        // A3 open and gone, a tick box in B1, and A1 copied and taken by the format painter.
-        function gone() {
-            const rule = { type: 'tickBox', checked: 'TRUE', unchecked: 'FALSE' } as const;
-            const records: SheetSpec['records'] = {
-                validation: { v: { ranges: [[0, 1, 0, 1]], order: 'a0', rule } },
-            };
-            const grid = door([{ id: 'S', cells: { A1: 'one', A2: 'two', A3: 'three', A4: 'four' }, records }]);
-            grid.apply(cell(5, 5, { v: 'own' }));
-            grid.session.step((ctx) => {
-                ctx.selections = [{ row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 }];
-                handleCopy(ctx);
-                handleFormatPainter(ctx);
-                ctx.selections = [{ row: [2, 2], column: [0, 0], row_focus: 2, column_focus: 0 }];
-                ctx.editingCellPosition = [2, 0];
-            });
-            grid.document.peers(1, { g: 0, now: 45_000, seed: 1, ops: [linesOp(true, false, 2, 1)] });
-            grid.land();
-            return grid;
-        }
-        test.each<[string, Recipe]>([
-            ['a paste', pasteCopied(false)],
-            ['a paste of values', pasteCopied(true)],
-            ['Delete', clearCells],
-            ['a format', (ctx, apply) => formatCells(ctx, apply, { bg: '#ff0000' })],
-            ['a tick box', (ctx, apply) => void toggleTickBox(ctx, apply, 0, 1)],
-            ['a fill', (ctx, apply) => fill(ctx, apply, [0, 0, 0, 0], [0, 0, 3, 0], false)],
-            ['the format painter', paintFormat],
-            ['an insert of a row', (ctx, apply) => insertLines(ctx, apply, true, true)],
-            ['a sort', (ctx, _, derive) => sortRange(ctx, derive, [0, 0, 1, 0], [{ column: 0, ascending: false }])],
-        ])('%s writes nothing and says why', (_, write) => {
-            const { session, land, document } = gone();
-            const entries = [...document.log];
-            session.step(write);
-            expect(session.context().warning).toBe(CELL_GONE);
-            land();
-            expect(document.log).toEqual(entries);
-            expect(session.context().editingCellGone).toBe(true);
-        });
-
-        test('undo and redo go on, and the text stays open', () => {
-            const { session, sheet, land } = gone();
-            session.undo(false);
-            land();
-            expect(sheet().value(4, 5)).toBeNull();
-            session.undo(true);
-            land();
-            expect(sheet().value(4, 5)).toBe('own');
-            expect([session.context().editingCellPosition, session.context().editingCellGone]).toEqual([[2, 0], true]);
-        });
-
-        test('the next edit lands once the text is closed', () => {
-            const { session, sheet } = gone();
-            session.step(cancelNormalSelected);
-            session.step(clearCells);
-            session.step((ctx, apply) => void typeCell(ctx, apply, 2, 0, 'next'));
-            expect(sheet().value(2, 0)).toBe('next');
-        });
-    });
-
-    test.each([false, true])("a paste after a peer's insert lands the cells that were copied, cut %p", (cut) => {
-        const { session, sheet, land, document } = door([{ id: 'S', cells: { A1: 'one', A2: 'two', A3: 'three' } }]);
-        session.step((ctx) => {
-            ctx.selections = [{ row: [1, 1], column: [0, 0] }];
-            if (cut) handleCut(ctx);
-            else handleCopy(ctx);
-        });
-        const op: Op = { kind: 'lines', sheet: 'S', rows: true, insert: true, spans: [[0, 0]] };
-        document.peers(0, { g: 0, now: 45_000, seed: 1, ops: [op] });
-        land();
-        session.step((ctx) => {
-            ctx.selections = [{ row: [6, 6], column: [0, 0] }];
-        });
-        session.step(pasteCopied(false));
-        land();
-        expect([1, 2, 3, 6].map((row) => sheet().value(row, 0))).toEqual(['one', cut ? null : 'two', 'three', 'two']);
-    });
-
-    test.each<['row' | 'column', boolean]>([
-        ['column', false],
-        ['column', true],
-        ['row', false],
-        ['row', true],
-    ])(
-        'a whole %s copied before an own insert across it fills every whole one it is pasted on, values %p',
-        (axis, valuesOnly) => {
-            const columns = axis === 'column';
-            const { session, sheet, land } = door([{ id: 'S', cells: { A1: 'one' } }]);
-            const selectLines = (ctx: Context, first: number, last: number) => {
-                ctx.selections = [{ row: [first, first], column: [first, first] }];
-                extendWholeLines(ctx, axis, last);
-            };
-            session.step((ctx) => {
-                selectLines(ctx, 0, 0);
-                handleCopy(ctx);
-            });
-            session.step((ctx, apply) => {
-                ctx.selections = [{ row: [1, 1], column: [1, 1] }];
-                insertLines(ctx, apply, columns, true);
-            });
-            land();
-            const { copyState, visibledatarow, visibledatacolumn } = session.context();
-            const [copied] = copyState?.copyRange ?? [];
-            expect((columns ? copied.row : copied.column)[1]).toBe(
-                (columns ? visibledatarow : visibledatacolumn).length,
-            );
-            session.step((ctx) => selectLines(ctx, 4, 6));
-            session.step(pasteCopied(valuesOnly));
-            land();
-            const first = (line: number) => (columns ? sheet().value(0, line) : sheet().value(line, 0));
-            expect([4, 5, 6, 7].map(first)).toEqual(['one', 'one', 'one', null]);
-        },
-    );
-
-    test("an own insert moves a copied cell once, and a peer's insert before it in the log moves it on once", () => {
-        const { session, sheet, land, document } = door([{ id: 'S', cells: { A3: 'three' } }]);
-        session.step((ctx) => {
-            ctx.selections = [{ row: [2, 2], column: [0, 0] }];
-            handleCopy(ctx);
-        });
-        session.step((ctx, apply) => {
-            ctx.selections = [{ row: [1, 1], column: [0, 0] }];
-            insertLines(ctx, apply, true, true);
-        });
-        const copied = () => session.context().copyState?.copyRange[0].row;
-        land();
-        expect([copied(), sheet().value(3, 0)]).toEqual([[3, 3], 'three']);
-        const op: Op = { kind: 'lines', sheet: 'S', rows: true, insert: true, spans: [[0, 0]] };
-        document.peers(0, { g: 0, now: 45_000, seed: 1, ops: [op] });
-        land();
-        expect([copied(), sheet().value(4, 0)]).toEqual([[4, 4], 'three']);
-    });
-
-    test("Remove link on a card a peer's insert has yet to close takes no link off the cell that moved there", () => {
-        const link: CellLink = { type: 'webpage', address: 'https://eigen.is' };
-        const { session, sheet, document } = door([
-            { id: 'S', cells: { A1: { v: 'one', link }, A2: { v: 'two', link } } },
-        ]);
-        session.step((ctx) => showLinkCard(ctx, 1, 0));
-        const op: Op = { kind: 'lines', sheet: 'S', rows: true, insert: true, spans: [[0, 0]] };
-        document.peers(0, { g: 0, now: 45_000, seed: 1, ops: [op] });
-        workers.deliver();
-        session.step(removeLink);
-        expect(session.context().linkCard).toBeUndefined();
-        expect([sheet().content(1, 0), sheet().content(2, 0)]).toEqual([
-            { v: 'one', link },
-            { v: 'two', link },
-        ]);
-        expect(document.log).toHaveLength(1);
-    });
-
     test("while an own row delete or a move of cells waits, the next edit is refused, and a peer's edit lands", () => {
         const names = { A1: 'Ann', A2: 'Bob', A3: 'Cid', A4: 'Dee', A5: 'Eve' };
         const { session, sheet, land, document, apply } = door([{ id: 'S', cells: names }]);
@@ -2445,6 +2168,275 @@ describe('the door: an edit shows at once', () => {
 
 // A checklist as the import fits it: each row as tall as the two wrapped lines of its description, a merge across two
 // columns with links in its text, and no row sized by hand, as Google Sheets writes such a sheet.
+describe('the door: rows and columns that move under the addresses the grid holds', () => {
+    test("a peer's row and column in one frame move the open cell and the selection in the version that shows them", () => {
+        const { session, sheet, land, document } = door([{ id: 'S', cells: { B3: 'mine' } }]);
+        session.step((ctx) => {
+            ctx.selections = [{ row: [2, 2], column: [1, 1] }];
+            ctx.editingCellPosition = [2, 1];
+        });
+        document.peers(0, peersBatch(linesOp(true, true, 0, 1)));
+        document.peers(1, peersBatch(linesOp(false, true, 0, 1)));
+        const seen: unknown[] = [];
+        const quiet = session.subscribe(() => {
+            const { editingCellPosition, selections, visibledatarow, visibledatacolumn } = session.context();
+            const [{ row, column, top, left } = { row: [], column: [] }] = selections ?? [];
+            seen.push([sheet().value(3, 2), editingCellPosition, row, column]);
+            expect([top, left]).toEqual([visibledatarow[2], visibledatacolumn[1]]);
+        });
+        land();
+        quiet();
+        expect(seen[0]).toEqual(['mine', [3, 2], [3, 3], [2, 2]]);
+    });
+
+    test.each<[string, number, number]>([
+        ['on the row an own insert made', 5, 0],
+        ['below it, where the rows trade places', 0, 5],
+    ])("a cell opened %s stays there when a peer's earlier insert lands", (_, own, peers) => {
+        const { session, land, document } = door([{ id: 'S', cells: { A9: 'x' } }]);
+        session.step((ctx, apply) => {
+            ctx.selections = [{ row: [own, own], column: [0, 0] }];
+            insertLines(ctx, apply, true, true);
+        });
+        land();
+        session.step((ctx) => {
+            ctx.selections = [{ row: [5, 5], column: [0, 0] }];
+            ctx.editingCellPosition = [5, 0];
+        });
+        document.peers(0, peersBatch(linesOp(true, true, peers, 1)));
+        land();
+        const { editingCellPosition, editingCellGone, selections } = session.context();
+        expect([editingCellPosition, editingCellGone, selections?.[0].row]).toEqual([[5, 0], undefined, [5, 5]]);
+    });
+
+    describe('while an own insert above row 3 or its undo waits', () => {
+        const at = (row: number, open: boolean) => (ctx: Context) => {
+            ctx.selections = [{ row: [row, row], column: [0, 0] }];
+            ctx.editingCellPosition = open ? [row, 0] : [];
+        };
+        // Sent from A3, or from an open A6 for the undo, with the cell at `then` chosen or opened in the wait.
+        function landed(undo: boolean, sentOpen: boolean, then: number, open: boolean) {
+            const { session, land } = door([{ id: 'S', cells: { A9: 'x' } }]);
+            session.step(at(2, false));
+            session.step((ctx, apply) => insertLines(ctx, apply, true, true));
+            if (undo) {
+                land();
+                if (sentOpen) session.step(at(5, true));
+                session.undo(false);
+            }
+            session.step(at(then, open));
+            land();
+            const { editingCellPosition, editingCellGone, selections } = session.context();
+            return [selections?.[0].row[0], editingCellPosition, editingCellGone];
+        }
+
+        test.each<[string, Parameters<typeof landed>, ReturnType<typeof landed>]>([
+            ['a cell opened on the new row of the insert stays there', [false, false, 2, true], [2, [2, 0], undefined]],
+            ['a cell opened below the insert moves with its row', [false, false, 5, true], [6, [6, 0], undefined]],
+            ['a cell chosen below the insert moves with its row', [false, false, 5, false], [6, [], undefined]],
+            [
+                'a cell opened on the selection an undo was pressed at stays',
+                [true, false, 2, true],
+                [2, [2, 0], undefined],
+            ],
+            ['a cell opened below the row an undo deletes moves', [true, false, 5, true], [4, [4, 0], undefined]],
+            ['a cell chosen below the row an undo deletes moves', [true, false, 5, false], [4, [], undefined]],
+            ['a cell that was open at the press moves', [true, true, 5, true], [4, [4, 0], undefined]],
+        ])('%s', (_, act, after) => {
+            expect(landed(...act)).toEqual(after);
+        });
+    });
+
+    // The editor opened with the text of the row it stood on, or was typed in to replace it.
+    test.each<[string, (session: Session, land: () => void) => void, number[], boolean | undefined]>([
+        [
+            'with its row after an undo of an insert above',
+            (session, land) => {
+                session.step((ctx, apply) => {
+                    ctx.selections = [{ row: [2, 2], column: [0, 0] }];
+                    insertLines(ctx, apply, true, true);
+                });
+                land();
+                session.step((ctx) => {
+                    ctx.selections = [{ row: [5, 5], column: [0, 0] }];
+                });
+                session.undo(false);
+            },
+            [4, 0],
+            undefined,
+        ],
+        [
+            'nowhere after a delete of its row',
+            (session) => {
+                session.step((ctx, apply) => {
+                    ctx.selections = [{ row: [5, 5], column: [0, 0] }];
+                    deleteLines(ctx, apply, true);
+                });
+            },
+            [5, 0],
+            true,
+        ],
+    ])('a cell opened where the person stands in the wait goes %s, over no other text', (_, act, to, gone) => {
+        const cells = Object.fromEntries(Array.from({ length: 9 }, (_, row) => [`A${row + 1}`, `s${row + 1}`]));
+        const { session, land } = door([{ id: 'S', cells }]);
+        act(session, land);
+        session.step((ctx) => {
+            ctx.editingCellPosition = [5, 0];
+        });
+        land();
+        const { editingCellPosition, editingCellGone, selections } = session.context();
+        expect([editingCellPosition, editingCellGone, selections?.[0].row[0]]).toEqual([to, gone, to[0]]);
+    });
+
+    describe('while a text stands open whose row a peer deleted', () => {
+        // A3 open and gone, a tick box in B1, and A1 copied and taken by the format painter.
+        function gone() {
+            const rule = { type: 'tickBox', checked: 'TRUE', unchecked: 'FALSE' } as const;
+            const records: SheetSpec['records'] = {
+                validation: { v: { ranges: [[0, 1, 0, 1]], order: 'a0', rule } },
+            };
+            const grid = door([{ id: 'S', cells: { A1: 'one', A2: 'two', A3: 'three', A4: 'four' }, records }]);
+            grid.apply(cell(5, 5, { v: 'own' }));
+            grid.session.step((ctx) => {
+                ctx.selections = [{ row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 }];
+                handleCopy(ctx);
+                handleFormatPainter(ctx);
+                ctx.selections = [{ row: [2, 2], column: [0, 0], row_focus: 2, column_focus: 0 }];
+                ctx.editingCellPosition = [2, 0];
+            });
+            grid.document.peers(1, peersBatch(linesOp(true, false, 2, 1)));
+            grid.land();
+            return grid;
+        }
+        test.each<[string, Recipe]>([
+            ['a paste', pasteCopied(false)],
+            ['a paste of values', pasteCopied(true)],
+            ['Delete', clearCells],
+            ['a format', (ctx, apply) => formatCells(ctx, apply, { bg: '#ff0000' })],
+            ['a tick box', (ctx, apply) => void toggleTickBox(ctx, apply, 0, 1)],
+            ['a fill', (ctx, apply) => fill(ctx, apply, [0, 0, 0, 0], [0, 0, 3, 0], false)],
+            ['the format painter', paintFormat],
+            ['an insert of a row', (ctx, apply) => insertLines(ctx, apply, true, true)],
+            ['a sort', (ctx, _, derive) => sortRange(ctx, derive, [0, 0, 1, 0], [{ column: 0, ascending: false }])],
+        ])('%s writes nothing and says why', (_, write) => {
+            const { session, land, document } = gone();
+            const entries = [...document.log];
+            session.step(write);
+            expect(session.context().warning).toBe(CELL_GONE);
+            land();
+            expect(document.log).toEqual(entries);
+            expect(session.context().editingCellGone).toBe(true);
+        });
+
+        test('undo and redo go on, and the text stays open', () => {
+            const { session, sheet, land } = gone();
+            session.undo(false);
+            land();
+            expect(sheet().value(4, 5)).toBeNull();
+            session.undo(true);
+            land();
+            expect(sheet().value(4, 5)).toBe('own');
+            expect([session.context().editingCellPosition, session.context().editingCellGone]).toEqual([[2, 0], true]);
+        });
+
+        test('the next edit lands once the text is closed', () => {
+            const { session, sheet } = gone();
+            session.step(cancelNormalSelected);
+            session.step(clearCells);
+            session.step((ctx, apply) => void typeCell(ctx, apply, 2, 0, 'next'));
+            expect(sheet().value(2, 0)).toBe('next');
+        });
+    });
+
+    test.each([false, true])("a paste after a peer's insert lands the cells that were copied, cut %p", (cut) => {
+        const { session, sheet, land, document } = door([{ id: 'S', cells: { A1: 'one', A2: 'two', A3: 'three' } }]);
+        session.step((ctx) => {
+            ctx.selections = [{ row: [1, 1], column: [0, 0] }];
+            if (cut) handleCut(ctx);
+            else handleCopy(ctx);
+        });
+        document.peers(0, peersBatch(linesOp(true, true, 0, 1)));
+        land();
+        session.step((ctx) => {
+            ctx.selections = [{ row: [6, 6], column: [0, 0] }];
+        });
+        session.step(pasteCopied(false));
+        land();
+        expect([1, 2, 3, 6].map((row) => sheet().value(row, 0))).toEqual(['one', cut ? null : 'two', 'three', 'two']);
+    });
+
+    test.each<['row' | 'column', boolean]>([
+        ['column', false],
+        ['column', true],
+        ['row', false],
+        ['row', true],
+    ])(
+        'a whole %s copied before an own insert across it fills every whole one it is pasted on, values %p',
+        (axis, valuesOnly) => {
+            const columns = axis === 'column';
+            const { session, sheet, land } = door([{ id: 'S', cells: { A1: 'one' } }]);
+            const selectLines = (ctx: Context, first: number, last: number) => {
+                ctx.selections = [{ row: [first, first], column: [first, first] }];
+                extendWholeLines(ctx, axis, last);
+            };
+            session.step((ctx) => {
+                selectLines(ctx, 0, 0);
+                handleCopy(ctx);
+            });
+            session.step((ctx, apply) => {
+                ctx.selections = [{ row: [1, 1], column: [1, 1] }];
+                insertLines(ctx, apply, columns, true);
+            });
+            land();
+            const { copyState, visibledatarow, visibledatacolumn } = session.context();
+            const [copied] = copyState?.copyRange ?? [];
+            expect((columns ? copied.row : copied.column)[1]).toBe(
+                (columns ? visibledatarow : visibledatacolumn).length,
+            );
+            session.step((ctx) => selectLines(ctx, 4, 6));
+            session.step(pasteCopied(valuesOnly));
+            land();
+            const first = (line: number) => (columns ? sheet().value(0, line) : sheet().value(line, 0));
+            expect([4, 5, 6, 7].map(first)).toEqual(['one', 'one', 'one', null]);
+        },
+    );
+
+    test("an own insert moves a copied cell once, and a peer's insert before it in the log moves it on once", () => {
+        const { session, sheet, land, document } = door([{ id: 'S', cells: { A3: 'three' } }]);
+        session.step((ctx) => {
+            ctx.selections = [{ row: [2, 2], column: [0, 0] }];
+            handleCopy(ctx);
+        });
+        session.step((ctx, apply) => {
+            ctx.selections = [{ row: [1, 1], column: [0, 0] }];
+            insertLines(ctx, apply, true, true);
+        });
+        const copied = () => session.context().copyState?.copyRange[0].row;
+        land();
+        expect([copied(), sheet().value(3, 0)]).toEqual([[3, 3], 'three']);
+        document.peers(0, peersBatch(linesOp(true, true, 0, 1)));
+        land();
+        expect([copied(), sheet().value(4, 0)]).toEqual([[4, 4], 'three']);
+    });
+
+    test("Remove link on a card a peer's insert has yet to close takes no link off the cell that moved there", () => {
+        const link: CellLink = { type: 'webpage', address: 'https://eigen.is' };
+        const { session, sheet, document } = door([
+            { id: 'S', cells: { A1: { v: 'one', link }, A2: { v: 'two', link } } },
+        ]);
+        session.step((ctx) => showLinkCard(ctx, 1, 0));
+        document.peers(0, peersBatch(linesOp(true, true, 0, 1)));
+        workers.deliver();
+        session.step(removeLink);
+        expect(session.context().linkCard).toBeUndefined();
+        expect([sheet().content(1, 0), sheet().content(2, 0)]).toEqual([
+            { v: 'one', link },
+            { v: 'two', link },
+        ]);
+        expect(document.log).toHaveLength(1);
+    });
+});
+
 describe('the door: a tick box beside a merged description', () => {
     // Two lines of 10 pt, as the import and the row fit both fit them.
     const FITTED = 33;
