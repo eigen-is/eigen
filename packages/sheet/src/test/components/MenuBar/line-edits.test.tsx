@@ -162,7 +162,7 @@ test('a text typed in a new row stays open and is typed nowhere once Undo takes 
     await grid.undo();
     await grid.key(CELL_EDITOR, { key: 'Enter', keyCode: 13 });
     expect(toastError.mock.calls).toEqual([
-        ['The row or column you were typing in is gone. Copy your text, then clear the cell or press Escape.'],
+        ['The row or column you were typing in is gone. Copy your text, then clear the text or press Escape.'],
     ]);
     expect(grid.find(CELL_EDITOR).textContent).toBe('mine');
     expect(grid.column().slice(0, 5)).toEqual(['one', 'two', 'three', 'four', null]);

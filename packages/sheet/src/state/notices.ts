@@ -16,7 +16,7 @@ export const NOTICES: Record<Notice, string> = {
 
 // Why a text whose row or column was deleted under the open editor is typed nowhere.
 export const CELL_GONE =
-    'The row or column you were typing in is gone. Copy your text, then clear the cell or press Escape.';
+    'The row or column you were typing in is gone. Copy your text, then clear the text or press Escape.';
 
 // Why the workbook refused the tab's own edit, as the person is told.
 export const REFUSED: Record<RefusalKey, string> = {

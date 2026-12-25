@@ -22,7 +22,7 @@ import { writeAhead } from './ahead';
 import type { Context } from './context';
 import { followLines } from './modules/follow-lines';
 import { activeCell } from './modules/selection';
-import { NOTICES, REFUSED } from './notices';
+import { CELL_GONE, NOTICES, REFUSED } from './notices';
 import { RuleAnswers } from './rule-answers';
 import type { Changed } from './view';
 import { settleView } from './view';
@@ -256,13 +256,18 @@ export class Session {
         };
     };
 
+    // Refuses the tab's own edits and intents for now, with the notice that says why. While a text stands open whose row
+    // is gone, the selection is on the cells that took its place, so a write would land on those.
+    private refuses(ctx: Context): boolean {
+        if (ctx.editingCellGone) ctx.warning = CELL_GONE;
+        else if (this.waiting) ctx.warning = BUSY[this.waiting.kind];
+        else return false;
+        return true;
+    }
+
     // The step's intent, sent for the worker to build its edit at its turn, which a read-only grid ignores.
     private derive(ctx: Context, intent: Intent): boolean {
-        if (!ctx.allowEdit || this.g === undefined) return false;
-        if (this.waiting) {
-            ctx.warning = BUSY[this.waiting.kind];
-            return false;
-        }
+        if (!ctx.allowEdit || this.g === undefined || this.refuses(ctx)) return false;
         this.sent += 1;
         this.waiting = { n: this.sent, kind: intent.kind };
         this.send({ t: 'derive', intent, ...stamp() });
@@ -276,10 +281,7 @@ export class Session {
         const { g } = this;
         if (!ctx.allowEdit || g === undefined) return null;
         if (ops.length === 0) return [];
-        if (this.waiting) {
-            ctx.warning = BUSY[this.waiting.kind];
-            return null;
-        }
+        if (this.refuses(ctx)) return null;
         const over = fits(
             heaviest(this.dress, { ...this.dress.weight(), ...this.view.weight() }, ops, this.view),
             MIDWAY,

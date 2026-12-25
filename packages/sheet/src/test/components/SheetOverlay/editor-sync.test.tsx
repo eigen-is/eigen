@@ -364,7 +364,7 @@ test.each([
     await grid.peers(op);
     await grid.enter(CELL_EDITOR);
     expect(toastError.mock.calls).toEqual([
-        ['The row or column you were typing in is gone. Copy your text, then clear the cell or press Escape.'],
+        ['The row or column you were typing in is gone. Copy your text, then clear the text or press Escape.'],
     ]);
     // A press on another cell saves the text first too, and selects nothing while it is refused.
     await grid.pressCell(7, 5);
@@ -389,10 +389,12 @@ test('a cell whose row is gone closes once its text is cleared, and types nothin
     expect(grid.book().sheet('s1')?.value(5, 3)).toBe('next');
 });
 
-test('a sum or a function takes no place of a text whose row is gone', async () => {
-    const grid = await mount({ v: 'old' });
+// F9 stands under the 8 a sum would read.
+test('a sum takes no place of a text whose row is gone', async () => {
+    const grid = await mount();
+    await grid.pressCell(8, 5);
     await grid.type(CELL_EDITOR, 'mine');
-    await grid.peers(lines(true, false, 4));
+    await grid.peers(lines(true, false, 8));
     await grid.step((ctx, apply) => autosum(ctx, apply, 'sum'));
     await grid.enter(CELL_EDITOR);
     expect([grid.text(CELL_EDITOR), grid.batches]).toEqual(['mine', []]);

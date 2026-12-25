@@ -20,19 +20,24 @@ import { Workbook } from '../../../engine/book/workbook';
 import * as ahead from '../../../state/ahead';
 import type { Context } from '../../../state/context';
 import { handleCopy, handleCut } from '../../../state/events/copy';
+import { cancelNormalSelected } from '../../../state/modules/cell';
 import { sheetChartSvg } from '../../../state/modules/chart';
 import { conditionalStyles } from '../../../state/modules/condition-format';
 import { createFilterOptions } from '../../../state/modules/filter';
 import { showLinkCard } from '../../../state/modules/hyperlink';
+import { handleFormatPainter } from '../../../state/modules/toolbar';
+import { CELL_GONE } from '../../../state/notices';
 import type { Recipe } from '../../../state/session';
 import { mayEdit, Session, warmBookWorker } from '../../../state/session';
 import * as view from '../../../state/view';
 import { reachView } from '../../../state/view';
 import { fill } from '../../../state/writers/blocks';
-import { toggleTickBox } from '../../../state/writers/cells';
+import { clearCells, toggleTickBox } from '../../../state/writers/cells';
+import { sortRange } from '../../../state/writers/data';
 import { addSheet, deleteSheet, duplicateSheet, placeSheet } from '../../../state/writers/layout';
 import { deleteLines, insertLines } from '../../../state/writers/lines';
 import { removeLink } from '../../../state/writers/links';
+import { formatCells, paintFormat } from '../../../state/writers/looks';
 import { pasteCells } from '../../../state/writers/paste/paste';
 import { insertTickBox } from '../../../state/writers/rules';
 import { typeCell, typedCells } from '../../../state/writers/typing';
@@ -41,7 +46,7 @@ import { inputOp, workbookOf } from '../../book';
 import { byCell } from '../../cell-styles';
 import { documentOf } from '../../document';
 import { batchOf, randomAnyOp, randomBookContent } from '../../engine/book/batches';
-import { randomOf } from '../../engine/book/book-fixtures';
+import { linesOp, randomOf } from '../../engine/book/book-fixtures';
 import { decoded } from '../../engine/book/bytes';
 import { modelAfter, modelOf } from '../../engine/book/model';
 import { bookOf, refusalOf, sheetOf } from '../../engine/book/room-fixtures';
@@ -2171,6 +2176,75 @@ describe('the door: an edit shows at once', () => {
         land();
         const { editingCellPosition, editingCellGone, selections } = session.context();
         expect([editingCellPosition, editingCellGone, selections?.[0].row[0]]).toEqual([to, gone, to[0]]);
+    });
+
+    describe('while a text stands open whose row a peer deleted', () => {
+        // A3 open and gone, a tick box in B1, and A1 copied and taken by the format painter.
+        function gone() {
+            const rule = { type: 'tickBox', checked: 'TRUE', unchecked: 'FALSE' } as const;
+            const records: SheetSpec['records'] = {
+                validation: { v: { ranges: [[0, 1, 0, 1]], order: 'a0', rule } },
+            };
+            const grid = door([{ id: 'S', cells: { A1: 'one', A2: 'two', A3: 'three', A4: 'four' }, records }]);
+            grid.apply(cell(5, 5, { v: 'own' }));
+            grid.session.step((ctx) => {
+                ctx.selections = [{ row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 }];
+                handleCopy(ctx);
+                handleFormatPainter(ctx);
+                ctx.selections = [{ row: [2, 2], column: [0, 0], row_focus: 2, column_focus: 0 }];
+                ctx.editingCellPosition = [2, 0];
+            });
+            grid.document.peers(1, { g: 0, now: 45_000, seed: 1, ops: [linesOp(true, false, 2, 1)] });
+            grid.land();
+            return grid;
+        }
+        const paste =
+            (valuesOnly: boolean): Recipe =>
+            (ctx, apply, derive) => {
+                const text = ctx.copyState?.text ?? '';
+                const html = valuesOnly ? '' : `<table data-copy-id="${ctx.copyState?.id}"></table>`;
+                const clipboard = { getData: (type: string) => (type === 'text/html' ? html : text), files: [] };
+                pasteCells(ctx, apply, derive, clipboard, valuesOnly);
+            };
+
+        test.each<[string, Recipe]>([
+            ['a paste', paste(false)],
+            ['a paste of values', paste(true)],
+            ['Delete', clearCells],
+            ['a format', (ctx, apply) => formatCells(ctx, apply, { bg: '#ff0000' })],
+            ['a tick box', (ctx, apply) => void toggleTickBox(ctx, apply, 0, 1)],
+            ['a fill', (ctx, apply) => fill(ctx, apply, [0, 0, 0, 0], [0, 0, 3, 0], false)],
+            ['the format painter', paintFormat],
+            ['an insert of a row', (ctx, apply) => insertLines(ctx, apply, true, true)],
+            ['a sort', (ctx, _, derive) => sortRange(ctx, derive, [0, 0, 1, 0], [{ column: 0, ascending: false }])],
+        ])('%s writes nothing and says why', (_, write) => {
+            const { session, land, document } = gone();
+            const entries = [...document.log];
+            session.step(write);
+            expect(session.context().warning).toBe(CELL_GONE);
+            land();
+            expect(document.log).toEqual(entries);
+            expect(session.context().editingCellGone).toBe(true);
+        });
+
+        test('undo and redo go on, and the text stays open', () => {
+            const { session, sheet, land } = gone();
+            session.undo(false);
+            land();
+            expect(sheet().value(4, 5)).toBeNull();
+            session.undo(true);
+            land();
+            expect(sheet().value(4, 5)).toBe('own');
+            expect([session.context().editingCellPosition, session.context().editingCellGone]).toEqual([[2, 0], true]);
+        });
+
+        test('the next edit lands once the text is closed', () => {
+            const { session, sheet } = gone();
+            session.step(cancelNormalSelected);
+            session.step(clearCells);
+            session.step((ctx, apply) => void typeCell(ctx, apply, 2, 0, 'next'));
+            expect(sheet().value(2, 0)).toBe('next');
+        });
     });
 
     test.each([false, true])("a paste after a peer's insert lands the cells that were copied, cut %p", (cut) => {
