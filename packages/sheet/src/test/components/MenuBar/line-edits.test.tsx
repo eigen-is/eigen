@@ -1,5 +1,6 @@
 import { afterAll, afterEach, expect, spyOn, test } from 'bun:test';
 import type { DataValidationRule } from '@workspace/lib/sheets';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { clickRow, openSubmenu, rowLabel } from '@workspace/ui/test/menu-rows';
 import type { SheetSpec } from '../../book';
@@ -99,6 +100,8 @@ test.each(MENUS)('%s changes no line while a rule refuses the text, which stays 
     await choose(grid);
     expect(grid.batches).toEqual([]);
     expect([grid.context().editingCellPosition, grid.find(CELL_EDITOR).textContent]).toEqual([[2, 1], 'maybe']);
+    // Radix hands the focus on a moment after a menu closes.
+    await waitUntil(() => document.activeElement === grid.find(CELL_EDITOR), 'the focus on the cell');
 });
 
 const NAMES = { A1: 'one', A2: 'two', A3: 'three', A4: 'four' };
