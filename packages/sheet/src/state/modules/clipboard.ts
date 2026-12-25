@@ -125,7 +125,12 @@ export function copy(ctx: Context, cut = false) {
     }
 
     const id = crypto.randomUUID();
-    const copyRange = ranges.map(({ row, column }) => ({ row, column }));
+    const copyRange = ranges.map(({ row, column, row_select, column_select }) => ({
+        row,
+        column,
+        row_select,
+        column_select,
+    }));
     ctx.formulaRangeSelections = copyRange;
     const plainText = cellsToTsv(text);
     // The engine's own clipboard: the copied ranges, which a paste in this tab reads back from the live cells.

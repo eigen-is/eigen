@@ -43,8 +43,10 @@ export function handleFormatPainter(ctx: Context) {
         return;
     }
 
-    ctx.formulaRangeSelections = [{ row: selection.row, column: selection.column }];
-    ctx.painterSource = { sheetId: ctx.currentSheetId, range: { row: selection.row, column: selection.column } };
+    const { row, column, row_select, column_select } = selection;
+    const range = { row, column, row_select, column_select };
+    ctx.formulaRangeSelections = [range];
+    ctx.painterSource = { sheetId: ctx.currentSheetId, range };
 }
 
 export function handleLink(ctx: Context) {

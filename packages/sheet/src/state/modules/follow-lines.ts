@@ -8,7 +8,7 @@ import { clamp } from 'es-toolkit';
 import type { LineStep } from '../../engine/book/log';
 import { LineMap } from '../../engine/book/record-lines';
 import type { Context } from '../context';
-import type { Selection, SingleRange } from '../types';
+import type { Selection, TakenRange } from '../types';
 
 // Where the lines `first` to `last` of one axis stand now, or null when none is left.
 type Follow = (rows: boolean, first: number, last: number) => Span | null;
@@ -82,20 +82,26 @@ function selectionAfter(follow: Follow, held: Selection): Selection | null {
     const row_focus = lineIn(follow, true, held.row_focus ?? held.row[0], range.row);
     const column_focus = lineIn(follow, false, held.column_focus ?? held.column[0], range.column);
     const same = range === held && row_focus === held.row_focus && column_focus === held.column_focus;
-    return same ? held : { ...held, ...range, row_focus, column_focus };
+    return same ? held : { ...range, row_focus, column_focus };
 }
 
-function rangesAfter(follow: Follow, held: SingleRange[]): SingleRange[] {
+function rangesAfter(follow: Follow, held: TakenRange[]): TakenRange[] {
     const after = held.flatMap((range) => rangeAfter(follow, range) ?? []);
     return after.length === held.length && after.every((next, at) => next === held[at]) ? held : after;
 }
 
-// Whole columns stay whole under a row edit, and whole rows under a column edit.
-function rangeAfter(follow: Follow, held: Selection): SingleRange | null {
-    const row = held.column_select ? held.row : linesAfter(follow, true, held.row);
-    const column = held.row_select ? held.column : linesAfter(follow, false, held.column);
+function rangeAfter<R extends TakenRange>(follow: Follow, held: R): R | null {
+    const row = (held.column_select ? wholeAfter : linesAfter)(follow, true, held.row);
+    const column = (held.row_select ? wholeAfter : linesAfter)(follow, false, held.column);
     if (!row || !column) return null;
-    return row === held.row && column === held.column ? held : { row, column };
+    return row === held.row && column === held.column ? held : { ...held, row, column };
+}
+
+// Whole columns keep their first row under a row edit, and never end before the row that was their last, so no value
+// falls out at the end. Whole rows do the same under a column edit.
+function wholeAfter(follow: Follow, rows: boolean, held: number[]): number[] {
+    const end = Math.max(held[1], linesAfter(follow, rows, held)?.[1] ?? 0);
+    return end === held[1] ? held : [held[0], end];
 }
 
 // Each end follows its own line, as a replay can move the one and not the other; with an end gone, what is left.

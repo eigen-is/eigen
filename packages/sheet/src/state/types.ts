@@ -35,6 +35,9 @@ export type Selection = {
     column_select?: boolean;
 };
 
+// The cells a copy or the format painter took. Whole rows or columns stay whole when their other lines move.
+export type TakenRange = Pick<Selection, 'row' | 'column' | 'row_select' | 'column_select'>;
+
 // The reference a pick writes into a formula. `[null, null]` on one axis means the whole axis: `row: [null, null]` is a
 // whole-column reference, and `column: [null, null]` a whole-row one.
 export type RangeOrWholeAxis =

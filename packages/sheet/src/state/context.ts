@@ -25,7 +25,7 @@ import type {
     Presence,
     SearchHighlight,
     Selection,
-    SingleRange,
+    TakenRange,
 } from './types';
 
 type MutableRefObject<T> = {
@@ -115,7 +115,7 @@ export type Context = {
     ruleOutline?: { sheetId: string; ranges: readonly Rect[] };
     // The conditional format being edited, not stored yet, which the grid paints in place of the one under its id.
     draftRule?: { sheetId: string; id: string; rule: Readonly<ConditionalFormatRecord> };
-    formulaRangeSelections: SingleRange[];
+    formulaRangeSelections: TakenRange[];
     formulaRangeHighlight: ({
         rangeIndex: number;
         backgroundColor: string;
@@ -131,10 +131,10 @@ export type Context = {
         text: string;
         cut: boolean;
         dataSheetId: string;
-        copyRange: { row: number[]; column: number[] }[];
+        copyRange: TakenRange[];
     };
     // The range the format painter took, while the painter is on.
-    painterSource?: { sheetId: string; range: { row: number[]; column: number[] } };
+    painterSource?: { sheetId: string; range: TakenRange };
 
     filterOptions?: FilterOptions;
     filterButtonHover?: number;

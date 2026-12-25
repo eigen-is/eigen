@@ -54,10 +54,16 @@ describe('the selection', () => {
             selected([3, 4], [1, 2]),
         ],
         [
-            'of whole columns keeps its rows under a row',
+            'of whole columns keeps its first row under a row above it, and its last value',
             rowAbove,
             selected([0, 99], [1, 2], { column_select: true }),
-            { ...selected([0, 99], [1, 2], { column_select: true }), row_focus: 1 },
+            { ...selected([0, 100], [1, 2], { column_select: true }), row_focus: 1 },
+        ],
+        [
+            'of whole columns stays whole under a row deleted',
+            linesOp(true, false, 5, 2),
+            selected([0, 99], [1, 2], { column_select: true }),
+            selected([0, 99], [1, 2], { column_select: true }),
         ],
         [
             'of whole columns moves with a column before it',
@@ -120,6 +126,9 @@ describe('the selection', () => {
         // The line an own insert made stands on the row that insert names; the one below it moved with the peer's.
         expect(after({ selections: [selected([5, 5], [0, 0])] }, ...replay).selections?.[0].row).toEqual([5, 5]);
         expect(after({ selections: [selected([5, 6], [0, 0])] }, ...replay).selections?.[0].row).toEqual([5, 7]);
+        // A row that a peer puts between the two ends' places makes them cross, so only what is left stays selected.
+        const crossed = [{ op: { ...own, insert: false }, again: 2 }, { op: linesOp(true, true, 3, 1) }, { op: own }];
+        expect(after({ selections: [selected([4, 5], [0, 0])] }, ...crossed).selections?.[0].row).toEqual([6, 6]);
     });
 });
 
@@ -167,6 +176,16 @@ describe('a copied range and the format painter', () => {
         const below = { row: [8, 8], column: [1, 2] };
         const left = { row: [4, 4], column: [1, 2] };
         expect(ranges(after(copied('S', range, below), gone))).toEqual([[left], undefined, [left]]);
+    });
+
+    test('of whole columns or rows stay whole when their other lines move', () => {
+        const columns = { row: [0, 99], column: [1, 2], column_select: true };
+        const rows = { row: [3, 4], column: [0, 25], row_select: true };
+        const right = { ...columns, row: [0, 100], column: [2, 3] };
+        const down = { ...rows, row: [4, 5], column: [0, 26] };
+        const ctx = after(copied('S', columns, rows), rowAbove, linesOp(false, true, 0, 1));
+        expect(ctx.copyState?.copyRange).toEqual([right, down]);
+        expect(ctx.formulaRangeSelections).toEqual([right, down]);
     });
 
     test('are the objects they were where nothing moved', () => {
