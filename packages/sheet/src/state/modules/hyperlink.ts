@@ -36,6 +36,7 @@ export function getCellHyperlink(ctx: Pick<Context, 'book' | 'currentSheetId'>, 
     return ctx.book.sheet(ctx.currentSheetId)?.content(r, c)?.link;
 }
 
+// The card over a cell's link, or with `isEditing` the request that opens the link dialog on the cell.
 export function showLinkCard(ctx: Context, r: number, c: number, isEditing = false, isMouseDown = false) {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (sheet == null) return;
@@ -67,6 +68,7 @@ export function showLinkCard(ctx: Context, r: number, c: number, isEditing = fal
             position: cellRectAt(ctx, r, c),
             isEditing,
         };
+        if (isEditing) ctx.linkTarget = { sheetId: sheet.id, range: { row: [r, r], column: [c, c] } };
     }
 }
 

@@ -45,6 +45,7 @@ const BORDER_KEYS = BORDER_LOOK_KEYS.map(([, key]) => key);
 const LINK_COLOR = '#0000ff';
 const OVERLAP_REFUSAL = 'Cannot merge ranges that overlap.';
 const CUT_REFUSAL = 'Cannot merge part of a merged cell. Select all of it, or unmerge it first.';
+const LINK_CELL_GONE = 'The cell of this link is gone. Copy your text, then close this dialog.';
 // The side a cell across each edge holds of the same line.
 const FACING = { bdl: 'bdr', bdr: 'bdl', bdt: 'bdb', bdb: 'bdt' } as const;
 
@@ -259,20 +260,27 @@ export function mergeCells(ctx: Context, apply: Apply, type: MergeType): void {
     if (ops.length > 0) apply([...formats, ...ops]);
 }
 
-// Saves a cell's link, blue and underlined, and says whether it landed. Text that differs from what the cell holds
-// replaces its value, its formula and a rich cell's runs, as in Excel.
+// Saves the link dialog's link on its cell, blue and underlined, and says whether it landed. Text that differs from
+// what the cell holds replaces its value, its formula and a rich cell's runs, as in Excel.
 export function saveLink(
     ctx: Context,
     apply: Apply,
-    target: Pick<LinkCardProps, 'sheetId' | 'r' | 'c' | 'originAddress' | 'originLink'>,
+    card: Pick<LinkCardProps, 'sheetId' | 'originAddress' | 'originLink'>,
     text: string,
     type: CellLinkType,
     address: string,
 ): boolean {
-    const sheet = ctx.book.sheet(target.sheetId);
-    const link = cardLink(ctx.book, target, type, address);
-    if (!sheet || !ctx.allowEdit || !link) return false;
-    const { r, c } = target;
+    if (!ctx.allowEdit) return false;
+    const { linkTarget } = ctx;
+    const sheet = linkTarget && ctx.book.sheet(linkTarget.sheetId);
+    if (!sheet) {
+        ctx.warning = LINK_CELL_GONE;
+        return false;
+    }
+    const link = cardLink(ctx.book, card, type, address);
+    if (!link) return false;
+    const [r] = linkTarget.range.row;
+    const [c] = linkTarget.range.column;
     const shown = text || address.trim();
     const look = { fc: LINK_COLOR, un: 1 } as const;
     const retyped = shown !== scalarText(sheet, r, c);
@@ -285,10 +293,10 @@ export function saveLink(
     return true;
 }
 
-// Takes the link off a cell with the blue and the underline it wore.
-export function removeLink(ctx: Context, apply: Apply, target: { sheetId: string; r: number; c: number }): void {
-    const { sheetId, r, c } = target;
-    if (!ctx.allowEdit || !ctx.book.sheet(sheetId)) return;
+// Takes the link off the link card's cell, with the blue and the underline it wore.
+export function removeLink(ctx: Context, apply: Apply): void {
+    if (!ctx.allowEdit || !ctx.linkCard) return;
+    const { sheetId, r, c } = ctx.linkCard;
     if (apply([{ kind: 'format', sheet: sheetId, ranges: [[r, c, r, c]], clear: ['link', 'fc', 'un'] }])) {
         ctx.linkCard = undefined;
     }

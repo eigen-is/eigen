@@ -9,7 +9,7 @@ import { clamp } from 'es-toolkit';
 import type { MovedLines } from '../../engine/book/log';
 import { LineMap } from '../../engine/book/record-lines';
 import type { Context } from '../context';
-import type { Selection, TakenRange } from '../types';
+import type { Selection, TakenCells, TakenRange } from '../types';
 
 // Where the lines `first` to `last` of one axis stand now, or null when none is left.
 type Follow = (rows: boolean, first: number, last: number) => Span | null;
@@ -39,10 +39,9 @@ export function followLines(ctx: Context, lines: MovedLines): void {
     const cellMoves = ctx.editingCellPosition.length > 0 && lines.by !== 'edit';
     const selectionMoves = cellMoves || (peers && !ctx.pickingRange);
     if (cellMoves) {
-        const [row, column] = ctx.editingCellPosition;
-        const [atRow, atColumn] = [here(true, row, row), here(false, column, column)];
-        if (!atRow || !atColumn) ctx.editingCellGone = true;
-        else if (atRow[0] !== row || atColumn[0] !== column) ctx.editingCellPosition = [atRow[0], atColumn[0]];
+        const cell = cellAfter(here, ctx.editingCellPosition);
+        if (cell) ctx.editingCellPosition = cell;
+        else ctx.editingCellGone = true;
     }
     if (selectionMoves) ctx.selections = selectionsAfter(here, ctx.selections);
     for (const [sheet, record] of peers ? Object.entries(ctx.sheetViewRecord) : []) {
@@ -52,16 +51,19 @@ export function followLines(ctx: Context, lines: MovedLines): void {
     }
     // The dashed frame is of the sheet on screen, whichever sheet the copy or the painter took.
     ctx.formulaRangeSelections = rangesAfter(here, ctx.formulaRangeSelections);
-    const { copyState, painterSource } = ctx;
+    const { copyState, linkCard } = ctx;
     if (copyState) {
         const copyRange = rangesAfter(follow(copyState.dataSheetId), copyState.copyRange);
         // With no cell left to copy, a paste lands the clipboard's own table.
         if (copyRange.length === 0) ctx.copyState = undefined;
         else if (copyRange !== copyState.copyRange) ctx.copyState = { ...copyState, copyRange };
     }
-    if (painterSource) {
-        const range = rangeAfter(follow(painterSource.sheetId), painterSource.range);
-        if (range !== painterSource.range) ctx.painterSource = range ? { ...painterSource, range } : undefined;
+    ctx.painterSource = takenAfter(follow, ctx.painterSource);
+    ctx.linkTarget = takenAfter(follow, ctx.linkTarget);
+    if (linkCard) {
+        const cell = [linkCard.r, linkCard.c];
+        // The card shows what its cell held, so it closes, and the next hover shows it where the cell stands.
+        if (cellAfter(follow(linkCard.sheetId), cell) !== cell) ctx.linkCard = undefined;
     }
     const dragged = ctx.selections?.at(-1);
     if (ctx.cellSelectMoving && selectionMoves && dragged) {
@@ -72,6 +74,20 @@ export function followLines(ctx: Context, lines: MovedLines): void {
     if (ctx.rowsResizing) ctx.rowsResizeStart = [y, here(true, row, row)?.[0] ?? row];
     const [x, column] = ctx.colsResizeStart;
     if (ctx.colsResizing) ctx.colsResizeStart = [x, here(false, column, column)?.[0] ?? column];
+}
+
+// The cell itself where it stays, or null when it is deleted.
+function cellAfter(follow: Follow, held: number[]): number[] | null {
+    const [row, column] = held;
+    const [atRow, atColumn] = [follow(true, row, row), follow(false, column, column)];
+    if (!atRow || !atColumn) return null;
+    return atRow[0] === row && atColumn[0] === column ? held : [atRow[0], atColumn[0]];
+}
+
+function takenAfter(follow: (sheet: string) => Follow, held: TakenCells | undefined): TakenCells | undefined {
+    const range = held && rangeAfter(follow(held.sheetId), held.range);
+    if (!range) return undefined;
+    return range === held.range ? held : { ...held, range };
 }
 
 // With all its cells deleted the selection stays on its address, as a key needs a cursor.

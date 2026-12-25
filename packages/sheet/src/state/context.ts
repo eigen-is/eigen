@@ -25,6 +25,7 @@ import type {
     Presence,
     SearchHighlight,
     Selection,
+    TakenCells,
     TakenRange,
 } from './types';
 
@@ -69,6 +70,8 @@ export type Context = {
     searchHighlights?: SearchHighlight[];
     searchActive?: SearchHighlight | null;
     linkCard?: LinkCardProps;
+    // The cell the link dialog last opened on, none once it is deleted. Every opening sets it anew.
+    linkTarget?: TakenCells;
     // A notice for the overlay to toast, such as why an edit was refused. The overlay clears it once shown.
     warning?: string;
     validationListOpen?: boolean;
@@ -134,7 +137,7 @@ export type Context = {
         copyRange: TakenRange[];
     };
     // The range the format painter took, while the painter is on.
-    painterSource?: { sheetId: string; range: TakenRange };
+    painterSource?: TakenCells;
 
     filterOptions?: FilterOptions;
     filterButtonHover?: number;

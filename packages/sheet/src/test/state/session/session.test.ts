@@ -5,6 +5,7 @@ import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
 import type { Batch, ConditionalFormatRecord, Op, Placed, Rect } from '@workspace/lib/sheets/ops';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
+import type { CellLink } from '@workspace/lib/sheets/types';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
 import type { ListedCell } from '@workspace/lib/test/sheet-runs';
 import { sheetAdd } from '@workspace/lib/test/sheet-runs';
@@ -22,6 +23,7 @@ import { handleCopy, handleCut } from '../../../state/events/copy';
 import { sheetChartSvg } from '../../../state/modules/chart';
 import { conditionalStyles } from '../../../state/modules/condition-format';
 import { createFilterOptions } from '../../../state/modules/filter';
+import { showLinkCard } from '../../../state/modules/hyperlink';
 import type { Recipe } from '../../../state/session';
 import { mayEdit, Session, warmBookWorker } from '../../../state/session';
 import * as view from '../../../state/view';
@@ -30,6 +32,7 @@ import { fill } from '../../../state/writers/blocks';
 import { toggleTickBox } from '../../../state/writers/cells';
 import { addSheet, deleteSheet, duplicateSheet, placeSheet } from '../../../state/writers/layout';
 import { deleteLines, insertLines } from '../../../state/writers/lines';
+import { removeLink } from '../../../state/writers/looks';
 import { pasteCells } from '../../../state/writers/paste/paste';
 import { insertTickBox } from '../../../state/writers/rules';
 import { typeCell, typedCells } from '../../../state/writers/typing';
@@ -2128,6 +2131,24 @@ describe('the door: an edit shows at once', () => {
         document.peers(0, { g: 0, now: 45_000, seed: 1, ops: [op] });
         land();
         expect([copied(), sheet().value(4, 0)]).toEqual([[4, 4], 'three']);
+    });
+
+    test("Remove link on a card a peer's insert has yet to close takes no link off the cell that moved there", () => {
+        const link: CellLink = { type: 'webpage', address: 'https://eigen.is' };
+        const { session, sheet, document } = door([
+            { id: 'S', cells: { A1: { v: 'one', link }, A2: { v: 'two', link } } },
+        ]);
+        session.step((ctx) => showLinkCard(ctx, 1, 0));
+        const op: Op = { kind: 'lines', sheet: 'S', rows: true, insert: true, spans: [[0, 0]] };
+        document.peers(0, { g: 0, now: 45_000, seed: 1, ops: [op] });
+        workers.deliver();
+        session.step(removeLink);
+        expect(session.context().linkCard).toBeUndefined();
+        expect([sheet().content(1, 0), sheet().content(2, 0)]).toEqual([
+            { v: 'one', link },
+            { v: 'two', link },
+        ]);
+        expect(document.log).toHaveLength(1);
     });
 
     test("while an own row delete or a move of cells waits, the next edit is refused, and a peer's edit lands", () => {

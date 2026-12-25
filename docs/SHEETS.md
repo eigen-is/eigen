@@ -600,6 +600,8 @@ The selection, and the ones kept for the other sheets, follow a peer's lines onl
 
 When a peer's earlier entry overtakes own edits, the worker takes those back and lands them again, and the post names each of those steps as the peer's: the own edits were named as they first landed, and the steps that take them back undo just that, so nothing counts twice. An own insert that is taken back deletes its new line, so its step also names the later step that brings the line back, and an address on that line waits for it.
 
+The link dialog edits the cell in `ctx.linkTarget`, not the one it was opened with, and the field stays while the range picker has the dialog's place. With the cell or its sheet deleted, Apply writes nothing and says so, and the dialog keeps its text. No code clears the field when the dialog closes, as only the dialog reads it and every opening sets it. The link card over a cell closes when that cell moves or goes, since its Edit and Remove would act on the cell that took its place, and the next hover shows it again.
+
 When the open cell's own row or column is deleted, by a peer or by an own undo, the cell stays open with its text, and Enter refuses with a notice until Escape closes it (`editingCellGone`), so the person can still copy the text.
 
 Accepted: an edit made in the moment before a peer's insert shows still lands on the old address, as the batch is already in the log when the grid hears of it. Reopen if texts landing a row off show up in use.

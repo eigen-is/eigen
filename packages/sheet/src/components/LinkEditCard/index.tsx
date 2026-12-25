@@ -116,13 +116,12 @@ export function LinkEditCard(card: LinkCardProps) {
                             })}
                         {toolbarButton(Pencil, 'Edit link', () =>
                             setContext((draftCtx) => {
-                                if (draftCtx.allowEdit) showLinkCard(draftCtx, r, c, true);
+                                const { linkCard, allowEdit } = draftCtx;
+                                if (linkCard && allowEdit) showLinkCard(draftCtx, linkCard.r, linkCard.c, true);
                             }),
                         )}
                         <div className="w-px h-4 mx-1.5 bg-border shrink-0" />
-                        {toolbarButton(Unlink, 'Remove link', () =>
-                            setContext((draftCtx, apply) => removeLink(draftCtx, apply, card)),
-                        )}
+                        {toolbarButton(Unlink, 'Remove link', () => setContext(removeLink))}
                     </>
                 )}
             </PopoverContent>

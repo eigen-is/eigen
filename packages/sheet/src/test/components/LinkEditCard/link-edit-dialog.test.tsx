@@ -16,6 +16,8 @@ const SHEETS = [
     { id: 'id_2', name: 'Sheet2', order: 1, config: {}, data: [[null, null]] },
 ];
 
+const WORKBOOK = { sheets: SHEETS, linkTarget: { sheetId: 'id_1', range: { row: [0, 0], column: [0, 0] } } };
+
 // A link of this type on A1, a new one without an address.
 const openLink =
     (originType: CellLinkType = 'webpage', originAddress = '') =>
@@ -39,7 +41,7 @@ const openLink =
 const problem = () => document.querySelector('[role="dialog"] [data-slot="field-error"]')?.textContent;
 
 test('Insert link keeps the dialog contract', async () => {
-    const form = sheetDialogForm(openLink('range'), { sheets: SHEETS });
+    const form = sheetDialogForm(openLink('range'), WORKBOOK);
     await expectFormContract({
         kind: 'dialog',
         render: form.render,
@@ -54,7 +56,7 @@ test('Insert link keeps the dialog contract', async () => {
 });
 
 test('Apply keeps the dialog while the web address is empty', async () => {
-    const dialog = await renderSheetDialog(openLink(), { sheets: SHEETS });
+    const dialog = await renderSheetDialog(openLink(), WORKBOOK);
     await dialog.click('Apply');
     expect(dialog.context().sheets[0].data?.[0]?.[0]).toBeNull();
     expect(dialog.dialogs()).toHaveLength(1);
@@ -62,7 +64,7 @@ test('Apply keeps the dialog while the web address is empty', async () => {
 
 // Such as while the document loads again under an open dialog.
 test('Apply keeps the dialog and what was typed while the grid takes no edit', async () => {
-    const dialog = await renderSheetDialog(openLink(), { sheets: SHEETS });
+    const dialog = await renderSheetDialog(openLink(), WORKBOOK);
     await dialog.type('Link address', 'https://eigen.is');
     await dialog.setContext((ctx) => {
         ctx.allowEdit = false;
@@ -78,7 +80,7 @@ test('Apply keeps the dialog and what was typed while the grid takes no edit', a
 });
 
 test('an empty cell range says so once Apply is pressed', async () => {
-    const dialog = await renderSheetDialog(openLink('range'), { sheets: SHEETS });
+    const dialog = await renderSheetDialog(openLink('range'), WORKBOOK);
     await dialog.click('Apply');
     expect(problem()).toBe('Enter a cell range, such as A1:B10');
     expect(document.activeElement).toBe(dialog.field('Cell range'));
@@ -98,7 +100,7 @@ test.each<[CellLinkType, string, CellLink]>([
     ['range', 'b2', { type: 'range', ref: { sheet: 'id_1', rect: [1, 1, 1, 1] } }],
     ['sheet', 'Sheet2', { type: 'sheet', sheet: 'id_2' }],
 ])('a link to a %s typed as %s saves by the sheet id', async (originType, address, link) => {
-    const dialog = await renderSheetDialog(openLink(originType, address), { sheets: SHEETS });
+    const dialog = await renderSheetDialog(openLink(originType, address), WORKBOOK);
     await dialog.type('Display text', 'Go');
     await dialog.click('Apply');
     expect(saved(dialog.applied())).toEqual(link);
