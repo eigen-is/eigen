@@ -1,9 +1,8 @@
 // The images a Docs editor puts in the doc: a file picked, dropped or pasted, one from Drive, and the picture Replace
 // image swaps in. A file is drawn at once under a pending name while it uploads into the doc's media folder, and
-// swapFigureMediaName then gives it the stored one. An image from Drive is copied there first. The Insert menu and the
-// Image panel use this, and so does every editor's paste and drop.
+// swapFigureMediaName then gives it the stored one. An image from Drive is copied there first.
 
-import type { Editor } from '@tiptap/react';
+import type { ChainedCommands, Editor } from '@tiptap/react';
 import type { ClassifiedSvg } from '@workspace/lib/clipboard';
 import { materializeClipboardSvg, needsReUpload, reUploadImage } from '@workspace/lib/clipboard';
 import { useCopyToMediaFolder, useMediaResolver, useUploadFile } from '@workspace/lib/drive';
@@ -16,24 +15,38 @@ import { STORY_EDIT } from './extensions/story';
 // flips stay, as in Google Slides.
 const NEW_PICTURE = { width: null, height: null, crop: null };
 
-// The image paths every docs editor shares. Each takes the editor it acts on as a getter, read again once an upload
-// settles: the body's editor is built anew when its handlers change, so the name swaps in whichever holds the doc then.
-export function useDocMedia(path: DrivePath) {
+type EditorGetter = () => Editor | null;
+
+// An upload reads its editor again once it settles, as the body's is built anew when its handlers change. `settle` is
+// the editor that then holds the image: for one put in a note, the body, as the note's may have moved on to another.
+export type DocMedia = {
+    mediaFolderId: string | null;
+    resolveMediaPath: (mediaName: string) => DrivePath | undefined;
+    uploadImage: (editor: EditorGetter, file: File, settle?: EditorGetter) => Promise<void>;
+    uploadSvg: (editor: EditorGetter, paste: ClassifiedSvg, settle?: EditorGetter) => Promise<void>;
+    insertFromDrive: (editor: EditorGetter, paths: DrivePath[]) => Promise<void>;
+    replaceImage: (editor: EditorGetter, file: File, settle?: EditorGetter) => Promise<void>;
+    replaceFromDrive: (editor: EditorGetter, paths: DrivePath[]) => Promise<void>;
+    pastedMediaName: (item: EigenClipboardImageItem) => Promise<string | null>;
+};
+
+export function useDocMedia(path: DrivePath): DocMedia {
     const uploadFile = useUploadFile(path.ownerId, path.mountId);
     const { mutateAsync: copyToMediaFolder } = useCopyToMediaFolder(path.ownerId, path.mountId);
     const { mediaFolderId, startUpload, resolveMediaPath } = useMediaResolver();
 
-    // `settle` holds the doc's fragment once the upload lands: for an image put in a note, the body, which holds every
-    // note, open or not, as the note's editor may have moved on to another.
-    const uploadImage = async (editor: () => Editor | null, file: File, settle = editor) => {
-        const target = editor();
-        if (!mediaFolderId || !file.type.startsWith('image/') || !target) return;
-        const { pendingName, promise } = startUpload(file);
-        target.chain().focus().setFigure({ mediaName: pendingName }).run();
-        const result = await promise;
-        const settled = settle();
-        if (settled && !settled.isDestroyed) swapFigureMediaName(settled, pendingName, result?.name ?? null);
-    };
+    const uploadWith =
+        (place: (chain: ChainedCommands, mediaName: string) => ChainedCommands): DocMedia['uploadImage'] =>
+        async (editor, file, settle = editor) => {
+            const target = editor();
+            if (!mediaFolderId || !file.type.startsWith('image/') || !target) return;
+            const { pendingName, promise } = startUpload(file);
+            place(target.chain().focus(), pendingName).run();
+            const result = await promise;
+            const settled = settle();
+            if (settled && !settled.isDestroyed) swapFigureMediaName(settled, pendingName, result?.name ?? null);
+        };
+    const uploadImage = uploadWith((chain, mediaName) => chain.setFigure({ mediaName }));
 
     return {
         mediaFolderId,
@@ -41,12 +54,12 @@ export function useDocMedia(path: DrivePath) {
         uploadImage,
         // A pasted SVG lands as a figure through the image-upload path. Its images are name-referenced (eigen-media:),
         // so materialize re-uploads each into our media/ and rewrites the refs before the svg is stored.
-        uploadSvg: async (editor: () => Editor | null, { svg, items }: ClassifiedSvg, settle = editor) => {
+        uploadSvg: async (editor, { svg, items }, settle) => {
             if (!mediaFolderId) return;
             const file = await materializeClipboardSvg(svg, items, mediaFolderId, uploadFile.mutateAsync);
             await uploadImage(editor, file, settle);
         },
-        insertFromDrive: async (editor: () => Editor | null, paths: DrivePath[]) => {
+        insertFromDrive: async (editor, paths) => {
             if (!mediaFolderId) return;
             const results = await copyToMediaFolder({ paths, mediaFolderId }).catch(() => null);
             const settled = editor();
@@ -55,20 +68,8 @@ export function useDocMedia(path: DrivePath) {
                 settled.chain().focus().setFigure({ mediaName: result.name }).run();
             }
         },
-        replaceImage: async (editor: () => Editor | null, file: File, settle = editor) => {
-            const target = editor();
-            if (!mediaFolderId || !file.type.startsWith('image/') || !target) return;
-            const { pendingName, promise } = startUpload(file);
-            target
-                .chain()
-                .focus()
-                .updateFigure({ mediaName: pendingName, ...NEW_PICTURE })
-                .run();
-            const result = await promise;
-            const settled = settle();
-            if (settled && !settled.isDestroyed) swapFigureMediaName(settled, pendingName, result?.name ?? null);
-        },
-        replaceFromDrive: async (editor: () => Editor | null, paths: DrivePath[]) => {
+        replaceImage: uploadWith((chain, mediaName) => chain.updateFigure({ mediaName, ...NEW_PICTURE })),
+        replaceFromDrive: async (editor, paths) => {
             const target = editor();
             if (!mediaFolderId || !target || paths.length === 0) return;
             const replaced = target.getAttributes('figure').mediaName;
@@ -85,7 +86,7 @@ export function useDocMedia(path: DrivePath) {
         },
         // The name a pasted image item is stored under: another document's file is re-uploaded into this
         // one's media/ first, and skipped if that fails rather than falling back to an unresolvable name.
-        pastedMediaName: async (item: EigenClipboardImageItem): Promise<string | null> => {
+        pastedMediaName: async (item) => {
             if (!needsReUpload(item.sourceParentId, mediaFolderId) || !mediaFolderId) return item.mediaName;
             const result = await reUploadImage(
                 item.sourcePathId,
@@ -100,8 +101,6 @@ export function useDocMedia(path: DrivePath) {
     };
 }
 
-export type DocMedia = ReturnType<typeof useDocMedia>;
-
 // Gives the figures that wait on an upload their stored name, or takes them out when it failed: `newName` null.
 export function swapFigureMediaName(editor: Editor, pendingName: string, newName: string | null) {
     const positions: number[] = [];
@@ -113,9 +112,7 @@ export function swapFigureMediaName(editor: Editor, pendingName: string, newName
     });
     if (positions.length === 0) return;
     editor.commands.command(({ tr, dispatch }) => {
-        // Iterate in reverse so earlier positions stay valid after later deletes
-        for (let i = positions.length - 1; i >= 0; i--) {
-            const pos = positions[i];
+        for (const pos of positions.reverse()) {
             const node = tr.doc.nodeAt(pos);
             if (!node) continue;
             if (newName === null) {
