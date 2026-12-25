@@ -7,6 +7,7 @@ import {
     blockInput,
     blockLooks,
     blockRules,
+    cutsMerge,
     filteredRows,
     mergeOps,
     ruleKindsNear,
@@ -55,6 +56,15 @@ describe('engine/book/block-ops', () => {
             runs: [[[2, 0, 4, 0], { v: 'x' }]],
             cells: [[2, 1, { f: 0 }]],
         });
+    });
+
+    test('a range that holds part of a merge cuts it, one that holds it whole or misses it does not', () => {
+        const [sheet] = sheetsOf({ merges: ['B2:C3'] });
+        expect(cutsMerge(sheet, [1, 1, 1, 1])).toBe(true);
+        expect(cutsMerge(sheet, [0, 0, 2, 1])).toBe(true);
+        expect(cutsMerge(sheet, [1, 1, 2, 2])).toBe(false);
+        expect(cutsMerge(sheet, [0, 0, 4, 4])).toBe(false);
+        expect(cutsMerge(sheet, [5, 5, 6, 6])).toBe(false);
     });
 
     test('the rows a writer skips are the ones the filter leaves out, and a row hidden by hand is not', () => {
