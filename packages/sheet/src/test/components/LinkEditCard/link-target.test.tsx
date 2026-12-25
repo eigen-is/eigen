@@ -138,6 +138,34 @@ test('the range picker opens under the cell where it stands', async () => {
     expect([left, top]).toEqual([`${visibledatacolumn[0]}px`, `${visibledatarow[3] + 5}px`]);
 });
 
+test("Go to as a peer's row lands follows no link of the cell that took the card's place", async () => {
+    const grid = await mount(TO_C1);
+    await grid.step((ctx) => showLinkCard(ctx, 2, 1));
+    const link: CellLink = { type: 'sheet', sheet: 's2' };
+    // The click comes before the frame that would show the peer's row and close the card.
+    await act(async () => {
+        const landed = grid.peers(lines(true, true, 0), {
+            kind: 'input',
+            sheet: 's1',
+            cells: [[2, 1, { v: 'x', link }]],
+        });
+        await grid.click('Go to One!C1');
+        await landed;
+    });
+    expect(grid.context().currentSheetId).toBe('s1');
+    expect(grid.selected()).toEqual([[3, 1]]);
+});
+
+test('a dialog opened on a link to moved cells keeps it on them as the text is changed', async () => {
+    const grid = await mount({ type: 'range', ref: { sheet: 's1', rect: [4, 2, 4, 2] } });
+    await grid.openDialog();
+    await grid.peers(lines(true, true, 3));
+    await type('Display text', 'mine');
+    await grid.click('Apply');
+    const link: CellLink = { type: 'range', ref: { sheet: 's1', rect: [5, 2, 5, 2] } };
+    expect(grid.content(2, 1)).toEqual({ v: 'mine', link });
+});
+
 // The cell that comes to the card's place holds a link too, which its Remove and Edit would act on.
 test.each([
     ['closes when its cell moves', lines(true, true, 0), false],

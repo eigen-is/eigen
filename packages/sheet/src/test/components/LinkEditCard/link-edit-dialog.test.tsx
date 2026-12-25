@@ -22,20 +22,7 @@ const WORKBOOK = { sheets: SHEETS, linkTarget: { sheetId: 'id_1', range: { row: 
 const openLink =
     (originType: CellLinkType = 'webpage', originAddress = '') =>
     (d: Parameters<Parameters<typeof sheetDialogForm>[0]>[0]) =>
-        d.showDialog(
-            createElement(LinkEditDialog, {
-                link: {
-                    sheetId: 'id_1',
-                    r: 0,
-                    c: 0,
-                    originText: '',
-                    originType,
-                    originAddress,
-                    position: { left: 0, top: 0, right: 74, bottom: 20 },
-                    isEditing: true,
-                },
-            }),
-        );
+        d.showDialog(createElement(LinkEditDialog, { link: { originText: '', originType, originAddress } }));
 
 const problem = () => document.querySelector('[role="dialog"] [data-slot="field-error"]')?.textContent;
 

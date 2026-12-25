@@ -54,11 +54,14 @@ describe("a drop-down's source", () => {
     });
 });
 
+// What the link dialog opens with on a cell without a link.
+const NEW_LINK = { originText: '', originType: 'webpage' as const, originAddress: '' };
+
 describe('a link to a range', () => {
     test.each(EDITS)('%s', (_, edit, [target, row]) => {
         const { ctx, apply, sheet } = grid();
         showLinkCard(ctx, 0, 0, true);
-        saveLink(ctx, apply, { sheetId: 's1', originAddress: '' }, 'Fruit list', 'range', 'Data!A2:A4');
+        saveLink(ctx, apply, NEW_LINK, 'Fruit list', 'range', 'Data!A2:A4');
 
         edit(ctx, apply);
         goToLink(ctx, () => true, 0, 0);
@@ -77,7 +80,7 @@ describe('a link to a range', () => {
 test('a link to a sheet follows its rename', () => {
     const { ctx, apply } = grid();
     showLinkCard(ctx, 0, 0, true);
-    saveLink(ctx, apply, { sheetId: 's1', originAddress: '' }, 'The data', 'sheet', 'Data');
+    saveLink(ctx, apply, NEW_LINK, 'The data', 'sheet', 'Data');
     renameSheet(ctx, apply, 's2', 'Fruit');
     goToLink(ctx, () => true, 0, 0);
     expect(ctx.currentSheetId).toBe('s2');

@@ -8,17 +8,18 @@ import type { Context } from '../context';
 import { scalarText } from '../modules/cell';
 import { cardLink } from '../modules/hyperlink';
 import type { Apply } from '../session';
-import type { LinkCardProps } from '../types';
+import type { LinkOrigin } from '../types';
 
 const LINK_COLOR = '#0000ff';
 const LINK_CELL_GONE = 'The cell of this link is gone. Copy your text, then close this dialog.';
 
-// Saves the link dialog's link on its cell, blue and underlined, and says whether it landed. Text that differs from
-// what the cell holds replaces its value, its formula and a rich cell's runs, as in Excel.
+// Saves the link dialog's link on its cell, blue and underlined, and says whether it landed. New text replaces the
+// cell's value, its formula and a rich cell's runs, as in Excel. A text or link left as the dialog opened with it stays
+// as the cell holds it now, such as after a peer's edit.
 export function saveLink(
     ctx: Context,
     apply: Apply,
-    card: Pick<LinkCardProps, 'sheetId' | 'originAddress' | 'originLink'>,
+    opened: LinkOrigin,
     text: string,
     type: CellLinkType,
     address: string,
@@ -30,13 +31,16 @@ export function saveLink(
         ctx.warning = LINK_CELL_GONE;
         return false;
     }
-    const link = cardLink(ctx.book, card, type, address);
-    if (!link) return false;
+    const typed = cardLink(ctx.book, opened, type, address, sheet.id);
+    if (!typed) return false;
     const [r] = linkTarget.range.row;
     const [c] = linkTarget.range.column;
+    const link = typed === opened.originLink ? (sheet.content(r, c)?.link ?? typed) : typed;
     const shown = text || address.trim();
     const look = { fc: LINK_COLOR, un: 1 } as const;
-    const retyped = shown !== scalarText(sheet, r, c);
+    const held = scalarText(sheet, r, c);
+    // An empty cell shows no link, so it takes the text also when that is not new.
+    const retyped = shown !== held && (text !== opened.originText || held === '');
     const ops: Op[] = [
         { kind: 'format', sheet: sheet.id, ranges: [[r, c, r, c]], set: retyped ? look : { ...look, link } },
     ];

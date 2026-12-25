@@ -33,7 +33,7 @@ const STOP_GRID_EVENTS = {
 export function LinkEditCard(card: LinkCardProps) {
     const { setContext, refs } = useContext(WorkbookContext);
     const { showDialog } = useDialog();
-    const { r, c, isEditing, position } = card;
+    const { r, c, originText, originType, originAddress, originLink, isEditing, position } = card;
     const book = useWorkbook((ctx) => ctx.book);
     const link = useWorkbook((ctx) => getCellHyperlink(ctx, r, c));
     const pickingRange = useWorkbook((ctx) => ctx.pickingRange);
@@ -53,7 +53,7 @@ export function LinkEditCard(card: LinkCardProps) {
     // biome-ignore lint/correctness/useExhaustiveDependencies: fires once per request to edit; showDialog and setContext are stable
     useEffect(() => {
         if (!isEditing) return;
-        showDialog(<LinkEditDialog link={card} />);
+        showDialog(<LinkEditDialog link={{ originText, originType, originAddress, originLink }} />);
         closeCard();
     }, [isEditing]);
 
@@ -91,7 +91,12 @@ export function LinkEditCard(card: LinkCardProps) {
                 <button
                     type="button"
                     className="mr-1.5 cursor-pointer whitespace-nowrap hover:text-primary"
-                    onClick={() => setContext((draftCtx, apply) => goToLink(draftCtx, apply, r, c))}
+                    onClick={() =>
+                        setContext((draftCtx, apply) => {
+                            const { linkCard } = draftCtx;
+                            if (linkCard) goToLink(draftCtx, apply, linkCard.r, linkCard.c);
+                        })
+                    }
                 >
                     {link.type === 'webpage' ? 'Open link' : `Go to ${linkText(book, link)}`}
                 </button>

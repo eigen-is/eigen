@@ -12,7 +12,7 @@ import { TextField } from '@workspace/ui/components/text-field';
 import { useContext, useState } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import { useDialog, useDialogProps } from '../../hooks/useDialog';
-import type { LinkCardProps, ViewportPoint } from '../../state';
+import type { LinkOrigin, ViewportPoint } from '../../state';
 import {
     badRangeError,
     cardLink,
@@ -40,15 +40,16 @@ const LINK_TYPES: { label: string; value: CellLinkType }[] = [
 // The fields as the user left them when the range picker took this dialog's place.
 type LinkDraft = { text: string; type: CellLinkType; address: string };
 
-export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: LinkDraft }) {
+export function LinkEditDialog({ link, draft }: { link: LinkOrigin; draft?: LinkDraft }) {
     const { getContext, setContext, refs } = useContext(WorkbookContext);
     const book = useWorkbook((c) => c.book);
+    const sheetId = useWorkbook((c) => c.linkTarget?.sheetId ?? c.currentSheetId);
     const dialogProps = useDialogProps();
     const { showDialog, showNonModalDialog } = useDialog();
     const [displayText, setDisplayText] = useState(draft?.text ?? link.originText);
     const [linkType, setLinkType] = useState(draft?.type ?? link.originType);
     const [linkAddress, setLinkAddress] = useState(draft?.address ?? link.originAddress);
-    const typed = cardLink(book, link, linkType, linkAddress);
+    const typed = cardLink(book, link, linkType, linkAddress, sheetId);
 
     // The position is in sheet-content coordinates, where the cell's overlay region applies the pane's scroll. The
     // picker is portaled and fixed, so it is converted here off the same pane the region would use.
@@ -79,8 +80,9 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
     const pickRange = (before: LinkDraft) => {
         const reopen = (address: string) => {
             setContext((ctx, apply) => {
-                const there = selectSheet(ctx, apply, link.sheetId);
-                if (there && ctx.linkTarget) ctx.selections = normalizeSelection(ctx, [ctx.linkTarget.range]);
+                const { linkTarget } = ctx;
+                if (!linkTarget || !selectSheet(ctx, apply, linkTarget.sheetId)) return;
+                ctx.selections = normalizeSelection(ctx, [linkTarget.range]);
             });
             showDialog(<LinkEditDialog link={link} draft={{ ...before, address }} />);
         };

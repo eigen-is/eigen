@@ -1,6 +1,6 @@
 // A cell's link: the card that shows it, following it to a web page, a sheet or a range, and the text a person reads
-// and types for one. The link card and the grid's mouse handlers call it, for example to find the cell under the
-// mouse. A link names a sheet by its id, so it follows a rename, and its text names the sheet as it is called now.
+// and types for one. The link card and its dialog call it, and the grid's mouse handlers for the cell they found. A link
+// names a sheet by its id, so it follows a rename, and its text names the sheet as it is called now.
 
 import { findSheetByName } from '@workspace/formula/text';
 import type { CellLink, CellLinkType } from '@workspace/lib/sheets';
@@ -9,7 +9,7 @@ import type { Book } from '../../engine/book/handle';
 import { sheetNames } from '../../engine/book/handle';
 import type { Context } from '../context';
 import type { Apply } from '../session';
-import type { LinkCardProps } from '../types';
+import type { LinkOrigin } from '../types';
 import { selectSheet } from '../writers/layout';
 import { scalarText, shownRange } from './cell';
 import { cellRectAt } from './location';
@@ -80,12 +80,13 @@ export function linkText(book: Book, link: CellLink): string {
 // sheet, such as one a peer gave that name since.
 export function cardLink(
     book: Book,
-    card: Pick<LinkCardProps, 'sheetId' | 'originAddress' | 'originLink'>,
+    { originType, originAddress, originLink }: LinkOrigin,
     type: CellLinkType,
     text: string,
+    sheetId: string,
 ): CellLink | undefined {
-    const held = card.originLink;
-    return held?.type === type && text === card.originAddress ? held : typedLink(book, type, text, card.sheetId);
+    if (originLink && type === originType && text === originAddress) return originLink;
+    return typedLink(book, type, text, sheetId);
 }
 
 // The link a person typed of `type`, a bare range on `sheetId`, or undefined when the text names no web page, sheet or

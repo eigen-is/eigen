@@ -85,14 +85,18 @@ export type CellRect = {
     bottom: number;
 };
 
-export type LinkCardProps = {
-    sheetId: string;
-    r: number;
-    c: number;
+// A cell's text and link as its card or dialog opened on them, the link by its type and the address a person reads.
+export type LinkOrigin = {
     originText: string;
     originType: CellLinkType;
     originAddress: string;
     originLink?: CellLink;
+};
+
+export type LinkCardProps = LinkOrigin & {
+    sheetId: string;
+    r: number;
+    c: number;
     position: CellRect;
     isEditing: boolean;
 };

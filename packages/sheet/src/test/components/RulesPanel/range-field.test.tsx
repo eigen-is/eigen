@@ -40,16 +40,7 @@ const SPECS: SheetSpec[] = [
 type Options = { several?: boolean; isMobile?: boolean };
 
 const NEW_LINK = createElement(LinkEditDialog, {
-    link: {
-        sheetId: 's1',
-        r: 0,
-        c: 0,
-        originText: '',
-        originType: 'range',
-        originAddress: '',
-        position: { left: 0, top: 0, right: 74, bottom: 20 },
-        isEditing: true,
-    },
+    link: { originText: '', originType: 'range', originAddress: '' },
 });
 
 type Host = { hide?: (hidden: boolean) => void; openLink?: () => void };
