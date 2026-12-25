@@ -28,7 +28,7 @@ export function anchorLook(ctx: Pick<Context, 'book' | 'currentSheetId' | 'selec
     return anchorCell(ctx, (sheet, row, column) => sheet.look(row, column));
 }
 
-export function cancelPaintModel(ctx: Context) {
+export function cancelFormatPainter(ctx: Context) {
     // The marching ants are drawn from ctx.formulaRangeSelections, which only shows the current sheet, so a source on
     // another sheet has nothing on screen here.
     if (ctx.painterSource?.sheetId === ctx.currentSheetId) ctx.formulaRangeSelections = [];

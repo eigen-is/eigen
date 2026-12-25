@@ -6,7 +6,7 @@ import { newValidationDraft, validationRule } from '../../../state/modules/valid
 import type { Apply } from '../../../state/session';
 import { moveCells } from '../../../state/writers/cells';
 import { renameSheet } from '../../../state/writers/layout';
-import { saveLink } from '../../../state/writers/looks';
+import { saveLink } from '../../../state/writers/links';
 import { saveValidation } from '../../../state/writers/rules';
 import { writerGrid } from '../factories/writer-grid';
 

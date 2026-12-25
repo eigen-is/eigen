@@ -25,7 +25,7 @@ import {
     overlayRegionForCell,
 } from '../../state';
 import { selectSheet } from '../../state/writers/layout';
-import { saveLink } from '../../state/writers/looks';
+import { saveLink } from '../../state/writers/links';
 import { CellRangeDialog, PickRangeButton } from '../CellRangeDialog';
 
 // The range picker opens a few pixels under the link's cell.

@@ -15,7 +15,7 @@ import { freezeOf, getFrozenHandleLeft, getFrozenHandleTop, scrollToFrozenRowCol
 import { colLocation, rowLocation, sheetPoint } from '../modules/location';
 import { onCellsMove, onCellsMoveEnd } from '../modules/move-cells';
 import { extendSelection, extendWholeLines } from '../modules/selection';
-import { cancelPaintModel } from '../modules/toolbar';
+import { cancelFormatPainter } from '../modules/toolbar';
 import type { Apply } from '../session';
 import type { GlobalCache } from '../types';
 import { dragLine, freeze } from '../writers/layout';
@@ -75,7 +75,7 @@ export function handleOverlayMouseUp(
 
     if (ctx.selectionActive && ctx.painterSource && !ctx.pickingRange) {
         paintFormat(ctx, apply);
-        cancelPaintModel(ctx);
+        cancelFormatPainter(ctx);
     }
 
     ctx.selectionActive = false;

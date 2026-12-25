@@ -14,12 +14,13 @@ import { heaviest } from '../engine/book/commutes';
 import type { Intent } from '../engine/book/derive';
 import { blankSheet, DressCopy } from '../engine/book/dress';
 import { cellsOf } from '../engine/book/handle';
-import type { MovedLines, Notice } from '../engine/book/log';
+import type { MovedLines } from '../engine/book/log';
 import type { ChangedCells } from '../engine/book/value-view';
 import { ValueView } from '../engine/book/value-view';
 import { writeAhead } from './ahead';
 import type { Context } from './context';
 import { followLines } from './modules/follow-lines';
+import { NOTICES, REFUSED } from './notices';
 import { RuleAnswers } from './rule-answers';
 import type { Changed } from './view';
 import { settleView } from './view';
@@ -55,39 +56,12 @@ export type Listener = (changed: Changed) => void;
 // with it and not yet answered by a post.
 type Waiting = { n: number; kind: 'undo' | 'lines' | Intent['kind'] };
 
-// What the person is told of a notice of the worker, or of an edit too large for the log.
-export const NOTICES: Record<Notice, string> = {
-    'edit-lost': "Someone else's edit came first, so one of your edits could not be kept.",
-    'no-undo': 'This edit is too large to undo.',
-    'step-too-large': 'This step is too large to undo or redo.',
-    'undo-lost': "This spreadsheet was replaced or edited by someone else, so this can't be undone anymore.",
-    'redo-lost': "This spreadsheet was replaced or edited by someone else, so this can't be redone anymore.",
-    'too-large': 'This edit is too large.',
-};
-
 // What an own edit made while one waits for its post is told: it would land on what that one moves.
 const BUSY: Record<Waiting['kind'], string> = {
     undo: 'Undoing, one moment.',
     sort: 'Sorting, one moment.',
     values: 'Pasting, one moment.',
     lines: 'Updating rows and columns, one moment.',
-};
-
-// Why the workbook refused the tab's own edit, as the person is told.
-export const REFUSED: Record<RefusalKey, string> = {
-    'too-many-cells': 'This edit would give the spreadsheet more cells than Eigen can hold.',
-    'too-many-formats': 'This edit would give the spreadsheet more cell formatting than Eigen can hold.',
-    'too-much-text': 'This edit would give the spreadsheet more text than Eigen can hold.',
-    'too-many-records':
-        'This edit would put more merged cells, rules, comments, images or charts on one sheet than Eigen can hold.',
-    'too-many-sheets': 'This edit would give the spreadsheet more sheets than Eigen can hold.',
-    'grid-end': 'This edit would push cells past the last row or column.',
-    'key-too-long': 'This edit holds a text that is too long.',
-    'merge-overlap': 'This edit would make merged cells overlap.',
-    'merge-cut': 'This edit would cut merged cells in two.',
-    'id-in-use': 'This edit could not be made. Try it again.',
-    'last-sheet': 'A spreadsheet needs one sheet that is shown.',
-    unreadable: 'This edit could not be made.',
 };
 
 // The tab's clock as a batch carries it: the local time as a serial of the engine's day line, where 25,569 is the

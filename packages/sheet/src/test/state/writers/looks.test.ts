@@ -8,14 +8,13 @@ import { applyOps } from '../../../engine/book/apply-ops';
 import type { Workbook } from '../../../engine/book/workbook';
 import type { Context } from '../../../state/context';
 import { showLinkCard } from '../../../state/modules/hyperlink';
+import { removeLink, saveLink } from '../../../state/writers/links';
 import {
     clearFormat,
     drawBorders,
     formatCells,
     mergeCells,
     paintFormat,
-    removeLink,
-    saveLink,
     toggleLook,
 } from '../../../state/writers/looks';
 import type { SheetSpec } from '../../book';

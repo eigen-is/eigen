@@ -15,7 +15,7 @@ import { useWorkbook, WorkbookContext } from '../../context';
 import { useDialog } from '../../hooks/useDialog';
 import type { LinkCardProps } from '../../state';
 import { getCellHyperlink, goToLink, linkText, showLinkCard } from '../../state';
-import { removeLink } from '../../state/writers/looks';
+import { removeLink } from '../../state/writers/links';
 import { CellAnchor } from '../SheetOverlay/cell-anchor';
 import { LinkEditDialog } from './LinkEditDialog';
 

@@ -6,8 +6,7 @@
 import type { CommentHoverTarget } from '@workspace/lib/types/comments';
 import type { Context } from '../context';
 import { mergeBorder } from './cell';
-import { getCellRowColumn } from './hyperlink';
-import { colLocationByIndex, rowLocationByIndex, sheetPoint } from './location';
+import { colLocationByIndex, getCellRowColumn, rowLocationByIndex, sheetPoint } from './location';
 
 const CELL_SURFACE = '.sheet-cell-table, .sheet-cs-draghandle, .sheet-cs-fillhandle';
 

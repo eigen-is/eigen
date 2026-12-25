@@ -11,26 +11,10 @@ import type { Context } from '../context';
 import type { Apply } from '../session';
 import type { LinkCardProps } from '../types';
 import { selectSheet } from '../writers/layout';
-import { mergeBorder, scalarText, shownRange } from './cell';
-import { cellRectAt, colLocation, rowLocation, sheetPoint } from './location';
+import { scalarText, shownRange } from './cell';
+import { cellRectAt } from './location';
 import { LOST_REF, refText, typedRef } from './rule-ranges';
 import { normalizeSelection } from './selection';
-
-// The cell under the pointer, or none in the blank margin a scroll to the end shows past the last row or column.
-export function getCellRowColumn(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement) {
-    const { x, y } = sheetPoint(ctx, e, cellArea);
-    if (x > (ctx.visibledatacolumn.at(-1) ?? 0) || y > (ctx.visibledatarow.at(-1) ?? 0)) return undefined;
-    let r = rowLocation(y, ctx.visibledatarow)[2];
-    let c = colLocation(x, ctx.visibledatacolumn)[2];
-
-    const merged = mergeBorder(ctx, r, c);
-    if (merged) {
-        [, , r] = merged.row;
-        [, , c] = merged.column;
-    }
-
-    return { r, c };
-}
 
 export function getCellHyperlink(ctx: Pick<Context, 'book' | 'currentSheetId'>, r: number, c: number) {
     return ctx.book.sheet(ctx.currentSheetId)?.content(r, c)?.link;

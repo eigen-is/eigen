@@ -32,7 +32,7 @@ import { fill } from '../../../state/writers/blocks';
 import { toggleTickBox } from '../../../state/writers/cells';
 import { addSheet, deleteSheet, duplicateSheet, placeSheet } from '../../../state/writers/layout';
 import { deleteLines, insertLines } from '../../../state/writers/lines';
-import { removeLink } from '../../../state/writers/looks';
+import { removeLink } from '../../../state/writers/links';
 import { pasteCells } from '../../../state/writers/paste/paste';
 import { insertTickBox } from '../../../state/writers/rules';
 import { typeCell, typedCells } from '../../../state/writers/typing';
