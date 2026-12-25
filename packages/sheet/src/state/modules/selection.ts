@@ -1,7 +1,7 @@
 // The grid's cell selection: the active cell, normalizing a range around its merges into the pixel boxes the overlay
 // draws, the selection of one cell or merge, the last range stretched from its focus, the selected ranges as
-// rectangles, select all and the status bar's sum and count. The keyboard and mouse handlers call it on the context
-// they are changing, and the overlay places a peer's ring by it.
+// rectangles and the one around them, select all and the status bar's sum and count. The keyboard and mouse handlers
+// call it on the context they are changing, and the overlay places a peer's ring by it.
 
 import { numberDisplay } from '@workspace/formula/format';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
@@ -134,6 +134,16 @@ export function selectedRanges(ctx: Pick<Context, 'selections'>): Rect[] {
         column_select ? GRID_ROWS - 1 : row[1],
         row_select ? GRID_COLUMNS - 1 : column[1],
     ]);
+}
+
+// The smallest rectangle that holds every range.
+export function rectAround(ranges: readonly SingleRange[]): Rect {
+    return [
+        Math.min(...ranges.map(({ row }) => row[0])),
+        Math.min(...ranges.map(({ column }) => column[0])),
+        Math.max(...ranges.map(({ row }) => row[1])),
+        Math.max(...ranges.map(({ column }) => column[1])),
+    ];
 }
 
 export function selectAll(ctx: Context) {

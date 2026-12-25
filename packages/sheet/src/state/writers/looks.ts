@@ -1,8 +1,7 @@
-// The writers of how cells look, each one batch: keys of the look set over the selection, such as bold, a font, a
-// fill or a number format, borders drawn in a layout, clear formatting and the format painter; and a merge and an
-// unmerge. A format skips the rows the filter leaves out and writes a row hidden by hand,
-// and a font size or a wrap fits its rows in the same batch. While the cell editor is open on text, a key that
-// styles text goes to the editor's selected characters instead, which the commit then reads.
+// The writers of how cells look, each one batch: a look over the selection, such as bold, a fill or a number format,
+// borders, clear formatting, the format painter, and a merge and an unmerge. A format skips the rows a filter leaves out
+// and writes a row hidden by hand, and a font size or a wrap fits its rows in the same batch. While the cell editor is
+// open on text, a key that styles text goes to the characters selected there instead, which the commit then reads.
 
 import { GRID_COLUMNS, GRID_ROWS, sheetFinder, storedText } from '@workspace/formula/text';
 import { BORDER_LOOK_KEYS } from '@workspace/lib/sheets';

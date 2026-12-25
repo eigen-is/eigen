@@ -40,9 +40,8 @@ import type { Apply, Recipe } from '../session';
 // Why a text a writer reads as typed is refused, as the person is told.
 export const TOO_LONG = { text: 'This text is too long.', formula: 'This formula is too long.' } as const;
 
-// Types the open editor's text into its cell and ends the edit, text in another style than the cell's kept as runs. A
-// refused text, or a grid that may not edit, keeps the edit open with its text to fix, as Excel does: false then. So
-// does a text whose cell is gone, until it is cleared, as a touch keyboard has no Escape.
+// Types the open editor's text into its cell and ends the edit. A text that is refused or whose cell is gone keeps the
+// edit open, to be fixed or copied, as Excel does: false then. Cleared, a gone cell closes, as a phone has no Escape.
 export function commitEdit(ctx: Context, apply: Apply): boolean {
     const [row, column] = ctx.editingCellPosition;
     const input = ctx.getRefs().cellInput.current;

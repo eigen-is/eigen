@@ -13,9 +13,8 @@ import type { LinkOrigin } from '../types';
 const LINK_COLOR = '#0000ff';
 const LINK_CELL_GONE = 'The cell of this link is gone. Copy your text, then close this dialog.';
 
-// Saves the link dialog's link on its cell, blue and underlined, and says whether it landed. New text replaces the
-// cell's value, its formula and a rich cell's runs, as in Excel. A text or link left as the dialog opened with it stays
-// as the cell holds it now, such as after a peer's edit.
+// Says whether it landed. New text replaces the cell's value, formula or runs, as in Excel, and a text or a link left as
+// the dialog opened with it stays as the cell holds it now, such as after a peer's edit.
 export function saveLink(
     ctx: Context,
     apply: Apply,

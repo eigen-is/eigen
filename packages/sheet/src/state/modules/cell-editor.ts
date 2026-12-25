@@ -19,9 +19,8 @@ const MINUTE = 1 / (24 * 60);
 // Past this a time is a time stamp. The hours of a typed duration are at most four digits, which is 416 days.
 const MOST_ELAPSED_DAYS = 400;
 
-// `html` replaces the cell's text, in the bar too, and must be markup we built or escaped. Without `caret` the caret stays
-// put, because moving it would break a composition the typed key starts. Says whether the editor holds what it was
-// opened with, which a text whose own cell is gone never gives way to.
+// `html` replaces the text, in the bar too, and must be markup we built or escaped. Without `caret` the caret stays put,
+// as moving it would break a composition the typed key starts. False when the editor did not take the cell's text or `html`.
 export function openCellEditor(
     ctx: Context,
     r: number,

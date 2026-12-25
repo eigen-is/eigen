@@ -35,7 +35,7 @@ import {
 import type { Sheet } from '../../../engine/book/handle';
 import type { Context } from '../../context';
 import { carriedLines } from '../../modules/carry';
-import { normalizeSelection } from '../../modules/selection';
+import { normalizeSelection, rectAround } from '../../modules/selection';
 import { NOTICES } from '../../notices';
 import type { Apply, Derive } from '../../session';
 import type { Selection } from '../../types';
@@ -136,12 +136,7 @@ function pasteCopy(ctx: Context, apply: Apply, sheet: Sheet, copied: Sheet, copy
     };
     const filtered = filteredRows(sheet);
     const lanes = runsOutside(top, target[2], filtered);
-    const source: Rect = [
-        Math.min(...ranges.map(({ row }) => row[0])),
-        Math.min(...ranges.map(({ column }) => column[0])),
-        Math.max(...ranges.map(({ row }) => row[1])),
-        Math.max(...ranges.map(({ column }) => column[1])),
-    ];
+    const source = rectAround(ranges);
     const kinds = ruleKindsNear(copied, source, sheet, target);
     const landings: Landing[] = [];
     const contents: (CellContent | null)[] = [];
