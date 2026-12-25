@@ -11,9 +11,9 @@ import { generateKeyBetween } from '@workspace/lib/vector';
 import type { Context } from '../context';
 import { deselectFloatingObject } from '../modules/floating';
 import { getFontSet, getMeasureText } from '../modules/fonts';
-import { normalizeSelection, reshaped } from '../modules/selection';
+import { normalizeSelection, reshaped, selectAll } from '../modules/selection';
 import { lastShownSheetRefusal } from '../modules/sheet';
-import type { Apply } from '../session';
+import type { Apply, Recipe } from '../session';
 import { REFUSED } from '../session';
 import { changeSheet } from '../view';
 import { spansOf } from './lines';
@@ -119,7 +119,8 @@ export function freezeAtFocus(ctx: Context, apply: Apply, rows: boolean, columns
     freeze(ctx, apply, { rows: rows ? bottom + 1 : 0, columns: columns ? right + 1 : 0 });
 }
 
-// Types the open edit, if any, before another tab takes the screen. A refused text gets the focus back, to be fixed.
+// Types the open edit, if any, before another tab takes the screen or the whole sheet is selected. False when the text
+// is refused: the edit stays open with the focus, to be fixed.
 function saveEdit(ctx: Context, apply: Apply): boolean {
     if (ctx.editingCellPosition.length === 0 || commitEdit(ctx, apply)) return true;
     ctx.getRefs().cellInput.current?.focus({ preventScroll: true });
@@ -135,11 +136,21 @@ export function selectSheet(ctx: Context, apply: Apply, id: string): boolean {
     return ctx.currentSheetId === id;
 }
 
-// A new blank tab after the last one, named Sheet with the next number past the count of tabs and every Sheet name in
-// any case, which goes on screen at once, as in Excel. One past the most is refused before it shows.
+// Selects the whole sheet, as the grid's corner and the Edit menu do.
+export function selectWholeSheet(ctx: Context, apply: Apply): void {
+    if (saveEdit(ctx, apply)) selectAll(ctx);
+}
+
+// New sheet: the open edit is saved first, in a step of its own, as a step applies once.
+export function saveAndAddSheet(setContext: (recipe: Recipe) => void): void {
+    setContext(saveEdit);
+    setContext(addSheet);
+}
+
+// A new blank tab after the last one, on screen at once, as in Excel, named past the count of tabs and every SheetN in
+// any case. An edit still open was refused, so no tab is added over it.
 export function addSheet(ctx: Context, apply: Apply): void {
-    if (!ctx.allowEdit) return;
-    if (!saveEdit(ctx, apply)) return;
+    if (!ctx.allowEdit || ctx.editingCellPosition.length > 0) return;
     const sheets = ctx.book.sheets();
     if (sheets.length >= MAX_SHEETS) {
         ctx.warning = REFUSED['too-many-sheets'];

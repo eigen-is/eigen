@@ -35,6 +35,16 @@ export function isGone(fullPath: string): boolean {
     }
 }
 
+// Only a missing file gives null: an unlink or a rename that worked gives undefined.
+export async function unlessGone<T>(operation: Promise<T>): Promise<T | null> {
+    try {
+        return await operation;
+    } catch (error) {
+        if (isEnoent(error)) return null;
+        throw error;
+    }
+}
+
 export class LocalFilesystem {
     private readonly baseDir: string;
 
@@ -87,11 +97,7 @@ export class LocalFilesystem {
     // A file that is already gone is the outcome the caller wanted. The fsync stops a power loss from bringing the name
     // back.
     public async unlinkDurable(filePath: string): Promise<void> {
-        try {
-            await fsPromises.unlink(this.getFilePath(filePath));
-        } catch (error) {
-            if (!isEnoent(error)) throw error;
-        }
+        await unlessGone(fsPromises.unlink(this.getFilePath(filePath)));
         await this.syncDir(path.dirname(filePath));
     }
 

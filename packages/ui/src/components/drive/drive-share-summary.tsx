@@ -17,7 +17,6 @@ export type DriveShareSummaryProps = {
     onClick?: () => void;
     showIconOnHover?: boolean;
     ancestorBreadcrumb?: readonly DrivePath[];
-    // The button's tabIndex, such as -1 to take it out of the Tab order.
     tabIndex?: number;
 };
 
@@ -28,7 +27,7 @@ export function DriveShareSummary({
     ancestorBreadcrumb,
     tabIndex,
 }: DriveShareSummaryProps) {
-    const { allEntries, openAccess } = useDriveAccess(path, undefined, ancestorBreadcrumb);
+    const { allEntries, openAccess } = useDriveAccess(path, ancestorBreadcrumb);
 
     const widest = openAccess?.at(0);
     const access = widest && GENERAL_ACCESS[widest.visibility];

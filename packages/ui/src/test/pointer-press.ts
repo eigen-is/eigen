@@ -12,10 +12,14 @@ export async function nextTask(): Promise<void> {
     await act(() => new Promise((resolve) => setTimeout(resolve)));
 }
 
-export async function pressTrigger(trigger: HTMLElement, pointerType: PointerType = 'mouse'): Promise<void> {
+export async function pressTrigger(
+    trigger: HTMLElement,
+    pointerType: PointerType = 'mouse',
+    button = 0,
+): Promise<void> {
     const { act } = await import('react');
     await act(async () => {
-        const down = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerType });
+        const down = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button, pointerType });
         trigger.dispatchEvent(down);
         if (!down.defaultPrevented) trigger.focus();
         if (pointerType !== 'mouse') trigger.click();

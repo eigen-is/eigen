@@ -1,10 +1,10 @@
 # Eigen against the Follow the Money checklist
 
-> **TLDR:** Follow the Money published a checklist of 228 requirements for an organisation that wants to leave Google Workspace. Eigen is scored against every row, honestly, as the code stands on 15 November 2026, and names the proposal or roadmap row that would close each gap, or says there is none. Eigen is strong on documents, Drive, calendar, contacts and the open protocols. It is weak on admin and security controls and on mail rules, and it has no video meetings, no AI and no desktop or mobile apps. As a supplier it fails most of the organisation rows: it is a young, pre-1.0 project with one maintainer.
+> **TLDR:** Follow the Money published a checklist of 228 requirements for an organisation that wants to leave Google Workspace. Eigen is scored against every row, honestly, and each gap names the proposal or roadmap row that would close it, or says there is none. Eigen is strong on documents, Drive, calendar, contacts and the open protocols. It is weak on admin and security controls and on mail rules, and it has no video meetings, no AI and no desktop or mobile apps. As a supplier it fails most of the organisation rows: it is a young, pre-1.0 project with one maintainer.
 
 The checklist is the public sheet [Checklist Google Workspace-alternatieven](https://docs.google.com/spreadsheets/d/1J4jPJWUT8hyIvvoR8Qvuv2nEQOTDX1mJsSNM5ZBdw6w/edit?gid=0#gid=0), first published 14 October 2026 and updated 21 October 2026. Follow the Money wrote it from their own needs, for an organisation of about 80 people. It holds no scores and no priorities, so the score says only whether Eigen does a thing, not how much it matters. The requirements in the tables are short English renderings of the Dutch rows. The numbers count from the first requirement, so number 1 is row 7 of the sheet.
 
-Each row was checked in the code, not only in the docs, at commit `989411aa0` on branch `home-relay`; the 106 newer commits on develop change only rows 65 and 93. A status means:
+Every row was checked in the code, not only in the docs, on 15 November 2026, and a row is updated when what it asks for ships. A status means:
 
 | Status | Meaning |
 |---|---|
@@ -21,7 +21,7 @@ The plan column names a proposal in `docs/proposals/` or a row in a backlog. A p
 | Section | Rows | Yes | Partly | No | Operator or n/a |
 |---|---|---|---|---|---|
 | Security | 13 | 5 | 1 | 5 | 2 |
-| Admin | 26 | 11 | 4 | 11 | 0 |
+| Admin | 26 | 12 | 6 | 8 | 0 |
 | Supplier | 19 | 3 | 3 | 11 | 2 |
 | Webmail | 19 | 12 | 3 | 4 | 0 |
 | Calendar | 17 | 7 | 2 | 8 | 0 |
@@ -34,9 +34,9 @@ The plan column names a proposal in `docs/proposals/` or a row in a backlog. A p
 | Chat | 24 | 9 | 5 | 10 | 0 |
 | AI | 4 | 0 | 0 | 4 | 0 |
 | Platforms | 15 | 5 | 4 | 6 | 0 |
-| Migration | 5 | 1 | 2 | 2 | 0 |
+| Migration | 5 | 1 | 3 | 1 | 0 |
 | Integrations | 5 | 1 | 0 | 4 | 0 |
-| **Total** | **228** | **95** | **33** | **96** | **4** |
+| **Total** | **228** | **97** | **36** | **91** | **4** |
 
 ## Where the gaps are, and which ones have a plan
 
@@ -44,7 +44,7 @@ Most gaps have no plan. The proposals that do exist cover a handful of rows each
 
 | Proposal or backlog row | Status | Rows it would close | What it would not close |
 |---|---|---|---|
-| Single sign-on ([SSO.md](SSO.md)) | Built (issue #16). What is left, such as SAML and mapping groups to teams, are the "SSO" rows of [ROADMAP-POST-1.md](ROADMAP-POST-1.md) | Sign-in to Eigen with the organisation's own identity provider over OIDC, and accounts made on first sign-in, so row 219 in part | Row 224 asks the opposite: Eigen as the identity provider for other services. Eigen's SSO makes Eigen a client of another provider. It builds on the identity change of 0.5.0, which names a member by id |
+| Single sign-on ([SSO.md](SSO.md)) | Built (issue #16). What is left, such as SAML and mapping groups to teams, are the "SSO" rows of [ROADMAP-POST-1.md](ROADMAP-POST-1.md) | Sign-in to Eigen with the organisation's own identity provider over OIDC, and accounts made on first sign-in or over SCIM, which also deactivates the people who leave, so rows 22 and 219 in part | Row 224 asks the opposite: Eigen as the identity provider for other services. Eigen's SSO makes Eigen a client of another provider. It builds on the identity change of 0.5.0, which names a member by id |
 | [PROPOSAL_SCRIPTING_PLATFORM.md](proposals/PROPOSAL_SCRIPTING_PLATFORM.md) | Not started, size L; [ROADMAP-POST-1.md](ROADMAP-POST-1.md) | Scripts in JavaScript over a list of actions that checks permissions. Phase 2 lets an outside assistant such as Claude write and run scripts over MCP, so it can read and change a user's files, mail and calendar with that user's rights: rows 201 and 202, in part. Its tokens give rows 226 and 227 an API, and its admin switch is a central off switch, row 203 | It brings no assistant inside Eigen: the user brings their own. The actions leave out Chat, so row 228 stays open. Its OAuth server serves MCP clients only, not sign-in elsewhere (row 224) |
 | Team mail ([MAIL.md](MAIL.md#a-team-mailbox-is-one-mailbox-its-members-share)) | Built. A team's mail goes to every member as a copy, or to a mailbox the members share, and a team can have aliases whose mail goes the same way and which a team mailbox writes from | Distribution lists (rows 18 and 60) and shared mailboxes (rows 19 and 61), and a team calendar that invites outside guests as the team | Personal aliases (rows 20 and 59), which [PROPOSAL_MAIL_ALIASES.md](proposals/PROPOSAL_MAIL_ALIASES.md) plans |
 | [MAIL.md § What we could add next](MAIL.md#what-we-could-add-next) | Not built, not planned. The spam filter itself is built (rows 7 and 9) | Rejection of the worst spam at the door, and training from mail clients over IMAP (row 9, in part) | Malware scanning (row 10) |
@@ -59,14 +59,14 @@ On 15 November 2026 the owner turned the gaps an organisation meets first into r
 
 | Pack | What it brings | Checklist rows |
 |---|---|---|
-| [Security pack](ROADMAP.md#security-pack) | In build order: a log of sign-ins and admin actions, password rules, passkeys and hardware keys, a recovery address with forgot password, malware scanning | 2, 8, 10, 29 to 32, 34 to 37 |
+| [Security pack](ROADMAP.md#security-pack) | In build order: password rules, passkeys and hardware keys, a recovery address with forgot password, malware scanning | 2, 8, 10, 31, 34 to 37 |
 | [Mail pack](ROADMAP.md#mail-pack) | Aliases for a person, forwarding and rules, conversation view | 20, 59, 62 to 64, 67, 74, 75 |
 | [Admin pack](ROADMAP.md#admin-pack) | Bulk import, a quota per user, handing a leaver's files to someone else | 22, 25, 39, 113, 114, 219 |
 | [Calendar pack](ROADMAP.md#calendar-pack) | Reminders, a video link to an outside meeting server, colleagues' free time, working hours, week start, subscriptions, search | 82, 84, 85, 89, 90, 92, 93, 174 |
 
 These gaps still have no proposal and no roadmap row:
 
-- **Security and admin:** an Advanced Protection mode, encryption at rest (an operator can encrypt the disk or bucket), end-to-end encryption, more than one mail domain, and an org-wide mail log.
+- **Security and admin:** an Advanced Protection mode, encryption at rest (an operator can encrypt the disk or bucket), end-to-end encryption, more than one mail domain, an org-wide mail log, and alerts on a possible break-in.
 - **Calendar and contacts:** sharing a calendar with outside people, rooms, booking pages, a contact card in Mail, and tasks with due dates.
 - **Sheets and slides:** pivot tables, protected ranges, slide layouts, speaker notes, a presenter view, tables on slides.
 - **Video meetings:** video in Eigen itself. The calendar pack links events to an outside server instead.
@@ -78,7 +78,7 @@ These gaps still have no proposal and no roadmap row:
 Not every gap is worth closing. The checklist measures Google Workspace parity, and part of it is not what Eigen is for. The gaps fall in four groups.
 
 - **Small fixes every organisation expects.** Each is a small unit, and most build on what exists: reminders in Calendar, forgot password by mail, and CSV in Sheets. They are spread over the packs and P1 so each lands with its domain.
-- **What blocks an organisation of 80 people.** Spam filtering, aliases and team addresses, forwarding, a view-and-comment role, handing over a leaver's files, and public links, which users ask for more than anything else. These are the larger rows of the packs and P1.
+- **What blocks an organisation of 80 people.** Aliases for a person, forwarding, a view-and-comment role, and handing over a leaver's files. These are the larger rows of the packs and P1.
 - **Connect, don't build.** Video is a link to a Jitsi or BigBlueButton server the admin names (calendar pack). AI is phase 2 of [PROPOSAL_SCRIPTING_PLATFORM.md](proposals/PROPOSAL_SCRIPTING_PLATFORM.md): the user's own assistant works on their data over MCP, under their rights, and Eigen sends nothing to a provider it chose. Notifications on desktop and phone come from a service worker with web push, not from native apps.
 - **Say no out loud.** Native desktop and mobile apps, ISO certification, failover, end-to-end encryption, booking pages, custom emoji, live transcription and password expiry. The supplier rows are not a code question: who stands behind Eigen, a hosting partner or funding, decides them.
 
@@ -114,17 +114,17 @@ For a newsroom like Follow the Money the security rows weigh most, which is why 
 | 19 | Shared mailboxes | Yes | An org admin gives a team a mailbox, which every member opens in Mail or a mail app and answers from as the team ([MAIL.md](MAIL.md#a-team-mailbox-is-one-mailbox-its-members-share)). Who may open it is who is in the team | |
 | 20 | Mail aliases for users | No | One address per user, with no aliases and no sending as another address from your own mailbox | [Mail pack](ROADMAP.md#mail-pack) |
 | 21 | Set other users' rights centrally | Partly | An admin sets a member's role (admin or member) and their teams, which decide team-drive access. Nothing finer | None |
-| 22 | Manage users in bulk | No | No multi-select, import or bulk edit | [Admin pack](ROADMAP.md#admin-pack) |
+| 22 | Manage users in bulk | Partly | Admin has no multi-select, import or bulk edit. A login system can add people and deactivate the ones who leave, over SCIM ([SSO.md](SSO.md#a-login-system-deactivates-the-people-it-removes-over-scim)) | [Admin pack](ROADMAP.md#admin-pack) |
 | 23 | Add more than one domain | No | One mail domain, fixed at setup (`MAIL_DOMAIN`) | None |
 | 24 | Storage use per user | Yes | A disk column in the users table and usage bars per user | |
 | 25 | A storage quota per user | Partly | A server-wide default and per-team overrides ([QUOTA.md](QUOTA.md)); no quota per user | [Admin pack](ROADMAP.md#admin-pack) |
 | 26 | Manage access to shared team folders centrally | Yes | Admins add team drives and team members | |
 | 27 | End a user's sessions remotely | Yes | An admin's **Sign out everywhere** ends a person's sessions, app passwords and trusted browsers and closes their open mail connections, without a new password. A user sees their signed-in browsers in Space and signs out one or all the others | |
 | 28 | Help a user back in who lost their sign-in | Yes | An admin can set a new password, and can remove 2FA for a member who lost both authenticator and recovery codes, never an admin's or the owner's; `./eigen reset-2fa` removes a locked-out admin's or owner's | |
-| 29 | Audit or admin logs | No | Nothing records admin actions | [Security pack](ROADMAP.md#security-pack) |
-| 30 | Suspicious or failed sign-ins | No | Rate limits and the optional fail2ban block attempts, but an admin sees only "Last active" | [Security pack](ROADMAP.md#security-pack) |
+| 29 | Audit or admin logs | Yes | Admin's Security log shows what admins, the owner, `./eigen` and a login system changed, a day at a time, kept 30 to 365 days ([SECURITY-LOG.md](SECURITY-LOG.md)) | |
+| 30 | Suspicious or failed sign-ins | Partly | The Security log shows failed sign-ins with their IP address, on the web and in mail, calendar, contacts and file apps. Nothing marks one as suspicious. Rate limits and the optional fail2ban block attempts | None, see [SECURITY-LOG.md § What we could add next](SECURITY-LOG.md#what-we-could-add-next) |
 | 31 | Accounts with weak security, such as no 2FA | Partly | The users table has a 2FA column that sorts everyone without 2FA together. Nothing else about an account's security shows | [Security pack](ROADMAP.md#security-pack) |
-| 32 | Alerts on possible incidents or compromised accounts | No | The owner is alerted only about backups, the mail queue and a drive that can't open | [Security pack](ROADMAP.md#security-pack) |
+| 32 | Alerts on possible incidents or compromised accounts | No | The owner is alerted only about backups, the mail queue and a drive that can't open. A Prometheus monitor of the operator's own can warn when failed sign-ins jump | None, see [SECURITY-LOG.md § What we could add next](SECURITY-LOG.md#what-we-could-add-next) |
 | 33 | Require 2FA for everyone or for some groups | Yes | One switch in Admin for everyone who signs in with a password ([SERVER-SETTINGS.md](SERVER-SETTINGS.md#required-2fa-leaves-a-session-only-the-setup)). There is no choice per group | |
 | 34 | Require hardware keys for some users | No | Hardware keys are not supported (row 2) | [Security pack](ROADMAP.md#security-pack) |
 | 35 | A central password policy | No | Only a fixed minimum of 8 characters | [Security pack](ROADMAP.md#security-pack) |
@@ -225,7 +225,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 | 103 | Share with groups | Yes | With a team | |
 | 104 | Rights per document: view, comment, edit | Partly | View and edit only. Commenting needs write access, so nobody can comment without being able to edit | [ROADMAP.md P1](ROADMAP.md#p1-high-value-per-effort-start-next) "A view-and-comment role" |
 | 105 | Rights per folder: view, comment, edit | Partly | Folder rights pass to everything inside, with the same two levels | [ROADMAP.md P1](ROADMAP.md#p1-high-value-per-effort-start-next) "A view-and-comment role" |
-| 106 | Share through a public link | Yes | "Anyone with the link" opens a file, folder or document view-only without an account, unless an admin turns public links off ([ACL.md](ACL.md#a-public-link-opens-a-path-to-anyone-without-a-login)) | |
+| 106 | Share through a public link | Yes | "Anyone with the link" opens a file, folder or document view-only without an account, unless an admin turns public links off ([ACL.md](ACL.md#a-public-link-opens-a-path-to-anyone-without-a-login)). The link can get an end date ([ACL.md](ACL.md#an-end-date-closes-general-access-as-the-row-is-read)) | |
 | 107 | Download documents | Yes | Uploaded files as they are; Eigen documents as docx, xlsx, pptx, PDF or HTML | |
 | 108 | Team folders the organisation owns | Yes | Team drives, owned by the team | |
 | 109 | Edit together at the same time | Yes | Docs, sheets, slides, boards and drawings, with live cursors ([COLLAB.md](COLLAB.md)) | |
@@ -268,7 +268,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 | 136 | Font, colour, borders, alignment, number formats | Yes | | |
 | 137 | Formulas and functions | Yes | [FORMULA.md](FORMULA.md) | |
 | 138 | Pivot tables | No | | None |
-| 139 | Charts | Yes | Column, bar, line, area and pie | [CHARTS-TODO.md](CHARTS-TODO.md) |
+| 139 | Charts | Yes | Column, bar, line, area and pie, and combos of columns, lines and areas | [CHARTS-TODO.md](CHARTS-TODO.md) |
 | 140 | Conditional formatting | Yes | | |
 | 141 | Data validation, such as dropdowns | Yes | Dropdowns and tick boxes | |
 | 142 | Filter and sort | Yes | | |
@@ -380,7 +380,7 @@ Eigen has no video meetings and no code toward them: no WebRTC, no screen sharin
 
 | # | Requirement | Eigen | What is there, what is missing | Plan |
 |---|---|---|---|---|
-| 219 | Migrate user accounts in bulk | No | Admins add members one at a time. Only a restore of a whole Eigen server moves every account | Single sign-on ([SSO.md](SSO.md)) makes accounts on first sign-in; [Admin pack](ROADMAP.md#admin-pack) |
+| 219 | Migrate user accounts in bulk | Partly | With SCIM a login system makes an account for each of its people ([SSO.md](SSO.md#a-login-system-deactivates-the-people-it-removes-over-scim)). Without one, admins add members one at a time. A restore of a whole Eigen server moves every account | [Admin pack](ROADMAP.md#admin-pack) |
 | 220 | Migrate mail with its folders or labels | Partly | The web app imports single .eml files. Folders move over IMAP with a client or `imapsync`, with no guide | [PROPOSAL_EXTERNAL_MAIL_PROVIDER.md](proposals/PROPOSAL_EXTERNAL_MAIL_PROVIDER.md) names a one-shot IMAP import as separate work |
 | 221 | Migrate calendars and contacts | Yes | .ics and .vcf import per user, and CalDAV and CardDAV. No bulk tool | |
 | 222 | Migrate files and folder trees | Partly | No Google Drive import and no folder upload in the browser; folder trees copy over WebDAV or rclone ([WEBDAV.md](WEBDAV.md)). Office files convert one at a time | [DRIVE-TODO.md](DRIVE-TODO.md) "Upload a whole folder" |

@@ -1,7 +1,3 @@
-// A conditional format's look on the grid: the painter draws a cell's text in the bold or italic a rule gives it, strokes
-// its underline and fills it in its color, as it does the cell's own. Each case paints the grid's own draw on a 2D
-// context that records the font of every text it fills, the lines it strokes and the color of every rectangle.
-
 import { expect, test } from 'bun:test';
 import type { RuleLook } from '@workspace/lib/sheets';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -9,6 +5,7 @@ import { Canvas } from '../../../state/canvas';
 import type { Context } from '../../../state/context';
 import { clearMeasureTextCache } from '../../../state/modules/fonts';
 import { workbookOf } from '../../book';
+import { FORMAT_COLORS } from '../../format-colors';
 import { bookContext } from '../factories/book-context';
 
 installHappyDom();
@@ -21,14 +18,18 @@ Object.assign(globalThis, {
     },
 });
 
-type Painted = { fonts: Map<string, string>; strokes: number; fills: unknown[] };
+type Painted = { fonts: Map<string, string>; inks: unknown[]; strokes: number; fills: unknown[] };
 
 function painted(ctx: Context): Painted {
     const fonts = new Map<string, string>();
+    const inks: unknown[] = [];
     const fills: unknown[] = [];
     let strokes = 0;
     const state: Record<string | symbol, unknown> = {
-        fillText: (text: string) => fonts.set(text, String(state.font)),
+        fillText: (text: string) => {
+            fonts.set(text, String(state.font));
+            inks.push(state.fillStyle);
+        },
         fillRect: () => fills.push(state.fillStyle),
         stroke: () => {
             strokes += 1;
@@ -56,7 +57,7 @@ function painted(ctx: Context): Painted {
         offsetLeft: 0,
         offsetTop: 0,
     });
-    return { fonts, strokes, fills };
+    return { fonts, inks, strokes, fills };
 }
 
 // 50 in A1 is over 10 and 5 in B1 is not, so only A1 wears the rule's look.
@@ -118,4 +119,8 @@ test.each<[string, string, RuleLook, string]>([
         ),
     );
     expect(fills.at(-1)).toBe(fill);
+});
+
+test.each(FORMAT_COLORS)('a number format colors the text: %s', (_, spec, color) => {
+    expect(painted(bookContext(workbookOf(spec))).inks).toEqual([color]);
 });

@@ -256,6 +256,15 @@ describe('Renaming a folder', () => {
         expect(folders(user)).toEqual(['Renamed', sibling].toSorted());
     });
 
+    test('of a folder a mail app named Spam works, though Eigen refuses that name for a new one', async () => {
+        const user = await mailUser();
+        const refused = await create(user, 'Spam');
+        expect(`${refused.status} ${await refused.text()}`).toBe('400 This name is taken by a standard folder');
+        seedMaildirFolder(user.id, 'Spam');
+        expect((await rename(user, 'Spam', 'Newsletters')).status).toBe(200);
+        expect(folders(user)).toEqual(['Newsletters']);
+    });
+
     test('of a standard folder or of one that is gone is refused', async () => {
         const user = await mailUser();
         expect((await rename(user, 'inbox', 'Mine')).status).toBe(400);

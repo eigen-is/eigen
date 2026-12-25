@@ -577,6 +577,7 @@ describe('signing in through a login system', () => {
             const before = securityLogLines().length;
             const res = await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Max' });
             expect(refusal(res)).toBe('address_off_domain');
+            expect(await getUserByEmail(email)).toBeNull();
             const [line] = securityLogLinesSince(before, { provider: providerId });
             expect(line).toMatchObject({
                 method: 'sso',

@@ -23,6 +23,7 @@ import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import pkg from '../../../../../package.json' with { type: 'json' };
 import { CANNOT_OPEN, DECLINED } from '../../cli/install';
+import { INSTALL_COPIES } from '../../cli/restore-install-copy';
 import * as archiveModule from '../../lib/backup/archive';
 import {
     copyArchiveMember,
@@ -583,6 +584,22 @@ describe('restore --stage and --swap', () => {
         expectRealShape(homeDirOf(dir, realShape.user.id), realShape);
     });
 
+    test('a server with a stray file in data/org restores, and the file comes back too', async () => {
+        const org = join(TEST_DATA_DIR, ORG_HOMES_DIR);
+        const stray = join(org, '.DS_Store');
+        mkdirSync(org, { recursive: true });
+        writeFileSync(stray, 'left by Finder');
+        let archive: string;
+        try {
+            archive = await backup('full');
+        } finally {
+            rmSync(stray);
+        }
+        const dir = install();
+        await stageAndSwap(dir, basename(archive));
+        expect(readFileSync(join(dir, 'data', ORG_HOMES_DIR, '.DS_Store'), 'utf8')).toBe('left by Finder');
+    });
+
     test('on a new machine, whose data/ is empty and whose .env.production is the archive’s, nothing is kept aside', async () => {
         const dir = scratch('restore-new-machine-');
         mkdirSync(join(dir, 'data'));
@@ -858,7 +875,7 @@ describe('restore --stage and --swap', () => {
         expect(modeOf(join(dir, 'data/certs/cert.pem'))).toBe(0o644);
         expect(modeOf(join(dir, 'data/certs/key.pem'))).toBe(0o640);
         expect(modeOf(join(dir, 'data/certs'))).toBe(0o755);
-        expect(existsSync(join(dir, '.eigen/restore-install'))).toBe(false);
+        expect(existsSync(join(dir, INSTALL_COPIES))).toBe(false);
     });
 
     test('the DKIM key and TLS certificate an archive brings keep the modes the mail containers gave the ones here', async () => {
@@ -948,6 +965,7 @@ describe('restore --stage and --swap', () => {
         expect(result.stderr).toContain(said);
         expect(readFileSync(join(dir, 'data/home/old/notes.txt'), 'utf8')).toBe('kept aside\n');
         expect(existsSync(join(dir, SWAP_MARKER))).toBe(false);
+        expect(existsSync(join(dir, INSTALL_COPIES))).toBe(false);
         expect(asideDirs(dir)).toEqual([]);
     });
 
@@ -1750,6 +1768,7 @@ describe('the swap decides which pending uploads of an s3 mount are replayed', (
         expect(refused.stderr).toContain(`${relative(dir, wal)} is not a plain file`);
         expect(refused.stderr).toContain('then run ./eigen restore again');
         expect(existsSync(join(dir, SWAP_MARKER))).toBe(false);
+        expect(existsSync(join(dir, INSTALL_COPIES))).toBe(false);
         expect(asideDirs(dir)).toEqual([]);
         rmSync(wal);
 

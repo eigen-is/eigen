@@ -7,11 +7,10 @@ import type { Extensions } from '@tiptap/core';
 import { Extension, Node } from '@tiptap/core';
 import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCaret from '@tiptap/extension-collaboration-caret';
-import { Slice } from '@tiptap/pm/model';
 import { NodeSelection, Selection } from '@tiptap/pm/state';
 import type { Editor, UseEditorOptions } from '@tiptap/react';
 import { useEditor } from '@tiptap/react';
-import { ySyncPluginKey } from '@tiptap/y-tiptap';
+import { ySyncPluginKey, yUndoPluginKey } from '@tiptap/y-tiptap';
 import { useAuth, useMyReference } from '@workspace/lib/auth';
 import type { ClassifiedSvg } from '@workspace/lib/clipboard';
 import {
@@ -28,7 +27,6 @@ import type { BandRoot, StoryNode } from '@workspace/lib/docs/eigendoc';
 import {
     BAND_EXCLUDED_NODES,
     DOC_PROSE_CLASS,
-    flattenNestedStories,
     getDocExtensions,
     PAGE_BAND_CLASS,
     PAGE_ROOT,
@@ -75,7 +73,7 @@ import { TableOfContents } from './extensions/table-of-contents';
 import { TableWidthClamp } from './extensions/table-width-clamp';
 import type { TextBoxOptions } from './extensions/text-box';
 import { TextBox } from './extensions/text-box';
-import { cleanPastedHTML, withFreshStoryIds } from './paste';
+import { cleanPastedHTML, fitBodyPaste, fitStoryPaste } from './paste';
 
 const lowlight = createLowlight(common);
 
@@ -326,7 +324,13 @@ export function docEditorOptions({
         editable,
         // y-tiptap writes nothing while the doc reads as one empty paragraph unless an earlier update saw content.
         // One update at mount shows it the root, so an edit that empties a root is saved.
-        onMount: ({ editor }) => editor.view.updateState(editor.state),
+        onMount: ({ editor }) => {
+            editor.view.updateState(editor.state);
+            // y-tiptap puts the caret kept with an undo step back only at the next change. When that is a peer's in a
+            // shorter text, it throws and this tab's next edit overwrites the peer's, so no step keeps a caret.
+            const undoManager: Y.UndoManager | undefined = yUndoPluginKey.getState(editor.state)?.undoManager;
+            undoManager?.on('stack-item-added', ({ stackItem }) => stackItem.meta.clear());
+        },
         // Tiptap's delete event has no listener here, and working it out for a bold over a long doc is slow.
         enableCoreExtensions: { delete: false },
         extensions: [
@@ -413,17 +417,7 @@ export function docEditorOptions({
                 },
             },
             transformPastedHTML: (html: string) => cleanPastedHTML(html, page(), cardIds(), normalStyle().font, !band),
-            // A note or a box pasted into a story is nested in it: its text stays, in its place. One pasted or dropped
-            // into the body that copies a story the doc holds takes an id of its own; a drag that moves one keeps it.
-            transformPasted: note
-                ? (slice, view) =>
-                      Slice.fromJSON(view.state.schema, {
-                          ...slice.toJSON(),
-                          content: flattenNestedStories({ type: 'footnote', content: slice.content.toJSON() }).content,
-                      })
-                : band
-                  ? undefined
-                  : (slice, view) => (view.dragging?.move ? slice : withFreshStoryIds(slice, view.state.doc)),
+            ...(!band && { transformPasted: note ? fitStoryPaste : fitBodyPaste }),
             handleDrop: (view, event) => {
                 if (!event.dataTransfer) return false;
                 const files = Array.from(event.dataTransfer.files);

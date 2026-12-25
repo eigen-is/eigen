@@ -5,10 +5,11 @@ import { holdsUnknownChartData, readChartLook, readChartSpec } from '@workspace/
 import { columnIndexToLabel } from '@workspace/lib/sheets';
 import type { ChartLook, ChartSpecChange, RangeChartData } from '@workspace/lib/types/chart';
 import { ChartSections, NEWER_CHART_DATA_NOTICE } from '@workspace/ui/components/charts';
+import { FieldError } from '@workspace/ui/components/field';
 import { Input } from '@workspace/ui/components/input';
-import { PropertyCheckbox, PropertyRow } from '@workspace/ui/components/properties-panel';
+import { PropertyCheckbox, PropertyRow, useHeldGesture } from '@workspace/ui/components/properties-panel';
 import type { RefObject } from 'react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { rowIndexToLabel } from '../../engine/a1-notation';
 import type { ChartRange } from '../../engine/chart-range';
 import {
@@ -71,16 +72,23 @@ function DataRangeRows({ panel, data, readOnly, workbook, onChange }: DataRangeR
     const { id, sheets, sheetId } = panel;
     const range = chartRangeOf(data);
     const text = range ? chartRangeText(range.ref, sheets, sheetId) : '';
-    // While focused the field shows its draft, so a peer's write never moves the caret.
-    const [draft, setDraft] = useState<string | null>(null);
+    // Only a typed range is a draft, with the range it started from: a field left as it was follows the chart.
+    const [draft, setDraft] = useState<{ text: string; base: string } | null>(null);
+    const { undoKey } = useHeldGesture();
     const [error, setError] = useState<string | null>(null);
+    const errorId = useId();
 
+    const endEdit = () => {
+        setDraft(null);
+        setError(null);
+    };
     const commit = () => {
-        if (draft === null || draft.trim() === text) return setError(null);
-        const ref = parseChartRangeText(draft, sheets, sheetId);
+        if (draft === null || draft.text.trim() === draft.base) return endEdit();
+        const ref = parseChartRangeText(draft.text, sheets, sheetId);
         if (!ref) return setError('Enter a range such as A1:D10');
         const refusal = workbook.current?.setChartDataRange(id, ref);
-        setError(refusal ? CHART_RANGE_REFUSALS[refusal] : null);
+        if (refusal) return setError(CHART_RANGE_REFUSALS[refusal]);
+        endEdit();
     };
 
     // The three toggles re-derive the refs from the same block, each series keeping its id and style.
@@ -126,13 +134,16 @@ function DataRangeRows({ panel, data, readOnly, workbook, onChange }: DataRangeR
                     className="h-7 text-xs"
                     aria-label="Data range"
                     aria-invalid={error !== null}
+                    aria-describedby={error ? errorId : undefined}
                     disabled={readOnly}
-                    value={draft ?? text}
+                    value={draft?.text ?? text}
                     placeholder="A1:D10"
-                    onFocus={() => setDraft(text)}
-                    onChange={(e) => setDraft(e.target.value)}
+                    onChange={(e) => setDraft({ text: e.target.value, base: draft?.base ?? text })}
                     onKeyDown={(e) => {
+                        // With a draft ⌘Z is the browser's, else the workbook's.
+                        if (draft === null && undoKey(e)) return;
                         if (e.key === 'Enter') commit();
+                        if (e.key === 'Escape') endEdit();
                     }}
                     onBlur={() => {
                         commit();
@@ -140,7 +151,11 @@ function DataRangeRows({ panel, data, readOnly, workbook, onChange }: DataRangeR
                     }}
                 />
             </PropertyRow>
-            {error && <p className="text-xs text-destructive">{error}</p>}
+            {error && (
+                <FieldError id={errorId} className="text-xs">
+                    {error}
+                </FieldError>
+            )}
             {readOnly && <p className="text-xs text-muted-foreground">{NEWER_CHART_DATA_NOTICE}</p>}
             {toggles.map(({ label, checked, patch }) => (
                 <PropertyCheckbox

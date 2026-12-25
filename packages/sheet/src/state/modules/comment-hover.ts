@@ -17,7 +17,7 @@ export function hasComment(ctx: Pick<Context, 'book' | 'currentSheetId'>, r: num
 }
 
 export function commentHoverAt(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement): CommentHoverTarget | null {
-    if (ctx.selectionActive || ctx.scrolling || ctx.editingCellPosition.length > 0) return null;
+    if (ctx.selectionActive || ctx.dragging || ctx.editingCellPosition.length > 0) return null;
     if (!(e.target instanceof Element) || !e.target.closest(CELL_SURFACE)) return null;
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const cell = getCellRowColumn(ctx, e, cellArea);

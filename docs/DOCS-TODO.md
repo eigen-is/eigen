@@ -50,6 +50,7 @@ Verified, bounded, cheap to fix on the next touch.
 
 - **The page and its headers and footers undo apart** (M, a design): Each header and footer has an undo list of its own (`DocEditorTarget` in `apps/docs/src/components/docs/doc-editor.ts`), so ⌘Z in the page never takes back a change in the header. One list for the whole document would.
 
+- **Undo and redo in a new doc add an empty line** (S): Type in a doc that was never edited, press ⌘Z and then ⇧⌘Z, and an empty paragraph stands above the text, also after a reload. The undo takes the doc's first paragraph along, so the editor probably writes a new one that the redo then keeps.
 - **Two quick changes in a side panel undo as one** (S): Yjs merges writes within 500 ms, so a width typed and then Wrap left clicked go back in one ⌘Z. Only the Chart panel makes each write a step of its own (`sealed`); the other panels could do the same.
 
 - **Plain text after Word's own Update Table is unverified** (XS): The docx writes Plain text as a right tab with no leader on each entry and in the `toc N` styles ([EXPORT.md](EXPORT.md#a-table-of-contents-is-words-toc-field-its-entries-derived-both-ways)), checked in LibreOffice only. Word may write its own dotted tab on each entry when it updates the table, which would read back as Dotted. Check on Word desktop: export a Plain text table of contents, Update Table, save and import; if the dots come back, find what Word keeps and write that.

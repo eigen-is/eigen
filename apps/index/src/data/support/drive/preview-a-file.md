@@ -6,7 +6,7 @@ category: Files
 tags: [drive, preview, files]
 related: [drive/get-started, drive/download-files]
 order: 60
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 Drive shows you what is in a file without opening another app. Images, PDFs, videos, audio, text files, contact files, saved emails, and calendar files all have a preview. So do Eigen's own documents, spreadsheets, presentations, boards, and drawings.
@@ -17,7 +17,7 @@ Click a file to select it, then click it again, or press **Enter**. What opens d
 
 - **Images, PDFs, videos, audio, and most other files** open in the full-screen preview.
 - **Documents, spreadsheets, presentations, boards, and drawings** open in their own app.
-- **Text and code files**, such as `.md`, `.txt`, and `.json`, open in a text editor in the browser.
+- **Text and code files**, such as `.md`, `.txt`, and `.json`, open on a page of their own. Click **Edit** there to change the text.
 - **Contact files** (`.vcf`) show each contact as a card.
 - **Saved emails** (`.eml`) show the message itself, with its sender, recipients, date, and the files that came with it.
 - **Calendar files** (`.ics`) list their events, with their times, location, and guests.
@@ -30,7 +30,7 @@ To move to the next or previous file, click the round arrow buttons at the edges
 
 ## Do more from the preview
 
-The bar at the bottom of the preview has a **Download** button. A text or code file also has **Open**, which opens it in the editor. A document, spreadsheet, presentation, board, or drawing has only **Open**, which opens it in its own app.
+The bar at the bottom of the preview has a **Download** button. A text or code file also has **Open**, which opens it on its own page. A document, spreadsheet, presentation, board, or drawing has only **Open**, which opens it in its own app.
 
 Some files get an extra button in the same bar:
 

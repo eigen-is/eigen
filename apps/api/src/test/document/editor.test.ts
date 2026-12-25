@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_DOC } from '@workspace/lib/types/drive';
 import type { EditorSaveResult, FileEditorContent } from '@workspace/lib/types/file-kinds';
+import type { TextPreviewResult } from '@workspace/lib/types/preview';
 import { MAX_INLINE_EDIT_SIZE } from '../../lib/drive/inline-edit';
 import { getHome } from '../../lib/home';
 import { overwriteFile } from '../mount-test-helpers';
@@ -102,6 +103,16 @@ describe('Editor', () => {
             );
             expect(res.status).toBe(400);
         });
+
+        test('a file larger than the inline-edit cap is refused with 413', async () => {
+            const uploaded = await uploadTextFile('too-big-to-read.txt', 'x'.repeat(MAX_INLINE_EDIT_SIZE + 1));
+            const res = await authedRequest(
+                ctx.alice.user.sessionToken,
+                `/editor/${ctx.alice.user.id}/${mountId}/${uploaded.id}/content`,
+            );
+            expect(res.status).toBe(413);
+            expect(await res.text()).toBe('File too large to edit');
+        });
     });
 
     describe('PUT content', () => {
@@ -116,6 +127,25 @@ describe('Editor', () => {
             const reloaded = await editorGet(uploaded.id);
             expect(reloaded.content).toBe('modified');
             expect(data.etag).toBe(reloaded.etag);
+        });
+
+        // View mode reads the preview right after the save, and keeps what it answers.
+        test('the text preview after a save shows the saved text', async () => {
+            const uploaded = await uploadTextFile('previewed.txt', 'original');
+            // updatedAt has whole seconds and names the cached preview, so the upload is dated before the save's second.
+            const { mount } = await (await getHome(ctx.alice.user.id)).drive.resolveFile(mountId, uploaded.id);
+            await mount.updatePath(uploaded.id, { updatedAt: new Date(1000) });
+            const url = `/drive/${ctx.alice.user.id}/${mountId}/file/${uploaded.id}/text-preview`;
+            const before = await authedRequest(ctx.alice.user.sessionToken, url);
+            expect((await assertJson<TextPreviewResult>(before)).body).toContain('original');
+
+            const { etag } = await editorGet(uploaded.id);
+            const { data } = await editorPut(uploaded.id, { content: 'modified', expectedEtag: etag });
+            expect(data?.conflict).toBe(false);
+
+            const after = await authedRequest(ctx.alice.user.sessionToken, url);
+            expect((await assertJson<TextPreviewResult>(after)).body).toContain('modified');
+            expect(after.headers.get('cache-control')).not.toBe('no-store');
         });
 
         test('of two saves from one etag within one second, the second is a conflict', async () => {
@@ -154,6 +184,20 @@ describe('Editor', () => {
             const { status } = await editorPut(uploaded.id, { content: 'unguarded', expectedEtag });
             expect(status).toBe(422);
             expect((await editorGet(uploaded.id)).content).toBe('original');
+        });
+
+        test('a save that sends the frontmatter apart, as a 0.5.2 tab does, is refused', async () => {
+            const original = '---\ntitle: Kept\n---\n# Body';
+            const uploaded = await uploadTextFile('old-tab.md', original, 'text/markdown');
+            const initial = await editorGet(uploaded.id);
+
+            const { status } = await editorPut(uploaded.id, {
+                content: '# Changed',
+                frontmatter: 'title: Kept',
+                expectedEtag: initial.etag,
+            });
+            expect(status).toBe(422);
+            expect((await editorGet(uploaded.id)).content).toBe(original);
         });
 
         // Another writer, such as a WebDAV PUT without If-Match, lands after the save lets go of the

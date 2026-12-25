@@ -6,6 +6,7 @@
 import { CELL_INDICATOR_SIZE, commentIndicatorColor, INDICATOR_RED } from '@workspace/lib/constants/comment-indicator';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import { withRuleLook } from '../../engine/conditional-format';
+import { textColor } from '../../engine/format';
 import type { CellGlyphRect } from '../modules/cell-glyph';
 import { cellTextBox, checkboxRect, dropdownChevronRect } from '../modules/cell-glyph';
 import { cellPassesRule, cellPills, isCheckboxChecked } from '../modules/data-validation';
@@ -26,9 +27,6 @@ const FORCED_STRING_INDICATOR_COLOR = '#487f1e';
 
 // How far a data bar stays from the sides of its cell.
 const BAR_PADDING = 2;
-
-// What Excel paints a number whose format says [Red].
-const NUMBER_FORMAT_RED = '#ff0000';
 
 export function nullCellRender(
     pass: RenderPass,
@@ -132,9 +130,7 @@ export function cellRender(
                 );
             }
 
-            // A [Red] number format colors a negative number.
-            const red = typeof value === 'number' && value < 0 && look.fa?.includes('[Red]');
-            const color = red ? NUMBER_FORMAT_RED : pass.hexOf(shown.fc || DEFAULT_TEXT_COLOR);
+            const color = pass.hexOf(textColor(shown, value) || DEFAULT_TEXT_COLOR);
             drawCellText(pass, shown === look ? cell : { ...cell, look: shown }, box, box, color);
         }
     }

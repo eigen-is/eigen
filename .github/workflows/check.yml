@@ -40,6 +40,9 @@ jobs:
       - name: Typecheck
         run: bun run typecheck
 
+      - name: Typecheck scripts
+        run: bun check --no-script -p scripts/tsconfig.json
+
       - name: Home imports
         run: bun scripts/check-home-imports.ts
 

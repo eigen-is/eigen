@@ -69,7 +69,7 @@ Each body is capped at `CONTENT_INDEX_MAX_BYTES` (`search/limits.ts`, about 100 
 
 A `.vcf` is mostly base64 photo, and a name folded across lines isn't there to match. So `extractVCardText` runs the vCard preview job ([PREVIEWS.md](PREVIEWS.md#a-vcf-preview-never-fetches-a-photo)) and indexes each card's name, emails, company and job title. It inherits that job's limits. A file over `VCARD_MAX_BYTES`, or one the decoder refuses, indexes as empty instead of staying dirty for every later drain, and cards past `VCARD_PREVIEW_MAX_CARDS` are not indexed.
 
-It runs the job itself rather than reading through `getVCardPreview`. That cache is keyed by file version and serves the old body while it regenerates, and an index built from an older version's cards would stay wrong with nothing to correct it. The price is that an uploaded `.vcf` builds its cards twice: once on the drain, once on first view.
+It runs the job itself rather than reading through `getVCardPreview`, which answers a build that crashed or timed out as no preview. Indexed as nothing, such a file would stay out of search until its next write. The job's own error leaves the file dirty instead, so a later drain tries again. The price is that an uploaded `.vcf` builds its cards twice: once on the drain, once on first view.
 
 An `.eml` is not searchable under any of its mimes. Its raw body is headers, boundaries and base64, and what a reader sees of it is the payload the quick look builds ([PREVIEWS.md](PREVIEWS.md#the-eml-payload-is-where-a-message-is-made-safe)).
 
@@ -98,7 +98,7 @@ The drain clears the bit before it extracts, so a write that lands while the ext
 
 ## The client caches per owner and events invalidate it
 
-`useSearchQuery` (`packages/lib/src/core/search/`) caches for 30 s under keys that start with the owner, so `invalidateSearchOwner` drops them all. Text alone is searched from its second letter (`isSearchQueryEnabled`): one letter starts a word in nearly every message, which took up to 3.4 s at 100,000 messages. A lone letter after another word still counts. The palette's mail and file providers each debounce and ask for their own source, and the file provider always passes `teams=1`.
+`useSearchQuery` (`packages/lib/src/core/search/`) caches for 30 s under keys that start with the owner, so `invalidateSearchOwner` drops them all. Text alone is searched from its second letter (`isSearchQueryEnabled`): one letter starts a word in nearly every message, so it costs the server the most and finds the least. A lone letter after another word still counts. The palette's mail and file providers each debounce and ask for their own source, and the file provider always passes `teams=1`.
 
 Every mail SSE event invalidates search, and so does every Drive event that can change an indexed name: created, uploaded, deleted, renamed, trashed and restored. A move does not, because it changes neither the name nor the body. The content reindex emits no event: search is a live query over an eventually consistent index, so a push would buy nothing.
 

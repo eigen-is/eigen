@@ -1,4 +1,4 @@
-// The WebDAV methods on one file or folder: GET and HEAD read a file, PUT writes one, MKCOL makes a
+// The WebDAV methods on one file or folder: GET reads a file, PUT writes one, MKCOL makes a
 // folder and DELETE removes either. The WebDAV router calls them with the signed-in user, and each one
 // goes through getSharedDrive, so the Drive ACL decides access. They answer the HTTP preconditions
 // (If-Match, If-None-Match) and the WebDAV locks as the RFCs ask.
@@ -17,12 +17,11 @@ export async function handleGet(args: {
     ownerId: string;
     mountId: string;
     pathStr: string;
-    headOnly: boolean;
     rangeHeader: string | null;
     ifMatch: string | null;
     ifNoneMatch: string | null;
 }): Promise<Response> {
-    const { user, ownerId, mountId, pathStr, headOnly, rangeHeader, ifMatch, ifNoneMatch } = args;
+    const { user, ownerId, mountId, pathStr, rangeHeader, ifMatch, ifNoneMatch } = args;
     const drive = await getSharedDrive(ownerId, user);
     const path = await drive.resolvePath(mountId, pathStr);
     if (!path) throw new ApiError(404, 'Not found');
@@ -40,15 +39,12 @@ export async function handleGet(args: {
 
     const headers: Record<string, string> = {
         'Content-Type': path.mimeType,
-        'Content-Length': String(path.size),
         ETag: etag,
         'Last-Modified': path.updatedAt.toUTCString(),
         'Accept-Ranges': 'bytes',
         // A browser that opens the URL shows the file inline.
         ...servedFileHeaders(path.mimeType, 'inline'),
     };
-
-    if (headOnly) return new Response(null, { status: 200, headers });
 
     return rangeResponse(headers, path.size, rangeHeader, {
         slice: async (start, end) => {

@@ -5,7 +5,7 @@ type: how-to
 tags: [admin, security, sign-in, log]
 related: [admin/get-started, admin/manage-members, admin/server-settings]
 order: 95
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 The security log shows who signed in to Eigen, who tried and failed, and what changed about people's accounts. Use it to look into an account you think someone misused. The owner and every admin can read it.
@@ -17,6 +17,7 @@ The security log shows who signed in to Eigen, who tried and failed, and what ch
 - Every change people make to their own password, two-factor, and app passwords.
 - Every password Eigen removes because a member now signs in with [SSO](/support/account/sign-in-with-sso).
 - What admins, the owner, and `./eigen` on the server change about accounts, teams, settings, and backups.
+- Every account your [login system](/support/self-hosting/add-and-remove-people-with-scim) makes or deactivates.
 
 A sign-in of a mail, calendar, contacts, or file app that went through is not logged. Neither is what people do in their files.
 

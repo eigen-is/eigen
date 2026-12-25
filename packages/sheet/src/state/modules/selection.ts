@@ -1,14 +1,14 @@
 // The grid's cell selection: the active cell, normalizing a range around its merges into the pixel boxes the overlay
-// draws, the selection of one cell or merge, the selected ranges as rectangles, select all, the headers a selection
-// lights and the status bar's sum and count. The keyboard and mouse handlers call it on the context they are changing,
-// and the overlay places a peer's ring by it.
+// draws, the selection of one cell or merge, the last range stretched from its focus, the selected ranges as
+// rectangles, select all and the status bar's sum and count. The keyboard and mouse handlers call it on the context
+// they are changing, and the overlay places a peer's ring by it.
 
 import { numberDisplay } from '@workspace/formula/format';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import type { Context, GridView } from '../context';
-import type { Selection } from '../types';
-import { mergeBorder } from './cell';
+import type { Selection, SingleRange } from '../types';
+import { grownOverMerges, mergeBorder } from './cell';
 
 // The cell the person works from: the focus of the last range selected, or its top-left cell without one. Null
 // without a selection.
@@ -86,9 +86,44 @@ export function reshaped(held: Selection, row: number[], column: number[]): Sele
         ...held,
         row,
         column,
-        row_select: held.row_select && holds(column, held.column),
-        column_select: held.column_select && holds(row, held.row),
+        ...(held.row_select && { row_select: holds(column, held.column) }),
+        ...(held.column_select && { column_select: holds(row, held.row) }),
     };
+}
+
+// The lines from a range's focus to row `to.row` or column `to.column`, grown over every merge they meet, a merged
+// focus's own included. An axis left out keeps its span.
+export function stretched(ctx: GridView, range: Selection, to: { row?: number; column?: number }): SingleRange {
+    const { row, column, row_focus = row[0], column_focus = column[0] } = range;
+    return grownOverMerges(ctx, {
+        row: to.row == null ? row : [Math.min(row_focus, to.row), Math.max(row_focus, to.row)],
+        column: to.column == null ? column : [Math.min(column_focus, to.column), Math.max(column_focus, to.column)],
+    });
+}
+
+export function extendSelection(ctx: Context, to: { row?: number; column?: number }) {
+    const last = ctx.selections?.at(-1);
+    if (!last) return;
+    const { row, column } = stretched(ctx, last, to);
+    replaceLast(ctx, reshaped(last, row, column));
+}
+
+// Spans whole rows, or whole columns, from the last range's focus to `line`, every line across that the grid lays out
+// now. They grow over no merge, as in Google Sheets, or a delete would take lines the person never pressed.
+export function extendWholeLines(ctx: Context, axis: 'row' | 'column', line: number) {
+    const last = ctx.selections?.at(-1);
+    const focus = activeCell(ctx.selections)?.[axis];
+    if (!last || focus == null) return;
+    const lines = [Math.min(focus, line), Math.max(focus, line)];
+    const whole =
+        axis === 'row'
+            ? { row: lines, column: [0, ctx.visibledatacolumn.length - 1] }
+            : { row: [0, ctx.visibledatarow.length - 1], column: lines };
+    replaceLast(ctx, { ...last, ...whole, row_select: axis === 'row', column_select: axis === 'column' });
+}
+
+export function replaceLast(ctx: Context, selection: Selection) {
+    ctx.selections = normalizeSelection(ctx, [...(ctx.selections ?? []).slice(0, -1), selection]);
 }
 
 // The selected ranges, a whole row or column to the grid's end, as Excel formats one.
@@ -115,17 +150,6 @@ export function selectAll(ctx: Context) {
             column_select: true,
         },
     ]);
-}
-
-// Lines, such as the rows a selection covers, as runs of adjoining lines, each run in order.
-export function selectTitlesRange(lines: ReadonlySet<number>) {
-    const runs: number[][] = [];
-    for (const line of [...lines].sort((a, b) => a - b)) {
-        const run = runs.at(-1);
-        if (run && run[run.length - 1] === line - 1) run.push(line);
-        else runs.push([line]);
-    }
-    return runs;
 }
 
 // Whether two of the selected ranges share a cell.

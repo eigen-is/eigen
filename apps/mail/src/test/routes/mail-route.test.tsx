@@ -630,11 +630,7 @@ test.each([
     expect(page.search()).toEqual({ mailId: 'm1', q: 'plans' });
 });
 
-// Projects is the first folder with a pencil once the folders before it are gone.
-const editProjects = async () => {
-    await arrive(MAILBOXES.filter((m) => !['INBOX', 'later', 'mixed'].includes(m.path)));
-    await settle(() => button('Edit folder')?.click());
-};
+const editProjects = () => settle(() => button('Edit folder Projects')?.click());
 
 test.each([
     ['the folder', 'Projects', 'Work'],
@@ -741,9 +737,9 @@ test('a search keeps its rows on screen while it refetches', async () => {
     await waitUntil(() => row(0)?.textContent?.includes('Prize') === true, 'the search to list the message in Spam');
 });
 
-test('a search that fills the list says it shows the first 50, and a shorter one does not', async () => {
+test('a search that fills the list says it shows the newest 50, and a shorter one does not', async () => {
     const hits = Array.from({ length: 50 }, (_, i) => email(`h${i}`, 'Prize', new Date('2026-01-05T13:00:00Z')));
-    const listed = () => document.body.textContent?.includes('Showing first 50 results');
+    const listed = () => document.body.textContent?.includes('Showing the newest 50 results');
     searchState.hits = hits;
     // A folder that happens to hold as many is no search.
     LISTS.full = hits;
@@ -884,6 +880,38 @@ test.each([
     // On its own the key after it is an ordinary one again.
     await press('u');
     expect(page.search()).toEqual({});
+});
+
+// Shift, held for `*`, is often still down for the letter after it.
+test.each([
+    ['A', ['Read', 'Unread', 'Starred']],
+    ['N', []],
+    ['R', ['Read', 'Starred']],
+    ['U', ['Unread']],
+    ['S', ['Starred']],
+    ['T', ['Read', 'Unread']],
+])('* then %s with Shift still down selects %j and does nothing else', async (key, subjects) => {
+    settings.keyboardShortcuts = true;
+    readChanges.length = 0;
+    const page = await open(`/${ME}/mixed?mailId=x1`);
+    // Starts from a selection none of the keys makes, so a key that does nothing shows.
+    await press('k');
+    await press('x');
+    expect(selectedSubjects()).toEqual(['Read']);
+    await pressStar();
+    await press(key, true);
+    expect(selectedSubjects()).toEqual(subjects);
+    expect(page.search()).toEqual({ mailId: 'x1' });
+    expect(readChanges).toEqual([]);
+});
+
+test('Shift+U with no * before it marks the open message unread and selects nothing', async () => {
+    settings.keyboardShortcuts = true;
+    readChanges.length = 0;
+    await open(`/${ME}/mixed?mailId=x1`);
+    await press('U', true);
+    expect(readChanges).toEqual(['x1 false']);
+    expect(selectedSubjects()).toEqual([]);
 });
 
 test('g i and * a typed in the search field go nowhere and select nothing', async () => {

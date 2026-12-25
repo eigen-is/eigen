@@ -14,7 +14,7 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import { useDialog } from '../../hooks/useDialog';
 import type { LinkCardProps } from '../../state';
-import { getCellHyperlink, goToLink } from '../../state';
+import { getCellHyperlink, goToLink, linkText, showLinkCard } from '../../state';
 import { removeLink } from '../../state/writers/looks';
 import { CellAnchor } from '../SheetOverlay/cell-anchor';
 import { LinkEditDialog } from './LinkEditDialog';
@@ -29,21 +29,18 @@ const STOP_GRID_EVENTS = {
     onKeyDown: stop,
     onMouseDown: stop,
     onMouseMove: stop,
-    onMouseUp: stop,
     onDoubleClick: stop,
 };
 
-export function LinkEditCard(link: LinkCardProps) {
+export function LinkEditCard(card: LinkCardProps) {
     const { setContext, refs } = useContext(WorkbookContext);
     const { showDialog } = useDialog();
-    const { r, c, originType: linkType, originAddress: linkAddress, isEditing, position } = link;
+    const { r, c, isEditing, position } = card;
+    const book = useWorkbook((ctx) => ctx.book);
+    const link = useWorkbook((ctx) => getCellHyperlink(ctx, r, c));
     const pickingRange = useWorkbook((ctx) => ctx.pickingRange);
-    const scrolling = useWorkbook((ctx) => ctx.scrolling);
-    const linked = useWorkbook((ctx) => getCellHyperlink(ctx, r, c) != null);
+    const dragging = useWorkbook((ctx) => ctx.dragging);
     const allowEdit = useWorkbook((ctx) => ctx.allowEdit);
-
-    // The card keeps the events of a drag from reaching the document, so it stays away during one.
-    const hidden = isEditing || pickingRange || scrolling || !linked;
 
     const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
     const cardRef = useRef<HTMLDivElement>(null);
@@ -53,13 +50,14 @@ export function LinkEditCard(link: LinkCardProps) {
     // biome-ignore lint/correctness/useExhaustiveDependencies: fires once per request to edit; showDialog and setContext are stable
     useEffect(() => {
         if (!isEditing) return;
-        showDialog(<LinkEditDialog link={link} />);
+        showDialog(<LinkEditDialog link={card} />);
         setContext((draftCtx) => {
             draftCtx.linkCard = undefined;
         });
     }, [isEditing]);
 
-    if (hidden) return null;
+    // The card keeps a drag's moves from reaching the document, so it stays away during one.
+    if (isEditing || pickingRange || dragging || !link) return null;
 
     const toolbarButton = (Icon: LucideIcon, label: string, onClick: () => void) => (
         <button type="button" aria-label={label} className="p-1.5 cursor-pointer hover:bg-accent" onClick={onClick}>
@@ -70,7 +68,7 @@ export function LinkEditCard(link: LinkCardProps) {
     return (
         // Radix places the card again only for a new anchor element, so each cell gets its own.
         <Popover
-            key={link.rc}
+            key={card.rc}
             open
             onOpenChange={() =>
                 setContext((draftCtx) => {
@@ -104,28 +102,26 @@ export function LinkEditCard(link: LinkCardProps) {
                         setContext((draftCtx, apply) => goToLink(draftCtx, apply, r, c));
                     }}
                 >
-                    {linkType === 'webpage' ? 'Open link' : `Go to ${linkAddress}`}
+                    {link.type === 'webpage' ? 'Open link' : `Go to ${linkText(book, link)}`}
                 </button>
                 {allowEdit && (
                     <>
                         <div className="w-px h-4 mx-1.5 bg-border shrink-0" />
-                        {linkType === 'webpage' &&
+                        {link.type === 'webpage' &&
                             toolbarButton(Copy, 'Copy link', () => {
-                                copyToClipboard(linkAddress, 'Link copied to clipboard');
+                                copyToClipboard(link.address, 'Link copied to clipboard');
                                 setContext((draftCtx) => {
                                     draftCtx.linkCard = undefined;
                                 });
                             })}
                         {toolbarButton(Pencil, 'Edit link', () =>
                             setContext((draftCtx) => {
-                                if (draftCtx.linkCard != null && draftCtx.allowEdit) {
-                                    draftCtx.linkCard = { ...draftCtx.linkCard, isEditing: true };
-                                }
+                                if (draftCtx.allowEdit) showLinkCard(draftCtx, r, c, true);
                             }),
                         )}
                         <div className="w-px h-4 mx-1.5 bg-border shrink-0" />
                         {toolbarButton(Unlink, 'Remove link', () =>
-                            setContext((draftCtx, apply) => removeLink(draftCtx, apply, link)),
+                            setContext((draftCtx, apply) => removeLink(draftCtx, apply, card)),
                         )}
                     </>
                 )}

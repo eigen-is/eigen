@@ -100,18 +100,18 @@ describe('state/formula-editor — caretTakesRange', () => {
 
     test('after the last character of a span of several, the range goes after that span', () => {
         const ctx = workbookContextFactory();
-        const editor = caretIn('<span>SUM(</span>', (root) => [root.firstChild?.firstChild ?? root, 4]);
+        const editor = caretIn('<span>=SUM(</span>', (root) => [root.firstChild?.firstChild ?? root, 5]);
         expect(caretTakesRange(ctx)).toBe(true);
         expect(ctx.picker.valueTo).toBe(editor.firstChild);
-        caretIn('<span>A1+B</span>', (root) => [root.firstChild?.firstChild ?? root, 4]);
+        caretIn('<span>=A1+B</span>', (root) => [root.firstChild?.firstChild ?? root, 5]);
         expect(caretTakesRange(ctx)).toBe(false);
     });
 
     test('at the start of a span, the span before it decides', () => {
         const ctx = workbookContextFactory();
-        caretIn('<span>SUM(</span><span>A1</span>', (root) => [root.lastChild?.firstChild ?? root, 0]);
+        caretIn('<span>=SUM(</span><span>A1</span>', (root) => [root.lastChild?.firstChild ?? root, 0]);
         expect(caretTakesRange(ctx)).toBe(true);
-        caretIn('<span>A1+B</span><span>2</span>', (root) => [root.lastChild?.firstChild ?? root, 0]);
+        caretIn('<span>=A1+B</span><span>2</span>', (root) => [root.lastChild?.firstChild ?? root, 0]);
         expect(caretTakesRange(ctx)).toBe(false);
     });
 });

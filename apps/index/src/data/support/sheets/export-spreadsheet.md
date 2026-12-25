@@ -5,7 +5,7 @@ type: how-to
 tags: [sheets, export, download, excel, xlsx, pdf]
 related: [sheets/import-excel, sheets/get-started]
 order: 160
-updated: 2026-12-19
+updated: 2026-12-24
 ---
 
 Download a copy of a spreadsheet to your computer as an Excel workbook, a PDF, or a web page. The spreadsheet stays in Eigen.
@@ -25,4 +25,4 @@ To get a CSV file, download as Excel, then save it as CSV from Excel or another 
 
 ## What the Excel file keeps
 
-The Excel file keeps the values and formulas, number formats, text styles, colors, borders, merged cells, and the sizes of rows and columns. It also keeps the sheet tabs, frozen rows and columns, conditional formatting, data validation, and links, though option colors, multiple selections, and tick boxes don't carry over. Charts come along as charts you can edit in Excel, and images sit over the same cells.
+The Excel file keeps the values and formulas, number formats, text styles, colors, borders, merged cells, and the sizes of rows and columns. It also keeps the sheet tabs, frozen rows and columns, conditional formatting, data validation, and links, though option colors, multiple selections, tick boxes, and drop-down lists with a comma in an option don't carry over. Charts come along as charts you can edit in Excel, and images sit over the same cells.

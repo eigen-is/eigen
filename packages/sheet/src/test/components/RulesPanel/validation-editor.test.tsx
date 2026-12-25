@@ -1,6 +1,3 @@
-// The data-validation editor in the rule panel, on a real grid: a new drop-down starts from the cells, every type keeps
-// its values, Done is one edit, and the notice counts the cells that don't fit and walks through them.
-
 import { expect, mock, spyOn, test } from 'bun:test';
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
@@ -15,7 +12,8 @@ import { listRule, sourceRule } from '../../state/factories/validations';
 
 installHappyDom();
 
-const { act, createElement, useState } = await import('react');
+const { act, createElement, useContext, useState } = await import('react');
+const { LayoutContext } = await import('@workspace/ui/components/layout/app');
 const { useWorkbook } = await import('../../../context');
 const { mountWorkbook } = await import('../mounted-workbook');
 const { RulesPanel, Workbook } = await import('../../../components');
@@ -43,21 +41,23 @@ const sheetsWith = (validation: Record<string, ValidationRecord>, cells: SheetSp
 ];
 
 // The app around the panel, which opens it on a loaded workbook.
-function Host() {
+function Host({ isMobile }: { isMobile: boolean }) {
+    const layout = useContext(LayoutContext);
     const [open, setOpen] = useState(true);
     if (useWorkbook((c) => c.loading) || !open) return null;
-    return createElement(RulesPanel, {
+    const panel = createElement(RulesPanel, {
         kind: 'validation',
         hidden: false,
         onKindChange: (kind) => setOpen(kind !== null),
     });
+    return createElement(LayoutContext.Provider, { value: { ...layout, isMobile } }, panel);
 }
 
 const labelOf = (element: Element) => element.getAttribute('aria-label') ?? element.textContent;
 const focused = () => labelOf(document.activeElement ?? document.body);
 
-async function mount(rules: Record<string, ValidationRecord> = {}, cells?: SheetSpec['cells']) {
-    const grid = await mountWorkbook(sheetsWith(rules, cells), () => createElement(Host));
+async function mount(rules: Record<string, ValidationRecord> = {}, cells?: SheetSpec['cells'], isMobile = false) {
+    const grid = await mountWorkbook(sheetsWith(rules, cells), () => createElement(Host, { isMobile }));
     const texts = (selector: string) => [...document.querySelectorAll(selector)].map((each) => each.textContent);
     const optionRows = () => [...field('Options').querySelectorAll('li')];
     const button = (name: string, within: ParentNode = document) => {
@@ -578,6 +578,13 @@ test('Show goes to the next cell that does not fit, round to the first, from any
     expect(panel.focusCell()).toEqual([2, 0]);
     expect(panel.value('Apply to range')).toBe('C1:C10, A1:A10');
     expect(panel.batches).toEqual([]);
+});
+
+test('a phone, whose panel covers the grid, counts the cells that do not fit and has no Show', async () => {
+    const panel = await mount({ v: held(NUMBER, 'a0', [0, 0, 9, 0]) }, { A1: 5, A2: 20 }, true);
+    await panel.open('Number');
+    expect(panel.notice()).toBe("1 cell doesn't fit this rule");
+    expect([...panel.container.querySelectorAll('button')].map(labelOf)).not.toContain('Show');
 });
 
 test('Show on a new rule, whose range follows the grid, leaves the range alone', async () => {

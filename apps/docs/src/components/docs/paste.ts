@@ -1,14 +1,17 @@
 // Pasted HTML is fitted to the doc it lands in before the schema parses it. Every docs editor's paste and its docs
-// copies run through cleanPastedHTML, with the page map of the doc they land in. The body's parsed paste then runs
-// through withFreshStoryIds, so a copy of a note or a text box never shares its source's id.
+// copies run through cleanPastedHTML, with the page map of the doc they land in. The parsed paste then runs through
+// fitStoryPaste in a story and fitBodyPaste in the body, so another app's paragraphs land as paragraphs, and a copy of
+// a note or a text box in the body never shares its source's id.
 
 import type { JSONContent } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { Slice } from '@tiptap/pm/model';
+import { Fragment, Slice } from '@tiptap/pm/model';
+import type { EditorView } from '@tiptap/pm/view';
 import { bundledFontOfStack, DOCUMENT_FONT_SIZE, getFontFamily } from '@workspace/lib/constants/fonts';
 import type { PageSetup } from '@workspace/lib/docs/eigendoc';
 import {
     FOOTNOTE_SELECTOR,
+    flattenNestedStories,
     heightAtWidth,
     ITALIC_HEADING_SELECTOR,
     isStoryNode,
@@ -20,11 +23,8 @@ import {
     unwrapRenderedMath,
 } from '@workspace/lib/docs/eigendoc';
 
-// Fits pasted HTML to the doc it lands in, before the schema parses it. A drawn equation keeps only its <math>. Fonts
-// map onto the bundled ones, and a font or size the doc already draws goes. Images, charts and tables get no wider than
-// the column, keeping their shape. A comment anchor goes when this doc lacks its card, and a footnote goes where none
-// can sit. A positioned image, chart or text box keeps to the paper instead of the column. Its paragraph's place isn't
-// known here, so an indented one may overhang by its indent until it is dragged.
+// A positioned image, chart or text box keeps to the paper instead of the column. Its paragraph's place isn't known
+// here, so an indented one may overhang by its indent until it is dragged.
 export function cleanPastedHTML(
     html: string,
     page: PageSetup,
@@ -120,9 +120,49 @@ export function cleanPastedHTML(
     return doc.body.innerHTML;
 }
 
+// A story holds paragraphs only, so a list, a table or a story pasted into one leaves its text.
+export function fitStoryPaste(slice: Slice, view: EditorView): Slice {
+    const unwrapped = unwrapPasted(slice, (node) => isStoryNode(node.type.name) || (node.isBlock && !node.isTextblock));
+    const { content } = flattenNestedStories({ type: 'footnote', content: unwrapped.content.toJSON() });
+    return Slice.fromJSON(view.state.schema, { ...unwrapped.toJSON(), content });
+}
+
+// A paste or a drop that copies a story the doc holds takes a new id; a drag that moves one keeps it.
+export function fitBodyPaste(slice: Slice, view: EditorView): Slice {
+    if (view.dragging?.move) return slice;
+    const { schema, doc } = view.state;
+    // A box with only defaults is ProseMirror's wrapper. A real note from before ids has only defaults too, so notes
+    // stay.
+    const unwrapped = unwrapPasted(slice, (node) => node.hasMarkup(schema.nodes.textBox));
+    return withFreshStoryIds(unwrapped, doc);
+}
+
+// ProseMirror fits another app's paragraphs into the caret's line by wrapping them in a new note or text box. Each node
+// `unwraps` picks gives its blocks instead, and the loose text beside them becomes a paragraph too.
+function unwrapPasted(slice: Slice, unwraps: (node: PMNode) => boolean): Slice {
+    if (!slice.content.content.some(unwraps)) return slice;
+    const unwrap = (node: PMNode): readonly PMNode[] => (unwraps(node) ? node.children.flatMap(unwrap) : [node]);
+    const blocks: PMNode[] = [];
+    let line: PMNode[] = [];
+    const endLine = () => {
+        if (line.length > 0) blocks.push(line[0].type.schema.nodes.paragraph.create(null, line));
+        line = [];
+    };
+    for (const node of slice.content.content.flatMap(unwrap)) {
+        if (node.isInline) line.push(node);
+        else {
+            endLine();
+            blocks.push(node);
+        }
+    }
+    endLine();
+    // False keeps a real note at either end closed, or the text beside the paste would join the note's.
+    return Slice.maxOpen(Fragment.from(blocks), false);
+}
+
 // A pasted note or text box whose id the doc already holds is a copy, and takes a fresh id, as does a second one with
 // the same id in the paste. One the doc doesn't hold, a cut's, keeps its id, as it is the same story moved.
-export function withFreshStoryIds(slice: Slice, doc: PMNode): Slice {
+function withFreshStoryIds(slice: Slice, doc: PMNode): Slice {
     const taken = new Set<unknown>();
     doc.descendants((node) => {
         if (isStoryNode(node.type.name)) taken.add(node.attrs['id']);

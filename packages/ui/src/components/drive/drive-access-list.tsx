@@ -20,7 +20,6 @@ import { UserItem } from '../user/user-item';
 
 const SIGNED_IN = { description: 'They sign in to open it', icon: Unlock };
 
-// How each general access is drawn, by the value stored.
 export const GENERAL_ACCESS: Record<DriveVisibility, { label: string; description: string; icon: LucideIcon }> = {
     private: { label: GENERAL_ACCESS_LABELS.private, description: 'Only people with access', icon: Lock },
     'public-read': { label: GENERAL_ACCESS_LABELS['public-read'], ...SIGNED_IN },
@@ -46,7 +45,7 @@ export function DriveAccessList({
     onShareClick,
     scrollable,
 }: DriveAccessListProps) {
-    const { allEntries, openAccess, foldersFailed } = useDriveAccess(path, undefined, undefined, isAnswered);
+    const { allEntries, openAccess, foldersFailed } = useDriveAccess(path, undefined, isAnswered);
 
     const count = allEntries.length;
     const title = count === 1 ? '1 person with access' : `${count} people with access`;

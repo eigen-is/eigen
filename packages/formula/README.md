@@ -27,7 +27,7 @@ The package has four entries. Only the root one holds the engine.
 | --- | --- |
 | `@workspace/formula` | The engine (`Engine`), the function registry, the error values and the types a host needs. |
 | `@workspace/formula/text` | Formula text without an engine: parse and print A1, stored and xlsx text, rewrite references for an edit, A1 labels and sheet names, grid limits. |
-| `@workspace/formula/format` | Number display: `numberDisplay(value, format)` and two helpers. |
+| `@workspace/formula/format` | Number display: `numberDisplay(value, format)`, `numberColor(value, format)` and their helpers. |
 | `@workspace/formula/names` | The functions the engine computes with their argument counts, and Excel's full list of names, without the engine. The formula editor's suggestions read it. |
 
 A page should not load the engine by accident, so a Biome rule lets `packages/sheet` import the root entry only under `src/engine/book/` and in tests. `packages/lib` gets only `/format` and `/text`.

@@ -1,7 +1,7 @@
 // What a repeat rule may ask of an expansion. rrule walks a rule step by step and takes no step limit, so the cost
-// follows the numbers a rule states, not its size in the file. A rule past these limits stays in the stored bytes and
-// its event stays, without its repeats. The REST boundary and the iCalendar reader ask here before a row is stored, and
-// the expansion takes its bounds from here.
+// follows what the rule states, and a short one can ask for a lot. An event whose rule is past these limits is kept
+// without its repeats. The REST boundary and the iCalendar reader ask here before a row is stored, and the expansion
+// takes its bounds from here.
 
 import { LONGEST_REPEAT_GAP_YEARS, MAX_RECURRENCE_COUNT } from '@workspace/lib/constants/calendar';
 import type { Options } from 'rrule';
@@ -11,24 +11,33 @@ const SUB_DAILY_FREQUENCIES = new Set<number>([RRule.HOURLY, RRule.MINUTELY, RRu
 
 // RFC 5545's busiest daily example fires 24 times a day. More is a sub-daily rule in daily words.
 const MAX_TIMES_A_DAY = 24;
-// rrule tries every BYSETPOS value at every step, so a long list costs what a sub-daily rule does. A month has 31 days.
-const MAX_SET_POSITIONS = 31;
+// rrule goes through a list for every day, month or year it steps over. The longest a person writes out is the days of a
+// month.
+export const MAX_LIST_VALUES = 31;
 
-function isSubDaily(options: Partial<Options>): boolean {
-    const listed = (value: number | number[] | null | undefined) => (Array.isArray(value) ? value.length : 1);
+export function isTooCostlyRrule(rrule: string): boolean {
+    try {
+        return isTooCostly(RRule.parseString(rrule));
+    } catch {
+        return false; // rrule never walks a rule it can't read, so it costs nothing
+    }
+}
+
+function isTooCostly(options: Partial<Options>): boolean {
+    const listed = (value: unknown) => (Array.isArray(value) ? value.length : 1);
     return (
-        listed(options.bysetpos) > MAX_SET_POSITIONS ||
+        // A DTSTART in the rule can bring a zone, with which rrule walks on to the year 9999.
+        options.dtstart !== undefined ||
+        !stepsAhead(options) ||
+        Object.values(options).some((value) => listed(value) > MAX_LIST_VALUES) ||
         (options.freq !== undefined && SUB_DAILY_FREQUENCIES.has(options.freq)) ||
         listed(options.byhour) * listed(options.byminute) * listed(options.bysecond) > MAX_TIMES_A_DAY
     );
 }
 
-export function isSubDailyRrule(rrule: string): boolean {
-    try {
-        return isSubDaily(RRule.parseString(rrule));
-    } catch {
-        return false; // an unparseable rule is rejected separately by the caller's own RRule.parseString
-    }
+// rrule can walk for ever on an INTERVAL below 1, which steps back, or on 1.5 or Infinity, which steps to a NaN date.
+export function stepsAhead({ interval = 1 }: Partial<Options>): boolean {
+    return Number.isInteger(interval) && interval >= 1;
 }
 
 // The years a repeating event may start in. Nothing repeats past the last of them.
@@ -54,7 +63,7 @@ export function isExpandableRrule(rrule: string, dtstart: Date): boolean {
     if (isOutOfRangeRecurrenceStart(dtstart)) return false;
     try {
         const options = RRule.parseString(rrule);
-        if (isSubDaily(options) || !endsInReach(options, dtstart)) return false;
+        if (isTooCostly(options) || !endsInReach(options, dtstart)) return false;
         const last = dtstart.getUTCFullYear() + LONGEST_REPEAT_GAP_YEARS * (options.interval ?? 1);
         const until = inYear(dtstart, Math.min(last, LAST_YEAR));
         return new RRule({ ...options, dtstart, count: null, until }, true).after(dtstart, true) !== null;
@@ -64,10 +73,10 @@ export function isExpandableRrule(rrule: string, dtstart: Date): boolean {
 }
 
 // A rule that stops after a number of times is counted from its first date on every read, so it has to get there in few
-// steps. A month or a year is so long that 2200 comes first.
+// steps. A month or a year is so long that 2200 comes first. rrule counts a negative number down for ever.
 function endsInReach(options: Partial<Options>, dtstart: Date): boolean {
     if (!options.count) return true;
-    if (options.count > MAX_RECURRENCE_COUNT) return false;
+    if (options.count < 1 || options.count > MAX_RECURRENCE_COUNT) return false;
     if (options.freq !== RRule.DAILY && options.freq !== RRule.WEEKLY) return true;
     const days = (options.freq === RRule.DAILY ? 1 : 7) * (options.interval || 1);
     const end = dtstart.getTime() + MAX_RECURRENCE_COUNT * days * 24 * 60 * 60 * 1000;

@@ -136,7 +136,7 @@ test('Delete says what removing the provider does, removes it and closes the det
     await click(button(detail, 'Delete provider'));
     const question = document.querySelector('[role="dialog"]');
     for (const claim of [
-        'signed out',
+        'Members who sign in through it are signed out',
         'have an admin allow existing members again',
         'App passwords keep working',
         'stays a member domain',

@@ -1,6 +1,6 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { APIError } from 'better-auth/api';
-import { Elysia } from 'elysia';
+import { Elysia, t } from 'elysia';
 import { handleApiError, isOutOfMemory } from '../../lib/core/errors';
 
 const app = new Elysia()
@@ -16,7 +16,8 @@ const app = new Elysia()
     })
     .get('/auth-broken', () => {
         throw new APIError('BAD_GATEWAY', { message: 'Unable to reach idp.internal:8443' });
-    });
+    })
+    .get('/page', ({ query }) => query.size, { query: t.Object({ size: t.Integer() }) });
 
 describe('handleApiError', () => {
     test('a caller who left mid-wait is a quiet 499, not a logged 500', async () => {
@@ -47,6 +48,12 @@ describe('handleApiError', () => {
         } finally {
             logged.mockRestore();
         }
+    });
+
+    test('a schema without a message of its own answers the details as JSON', async () => {
+        const res = await app.handle(new Request('http://eigen/page?size=big'));
+        expect([res.status, res.headers.get('content-type')]).toEqual([422, 'application/json']);
+        expect(await res.json()).toMatchObject({ type: 'validation', on: 'query', property: '/size' });
     });
 });
 

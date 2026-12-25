@@ -31,12 +31,12 @@ import type {
     ParsedMail,
 } from '@workspace/lib/types/mail';
 import { mailAttachmentName } from '@workspace/lib/types/mail';
-import { mailboxNameProblem } from '@workspace/lib/validation';
+import { MAILBOX_CONTROL_CHARS, mailboxNameProblem } from '@workspace/lib/validation';
 import type { BunFile } from 'bun';
 import { Semaphore } from '../../utils/semaphore';
 import { PATHS } from '../config/paths';
 import { isHostedAddress } from '../config/server-config';
-import { ApiError, inChunks, isEnoent, isSafePathSegment, LocalFilesystem } from '../core';
+import { ApiError, inChunks, isEnoent, isSafePathSegment, LocalFilesystem, unlessGone } from '../core';
 import type { Home } from '../home';
 import { indexedEmailOf, parseEml, parseEmlBytes, parseEmlForReader } from './mail-parse';
 import type { MailExportItem, MailFlag, MailSearchOptions, MailStoreEvents, RenamedMessage } from './mail-store';
@@ -81,7 +81,6 @@ export async function readMailTotalSize(homeFs: LocalFilesystem): Promise<number
 // Dovecot spells non-ASCII folder names in modified UTF-7 (`Ärger` is `.&AMQ-rger`), so the rule bans path breakage,
 // not characters.
 const MAILBOX_SEGMENT_MAX_LENGTH = 200;
-const CONTROL_CHARACTER = /\p{Cc}/u;
 // ext4 and APFS cap one directory entry at this many bytes, and a nested folder's whole `.parent.child` is one entry.
 const DIR_NAME_MAX_BYTES = 255;
 const MAILBOX_EXISTS = 'A folder with this name already exists';
@@ -94,7 +93,7 @@ function isValidMailboxPath(mailbox: string): boolean {
             (segment) =>
                 segment.length > 0 &&
                 segment.length <= MAILBOX_SEGMENT_MAX_LENGTH &&
-                !CONTROL_CHARACTER.test(segment) &&
+                !MAILBOX_CONTROL_CHARS.test(segment) &&
                 segment.trim() === segment,
         );
 }
@@ -120,16 +119,6 @@ function safeFileId(id: string): string {
     const name = id.normalize('NFC');
     if (!isSafePathSegment(name)) throw new ApiError(400, `Invalid mail id: ${id}`);
     return name;
-}
-
-// A file or folder another program deleted or renamed meanwhile, which a walk over the Maildir passes by.
-async function unlessGone<T>(read: Promise<T>): Promise<T | null> {
-    try {
-        return await read;
-    } catch (e: unknown) {
-        if (isEnoent(e)) return null;
-        throw e;
-    }
 }
 
 // What a batch changed, and the messages whose file it could not change.
@@ -528,11 +517,8 @@ export class MaildirStore {
     private async readMessage(messageId: string): Promise<{ row: EmailFileRow; bytes: ArrayBuffer } | null> {
         const row = this.db.getFileRows([messageId]).at(0);
         if (!row) return null;
-        try {
-            return { row, bytes: await this.getMessageFile(row.mailbox, row.filename).arrayBuffer() };
-        } catch (e: unknown) {
-            if (!isEnoent(e)) throw e;
-        }
+        const indexed = await unlessGone(this.getMessageFile(row.mailbox, row.filename).arrayBuffer());
+        if (indexed) return { row, bytes: indexed };
         for (const mailbox of new Set([row.mailbox, ...(await this.listMailboxPaths())])) {
             // An unread message an IMAP client moved waits in new/ for the next sync of its folder.
             for (const subdir of [PATHS.MAIL.CUR, PATHS.MAIL.NEW]) {
@@ -911,14 +897,8 @@ export class MaildirStore {
         for (const record of dbRecords) {
             const fileName = diskFiles.get(record.id);
             if (record.receivedAt.getTime() !== RECEIVED_AT_MISSING.getTime() || !fileName) continue;
-            try {
-                received.push({
-                    id: record.id,
-                    receivedAt: (await this.getMessageFile(mailbox, fileName).stat()).mtime,
-                });
-            } catch (e: unknown) {
-                if (!isEnoent(e)) throw e;
-            }
+            const stat = await unlessGone(this.getMessageFile(mailbox, fileName).stat());
+            if (stat) received.push({ id: record.id, receivedAt: stat.mtime });
         }
         this.db.setReceivedAt(received);
 
@@ -1091,13 +1071,8 @@ export class MaildirStore {
             // A folder an IMAP client deletes meanwhile must not come back as a bare cur/, so it is made only to take a
             // file.
             if (!moved) await this.storage.mkdir(curPath);
-            try {
-                await this.storage.rename(src, path.join(curPath, curName));
-                moved = true;
-            } catch (e: unknown) {
-                // A message Dovecot moved first is gone, not a failure; anything else fails the pass.
-                if (!isEnoent(e)) throw e;
-            }
+            // A message Dovecot moved first is gone, not a failure; anything else fails the pass.
+            if ((await unlessGone(this.storage.rename(src, path.join(curPath, curName)))) !== null) moved = true;
         }
         // The guarantee is per directory, not per rename, so a cold sync of a large new/ pays one fsync.
         if (moved) await this.storage.syncDir(curPath);

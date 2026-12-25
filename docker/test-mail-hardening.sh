@@ -2463,7 +2463,8 @@ header "Probe 47 — a mailbox download holds a message waiting in new/ and a de
 ##############################################################################
 # Eve, a person of her own, gets a message from another server and one her mail app appends, which Dovecot leaves in
 # new/. Nothing lists her mailboxes through the API before the download, since a sync moves new/ to cur/. Both are
-# Inbox/<id>.eml in the zip, and the appended one is still in new/ afterwards. A HEAD is refused before the walk.
+# Inbox/<id>.eml in the zip, and the appended one is still in new/ afterwards. A HEAD is answered as the
+# download, without its body.
 # inbox_files <user ID> <subject>: "<new|cur> <message ID>" of each file with that subject in the person's inbox.
 inbox_files() {
     dc exec -T -e SUBJECT="$2" -e DIR="/app/data/home/$1/eigen.mail/Maildir" eigen-api sh -c \
@@ -2514,10 +2515,10 @@ if should_run 47; then
         fail "the zip lacks Inbox/${waiting#* }.eml or Inbox/${delivered#* }.eml: $(oneline "$names" | cut -c1-300)"
     elif [ "$after" != "$waiting" ]; then
         fail "the appended message moved during the download: '$waiting' before, '$after' after"
-    elif [ "$head_code" != 405 ]; then
-        fail "a HEAD of the download answered $head_code, expected 405"
+    elif [ "$head_code" != 200 ]; then
+        fail "a HEAD of the download answered $head_code, expected 200"
     else
-        ok "Eve's download is $eve_email.zip with the delivered message and the one waiting in new/ as Inbox/<id>.eml, the file stayed in new/, and a HEAD gets 405"
+        ok "Eve's download is $eve_email.zip with the delivered message and the one waiting in new/ as Inbox/<id>.eml, the file stayed in new/, and a HEAD gets 200"
     fi
 else
     skip "probe 47 not selected"

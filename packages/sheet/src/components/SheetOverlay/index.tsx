@@ -26,9 +26,9 @@ import {
     hasComment,
     notePress,
     reachView,
-    selectAll,
     showLinkCard,
 } from '../../state';
+import { selectWholeSheet } from '../../state/writers/layout';
 import { useSheetContextMenu } from '../ContextMenu/useSheetContextMenu';
 import { DropdownList } from '../DataValidation/DropdownList';
 import { ValidationHintCard } from '../DataValidation/HintCard';
@@ -74,17 +74,16 @@ export const SheetOverlay: React.FC = () => {
         (event: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
             const { nativeEvent } = event;
             hooksRef.current.onCommentHover?.(null);
-            const { pickingRange } = getContext();
             // A click inside a floating UI, such as a validation dropdown, must not move the selection.
             if (event.target instanceof Element && event.target.closest('.sheet-mousedown-cancel')) return;
-            if (pickingRange) event.preventDefault();
+            if (getContext().pickingRange) event.preventDefault();
             if (event.button !== 2) {
                 setContext((draftCtx, apply) => {
                     // The recipe can run after the grid unmounts, and then its refs are unset.
                     const cellInput = cellInputRef.current;
                     const cellArea = cellAreaRef.current;
                     if (!cellInput || !cellArea) return;
-                    const consumed = handleCellAreaMouseDown(
+                    handleCellAreaMouseDown(
                         draftCtx,
                         apply,
                         globalCache,
@@ -94,11 +93,10 @@ export const SheetOverlay: React.FC = () => {
                         fxInputRef.current,
                     );
 
-                    // Focusing the off-screen cell input scrolls the cell area, and the scroll or the focus shift
-                    // closes a menu this mousedown just opened.
+                    // A press that prevented its default leaves the focus where it is, such as in the formula it put a
+                    // reference into. An open list closes when the focus moves.
                     if (
-                        !consumed &&
-                        !pickingRange &&
+                        !nativeEvent.defaultPrevented &&
                         !draftCtx.validationListOpen &&
                         draftCtx.selections?.[0] != null
                     ) {
@@ -132,7 +130,7 @@ export const SheetOverlay: React.FC = () => {
         if (followScroll(globalCache, area)) setContext((ctx) => reachView(ctx));
     }, [cellAreaRef, globalCache, setContext]);
 
-    const onLeftTopClick = useCallback(() => setContext(selectAll), [setContext]);
+    const onLeftTopClick = useCallback(() => setContext(selectWholeSheet), [setContext]);
 
     // A card the pointer is on or on its way to, the link card or the host's comment card, keeps the grid from opening
     // another beside it.
@@ -179,7 +177,7 @@ export const SheetOverlay: React.FC = () => {
                         !held &&
                         !draftCtx.pickingRange &&
                         !draftCtx.selectionActive &&
-                        !draftCtx.scrolling &&
+                        !draftCtx.dragging &&
                         move.target instanceof Node &&
                         cellArea.contains(move.target);
                     const cell = hovered ? getCellRowColumn(draftCtx, move, cellArea) : null;
@@ -226,6 +224,8 @@ export const SheetOverlay: React.FC = () => {
 
     const onMouseUp = useCallback(
         (nativeEvent: MouseEvent) => {
+            // A click or a text selection in an open editor ends no drag, and the caret there stays put.
+            if (!getContext().dragging) return;
             setContext((draftCtx, apply) => {
                 const cellArea = cellAreaRef.current;
                 const container = containerRef.current;
@@ -242,7 +242,7 @@ export const SheetOverlay: React.FC = () => {
                 );
             });
         },
-        [cellAreaRef, cellInputRef, fxInputRef, globalCache, setContext],
+        [getContext, cellAreaRef, cellInputRef, fxInputRef, globalCache, setContext],
     );
 
     // The field is cleared once shown, so the same refusal again warns again.
@@ -277,9 +277,10 @@ export const SheetOverlay: React.FC = () => {
     }, [onMouseMove]);
 
     useEffect(() => {
-        document.addEventListener('mouseup', onMouseUp);
+        // In the capture phase, as a dialog over the grid keeps its mouse events from bubbling here.
+        document.addEventListener('mouseup', onMouseUp, true);
         return () => {
-            document.removeEventListener('mouseup', onMouseUp);
+            document.removeEventListener('mouseup', onMouseUp, true);
         };
     }, [onMouseUp]);
 

@@ -70,7 +70,7 @@ test('the owner is listed by their id at once, and every entry by the reference 
         ],
     });
     const { latest, unmount } = await renderHook(
-        () => useDriveAccess(doc, undefined, [folder]),
+        () => useDriveAccess(doc, [folder]),
         new QueryClient({ defaultOptions: { queries: { retry: false } } }),
     );
     expect(latest.allEntries.map((entry) => [entry.id, entry.owner ?? false])).toEqual([
@@ -112,7 +112,7 @@ test.each<Case>([
         item({ id: 'near', name: 'near', type: 'folder', acl: acl(near) }),
     ];
     const { latest, unmount } = await renderHook(
-        () => useDriveAccess(item({ acl: acl(own) }), undefined, above),
+        () => useDriveAccess(item({ acl: acl(own) }), above),
         new QueryClient({ defaultOptions: { queries: { retry: false } } }),
     );
     const role = (access: Access): string => (access.write ? 'editor' : access.read ? 'viewer' : 'none');
@@ -237,7 +237,7 @@ test.each<GeneralCase>([
         item({ id: 'far', name: 'far', type: 'folder', ...far }),
         item({ id: 'near', name: 'near', type: 'folder', ...near }),
     ];
-    const { latest, unmount } = await renderHook(() => useDriveAccess(item({ ...own }), undefined, above), client);
+    const { latest, unmount } = await renderHook(() => useDriveAccess(item({ ...own }), above), client);
     const words = (access: OpenAccess) =>
         access.visibility +
         (access.sourceFolderName ? ` /${access.sourceFolderName}` : '') +

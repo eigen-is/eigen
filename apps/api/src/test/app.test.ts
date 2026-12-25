@@ -1,13 +1,21 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { connect } from 'node:net';
+import { join } from 'node:path';
 import { RATE_LIMIT_PER_MINUTE } from '@workspace/lib/constants/rate-limit';
 import { isRecord } from '@workspace/lib/guards';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { EXPORT_SUMMARY_HEADER } from '@workspace/lib/types/drive-convert';
 import { app } from '../app';
+import { getHome } from '../lib/home';
 import { getUserByEmail } from '../lib/user';
-import { davRequest } from './dav-test-helpers';
+import { davAuth, davRequest } from './dav-test-helpers';
+import type { FakeS3Mount } from './fault-storage-helpers';
+import { createFakeS3Mount, removeFakeS3Mount } from './fault-storage-helpers';
+import { seedFile } from './mount-test-helpers';
+import type { TestUser } from './setup';
 import { authedRequest, call, driveGet, driveUpload, getTestContext, listenOnPort, stopListening } from './setup';
+import { TEST_DATA_DIR } from './test-env';
+import { eventually } from './wait-test-helpers';
 
 describe('CORS', () => {
     test('a cross-origin download exposes its Content-Disposition and an export summary, so the dev client reads both', async () => {
@@ -113,7 +121,6 @@ test('a WebDAV client that names an origin of its own writes with its app passwo
     expect(await (await davRequest('GET', href, { email: user.email })).text()).toBe('written');
 });
 
-// Needs a real listening server, since only that upgrades a request.
 // A plugin's own onError takes the app's away from every route registered before it, so an unexpected error there
 // would answer its raw message and go unlogged. The app's handler is the last error hook of the route registered last;
 // CORS answers a preflight itself.
@@ -215,6 +222,7 @@ describe('The size of a body', () => {
     });
 });
 
+// Needs a real listening server, since only that upgrades a request.
 describe('A WebSocket', () => {
     let port: number | undefined;
 
@@ -246,6 +254,75 @@ describe('A WebSocket', () => {
         });
         ws.close();
         expect(opened).toBe(opens);
+    });
+});
+
+// Over a socket, as only Bun's server leaves the body out of the answer.
+describe('A HEAD', () => {
+    let user: TestUser;
+    let s3: FakeS3Mount;
+    let port: number;
+
+    beforeAll(async () => {
+        user = (await getTestContext()).alice.user;
+        const id = `head-s3-${crypto.randomUUID()}`;
+        s3 = await createFakeS3Mount(await getHome(user.id), join(TEST_DATA_DIR, id), id);
+        port = listenOnPort();
+    });
+
+    afterAll(async () => {
+        await stopListening();
+        await removeFakeS3Mount(s3);
+    });
+
+    const head = async (path: string) =>
+        fetch(`http://localhost:${port}${path}`, {
+            method: 'HEAD',
+            headers: {
+                Authorization: await davAuth(user.email),
+                cookie: `better-auth.session_token=${user.sessionToken}`,
+            },
+        });
+
+    test('of /health answers its status and length', async () => {
+        const res = await head('/health');
+        expect(res.status).toBe(200);
+        expect(res.headers.get('Content-Length')).toBe('2');
+    });
+
+    test('of the event stream answers and leaves no listener', async () => {
+        const home = await getHome(user.id);
+        const subscribe = spyOn(home, 'subscribeSSE');
+        const unsubscribe = spyOn(home, 'unsubscribeSSE');
+        try {
+            const res = await head(`/sse/${user.id}/events`);
+            expect(res.status).toBe(200);
+            expect(res.headers.get('Content-Type')).toContain('text/event-stream');
+            expect(subscribe).toHaveBeenCalledTimes(1);
+            await eventually(() => unsubscribe.mock.calls.length > 0, 'the listener to go');
+            expect(unsubscribe.mock.calls).toEqual(subscribe.mock.calls);
+        } finally {
+            subscribe.mockRestore();
+            unsubscribe.mockRestore();
+        }
+    });
+
+    test.each([
+        ["Drive's download", (mountId: string, id: string) => `/drive/${user.id}/${mountId}/file/${id}/download`],
+        ['WebDAV', (mountId: string, _id: string, name: string) => `/webdav/${user.id}/${mountId}/${name}`],
+    ])('of a file through %s names its length and does not wait for its body', async (_, pathOf) => {
+        const name = `${crypto.randomUUID()}.bin`;
+        const bytes = new Uint8Array(256 * 1024);
+        const root = await driveGet(user.sessionToken, user.id, 'default', 'root');
+        const local = await driveUpload(user.sessionToken, user.id, 'default', root.id, new File([bytes], name));
+        const res = await head(pathOf('default', local.id, name));
+        expect(res.status).toBe(200);
+        expect(res.headers.get('Content-Length')).toBe(String(bytes.length));
+
+        const s3Root = await s3.mount.getRootFolder();
+        const stalled = await seedFile(s3.mount, s3Root.id, name, 'application/octet-stream', bytes.length, bytes);
+        s3.fake.faults.set(await s3.mount.getStorageKey(stalled), 'stall-body');
+        expect((await head(pathOf(s3.mount.id, stalled, name))).status).toBe(200);
     });
 });
 

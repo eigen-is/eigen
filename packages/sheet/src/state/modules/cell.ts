@@ -2,22 +2,23 @@
 // merges, a cell's CSS for the editor box and a copy as HTML, and range text such as referenceRange and selectionName.
 // cancelNormalSelected ends the open edit.
 
-import { findSheetByName, quoteSheetName } from '@workspace/formula/text';
+import { quoteSheetName } from '@workspace/formula/text';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import { cellFontName, columnIndexToLabel, SHEET_DEFAULT_FONT_SIZE } from '@workspace/lib/sheets';
 import type { CellAttrs, Rect, SheetRef } from '@workspace/lib/sheets/ops';
+import { sameRect } from '@workspace/lib/sheets/rect';
 import type { Book, Sheet } from '../../engine/book/handle';
-import { sheetNames } from '../../engine/book/handle';
 import type { ComputeMap } from '../../engine/conditional-format';
 import { withRuleLook } from '../../engine/conditional-format';
 import { verticalAlign } from '../../engine/format';
-import { LAST_COLUMN, LAST_ROW, resolveCellRange } from '../../engine/formula-utils';
+import { LAST_COLUMN, LAST_ROW } from '../../engine/formula-utils';
 import type { FormulaDependency } from '../../engine/types';
 import type { Context, GridView, RuleView } from '../context';
-import type { RangeOrWholeAxis } from '../types';
+import type { RangeOrWholeAxis, SingleRange } from '../types';
 import { shownGrid } from '../view';
 import { checkCF, conditionalStyles } from './condition-format';
 import { DEFAULT_TEXT_COLOR, hexColor, runStyleOf } from './inline-string';
+import { typedRef } from './rule-ranges';
 import { VERTICAL_ALIGNS } from './toolbar';
 
 // A cell's value as text, an error as its own text and an empty cell as empty.
@@ -37,98 +38,45 @@ export function mergeBorder(ctx: GridView, row: number, column: number) {
     };
 }
 
-// Grows the selection over one merge it meets, on the axes where the selection's edge falls inside the merge.
-function mergeMove(
-    ctx: Context,
-    [rowStart, columnStart, rowEnd, columnEnd]: Rect,
-    columnSelected: number[],
-    rowSelected: number[],
-    top: number,
-    height: number,
-    left: number,
-    width: number,
-): [number[], number[], number, number, number, number] | null {
-    const border = mergeBorder(ctx, rowStart, columnStart);
-    if (!border) return null;
-    const [rowTop, rowBottom] = border.row;
-    const [columnLeft, columnRight] = border.column;
-
-    if (rowSelected[0] <= rowEnd && rowSelected[0] >= rowStart) {
-        height += top - rowTop;
-        top = rowTop;
-        rowSelected[0] = rowStart;
-    }
-    if (rowSelected[1] >= rowStart && rowSelected[1] <= rowEnd) {
-        height = rowBottom - top;
-        rowSelected[1] = rowEnd;
-    }
-    if (columnSelected[0] <= columnEnd && columnSelected[0] >= columnStart) {
-        width += left - columnLeft;
-        left = columnLeft;
-        columnSelected[0] = columnStart;
-    }
-    if (columnSelected[1] >= columnStart && columnSelected[1] <= columnEnd) {
-        width = columnRight - left;
-        columnSelected[1] = columnEnd;
-    }
-    return [columnSelected, rowSelected, top, height, left, width];
-}
-
-// Grows a selection over every merge it meets, and over the merges those reach in turn.
-export function mergeMoveMain(
-    ctx: Context,
-    columns: readonly number[],
-    rows: readonly number[],
-    top: number,
-    height: number,
-    left: number,
-    width: number,
-): [number[], number[], number, number, number, number] | null {
+// A range grown over every merge it meets, and over the merges those reach in turn.
+export function grownOverMerges(ctx: GridView, { row, column }: SingleRange): SingleRange {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (!sheet) return null;
-
-    // The lines given are a selection's own, which the version before still reads: the grown ones are new lists.
-    let rowSelected = [rows[0], Math.max(rows[0], rows[1])];
-    let columnSelected = [columns[0], Math.max(columns[0], columns[1])];
-
-    // The book hands out the rects it holds, so a merge is the same object on every pass.
-    const moved = new Set<Rect>();
-    let grew = true;
-    while (grew) {
-        grew = false;
-        const rect: Rect = [rowSelected[0], columnSelected[0], rowSelected[1], columnSelected[1]];
-        for (const merge of sheet.mergesIn(rect)) {
-            if (moved.has(merge)) continue;
-            const grown = mergeMove(ctx, merge, columnSelected, rowSelected, top, height, left, width);
-            if (grown != null) {
-                moved.add(merge);
-                [columnSelected, rowSelected, top, height, left, width] = grown;
-                grew = true;
-            }
+    if (!sheet) return { row, column };
+    let grown: Rect = [row[0], column[0], row[1], column[1]];
+    let held: Rect;
+    do {
+        held = grown;
+        for (const [top, left, bottom, right] of sheet.mergesIn(held)) {
+            grown = [
+                Math.min(grown[0], top),
+                Math.min(grown[1], left),
+                Math.max(grown[2], bottom),
+                Math.max(grown[3], right),
+            ];
         }
-    }
-
-    return [columnSelected, rowSelected, top, height, left, width];
+    } while (!sameRect(held, grown));
+    return { row: [grown[0], grown[2]], column: [grown[1], grown[3]] };
 }
 
-export function endRangeSelect(ctx: Context) {
-    if (ctx.picker.selectingRangeIndex === -1) {
-        ctx.formulaRangeSelect = undefined;
-    }
+// Ends the pick of a range into a formula. The next press starts another where the caret takes one, or ends the edit.
+export function endPick(ctx: Context) {
+    ctx.formulaRangeSelect = undefined;
+    ctx.picker.picked = undefined;
+    ctx.picker.picking = undefined;
 }
 
-// Ends the open edit, committed or not, and closes the formula popups.
+// Ends the open edit, committed or not.
 export function cancelNormalSelected(ctx: Context) {
-    endRangeSelect(ctx);
-
     ctx.editingCellPosition = [];
+    clearFormulaAids(ctx);
+}
+
+// Takes away what a formula being typed shows, the function list and hint and the boxes over its ranges, and its pick.
+export function clearFormulaAids(ctx: Context) {
+    endPick(ctx);
     ctx.formulaRangeHighlight = [];
     ctx.functionHint = null;
     ctx.functionCandidates = [];
-
-    ctx.picker.started = false;
-    ctx.picker.dragColumn = false;
-    ctx.picker.dragRow = false;
 }
 
 function isWholeColumnRef(range: RangeOrWholeAxis): range is { row: [null, null]; column: number[] } {
@@ -139,14 +87,9 @@ function isWholeRowRef(range: RangeOrWholeAxis): range is { row: number[]; colum
 }
 
 // A range as text like A1:A2. Null rows make a whole-column ref (`A:A`), null columns a whole-row ref (`1:1`).
-export function rangeLabel(
-    ctx: Pick<Context, 'book' | 'currentSheetId'>,
-    sheetId: string,
-    range: RangeOrWholeAxis,
-    currentId: string = ctx.currentSheetId,
-) {
+export function rangeLabel(ctx: Pick<Context, 'book' | 'currentSheetId'>, sheetId: string, range: RangeOrWholeAxis) {
     let prefix = '';
-    if (sheetId !== currentId) {
+    if (sheetId !== ctx.currentSheetId) {
         const sheet = ctx.book.sheet(sheetId);
         if (!sheet) return '';
         prefix = `${quoteSheetName(sheet.fields.name)}!`;
@@ -166,25 +109,25 @@ export function rangeLabel(
     return `${prefix + columnIndexToLabel(column[0]) + (row[0] + 1)}:${columnIndexToLabel(column[1])}${row[1] + 1}`;
 }
 
-// The last selection's name: a selection that is one merge is named by its first cell, as one cell is, a wider one by
-// its range. The screen reader's line names it so too.
+// The range that names the given one: the first cell of a range that is one whole merge, as one cell is named, and any
+// other range itself.
+export function namedRange(ctx: Pick<Context, 'book' | 'currentSheetId'>, { row, column }: SingleRange): SingleRange {
+    const merge = ctx.book.sheet(ctx.currentSheetId)?.merge(row[0], column[0]);
+    const oneMerge = merge && sameRect(merge, [row[0], column[0], row[1], column[1]]);
+    return oneMerge ? { row: [row[0], row[0]], column: [column[0], column[0]] } : { row, column };
+}
+
+// The last selection's name, which the screen reader's line gives too.
 export function selectionName(context: Pick<Context, 'book' | 'currentSheetId' | 'selections'>): string {
     const last = context.selections?.at(-1);
     if (!(last && last.row_focus != null && last.column_focus != null)) return '';
-    const { row, column } = last;
-    const merge = context.book.sheet(context.currentSheetId)?.merge(last.row_focus, last.column_focus);
-    const oneMerge = merge?.join() === [row[0], column[0], row[1], column[1]].join();
-    const named = merge && oneMerge ? { row: [merge[0], merge[0]], column: [merge[1], merge[1]] } : last;
-    return rangeLabel(context, context.currentSheetId, named);
+    return rangeLabel(context, context.currentSheetId, namedRange(context, last));
 }
 
 // The cells a typed reference covers, such as a highlighted range in the formula bar, as shownRange gives them.
 export function referenceRange(ctx: Pick<Context, 'book' | 'currentSheetId'>, text: string): FormulaDependency | null {
-    const named = sheetNames(ctx.book);
-    const range = resolveCellRange((name) => findSheetByName(named, name), text, ctx.currentSheetId);
-    if (!range) return null;
-    const { row, column, sheetId } = range;
-    return shownRange(ctx.book, { sheet: sheetId, rect: [row[0], column[0], row[1], column[1]] });
+    const ref = typedRef(ctx.book, text, ctx.currentSheetId);
+    return ref ? shownRange(ctx.book, ref) : null;
 }
 
 // The cells a ref covers, such as a link's or a list's source: a whole column or row stops at the end of the grid its

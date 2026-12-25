@@ -8,6 +8,7 @@ import { escapeHtml } from '@workspace/lib/html';
 import type { Sheet } from '../../engine/book/handle';
 import { parseCellInput } from '../../engine/format';
 import type { Context } from '../context';
+import { clearFormulaAids } from './cell';
 import { functionHTMLGenerate } from './formula-editor';
 import { createRangeHighlight } from './formula-range';
 import { placeEditorCaret, runStyleOf, runsHtml } from './inline-string';
@@ -26,6 +27,8 @@ export function openCellEditor(
     { html, caret }: { html?: string; caret?: number | 'end' } = {},
 ) {
     if (!ctx.allowEdit || (html === undefined && ctx.editingCellPosition.length > 0)) return;
+    // A function inserted over an open formula replaces it.
+    clearFormulaAids(ctx);
     ctx.editingCellPosition = [r, c];
     const input = ctx.getRefs().cellInput.current;
     if (!input) return;
@@ -55,12 +58,13 @@ export function cellTextHtml(sheet: Sheet, r: number, c: number): string {
 }
 
 // The text a value is edited as, which typed back is that value: a date or a time in full where the grid shows less, and
-// a quote before a text typed behind one or that starts with one. The text format reads no quote.
+// a quote before a text typed behind one or that starts with one. The text format and a rich text read no quote.
 export function cellEditText(sheet: Sheet, r: number, c: number): string {
     const value = sheet.value(r, c);
     const fa = sheet.look(r, c).fa ?? 'General';
     if (typeof value === 'string') {
-        return fa !== '@' && (sheet.content(r, c)?.qp || value.startsWith("'")) ? `'${value}` : value;
+        const content = sheet.content(r, c);
+        return fa !== '@' && !content?.s && (content?.qp || value.startsWith("'")) ? `'${value}` : value;
     }
     if (value === null) return '';
     const shown = sheet.display(r, c);

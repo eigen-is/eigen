@@ -27,7 +27,6 @@ export * from './location';
 export * from './move-cells';
 export * from './overlay-anchor';
 export * from './range-picker';
-export * from './rowcol';
 export * from './rule-ranges';
 export * from './search-replace';
 export * from './selection';

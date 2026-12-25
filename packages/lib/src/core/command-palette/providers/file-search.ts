@@ -1,5 +1,5 @@
-// The palette's Drive search: a debounced query to the search route for the files that match the typed text,
-// across the caller's own and team drives. It also owns the one file row that recent files reuse.
+// The palette's file source: it searches the user's own drives and their teams' for what is typed, and a hit opens the
+// file in its app or in the preview. Recent files use the same row.
 
 import { getDriveItemUrl } from '@workspace/lib/api';
 import type { CommandContext, PaletteResult, PaletteScope } from '@workspace/lib/types/command-palette';
@@ -11,7 +11,7 @@ import { useSearchQuery } from '../../search';
 import { useDebouncedValue } from '../../use-debounced-value';
 import { parseQuery } from '../parse-query';
 
-// Same debounce as mail — short enough to feel live, long enough to coalesce typing.
+// Short enough that nobody notices the wait, long enough to take a fast typing burst as one search.
 const FILE_SEARCH_DEBOUNCE_MS = 150;
 
 export function useFileSearchResults(
@@ -26,16 +26,13 @@ export function useFileSearchResults(
     const parsed = parseQuery(debouncedInput);
 
     const scopeBlocks = !!scope && scope !== 'file';
-    const enabled = !scopeBlocks && parsed.q.length > 0;
-
     const { data, isFetching } = useSearchQuery({
         ownerId: ctx.ownerId,
         q: parsed.q,
         sources: ['file'],
         limit: 6,
-        // Include the caller's team drives in palette file hits (server-side fan-out).
         teams: '1',
-        enabled,
+        enabled: !scopeBlocks,
     });
 
     const results = useMemo<PaletteResult[]>(
@@ -43,12 +40,11 @@ export function useFileSearchResults(
         [data, parsed.q],
     );
 
-    const isDebouncing = !scopeBlocks && input.trim().length > 0 && input !== debouncedInput;
-    return { results, isPending: (enabled && isFetching) || isDebouncing };
+    const isDebouncing = input.trim().length > 0 && input !== debouncedInput;
+    return { results, isPending: !scopeBlocks && (isFetching || isDebouncing) };
 }
 
-// One file row, for a search hit and a recent file alike, so both open the file the same way. The query rides
-// along into the opened document so its find bar lands on the matches; only the collab editors read ?q=.
+// The URL carries the query, so the opened document's find bar lands on the matches. Only the collab editors read it.
 export function fileToResult(path: DrivePath, q: string, group: 'file' | 'recent', rank: number): PaletteResult {
     const carryQ = q && isCollabType(path.type) ? encodeURIComponent(q) : '';
     return {

@@ -956,6 +956,7 @@ async function main(): Promise<void> {
             const { user: recipient, mailAddress: recipientAddress } = recipientHome;
             // The outside party, such as a booker, is the other end of every message.
             const externalParty = flow.messages.find((message) => message.fromExternal)?.fromExternal;
+            const receivedIds: string[] = [];
             let answeredId: string | undefined;
             for (const message of flow.messages) {
                 const external = message.fromExternal;
@@ -990,6 +991,7 @@ async function main(): Promise<void> {
                 }
                 const { buffer, date } = await nextInThread(message, { to, html, ...invite });
                 const deliveredId = await recipientHome.mail.mailboxDeliver(buffer, date);
+                if (external) receivedIds.push(deliveredId);
                 // The mailbox's own replies belong in its Sent box, not its inbox. They move there and are marked
                 // read, as mail you sent is.
                 if (!external) {
@@ -1003,6 +1005,10 @@ async function main(): Promise<void> {
                     }
                 }
                 answeredId = external ? deliveredId : undefined;
+            }
+            if (flow.folder) {
+                const { path } = await recipientHome.mail.mailboxCreate(flow.folder);
+                await recipientHome.mail.messagesMove(receivedIds, path);
             }
         } else {
             const to = `${TEAM_NAME} <crew@${MAIL_DOMAIN}>`;

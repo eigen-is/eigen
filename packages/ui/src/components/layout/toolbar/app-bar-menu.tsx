@@ -17,8 +17,6 @@ type AppBarMenuProps = {
     // Tints the trigger and shows the number after its label, such as the cards Stickies' filter lets through. Zero
     // shows too, so a menu with nothing on leaves it out.
     count?: number;
-    // Classes for the menu content, such as its width.
-    contentClassName?: string;
     onCloseAutoFocus?: (event: Event) => void;
     children: ReactNode;
 };
@@ -26,7 +24,7 @@ type AppBarMenuProps = {
 const BAR = '[role="menubar"]';
 const barIsOpen = (trigger: HTMLElement) => !!trigger.closest(BAR)?.querySelector('[data-state="open"]');
 
-export function AppBarMenu({ label, value, count, contentClassName, onCloseAutoFocus, children }: AppBarMenuProps) {
+export function AppBarMenu({ label, value, count, onCloseAutoFocus, children }: AppBarMenuProps) {
     // While another menu of the bar is open, Radix opens this one as the pointer moves onto its trigger, before the
     // press the user aimed at it. That press must not close the menu again, as a press on an open trigger does.
     const openedByHoverRef = useRef(false);
@@ -56,12 +54,15 @@ export function AppBarMenu({ label, value, count, contentClassName, onCloseAutoF
                     }
                     openedByHoverRef.current = false;
                 }}
+                // A right press opens no menu, so its origin would still be here when a key opens one.
+                onKeyDown={() => {
+                    origin.current = undefined;
+                }}
             >
                 {label}
                 {count !== undefined && <span className="text-(--app-current-color)">({count})</span>}
             </MenubarTrigger>
             <MenubarContent
-                className={contentClassName}
                 // The row that opened a dialog, such as File's Rename, is gone once the menu closes, so the menu tells
                 // the dialog where to give the focus back, also when an editor's handler left the focus in it.
                 onCloseAutoFocus={(event) => {

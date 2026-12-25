@@ -12,7 +12,7 @@ import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import type { CommentHoverTarget } from '@workspace/lib/types/comments';
 import type { DocCommentSearch } from '@workspace/lib/types/doc-search';
-import type { RulesKind } from '@workspace/sheet';
+import type { RuleKind } from '@workspace/sheet';
 import type { Book } from '@workspace/sheet/engine';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -44,10 +44,10 @@ type GridProps = {
         getCommentInfo: (row: number, column: number) => { card: unknown } | null;
         onPasteImageFile?: (file: File) => Promise<void>;
         onPasteEigenImages?: (items: EigenClipboardImageItem[]) => void;
-        onOpenRules?: (kind: RulesKind) => void;
+        onOpenRules?: (kind: RuleKind) => void;
     };
 };
-type RulesPanelProps = { kind: RulesKind; onKindChange: (kind: RulesKind | null) => void; hidden: boolean };
+type RulesPanelProps = { kind: RuleKind; onKindChange: (kind: RuleKind | null) => void; hidden: boolean };
 type HoverCardProps = { onOpenCard: (cardId: string) => void } & Record<string, unknown>;
 type SearchProps = { commentSearch?: DocCommentSearch; rightSlot?: 'panel' | 'detail'; children?: ReactNode };
 

@@ -75,7 +75,7 @@ export function ChartPanelSection({ elements, onChange, onReplace }: KindPanelSe
     );
 }
 
-// Save applies onto the element as it is then, so a peer's edit while the dialog was open stays.
+// Apply writes onto the element as it is then, so a peer's edit while the dialog was open stays.
 export function ChartEditDialog({ element, onChange, onClose }: KindEditDialogProps) {
     const { stored, spec } = readChartSpec(element.type === 'chart' ? element : {});
     return (

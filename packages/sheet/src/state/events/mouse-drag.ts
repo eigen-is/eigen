@@ -4,18 +4,17 @@
 // document-level mouse listeners.
 
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
-import { cloneDeep, isEqual } from 'es-toolkit/compat';
+import { isEqual } from 'es-toolkit';
 import type { Context } from '../context';
-import { mergeMoveMain } from '../modules/cell';
 import { cellGlyphAt } from '../modules/cell-glyph';
 import { onDropCellSelect, onDropCellSelectEnd } from '../modules/drop-cell';
 import { getFilterButtonAtPosition } from '../modules/filter';
 import { handleFormulaInput } from '../modules/formula-editor';
-import { onFormulaRangeDragEnd, rangeDrag, rangeDragColumn, rangeDragRow } from '../modules/formula-range';
+import { dragPick } from '../modules/formula-range';
 import { freezeOf, getFrozenHandleLeft, getFrozenHandleTop, scrollToFrozenRowCol } from '../modules/freeze';
 import { colLocation, rowLocation, sheetPoint } from '../modules/location';
 import { onCellsMove, onCellsMoveEnd } from '../modules/move-cells';
-import { extendSelectionGeometry } from '../modules/selection-geometry';
+import { extendSelection, extendWholeLines } from '../modules/selection';
 import { cancelPaintModel } from '../modules/toolbar';
 import type { Apply } from '../session';
 import type { GlobalCache } from '../types';
@@ -38,15 +37,13 @@ export function handleOverlayMouseMove(
 ) {
     onCellsMove(ctx, globalCache, e, cellArea, container);
 
-    if (!ctx.selectionActive && !ctx.scrolling) {
+    if (!ctx.selectionActive && !ctx.dragging) {
         updateCanvasHover(ctx, e, cellArea);
     }
 
     if (
-        ctx.scrolling ||
+        ctx.dragging ||
         ctx.selectionActive ||
-        ctx.rowsSelected ||
-        ctx.colsSelected ||
         ctx.cellSelectMoving ||
         ctx.cellSelectExtending ||
         ctx.colsResizing ||
@@ -67,13 +64,12 @@ export function handleOverlayMouseUp(
     fxInput: HTMLDivElement | null,
 ) {
     const { viewX, viewY, width, height } = sheetPoint(ctx, e, cellArea);
-    onFormulaRangeDragEnd(ctx);
     onCellsMoveEnd(ctx, apply, globalCache, e, cellArea, container);
-    if (ctx.picker.started || ctx.picker.dragColumn || ctx.picker.dragRow) {
+    if (ctx.picker.picking) {
         if (document.activeElement?.id === 'sheet-functionbox-cell') {
-            if (fxInput) handleFormulaInput(ctx, cellInput, fxInput, 0, undefined, false);
+            if (fxInput) handleFormulaInput(ctx, cellInput, fxInput, { refreshRangeSelect: false });
         } else if (cellInput) {
-            handleFormulaInput(ctx, fxInput, cellInput, 0, undefined, false);
+            handleFormulaInput(ctx, fxInput, cellInput, { refreshRangeSelect: false });
         }
     }
 
@@ -83,9 +79,7 @@ export function handleOverlayMouseUp(
     }
 
     ctx.selectionActive = false;
-    ctx.scrolling = false;
-    ctx.rowsSelected = false;
-    ctx.colsSelected = false;
+    ctx.dragging = false;
 
     if (ctx.rowsResizing) {
         ctx.rowsResizing = false;
@@ -158,7 +152,7 @@ function mouseRender(
     // A drag past an edge of the grid, headers included, scrolls it by half the distance past the edge, unless it drags
     // a resize or freeze line.
     const draggingLine = ctx.colsResizing || ctx.rowsResizing || ctx.colsFreezeDragging || ctx.rowsFreezeDragging;
-    if (ctx.scrolling && !draggingLine) {
+    if (ctx.dragging && !draggingLine) {
         const { viewX, viewY, width, height } = sheetPoint(ctx, e, cellArea);
         const x = viewX + SHEET_ROW_HEADER_WIDTH;
         const y = viewY + SHEET_COLUMN_HEADER_HEIGHT;
@@ -169,14 +163,10 @@ function mouseRender(
 
     if (ctx.selectionActive) {
         renderCellSelection(ctx, e, cellArea);
-    } else if (ctx.picker.started) {
-        rangeDrag(ctx, e, cellInput, cellArea, container, fxInput);
-    } else if (ctx.picker.dragRow) {
-        rangeDragRow(ctx, e, cellInput, cellArea, container, fxInput);
-    } else if (ctx.picker.dragColumn) {
-        rangeDragColumn(ctx, e, cellInput, cellArea, container, fxInput);
-    } else if (ctx.rowsSelected || ctx.colsSelected || ctx.cellSelectMoving) {
-        // Their own handlers draw a header drag and a cell move, so the drags below must not run during one.
+    } else if (ctx.picker.picking) {
+        dragPick(ctx, e, cellInput, cellArea, fxInput);
+    } else if (ctx.cellSelectMoving) {
+        // onCellsMove draws it, so the drags below must not run during one.
     } else if (ctx.cellSelectExtending) {
         onDropCellSelect(ctx, e, cellArea, container);
     } else if (ctx.colsResizing) {
@@ -192,74 +182,16 @@ function mouseRender(
 
 function renderCellSelection(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement) {
     const { x, y } = sheetPoint(ctx, e, cellArea);
-    const [rowStart, rowEnd, row] = rowLocation(y, ctx.visibledatarow);
-    const [colStart, colEnd, col] = colLocation(x, ctx.visibledatacolumn);
+    const row = rowLocation(y, ctx.visibledatarow)[2];
+    const column = colLocation(x, ctx.visibledatacolumn)[2];
 
-    const { selections } = ctx;
-    const anchor = selections?.[selections.length - 1];
-    const last = cloneDeep(anchor);
-
-    if (
-        !selections ||
-        !anchor ||
-        !last ||
-        last.left == null ||
-        last.top == null ||
-        last.height == null ||
-        last.width == null ||
-        last.row_focus == null ||
-        last.column_focus == null
-    ) {
-        return;
-    }
-
-    const rowGeom = extendSelectionGeometry(last.top, last.height, last.row, last.row_focus, rowStart, rowEnd, row);
-    let top = rowGeom.start;
-    let height = rowGeom.span;
-    let rowSelected = rowGeom.selected;
-
-    const colGeom = extendSelectionGeometry(
-        last.left,
-        last.width,
-        last.column,
-        last.column_focus,
-        colStart,
-        colEnd,
-        col,
-    );
-    let left = colGeom.start;
-    let width = colGeom.span;
-    let columnSelected = colGeom.selected;
-
-    const merged = mergeMoveMain(ctx, columnSelected, rowSelected, top, height, left, width);
-    if (merged != null) {
-        [columnSelected, rowSelected, top, height, left, width] = merged;
-    }
-
-    last.row = rowSelected;
-    last.column = columnSelected;
-
-    last.left_move = left;
-    last.width_move = width;
-    last.top_move = top;
-    last.height_move = height;
-
-    // A whole-row selection keeps every column as it extends, and a whole-column selection every row, those the grid
-    // grew by since the press included.
-    const colMax = ctx.visibledatacolumn.length - 1;
-    if (anchor.row_select) {
-        last.column[1] = colMax;
-        last.width_move = ctx.visibledatacolumn[colMax] - 1;
-    }
-
-    const rowMax = ctx.visibledatarow.length - 1;
-    if (anchor.column_select) {
-        last.row[1] = rowMax;
-        last.height_move = ctx.visibledatarow[rowMax] - 1;
-    }
-
+    const before = ctx.selections;
+    const last = before?.at(-1);
+    if (last?.row_select) extendWholeLines(ctx, 'row', row);
+    else if (last?.column_select) extendWholeLines(ctx, 'column', column);
+    else extendSelection(ctx, { row, column });
     // A move inside the cell the pointer was on changes nothing, and is then no new version.
-    if (!isEqual(last, anchor)) ctx.selections = [...selections.slice(0, -1), last];
+    if (isEqual(ctx.selections, before)) ctx.selections = before;
 
     scrollToFrozenRowCol(ctx);
 }

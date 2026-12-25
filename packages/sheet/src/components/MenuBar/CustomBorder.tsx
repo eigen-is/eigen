@@ -38,7 +38,6 @@ export function CustomBorder({ onPick }: { onPick: (color: string, style: string
                 value={color}
                 showReset={false}
                 keepMenuOpen
-                contentClassName="sheet-mousedown-cancel"
                 onChange={(picked) => {
                     setColor(picked);
                     onPick(picked, style);

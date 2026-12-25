@@ -2,6 +2,7 @@
 // with me when the file was shared on its own and the viewer can't read that folder. A visitor without a
 // login has no editor, so their public link lands on the file's Shared with me page, which guards it. Someone
 // who may not open the file can ask its owner for access, and a file that is gone or fails to load says so.
+// Another file remounts the page, so one file's text is never saved over another.
 
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router';
 import { AppError } from '@workspace/lib/api-error';
@@ -52,5 +53,5 @@ function EditRoute() {
         }
     };
 
-    return <TextFilePage path={path} onClose={handleClose} />;
+    return <TextFilePage key={path.id} path={path} onClose={handleClose} />;
 }

@@ -1,6 +1,3 @@
-// A rule's range field on a real grid: while it is active it takes each new selection and keeps the focus and what it
-// holds through everything that is no pick, such as a peer's edit, a sheet that opens or a panel that hides.
-
 import { expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { tickBox } from '../../state/factories/validations';

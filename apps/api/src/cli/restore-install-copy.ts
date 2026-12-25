@@ -40,10 +40,8 @@ type InstallRenames = Record<'out' | 'in', [string, string][]>;
 // The owner and permission bits an entry root copies gets.
 type CopyOwner = (rel: string, found: Stats) => Owner & { mode: number };
 
-// The DKIM key and the TLS certificate keep the owners and modes the mail containers gave the ones here, such as a key
-// that root owns and group 1000 reads. Returns the renames that move the archive's folder out of the staged tree,
-// before the staged tree becomes data/, and the copy into data/ after. An archive without one keeps the one here:
-// mail would sign with a key DNS does not publish, and serve IMAP and SMTP with a self-signed certificate.
+// An archive without one of the folders keeps the one here: mail would sign with a key DNS does not publish, or serve
+// IMAP and SMTP with a self-signed certificate.
 export function copyInstallFolders(ui: Ui, archive: string, stagedData: string): InstallRenames {
     const stage = lstatSync(stagedData);
     rmSync(INSTALL_COPIES, { recursive: true, force: true });
@@ -61,6 +59,8 @@ export function copyInstallFolders(ui: Ui, archive: string, stagedData: string):
             ? copyFolder(staged, copy, ownedLike(here), copied)
             : copyFolder(here, copy, ownOwner, copied);
         if (refused) {
+            // ui.fail exits, and the keys copied so far must not stay behind.
+            rmSync(INSTALL_COPIES, { recursive: true, force: true });
             ui.fail(
                 `${archive} cannot be swapped in: ${refused}.`,
                 'Put plain files and folders there, then run ./eigen restore again.',
@@ -85,12 +85,8 @@ function ownedLike(here: string): CopyOwner {
     };
 }
 
-// Root's copy of the folder `from` into `to`, which must not exist yet. Each entry gets the owner and mode `ownerOf`
-// gives it, without a setuid, setgid or sticky bit. A link, a hard link, a device, a FIFO or a socket, a setuid or
-// setgid file and a file bigger than a key are refused with the reason. So is any entry once `copied`, the count over
-// every folder root copies, passes MAX_COPIED_ENTRIES. A file is opened without following a link and must be the file
-// the walk found, so a file swapped for a link meanwhile is not read. A folder is not guarded that way: one swapped
-// for a link between its check and its listing leads the walk to wherever the link points.
+// Copies the folder `from` into `to`, which must not exist yet, or returns why it is refused. `copied` counts the
+// entries of every folder root copies, not of this one alone.
 function copyFolder(
     from: string,
     to: string,
@@ -125,9 +121,8 @@ function copyFolder(
     return null;
 }
 
-// The bytes of the file at `path`, or why they are not copied. The read stops one byte past the cap, so a file that
-// grows while it is read is refused as well. The link count is checked again on the open file, since a hard link
-// may have been made since the walk found it.
+// The bytes of the file at `path`, or why they are not copied. It may have changed since the walk found it, so the
+// open file is checked again, and the read goes one byte past the cap to notice one that grew.
 function readFound(path: string, found: Stats): Buffer | string {
     const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {

@@ -1,7 +1,3 @@
-// The writers of how cells look, in the editor's terms: keys of a look over the selection, borders, clear formatting,
-// the format painter, merges and links. Each writer's batch is read as the wire reads it and landed on the workbook the
-// context reads, so a test sees what the cells then wear and hold, and what the batch said.
-
 import { describe, expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { BorderSide } from '@workspace/lib/sheets';
@@ -745,8 +741,14 @@ describe('links', () => {
 
     test('an empty address saves nothing', () => {
         const { ctx, apply, batches } = grid({ id: 'S' });
-        saveLink(ctx, apply, target, 'a', 'webpage', '   ');
+        expect(saveLink(ctx, apply, target, 'a', 'webpage', '   ')).toBe(false);
         expect(batches).toEqual([]);
+    });
+
+    test('a save says whether the workbook took it', () => {
+        const { ctx, apply } = grid({ id: 'S' });
+        expect(saveLink(ctx, () => false, target, 'a', LINK.type, LINK.address)).toBe(false);
+        expect(saveLink(ctx, apply, target, 'a', LINK.type, LINK.address)).toBe(true);
     });
 
     test('a removal takes only the link and its look', () => {

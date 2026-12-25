@@ -1,6 +1,3 @@
-// The rule panel's list on a real grid: the winner comes first, the rules on the selection are marked, pointing at a
-// rule outlines it, and each button is one edit that leaves the focus on a row that is still there.
-
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, Rect } from '@workspace/lib/sheets/ops';
@@ -15,7 +12,7 @@ const { useWorkbook } = await import('../../../context');
 const { mountWorkbook } = await import('../mounted-workbook');
 const { RulesPanel } = await import('../../../components');
 
-type RulesKind = import('../../../state').RulesKind;
+type RuleKind = import('../../../state').RuleKind;
 type SheetSpec = import('../../book').SheetSpec;
 
 const greaterThan = (value: string, order: string, ...ranges: Rect[]): ConditionalFormatRecord => ({
@@ -53,7 +50,7 @@ afterEach(() => {
 });
 
 type Shown = { hidden?: boolean; isMobile?: boolean };
-type HostProps = { kind: RulesKind; shown: Shown; closed: unknown[]; host: { show?: (next: Shown) => void } };
+type HostProps = { kind: RuleKind; shown: Shown; closed: unknown[]; host: { show?: (next: Shown) => void } };
 
 function Host({ kind, shown, closed, host }: HostProps) {
     const layout = useContext(LayoutContext);
@@ -68,7 +65,7 @@ function Host({ kind, shown, closed, host }: HostProps) {
 // Compared here, as a failed toBe on elements prints the whole document.
 const focused = (element: Element | null) => document.activeElement === element;
 
-async function mount(specs: SheetSpec[], kind: RulesKind, shown: Shown = {}) {
+async function mount(specs: SheetSpec[], kind: RuleKind, shown: Shown = {}) {
     const closed: unknown[] = [];
     const host: HostProps['host'] = {};
     const grid = await mountWorkbook(specs, () => createElement(Host, { kind, shown, closed, host }));
@@ -149,6 +146,36 @@ test('a validation rule says its type and its condition, and has no order to cha
     ]);
     expect(() => panel.button('Move up', 0)).toThrow();
     expect(panel.find('p').textContent).toBe('Marked rules are on the selected cells.');
+});
+
+test.each<[RuleKind, boolean[]]>([
+    ['conditionalFormat', [true, true, true]],
+    ['validation', [false]],
+])('the swatches of %s rules are on paper: %p', async (kind, expected) => {
+    const ranges: Rect[] = [[0, 0, 3, 0]];
+    const sheet: SheetSpec = {
+        id: 's1',
+        name: 'One',
+        records: {
+            conditionalFormat: {
+                highlight: greaterThan('1', 'a0', ...ranges),
+                scale: {
+                    ranges,
+                    type: 'colorGradation',
+                    order: 'a1',
+                    stops: [
+                        { color: '#ffffff', at: 'min' },
+                        { color: '#ff0000', at: 'max' },
+                    ],
+                },
+                bar: { ranges, type: 'dataBar', order: 'a2', color: '#ff0000' },
+            },
+            validation: { v: { ranges, order: 'a0', rule: tickBox() } },
+        },
+    };
+    const panel = await mount([sheet], kind);
+    const swatches = panel.rows().map((row) => row.querySelector('button')?.firstElementChild);
+    expect(swatches.map((swatch) => swatch?.matches('.eigen-paper.bg-background'))).toEqual(expected);
 });
 
 test('only the rows on the selection are marked, and a new selection scrolls the first into view', async () => {

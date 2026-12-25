@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2890 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2894 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1206,6 +1206,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `TextPreviewResult` | `@workspace/lib/types/preview` | packages/lib/src/types/preview.ts |
 | `VCardPreview` | `@workspace/lib/types/preview` | packages/lib/src/types/preview.ts |
 | `ProtocolRefusal` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
+| `ProtocolVia` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
 | `SecurityLogAdminChange` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
 | `SecurityLogClient` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
 | `SecurityLogDay` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
@@ -1315,7 +1316,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `DriveSearchNavigate` | `@workspace/ui/components/drive/use-drive-list-route` | packages/ui/src/components/drive/use-drive-list-route.ts |
 | `FileActionRunner` | `@workspace/ui/components/file-actions` | packages/ui/src/components/file-actions/use-file-action-runner.tsx |
 | `DialogProps` | `@workspace/ui/components/form-dialog` | packages/ui/src/components/form-dialog.tsx |
-| `LabelManagerProps` | `@workspace/ui/components/labels` | packages/ui/src/components/labels/types.ts |
 | `ColumnProps` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/column-layout.tsx |
 | `SidebarItemProps` | `@workspace/ui/components/layout/sidebar` | packages/ui/src/components/layout/sidebar/sidebar-item.tsx |
 | `ColorPickerButtonProps` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker-button.tsx |
@@ -1350,7 +1350,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1576)
+## Utilities & constants (1580)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1372,6 +1372,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `VALUE` | `@workspace/formula` | packages/formula/src/values/errors.ts |
 | `formatKind` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |
 | `isError` | `@workspace/formula/format` | packages/formula/src/values/value.ts |
+| `numberColor` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |
 | `numberDisplay` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |
 | `numberFormatError` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |
 | `EXCEL_FUTURE_FUNCTIONS` | `@workspace/formula/names` | packages/formula/src/functions/excel-names.ts |
@@ -1967,6 +1968,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `chartBox` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/chart.ts |
 | `chartSvg` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/chart.ts |
 | `cmText` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/page.ts |
+| `codeLanguageClass` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/code-block.ts |
 | `columnFit` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/table.ts |
 | `COMMENT_CARD_ATTRIBUTE` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/comment-mark.ts |
 | `COMMENT_MARK_CARD_ATTRIBUTE` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/comment-mark.ts |
@@ -2000,6 +2002,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isWidth` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/table.ts |
 | `ITALIC_HEADING_LEVELS` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/heading.ts |
 | `ITALIC_HEADING_SELECTOR` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/heading.ts |
+| `keepAttributesSound` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/sound-attributes.ts |
 | `keepOnPaper` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/figure-frame.ts |
 | `LINE_SPACING_PROPERTY` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/paragraph-format.ts |
 | `listTypeOfStyle` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/ordered-list.ts |
@@ -2440,6 +2443,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isSafeFileName` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
 | `isSsoAddress` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `isStringList` | `@workspace/lib/validation` | packages/lib/src/validation/json.ts |
+| `MAILBOX_CONTROL_CHARS` | `@workspace/lib/validation` | packages/lib/src/validation/mailbox-name.ts |
 | `mailboxNameProblem` | `@workspace/lib/validation` | packages/lib/src/validation/mailbox-name.ts |
 | `MAX_RESTART_WAIT_SECONDS` | `@workspace/lib/validation` | packages/lib/src/validation/restart.ts |
 | `memberAddress` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |

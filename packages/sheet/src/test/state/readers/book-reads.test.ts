@@ -1,6 +1,5 @@
 // The reads that moved from the old sheets to the book: a range's part of a merge, the cells a reference covers, the
-// tick box a key toggles, the split preview, the formula hint's function and the reference the picker writes for a
-// merge.
+// tick box a key toggles, the split preview and the formula hint's function.
 
 import { describe, expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -9,7 +8,8 @@ installHappyDom();
 
 const { referenceRange } = await import('../../../state/modules/cell');
 const { holdsTickBox } = await import('../../../state/modules/data-validation');
-const { rangeSetValue } = await import('../../../state/modules/formula-range');
+const { functionHTMLGenerate } = await import('../../../state/modules/formula-editor');
+const { createRangeHighlight } = await import('../../../state/modules/formula-range');
 const { FUNCTIONS_BY_NAME } = await import('../../../state/modules/function-list');
 const { splitPieces } = await import('../../../state/modules/split-column');
 const { handleFormatPainter } = await import('../../../state/modules/toolbar');
@@ -42,11 +42,23 @@ describe('a range and the merges it meets', () => {
 });
 
 describe('the cells a reference covers', () => {
-    test('a whole column stops at the last row the sheet shows, and a reversed range reads in order', () => {
+    test('a whole column or row stops at the last line the sheet shows, and a reversed range reads in order', () => {
         const ctx = bookContext(workbookOf({ cells: { A1: 1 } }));
         const rows = ctx.visibledatarow.length;
+        const columns = ctx.visibledatacolumn.length;
         expect(referenceRange(ctx, 'A:A')).toEqual({ row: [0, rows - 1], column: [0, 0], sheetId: ctx.currentSheetId });
+        expect(referenceRange(ctx, '2:4')).toEqual({
+            row: [1, 3],
+            column: [0, columns - 1],
+            sheetId: ctx.currentSheetId,
+        });
         expect(referenceRange(ctx, 'C3:A1')).toEqual({ row: [0, 2], column: [0, 2], sheetId: ctx.currentSheetId });
+    });
+
+    test('a reference with spaces around it in a formula is highlighted too', () => {
+        const ctx = bookContext(workbookOf({}));
+        createRangeHighlight(ctx, functionHTMLGenerate('=SUM( A1 , B2:C3)'));
+        expect(ctx.formulaRangeHighlight).toHaveLength(2);
     });
 });
 
@@ -83,22 +95,5 @@ describe('the function hint', () => {
     test('a function is found by its name', () => {
         expect(FUNCTIONS_BY_NAME.get('SUM')?.n).toBe('SUM');
         expect(FUNCTIONS_BY_NAME.get('NOSUCH')).toBeUndefined();
-    });
-});
-
-describe('the reference the picker writes', () => {
-    test("a pick that starts on a merge's head names its head cell, and any other pick names its range", () => {
-        const pick = (selected: { row: number[]; column: number[] }) => {
-            const ctx = bookContext(workbookOf({ merges: ['B2:C3'] }));
-            ctx.picker.started = true;
-            ctx.picker.changeIndex = 0;
-            const input = document.createElement('div');
-            input.innerHTML = '<span rangeindex="0">x</span>';
-            rangeSetValue(ctx, input, selected);
-            return input.textContent;
-        };
-        expect(pick({ row: [1, 2], column: [1, 2] })).toBe('B2');
-        expect(pick({ row: [0, 2], column: [0, 2] })).toBe('A1:C3');
-        expect(pick({ row: [2, 3], column: [2, 2] })).toBe('C3:C4');
     });
 });

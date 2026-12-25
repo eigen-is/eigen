@@ -17,7 +17,7 @@ import { IMIP_METHODS } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference } from '@workspace/lib/types/owner';
 import ICAL from 'ical.js';
-import { isExpandableRrule, isOutOfRangeRecurrenceStart, isSubDailyRrule } from './recurrence-limits';
+import { isExpandableRrule, isOutOfRangeRecurrenceStart, isTooCostlyRrule } from './recurrence-limits';
 import { vtimezoneOffset } from './vtimezone';
 import { DAY_MS, recurrenceKey, recurrenceKeyIn } from './wall-clock';
 
@@ -97,9 +97,8 @@ export function projectResource(resource: ICAL.Component): ProjectedResource {
     return { events: events.map(stamped), skipped, hasUnindexedRecurrence };
 }
 
-// ical.js keeps a vCard-style group in the name (RFC 5545 §3.1), so `A.ATTENDEE` is an ATTENDEE that
-// `getFirstProperty('attendee')` misses. It writes a name in upper case, which turns a dotless i into a plain one, so
-// the name is read as it will be written.
+// ical.js keeps a group in the name (RFC 5545 §3.1), so it doesn't find `A.ATTENDEE` as an ATTENDEE. It writes a name
+// in upper case, which turns a dotless i into a plain one, so the name is read as it will be written.
 export function bareName(name: string): string {
     return name
         .slice(name.lastIndexOf('.') + 1)
@@ -519,7 +518,7 @@ function readResource(
                 (!(rule instanceof ICAL.Recur && rule.freq) ||
                     (untried
                         ? !isExpandableRrule(rruleRaw, tzid ? wallClockDate(startTime, tzid) : startTime)
-                        : isSubDailyRrule(rruleRaw) || isOutOfRangeRecurrenceStart(startTime)));
+                        : isTooCostlyRrule(rruleRaw) || isOutOfRangeRecurrenceStart(startTime)));
             if (rruleRaw) untried = false;
             const rrule = stripped ? null : rruleRaw;
             if (stripped || vevent.hasProperty('rdate')) hasUnindexedRecurrence = true;

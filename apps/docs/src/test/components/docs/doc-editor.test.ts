@@ -1,7 +1,7 @@
 // One factory builds the body's editor and each band's. A band's editor binds its own root with its own undo, its schema
 // deletes the nodes a band leaves out and keeps every mark, a paste into it drops comment anchors, and an image pasted
 // into it lands in that editor. A table is fitted to the text column of the page the doc holds, not the one on screen.
-import { afterEach, expect, jest, mock, spyOn, test } from 'bun:test';
+import { afterEach, describe, expect, jest, mock, spyOn, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -10,7 +10,7 @@ import { answerUploads } from '../../fixtures/answered-upload';
 installHappyDom();
 
 const Y = await import('yjs');
-const { Editor } = await import('@tiptap/react');
+const { Editor, getSchema } = await import('@tiptap/react');
 const { default: Collaboration } = await import('@tiptap/extension-collaboration');
 const { prosemirrorJSONToYXmlFragment, yUndoPluginKey } = await import('@tiptap/y-tiptap');
 const { BAND_EXCLUDED_NODES, DEFAULT_PAGE_SETUP, getDocExtensions, PAGE_ROOT, pagePx, pageRecord } = await import(
@@ -19,6 +19,7 @@ const { BAND_EXCLUDED_NODES, DEFAULT_PAGE_SETUP, getDocExtensions, PAGE_ROOT, pa
 const { FLAT_CHART_LOOK } = await import('@workspace/lib/charts');
 const { writeEigenClipboard } = await import('@workspace/lib/clipboard');
 const { docEditorOptions } = await import('../../../components/docs/doc-editor');
+const { linkDialogTarget } = await import('../../../components/docs/link-dialog');
 const { createDocUndoManager } = await import('../../../components/docs/page-setup');
 const { sampleChartParts } = await import('../../fixtures/chart-parts');
 
@@ -156,6 +157,205 @@ test.each([
     const empty = new Y.Doc();
     open(empty).commands.focus('end');
     expect(empty.getXmlFragment(field).length).toBe(0);
+});
+
+// Two tabs on one doc. An update that throws as a tab applies it stops there, as in a socket's message handler.
+function twoTabs(open: (doc: InstanceType<typeof Y.Doc>) => InstanceType<typeof Editor>) {
+    const yA = new Y.Doc();
+    const yB = new Y.Doc();
+    const send = (to: InstanceType<typeof Y.Doc>) => (update: Uint8Array, origin: unknown) => {
+        if (origin === 'peer') return;
+        try {
+            Y.applyUpdate(to, update, 'peer');
+        } catch {}
+    };
+    yA.on('update', send(yB));
+    yB.on('update', send(yA));
+    return { a: open(yA), b: open(yB), yA };
+}
+
+const typeAtEnd = (editor: InstanceType<typeof Editor>, text: string) =>
+    editor.commands.insertContentAt(editor.state.doc.content.size - 1, text);
+
+// No editor has the focus, as when the find bar or a panel's button has it.
+describe.each([
+    ['the body', body, (page: InstanceType<typeof Editor>) => page],
+    ['a band', (doc: InstanceType<typeof Y.Doc>) => mount(doc, HEADER), (band: InstanceType<typeof Editor>) => band],
+    [
+        "a note, whose undo is the body's",
+        body,
+        (page: InstanceType<typeof Editor>, doc: InstanceType<typeof Y.Doc>) =>
+            mount(doc, { body: () => page, onLeave: () => {}, story: 'footnote' }),
+    ],
+] as const)('after an undo in %s', (_, open, undoIn) => {
+    test("another tab's typing reaches both tabs and stays, in a text it made shorter", () => {
+        const { a, b, yA } = twoTabs(open);
+        typeAtEnd(a, 'The quick brown fox jumps over the lazy dog');
+        yUndoPluginKey.getState(a.state)?.undoManager.stopCapturing();
+        typeAtEnd(a, ' again');
+        b.commands.deleteRange({ from: 5, to: 41 });
+        undoIn(a, yA).commands.undo();
+        b.commands.insertContentAt(1, 'See ');
+        typeAtEnd(a, '!');
+        expect([a.getText(), b.getText()]).toEqual(['See The dog!', 'See The dog!']);
+    });
+
+    test("another tab's typing leaves the caret where it was", () => {
+        const { a, b, yA } = twoTabs(open);
+        typeAtEnd(a, 'The dog');
+        yUndoPluginKey.getState(a.state)?.undoManager.stopCapturing();
+        typeAtEnd(a, ' again');
+        a.commands.setTextSelection(2);
+        undoIn(a, yA).commands.undo();
+        typeAtEnd(b, '!');
+        expect(a.getText()).toBe('The dog!');
+        expect(a.state.selection.from).toBe(2);
+    });
+});
+
+const tableCell = (text: string, attrs: Record<string, unknown> = {}) => ({
+    type: 'tableCell',
+    attrs,
+    content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+});
+const tableAndCode = (rows: JSONContent[][], code: Record<string, unknown>) => ({
+    type: 'doc',
+    content: [
+        { type: 'table', content: rows.map((content) => ({ type: 'tableRow', content })) },
+        { type: 'codeBlock', attrs: code, content: [{ type: 'text', text: 'let x' }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'end' }] },
+    ],
+});
+const mergedTable = tableAndCode(
+    [
+        [tableCell('merged', { colspan: 3, rowspan: 2, colwidth: [100, 120, 0] }), tableCell('b', { colwidth: [80] })],
+        [tableCell('c', { colwidth: [80] })],
+        [
+            tableCell('d', { colwidth: [100] }),
+            tableCell('e', { colwidth: [120] }),
+            tableCell('f'),
+            tableCell('g', { colwidth: [80] }),
+        ],
+    ],
+    { language: 'typescript' },
+);
+
+// getSchema's schema reads no value, so each is stored as a peer wrote it.
+const plainSchema = getSchema(getDocExtensions({ lowlight: {} }));
+const store = (doc: InstanceType<typeof Y.Doc>, json: JSONContent) =>
+    prosemirrorJSONToYXmlFragment(plainSchema, json, doc.getXmlFragment('default'));
+
+const firstStored = (doc: InstanceType<typeof Y.Doc>, node: string) => {
+    const element = doc.getXmlFragment('default').querySelector(node);
+    if (!(element instanceof Y.XmlElement)) throw new Error(`no ${node} stored`);
+    return element;
+};
+
+function typeAfter(editor: InstanceType<typeof Editor>, text: string, typed: string) {
+    let end = -1;
+    editor.state.doc.descendants((node, pos) => {
+        if (node.text === text) end = pos + node.nodeSize;
+    });
+    editor.commands.insertContentAt(end, typed);
+}
+
+// y-tiptap makes a node of any value a peer stored. The table's libraries, the width clamp and the highlighter trust
+// it, and one that throws while the doc is open leaves the old doc, which the next edit writes over the peer's.
+describe.each(['before the open', 'while it is open'])('a value no editor writes, stored %s', (when) => {
+    test.each([
+        ['tableCell', 'colwidth', 5, null],
+        ['tableCell', 'colwidth', ['wide'], [0]],
+        ['tableCell', 'colspan', '100%', 1],
+        ['tableCell', 'colspan', 1001, 1],
+        ['tableCell', 'colspan', 1.5, 1],
+        ['tableCell', 'rowspan', 65_535, 1],
+        ['codeBlock', 'language', 5, null],
+        ['codeBlock', 'language', { a: 1 }, null],
+    ])('a %s with %s %j draws whole, and an edit elsewhere and its undo leave it stored', (node, name, value, read) => {
+        // The attribute goes on both, and a node keeps only those it has.
+        const holding = (attrs: Record<string, unknown>) =>
+            tableAndCode(
+                [
+                    [tableCell('a', attrs), tableCell('b')],
+                    [tableCell('c'), tableCell('d')],
+                ],
+                attrs,
+            );
+        const forged = holding({ [name]: value });
+        const doc = new Y.Doc();
+        store(doc, when === 'before the open' ? forged : holding({}));
+        const editor = body(doc);
+        if (when === 'while it is open') {
+            const peer = new Y.Doc();
+            Y.applyUpdate(peer, Y.encodeStateAsUpdate(doc));
+            store(peer, forged);
+            Y.applyUpdate(doc, Y.encodeStateAsUpdate(peer, Y.encodeStateVector(doc)));
+        }
+        expect(editor.getJSON()).toEqual(plainSchema.nodeFromJSON(holding({ [name]: read })).toJSON());
+
+        typeAfter(editor, 'end', '!');
+        expect(doc.getXmlFragment('default').toString()).toEndWith('>end!</paragraph>');
+        expect(firstStored(doc, node).getAttributes()).toHaveProperty(name, value);
+        editor.commands.undo();
+        expect(doc.getXmlFragment('default').toString()).toEndWith('>end</paragraph>');
+        expect(firstStored(doc, node).getAttributes()).toHaveProperty(name, value);
+    });
+});
+
+test("a sound table's and code block's stored attributes stay as they are through an edit and its undo", () => {
+    const doc = new Y.Doc();
+    store(doc, mergedTable);
+    const before = doc.getXmlFragment('default').toString();
+    const editor = body(doc);
+    typeAfter(editor, 'd', '!');
+    expect(doc.getXmlFragment('default').toString()).toBe(before.replace('>d<', '>d!<'));
+    editor.commands.undo();
+    expect(doc.getXmlFragment('default').toString()).toBe(before);
+});
+
+// y-tiptap compares a list by identity when it writes a node, so a copy would be stored again at each edit.
+test("typing in a cell with sound widths doesn't store them again", () => {
+    const doc = new Y.Doc();
+    store(doc, mergedTable);
+    const cell = firstStored(doc, 'tableCell');
+    const widths = cell.getAttribute('colwidth');
+    typeAfter(body(doc), 'merged', '!');
+    expect(cell.toString()).toContain('merged!');
+    expect(cell.getAttribute('colwidth')).toBe(widths);
+});
+
+// TipTap's link reads its address as a string, in every draw and every check of it.
+test('a link whose stored address is no string opens with an empty one, and stays stored', () => {
+    const linked = (text: string, href: unknown) => ({
+        type: 'paragraph',
+        content: [{ type: 'text', text, marks: [{ type: 'link', attrs: { href } }] }],
+    });
+    const doc = new Y.Doc();
+    store(doc, { type: 'doc', content: [linked('forged', 5), linked('sound', 'https://eigen.is'), linked('end', '')] });
+    const editor = body(doc);
+    const hrefs: unknown[] = [];
+    editor.state.doc.descendants((node) => {
+        if (node.isText) hrefs.push(node.marks[0]?.attrs['href']);
+    });
+    expect(hrefs).toEqual(['', 'https://eigen.is', '']);
+    editor.commands.setTextSelection(3);
+    expect(linkDialogTarget(editor).href).toBe('');
+
+    typeAfter(editor, 'sound', '!');
+    expect(doc.getXmlFragment('default').toString()).toContain('sound</link>!');
+    const [text] = firstStored(doc, 'paragraph').toArray();
+    expect(text instanceof Y.XmlText && text.toDelta()[0].attributes.link.href).toBe(5);
+});
+
+// Web pages write it for a full-width cell, and a paste reads its HTML through another door than the Yjs binding.
+test('a pasted cell that spans "100%" is one column wide', () => {
+    const editor = body(new Y.Doc());
+    editor.view.pasteHTML('<table><tr><td colspan="100%">a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table>');
+    const spans: unknown[] = [];
+    editor.state.doc.descendants((node) => {
+        if (node.type.name === 'tableCell') spans.push(node.attrs['colspan']);
+    });
+    expect(spans).toEqual([1, 1, 1, 1]);
 });
 
 // Comments don't reach a band, so a pasted anchor would mark text no card points at.
@@ -299,6 +499,117 @@ test('a note pasted into a band drops, note and all', () => {
     const header = mount(new Y.Doc(), HEADER);
     header.view.pasteHTML(html);
     expect(header.getText()).toBe('Claim end.');
+});
+
+const text = (value: string): JSONContent => ({ type: 'paragraph', content: [{ type: 'text', text: value }] });
+
+const storyEditor = (story: 'footnote' | 'textBox') =>
+    mount(new Y.Doc(), { body: () => null, onLeave: () => {}, story });
+
+const inCell = (paragraph: JSONContent): JSONContent => ({
+    type: 'table',
+    content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [paragraph] }] }],
+});
+
+// ProseMirror wraps pasted paragraphs in the first node that fits at the caret, which is a new text box or footnote.
+describe.each([
+    ['the body', () => body(new Y.Doc()), text('LR'), (blocks: string) => `doc(${blocks})`],
+    [
+        'a table cell',
+        () => body(new Y.Doc()),
+        inCell(text('LR')),
+        (blocks: string) => `doc(table(tableRow(tableCell(${blocks}))), paragraph)`,
+    ],
+    [
+        'a heading',
+        () => body(new Y.Doc()),
+        { ...text('LR'), type: 'heading' },
+        (blocks: string) => `doc(${blocks.replace('paragraph', 'heading')}, paragraph)`,
+    ],
+    ['a note', () => storyEditor('footnote'), text('LR'), (blocks: string) => `doc(${blocks})`],
+    ['a text box', () => storyEditor('textBox'), text('LR'), (blocks: string) => `doc(${blocks})`],
+])('paragraphs from another app pasted in the middle of a line in %s', (_place, open, line, around) => {
+    test.each([
+        ['plain text', 'pasteText', 'a\nb', 'paragraph("La"), paragraph("bR")'],
+        ['HTML', 'pasteHTML', '<p>a</p><p>b</p>', 'paragraph("La"), paragraph("bR")'],
+        [
+            "Gmail's loose first line",
+            'pasteHTML',
+            'one<div>two</div><div>three</div>',
+            'paragraph("Lone"), paragraph("two"), paragraph("threeR")',
+        ],
+        [
+            'loose text between blocks',
+            'pasteHTML',
+            '<p>a</p>x<b>y</b><p>b</p>',
+            'paragraph("La"), paragraph("x", bold("y")), paragraph("bR")',
+        ],
+    ] as const)('land as paragraphs: %s', (_source, paste, pasted, blocks) => {
+        const editor = open();
+        editor.commands.setContent({ type: 'doc', content: [line] });
+        editor.state.doc.descendants((node, pos) => {
+            if (node.isText) editor.commands.setTextSelection(pos + 1);
+        });
+        editor.view[paste](pasted);
+        expect(editor.state.doc.toString()).toBe(around(blocks));
+    });
+});
+
+// Its cells' paragraphs would fit in the line only wrapped in a new note, with the line's own end inside it.
+test.each([
+    ['a row', '<table><tr><td>1</td><td>2</td></tr></table>', 'paragraph("L1"), paragraph("2R")'],
+    [
+        'a table before text',
+        '<table><tr><td>1</td></tr><tr><td>2</td></tr></table><p>b</p>',
+        'paragraph("L1"), paragraph("2"), paragraph("bR")',
+    ],
+    ['a nested list', '<ul><li>1<ul><li>2</li></ul></li></ul>', 'paragraph("L1"), paragraph("2R")'],
+])('%s pasted into a note lands as its paragraphs', (_name, html, blocks) => {
+    const note = storyEditor('footnote');
+    note.commands.setContent({ type: 'doc', content: [text('LR')] });
+    note.commands.setTextSelection(2);
+    note.view.pasteHTML(html);
+    expect(note.state.doc.toString()).toBe(`doc(${blocks})`);
+});
+
+test("text after the caret never joins a note at the paste's end", () => {
+    const page = body(new Y.Doc());
+    page.commands.setContent({ type: 'doc', content: [text('LR')] });
+    page.commands.setTextSelection(2);
+    const note = '<span data-type="footnote"><span data-type="footnote-paragraph">n</span></span>';
+    page.view.pasteHTML(`<p>a</p><p>b${note}</p>`);
+    expect(page.state.doc.toString()).toBe('doc(paragraph("La"), paragraph("b", footnote(paragraph("n")), "R"))');
+});
+
+describe('a story selected alone and copied', () => {
+    const copied = (story: JSONContent) => {
+        const page = body(new Y.Doc());
+        page.commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content: [story] }] });
+        page.commands.setNodeSelection(1);
+        return { json: page.getJSON().content, html: cutOrCopy(page, 'copy') };
+    };
+    const box = { type: 'textBox', attrs: { id: 'box-1', fill: '#ffffff' }, content: [text('one'), text('two')] };
+    // All its attributes are defaults, as those of a wrapper ProseMirror makes are.
+    const olderNote = { type: 'footnote', content: [text('one'), text('two')] };
+
+    test.each([
+        ['a text box', box],
+        ['a note without an id', olderNote],
+    ])('pastes into the body as it was: %s', (_, story) => {
+        const { json, html } = copied(story);
+        const target = body(new Y.Doc());
+        target.view.pasteHTML(html);
+        expect(target.getJSON().content).toEqual(json);
+    });
+
+    test.each([
+        ['a text box', box, 'footnote'],
+        ['a note', olderNote, 'textBox'],
+    ] as const)('pastes into another story as its paragraphs: %s', (_, story, into) => {
+        const target = storyEditor(into);
+        target.view.pasteHTML(copied(story).html);
+        expect(target.state.doc.toString()).toBe('doc(paragraph("one"), paragraph("two"))');
+    });
 });
 
 // A note's text draws at 10 pt, which its size box shows, so a step goes from 10, as the body's goes from its Normal.

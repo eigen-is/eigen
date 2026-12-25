@@ -12,11 +12,19 @@ import type { WorkbookInstance } from '../../components/Workbook';
 import { Workbook } from '../../components/Workbook';
 import { WorkbookContext } from '../../context';
 import type { Hooks } from '../../state';
+import { selectTextOffsets } from '../../state/modules/cursor';
 import type { SheetSpec } from '../book';
 import { workbookOf } from '../book';
 import { documentOf } from '../document';
 
 type Held = ContextType<typeof WorkbookContext>;
+
+export const CELL_EDITOR = '#sheet-rich-text-editor';
+export const FORMULA_BAR = '#sheet-functionbox-cell';
+export const EDITORS = [
+    ['cell editor', CELL_EDITOR],
+    ['formula bar', FORMULA_BAR],
+] as const;
 
 // Keeps the workbook's context for the test, and draws the pane under test.
 function Pane({ held, pane }: { held: { current?: Held }; pane: () => ReactNode }) {
@@ -25,6 +33,8 @@ function Pane({ held, pane }: { held: { current?: Held }; pane: () => ReactNode 
 }
 
 export async function mountWorkbook(specs: SheetSpec[], pane: () => ReactNode, hooks: Hooks = {}) {
+    // happy-dom keeps a selection in an unmounted editor, where this grid would still read it.
+    globalThis.document.getSelection()?.removeAllRanges();
     const workbook = createRef<WorkbookInstance>();
     const held: { current?: Held } = {};
     const document = documentOf(encodeBook(workbookOf(...specs).content()));
@@ -58,10 +68,14 @@ export async function mountWorkbook(specs: SheetSpec[], pane: () => ReactNode, h
         clientX: column * SHEET_DEFAULT_COL_WIDTH + 30,
         clientY: row * SHEET_DEFAULT_ROW_HEIGHT + 9,
     });
-    const send = async (selector: string, type: string, init: MouseEventInit) => {
+    // A dialog is drawn outside the container, so it is passed as an element.
+    const send = async (target: string | Element, type: string, init: MouseEventInit) => {
         const event = new MouseEvent(type, { bubbles: true, cancelable: true, ...init });
+        // React draws what the event changed before the browser moves the focus.
+        act(() => {
+            (typeof target === 'string' ? find(target) : target).dispatchEvent(event);
+        });
         await act(async () => {
-            find(selector).dispatchEvent(event);
             if (type === 'mousedown' && !event.defaultPrevented) find('.sheet-overlay').focus();
             // The grid takes the focus in a timer of its own, which runs before this later one, and moves in a frame.
             await new Promise((resolve) => setTimeout(resolve));
@@ -74,6 +88,28 @@ export async function mountWorkbook(specs: SheetSpec[], pane: () => ReactNode, h
         await send(selector, 'mouseup', init);
         return down;
     };
+    // Types a text key by key into a cell editor or the formula bar, over what it holds; one that is not
+    // editable takes none, as in a browser.
+    const type = async (selector: string, text: string) => {
+        const field = find(selector);
+        await act(async () => field.focus());
+        for (let end = 1; end <= text.length; end += 1) {
+            await act(async () => {
+                // The editors only ask whether a key types, which A does.
+                const init = { key: text[end - 1], keyCode: 65, bubbles: true, cancelable: true };
+                field.dispatchEvent(new KeyboardEvent('keydown', init));
+                if (field.contentEditable !== 'true') return;
+                field.textContent = text.slice(0, end);
+                selectTextOffsets(field, end, end);
+                field.dispatchEvent(new Event('input', { bubbles: true }));
+            });
+        }
+    };
+    const key = (selector: string, init: KeyboardEventInit) =>
+        act(async () => {
+            find(selector).focus();
+            find(selector).dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+        });
     const CELLS = '.sheet-cell-table';
     return {
         container,
@@ -91,6 +127,8 @@ export async function mountWorkbook(specs: SheetSpec[], pane: () => ReactNode, h
         },
         step: (recipe: Parameters<Held['setContext']>[0]) => act(async () => held.current?.setContext(recipe)),
         send,
+        type,
+        key,
         pressCell: (row: number, column: number, init: MouseEventInit = {}) =>
             press(CELLS, { ...at(row, column), ...init }),
         pressColumn: (column: number) => press('.sheet-col-header', { ...at(0, column), clientY: -5 }),

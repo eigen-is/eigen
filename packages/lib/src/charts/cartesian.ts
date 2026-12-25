@@ -114,8 +114,8 @@ export function layoutCartesian(
     });
     shapes.push(...drawn.flatMap((layer) => layer.shapes), ...drawn.flatMap((layer) => layer.markers));
     if (baseline !== null) shapes.push(rule(ctx, 'baseline', baseline, plot, horizontal));
-    // Crowded data labels hide, never move, as Highcharts' do: the biggest bar's label keeps its place, and on a line
-    // the first series'. The tick labels and category names sit outside the bounds, so a label inside can't touch them.
+    // Crowded data labels hide, never move: the biggest bar's keeps its place, and points' go last, in paint order.
+    // The tick labels and category names sit outside the bounds, so a label inside can't touch them.
     const ranked = drawn
         .flatMap(({ labels }) => labels)
         .filter(
@@ -360,8 +360,8 @@ function axisTitles(
     return [...sides, label(ctx, below, (plot.left + plot.right) / 2, frame.bottom - lh, 'middle')];
 }
 
-// Upright and centered under their bands while they fit; else turned -45° and ellipsized to the room below the plot
-// and left of their band, every nth when even turned ones would touch. Its y is from the label row's top.
+// Upright under their bands while they fit, else turned -45° and ellipsized to their room, every nth when even turned
+// ones would touch. Their y counts from the label row's top.
 function placeCategoryLabels(
     ctx: Context,
     names: readonly string[],

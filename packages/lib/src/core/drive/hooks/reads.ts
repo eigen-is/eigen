@@ -172,7 +172,8 @@ export function useMountMimeContent(ownerId: string, mountId: string, mimeType: 
     return useQuery(mountMimeContentQueryConfig(ownerId, mountId, mimeType));
 }
 
-export function usePathInfo(ownerId: string, mountId: string, pathId: string | undefined) {
+// Not enabled, it asks nothing and answers with the path another view has loaded.
+export function usePathInfo(ownerId: string, mountId: string, pathId: string | undefined, enabled: boolean = true) {
     return useQuery({
         queryKey: driveKeys.path(ownerId, mountId, pathId || ''),
         queryFn: async () => {
@@ -181,7 +182,7 @@ export function usePathInfo(ownerId: string, mountId: string, pathId: string | u
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        enabled: !!pathId && !!ownerId && !!mountId,
+        enabled: enabled && !!pathId && !!ownerId && !!mountId,
         staleTime: STALE_TIME.FIVE_MINUTES,
     });
 }
@@ -238,15 +239,15 @@ export function useTextPreview(
             return response.data;
         },
         enabled: enabled && !!pathId && !!ownerId && !!mountId,
-        // The server may answer with the previous version's preview while it builds the new one, so a short
+        // The server may answer with a document's previous version while it builds the new one, so a short
         // window lets the next focus or remount fetch the fresh copy.
         staleTime: STALE_TIME.THIRTY_SECONDS,
         retry: retryWhenTransformBusy,
     });
 }
 
-// The contact cards a .vcf holds, parsed on the server. The short window is useTextPreview's, and the query
-// stays off a file the import ceiling would refuse anyway.
+// The contact cards a .vcf holds, parsed on the server. The query stays off a file the import ceiling would
+// refuse anyway.
 export function useVCardPreview(ownerId: string, mountId: string, pathId: string, updatedAt: Date, size: number) {
     return useQuery({
         queryKey: driveKeys.vcardPreview(ownerId, mountId, pathId, updatedAt),

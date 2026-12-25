@@ -71,8 +71,8 @@ type Rules = Pick<SheetContent['records'], 'conditionalFormat' | 'validation'>;
 
 export function readRules(rest: XmlElement | undefined, context: RulesContext): Rules {
     if (!rest) return {};
-    const extensions = (name: string) =>
-        xmlChildren(rest, SML_NS, 'extLst')
+    const extensions = (element: XmlElement, name: string) =>
+        xmlChildren(element, SML_NS, 'extLst')
             .flatMap((list) => xmlChildren(list, SML_NS, 'ext'))
             .flatMap((ext) => xmlChildren(ext, X14_NS, name));
     const elementText = (element: XmlElement | undefined) => (element ? xmlText(element) : undefined);
@@ -88,6 +88,16 @@ export function readRules(rest: XmlElement | undefined, context: RulesContext): 
     };
     const written = (formula: string | undefined) => (formula === undefined ? undefined : context.formula(formula));
 
+    const isDataBar = (rule: XmlElement) => xmlAttr(rule, '', 'type') === 'dataBar';
+    // Excel 2010 writes one data bar in both lists, the 2007 one naming the other's id. The other adds only looks the
+    // engine doesn't draw, so it is left out uncounted, once for each id.
+    const pairedBars = new Set<string | undefined>(
+        xmlChildren(rest, SML_NS, 'conditionalFormatting')
+            .flatMap((block) => xmlChildren(block, SML_NS, 'cfRule'))
+            .filter(isDataBar)
+            .flatMap((rule) => extensions(rule, 'id').map(xmlText)),
+    );
+
     // The 2007 schema's elements and Excel 2010's, which hold the same rules in their own names; read lazily, as a
     // flood of rules costs only what is charged.
     const formatLists = [
@@ -100,11 +110,14 @@ export function readRules(rest: XmlElement | undefined, context: RulesContext): 
             scaleOf: (rule: XmlElement) => scaleIn(rule, SML_NS, (cfvo) => xmlAttr(cfvo, '', 'val')),
         },
         {
-            blocks: extensions('conditionalFormattings').flatMap((list) =>
+            blocks: extensions(rest, 'conditionalFormattings').flatMap((list) =>
                 xmlChildren(list, X14_NS, 'conditionalFormatting'),
             ),
             sqrefOf: (block: XmlElement) => elementText(xmlChild(block, XM_NS, 'sqref')),
-            rulesOf: (block: XmlElement) => xmlChildren(block, X14_NS, 'cfRule'),
+            rulesOf: (block: XmlElement) =>
+                xmlChildren(block, X14_NS, 'cfRule').filter(
+                    (rule) => !(isDataBar(rule) && pairedBars.delete(xmlAttr(rule, '', 'id'))),
+                ),
             formulasOf: (rule: XmlElement) => xmlChildren(rule, XM_NS, 'f'),
             lookOf: (rule: XmlElement) => dxfLook(xmlChild(rule, X14_NS, 'dxf'), context.palette),
             scaleOf: (rule: XmlElement) => scaleIn(rule, X14_NS, (cfvo) => elementText(xmlChild(cfvo, XM_NS, 'f'))),
@@ -170,7 +183,9 @@ export function readRules(rest: XmlElement | undefined, context: RulesContext): 
             formulaOf: (validation: XmlElement, name: string) => elementText(xmlChild(validation, SML_NS, name)),
         },
         {
-            validations: extensions('dataValidations').flatMap((list) => xmlChildren(list, X14_NS, 'dataValidation')),
+            validations: extensions(rest, 'dataValidations').flatMap((list) =>
+                xmlChildren(list, X14_NS, 'dataValidation'),
+            ),
             sqrefOf: (validation: XmlElement) => elementText(xmlChild(validation, XM_NS, 'sqref')),
             formulaOf: (validation: XmlElement, name: string) => {
                 const formula = xmlChild(validation, X14_NS, name);

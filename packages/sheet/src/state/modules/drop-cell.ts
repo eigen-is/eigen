@@ -11,7 +11,7 @@ import { normalizeSelection } from './selection';
 
 export function createDropCellRange(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement, container: HTMLDivElement) {
     ctx.cellSelectExtending = true;
-    ctx.scrolling = true;
+    ctx.dragging = true;
 
     const { x, y } = sheetPoint(ctx, e, cellArea);
     const [rowTop, rowBottom] = rowLocation(y, ctx.visibledatarow);

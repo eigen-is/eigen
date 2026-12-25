@@ -348,6 +348,7 @@ function exportWindow(mode: HtmlExportMode, cellsLeft: number, rows: number, col
 
 const SHEET_CSS_BASE = `
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+a { color: inherit; text-decoration: inherit; }
 
 body {
     font-family: ${FONT_STACK_SANS};

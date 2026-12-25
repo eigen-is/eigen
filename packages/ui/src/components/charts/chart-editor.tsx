@@ -138,7 +138,7 @@ export function ChartEditor({
     const shown = picked ? [picked] : drawn;
     const ids = shown.map(({ id }) => id);
 
-    // The look each series draws in, a line's own width in place of the chart's.
+    // The look each series draws in, its own line width in place of the chart's.
     const looks = drawn.map(({ id }) => ({
         ...look,
         seriesStrokeWidth: ownLineWidth(spec, id) ?? look.seriesStrokeWidth,
@@ -292,7 +292,7 @@ export function ChartEditor({
                     {!horizontal && ids.length > 0 && <SeriesPlotRows spec={spec} ids={ids} onChange={onChange} />}
                     {picked ? (
                         <>
-                            {chartSeriesType(spec, picked.id) === 'line' && (
+                            {chartSeriesType(spec, picked.id) !== 'column' && (
                                 <SeriesWidthRow spec={spec} {...picked} look={look} onChange={onChange} />
                             )}
                             <SeriesColorRow spec={spec} {...picked} label="Color" onChange={onChange} />
@@ -423,7 +423,7 @@ function SeriesWidthRow({ spec, id, name, look, onChange }: SeriesRowProps & { l
             label="Width"
             aria-label={`${name}: Width`}
             value={ownLineWidth(spec, id) ?? look.seriesStrokeWidth}
-            // The chart's own width stores null, so the line follows the chart again.
+            // The chart's own width stores null, so the series follows the chart again.
             onChange={(width) =>
                 onChange([set(['series', id, 'line', 'widthPx'], width === look.seriesStrokeWidth ? null : width)])
             }

@@ -7,6 +7,7 @@ import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '../../engine/book/handle';
 import { shown } from '../../engine/book/handle';
 import { withRuleLook } from '../../engine/conditional-format';
+import { textColor } from '../../engine/format';
 import { cellTextBox } from '../modules/cell-glyph';
 import { DEFAULT_TEXT_COLOR } from '../modules/inline-string';
 import type { CellTextInfo, CellTextParts, LineSegment } from '../modules/text';
@@ -133,6 +134,6 @@ export function cellOverflowRender(pass: RenderPass, r: number, c: number, start
             endY,
         );
     const parts = textPartsAt(sheet, r, c, withRuleLook(sheet.look(r, c), ruledAt(r, c)));
-    const color = pass.hexOf(parts.look.fc || DEFAULT_TEXT_COLOR);
+    const color = pass.hexOf(textColor(parts.look, parts.value) || DEFAULT_TEXT_COLOR);
     drawCellText(pass, parts, textBox(c, c), textBox(startColumn, endColumn), color);
 }

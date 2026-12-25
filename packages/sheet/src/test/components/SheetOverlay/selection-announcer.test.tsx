@@ -1,6 +1,3 @@
-// A screen reader hears the selected range and the focus cell's value, and with nothing selected it hears how to
-// release the sheet focus lock instead.
-
 import { expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { reader, workbookOf } from '../../book';

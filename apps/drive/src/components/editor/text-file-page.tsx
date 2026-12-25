@@ -1,5 +1,6 @@
 // Drive's page of a text file, such as a .txt, a .md or source code: the server's rendered preview under the file's
-// crumbs, and an Edit button that swaps in the code editor on the file's raw text. The crumbs are the folder list's
+// crumbs, and an Edit button that swaps in the code editor on the file's raw text. Only Edit needs that text, so a file
+// whose text can't be read, such as one that is not UTF-8, still shows its preview. The crumbs are the folder list's
 // own, read from the file's chain, so a file opened from Shared with me, a team drive or search reads the path its
 // folder would. The edit route mounts it for any file Drive edits in place.
 
@@ -29,7 +30,6 @@ export function TextFilePage({ path, onClose }: TextFilePageProps) {
     const queryClient = useQueryClient();
     const { data, isLoading, error } = useFileContent(path.ownerId, path.mountId, path.id);
     const { data: permissions } = useCheckPermissions(path.ownerId, path.mountId, path.id);
-    // The file's own chain, not its folder's: a file shared on its own has a folder the viewer can't read.
     const { data: breadcrumbPaths = [] } = useBreadcrumb(path.ownerId, path.mountId, path.id);
     const mountLabel = useMountLabel(path.ownerId, path.mountId);
     const { data: preview, isError: previewFailed } = useTextPreview(
@@ -42,11 +42,6 @@ export function TextFilePage({ path, onClose }: TextFilePageProps) {
 
     if (isLoading && !preview) {
         return <LoadingState />;
-    }
-
-    // A later read that fails keeps the open file, as its editor may hold unsaved text.
-    if (!data && (error || !preview)) {
-        return <ErrorState detail={error?.message || 'Failed to load file'} />;
     }
 
     if (editing) {
@@ -107,6 +102,7 @@ export function TextFilePage({ path, onClose }: TextFilePageProps) {
                                         ? 'This file is too large to preview.'
                                         : undefined
                                 }
+                                detail={error?.message}
                             />
                         ) : (
                             <LoadingState />

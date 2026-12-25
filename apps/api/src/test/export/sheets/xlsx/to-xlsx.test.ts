@@ -1,12 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
-import type { DataValidationRule, RuleLook, ScaleStop } from '@workspace/lib/sheets';
+import type { DataValidationRule, DefaultConditionalFormatRule, RuleLook, ScaleStop } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
-import type { ConditionalFormatRecord, Run, SheetRef } from '@workspace/lib/sheets/ops';
+import type { ConditionalFormatRecord, Rect, Run, SheetRef, ValidationRecord } from '@workspace/lib/sheets/ops';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { bookFrom, listedBook } from '@workspace/lib/test/sheet-runs';
-import { loadBook } from '@workspace/sheet/engine';
+import { generateNKeysBetween } from '@workspace/lib/vector';
+import { engineBook, loadBook } from '@workspace/sheet/engine';
 import { openZip } from '../../../../lib/core/zip';
+import { readBook } from '../../../../lib/document/sheets';
 import type { TransformWarning } from '../../../../lib/document/transform/protocol';
 import {
     cellAt,
@@ -19,21 +21,23 @@ import {
     ruleList,
 } from '../../../fixtures/imported-sheets';
 import type { SheetSpec } from '../../../fixtures/sheets-book';
-import { bookOf } from '../../../fixtures/sheets-book';
-import { exportXlsx } from '../../../fixtures/xlsx';
+import { bookOf, sheetsDocOf } from '../../../fixtures/sheets-book';
+import { exportXlsx, rowsXml, xlsxFixture } from '../../../fixtures/xlsx';
 import { present } from '../../../wait-test-helpers';
 
 function entry(bytes: Uint8Array, path: string): string {
     return new TextDecoder().decode(present(openZip(bytes).read(path), path));
 }
 
-// The sheets a file's import makes, every formula computed.
-function computed(sheets: ListedSheet[]): ListedSheet[] {
+// The book a file's import makes, every formula computed.
+function loaded(sheets: ListedSheet[]) {
     const book = loadBook(encodeBook(bookFrom({ g: 0, now: 0, seed: 0, computed: false, sheets })), []);
     if (typeof book === 'string') throw new Error(book);
     book.engine.recalc();
-    return listedBook(book.content()).sheets;
+    return book;
 }
+
+const computed = (sheets: ListedSheet[]): ListedSheet[] => listedBook(loaded(sheets).content()).sheets;
 
 const rects = (records: Readonly<Record<string, { rect: readonly number[] }>> | undefined) =>
     Object.values(records ?? {}).map(({ rect }) => rect);
@@ -95,6 +99,196 @@ describe('an xlsx export read back by the import', () => {
             { ranges: [[0, 2, 9, 2]], rule: { type: 'list', source: { ...source, sheet: data.id } } },
         ]);
         expect(linksOf(sheet)).toEqual({ '0_1': { type: 'range', ref: { sheet: data.id, rect: [0, 0, 1, 1] } } });
+    });
+
+    test('keeps every kind of conditional format, in order, and counts the date rule Excel has none for', () => {
+        const column: Rect[] = [[0, 0, 4, 0]];
+        const apart: Rect[] = [
+            [0, 0, 4, 0],
+            [0, 2, 9, 2],
+            [0, 4, 0, 4],
+        ];
+        const condition = (
+            conditionName: DefaultConditionalFormatRule['conditionName'],
+            conditionValue: string[],
+            look: RuleLook = { bg: '#FFEE00' },
+            ranges = column,
+        ) => ({ type: 'default' as const, ranges, look, conditionName, conditionValue });
+        const rules = [
+            condition('lessThanOrEqual', ['0.05'], { bg: '#00FF00' }),
+            condition('greaterThan', ['10'], { fc: '#FFFFFF', bg: '#FF0000' }),
+            condition('lessThan', ['0']),
+            condition('greaterThanOrEqual', ['-1.5']),
+            condition('equal', ['1'], { fc: '#00AA00' }),
+            condition('notEqual', ['say "hi"'], { fc: '#AA0000' }),
+            condition('between', ['2', '5'], { bg: '#112233' }),
+            condition('notBetween', ['2', 'b']),
+            condition('textContains', ['say "hi"'], { fc: '#0000FF' }, apart),
+            condition('formula', ['=LEN(RC)>2'], { fc: '#0000FF' }, apart),
+            condition('top10', ['7']),
+            condition('top10_percent', ['15']),
+            condition('last10', ['3']),
+            condition('last10_percent', ['20']),
+            condition('aboveAverage', []),
+            condition('belowAverage', []),
+            condition('duplicateValue', ['0'], { bg: '#DDDDDD' }, apart),
+            condition('duplicateValue', ['1'], { fc: '#AA0000' }),
+            { type: 'dataBar' as const, ranges: column, color: '#638EC6' },
+            {
+                type: 'colorGradation' as const,
+                ranges: column,
+                stops: [
+                    { color: '#0000FF', at: { number: 2 } },
+                    { color: '#FFFF00', at: { percent: 40 } },
+                    { color: '#FF0000', at: { percentile: 90 } },
+                ],
+            },
+            {
+                type: 'colorGradation' as const,
+                ranges: column,
+                stops: [
+                    { color: '#FFFFFF', at: 'min' as const },
+                    { color: '#FF0000', at: 'max' as const },
+                ],
+            },
+        ];
+        const orders = generateNKeysBetween(null, null, rules.length + 1);
+        const conditionalFormat = Object.fromEntries(
+            [condition('occurrenceDate', ['2024-01-01']), ...rules].map((rule, i) => [
+                `f${i}`,
+                { ...rule, order: orders[i] },
+            ]),
+        );
+        const warnings: TransformWarning[] = [];
+        const [sheet] = importedSheets(exportXlsx(bookOf({ records: { conditionalFormat } }), { warnings }));
+        expect(ruleList(sheet.records.conditionalFormat)).toEqual(rules);
+        expect(warnings).toEqual([{ code: 'conditional-formats-dropped', count: 1 }]);
+    });
+
+    test('keeps lists, number, length and date checks, a help text and a refusal', () => {
+        const rules: DataValidationRule[] = [
+            list('Red', 'say "hi"'),
+            { type: 'number', kind: 'whole', condition: 'between', values: [1, 10] },
+            { type: 'number', condition: 'greaterThan', values: [2.5] },
+            { type: 'number', condition: 'notEqual', values: [0] },
+            { type: 'length', condition: 'lessThanOrEqual', values: [5] },
+            { type: 'date', condition: 'between', values: [45292, 45657] },
+            { type: 'date', condition: 'lessThanOrEqual', values: [45458] },
+            { type: 'date', condition: 'lessThan', values: [45352] },
+            { ...list('Yes', 'No'), help: 'Choose Yes or No' },
+            { ...list('Yes', 'No'), reject: 1 },
+        ];
+        // Two rows each, one below the other.
+        const validation = Object.fromEntries(
+            rules.map((rule, i): [string, ValidationRecord] => [
+                `v${i}`,
+                { ranges: [[2 * i, 1, 2 * i + 1, 1]], order: `a${i}`, rule },
+            ]),
+        );
+        const [sheet] = importedSheets(exportXlsx(bookOf({ records: { validation } })));
+        expect(ruleList(sheet.records.validation)).toEqual(ruleList(validation));
+    });
+
+    test('a text rule and a tick box come back as no rule, their cells with their values', () => {
+        const rules: DataValidationRule[] = [
+            { type: 'text', match: 'contains', text: 'foo' },
+            { type: 'text', match: 'notContains', text: 'bar' },
+            { type: 'text', match: 'exactly', text: 'say "hi"' },
+            { type: 'tickBox', checked: 'TRUE', unchecked: 'FALSE' },
+        ];
+        const validation = Object.fromEntries(
+            rules.map((rule, r): [string, ValidationRecord] => [
+                `v${r}`,
+                { ranges: [[r, 0, r, 0]], order: 'a0', rule },
+            ]),
+        );
+        const [sheet] = importedSheets(
+            exportXlsx(bookOf({ cells: { A1: 'foobar', A4: 'done' }, records: { validation } })),
+        );
+        expect(sheet.records.validation).toBeUndefined();
+        expect(['A1', 'A4'].map((ref) => cellAt(sheet, ref)?.v)).toEqual(['foobar', 'done']);
+    });
+
+    // A list on column B and a number check on D2:D4. A row inserted above row 2 moves the check and leaves the whole
+    // column whole, so a cell far below the data is still validated. The insert and the edit are batches of the log.
+    test('a whole-column list survives a row insert and an edit, and writes back as the whole column', () => {
+        const yesNo = list('Yes', 'No');
+        const whole: DataValidationRule = { type: 'number', kind: 'whole', condition: 'between', values: [1, 9] };
+        const doc = sheetsDocOf(
+            [
+                {
+                    cells: { A1: 'x' },
+                    records: {
+                        validation: {
+                            list: { ranges: [[0, 1, 1048575, 1]], order: 'a0', rule: yesNo },
+                            whole: { ranges: [[1, 3, 3, 3]], order: 'a1', rule: whole },
+                        },
+                    },
+                },
+            ],
+            {
+                batches: [
+                    [{ kind: 'lines', sheet: 's1', rows: true, insert: true, spans: [[1, 1]] }],
+                    [{ kind: 'input', sheet: 's1', cells: [[4, 1, { v: 'Yes' }]] }],
+                ],
+            },
+        );
+        const workbook = readBook(doc);
+        if (typeof workbook === 'string') throw new Error(workbook);
+        const bytes = exportXlsx(engineBook(workbook));
+        const sqrefs = [...sheetXml(bytes, 1).matchAll(/<dataValidation [^>]*sqref="([^"]*)"/g)];
+        expect(sqrefs.map(([, sqref]) => sqref)).toEqual(['B1:B1048576', 'D3:D5']);
+        expect(ruleList(importedSheets(bytes)[0].records.validation)).toEqual([
+            { ranges: [[0, 1, 1048575, 1]], rule: yesNo },
+            { ranges: [[2, 3, 4, 3]], rule: whole },
+        ]);
+    });
+
+    // A file's rule over two ranges, reading its own row, a fixed cell and another sheet, as the corpus writes them.
+    test('a formula rule read from a file, written and read again keeps its key and lights the same cells', () => {
+        const cf = (sqref: string, formula: string) =>
+            `<conditionalFormatting sqref="${sqref}"><cfRule type="expression" priority="1"><formula>${formula}</formula></cfRule></conditionalFormatting>`;
+        const file = xlsxFixture({
+            sheets: [
+                {
+                    name: 'Data',
+                    data: rowsXml([
+                        ['B1', 1],
+                        ['B2', 9],
+                        ['B3', 1],
+                        ['B5', 7],
+                        ['E1', 5],
+                    ]),
+                    after: cf('A1:A3 A5', '$B1&gt;$E$1') + cf('C2:C4', 'Other!A1&gt;0'),
+                },
+                { name: 'Other', data: rowsXml([['A2', 3]]) },
+            ],
+        });
+        // Each rule's key and the cells of its ranges, one column each, where it holds.
+        const lit = (sheets: ListedSheet[]) => {
+            const book = loaded(sheets);
+            return ruleList(sheets[0].records.conditionalFormat).map((rule) => {
+                const key = rule.type === 'default' ? String(rule.conditionValue[0]) : '';
+                const ask = book.ask(sheets[0].id, key);
+                const cells = rule.ranges.flatMap(([top, left, bottom]) =>
+                    Array.from({ length: bottom - top + 1 }, (_, at) => [top + at, left]),
+                );
+                return [key, cells.filter(([row, column]) => ask(row, column) === true)];
+            });
+        };
+        const read = importedSheets(file);
+        const twice = importedSheets(exportXlsx(engineBook(loaded(read))));
+        expect(lit(read)).toEqual([
+            [
+                '=RC2>R1C5',
+                [
+                    [1, 0],
+                    [4, 0],
+                ],
+            ],
+            ['=[sheet-1]!R[-1]C[-2]>0', [[2, 2]]],
+        ]);
+        expect(lit(twice)).toEqual(lit(read));
     });
 
     test("keeps a scale's limits that are cells, on its sheet and on another", () => {
@@ -342,7 +536,7 @@ describe('an xlsx export read back by the import', () => {
         expect(xml).toContain("<formula>'History (2)'!B2=1</formula>");
     });
 
-    test('a dropdown source on a sheet named Q1 is written quoted, so Excel does not read a cell', () => {
+    test('a list source on a sheet named Q1 is written quoted, so Excel does not read a cell', () => {
         const source: DataValidationRule = { type: 'list', source: { sheet: 's1', rect: [0, 0, 1, 0] } };
         const bytes = exportXlsx(
             bookOf(

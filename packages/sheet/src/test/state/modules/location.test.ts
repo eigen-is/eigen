@@ -15,12 +15,11 @@ import { handleOverlayMouseMove, handleOverlayMouseUp } from '../../../state/eve
 import { handleHeaderMouseDown } from '../../../state/events/mouse-header';
 import { handleFreezeHandleMouseDown, handleSizeHandleMouseDown } from '../../../state/events/mouse-resize';
 import { createDropCellRange, onDropCellSelect } from '../../../state/modules/drop-cell';
-import { rangeDrag, rangeDragColumn, rangeDragRow } from '../../../state/modules/formula-range';
+import { dragPick } from '../../../state/modules/formula-range';
 import { getCellRowColumn } from '../../../state/modules/hyperlink';
 import { sheetPoint } from '../../../state/modules/location';
 import { onCellsMove, onCellsMoveStart } from '../../../state/modules/move-cells';
 import { normalizeSelection } from '../../../state/modules/selection';
-import { cellRange, wholeLineRange } from '../../../state/modules/selection-geometry';
 import type { SheetsContext } from '../factories/context';
 import { loaded, workbookContextFactory } from '../factories/context';
 import { gridElements } from '../factories/grid-dom';
@@ -142,69 +141,70 @@ describe('a formula range drag', () => {
     const selected = () => ctx.picker.picked;
     beforeEach(() => {
         ctx = grid();
-        ctx.picker.picked = {
-            row: [0, 0],
-            column: [0, 0],
-            row_focus: 0,
-            column_focus: 0,
-            left: 0,
-            top: 0,
-            width: 73,
-            height: 19,
-            left_move: 0,
-            top_move: 0,
-            width_move: 73,
-            height_move: 19,
-        };
+        ctx.picker.picked = { row: [0, 0], column: [0, 0] };
+        ctx.picker.picking = 'cells';
     });
 
     test('over a row header picks the row under the pointer, wherever the grid sits on the page', () => {
-        rangeDragRow(ctx, at(-10, 2 * ROW + 5), noInput(), cellAreaAt(), noElements());
+        ctx.picker.picking = 'rows';
+        dragPick(ctx, at(-10, 2 * ROW + 5), noInput(), cellAreaAt());
         expect(selected()?.row).toEqual([0, 2]);
     });
 
     test('over a row header follows the scroll', () => {
-        rangeDragRow(ctx, at(-10, 5), noInput(), cellAreaAt(0, 10 * ROW), noElements());
+        ctx.picker.picking = 'rows';
+        dragPick(ctx, at(-10, 5), noInput(), cellAreaAt(0, 10 * ROW));
         expect(selected()?.row).toEqual([0, 10]);
     });
 
     test('over a column header picks the column under the pointer, wherever the grid sits on the page', () => {
-        rangeDragColumn(ctx, at(2 * COLUMN + 5, -10), noInput(), cellAreaAt(), noElements());
+        ctx.picker.picking = 'columns';
+        dragPick(ctx, at(2 * COLUMN + 5, -10), noInput(), cellAreaAt());
         expect(selected()?.column).toEqual([0, 2]);
     });
 
     test('over frozen rows picks the frozen row, not the one scrolled under it', () => {
         ctx.sheets[0].frozen = FROZEN;
         loaded(ctx);
-        rangeDragRow(ctx, at(-10, ROW + 5), noInput(), cellAreaAt(0, 10 * ROW), noElements());
+        ctx.picker.picking = 'rows';
+        dragPick(ctx, at(-10, ROW + 5), noInput(), cellAreaAt(0, 10 * ROW));
         expect(selected()?.row).toEqual([0, 1]);
     });
 
     test('over a frozen column picks the frozen column, not the one scrolled under it', () => {
         ctx.sheets[0].frozen = FROZEN;
         loaded(ctx);
-        rangeDrag(ctx, at(5, 100), noInput(), cellAreaAt(3 * COLUMN), noElements());
+        dragPick(ctx, at(5, 100), noInput(), cellAreaAt(3 * COLUMN));
         expect(selected()?.column).toEqual([0, 0]);
+    });
+
+    test('inside one cell keeps the box it drew, so nothing renders again', () => {
+        const boxes = [5, 9].map((offset) => {
+            dragPick(ctx, at(COLUMN + offset, ROW + offset), noInput(), cellAreaAt());
+            return ctx.formulaRangeSelect;
+        });
+        expect(boxes[0]).toEqual({ left: 0, top: 0, width: 2 * COLUMN - 1, height: 2 * ROW - 1 });
+        expect(boxes[1]).toBe(boxes[0]);
     });
 
     // E5 is pressed, and a fast pointer passes it with no move event on its own row or column.
     test('that jumps past the pressed cell and back keeps that cell as its anchor', () => {
-        ctx.picker.picked = cellRange([4 * ROW, 5 * ROW, 4, 4], [4 * COLUMN, 5 * COLUMN, 4, 4]);
+        ctx.picker.picked = { row: [4, 4], column: [4, 4], row_focus: 4, column_focus: 4 };
         const picks = [8, 1, 7].map((line) => {
-            rangeDrag(ctx, at(line * COLUMN + 5, line * ROW + 5), noInput(), cellAreaAt(), noElements());
+            dragPick(ctx, at(line * COLUMN + 5, line * ROW + 5), noInput(), cellAreaAt());
             return `rows ${selected()?.row} columns ${selected()?.column}`;
         });
         expect(picks).toEqual(['rows 4,8 columns 4,8', 'rows 1,4 columns 1,4', 'rows 4,7 columns 4,7']);
     });
 
     test.each([
-        ['row', rangeDragRow],
-        ['column', rangeDragColumn],
-    ] as const)('over the %s headers keeps the pressed line too', (axis, drag) => {
-        const size = axis === 'row' ? ROW : COLUMN;
-        ctx.picker.picked = wholeLineRange(ctx, axis, [4, 4], 4 * size, size - 1, 4);
+        ['row', 'rows'],
+        ['column', 'columns'],
+    ] as const)('over the %s headers keeps the pressed line too', (axis, picking) => {
+        ctx.picker.picked = { row: [4, 4], column: [4, 4], row_focus: 4, column_focus: 4 };
+        ctx.picker.picking = picking;
         const lines = [8, 1, 7].map((line) => {
-            drag(ctx, at(line * COLUMN + 5, line * ROW + 5), noInput(), cellAreaAt(), noElements());
+            dragPick(ctx, at(line * COLUMN + 5, line * ROW + 5), noInput(), cellAreaAt());
             return selected()?.[axis];
         });
         expect(lines).toEqual([
@@ -217,9 +217,9 @@ describe('a formula range drag', () => {
     test('from a merge keeps the whole merge on either side of it', () => {
         ctx.sheets[0].config = { merge: { '4_4': { r: 4, c: 4, rs: 2, cs: 2 } } };
         loaded(ctx);
-        ctx.picker.picked = cellRange([4 * ROW, 6 * ROW, 4, 5], [4 * COLUMN, 6 * COLUMN, 4, 5]);
+        ctx.picker.picked = { row: [4, 5], column: [4, 5], row_focus: 4, column_focus: 4 };
         const rows = [8, 1, 5].map((line) => {
-            rangeDrag(ctx, at(4 * COLUMN + 5, line * ROW + 5), noInput(), cellAreaAt(), noElements());
+            dragPick(ctx, at(4 * COLUMN + 5, line * ROW + 5), noInput(), cellAreaAt());
             return selected()?.row;
         });
         expect(rows).toEqual([
@@ -406,7 +406,7 @@ describe('a release of a line drag', () => {
         (axis, _, start, point, set) => {
             const ctx = grid(start);
             ctx[`${axis}FreezeDragging`] = true;
-            ctx.scrolling = true;
+            ctx.dragging = true;
             const area = cellAreaAt(10 * COLUMN, 10 * ROW);
             handleOverlayMouseMove(ctx, ctx.getRefs().globalCache, point, noInput(), area, noElements());
             expect(released(ctx, point, area)).toEqual(frozen(set));
@@ -570,21 +570,9 @@ describe('the frozen and scrolled cases of each remaining handler', () => {
 
     test('a column header drag while composing reads the frozen column', () => {
         const ctx = grid(FROZEN);
-        ctx.picker.picked = {
-            row: [0, 0],
-            column: [0, 0],
-            row_focus: 0,
-            column_focus: 0,
-            left: 0,
-            top: 0,
-            width: 73,
-            height: 19,
-            left_move: 0,
-            top_move: 0,
-            width_move: 73,
-            height_move: 19,
-        };
-        rangeDragColumn(ctx, at(5, -10), noInput(), scrolled(), noElements());
+        ctx.picker.picked = { row: [0, 0], column: [0, 0] };
+        ctx.picker.picking = 'columns';
+        dragPick(ctx, at(5, -10), noInput(), scrolled());
         expect(ctx.picker.picked?.column).toEqual([0, 0]);
     });
 
@@ -625,7 +613,7 @@ describe('a resize', () => {
     test('moves its line under the pointer on the main pane, and its handle in the frozen pane', () => {
         const ctx = grid(FROZEN);
         ctx.colsResizing = true;
-        ctx.scrolling = true;
+        ctx.dragging = true;
         ctx.colsResizeStart = [0, 0];
         const container = noElements();
         const line = container.ownerDocument.createElement('div');
@@ -679,7 +667,7 @@ describe('a grab on a header edge or a freeze bar', () => {
     test('while a formula waits for a reference, resizes neither axis', () => {
         const ctx = grid();
         ctx.editingCellPosition = [2, 2];
-        ctx.picker.started = true;
+        ctx.picker.picking = 'cells';
         handleSizeHandleMouseDown(ctx, at(COLUMN - 2, -10), 'columns', noElements(), cellAreaAt());
         handleSizeHandleMouseDown(ctx, at(-10, ROW - 2), 'rows', noElements(), cellAreaAt());
         expect([ctx.colsResizing, ctx.rowsResizing, ctx.editingCellPosition]).toEqual([false, false, [2, 2]]);
@@ -710,7 +698,7 @@ describe('a freeze line drag', () => {
     const drag = (axis: 'cols' | 'rows', event: MouseEvent) => {
         const ctx = grid(FROZEN);
         ctx[`${axis}FreezeDragging`] = true;
-        ctx.scrolling = true;
+        ctx.dragging = true;
         const container = noElements();
         const element = (className: string) => {
             const el = container.ownerDocument.createElement('div');
@@ -748,7 +736,7 @@ describe('a drag past an edge', () => {
     const dragged = () => {
         const ctx = grid();
         ctx.selectionActive = true;
-        ctx.scrolling = true;
+        ctx.dragging = true;
         ctx.selections = [];
         return ctx;
     };

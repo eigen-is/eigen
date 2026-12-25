@@ -94,6 +94,8 @@ A create and an overwrite both stream the body to a temp file while hashing it, 
 
 GET honors `If-Match` before `If-None-Match` (RFC 7232 §6), through the same `matchesIfMatch` and `matchesIfNoneMatch` the REST file routes and CalDAV and CardDAV use. Byte ranges, open-ended and suffix ones included, go through the shared `rangeResponse`. Every body carries the headers `servedFileHeaders` gives an inline file, as REST `serveFile` does: `nosniff`, and the sandbox CSP for every type that is not inert ([PREVIEWS.md](PREVIEWS.md#a-stored-file-goes-out-inline-without-a-sandbox-only-when-its-type-is-inert)). A file opened in a browser must not run script with the viewer's session.
 
+A `HEAD` runs the GET handler, as on every route: the first hook of `apps/api/src/app.ts` turns it into a `GET`, whose body Bun then never sends. A local file is not read, and a read from S3 that has started is cut off at once. Accepted: a `HEAD` of a file on an S3 mount names no `Content-Length`, as its `GET` is a stream without one. A PROPFIND names the size. Reopen if a client is found that needs it.
+
 ## Properties are derived and dead ones persist
 
 PROPFIND serves Depth 0 and 1. Depth infinity, which is also what a missing `Depth` header means, is a 403 with `propfind-finite-depth`. Accepted: every row carries a fixed set of properties, whatever the body asks for. It costs a few bytes, and a change touches every answer, which needs a round with Finder, Explorer, rclone and Mountain Duck. Reopen if a client asks for a property and stumbles on the rest. `getlastmodified` is always UTC, which Apple's `webdavfs` assumes. The requested folder also carries the mount's `quota-used-bytes` and `quota-available-bytes`, and its children don't.

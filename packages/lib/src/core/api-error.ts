@@ -38,9 +38,8 @@ export class AppError extends Error {
     }
 }
 
-// Elysia keeps a validation error's `message` and `summary` out of production bodies, and a rejected schema arrives
-// as `{ type, on, found }` with nothing to read, so the status has to carry the meaning there. A proxy that answers
-// for a server it can't reach sends an HTML page, which is no message either.
+// In production a rejected schema can arrive as `{ type, on, found }`, with no message to read, and a proxy that can't
+// reach the server sends an HTML page, which is none either.
 export function messageFromBody(value: unknown): string | undefined {
     if (typeof value === 'string') {
         const text = value.trim();
@@ -61,7 +60,8 @@ function readString(source: Record<string, unknown>, key: string): string | unde
     return typeof field === 'string' && field.trim() !== '' ? field.trim() : undefined;
 }
 
-// A plain fetch or an XHR has no Eden to read its error body: an ApiError's is plain text, a rejected schema's JSON.
+// A plain fetch or an XHR has no Eden to read its error body: a message is plain text, a rejected schema's details
+// are JSON.
 export function appErrorFromBody(status: number, contentType: string | null, body: string): AppError {
     const value: unknown = contentType?.includes('application/json') ? JSON.parse(body) : body;
     return new AppError({ status, error: { status, value } });

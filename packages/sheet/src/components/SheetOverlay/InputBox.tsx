@@ -6,24 +6,19 @@
 
 import { matchesKeyboardEvent } from '@tanstack/react-hotkeys';
 import type React from 'react';
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import { useFormulaAutocomplete } from '../../hooks/useFormulaAutocomplete';
 import {
     cancelNormalSelected,
-    caretTakesRange,
     editedCellLook,
     forgetEditorSelection,
     getStyleByCell,
-    handleFormulaInput,
     imeOwnsKey,
-    isSelectionOnHiddenRowCol,
-    loadCellFont,
     moveHighlightCell,
     rememberEditorSelection,
     SHEET_HOTKEYS,
     typeStyledText,
-    typesIntoEditor,
 } from '../../state';
 import { toggleLook } from '../../state/writers/looks';
 import { ContentEditable } from './ContentEditable';
@@ -48,12 +43,10 @@ export const InputBox: React.FC = () => {
     const pickingRange = useWorkbook((c) => c.pickingRange);
     const allowEdit = useWorkbook((c) => c.allowEdit);
     const editingLook = useWorkbook(editedCellLook);
-    const lastKeyDownEventRef = useRef<KeyboardEvent>(null);
     // The editor opens on the last selected range, so its box and style follow that one.
     const selection = selections?.at(-1);
     const focusRow = selection?.row_focus;
     const focusColumn = selection?.column_focus;
-    const preText = useRef('');
     const editing = editingCellPosition.length > 0;
 
     const inputBoxStyle = useMemo(() => {
@@ -101,7 +94,11 @@ export const InputBox: React.FC = () => {
     }, [editingLook, cellInputRef]);
 
     const [inputFocused, setInputFocused] = useState(false);
-    const formulaAutocomplete = useFormulaAutocomplete({ targetRef: cellInputRef, enabled: inputFocused });
+    const formulaAutocomplete = useFormulaAutocomplete({
+        targetRef: cellInputRef,
+        copyToRef: fxInputRef,
+        enabled: inputFocused,
+    });
     const { handleKeyDown: autocompleteKeyDown } = formulaAutocomplete;
 
     const onKeyDown = useCallback(
@@ -109,8 +106,6 @@ export const InputBox: React.FC = () => {
             const input = cellInputRef.current;
             if (!input) return;
             const editing = getContext().editingCellPosition.length > 0;
-            lastKeyDownEventRef.current = new KeyboardEvent(e.type, e.nativeEvent);
-            preText.current = input.innerText;
             if (imeOwnsKey(e.nativeEvent, editing)) return;
 
             // Alt or Meta with Enter inserts a newline, whether or not the suggestions show. The trailing space forces
@@ -149,29 +144,6 @@ export const InputBox: React.FC = () => {
         [getContext, autocompleteKeyDown, cellInputRef, fxInputRef, setContext],
     );
 
-    const onChange = useCallback(
-        (isBlur: boolean) => {
-            if (cellInputRef.current) loadCellFont(editedCellLook(getContext()), cellInputRef.current.innerText);
-            const e = lastKeyDownEventRef.current;
-            if (!e?.keyCode || !typesIntoEditor(e)) return;
-
-            setContext((draftCtx) => {
-                if (
-                    (draftCtx.picker.started ||
-                        draftCtx.picker.dragColumn ||
-                        draftCtx.picker.dragRow ||
-                        caretTakesRange(draftCtx)) &&
-                    isBlur
-                )
-                    return;
-                const input = cellInputRef.current;
-                if (!input) return;
-                handleFormulaInput(draftCtx, fxInputRef.current, input, e.keyCode, preText.current);
-            });
-        },
-        [getContext, cellInputRef, fxInputRef, setContext],
-    );
-
     // A paste into the open editor is its plain text, as in Google Sheets: it types as typed text would,
     // and the browser's undo keeps it. The grid pastes a closed cell.
     const onPaste = useCallback(
@@ -205,8 +177,11 @@ export const InputBox: React.FC = () => {
                       }
                     : { left: -10000, top: -10000, display: 'block' }
             }
-            onMouseDown={(e) => e.stopPropagation()}
-            onMouseUp={(e) => e.stopPropagation()}
+            onMouseDown={(e) => {
+                e.stopPropagation();
+                // A press on the box's border would take the focus from the editor inside it.
+                if (e.target instanceof Node && !cellInputRef.current?.contains(e.target)) e.preventDefault();
+            }}
         >
             <div
                 className="sheet-input-box-inner"
@@ -221,17 +196,15 @@ export const InputBox: React.FC = () => {
                 }
             >
                 <ContentEditable
-                    innerRef={(e) => {
-                        cellInputRef.current = e;
-                    }}
+                    ref={cellInputRef}
                     className="sheet-cell-input"
                     id="sheet-rich-text-editor"
-                    onChange={onChange}
                     onKeyDown={onKeyDown}
                     onPaste={onPaste}
                     onFocus={() => setInputFocused(true)}
                     onBlur={() => setInputFocused(false)}
-                    allowEdit={allowEdit && !isSelectionOnHiddenRowCol({ book, currentSheetId, selections })}
+                    copyToRef={fxInputRef}
+                    allowEdit={allowEdit}
                 />
             </div>
             <FormulaSearch

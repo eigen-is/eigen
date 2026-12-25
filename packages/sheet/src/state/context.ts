@@ -103,7 +103,6 @@ export type Context = {
         {
             scrollLeft: number;
             scrollTop: number;
-            selectionActive: boolean;
             selections: Selection[] | undefined;
         }
     >;
@@ -121,7 +120,7 @@ export type Context = {
         rangeIndex: number;
         backgroundColor: string;
     } & PixelRect)[];
-    formulaRangeSelect: ({ rangeIndex: number } & PixelRect) | undefined;
+    formulaRangeSelect: PixelRect | undefined;
     functionCandidates: FunctionCandidate[];
     functionHint: string | null | undefined;
 
@@ -141,10 +140,8 @@ export type Context = {
     filterButtonHover?: number;
     cellGlyphHover?: CellGlyph;
 
-    scrolling: boolean;
+    dragging: boolean;
 
-    rowsSelected: boolean;
-    colsSelected: boolean;
     rowsResizing: boolean;
     rowsResizeStart: number[];
     colsResizing: boolean;
@@ -217,10 +214,8 @@ export function defaultContext(refs: RefValues): Context {
         functionCandidates: [],
         functionHint: null,
 
-        scrolling: false,
+        dragging: false,
 
-        rowsSelected: false,
-        colsSelected: false,
         rowsResizing: false,
         rowsResizeStart: [],
         colsResizing: false,

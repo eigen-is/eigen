@@ -18,7 +18,7 @@ import { isCollabType } from '@workspace/lib/types/drive';
 import { isEmlFile, isIcsFile, isVCardFile } from '@workspace/lib/types/file-kinds';
 import type { EmlPreview, IcsPreview, TextPreviewResult, VCardPreview } from '@workspace/lib/types/preview';
 import { ApiError } from '../core/errors';
-import { isEnoent, LocalFilesystem } from '../core/local-filesystem';
+import { LocalFilesystem, unlessGone } from '../core/local-filesystem';
 import { NOT_A_CALENDAR_FILE, NOT_A_VCARD_FILE, NOT_AN_EMAIL_FILE } from '../core/transfer';
 import { COLLAB_DOCUMENT_TYPES } from '../document/collab-types';
 import type { EmlPreviewJob, IcsPreviewJob, PreviewResult, VCardPreviewJob } from '../document/transform/protocol';
@@ -44,8 +44,8 @@ type ImagePreview = { type: 'image'; data: Buffer; contentType: string };
 type ScreenPreviewResult = ImagePreview | { type: 'redirect' } | null;
 
 // A format names the shape of its renderer's output and is part of the cache name. Bump it whenever that shape or a
-// typed payload's type changes: a parser refuses only a body it can't read, so the old shape would be served.
-export const TEXT_FORMAT = 'f9';
+// typed payload's type changes, or a renderer starts to refuse a stored value: the old body would still be served.
+export const TEXT_FORMAT = 'f10';
 // The screen previews' formats. The SVG's is bumped whenever what the inliner takes in changes.
 const WEBP_SCREEN_FORMAT = 'screen';
 const SVG_SCREEN_FORMAT = 'screen-f2';
@@ -167,14 +167,7 @@ async function getOrCacheBytes(
 ): Promise<Readable | null> {
     const cacheFile = path.join(previewsDir, cacheName);
     const cached = fs.createReadStream(cacheFile);
-    const opened = await once(cached, 'ready').then(
-        () => true,
-        (err: unknown) => {
-            if (!isEnoent(err)) throw err;
-            return false;
-        },
-    );
-    if (opened) return cached;
+    if ((await unlessGone(once(cached, 'ready'))) !== null) return cached;
     if (failedRecently(cacheFile)) return null;
     const data = await generateOnce(
         inFlightBytes,
@@ -228,12 +221,7 @@ function fresh<T>(cached: CachedText<T>): Served<T> | null {
 }
 
 async function readCachedText<T>(cacheFile: string, parse: CachedTextParser<T>): Promise<CachedText<T> | null> {
-    const cached: PreviewResult | null = await Bun.file(cacheFile)
-        .json()
-        .catch((err: unknown) => {
-            if (isEnoent(err)) return null;
-            throw err;
-        });
+    const cached: PreviewResult | null = await unlessGone(Bun.file(cacheFile).json());
     return cached && { value: cached.body ? parse(cached) : null };
 }
 
@@ -262,15 +250,17 @@ async function getOrCacheText<T>(
             },
         );
 
-    // A cached previous version is served while the current one regenerates in the background.
-    const stale = await readNewestStaleText(previewsDir, pathId, cacheName, format, parse);
-    // A job for this name may have finished during that disk read, so the check runs again with no wait before a job
-    // starts.
-    const written = await readCachedText(cacheFile, parse);
-    if (written !== null) return fresh(written);
-    if (stale !== null) {
-        if (!failed) generateText('background').catch(() => {});
-        return { value: stale, stale: true };
+    // A document's render is slow and every edit makes a version, so its previous version answers while the current one
+    // regenerates in the background. A plain file never does: its old body would look like a save that got lost.
+    if (isCollabType(drivePath.type)) {
+        const stale = await readNewestStaleText(previewsDir, pathId, cacheName, format, parse);
+        // A job for this name may have finished during that disk read, so the check runs again.
+        const written = await readCachedText(cacheFile, parse);
+        if (written !== null) return fresh(written);
+        if (stale !== null) {
+            if (!failed) generateText('background').catch(() => {});
+            return { value: stale, stale: true };
+        }
     }
     if (failed) return null;
 
@@ -296,14 +286,9 @@ async function readNewestStaleText<T>(
         .sort((a, b) => b.stamp - a.stamp);
 
     for (const { name } of candidates) {
-        try {
-            const cached: PreviewResult = await Bun.file(path.join(previewsDir, name)).json();
-            // An empty body is nothing to show while the current version builds.
-            if (cached.body) return parse(cached);
-        } catch (err) {
-            // Pruned between readdir and read: the next-newest may still be there.
-            if (!isEnoent(err)) throw err;
-        }
+        const cached: PreviewResult | null = await unlessGone(Bun.file(path.join(previewsDir, name)).json());
+        // An empty body is nothing to show while the current version builds.
+        if (cached?.body) return parse(cached);
     }
     return null;
 }

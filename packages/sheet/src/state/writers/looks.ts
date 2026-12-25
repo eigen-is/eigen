@@ -259,9 +259,8 @@ export function mergeCells(ctx: Context, apply: Apply, type: MergeType): void {
     if (ops.length > 0) apply([...formats, ...ops]);
 }
 
-// Saves the link of a cell, blue and underlined, and nothing when `address` names no web page, sheet or range. Text
-// that differs from what the cell holds replaces its value, its formula and a rich cell's runs, as in Excel; the text
-// the dialog showed, left as it was, keeps the cell.
+// Saves a cell's link, blue and underlined, and says whether it landed. Text that differs from what the cell holds
+// replaces its value, its formula and a rich cell's runs, as in Excel.
 export function saveLink(
     ctx: Context,
     apply: Apply,
@@ -269,10 +268,10 @@ export function saveLink(
     text: string,
     type: CellLinkType,
     address: string,
-): void {
+): boolean {
     const sheet = ctx.book.sheet(target.sheetId);
     const link = cardLink(ctx.book, target, type, address);
-    if (!sheet || !ctx.allowEdit || !link) return;
+    if (!sheet || !ctx.allowEdit || !link) return false;
     const { r, c } = target;
     const shown = text || address.trim();
     const look = { fc: LINK_COLOR, un: 1 } as const;
@@ -281,7 +280,9 @@ export function saveLink(
         { kind: 'format', sheet: sheet.id, ranges: [[r, c, r, c]], set: retyped ? look : { ...look, link } },
     ];
     if (retyped) ops.push({ kind: 'input', sheet: sheet.id, cells: [[r, c, { v: shown, link }]] });
-    if (apply(ops)) ctx.linkCard = undefined;
+    if (!apply(ops)) return false;
+    ctx.linkCard = undefined;
+    return true;
 }
 
 // Takes the link off a cell with the blue and the underline it wore.

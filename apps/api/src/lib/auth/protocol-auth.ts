@@ -5,7 +5,7 @@
 
 import type { Reference } from '@workspace/lib/types/owner';
 import { teamOwnerId } from '@workspace/lib/types/owner';
-import type { ProtocolRefusal } from '@workspace/lib/types/security-log';
+import type { ProtocolRefusal, ProtocolVia } from '@workspace/lib/types/security-log';
 import { ApiError } from '../core/errors';
 import { writeSecurityLog } from '../security-log/security-log';
 import { getTeamMemberIds } from '../team';
@@ -16,7 +16,6 @@ import { addressOwner } from '../user/address-owner';
 import { referenceOfUser } from '../user/references';
 import { clientIpKey, requireMailbox } from './access';
 import { APP_PASSWORD_LENGTH, auth } from './auth';
-import type { ProtocolVia } from './protocol-rate-limit';
 import { checkProtocolAuthLimit, recordProtocolAuthFailure } from './protocol-rate-limit';
 
 type Refusal = { reason: ProtocolRefusal; who?: Reference };

@@ -315,6 +315,7 @@ describe('a value that starts with =', () => {
     // Over B2:B6, each rule reads B2 against A1.
     const keys: [ConditionalFormatConditionName, string, string, string][] = [
         ['greaterThan', '=A1', '', '=RC>R[-1]C[-1]'],
+        ['greaterThan', '= A1 ', '', '=RC> R[-1]C[-1]'],
         ['greaterThanOrEqual', '=$A$1', '', '=RC>=R1C1'],
         ['lessThan', '=A1', '', '=RC<R[-1]C[-1]'],
         ['lessThanOrEqual', '=A1', '', '=RC<=R[-1]C[-1]'],

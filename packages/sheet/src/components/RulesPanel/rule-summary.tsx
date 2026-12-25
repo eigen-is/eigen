@@ -6,21 +6,15 @@ import { formatDateOnly, isCalendarDay } from '@workspace/lib/date';
 import type { ConditionalFormatConditionName, DataValidationRule } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, DefaultRuleRecord } from '@workspace/lib/sheets/ops';
 import { cn } from '@workspace/ui/lib/utils';
+import { mapValues, upperFirst } from 'es-toolkit';
 import type { LucideIcon } from 'lucide-react';
 import { Calendar, Hash, Ruler, SquareCheck, SquareChevronDown, Type } from 'lucide-react';
 import type { Context, ValidationKind } from '../../state';
-import { conditionPhrase, refText, ruleFormula, validationKind } from '../../state';
+import { CONDITION_NAMES, conditionPhrase, refText, ruleFormula, validationKind } from '../../state';
 
 // A label such as "Equal to" keeps its last word, because the rule's value comes after it.
 export const CONDITION_LABELS: Readonly<Record<ConditionalFormatConditionName, string>> = {
-    greaterThan: 'Greater than',
-    greaterThanOrEqual: 'Greater than or equal to',
-    lessThan: 'Less than',
-    lessThanOrEqual: 'Less than or equal to',
-    equal: 'Equal to',
-    notEqual: 'Not equal to',
-    between: 'Between',
-    notBetween: 'Not between',
+    ...mapValues(CONDITION_NAMES, upperFirst),
     textContains: 'Text contains',
     occurrenceDate: 'Date is',
     duplicateValue: 'Duplicate value',
@@ -96,13 +90,20 @@ export function describeValidation(rule: Readonly<DataValidationRule>, { book }:
 }
 
 const SWATCH_CLASS = 'flex h-6 w-8 shrink-0 items-center rounded border border-border';
+// A rule's swatch shows the look a cell gets, and cells are on white in dark mode too.
+const PAPER_SWATCH_CLASS = cn(SWATCH_CLASS, 'eigen-paper bg-background');
 
 export function RuleSwatch({ rule }: { rule: Readonly<ConditionalFormatRecord> }) {
     if (rule.type === 'default') {
         const { fc, bg, bl, it, un, cl } = rule.look;
         return (
             <div
-                className={cn(`${SWATCH_CLASS} justify-center text-2xs font-medium`, bl && 'font-bold', it && 'italic')}
+                className={cn(
+                    PAPER_SWATCH_CLASS,
+                    'justify-center text-2xs font-medium',
+                    bl && 'font-bold',
+                    it && 'italic',
+                )}
                 // Two Tailwind classes would each set the line, so the style holds both.
                 style={{
                     backgroundColor: bg,
@@ -116,11 +117,14 @@ export function RuleSwatch({ rule }: { rule: Readonly<ConditionalFormatRecord> }
     }
     if (rule.type === 'colorGradation') {
         return (
-            <div className={SWATCH_CLASS} style={{ background: scaleGradient(rule.stops.map(({ color }) => color)) }} />
+            <div
+                className={PAPER_SWATCH_CLASS}
+                style={{ background: scaleGradient(rule.stops.map(({ color }) => color)) }}
+            />
         );
     }
     return (
-        <div className={`${SWATCH_CLASS} px-0.5`}>
+        <div className={cn(PAPER_SWATCH_CLASS, 'px-0.5')}>
             <div className="h-3 w-5 rounded-sm" style={{ backgroundColor: rule.color }} />
         </div>
     );
@@ -134,7 +138,7 @@ export function scaleGradient(colors: readonly string[]): string {
 export function ValidationSwatch({ rule }: { rule: Readonly<DataValidationRule> }) {
     const Icon = VALIDATION_TYPES[validationKind(rule)].icon;
     return (
-        <div className={`${SWATCH_CLASS} justify-center text-muted-foreground`}>
+        <div className={cn(SWATCH_CLASS, 'justify-center text-muted-foreground')}>
             <Icon className="size-4" aria-hidden="true" />
         </div>
     );

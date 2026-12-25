@@ -53,7 +53,8 @@ const MAX_WS_FRAME_BYTES = 128 * 1024 * 1024;
 // fast whatever the body holds.
 const MAX_STRANGER_BODY_BYTES = 1024 * 1024;
 const MAX_PARSED_BODY_BYTES = 32 * 1024 * 1024;
-// The routes that read their own body, or take one from the local mail server alone.
+// Routes without a session login, or that may take over 32 MiB. Each reads its own body, except the delivery from the
+// local mail server.
 const OWN_BODY_LIMIT =
     /^(\w+ \/(webdav|dav|scim)(\/|$)|POST \/(mail\/deliver\/[^/]+|mail\/[^/]+\/message\/draft\/attachment|admin\/backup\/artifacts|drive\/[^/]+\/[^/]+\/file\/[^/]+(\/import)?)$)/;
 // Per request: Elysia's store is shared, so concurrent requests would overwrite one start time.
@@ -88,6 +89,11 @@ export const app = new Elysia({
 })
     // serverTiming() leaks phase timings in response headers, so it is dev-only surface.
     .use((app) => (isProduction() ? app : app.use(serverTiming())))
+    // Elysia reads the whole body of a HEAD to count it, while Bun sends a GET's answer to a HEAD without its body. It
+    // stays the same Request: on a copy, server.timeout() and server.requestIP() do nothing.
+    .onRequest(({ request }) => {
+        if (request.method === 'HEAD') Object.defineProperty(request, 'method', { value: 'GET' });
+    })
     // DAV clients read the capability headers off OPTIONS, which CORS would answer first.
     .onRequest(({ request }) => {
         if (request.method !== 'OPTIONS') return;
@@ -123,7 +129,7 @@ export const app = new Elysia({
         }
         const origin = headers.get('origin');
         if (origin === null || getTrustedOrigins().includes(origin)) return;
-        if (!headers.has('upgrade') && ['GET', 'HEAD', 'OPTIONS'].includes(method)) return;
+        if (!headers.has('upgrade') && ['GET', 'OPTIONS'].includes(method)) return;
         const { pathname } = new URL(url);
         if (pathname.startsWith('/webdav') || pathname.startsWith('/dav')) return;
         throw new ApiError(403, 'Only a page of this server may do this');

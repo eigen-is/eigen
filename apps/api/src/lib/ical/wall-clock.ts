@@ -14,7 +14,7 @@ import {
 import type { Options } from 'rrule';
 import { RRule } from 'rrule';
 import type { EventToBuild } from './ical-component';
-import { inYear, isExpandableRrule, MAX_OCCURRENCES, MAX_RECURRENCE_START } from './recurrence-limits';
+import { inYear, isExpandableRrule, MAX_OCCURRENCES, MAX_RECURRENCE_START, stepsAhead } from './recurrence-limits';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -53,6 +53,8 @@ export function expandWallClock(
     if (from.getTime() > MAX_RECURRENCE_START) return [];
 
     const options = wallClockRule(rrule, tz);
+    // An older version stored such a rule, and every read of its calendar would hang.
+    if (!stepsAhead(options)) return [];
     const start = tz ? wallClockDate(dtstart, tz) : dtstart;
 
     return new RRule({ ...options, dtstart: startNear(options, start, from) })
@@ -66,7 +68,7 @@ export function expandWallClock(
 // A later start that yields the same dates from `from` on, so an old series costs no more than a new one. It moves by
 // whole intervals and stays a full period before `from`, because BYSETPOS counts wrong in a period cut by its start.
 function startNear({ freq, interval, count }: Partial<Options>, start: Date, from: Date): Date {
-    if (count) return start;
+    if (count && count > 0) return start;
     const step = interval || 1;
     if (freq === RRule.DAILY || freq === RRule.WEEKLY) {
         const period = (freq === RRule.DAILY ? 1 : 7) * step * DAY_MS;

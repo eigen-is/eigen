@@ -4,14 +4,8 @@ import type { Rect } from '@workspace/lib/sheets/ops';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import { Sheet } from '../../../engine/book/handle';
 import type { Context } from '../../../state/context';
-import { mergeMoveMain } from '../../../state/modules/cell';
-import {
-    calcSelectionInfo,
-    selectAll,
-    selectedRanges,
-    selectIsOverlap,
-    selectTitlesRange,
-} from '../../../state/modules/selection';
+import { grownOverMerges } from '../../../state/modules/cell';
+import { calcSelectionInfo, selectAll, selectedRanges, selectIsOverlap } from '../../../state/modules/selection';
 import { extendFocusTo, moveHighlightCell, moveHighlightRange } from '../../../state/modules/selection-move';
 import { workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
@@ -284,22 +278,10 @@ describe('the selection reads the book', () => {
         expect(selectIsOverlap(ctx)).toBe(true);
     });
 
-    test('the selected lines of a header come as runs of adjoining lines', () => {
-        expect(selectTitlesRange(new Set([4, 5, 6, 1, 2, 9]))).toEqual([[1, 2], [4, 5, 6], [9]]);
-        expect(selectTitlesRange(new Set())).toEqual([]);
-    });
-
     test('a selection grows over every merge it meets, and over those they reach', () => {
         const ctx = bookContext(workbookOf({ merges: ['B2:C3', 'C4:D5'] }));
-        const grown = mergeMoveMain(ctx, [1, 1], [2, 3], 0, 0, 0, 0);
-        expect(grown?.slice(0, 2)).toEqual([
-            [1, 3],
-            [1, 4],
-        ]);
-        expect(mergeMoveMain(ctx, [6, 6], [6, 6], 0, 0, 0, 0)?.slice(0, 2)).toEqual([
-            [6, 6],
-            [6, 6],
-        ]);
+        expect(grownOverMerges(ctx, { row: [2, 3], column: [1, 1] })).toEqual({ row: [1, 4], column: [1, 3] });
+        expect(grownOverMerges(ctx, { row: [6, 6], column: [6, 6] })).toEqual({ row: [6, 6], column: [6, 6] });
     });
 
     test('a move under frozen rows scrolls up past the frozen band', () => {

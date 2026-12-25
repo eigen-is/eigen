@@ -1,6 +1,3 @@
-// The filter menu reads the book: a column's values and dates, its colors, and the rows the other columns' filters
-// hide.
-
 import { describe, expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { shownFilterRect } from '../../../state/modules/filter';
@@ -118,6 +115,24 @@ describe('the filter menu reads the book', () => {
         expect(fcColors.map(({ color, checked }) => [color, checked])).toEqual([
             ['#000000', false],
             ['#00ff00', true],
+        ]);
+    });
+
+    test('a text color is the one the number format gives the value', () => {
+        const fa = '0;[Red]-0';
+        const ctx = bookContext(
+            workbookOf({
+                cells: { A2: 5, A3: -5 },
+                looks: [
+                    ['A2', { fa }],
+                    ['A3', { fa }],
+                ],
+            }),
+        );
+        const { fcColors } = getFilterColumnColors(ctx, 0, 0, 2);
+        expect(fcColors.map(({ color, rows }) => [color, rows])).toEqual([
+            ['#000000', [1]],
+            ['#ff0000', [2]],
         ]);
     });
 

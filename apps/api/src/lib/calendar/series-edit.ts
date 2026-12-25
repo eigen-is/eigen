@@ -9,6 +9,7 @@ import type ICAL from 'ical.js';
 import { ApiError } from '../core';
 import { copyResource } from '../ical';
 import type { EventPatch, VEventEdit, WriteContext } from '../ical/ical-component';
+import { MAX_RECURRENCE_START } from '../ical/recurrence-limits';
 import {
     computeOccurrenceTimes,
     DAY_MS,
@@ -60,14 +61,24 @@ export function editSeries(
         const edits = alone ?? (patch && seriesEdits(master, series, yields, key, patch, ctx, new Map()));
         return { scope: 'all', key: at, edits };
     }
+    // An imported file can hold edited dates after its rule has ended, and a cut there would give the rule a later end.
+    const { rrule: rule, startTime, timezone } = master;
+    const last = new Date(MAX_RECURRENCE_START);
+    const ended = !expandWallClock(rule, startTime, timezone, new Date(at), last, 1).length;
+    if (ended && patch && (!patch.rrule || patch.rrule === rule)) {
+        return { scope: 'this', key: at, edits: dateEdits(series, at, patch, ctx) };
+    }
     const later = new Map(keys.filter((date) => date >= at).map((date) => [date, null]));
-    const rrule = truncateRRule(master.rrule, at, master);
-    const cut: Edits = new Map([[null, { kind: 'patch', patch: { rrule }, ctx, moves: later }]]);
+    const cut: Edits = ended
+        ? new Map([...later.keys()].flatMap((date) => [...dateEdits(series, date, null, ctx)]))
+        : new Map([[null, { kind: 'patch', patch: { rrule: truncateRRule(rule, at, master) }, ctx, moves: later }]]);
     if (!patch) return { scope: 'this-and-following', key: at, edits: cut };
     // The later half starts at the date's own slot, and a COUNT keeps what the earlier half didn't spend.
     const before = new Date(Date.parse(at) - 1);
-    const spent = expandWallClock(master.rrule, master.startTime, master.timezone, seriesDay(master), before).length;
-    const left = master.rrule.replace(/COUNT=(\d+)/i, (_, count) => `COUNT=${Number(count) - spent}`);
+    const left = rule.replace(/COUNT=(\d+)/i, (_, count) => {
+        const spent = expandWallClock(rule, startTime, timezone, seriesDay(master), before).length;
+        return `COUNT=${Number(count) - spent}`;
+    });
     const rest = {
         master: { ...master, ...computeOccurrenceTimes(master, at), rrule: left },
         dates: series.dates.filter((date) => later.has(date.recurrenceDate ?? '')),

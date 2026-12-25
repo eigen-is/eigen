@@ -25,6 +25,7 @@ import type { LegendItem } from './legend';
 import { placeLegend } from './legend';
 import { inlineRowCount } from './limits';
 import { layoutPie, sliceColor } from './pie';
+import { holdValue } from './scales';
 import { rectangle } from './shapes';
 
 // Every line a chart draws in place of a plot.
@@ -41,9 +42,6 @@ export const CHART_MESSAGES = {
 // mark costs far more than a flat one, and every viewer, copy and export draws it again.
 export const MAX_SKETCH_POINTS = 200;
 
-// Keeps sums and spans finite whatever a cell holds; nothing plots past it anyway.
-const MAX_VALUE = 1e100;
-
 export function layoutChart({ spec, data, sourceFormats, ...box }: ChartLayoutInput): ChartLayout {
     const ctx = chartContext(box, spec.chart.fontFamily);
     const background = backgroundShapes(ctx);
@@ -54,7 +52,7 @@ export function layoutChart({ spec, data, sourceFormats, ...box }: ChartLayoutIn
     const values = data.series.map((series) =>
         Array.from({ length: count }, (_, i) => {
             const value = series.values[i] ?? null;
-            return value === null ? null : Math.min(MAX_VALUE, Math.max(-MAX_VALUE, value));
+            return value === null ? null : holdValue(value);
         }),
     );
     if (values.every((row) => row.every((value) => value === null))) return message(CHART_MESSAGES.noData);

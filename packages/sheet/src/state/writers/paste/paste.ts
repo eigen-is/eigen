@@ -84,10 +84,8 @@ function pasteCut(
     ctx: Context,
     apply: Apply,
     { dataSheetId, copyRange: [range] }: CopyState,
-    { row, column, row_focus, column_focus }: Selection,
+    { row: [top], column: [left] }: Selection,
 ) {
-    const top = row_focus ?? row[0];
-    const left = column_focus ?? column[0];
     const from: Rect = [range.row[0], range.column[0], range.row[1], range.column[1]];
     if (!moveCells(ctx, apply, dataSheetId, from, top, left)) return;
     ctx.copyState = undefined;

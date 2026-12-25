@@ -116,13 +116,16 @@ function FolderForm({
     const rename = useRenameMailbox();
     const save = folder ? rename : create;
     const typed = name.trim().normalize('NFC');
-    const problem = mailboxNameProblem(typed);
+    // A mail app can give a folder a name Eigen refuses, such as Spam, and Save without a change still has to close.
+    const unchanged = !!folder && name.trim() === initial;
+    const problem = !unchanged && mailboxNameProblem(typed);
 
     return (
         <FormDialogForm
             changed={name !== initial}
             submitLabel={folder ? 'Save' : 'Create'}
             onSubmit={async () => {
+                if (unchanged) return;
                 if (problem) return false;
                 try {
                     if (folder) await onRenamed(await rename.mutateAsync({ mailbox: folder.path, name: typed }));

@@ -12,7 +12,7 @@ import { cn } from '@workspace/ui/lib/utils';
 import { ChevronsLeft, ChevronsRight, LayoutGrid, Plus } from 'lucide-react';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
-import { addSheet, selectSheet } from '../../state/writers/layout';
+import { saveAndAddSheet, selectSheet } from '../../state/writers/layout';
 import { SheetItem } from './SheetItem';
 import { SelectionStats } from './selection-stats';
 
@@ -42,8 +42,8 @@ export function SheetTab() {
         });
     };
 
-    // The scroll buttons show while the tabs overflow the strip, which resizes with the stats beside it, and a tab with
-    // its name. A new observer measures at once, so there is one per list of tabs, not one per edit.
+    // The strip resizes with the stats beside it and a tab with its name, so both are observed. A new observer measures
+    // at once, so there is one per list of tabs, not one per edit.
     // biome-ignore lint/correctness/useExhaustiveDependencies: another list of sheets has tab elements not yet observed
     useEffect(() => {
         const container = tabContainerRef.current;
@@ -60,7 +60,7 @@ export function SheetTab() {
                 <button
                     type="button"
                     className={iconButtonClass}
-                    onClick={() => setContext(addSheet)}
+                    onClick={() => saveAndAddSheet(setContext)}
                     aria-label="New sheet"
                 >
                     <Plus width={16} height={16} aria-hidden="true" />

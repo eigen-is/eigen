@@ -6,8 +6,8 @@
 
 import { pressClosesMenu } from '@workspace/ui/components/menubar';
 import type { Context } from '../context';
-import { caretTakesRange, cellFocus, deselectFloatingObject, getCellDataValidation } from '../modules';
-import { mergeBorder, mergeMoveMain } from '../modules/cell';
+import { cellFocus, deselectFloatingObject, getCellDataValidation } from '../modules';
+import { mergeBorder } from '../modules/cell';
 import { openCellEditor } from '../modules/cell-editor';
 import type { CellGlyph } from '../modules/cell-glyph';
 import { cellGlyphAt } from '../modules/cell-glyph';
@@ -15,8 +15,7 @@ import { getFilterButtonAtPosition } from '../modules/filter';
 import { pickFormulaRange, takesFormulaReference } from '../modules/formula-range';
 import { showLinkCard } from '../modules/hyperlink';
 import { colLocation, rowLocation, sheetPoint } from '../modules/location';
-import { cellSelection, normalizeSelection, reshaped, selectAll } from '../modules/selection';
-import { cellRange, extendSelectionGeometry, wholeLineRange } from '../modules/selection-geometry';
+import { cellSelection, extendSelection, extendWholeLines, normalizeSelection, selectAll } from '../modules/selection';
 import type { Apply } from '../session';
 import type { GlobalCache } from '../types';
 import { toggleTickBox } from '../writers/cells';
@@ -42,8 +41,6 @@ export function swallowMenuPress(ctx: Context, globalCache: GlobalCache, e: Mous
     return true;
 }
 
-// True when a filter button took the press, so the cell input is not focused: its scroll would close the menu the
-// press just opened.
 export function handleCellAreaMouseDown(
     ctx: Context,
     apply: Apply,
@@ -70,9 +67,9 @@ export function handleCellAreaMouseDown(
                 y: e.clientY - (y - filterButton.top) + filterButton.height,
                 col: filterButton.col,
             };
-            // Focusing the overlay on this press would close the menu through its onFocusOutside.
+            // A focus that moves on this press would close the menu through its onFocusOutside.
             e.preventDefault();
-            return true;
+            return;
         }
     }
 
@@ -80,10 +77,8 @@ export function handleCellAreaMouseDown(
     const [rowStart, rowEnd, rowAt] = rowLocation(y, ctx.visibledatarow);
     const [columnStart, columnEnd, columnAt] = colLocation(x, ctx.visibledatacolumn);
     const merge = mergeBorder(ctx, rowAt, columnAt);
-    const rows = merge?.row ?? [rowStart, rowEnd, rowAt, rowAt];
-    const columns = merge?.column ?? [columnStart, columnEnd, columnAt, columnAt];
-    const [top, bottom, row, lastRow] = rows;
-    const [left, right, column, lastColumn] = columns;
+    const [top, , row, lastRow] = merge?.row ?? [rowStart, rowEnd, rowAt, rowAt];
+    const [left, , column, lastColumn] = merge?.column ?? [columnStart, columnEnd, columnAt, columnAt];
 
     if (ctx.pickingRange) ctx.linkCard = undefined;
     else showLinkCard(ctx, row, column, false, true);
@@ -112,16 +107,12 @@ export function handleCellAreaMouseDown(
     // A right-click inside the selection keeps it for the menu.
     if (e.button === 2 && inSelection(ctx, row, column)) return;
 
-    ctx.scrolling = true;
+    ctx.dragging = true;
 
     if (ctx.editingCellPosition.length > 0) {
         if (takesFormulaReference(ctx)) {
             // The selection stays as it is: a new one would end the edit.
-            pickFormulaRange(ctx, e, cellInput, fxInput, {
-                range: cellRange(rows, columns),
-                row: rows,
-                column: columns,
-            });
+            pickFormulaRange(ctx, e, cellInput, fxInput, 'cells', row, column);
             return;
         }
         // A refused edit stays open, and the press selects nothing.
@@ -129,41 +120,10 @@ export function handleCellAreaMouseDown(
     }
     ctx.selectionActive = true;
 
-    // Each arm sets only lines and a focus: normalizeSelection below sets every selection's pixels.
+    // Shift aside, each arm sets only lines and a focus: normalizeSelection below sets every selection's pixels.
     const pressed = { row: [row, lastRow], column: [column, lastColumn], row_focus: row, column_focus: column };
     if (e.shiftKey) {
-        const from = ctx.selections?.at(-1);
-        if (
-            from &&
-            from.top != null &&
-            from.left != null &&
-            from.height != null &&
-            from.width != null &&
-            from.row_focus != null &&
-            from.column_focus != null
-        ) {
-            let toRows = extendSelectionGeometry(
-                from.top,
-                from.height,
-                from.row,
-                from.row_focus,
-                top,
-                bottom,
-                row,
-            ).selected;
-            let toColumns = extendSelectionGeometry(
-                from.left,
-                from.width,
-                from.column,
-                from.column_focus,
-                left,
-                right,
-                column,
-            ).selected;
-            const grown = mergeMoveMain(ctx, toColumns, toRows, 0, 0, 0, 0);
-            if (grown) [toColumns, toRows] = grown;
-            ctx.selections = [...(ctx.selections ?? []).slice(0, -1), reshaped(from, toRows, toColumns)];
-        }
+        extendSelection(ctx, { row, column });
     } else if (e.ctrlKey || e.metaKey) {
         // Cmd/Ctrl+click on a selected cell deselects it. A duplicate range would collide on the overlay's React key
         // and leave a stuck highlight until reload.
@@ -186,15 +146,7 @@ export function handleCellAreaMouseDown(
 }
 
 export function handleCellAreaDoubleClick(ctx: Context, e: MouseEvent, cellArea: HTMLElement) {
-    if (
-        ctx.pickingRange ||
-        (ctx.editingCellPosition.length > 0 && ctx.picker.started) ||
-        ctx.picker.dragColumn ||
-        ctx.picker.dragRow ||
-        caretTakesRange(ctx)
-    ) {
-        return;
-    }
+    if (ctx.pickingRange || takesFormulaReference(ctx)) return;
 
     const { x, y } = sheetPoint(ctx, e, cellArea);
 
@@ -258,15 +210,15 @@ export function handleContextMenu(
         if (!(point.metaKey || point.ctrlKey)) ctx.selections = [pressed];
         else if (ctx.selections) ctx.selections = [...ctx.selections, pressed];
     } else if (area === 'rowHeader') {
-        const [start, end, row] = rowLocation(y, ctx.visibledatarow);
+        const row = rowLocation(y, ctx.visibledatarow)[2];
         if (inSelection(ctx, row, null)) return;
-        ctx.selections = [{ ...wholeLineRange(ctx, 'row', [row, row], start, end - start - 1, row), row_select: true }];
+        ctx.selections = [{ row: [row, row], column: [0, 0] }];
+        extendWholeLines(ctx, 'row', row);
     } else if (area === 'columnHeader') {
-        const [start, end, column] = colLocation(x, ctx.visibledatacolumn);
+        const column = colLocation(x, ctx.visibledatacolumn)[2];
         if (inSelection(ctx, null, column)) return;
-        ctx.selections = [
-            { ...wholeLineRange(ctx, 'column', [column, column], start, end - start - 1, column), column_select: true },
-        ];
+        ctx.selections = [{ row: [0, 0], column: [column, column] }];
+        extendWholeLines(ctx, 'column', column);
     } else if (area === 'corner') {
         selectAll(ctx);
     }

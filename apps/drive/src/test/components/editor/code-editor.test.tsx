@@ -82,11 +82,23 @@ async function openEditor(content = 'first draft') {
     ({ unmount } = await renderInDocument(createElement(RouterProvider, { router })));
 
     const text = () => document.querySelector<HTMLElement>('.cm-content');
-    const type = async (insert = 'more ') => {
+    const codeMirror = () => {
         const dom = document.querySelector<HTMLElement>('.cm-editor');
         const view = dom && EditorView.findFromDOM(dom);
         if (!view) throw new Error('the editor drew no CodeMirror view');
-        await act(async () => view.dispatch({ changes: { from: 0, insert } }));
+        return view;
+    };
+    const type = async (insert = 'more ') => {
+        await act(async () => codeMirror().dispatch({ changes: { from: 0, insert } }));
+    };
+    const pressEnterAtEnd = async () => {
+        const view = codeMirror();
+        await act(async () => {
+            view.dispatch({ selection: { anchor: view.state.doc.length } });
+            view.contentDOM.dispatchEvent(
+                new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }),
+            );
+        });
     };
     const button = (name: string) => {
         const found = [...document.querySelectorAll('button')].find(
@@ -95,10 +107,11 @@ async function openEditor(content = 'first draft') {
         if (!found) throw new Error(`no ${name} button`);
         return found;
     };
-    // A press focuses the button, as in a browser.
+    // A press focuses the button unless its mousedown is prevented, as in a browser.
     const click = async (name: string) => {
         await act(async () => {
-            button(name).focus();
+            const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+            if (button(name).dispatchEvent(press)) button(name).focus();
             button(name).click();
         });
         // Radix gives the focus back to the page from the next task on.
@@ -128,7 +141,7 @@ async function openEditor(content = 'first draft') {
         return event.defaultPrevented;
     };
     const at = () => router.state.location.pathname;
-    return { done, text, type, click, pressModS, leaveForRecent, unload, at };
+    return { done, text, type, pressEnterAtEnd, click, pressModS, leaveForRecent, unload, at };
 }
 
 const asking = () => document.body.textContent?.includes('Discard changes?') ?? false;
@@ -154,11 +167,47 @@ test('Mod+S saves against the opened version and stays, and the next save sends 
     expect(editor.done).toHaveBeenCalledTimes(1);
 });
 
-test('a file with CRLF endings keeps them, so one typed character is all a save changes', async () => {
-    const editor = await openEditor('one\r\ntwo\r\n');
+test.each([
+    ['a CRLF file keeps CRLF', 'one\r\ntwo\r\n', 'xone\r\ntwo\r\n'],
+    ['a file of lone CRs keeps them', 'one\rtwo\r', 'xone\rtwo\r'],
+    ['a log keeps LF, though its progress bar left more CRs', '10%\r20%\r30%\ndone\r', 'x10%\n20%\n30%\ndone\n'],
+    ['one CRLF line in an LF file becomes LF', 'one\r\ntwo\nthree\n', 'xone\ntwo\nthree\n'],
+    ['one LF line in a CRLF file becomes CRLF', 'one\r\ntwo\r\nthree\n', 'xone\r\ntwo\r\nthree\r\n'],
+])('%s when one typed character is saved', async (_, opened, saved) => {
+    const editor = await openEditor(opened);
     await editor.type('x');
     await editor.click('Save');
-    expect(server.sent.map(({ content }) => content)).toEqual(['xone\r\ntwo\r\n']);
+    expect(server.sent.map(({ content }) => content)).toEqual([saved]);
+});
+
+test.each([
+    ['a tab-indented file continues with a tab', 'one\n\ttwo', 'one\n\ttwo\n\t'],
+    [
+        'a space-indented file stays on spaces, though one line starts with a tab',
+        '    one\n\ttwo\n    three',
+        '    one\n\ttwo\n    three\n    ',
+    ],
+    [
+        'a comment block whose lines start with one space leaves a tab-indented file on tabs',
+        '/*\n * one\n * two\n */\n\tthree',
+        '/*\n * one\n * two\n */\n\tthree\n\t',
+    ],
+])('Enter: %s', async (_, opened, saved) => {
+    const editor = await openEditor(opened);
+    await editor.pressEnterAtEnd();
+    await editor.click('Save');
+    expect(server.sent.map(({ content }) => content)).toEqual([saved]);
+});
+
+test('Undo and Redo keep the caret in the text', async () => {
+    const editor = await openEditor();
+    await editor.type();
+    await editor.click('Undo');
+    expect(editor.text()?.textContent).toBe('first draft');
+    expect(document.activeElement === editor.text()).toBe(true);
+    await editor.click('Redo');
+    expect(editor.text()?.textContent).toBe('more first draft');
+    expect(document.activeElement === editor.text()).toBe(true);
 });
 
 test('a byte order mark stays first, so text typed at the start lands after it', async () => {

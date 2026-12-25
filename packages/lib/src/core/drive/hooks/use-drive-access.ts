@@ -24,7 +24,6 @@ import { useBreadcrumb } from './reads';
 import { useCheckPermissions } from './sharing';
 
 type DriveAccess = {
-    baseDirectList: readonly DirectAccessItem[];
     directList: readonly DirectAccessItem[];
     inheritedList: readonly InheritedAccessItem[];
     allEntries: readonly DriveAccessItem[];
@@ -64,7 +63,6 @@ function withoutCovered<T extends OpenAccess>(accesses: readonly T[]): T[] {
 // them gives. allEntries has each reference once, by the entry that gives the most. Not enabled, it asks nothing.
 export function useDriveAccess(
     path: DrivePath,
-    overrideDirectList?: readonly DirectAccessItem[],
     preloadedBreadcrumb?: readonly DrivePath[],
     enabled: boolean = true,
 ): DriveAccess {
@@ -78,7 +76,7 @@ export function useDriveAccess(
     const publicLinks = usePublicConfig().data?.publicLinks;
 
     // A Drive owner is a user or a team, so its owner id always parses; the server's path still types it a string.
-    const baseDirectList = useMemo<DirectAccessItem[]>(() => {
+    const directList = useMemo<DirectAccessItem[]>(() => {
         const owner = parseReference(path.ownerId)?.ref;
         return [
             ...(owner ? [{ id: owner, read: true, write: true, owner: true }] : []),
@@ -87,8 +85,6 @@ export function useDriveAccess(
                 .map((access) => ({ id: access.id, read: access.read, write: access.write, owner: false })),
         ];
     }, [path.acl, path.ownerId]);
-
-    const directList = overrideDirectList ?? baseDirectList;
 
     // Nearest first, and undefined until they are known. An item without a parent has none.
     const folders = useMemo(() => {
@@ -134,7 +130,7 @@ export function useDriveAccess(
         };
     }, [path, folders, publicLinks]);
 
-    return { baseDirectList, directList, inheritedList, allEntries, folderAccess, openAccess, foldersFailed };
+    return { directList, inheritedList, allEntries, folderAccess, openAccess, foldersFailed };
 }
 
 export function useIsEffectiveOwnerOf(): (ownerId: string) => boolean {
@@ -165,9 +161,8 @@ export function useCanWriteFolder(ownerId: string, mountId: string, pathId: stri
     return isOwner || permissions?.canWrite;
 }
 
-// Whether the user holds write by name on an item in or at a folder, as the server decides it. Write from "Anyone signed
-// in can edit" changes the content only, so it neither moves the item nor shares it. Until the folder's chain loads,
-// only the item itself counts.
+// Whether the user holds write by name on an item in or at a folder, which moving and sharing it need. Write from
+// "Anyone signed in can edit" changes the content only.
 export function useWritesByName(ownerId: string, mountId: string, folderId: string): (item: DrivePath) => boolean {
     const { user } = useAuth();
     const isGuest = useIsGuest();

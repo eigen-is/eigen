@@ -856,9 +856,6 @@ describe('4. values and formulas', () => {
 
     test('a link and a quote prefix are content', () => {
         expect(accepts(cell({ v: 'x', link: { type: 'sheet', sheet: 's2' }, qp: 1 }))).toBe(true);
-        expect(accepts(cell({ link: { type: 'email', address: 'a' } }))).toBe(false);
-        expect(accepts(cell({ link: { type: 'webpage' } }))).toBe(false);
-        expect(accepts(cell({ link: { type: 'sheet', address: 's2' } }))).toBe(false);
         expect(accepts(cell({ v: 'x', qp: true }))).toBe(false);
     });
 

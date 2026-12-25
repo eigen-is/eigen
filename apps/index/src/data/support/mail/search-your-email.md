@@ -6,7 +6,7 @@ category: Basics
 tags: [mail, search, find, email]
 related: [mail/get-started]
 order: 30
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 Find a message by who sent it, who it went to, its subject, or its text. Search the folder you're in, or all your mail at once.
@@ -15,7 +15,7 @@ Find a message by who sent it, who it went to, its subject, or its text. Search 
 
 1. Open the folder from the sidebar, such as **Inbox** or **Sent**.
 2. Click the **Search emails...** box at the top of the list.
-3. Type what you're looking for. The list narrows as you type.
+3. Type what you're looking for. The list narrows as you type, from the second letter.
 
 To see the whole folder again, delete the text from the box.
 

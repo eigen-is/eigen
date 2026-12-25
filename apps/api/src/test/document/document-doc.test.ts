@@ -20,6 +20,7 @@ import {
     readEigendocPage,
     readEigendocStyle,
 } from '../../lib/document/doc';
+import { docSchema } from '../../lib/document/doc-schema';
 import { captureCollabSource } from '../../lib/document/transform/collab-source';
 import { getHome } from '../../lib/home/get-home';
 import { seedBand, seedEigendoc } from '../fixtures/golden-documents';
@@ -180,6 +181,12 @@ describe('document/doc', () => {
             });
             doc.destroy();
         });
+    });
+
+    // The renderers read a stored doc through docSchema's twin, whose marks are in reverse, and doc-export covers that one.
+    test('docSchema makes a cell with a forged span one without', () => {
+        const cell = { type: 'tableCell', attrs: { colspan: 1e9 }, content: [{ type: 'paragraph' }] };
+        expect(docSchema().nodeFromJSON(cell).attrs['colspan']).toBe(1);
     });
 
     test('a doc with no page or style map reads the default page and Normal', () => {

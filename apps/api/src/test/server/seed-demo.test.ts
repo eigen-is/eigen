@@ -354,21 +354,31 @@ describe.skipIf(!runSlow)('seed-demo', () => {
             expect(memberMail).toBeGreaterThan(0);
 
             // The crew answers the public from its team mailbox: every answer is in its Sent box and went out as the
-            // team, and only the messages nobody answered are unread.
+            // team, only the messages nobody answered are unread, and the one about lost property is in a folder.
             const crewEmail = `${TEAM_LOCALPART}@${MAIL_DOMAIN}`;
             expect(query(usersDb, 'SELECT address, team_id AS teamId, mailbox FROM mail_address')).toEqual([
                 { address: crewEmail, teamId, mailbox: 1 },
             ]);
-            const crewMail = query<{ mailbox: string; fromAddress: string; isRead: number; isReplied: number }>(
+            const crewMail = query<{
+                mailbox: string;
+                fromAddress: string;
+                subject: string;
+                isRead: number;
+                isReplied: number;
+            }>(
                 join(root, 'team', teamId, 'eigen.mail', 'mail.db'),
-                'SELECT mailbox, fromAddress, isRead, isReplied FROM emails',
+                'SELECT mailbox, fromAddress, subject, isRead, isReplied FROM emails',
             );
             const crewMessages = MAILS.filter((mail) => mail.to === TEAM_NAME).flatMap((mail) => mail.messages);
             const answers = crewMail.filter((email) => email.mailbox === MAILBOX_SENT);
             expect(answers.map((email) => email.fromAddress)).toEqual(
                 crewMessages.filter((message) => !message.fromExternal).map(() => crewEmail),
             );
-            const questions = crewMail.filter((email) => email.mailbox === MAILBOX_INBOX);
+            const questions = crewMail.filter((email) => email.mailbox !== MAILBOX_SENT);
+            const filed = questions.filter((email) => email.mailbox !== MAILBOX_INBOX);
+            expect(filed.map(({ mailbox, subject }) => ({ mailbox, subject }))).toEqual([
+                { mailbox: 'Lost and found', subject: 'Left my raincoat last year' },
+            ]);
             expect(questions.length).toBe(crewMessages.length - answers.length);
             expect(questions.filter((email) => email.isRead !== email.isReplied)).toEqual([]);
             expect(questions.filter((email) => !email.isRead).length).toBe(questions.length - answers.length);

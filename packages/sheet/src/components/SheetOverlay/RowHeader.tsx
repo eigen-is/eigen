@@ -18,6 +18,7 @@ import {
     handleSizeHandleMouseDown,
     overlayRegionForCell,
     rowLocation,
+    rowLocationByIndex,
     sheetPoint,
 } from '../../state';
 import { useSheetContextMenu } from '../ContextMenu/useSheetContextMenu';
@@ -29,30 +30,28 @@ export const RowHeader: React.FC = () => {
     const freeze = useFreeze();
     const cellmainHeight = useWorkbook((c) => c.cellmainHeight);
     const rowsResizing = useWorkbook((c) => c.rowsResizing);
+    const rowEdges = useWorkbook((c) => c.visibledatarow);
     const allowEdit = useWorkbook((c) => c.allowEdit);
     const pickingRange = useWorkbook((c) => c.pickingRange);
     const { onContextMenu, openAtPoint, anchor: rowMenuAnchor } = useSheetContextMenu('row');
     // A long press opens the row menu on touch, as it does on the cell area. A touch browser sends no contextmenu,
     // so without it a header has no menu there.
     const longPress = useLongPress<null>((_item, x, y) => openAtPoint(x, y));
-    const [hoverLocation, setHoverLocation] = useState({
-        row: -1,
-        row_pre: -1,
-        row_index: -1,
-    });
+    // The row under the pointer, or -1.
+    const [hovered, setHovered] = useState(-1);
+    // While a resize runs, the handle stays with the row it resizes, wherever the pointer goes.
+    const line = useWorkbook((c) => (c.rowsResizing ? c.rowsResizeStart[1] : hovered));
 
     const onMouseMove = useCallback(
         (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
             const ctx = getContext();
+            // The resized row keeps the hover, as a drag that ends on the header moves its edge to the pointer.
             if (ctx.rowsResizing) return;
             const cellArea = refs.cellArea.current;
             if (!cellArea) return;
-            const [row_pre, row, row_index] = rowLocation(sheetPoint(ctx, e, cellArea).y, ctx.visibledatarow);
-            if (row_pre !== hoverLocation.row_pre || row !== hoverLocation.row) {
-                setHoverLocation({ row_pre, row, row_index });
-            }
+            setHovered(rowLocation(sheetPoint(ctx, e, cellArea).y, ctx.visibledatarow)[2]);
         },
-        [getContext, hoverLocation.row, hoverLocation.row_pre, refs.cellArea],
+        [getContext, refs.cellArea],
     );
 
     const onMouseDown = useCallback(
@@ -78,10 +77,7 @@ export const RowHeader: React.FC = () => {
         [getContext, refs.cellArea, refs.globalCache, refs.cellInput, refs.fxInput, setContext],
     );
 
-    const onMouseLeave = useCallback(() => {
-        if (getContext().rowsResizing) return;
-        setHoverLocation({ row: -1, row_pre: -1, row_index: -1 });
-    }, [getContext]);
+    const onMouseLeave = useCallback(() => setHovered(-1), []);
 
     const onRowSizeHandleMouseDown = useCallback(
         (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
@@ -116,7 +112,11 @@ export const RowHeader: React.FC = () => {
     const headerWidth = SHEET_ROW_HEADER_WIDTH - 1.5;
     const rowFreeze: Freeze | undefined = freeze?.rows ? { rows: freeze.rows } : undefined;
     const regions = computeRowHeaderRegions(rowFreeze, headerWidth, cellmainHeight);
-    const hoverRegion = overlayRegionForCell(regions, rowFreeze, hoverLocation.row_index, 0);
+
+    // A row past the edges laid out, such as after a switch to a smaller sheet, shows nothing.
+    const laidOut = line >= 0 && line < rowEdges.length;
+    const [start, end] = laidOut ? rowLocationByIndex(line, rowEdges) : [0, 0];
+    const hoverRegion = overlayRegionForCell(regions, rowFreeze, line, 0);
 
     // A read-only grid changes no lines, and while a field picks a range a press on a header only selects.
     const changesLines = allowEdit && !pickingRange;
@@ -146,26 +146,26 @@ export const RowHeader: React.FC = () => {
                             <HeaderSelection axis="row" thickness={headerWidth} />
                         </OverlayRegion>
                     ))}
-                    {/* The hover highlight and the resize handle exist once, in the region that holds the hovered row.
-                        A read-only grid has no resize handle, as a resize there would be dropped. */}
+                    {/* The hover highlight and the resize handle exist once, in the region that holds the hovered or
+                        resized row. A read-only grid has no resize handle, as a resize there would be dropped. */}
                     <OverlayRegion {...hoverRegion}>
                         {changesLines && (
                             <div
                                 className="sheet-rows-change-size"
                                 onMouseDown={onRowSizeHandleMouseDown}
                                 style={{
-                                    top: hoverLocation.row - 5,
+                                    top: end - 5,
                                     width: headerWidth,
                                     opacity: rowsResizing ? 1 : 0,
                                 }}
                             />
                         )}
-                        {!rowsResizing && hoverLocation.row_index >= 0 ? (
+                        {!rowsResizing && laidOut ? (
                             <div
                                 className="sheet-row-header-hover"
                                 style={{
-                                    top: hoverLocation.row_pre,
-                                    height: hoverLocation.row - hoverLocation.row_pre - 1,
+                                    top: start,
+                                    height: end - start - 1,
                                     width: headerWidth,
                                     display: 'block',
                                 }}
