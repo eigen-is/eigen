@@ -364,7 +364,9 @@ test.each([
     await grid.peers(op);
     await grid.enter(CELL_EDITOR);
     expect(toastError.mock.calls).toEqual([
-        ['The row or column you were typing in is gone. Copy your text, then clear the text or press Escape.'],
+        [
+            'The row or column you were typing in is gone. Copy your text, then clear it and press Enter, or press Escape.',
+        ],
     ]);
     // A press on another cell saves the text first too, and selects nothing while it is refused.
     await grid.pressCell(7, 5);

@@ -2166,8 +2166,6 @@ describe('the door: an edit shows at once', () => {
     });
 });
 
-// A checklist as the import fits it: each row as tall as the two wrapped lines of its description, a merge across two
-// columns with links in its text, and no row sized by hand, as Google Sheets writes such a sheet.
 describe('the door: rows and columns that move under the addresses the grid holds', () => {
     test("a peer's row and column in one frame move the open cell and the selection in the version that shows them", () => {
         const { session, sheet, land, document } = door([{ id: 'S', cells: { B3: 'mine' } }]);
@@ -2515,6 +2513,8 @@ describe('the door: rows and columns that move under the addresses the grid hold
     });
 });
 
+// A checklist as the import fits it: each row as tall as the two wrapped lines of its description, a merge across two
+// columns with links in its text, and no row sized by hand, as Google Sheets writes such a sheet.
 describe('the door: a tick box beside a merged description', () => {
     // Two lines of 10 pt, as the import and the row fit both fit them.
     const FITTED = 33;

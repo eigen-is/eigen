@@ -88,11 +88,9 @@ export function onCellsMoveEnd(
     container: HTMLDivElement,
 ) {
     showMovePreview(container, null);
-    const stayed = globalCache.dragCellStartPos != null;
-    globalCache.dragCellStartPos = undefined;
     if (!ctx.cellSelectMoving) return;
     ctx.cellSelectMoving = false;
-    if (stayed) return;
+    if (globalCache.dragCellStartPos != null) return;
 
     const last = ctx.selections?.at(-1);
     if (last == null) return;
