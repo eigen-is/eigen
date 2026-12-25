@@ -2,7 +2,7 @@ import { expect, mock, spyOn, test } from 'bun:test';
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { MAX_HELP_TEXT, MAX_LIST_OPTIONS, MAX_SHORT_TEXT } from '@workspace/lib/sheets/limits';
-import type { Batch, Op, Rect, Scalar, ValidationRecord } from '@workspace/lib/sheets/ops';
+import type { Rect, Scalar, ValidationRecord } from '@workspace/lib/sheets/ops';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
@@ -122,7 +122,7 @@ async function mount(rules: Record<string, ValidationRecord> = {}, cells?: Sheet
         notice: () => grid.container.querySelector('[role="status"] span')?.textContent,
         says: (text: string) => grid.find('[data-slot="detail-column"]').textContent?.includes(text),
         rule: (id: string) => grid.book().sheet('s1')?.records('validation').get(id),
-        peer: (...ops: Op[]) => grid.peers({ g: 0, now: 45_000, seed: 1, ops } satisfies Batch),
+        peer: grid.peers,
         focusCell: () => {
             const selection = grid.context().selections?.at(-1);
             return [selection?.row_focus, selection?.column_focus];

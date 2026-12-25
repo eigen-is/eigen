@@ -284,12 +284,7 @@ test("a peer's row resize leaves a typed range", async () => {
     await grid.pressCell(2, 1);
     await grid.focus(grid.field);
     const before = grid.context().selections;
-    await grid.peers({
-        g: 0,
-        now: 45_000,
-        seed: 1,
-        ops: [{ kind: 'format', sheet: 's1', lines: 'rows', spans: [[0, 0]], set: { size: 60 } }],
-    });
+    await grid.peers({ kind: 'format', sheet: 's1', lines: 'rows', spans: [[0, 0]], set: { size: 60 } });
     expect(grid.context().selections).not.toBe(before);
     expect(grid.field.value).toBe('D4');
 });

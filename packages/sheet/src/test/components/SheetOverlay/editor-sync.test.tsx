@@ -7,7 +7,7 @@ import type { Context } from '../../../state/context';
 installHappyDom();
 
 const { act } = await import('react');
-const { CELL_EDITOR, EDITORS, FORMULA_BAR, mountWorkbook } = await import('../mounted-workbook');
+const { CELL_EDITOR, EDITORS, FORMULA_BAR, lines, mountWorkbook } = await import('../mounted-workbook');
 const { selectionTextOffsets, selectTextOffsets } = await import('../../../state/modules/cursor');
 const { toast } = await import('sonner');
 
@@ -43,13 +43,7 @@ async function mount(d5: CellContent | null = null, hooks: Hooks = {}) {
             selectTextOffsets(field, caret, caret);
         });
     const stored = () => grid.book().sheet('s1')?.content(4, 3);
-    // A peer's batch, and the frame that shows it.
-    const peers = (...ops: Op[]) =>
-        act(async () => {
-            await grid.peers({ g: 0, now: 45_000, seed: 1, ops });
-            await new Promise((resolve) => requestAnimationFrame(resolve));
-        });
-    return { ...grid, peers, text, enter, change, input, stored };
+    return { ...grid, text, enter, change, input, stored };
 }
 
 test('the formula bar shows the cell pressed after a text was typed in another', async () => {
@@ -317,15 +311,6 @@ test.each(EDITORS)('typing goes on behind a cell pressed after a pasted referenc
     await grid.pressCell(1, 1);
     expect(grid.text(selector)).toBe('=A1+B2');
     expect(document.getSelection()?.anchorNode?.parentElement?.closest('span')?.textContent).toBe('B2');
-});
-
-const lines = (rows: boolean, insert: boolean, line: number): Op => ({
-    kind: 'lines',
-    sheet: 's1',
-    rows,
-    insert,
-    spans: [[line, line]],
-    ...(insert && { like: 'after' }),
 });
 
 test.each<[string, Op, [row: number, column: number]]>([

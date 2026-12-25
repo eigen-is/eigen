@@ -34,8 +34,6 @@ async function mount(cells?: SheetSpec['cells']) {
             menu?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
         });
     };
-    // The frame in which the worker's posts land.
-    const shown = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
     // A line edit from the menu bar, whose post lands in a later task, as a real worker's does.
     const editLines = async (menu: string, submenu: string, label: string) => {
         workers.keep(true);
@@ -44,7 +42,7 @@ async function mount(cells?: SheetSpec['cells']) {
         await clickRow(label);
         await act(async () => workers.deliver());
         workers.keep(false);
-        await shown();
+        await grid.shown();
     };
     const insertRow = () => editLines('Insert', 'Row', 'Insert 1 row above');
     const undo = async () => {
@@ -53,11 +51,11 @@ async function mount(cells?: SheetSpec['cells']) {
             (item) => rowLabel(item) === 'Undo',
         );
         await act(async () => row?.click());
-        await shown();
+        await grid.shown();
     };
     // Column A, from its first row.
     const column = () => Array.from({ length: 9 }, (_, row) => grid.book().sheet('s1')?.value(row, 0) ?? null);
-    return { ...grid, openMenu, shown, editLines, insertRow, undo, column };
+    return { ...grid, openMenu, editLines, insertRow, undo, column };
 }
 
 type Grid = Awaited<ReturnType<typeof mount>>;

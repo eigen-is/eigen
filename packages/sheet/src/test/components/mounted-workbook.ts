@@ -4,7 +4,7 @@
 
 import { SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
-import type { Batch } from '@workspace/lib/sheets/ops';
+import type { Batch, LinesOp, Op } from '@workspace/lib/sheets/ops';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import type { ContextType, ReactNode } from 'react';
 import { act, createElement, createRef, useContext } from 'react';
@@ -25,6 +25,16 @@ export const EDITORS = [
     ['cell editor', CELL_EDITOR],
     ['formula bar', FORMULA_BAR],
 ] as const;
+
+// One row or column of sheet s1 inserted before, or deleted at, `line`.
+export const lines = (rows: boolean, insert: boolean, line: number): LinesOp => ({
+    kind: 'lines',
+    sheet: 's1',
+    rows,
+    insert,
+    spans: [[line, line]],
+    ...(insert && { like: 'after' }),
+});
 
 // Keeps the workbook's context for the test, and draws the pane under test.
 function Pane({ held, pane }: { held: { current?: Held }; pane: () => ReactNode }) {
@@ -110,13 +120,20 @@ export async function mountWorkbook(specs: SheetSpec[], pane: () => ReactNode, h
             find(selector).focus();
             find(selector).dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
         });
+    // The frame in which the worker's posts land.
+    const shown = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
     const CELLS = '.sheet-cell-table';
     return {
         container,
         unmount,
         find,
         batches,
-        peers: (batch: Batch) => act(async () => document.peers(0, batch)),
+        // A peer's batch, and the frame that shows it.
+        peers: async (...ops: Op[]) => {
+            await act(async () => document.peers(0, { g: 0, now: 45_000, seed: 1, ops }));
+            await shown();
+        },
+        shown,
         book: () => {
             if (!workbook.current) throw new Error('no workbook');
             return workbook.current.book();

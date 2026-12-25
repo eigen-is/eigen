@@ -9,7 +9,7 @@ installHappyDom();
 
 const { act } = await import('react');
 const { toast } = await import('sonner');
-const { CELL_EDITOR, mountWorkbook } = await import('../mounted-workbook');
+const { CELL_EDITOR, lines, mountWorkbook } = await import('../mounted-workbook');
 const { handleLink, showLinkCard } = await import('../../../state');
 const { insertLines } = await import('../../../state/writers/lines');
 
@@ -25,15 +25,6 @@ afterAll(() => {
 
 const PAGE: CellLink = { type: 'webpage', address: 'https://eigen.is' };
 const TO_C1: CellLink = { type: 'range', ref: { sheet: 's1', rect: [0, 2, 0, 2] } };
-
-const lines = (rows: boolean, insert: boolean, line: number): LinesOp => ({
-    kind: 'lines',
-    sheet: 's1',
-    rows,
-    insert,
-    spans: [[line, line]],
-    ...(insert && { like: 'after' }),
-});
 
 // B3 selected, which holds "three" and `link`.
 async function mount(link?: CellLink) {
@@ -57,10 +48,6 @@ async function mount(link?: CellLink) {
     return {
         ...grid,
         click,
-        peers: async (...ops: Op[]) => {
-            await grid.peers({ g: 0, now: 45_000, seed: 1, ops });
-            await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
-        },
         openDialog: () => grid.step(handleLink),
         content: (row: number, column: number) => grid.book().sheet('s1')?.content(row, column),
         title: () => document.querySelector('[role="dialog"] h2')?.textContent,
