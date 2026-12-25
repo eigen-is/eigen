@@ -2235,9 +2235,9 @@ describe('the door: rows and columns that move under the addresses the grid hold
             ['a cell opened below the insert moves with its row', [false, false, 5, true], [6, [6, 0], undefined]],
             ['a cell chosen below the insert moves with its row', [false, false, 5, false], [6, [], undefined]],
             [
-                'a cell opened on the selection an undo was pressed at stays',
+                'a cell opened on the row an undo deletes says its row is gone',
                 [true, false, 2, true],
-                [2, [2, 0], undefined],
+                [2, [2, 0], true],
             ],
             ['a cell opened below the row an undo deletes moves', [true, false, 5, true], [4, [4, 0], undefined]],
             ['a cell chosen below the row an undo deletes moves', [true, false, 5, false], [4, [], undefined]],
@@ -2346,6 +2346,84 @@ describe('the door: rows and columns that move under the addresses the grid hold
             session.step((ctx, apply) => void typeCell(ctx, apply, 2, 0, 'next'));
             expect(sheet().value(2, 0)).toBe('next');
         });
+    });
+
+    // A1:A9 hold s1 to s9 and the person stands on A6, with a peer's insert above row 1 sent to the worker.
+    describe("an own insert above row 6 sent before a peer's insert above row 1 shows", () => {
+        const cells = Object.fromEntries(Array.from({ length: 9 }, (_, row) => [`A${row + 1}`, `s${row + 1}`]));
+        const peers: Op = { kind: 'lines', sheet: 'S', rows: true, insert: true, spans: [[0, 0]] };
+        function sent(before: boolean) {
+            const made = door([{ id: 'S', cells }]);
+            made.session.step((ctx) => {
+                ctx.selections = [{ row: [5, 5], column: [0, 0] }];
+            });
+            made.document.peers(0, { g: 0, now: 45_000, seed: 1, ops: [peers] });
+            made.session.step((ctx, apply) => insertLines(ctx, apply, true, before));
+            return made;
+        }
+        const stands = ({ session, sheet }: ReturnType<typeof sent>) => {
+            const { editingCellPosition, selections } = session.context();
+            const row = selections?.[0].row[0] ?? -1;
+            return [row, sheet().value(row, 0), editingCellPosition];
+        };
+
+        test('leaves the selection on the new empty row when both show in one frame', () => {
+            const made = sent(true);
+            made.land();
+            expect(stands(made)).toEqual([5, null, []]);
+            expect(made.sheet().value(7, 0)).toBe('s6');
+        });
+
+        test("holds the selection through the peer's frame and leaves it on the new empty row in the next", () => {
+            const made = sent(true);
+            made.land(1);
+            expect(stands(made)).toEqual([5, 's5', []]);
+            made.land();
+            expect(stands(made)).toEqual([5, null, []]);
+        });
+
+        test('leaves a cell opened there in the wait on the new empty row', () => {
+            const made = sent(true);
+            made.session.step((ctx) => {
+                ctx.editingCellPosition = [5, 0];
+            });
+            made.land();
+            expect(stands(made)).toEqual([5, null, [5, 0]]);
+        });
+
+        test('moves a cell chosen elsewhere in the wait with its row', () => {
+            const made = sent(true);
+            made.session.step((ctx) => {
+                ctx.selections = [{ row: [7, 7], column: [0, 0] }];
+                ctx.editingCellPosition = [7, 0];
+            });
+            made.land();
+            expect(stands(made)).toEqual([9, 's8', [9, 0]]);
+        });
+
+        // The selection followed the peer's row onto the address the insert names, so it reads as standing there.
+        test('leaves the selection on the new empty row too when the insert was asked below it', () => {
+            const made = sent(false);
+            made.land();
+            expect(stands(made)).toEqual([6, null, []]);
+        });
+    });
+
+    test("a cell opened on an own insert's row stays on it when a peer's later insert shows in the same frame", () => {
+        const cells = Object.fromEntries(Array.from({ length: 9 }, (_, row) => [`A${row + 1}`, `s${row + 1}`]));
+        const { session, sheet, land, document } = door([{ id: 'S', cells }]);
+        session.step((ctx, apply) => {
+            ctx.selections = [{ row: [5, 5], column: [0, 0] }];
+            insertLines(ctx, apply, true, true);
+        });
+        session.step((ctx) => {
+            ctx.editingCellPosition = [5, 0];
+        });
+        const op: Op = { kind: 'lines', sheet: 'S', rows: true, insert: true, spans: [[0, 0]] };
+        document.peers(1, { g: 0, now: 45_000, seed: 1, ops: [op] });
+        land();
+        const { editingCellPosition, selections } = session.context();
+        expect([editingCellPosition, selections?.[0].row, sheet().value(6, 0)]).toEqual([[6, 0], [6, 6], null]);
     });
 
     test.each([false, true])("a paste after a peer's insert lands the cells that were copied, cut %p", (cut) => {

@@ -4,19 +4,22 @@
 // that shows the moved lines, before the view is laid out. A range moves as its lines do, and nothing here touches the
 // open editor's text or caret.
 
-import type { Span } from '@workspace/lib/sheets/ops';
+import type { LinesOp, Op, Span } from '@workspace/lib/sheets/ops';
 import { clamp, mapValues, uniqBy } from 'es-toolkit';
 import type { MovedLines } from '../../engine/book/log';
 import { LineMap } from '../../engine/book/record-lines';
 import type { Context } from '../context';
 import type { Selection, TakenCells, TakenRange } from '../types';
+import { activeCell } from './selection';
 
 // Where the lines `first` to `last` of one axis stand now, or null when none is left.
 type Follow = (rows: boolean, first: number, last: number) => Span | null;
 
-// `stays` says that the person still stands on the cell an own edit or press was sent from, such as on the row it
-// inserted: the selection then keeps its address, and so does a cell opened on it since, if it holds nothing now.
-export function followLines(ctx: Context, lines: MovedLines, stays: boolean): void {
+// `asked` are the tab's own batches the worker had not answered before this message. The one exception to following
+// is the line an own insert makes: the person asked for it where they stand, so a selection standing there keeps its
+// address, from the moment the insert is sent, under a peer's lines too, since the insert lands on the rows it names.
+// A cell open there stays for an asked insert only, whose line is empty: one a press gives back holds its old text.
+export function followLines(ctx: Context, lines: MovedLines, asked: readonly Op[]): void {
     const takenBack = lines.takenBack.map((op) => ({ op, map: new LineMap({ ...op, insert: !op.insert }) }));
     const landed = lines.landed.map((op) => ({ op, map: new LineMap(op) }));
     const follow = (sheet: string): Follow => {
@@ -47,8 +50,13 @@ export function followLines(ctx: Context, lines: MovedLines, stays: boolean): vo
     // editor is drawn there.
     const open = ctx.editingCellPosition;
     const [row, column] = open;
-    const cellMoves = open.length > 0 && (!stays || !!ctx.book.sheet(ctx.currentSheetId)?.content(row, column));
-    const selectionMoves = cellMoves || (!stays && !ctx.pickingRange);
+    const cellMoves = open.length > 0 && !onNewLine(ctx, asked, { row, column });
+    const selectionMoves =
+        cellMoves ||
+        !(
+            ctx.pickingRange ||
+            onNewLine(ctx, [...asked, ...(lines.own ? lines.landed : [])], activeCell(ctx.selections))
+        );
     if (cellMoves) {
         const cell = cellAfter(here, open);
         if (cell) ctx.editingCellPosition = cell;
@@ -80,6 +88,15 @@ export function followLines(ctx: Context, lines: MovedLines, stays: boolean): vo
     ctx.colsResizing = false;
     ctx.validationListOpen = false;
     ctx.linkCard = undefined;
+}
+
+// Whether one of these ops inserts a line of the sheet on screen at the address of this cell.
+function onNewLine(ctx: Context, ops: readonly Op[], cell: { row: number; column: number } | null): boolean {
+    const makes = (op: Op): op is LinesOp => op.kind === 'lines' && op.insert && op.sheet === ctx.currentSheetId;
+    return ops.filter(makes).some(({ rows, spans }) => {
+        const line = rows ? cell?.row : cell?.column;
+        return line !== undefined && spans.some(([first, last]) => first <= line && line <= last);
+    });
 }
 
 // The cell where it stands now, or null when it is deleted.
