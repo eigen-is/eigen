@@ -729,10 +729,14 @@ describe('while you follow someone', () => {
 
     test('a mouse on a dialog of the board is not a mouse on the board', async () => {
         await openBoard(['/', '/?chat=ship.eigenchat']);
+        Object.defineProperty(scroller(), 'clientWidth', { value: 1_000 });
         await act(async () => receivePeers(presence, { 7: { user, following: ME } }));
         const send = spyOn(presence.awareness, 'setLocalStateField');
+        // Over the column's header, since a card has no size here.
         const move = (target: Element | null) =>
-            act(async () => target?.dispatchEvent(new PointerEvent('pointermove', { clientX: 5, bubbles: true })));
+            act(async () =>
+                target?.dispatchEvent(new PointerEvent('pointermove', { clientX: 5, clientY: -1, bubbles: true })),
+            );
         const mice = () => send.mock.calls.filter(([field]) => field === 'mouse').length;
         await move(document.querySelector('[role="dialog"]'));
         expect(mice()).toBe(0);
