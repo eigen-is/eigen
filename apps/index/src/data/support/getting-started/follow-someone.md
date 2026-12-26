@@ -6,7 +6,7 @@ category: Sharing
 tags: [collaboration, follow, cursor, docs, sheets, slides, stickies, vector, getting-started]
 related: [getting-started/how-sharing-works, slides/present, drive/share-a-file]
 order: 9
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 When you work on something together, you can see who else has it open and let your screen go where theirs goes. That helps when someone says "look at the third table". It works in Docs, Sheets, Slides, Stickies, and Vector.
@@ -37,7 +37,7 @@ Do something yourself: scroll, click, or type. You can also click **Stop** in th
 - **Docs**: the same line at the top of your screen. In a [page-less document](/support/docs/page-less) it's the same paragraph, since your text can be wider or narrower than theirs. Wide tables scroll along.
 - **Sheets**: the same sheet, with the same rows and columns. If a cell is still open for typing when they go to another sheet, your text is saved first. If the cell doesn't allow that text, following stops and the text is still there.
 - **Slides**: the slide they are on, also while they [present](/support/slides/present).
-- **Stickies**: the board and every column scroll along. Cards that your filter hides are skipped.
+- **Stickies**: the board and every column scroll along. Cards that your filter hides are skipped. A card they open or close opens or closes for you too. When you stop following, an open card stays open so you can read on.
 - **Vector**: the whole part of the drawing they see.
 
 In Docs, Sheets, and Stickies, on a smaller screen than theirs, the view moves a bit further when that's needed to show their mouse or cursor.

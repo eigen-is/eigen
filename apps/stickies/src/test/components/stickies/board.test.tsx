@@ -113,7 +113,7 @@ mock.module('../../../components/stickies/hooks/use-board', () => ({
     }),
 }));
 mock.module('../../../components/stickies/hooks/use-stickies-presence', () => ({
-    useStickiesPresence: () => {},
+    useStickiesPresence: realPresence.useStickiesPresence,
     useCardPresence: () => new Map(),
 }));
 mock.module('../../../components/stickies/toolbar', () => ({
@@ -135,7 +135,10 @@ mock.module('../../../components/stickies/column', () => ({
         useEffect(() => {
             mounts++;
         }, []);
-        return createElement('div', { 'data-testid': 'board-column' }, createElement(DraggableCard));
+        const cards = props.cards.map((_, index) => createElement(DraggableCard, { key: index }));
+        // A list in a list, the shape Follow measures.
+        const list = createElement('div', null, createElement('div', null, cards));
+        return createElement('div', { 'data-testid': 'board-column' }, list);
     },
 }));
 // Every request hangs, so the comment rows are what the test sets.
@@ -643,6 +646,85 @@ describe('while you follow someone', () => {
     test('the board snaps again at once after input that both ended Follow and scrolled it', async () => {
         await followAndStop(180);
         expect(snap()).toEqual(['x mandatory', 'smooth']);
+    });
+
+    // One frame, and the page changes its URL and draws.
+    const run = async () => {
+        await act(async () => {
+            for (const frame of frames.splice(0)) frame(0);
+        });
+        await settle();
+    };
+    const annaSees = (card?: string) =>
+        act(async () => receivePeers(presence, { 7: { user, view: { column: 'col', columns: {}, card } } }));
+    async function followAnnaTo(card?: string, options: Parameters<typeof openBoard>[1] = {}) {
+        await openBoard(['/before', '/'], options);
+        // happy-dom gives nothing a size, and a board without one doesn't move.
+        Object.defineProperty(scroller(), 'clientWidth', { value: 1_000 });
+        await annaSees(card);
+        await act(async () => seen.documentPeople?.follow(seen.documentPeople.people[0]));
+        await run();
+    }
+    const following = () => seen.documentPeople?.followed?.userId;
+    const press = (key: string) =>
+        act(async () => {
+            const target = document.querySelector('[role="dialog"]') ?? document.body;
+            target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        });
+    const selection = () => presence.awareness.getLocalState()?.selection;
+
+    test('the card they have open opens, and closes with theirs in one step back', async () => {
+        await followAnnaTo('card-1');
+        expect(dialogText()).toContain('Ship it');
+        expect(following()).toBe(ANNA);
+        for (let i = 0; i < 5; i++) await run();
+        expect(history.location.state.__TSR_index).toBe(2);
+        await annaSees();
+        await act(async () => {
+            for (let i = 0; i < 5; i++) for (const frame of frames.splice(0)) frame(0);
+        });
+        await settle();
+        expect(dialogText()).toBeNull();
+        expect(history.location.state.__TSR_index).toBe(1);
+        expect(following()).toBe(ANNA);
+    });
+
+    test('your presence names no card that Follow opened, until Follow ends with it open', async () => {
+        await followAnnaTo('card-1');
+        expect(selection()).toEqual([]);
+        await press('Escape');
+        expect(following()).toBeUndefined();
+        expect(dialogText()).toContain('Ship it');
+        expect(selection()).toEqual(['card-1']);
+        await closeDialog();
+        expect(dialogText()).toBeNull();
+        expect(selection()).toEqual([]);
+    });
+
+    test('a card you close with back stays closed until they open one again', async () => {
+        await followAnnaTo('card-1');
+        await back();
+        await run();
+        expect(dialogText()).toBeNull();
+        await annaSees();
+        await run();
+        expect(history.location.state.__TSR_index).toBe(1);
+        await annaSees('card-1');
+        await run();
+        expect(dialogText()).toContain('Ship it');
+    });
+
+    test('a viewer gets the card without what changes it', async () => {
+        await followAnnaTo('card-1', { canWrite: false });
+        expect(dialogText()).toContain('Ship it');
+        expect(editButton()).toBeNull();
+    });
+
+    test('a follower of yours hears which card you have open', async () => {
+        await openBoard(['/', '/?chat=ship.eigenchat']);
+        Object.defineProperty(scroller(), 'clientWidth', { value: 1_000 });
+        await act(async () => receivePeers(presence, { 7: { user, following: ME } }));
+        expect(presence.awareness.getLocalState()?.view).toMatchObject({ card: 'card-1' });
     });
 
     test('a mouse on a dialog of the board is not a mouse on the board', async () => {

@@ -142,13 +142,6 @@ export function StickiesBoard({
     const entryOf = useCallback((card: CommentCard) => entryByChatName.get(card.chatName), [entryByChatName]);
     const unreadChatNames = useUnreadCommentChatNames(user?.id ?? '', path.id);
 
-    // The card this user works on: the card open in the dialog, else the card being dragged. Peers see it outlined
-    // in this user's color, with their name.
-    const workingCardId = openCard?.id ?? (dragState.activeType === 'task' ? dragState.activeId : null);
-    const presenceCardIds = useMemo(() => (workingCardId ? [workingCardId] : []), [workingCardId]);
-    useStickiesPresence(provider, user, presenceCardIds);
-    const cardPresence = useCardPresence(provider);
-
     // The undo keys are off while a dialog, such as the card editor, or the activity column has the focus, so ⌘Z
     // there never undoes the board.
     const dialogOpen = useDialogOpen();
@@ -251,7 +244,18 @@ export function StickiesBoard({
         rowRef: columnRowRef,
         board,
         columnCards,
+        openCardId: openCard?.id,
+        canOpenCard: (cardId) => activeCardIds.has(cardId) && Object.hasOwn(cards, cardId),
+        setOpenCardId,
     });
+
+    // The card this user works on: the card open in the dialog, else the card being dragged. Peers see it outlined
+    // in this user's color, with their name.
+    const workingCardId = openCard?.id ?? (dragState.activeType === 'task' ? dragState.activeId : null);
+    const presenceCardIds = useMemo(() => (workingCardId ? [workingCardId] : []), [workingCardId]);
+    useStickiesPresence(provider, user, presenceCardIds, follow.follows);
+    const cardPresence = useCardPresence(provider);
+
     const shownCards = Object.values(columnCards).reduce((sum, column) => sum + column.length, 0);
 
     const sensors = useSensors(useSensor(MouseSensor, MOUSE_DRAG), useSensor(TouchSensor, TOUCH_DRAG));
