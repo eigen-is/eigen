@@ -1,5 +1,5 @@
 // The rectangles drawn over the grid in each pane region, such as the selection, the focus box, formula ranges, the
-// cells of the rule pointed at and peers' rings, plus the selection's move band and fill handle, whose press starts a
+// cells of the rule pointed at and peers' rings, plus the last range's move band and fill handle, whose press starts a
 // cell move or a fill drag. Each pane renders them once in content coordinates, and its overflow clip shows its part; a
 // peer's name shows only in the pane holding its cell. The state layer moves some of them itself, such as the move
 // preview.
@@ -57,11 +57,12 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
     const pickingRange = useWorkbook((c) => c.pickingRange);
     const editing = useWorkbook((c) => c.editingCellPosition.length > 0);
 
-    // A press on a list chevron or a tick box goes on to the cell area, which opens the list or toggles the box.
+    // A press on a list chevron or a tick box goes on to the cell area, which opens the list or toggles the box, and so
+    // does a right press, for the menu.
     const onHandleMouseDown = (e: React.MouseEvent<HTMLDivElement>, handle: 'move' | 'fill') => {
         const { nativeEvent } = e;
         const cellArea = refs.cellArea.current;
-        if (!cellArea || cellGlyphAtPointer(getContext(), nativeEvent, cellArea) != null) return;
+        if (!cellArea || e.button !== 0 || cellGlyphAtPointer(getContext(), nativeEvent, cellArea) != null) return;
         e.stopPropagation();
         // The focus stays where it is, while a press left to the cell takes it to the grid.
         if (handle === 'move') e.preventDefault();
@@ -69,7 +70,7 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
             const container = containerRef.current;
             if (!container) return;
             if (handle === 'fill') {
-                onFillStart(draftCtx, nativeEvent, cellArea, container);
+                onFillStart(draftCtx, refs.globalCache, nativeEvent);
             } else {
                 onCellsMoveStart(draftCtx, refs.globalCache, nativeEvent, cellArea, container);
             }
@@ -156,9 +157,10 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
             <div className="sheet-cell-selected-move" onMouseDown={(e) => e.preventDefault()} />
             {selections && selections.length > 0 && (
                 <div>
-                    {selections.map((selection) => (
+                    {selections.map((selection, at) => (
                         <div
-                            key={`${selection.row[0]}-${selection.row[1]}-${selection.column[0]}-${selection.column[1]}`}
+                            // biome-ignore lint/suspicious/noArrayIndexKey: one range may be selected twice
+                            key={at}
                             className="sheet-cell-selected"
                             style={{
                                 left: selection.left_move,
@@ -172,7 +174,7 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
                             <div className="sheet-cs-inner-border" />
                             {/* Without the handles a press on the selection's edge is one on the cell under it, which
                                 an open formula or a range field picks. */}
-                            {allowEdit && !pickingRange && !editing && (
+                            {selection === focus && allowEdit && !pickingRange && !editing && (
                                 <>
                                     {/* Its stopPropagation keeps the parent's move-start off: at the corner the fill
                                         wins. */}

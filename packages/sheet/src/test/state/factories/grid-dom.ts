@@ -77,5 +77,5 @@ export function dragFill(
         clientY: SHEET_COLUMN_HEADER_HEIGHT + row * 20 + 10,
     } as unknown as MouseEvent;
     ctx.cellSelectExtending = true;
-    onFillEnd(ctx, apply, event, scrollEl, container);
+    onFillEnd(ctx, apply, ctx.getRefs().globalCache, event, scrollEl, container);
 }

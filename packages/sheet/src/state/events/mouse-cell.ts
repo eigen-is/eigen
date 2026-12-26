@@ -15,7 +15,14 @@ import { getFilterButtonAtPosition } from '../modules/filter';
 import { pickFormulaRange, takesFormulaReference } from '../modules/formula-range';
 import { showLinkCard } from '../modules/hyperlink';
 import { cellAt, lineAt, sheetPoint } from '../modules/location';
-import { cellSelection, extendSelection, extendWholeLines, normalizeSelection, selectAll } from '../modules/selection';
+import {
+    activeCell,
+    cellSelection,
+    extendSelection,
+    extendWholeLines,
+    normalizeSelection,
+    selectAll,
+} from '../modules/selection';
 import type { Apply } from '../session';
 import type { GlobalCache, Selection } from '../types';
 import { toggleTickBox } from '../writers/cells';
@@ -106,10 +113,9 @@ export function handleCellAreaMouseDown(
     // A right-click inside the selection keeps it for the menu.
     if (e.button === 2 && inSelection(ctx, row, column)) return;
 
-    ctx.dragging = true;
-
     if (ctx.editingCellPosition.length > 0) {
         if (takesFormulaReference(ctx)) {
+            ctx.dragging = true;
             // The selection stays as it is: a new one would end the edit.
             pickFormulaRange(ctx, e, cellInput, fxInput, 'cells', row, column);
             return;
@@ -117,25 +123,28 @@ export function handleCellAreaMouseDown(
         // A refused edit stays open, and the press selects nothing.
         if (!commitEdit(ctx, apply)) return;
     }
-    ctx.selectionActive = true;
 
     // Shift aside, each arm sets only lines and a focus: normalizeSelection below sets every selection's pixels.
     const pressed = { row: [row, lastRow], column: [column, lastColumn], row_focus: row, column_focus: column };
     if (e.shiftKey) {
         extendSelection(ctx, { row, column });
     } else if (e.ctrlKey || e.metaKey) {
-        // Cmd/Ctrl+click on a selected cell deselects it. A duplicate range would collide on the overlay's React key
-        // and leave a stuck highlight until reload.
         const { selections } = ctx;
         if (!selections) return;
         const held = selections.find((selection) => holds(selection, row, column));
-        if (!held) ctx.selections = [...selections, pressed];
-        else if (selections.length > 1) ctx.selections = selections.filter((selection) => selection !== held);
+        if (held) {
+            if (selections.length > 1) ctx.selections = selections.filter((selection) => selection !== held);
+            // No drag starts, as it would stretch the last range from its own focus.
+            return;
+        }
+        ctx.selections = [...selections, pressed];
     } else {
         ctx.selections = [pressed];
     }
 
     ctx.selections = normalizeSelection(ctx, ctx.selections);
+    ctx.dragging = true;
+    ctx.selectionActive = true;
 }
 
 export function handleCellAreaDoubleClick(ctx: Context, e: MouseEvent, cellArea: HTMLElement) {
@@ -150,9 +159,9 @@ export function handleCellAreaDoubleClick(ctx: Context, e: MouseEvent, cellArea:
     const column = lineAt(x, ctx.visibledatacolumn)[2];
     if (getCellDataValidation(ctx, row, column)?.type === 'tickBox') return;
 
-    const focus = ctx.selections?.[0];
+    const active = activeCell(ctx.selections);
     const { r, c } = cellAt(ctx, x, y);
-    openCellEditor(ctx, focus?.row_focus ?? r, focus?.column_focus ?? c, { caret: 'end' });
+    openCellEditor(ctx, active?.row ?? r, active?.column ?? c, { caret: 'end' });
 }
 
 // Whether a selection holds the cell at (row, column). A null row asks about a whole column, and a null column about a

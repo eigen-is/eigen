@@ -332,8 +332,8 @@
 /* --sheet-grab-band thick, straddling the selection border: --sheet-grab-band-out
    reaches outside, the remainder inside. Outward must stay at 4px — the fork's original
    offset — or clicks on a neighbouring cell start being swallowed. Inward is the cheaper
-   side (a press that never travels dragCellThreshold leaves the selection untouched, see
-   state/modules/move-cells.ts) but it is not free: a click landing there no longer
+   side (a press that never becomes a drag leaves the selection untouched, see isDrag in
+   state/modules/selection-geometry.ts) but it is not free: a click landing there no longer
    collapses a multi-cell selection to that cell, so keep it small. */
 .sheet-cs-draghandle-top {
     top: var(--sheet-grab-band-offset);

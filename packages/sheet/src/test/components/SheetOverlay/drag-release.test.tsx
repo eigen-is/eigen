@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
 installHappyDom();
@@ -120,6 +121,31 @@ test("a press on the selection's border that a peer's row ends leaves no preview
     expect(grid.batches).toEqual([
         [{ kind: 'move', sheet: 's1', from: [5, 3, 5, 3], toSheet: 's1', toRow: 7, toColumn: 5 }],
     ]);
+});
+
+// Both handles hang over the cells beside D5, so a press on its corner lies in E6.
+const CORNER = { clientX: 4 * SHEET_DEFAULT_COL_WIDTH + 1, clientY: 5 * SHEET_DEFAULT_ROW_HEIGHT + 1 };
+
+test.each([
+    ['fill handle', '.sheet-cs-fillhandle', 'D5:D6'],
+    ['border', '.sheet-cs-draghandle', 'D6'],
+])('a click on the %s writes nothing, and a drag of it to the next row does', async (_, handle, after) => {
+    const grid = await mount();
+    await grid.pressCell(4, 3);
+    const nudged = { clientX: CORNER.clientX + 2, clientY: CORNER.clientY + 3 };
+    await drag(grid, handle, CORNER, nudged, CELLS);
+    expect([grid.batches, selectionText(grid.context(), 's1', true)]).toEqual([[], 'D5']);
+    await drag(grid, handle, CORNER, grid.at(5, 3), CELLS);
+    expect([grid.batches.length, selectionText(grid.context(), 's1', true)]).toEqual([1, after]);
+});
+
+test.each(['.sheet-cs-draghandle', '.sheet-cs-fillhandle'])('a right press on %s drags nothing', async (handle) => {
+    const grid = await mount();
+    await grid.pressCell(4, 3);
+    await grid.send(handle, 'mousedown', { ...grid.at(4, 3), button: 2 });
+    await grid.send(CELLS, 'mousemove', { ...grid.at(7, 5), button: 2 });
+    await grid.send(CELLS, 'mouseup', { ...grid.at(7, 5), button: 2 });
+    expect([grid.batches, selectionText(grid.context(), 's1', true)]).toEqual([[], 'D5']);
 });
 
 test.each([

@@ -5,31 +5,29 @@
 import type { Rect } from '@workspace/lib/sheets/ops';
 import type { Context } from '../context';
 import type { Apply } from '../session';
-import type { Selection } from '../types';
+import type { GlobalCache, Selection } from '../types';
 import { fill } from '../writers/blocks';
 import { rectOf } from './cell';
 import { lineAt, sheetPoint } from './location';
 import { normalizeSelection } from './selection';
-import { showDragPreview } from './selection-geometry';
+import { isDrag, showDragPreview } from './selection-geometry';
 
 const PREVIEW = '.sheet-cell-selected-extend';
 
-export function onFillStart(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement, container: HTMLDivElement) {
+export function onFillStart(ctx: Context, globalCache: GlobalCache, e: MouseEvent) {
+    globalCache.dragCellStartPos = { x: e.clientX, y: e.clientY };
     ctx.cellSelectExtending = true;
     ctx.dragging = true;
-
-    const { x, y } = sheetPoint(ctx, e, cellArea);
-    const [rowTop, rowBottom] = lineAt(y, ctx.visibledatarow);
-    const [colLeft, colRight] = lineAt(x, ctx.visibledatacolumn);
-    showDragPreview(container, PREVIEW, {
-        left: colLeft,
-        width: colRight - colLeft - 1,
-        top: rowTop,
-        height: rowBottom - rowTop - 1,
-    });
 }
 
-export function onFill(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement, container: HTMLDivElement) {
+export function onFill(
+    ctx: Context,
+    globalCache: GlobalCache,
+    e: MouseEvent,
+    cellArea: HTMLDivElement,
+    container: HTMLDivElement,
+) {
+    if (!isDrag(globalCache, e)) return;
     const { x, y } = sheetPoint(ctx, e, cellArea);
     const [rowTop, rowBottom, row] = lineAt(y, ctx.visibledatarow);
     const [colLeft, colRight, column] = lineAt(x, ctx.visibledatacolumn);
@@ -62,6 +60,7 @@ export function onFill(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement, co
 export function onFillEnd(
     ctx: Context,
     apply: Apply,
+    globalCache: GlobalCache,
     e: MouseEvent,
     cellArea: HTMLDivElement,
     container: HTMLDivElement,
@@ -69,6 +68,7 @@ export function onFillEnd(
     showDragPreview(container, PREVIEW, null);
     if (!ctx.cellSelectExtending) return;
     ctx.cellSelectExtending = false;
+    if (!isDrag(globalCache, e)) return;
     const { x, y } = sheetPoint(ctx, e, cellArea);
     const row = lineAt(y, ctx.visibledatarow)[2];
     const column = lineAt(x, ctx.visibledatacolumn)[2];
