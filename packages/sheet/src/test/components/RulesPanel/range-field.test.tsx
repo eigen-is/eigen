@@ -40,17 +40,7 @@ const SPECS: SheetSpec[] = [
 type Options = { several?: boolean; isMobile?: boolean };
 
 const NEW_LINK = createElement(LinkEditDialog, {
-    link: {
-        sheetId: 's1',
-        r: 0,
-        c: 0,
-        rc: '0_0',
-        originText: '',
-        originType: 'range',
-        originAddress: '',
-        position: { left: 0, top: 0, right: 74, bottom: 20 },
-        isEditing: true,
-    },
+    link: { originText: '', originType: 'range', originAddress: '' },
 });
 
 type Host = { hide?: (hidden: boolean) => void; openLink?: () => void };
@@ -285,12 +275,7 @@ test("a peer's row resize leaves a typed range", async () => {
     await grid.pressCell(2, 1);
     await grid.focus(grid.field);
     const before = grid.context().selections;
-    await grid.peers({
-        g: 0,
-        now: 45_000,
-        seed: 1,
-        ops: [{ kind: 'format', sheet: 's1', lines: 'rows', spans: [[0, 0]], set: { size: 60 } }],
-    });
+    await grid.peers({ kind: 'format', sheet: 's1', lines: 'rows', spans: [[0, 0]], set: { size: 60 } });
     expect(grid.context().selections).not.toBe(before);
     expect(grid.field.value).toBe('D4');
 });

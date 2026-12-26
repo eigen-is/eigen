@@ -35,9 +35,9 @@ describe('a range and the merges it meets', () => {
         const cut = { ...ctx(), allowEdit: true, selections: [{ row: [1, 1], column: [1, 1] }] };
         handleFormatPainter(cut);
         expect(cut.painterSource).toBeUndefined();
-        const whole = { ...ctx(), allowEdit: true, selections: [{ row: [1, 2], column: [1, 2] }] };
+        const whole = { ...ctx(), allowEdit: true, selections: [{ row: [1, 2], column: [1, 2], row_select: true }] };
         handleFormatPainter(whole);
-        expect(whole.painterSource?.range).toEqual({ row: [1, 2], column: [1, 2] });
+        expect(whole.painterSource?.range).toEqual({ row: [1, 2], column: [1, 2], row_select: true });
     });
 });
 

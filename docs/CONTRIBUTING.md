@@ -217,6 +217,7 @@ A new patch is a package change, so it needs the owner's yes first ([AGENTS.md](
 | `ical.js@2.2.1` | `apps/api/src/test/ical/ical-js-parameters.test.ts` and `ical-js-timezones.test.ts`: their CPU-time bounds |
 | `numfmt@4.1.5` | None fails without it, since the patch only saves the options copy and a cache move at every call ([SHEETS.md § Number display](SHEETS.md#number-display-strings-go-through-numberdisplay)). `packages/formula/src/test/format/number-display.test.ts` ("numfmt's options") checks that the patched merge still reads each call's options |
 | `rrule@2.8.1` | `apps/api/src/test/ical/recurrence-limits.test.ts` ("a rule with no date in the window stops at the end of it"): its cost ratio |
+| `yjs@13.6.33` | `packages/lib/src/test/core/collab/yjs-undo.test.ts`: an undo that throws and one after which the tabs show different text ([COLLAB.md § Undo](COLLAB.md#undo-runs-on-a-patched-yjs)). Drop it once a release holds both [yjs#818](https://github.com/yjs/yjs/pull/818) and [yjs#810](https://github.com/yjs/yjs/pull/810); it takes the fix of the first and a few lines of the second |
 
 On an upgrade, check whether the release carries the fix. If it does, delete the patch and its entry. If it doesn't, make the patch again against the new version.
 

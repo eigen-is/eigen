@@ -2,7 +2,7 @@ import { expect, mock, spyOn, test } from 'bun:test';
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { MAX_HELP_TEXT, MAX_LIST_OPTIONS, MAX_SHORT_TEXT } from '@workspace/lib/sheets/limits';
-import type { Batch, Op, Rect, Scalar, ValidationRecord } from '@workspace/lib/sheets/ops';
+import type { Rect, Scalar, ValidationRecord } from '@workspace/lib/sheets/ops';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
@@ -15,7 +15,7 @@ installHappyDom();
 const { act, createElement, useContext, useState } = await import('react');
 const { LayoutContext } = await import('@workspace/ui/components/layout/app');
 const { useWorkbook } = await import('../../../context');
-const { mountWorkbook } = await import('../mounted-workbook');
+const { lines, mountWorkbook } = await import('../mounted-workbook');
 const { RulesPanel, Workbook } = await import('../../../components');
 const { changeSheet } = await import('../../../state');
 const { Sheet } = await import('../../../engine/book/handle');
@@ -122,7 +122,7 @@ async function mount(rules: Record<string, ValidationRecord> = {}, cells?: Sheet
         notice: () => grid.container.querySelector('[role="status"] span')?.textContent,
         says: (text: string) => grid.find('[data-slot="detail-column"]').textContent?.includes(text),
         rule: (id: string) => grid.book().sheet('s1')?.records('validation').get(id),
-        peer: (...ops: Op[]) => grid.peers({ g: 0, now: 45_000, seed: 1, ops } satisfies Batch),
+        peer: grid.peers,
         focusCell: () => {
             const selection = grid.context().selections?.at(-1);
             return [selection?.row_focus, selection?.column_focus];
@@ -325,7 +325,7 @@ test('a help text alone leaves imported values as they were, and a row inserted 
     await panel.tick('Show help text for a selected cell');
     await type('Help text', 'Pick one');
     await panel.tick('Reject the input');
-    await panel.peer({ kind: 'lines', sheet: 's1', rows: true, insert: true, spans: [[0, 0]] });
+    await panel.peer(lines(true, true, 0));
     await panel.click('Done');
     expect(panel.batches).toHaveLength(1);
     expect(panel.rule('v')).toEqual(

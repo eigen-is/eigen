@@ -35,6 +35,13 @@ export type Selection = {
     column_select?: boolean;
 };
 
+// The cells an action took to act on later, such as a copy's or the format painter's. Whole rows or columns stay whole
+// when their other lines move.
+export type TakenRange = Pick<Selection, 'row' | 'column' | 'row_select' | 'column_select'>;
+
+// One such range with the sheet it is on.
+export type TakenCells = { sheetId: string; range: TakenRange };
+
 // The reference a pick writes into a formula. `[null, null]` on one axis means the whole axis: `row: [null, null]` is a
 // whole-column reference, and `column: [null, null]` a whole-row one.
 export type RangeOrWholeAxis =
@@ -78,15 +85,18 @@ export type CellRect = {
     bottom: number;
 };
 
-export type LinkCardProps = {
-    sheetId: string;
-    r: number;
-    c: number;
-    rc: string;
+// A cell's text and link as its card or dialog opened on them, the link by its type and the address a person reads.
+export type LinkOrigin = {
     originText: string;
     originType: CellLinkType;
     originAddress: string;
     originLink?: CellLink;
+};
+
+export type LinkCardProps = LinkOrigin & {
+    sheetId: string;
+    r: number;
+    c: number;
     position: CellRect;
     isEditing: boolean;
 };

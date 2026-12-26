@@ -15,7 +15,7 @@ import { freezeOf, getFrozenHandleLeft, getFrozenHandleTop, scrollToFrozenRowCol
 import { colLocation, rowLocation, sheetPoint } from '../modules/location';
 import { onCellsMove, onCellsMoveEnd } from '../modules/move-cells';
 import { extendSelection, extendWholeLines } from '../modules/selection';
-import { cancelPaintModel } from '../modules/toolbar';
+import { cancelFormatPainter } from '../modules/toolbar';
 import type { Apply } from '../session';
 import type { GlobalCache } from '../types';
 import { dragLine, freeze } from '../writers/layout';
@@ -64,6 +64,8 @@ export function handleOverlayMouseUp(
     fxInput: HTMLDivElement | null,
 ) {
     const { viewX, viewY, width, height } = sheetPoint(ctx, e, cellArea);
+    // Lines that move under a drag of cells or a fill end it before the release, so both ends run on every release, to
+    // take the preview away.
     onCellsMoveEnd(ctx, apply, globalCache, e, cellArea, container);
     if (ctx.picker.picking) {
         if (document.activeElement?.id === 'sheet-functionbox-cell') {
@@ -73,9 +75,10 @@ export function handleOverlayMouseUp(
         }
     }
 
-    if (ctx.selectionActive && ctx.painterSource && !ctx.pickingRange) {
+    // A right press on a header selects its line for the menu, and paints nothing.
+    if (ctx.selectionActive && ctx.painterSource && !ctx.pickingRange && e.button !== 2) {
         paintFormat(ctx, apply);
-        cancelPaintModel(ctx);
+        cancelFormatPainter(ctx);
     }
 
     ctx.selectionActive = false;
@@ -114,9 +117,7 @@ export function handleOverlayMouseUp(
         dropFreeze(ctx, apply, true, Math.min(viewY, height), container);
     }
 
-    if (ctx.cellSelectExtending) {
-        onDropCellSelectEnd(ctx, apply, e, cellArea, container);
-    }
+    onDropCellSelectEnd(ctx, apply, e, cellArea, container);
 }
 
 // A freeze line dropped at `at` px into the view freezes the lines before the nearer edge of the line it is on, and at

@@ -11,6 +11,7 @@ import {
 import type { ConditionalFormatRecord, Rect } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import type { CommentCard } from '@workspace/lib/types/comments';
+import type { RefObject } from 'react';
 import type { Book } from '../engine/book/handle';
 import type { CellGlyph } from './modules/cell-glyph';
 import type { ActiveObject } from './modules/floating';
@@ -25,12 +26,9 @@ import type {
     Presence,
     SearchHighlight,
     Selection,
-    SingleRange,
+    TakenCells,
+    TakenRange,
 } from './types';
-
-type MutableRefObject<T> = {
-    current: T;
-};
 
 type FunctionCandidate = {
     n: string;
@@ -39,12 +37,12 @@ type FunctionCandidate = {
 
 export type RefValues = {
     globalCache: GlobalCache;
-    cellInput: MutableRefObject<HTMLDivElement | null>;
-    fxInput: MutableRefObject<HTMLDivElement | null>;
-    canvas: MutableRefObject<HTMLCanvasElement | null>;
-    cellArea: MutableRefObject<HTMLDivElement | null>;
-    workbookContainer: MutableRefObject<HTMLDivElement | null>;
-    hooks: MutableRefObject<Hooks>;
+    cellInput: RefObject<HTMLDivElement | null>;
+    fxInput: RefObject<HTMLDivElement | null>;
+    canvas: RefObject<HTMLCanvasElement | null>;
+    cellArea: RefObject<HTMLDivElement | null>;
+    workbookContainer: RefObject<HTMLDivElement | null>;
+    hooks: RefObject<Hooks>;
 };
 
 export type Context = {
@@ -69,6 +67,9 @@ export type Context = {
     searchHighlights?: SearchHighlight[];
     searchActive?: SearchHighlight | null;
     linkCard?: LinkCardProps;
+    // The cell the link dialog last opened on, which moves with its row and column, or none once it is deleted. It
+    // outlasts the dialog, which a range pick closes for a while.
+    linkTarget?: TakenCells;
     // A notice for the overlay to toast, such as why an edit was refused. The overlay clears it once shown.
     warning?: string;
     validationListOpen?: boolean;
@@ -115,7 +116,7 @@ export type Context = {
     ruleOutline?: { sheetId: string; ranges: readonly Rect[] };
     // The conditional format being edited, not stored yet, which the grid paints in place of the one under its id.
     draftRule?: { sheetId: string; id: string; rule: Readonly<ConditionalFormatRecord> };
-    formulaRangeSelections: SingleRange[];
+    formulaRangeSelections: TakenRange[];
     formulaRangeHighlight: ({
         rangeIndex: number;
         backgroundColor: string;
@@ -131,10 +132,10 @@ export type Context = {
         text: string;
         cut: boolean;
         dataSheetId: string;
-        copyRange: { row: number[]; column: number[] }[];
+        copyRange: TakenRange[];
     };
     // The range the format painter took, while the painter is on.
-    painterSource?: { sheetId: string; range: { row: number[]; column: number[] } };
+    painterSource?: TakenCells;
 
     filterOptions?: FilterOptions;
     filterButtonHover?: number;
@@ -150,6 +151,8 @@ export type Context = {
     rowsFreezeDragging: boolean;
 
     editingCellPosition: number[];
+    // Whether the open cell's row or column is gone, such as deleted by a peer: its text has no cell to be typed in.
+    editingCellGone?: boolean;
 
     cellSelectMoving: boolean;
     cellSelectMoveIndex: number[];

@@ -536,6 +536,9 @@ describe('handleGlobalKeyDown — letter shortcuts', () => {
         const ctx = lettersContext();
         keyDown(ctx, 'a', { mod: true });
         expect(ctx.selections?.[0]).toMatchObject({ row_select: true, column_select: true });
+        // The copy knows its lines are whole, so they stay whole when a peer inserts one.
+        keyDown(ctx, 'c', { mod: true });
+        expect(ctx.copyState?.copyRange).toMatchObject([{ row_select: true, column_select: true }]);
     });
 
     test('⌘C on Dvorak copies, and lets the browser fire its copy event', () => {

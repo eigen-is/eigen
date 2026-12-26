@@ -1,6 +1,6 @@
 // The Insert link and Edit link dialog, which the link card opens in the sheet's dialog slot. It edits a cell's link
 // to a web page, a range or a sheet in the workbook, and its Apply refuses an address Sheets can't open, with the
-// reason under the field. Picking a range hands its place to the range picker, which opens this dialog again with the
+// reason under the field. Picking a range hands the dialog's place to the range picker, which opens it again with the
 // draft, back on the link's cell.
 
 import type { CellLinkType } from '@workspace/lib/sheets';
@@ -12,10 +12,11 @@ import { TextField } from '@workspace/ui/components/text-field';
 import { useContext, useState } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import { useDialog, useDialogProps } from '../../hooks/useDialog';
-import type { LinkCardProps, ViewportPoint } from '../../state';
+import type { LinkOrigin, ViewportPoint } from '../../state';
 import {
     badRangeError,
     cardLink,
+    cellRectAt,
     computeOverlayRegions,
     freezeOf,
     NO_RANGE_MESSAGE,
@@ -24,7 +25,7 @@ import {
     overlayRegionForCell,
 } from '../../state';
 import { selectSheet } from '../../state/writers/layout';
-import { saveLink } from '../../state/writers/looks';
+import { saveLink } from '../../state/writers/links';
 import { CellRangeDialog, PickRangeButton } from '../CellRangeDialog';
 
 // The range picker opens a few pixels under the link's cell.
@@ -39,30 +40,32 @@ const LINK_TYPES: { label: string; value: CellLinkType }[] = [
 // The fields as the user left them when the range picker took this dialog's place.
 type LinkDraft = { text: string; type: CellLinkType; address: string };
 
-export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: LinkDraft }) {
+export function LinkEditDialog({ link, draft }: { link: LinkOrigin; draft?: LinkDraft }) {
     const { getContext, setContext, refs } = useContext(WorkbookContext);
     const book = useWorkbook((c) => c.book);
+    const sheetId = useWorkbook((c) => c.linkTarget?.sheetId ?? c.currentSheetId);
     const dialogProps = useDialogProps();
     const { showDialog, showNonModalDialog } = useDialog();
     const [displayText, setDisplayText] = useState(draft?.text ?? link.originText);
     const [linkType, setLinkType] = useState(draft?.type ?? link.originType);
     const [linkAddress, setLinkAddress] = useState(draft?.address ?? link.originAddress);
-    const { r, c } = link;
-    const typed = cardLink(book, link, linkType, linkAddress);
+    const typed = cardLink(book, link, linkType, linkAddress, sheetId);
 
     // The position is in sheet-content coordinates, where the cell's overlay region applies the pane's scroll. The
     // picker is portaled and fixed, so it is converted here off the same pane the region would use.
     const rangePickerAnchor = (): ViewportPoint | undefined => {
         const area = refs.cellArea.current;
-        if (!area) return undefined;
-        const { left: areaLeft, top: areaTop } = area.getBoundingClientRect();
         const ctx = getContext();
+        if (!area || !ctx.linkTarget) return undefined;
+        const { left: areaLeft, top: areaTop } = area.getBoundingClientRect();
+        const { row, column } = ctx.linkTarget.range;
+        const { left, bottom } = cellRectAt(ctx, row[0], column[0]);
         const freeze = freezeOf(ctx);
         const regions = computeOverlayRegions(freeze, ctx.cellmainWidth, ctx.cellmainHeight);
-        const { fixedLeft, fixedTop } = overlayRegionForCell(regions, freeze, r, c);
+        const { fixedLeft, fixedTop } = overlayRegionForCell(regions, freeze, row[0], column[0]);
         return overlayAnchorToViewport(
-            link.position.left,
-            link.position.bottom + RANGE_PICKER_GAP,
+            left,
+            bottom + RANGE_PICKER_GAP,
             areaLeft,
             areaTop,
             fixedLeft,
@@ -77,8 +80,9 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
     const pickRange = (before: LinkDraft) => {
         const reopen = (address: string) => {
             setContext((ctx, apply) => {
-                selectSheet(ctx, apply, link.sheetId);
-                ctx.selections = normalizeSelection(ctx, [{ row: [r, r], column: [c, c] }]);
+                const { linkTarget } = ctx;
+                if (!linkTarget || !selectSheet(ctx, apply, linkTarget.sheetId)) return;
+                ctx.selections = normalizeSelection(ctx, [linkTarget.range]);
             });
             showDialog(<LinkEditDialog link={link} draft={{ ...before, address }} />);
         };

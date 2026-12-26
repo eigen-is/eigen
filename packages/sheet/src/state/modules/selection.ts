@@ -1,13 +1,13 @@
 // The grid's cell selection: the active cell, normalizing a range around its merges into the pixel boxes the overlay
 // draws, the selection of one cell or merge, the last range stretched from its focus, the selected ranges as
-// rectangles, select all and the status bar's sum and count. The keyboard and mouse handlers call it on the context
-// they are changing, and the overlay places a peer's ring by it.
+// rectangles and the one around them, select all and the status bar's sum and count. The keyboard and mouse handlers
+// call it on the context they are changing, and the overlay places a peer's ring by it.
 
 import { numberDisplay } from '@workspace/formula/format';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import type { Context, GridView } from '../context';
-import type { Selection, SingleRange } from '../types';
+import type { Selection, SingleRange, TakenRange } from '../types';
 import { grownOverMerges, mergeBorder } from './cell';
 
 // The cell the person works from: the focus of the last range selected, or its top-left cell without one. Null
@@ -136,6 +136,16 @@ export function selectedRanges(ctx: Pick<Context, 'selections'>): Rect[] {
     ]);
 }
 
+// The smallest rectangle that holds every range.
+export function rectAround(ranges: readonly SingleRange[]): Rect {
+    return [
+        Math.min(...ranges.map(({ row }) => row[0])),
+        Math.min(...ranges.map(({ column }) => column[0])),
+        Math.max(...ranges.map(({ row }) => row[1])),
+        Math.max(...ranges.map(({ column }) => column[1])),
+    ];
+}
+
 export function selectAll(ctx: Context) {
     if (!ctx.book.sheet(ctx.currentSheetId)) return;
 
@@ -150,6 +160,11 @@ export function selectAll(ctx: Context) {
             column_select: true,
         },
     ]);
+}
+
+// A selection as an action takes it to act on later, without the pixel boxes and the focus.
+export function takenRange({ row, column, row_select, column_select }: Selection): TakenRange {
+    return { row, column, row_select, column_select };
 }
 
 // Whether two of the selected ranges share a cell.

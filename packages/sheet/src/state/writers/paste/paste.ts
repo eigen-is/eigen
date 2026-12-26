@@ -35,9 +35,9 @@ import {
 import type { Sheet } from '../../../engine/book/handle';
 import type { Context } from '../../context';
 import { carriedLines } from '../../modules/carry';
-import { normalizeSelection } from '../../modules/selection';
+import { normalizeSelection, rectAround } from '../../modules/selection';
+import { NOTICES } from '../../notices';
 import type { Apply, Derive } from '../../session';
-import { NOTICES } from '../../session';
 import type { Selection } from '../../types';
 import { moveCells, refused } from '../cells';
 import { indexed, TOO_LONG, typedCells, valueContent } from '../typing';
@@ -101,9 +101,14 @@ function placeCopy(ctx: Context, sheet: Sheet, { dataSheetId, copyRange }: CopyS
     const { rows, columns } = lines;
     const [top, bottom] = at.row;
     const [left, right] = at.column;
-    const tiled = (bottom - top + 1) % rows.length === 0 && (right - left + 1) % columns.length === 0;
+    // Whole columns or rows fit each other whatever their length, which is the view's as each was selected.
+    const wholeColumns = at.column_select && copyRange.every(({ column_select }) => column_select);
+    const wholeRows = at.row_select && copyRange.every(({ row_select }) => row_select);
+    const height = wholeColumns ? rows.length : bottom - top + 1;
+    const width = wholeRows ? columns.length : right - left + 1;
+    const tiled = height % rows.length === 0 && width % columns.length === 0;
     const target: Rect = tiled
-        ? [top, left, bottom, right]
+        ? [top, left, top + height - 1, left + width - 1]
         : [top, left, top + rows.length - 1, left + columns.length - 1];
     return refused(ctx, sheet, target) ? undefined : { rows, columns, target };
 }
@@ -136,12 +141,7 @@ function pasteCopy(ctx: Context, apply: Apply, sheet: Sheet, copied: Sheet, copy
     };
     const filtered = filteredRows(sheet);
     const lanes = runsOutside(top, target[2], filtered);
-    const source: Rect = [
-        Math.min(...ranges.map(({ row }) => row[0])),
-        Math.min(...ranges.map(({ column }) => column[0])),
-        Math.max(...ranges.map(({ row }) => row[1])),
-        Math.max(...ranges.map(({ column }) => column[1])),
-    ];
+    const source = rectAround(ranges);
     const kinds = ruleKindsNear(copied, source, sheet, target);
     const landings: Landing[] = [];
     const contents: (CellContent | null)[] = [];

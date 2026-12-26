@@ -202,7 +202,7 @@ The rect is measured once. floating-ui tracks no scroll for a virtual anchor, so
 Accepted edges:
 
 - Sheets reports on every move, so after Escape or a wheel the next move over the same cell opens the card again after the pause. Docs and the canvas report only on entry, so they wait for the pointer to enter the target again.
-- In sheets, a jump from the comments list with a cell editor open acts as a tab click does: to another tab it discards the uncommitted typing, and on the same tab the selection moves under the editor, which still commits to its own cell. `revealSearchMatch` is shared with the find bar, and the workbook's API tells a host nothing about an open editor.
+- In sheets, a jump from the comments list with a cell editor open acts as a tab click does, on the same tab too: the typing is saved first, and a text the cell refuses keeps the editor open, so the jump does not happen (`revealSearchMatch`, which the find bar shares).
 - A pointer resting on the card keeps it open while a sheet's cell editor opens, as the latch holds.
 
 ## The filter lives on the surface it filters

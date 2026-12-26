@@ -26,10 +26,11 @@ import { useWorkbook, WorkbookContext } from '../../context';
 import { useDialog } from '../../hooks/useDialog';
 import { activeCell, handleLink, hasComment } from '../../state';
 import { autosum } from '../../state/writers/cells';
-import { saveAndAddSheet } from '../../state/writers/layout';
+import { addSheet } from '../../state/writers/layout';
 import { insertLines } from '../../state/writers/lines';
 import { insertChart } from '../../state/writers/objects';
 import { insertTickBox } from '../../state/writers/rules';
+import { saveEditThen } from '../../state/writers/typing';
 import { InsertFunctionDialog } from '../InsertFunctionDialog';
 
 const AUTO_SUM_FUNCTIONS = [
@@ -54,7 +55,7 @@ export function InsertMenu() {
     const commented = hasComment({ book, currentSheetId }, commentRow, commentColumn);
 
     const insert = (rows: boolean, before: boolean) => () =>
-        setContext((ctx, apply) => insertLines(ctx, apply, rows, before));
+        saveEditThen(setContext, (ctx, apply) => insertLines(ctx, apply, rows, before));
 
     return (
         <>
@@ -86,7 +87,7 @@ export function InsertMenu() {
                 </DropdownMenuSubContent>
             </DropdownMenuSub>
 
-            <DropdownMenuItem onClick={() => saveAndAddSheet(setContext)}>
+            <DropdownMenuItem onClick={() => saveEditThen(setContext, addSheet)}>
                 <Sheet className="h-4 w-4" /> Sheet
             </DropdownMenuItem>
 
@@ -124,7 +125,7 @@ export function InsertMenu() {
                 </DropdownMenuSubContent>
             </DropdownMenuSub>
 
-            <DropdownMenuItem onClick={() => setContext(handleLink)}>
+            <DropdownMenuItem onClick={() => saveEditThen(setContext, handleLink)}>
                 <Link className="h-4 w-4" /> Link
             </DropdownMenuItem>
 

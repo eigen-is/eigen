@@ -1,0 +1,130 @@
+// The images a Docs editor puts in the doc: a file picked, dropped or pasted, one from Drive, and the picture Replace
+// image swaps in. A file is drawn at once under a pending name while it uploads into the doc's media folder, and
+// swapFigureMediaName then gives it the stored one. An image from Drive is copied there first.
+
+import type { ChainedCommands, Editor } from '@tiptap/react';
+import type { ClassifiedSvg } from '@workspace/lib/clipboard';
+import { materializeClipboardSvg, needsReUpload, reUploadImage } from '@workspace/lib/clipboard';
+import { useCopyToMediaFolder, useMediaResolver, useUploadFile } from '@workspace/lib/drive';
+import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
+import type { DrivePath } from '@workspace/lib/types/drive';
+import { isCropping, setCropping } from './extensions/figure-frame';
+import { STORY_EDIT } from './extensions/story';
+
+// What Replace image clears: the new picture takes its own size and ratio on load, and a crop was of the old one. The
+// flips stay, as in Google Slides.
+const NEW_PICTURE = { width: null, height: null, crop: null };
+
+type EditorGetter = () => Editor | null;
+
+// An upload reads its editor again once it settles, as the body's is built anew when its handlers change. `settle` is
+// the editor that then holds the image: for one put in a note, the body, as the note's may have moved on to another.
+export type DocMedia = {
+    mediaFolderId: string | null;
+    resolveMediaPath: (mediaName: string) => DrivePath | undefined;
+    uploadImage: (editor: EditorGetter, file: File, settle?: EditorGetter) => Promise<void>;
+    uploadSvg: (editor: EditorGetter, paste: ClassifiedSvg, settle?: EditorGetter) => Promise<void>;
+    insertFromDrive: (editor: EditorGetter, paths: DrivePath[]) => Promise<void>;
+    replaceImage: (editor: EditorGetter, file: File, settle?: EditorGetter) => Promise<void>;
+    replaceFromDrive: (editor: EditorGetter, paths: DrivePath[]) => Promise<void>;
+    pastedMediaName: (item: EigenClipboardImageItem) => Promise<string | null>;
+};
+
+export function useDocMedia(path: DrivePath): DocMedia {
+    const uploadFile = useUploadFile(path.ownerId, path.mountId);
+    const { mutateAsync: copyToMediaFolder } = useCopyToMediaFolder(path.ownerId, path.mountId);
+    const { mediaFolderId, startUpload, resolveMediaPath } = useMediaResolver();
+
+    const uploadWith =
+        (place: (chain: ChainedCommands, mediaName: string) => ChainedCommands): DocMedia['uploadImage'] =>
+        async (editor, file, settle = editor) => {
+            const target = editor();
+            if (!mediaFolderId || !file.type.startsWith('image/') || !target) return;
+            const { pendingName, promise } = startUpload(file);
+            place(target.chain().focus(), pendingName).run();
+            const result = await promise;
+            const settled = settle();
+            if (settled && !settled.isDestroyed) swapFigureMediaName(settled, pendingName, result?.name ?? null);
+        };
+    const uploadImage = uploadWith((chain, mediaName) => chain.setFigure({ mediaName }));
+
+    return {
+        mediaFolderId,
+        resolveMediaPath,
+        uploadImage,
+        // A pasted SVG lands as a figure through the image-upload path. Its images are name-referenced (eigen-media:),
+        // so materialize re-uploads each into our media/ and rewrites the refs before the svg is stored.
+        uploadSvg: async (editor, { svg, items }, settle) => {
+            if (!mediaFolderId) return;
+            const file = await materializeClipboardSvg(svg, items, mediaFolderId, uploadFile.mutateAsync);
+            await uploadImage(editor, file, settle);
+        },
+        insertFromDrive: async (editor, paths) => {
+            if (!mediaFolderId) return;
+            const results = await copyToMediaFolder({ paths, mediaFolderId }).catch(() => null);
+            const settled = editor();
+            if (!results || !settled || settled.isDestroyed) return;
+            for (const result of results) {
+                settled.chain().focus().setFigure({ mediaName: result.name }).run();
+            }
+        },
+        replaceImage: uploadWith((chain, mediaName) => chain.updateFigure({ mediaName, ...NEW_PICTURE })),
+        replaceFromDrive: async (editor, paths) => {
+            const target = editor();
+            if (!mediaFolderId || !target || paths.length === 0) return;
+            const replaced = target.getAttributes('figure').mediaName;
+            const result = await copyToMediaFolder({ paths: [paths[0]], mediaFolderId }).catch(() => null);
+            const settled = editor();
+            // The selection may have left the figure during the copy. The copied file then stays in media/, unused.
+            if (result?.[0] && settled && !settled.isDestroyed && settled.isActive('figure', { mediaName: replaced })) {
+                settled
+                    .chain()
+                    .focus()
+                    .updateFigure({ mediaName: result[0].name, ...NEW_PICTURE })
+                    .run();
+            }
+        },
+        // The name a pasted image item is stored under: another document's file is re-uploaded into this
+        // one's media/ first, and skipped if that fails rather than falling back to an unresolvable name.
+        pastedMediaName: async (item) => {
+            if (!needsReUpload(item.sourceParentId, mediaFolderId) || !mediaFolderId) return item.mediaName;
+            const result = await reUploadImage(
+                item.sourcePathId,
+                item.sourceOwnerId,
+                item.sourceMountId,
+                mediaFolderId,
+                uploadFile.mutateAsync,
+                item.mediaName,
+            );
+            return result?.mediaName ?? null;
+        },
+    };
+}
+
+// Gives the figures that wait on an upload their stored name, or takes them out when it failed: `newName` null.
+export function swapFigureMediaName(editor: Editor, pendingName: string, newName: string | null) {
+    const positions: number[] = [];
+    editor.state.doc.descendants((node, pos) => {
+        if (node.type.name === 'figure' && node.attrs.mediaName === pendingName) {
+            positions.push(pos);
+        }
+        return true;
+    });
+    if (positions.length === 0) return;
+    editor.commands.command(({ tr, dispatch }) => {
+        for (const pos of positions.reverse()) {
+            const node = tr.doc.nodeAt(pos);
+            if (!node) continue;
+            if (newName === null) {
+                tr.delete(pos, pos + node.nodeSize);
+            } else {
+                tr.setNodeAttribute(pos, 'mediaName', newName);
+                // Crop mode knows its picture by name.
+                if (isCropping(editor.state) && pos === tr.selection.from) setCropping(tr, newName);
+            }
+        }
+        // A story's image takes its name too, a change to a story the body otherwise never makes.
+        if (dispatch) dispatch(tr.setMeta(STORY_EDIT, true));
+        return true;
+    });
+}

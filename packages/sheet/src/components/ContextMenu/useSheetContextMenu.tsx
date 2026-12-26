@@ -33,6 +33,7 @@ import { useCallback, useContext } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
 import { useDialog, useDialogProps } from '../../hooks/useDialog';
+import type { ContextMenuPoint } from '../../state';
 import {
     activeCell,
     flushPendingCopy,
@@ -47,6 +48,7 @@ import { createFilter, sortSelection } from '../../state/writers/data';
 import { hideLines, showLines } from '../../state/writers/layout';
 import { deleteLines, insertLines } from '../../state/writers/lines';
 import { insertTickBox } from '../../state/writers/rules';
+import { saveEditThen } from '../../state/writers/typing';
 import { ResizeDialog } from '../ResizeDialog';
 
 export type SheetMenuArea = 'cell' | 'row' | 'column' | 'corner';
@@ -67,28 +69,31 @@ export function useSheetContextMenu(area: SheetMenuArea): {
     const openMenu = contextMenu.handleContextMenu;
     const openMenuAt = contextMenu.openAt;
 
-    const onContextMenu = useCallback(
-        (e: React.MouseEvent) => {
+    const select = useCallback(
+        (point: ContextMenuPoint) =>
             setContext((d) => {
                 const cellArea = refs.cellArea.current;
-                if (cellArea) handleContextMenu(d, e.nativeEvent, cellArea, STATE_AREA[area]);
-            });
+                if (cellArea) handleContextMenu(d, point, cellArea, STATE_AREA[area]);
+            }),
+        [setContext, refs.cellArea, area],
+    );
+
+    const onContextMenu = useCallback(
+        (e: React.MouseEvent) => {
+            select(e.nativeEvent);
             if (getContext().pickingRange) e.preventDefault();
             else openMenu(e, true);
         },
-        [getContext, setContext, refs.cellArea, area, openMenu],
+        [getContext, select, openMenu],
     );
 
     // A long press on touch selects and opens the same way, at a point on screen.
     const openAtPoint = useCallback(
         (x: number, y: number) => {
-            setContext((d) => {
-                const cellArea = refs.cellArea.current;
-                if (cellArea) handleContextMenu(d, { clientX: x, clientY: y }, cellArea, STATE_AREA[area]);
-            });
+            select({ clientX: x, clientY: y });
             if (!getContext().pickingRange) openMenuAt(true, x, y);
         },
-        [getContext, setContext, refs.cellArea, area, openMenuAt],
+        [getContext, select, openMenuAt],
     );
 
     return {
@@ -240,7 +245,9 @@ function ClipboardItems() {
 function InsertItem({ type, before, label }: { type: RowColType; before: boolean; label: string }) {
     const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem onClick={() => setContext((d, apply) => insertLines(d, apply, type === 'row', before))}>
+        <DropdownMenuItem
+            onClick={() => saveEditThen(setContext, (d, apply) => insertLines(d, apply, type === 'row', before))}
+        >
             <Plus className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -252,7 +259,7 @@ function DeleteItem({ type, label }: { type: RowColType; label: string }) {
     return (
         <DropdownMenuItem
             variant="destructive"
-            onClick={() => setContext((d, apply) => deleteLines(d, apply, type === 'row'))}
+            onClick={() => saveEditThen(setContext, (d, apply) => deleteLines(d, apply, type === 'row'))}
         >
             <Trash2 className="size-4" />
             {label}
@@ -315,7 +322,9 @@ function SortItem({ ascending, label }: { ascending: boolean; label: string }) {
     const { setContext } = useContext(WorkbookContext);
     const Icon = ascending ? ArrowDownAZ : ArrowDownZA;
     return (
-        <DropdownMenuItem onClick={() => setContext((d, _, derive) => sortSelection(d, derive, ascending))}>
+        <DropdownMenuItem
+            onClick={() => saveEditThen(setContext, (d, _, derive) => sortSelection(d, derive, ascending))}
+        >
             <Icon className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -325,7 +334,7 @@ function SortItem({ ascending, label }: { ascending: boolean; label: string }) {
 function LinkItem() {
     const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem onClick={() => setContext(handleLink)}>
+        <DropdownMenuItem onClick={() => saveEditThen(setContext, handleLink)}>
             <Link className="size-4" />
             Insert link
         </DropdownMenuItem>
@@ -373,14 +382,14 @@ function CommentItems({ part }: { part: 'rows' | 'delete' }) {
     const currentSheetId = useWorkbook((c) => c.currentSheetId);
     const allowEdit = useWorkbook((c) => c.allowEdit);
     const commented = hasComment({ book, currentSheetId }, row, col);
-    const info = commented ? getCommentInfo?.(row, col) : null;
+    const item = (commented && getCommentInfo?.(row, col)) || null;
 
     if (!commentLifecycle) return null;
 
     return (
         <CommentLifecycleMenuItems
             lifecycle={commentLifecycle}
-            item={info ? { card: info.card, entry: info.entry } : null}
+            item={item}
             canWrite={allowEdit}
             onAddComment={onAddComment && (() => hooks.current.onAddComment?.(row, col))}
             onDelete={

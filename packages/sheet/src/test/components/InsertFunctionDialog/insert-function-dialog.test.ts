@@ -61,6 +61,17 @@ test('Insert opens the editor on the focus cell with the highlighted function an
     expect(dialog.dialogs()).toHaveLength(0);
 });
 
+test('Insert changes nothing over a text whose row or column is gone', async () => {
+    const open = { ...atB2([1, 1]), editingCellGone: true };
+    const dialog = await renderSheetDialog((d) => d.showDialog(createElement(InsertFunctionDialog)), open);
+    const text = dialog.editorText();
+    await dialog.type(SEARCH, 'SUMIF');
+    await dialog.click('Insert');
+    expect([dialog.editorText(), dialog.context().functionHint]).toEqual([text, null]);
+    expect(dialog.context().editingCellGone).toBe(true);
+    expect(dialog.dialogs()).toHaveLength(0);
+});
+
 // The text before the caret in the focused editor, once Radix has handed the focus on after the dialog unmounted.
 async function textBeforeCaret() {
     await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));

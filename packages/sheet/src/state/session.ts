@@ -14,11 +14,13 @@ import { heaviest } from '../engine/book/commutes';
 import type { Intent } from '../engine/book/derive';
 import { blankSheet, DressCopy } from '../engine/book/dress';
 import { cellsOf } from '../engine/book/handle';
-import type { Notice } from '../engine/book/log';
+import type { MovedLines } from '../engine/book/log';
 import type { ChangedCells } from '../engine/book/value-view';
 import { ValueView } from '../engine/book/value-view';
 import { writeAhead } from './ahead';
 import type { Context } from './context';
+import { followLines } from './modules/follow-lines';
+import { CELL_GONE, NOTICES, REFUSED } from './notices';
 import { RuleAnswers } from './rule-answers';
 import type { Changed } from './view';
 import { settleView } from './view';
@@ -54,15 +56,8 @@ export type Listener = (changed: Changed) => void;
 // with it and not yet answered by a post.
 type Waiting = { n: number; kind: 'undo' | 'lines' | Intent['kind'] };
 
-// What the person is told of a notice of the worker, or of an edit too large for the log.
-export const NOTICES: Record<Notice, string> = {
-    'edit-lost': "Someone else's edit came first, so one of your edits could not be kept.",
-    'no-undo': 'This edit is too large to undo.',
-    'step-too-large': 'This step is too large to undo or redo.',
-    'undo-lost': "This spreadsheet was replaced or edited by someone else, so this can't be undone anymore.",
-    'redo-lost': "This spreadsheet was replaced or edited by someone else, so this can't be redone anymore.",
-    'too-large': 'This edit is too large.',
-};
+// The line edits one post names, and the ops of the tab's own batches the worker had not answered before it.
+type Moved = { lines: MovedLines; asked: Op[] };
 
 // What an own edit made while one waits for its post is told: it would land on what that one moves.
 const BUSY: Record<Waiting['kind'], string> = {
@@ -70,23 +65,6 @@ const BUSY: Record<Waiting['kind'], string> = {
     sort: 'Sorting, one moment.',
     values: 'Pasting, one moment.',
     lines: 'Updating rows and columns, one moment.',
-};
-
-// Why the workbook refused the tab's own edit, as the person is told.
-export const REFUSED: Record<RefusalKey, string> = {
-    'too-many-cells': 'This edit would give the spreadsheet more cells than Eigen can hold.',
-    'too-many-formats': 'This edit would give the spreadsheet more cell formatting than Eigen can hold.',
-    'too-much-text': 'This edit would give the spreadsheet more text than Eigen can hold.',
-    'too-many-records':
-        'This edit would put more merged cells, rules, comments, images or charts on one sheet than Eigen can hold.',
-    'too-many-sheets': 'This edit would give the spreadsheet more sheets than Eigen can hold.',
-    'grid-end': 'This edit would push cells past the last row or column.',
-    'key-too-long': 'This edit holds a text that is too long.',
-    'merge-overlap': 'This edit would make merged cells overlap.',
-    'merge-cut': 'This edit would cut merged cells in two.',
-    'id-in-use': 'This edit could not be made. Try it again.',
-    'last-sheet': 'A spreadsheet needs one sheet that is shown.',
-    unreadable: 'This edit could not be made.',
 };
 
 // The tab's clock as a batch carries it: the local time as a serial of the engine's day line, where 25,569 is the
@@ -274,13 +252,18 @@ export class Session {
         };
     };
 
+    // Refuses the tab's own edits and intents for now, with the notice that says why. While a text stands open whose row
+    // is gone, the selection is on the cells that took its place, so a write would land on those.
+    private refuses(ctx: Context): boolean {
+        if (ctx.editingCellGone) ctx.warning = CELL_GONE;
+        else if (this.waiting) ctx.warning = BUSY[this.waiting.kind];
+        else return false;
+        return true;
+    }
+
     // The step's intent, sent for the worker to build its edit at its turn, which a read-only grid ignores.
     private derive(ctx: Context, intent: Intent): boolean {
-        if (!ctx.allowEdit || this.g === undefined) return false;
-        if (this.waiting) {
-            ctx.warning = BUSY[this.waiting.kind];
-            return false;
-        }
+        if (!ctx.allowEdit || this.g === undefined || this.refuses(ctx)) return false;
         this.sent += 1;
         this.waiting = { n: this.sent, kind: intent.kind };
         this.send({ t: 'derive', intent, ...stamp() });
@@ -294,10 +277,7 @@ export class Session {
         const { g } = this;
         if (!ctx.allowEdit || g === undefined) return null;
         if (ops.length === 0) return [];
-        if (this.waiting) {
-            ctx.warning = BUSY[this.waiting.kind];
-            return null;
-        }
+        if (this.refuses(ctx)) return null;
         const over = fits(
             heaviest(this.dress, { ...this.dress.weight(), ...this.view.weight() }, ops, this.view),
             MIDWAY,
@@ -406,6 +386,7 @@ export class Session {
         let laysOut = false;
         let landed = false;
         let answered: ChangedCells | undefined;
+        const moved: Moved[] = [];
         for (const post of this.posts.splice(0)) {
             if (post.t !== 'book') {
                 answered = [...(answered ?? []), ...this.rules.land(post.id, post.answer)];
@@ -419,6 +400,10 @@ export class Session {
                 this.refusal = post.refusal;
                 // A book that is not the document's takes no edit.
                 this.g = post.refusal === undefined ? post.g : undefined;
+            }
+            const { taken } = this;
+            if (post.lines) {
+                moved.push({ lines: post.lines, asked: this.pending.flatMap(({ n, ops }) => (n > taken ? ops : [])) });
             }
             this.taken = post.taken;
             this.steps = post.steps;
@@ -446,12 +431,12 @@ export class Session {
                 laysOut ||= ahead.laysOut;
             }
         }
-        this.version(all ? 'all' : parts.flat(), all || laysOut, answered);
+        this.version(all ? 'all' : parts.flat(), all || laysOut, answered, moved);
     };
 
-    // Cuts a new version of the Context, with a new handle of the book when a cell changed. `answered` are the cells that
-    // new rule answers may color otherwise: the book did not change there, but the canvas paints them again.
-    private version(changed: Changed, laysOut: boolean, answered?: ChangedCells): void {
+    // `answered` are the cells that new rule answers may color otherwise: the book did not change there, but the canvas
+    // paints them again.
+    private version(changed: Changed, laysOut: boolean, answered?: ChangedCells, moved: readonly Moved[] = []): void {
         const { refusal, settled, notice } = this;
         this.notice = undefined;
         const ctx = this.draft();
@@ -463,6 +448,7 @@ export class Session {
         ctx.computing = this.taken < this.sent || !settled;
         if (ctx.steps[0] !== this.steps[0] || ctx.steps[1] !== this.steps[1]) ctx.steps = this.steps;
         if (refusal) ctx.allowEdit = false;
+        for (const { lines, asked } of moved) followLines(ctx, lines, asked);
         settleView(ctx, changed, laysOut);
         this.commit(ctx, changed === 'all' ? 'all' : [...changed, ...(answered ?? [])]);
     }

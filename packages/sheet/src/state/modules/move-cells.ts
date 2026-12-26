@@ -87,13 +87,10 @@ export function onCellsMoveEnd(
     cellArea: HTMLDivElement,
     container: HTMLDivElement,
 ) {
+    showMovePreview(container, null);
     if (!ctx.cellSelectMoving) return;
     ctx.cellSelectMoving = false;
-    showMovePreview(container, null);
-    if (globalCache.dragCellStartPos != null) {
-        globalCache.dragCellStartPos = undefined;
-        return;
-    }
+    if (globalCache.dragCellStartPos != null) return;
 
     const last = ctx.selections?.at(-1);
     if (last == null) return;

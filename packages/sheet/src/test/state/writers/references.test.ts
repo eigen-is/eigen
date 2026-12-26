@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import type { Context } from '../../../state/context';
 import { dropdownItems, getCellDataValidation } from '../../../state/modules/data-validation';
-import { goToLink } from '../../../state/modules/hyperlink';
+import { goToLink, showLinkCard } from '../../../state/modules/hyperlink';
 import { newValidationDraft, validationRule } from '../../../state/modules/validation-draft';
 import type { Apply } from '../../../state/session';
 import { moveCells } from '../../../state/writers/cells';
 import { renameSheet } from '../../../state/writers/layout';
-import { saveLink } from '../../../state/writers/looks';
+import { saveLink } from '../../../state/writers/links';
 import { saveValidation } from '../../../state/writers/rules';
 import { writerGrid } from '../factories/writer-grid';
 
@@ -54,10 +54,14 @@ describe("a drop-down's source", () => {
     });
 });
 
+// What the link dialog opens with on a cell without a link.
+const NEW_LINK = { originText: '', originType: 'webpage' as const, originAddress: '' };
+
 describe('a link to a range', () => {
     test.each(EDITS)('%s', (_, edit, [target, row]) => {
         const { ctx, apply, sheet } = grid();
-        saveLink(ctx, apply, { sheetId: 's1', r: 0, c: 0, originAddress: '' }, 'Fruit list', 'range', 'Data!A2:A4');
+        showLinkCard(ctx, 0, 0, true);
+        saveLink(ctx, apply, NEW_LINK, 'Fruit list', 'range', 'Data!A2:A4');
 
         edit(ctx, apply);
         goToLink(ctx, () => true, 0, 0);
@@ -75,7 +79,8 @@ describe('a link to a range', () => {
 
 test('a link to a sheet follows its rename', () => {
     const { ctx, apply } = grid();
-    saveLink(ctx, apply, { sheetId: 's1', r: 0, c: 0, originAddress: '' }, 'The data', 'sheet', 'Data');
+    showLinkCard(ctx, 0, 0, true);
+    saveLink(ctx, apply, NEW_LINK, 'The data', 'sheet', 'Data');
     renameSheet(ctx, apply, 's2', 'Fruit');
     goToLink(ctx, () => true, 0, 0);
     expect(ctx.currentSheetId).toBe('s2');
