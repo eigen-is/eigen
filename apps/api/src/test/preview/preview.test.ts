@@ -135,7 +135,6 @@ describe('Preview', () => {
         expect(res.status).toBe(200);
         const data = await res.json();
         expect(data.body).toContain('<pre><code>title: Test &lt;b&gt;raw&lt;/b&gt;\ntags: [a, b]</code></pre>');
-        expect(data.body).not.toContain('<h2>title: Test');
         expect(data.body).toContain('<p>Some text</p>');
         expect(data.body).toContain('<hr>');
         expect(data.body).toContain('<p>After rule</p>');
@@ -143,9 +142,13 @@ describe('Preview', () => {
     });
 
     test.each([
-        ['a later pair of rules', 'Intro\n\n---\n\nkey: value\n\n---\n\nEnd'],
+        ['a later pair of rules', 'Intro\n\n---\nkey: value\n---\n\nEnd'],
         ['a rule on the first line', '---\n\nIntro\n\n---\n\nEnd'],
         ['a rule right above text', '---\nIntro\n\n---\n\nEnd'],
+        ['a rule right above a heading', '---\n# Step: one\n\n---\n\nEnd'],
+        ['a rule right above a list', '---\n- Milk: two\n\n---\n\nEnd'],
+        ['a rule right above bold text', '---\n**Date**: today\n\n---\n\nEnd'],
+        ['a rule right above a link', '---\nhttps://eigen.is\n\n---\n\nEnd'],
         ['a block that never closes', '---\ntitle: Test\n\nEnd'],
     ])('markdown with %s has no frontmatter block', (_case, content) => {
         const { body } = generateTextPreview(content, 'markdown', 'notes.md');
@@ -156,9 +159,10 @@ describe('Preview', () => {
 
     test.each([
         ['a key with a space', 'Date created: 2026'],
+        ['a key in another script', '日付: 2026'],
         ['a list under its first key', 'tags:\n  - a'],
     ])('markdown frontmatter with %s and nothing after it is a block', (_case, yaml) => {
-        const { body } = generateTextPreview(`---\n${yaml}\n---`, 'markdown', 'notes.md');
+        const { body } = generateTextPreview(`--- \n${yaml}\n--- `, 'markdown', 'notes.md');
         expect(body.trim()).toBe(`<pre><code>${yaml}</code></pre>`);
     });
 

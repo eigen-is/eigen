@@ -59,8 +59,7 @@ const LANGUAGE_MAP: Record<string, string> = {
 };
 
 // Metadata many programs write at the top of a Markdown file: YAML between two `---` lines, its first line a `key:`.
-// Without that key it is a document that opens with a rule.
-const FRONTMATTER = /^---[ \t]*\r?\n(?=[^\s#][^\n]*:\s)([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
+const FRONTMATTER = /^---[ \t]*\r?\n(?=["'\p{L}][^\n]*:\s)([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/u;
 
 export function generateTextPreview(content: string, mode: BytesTextPreviewMode, fileName: string): TextPreviewResult {
     if (mode === 'markdown') {
@@ -68,7 +67,6 @@ export function generateTextPreview(content: string, mode: BytesTextPreviewMode,
         // A byte order mark, as Windows programs write, would stand before the first `#` or `---`.
         const text = content.replace(/^\uFEFF/, '');
         const frontmatter = FRONTMATTER.exec(text);
-        // markdown-it would draw the metadata as a rule and a heading.
         const html = frontmatter
             ? `<pre><code>${escapeHtml(frontmatter[1])}</code></pre>\n${md.render(text.slice(frontmatter[0].length))}`
             : md.render(text);
