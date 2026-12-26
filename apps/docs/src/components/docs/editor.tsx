@@ -480,9 +480,8 @@ const TiptapEditor = ({
     const dialogOpen = useDialogOpen();
     const menuOpen = useMenuOpen();
     const focusInDetail = useFocusInDetail();
-    // For the focus beside the page, such as on a panel's button. The page, comment boxes and text fields have an undo of
-    // their own, which ignoreInputs leaves them. The find bar undoes for its buttons too, and marks the key as taken. An
-    // open menu may belong to a field with unsaved text, such as an equation's, which an undo would drop.
+    // For the focus beside the page, as text fields and the find bar have an undo of their own. An open menu may belong
+    // to a field with unsaved text, such as an equation's, which an undo would drop.
     useYjsUndoHotkeys(history, canWrite && !dialogOpen && !menuOpen && !focusInDetail, {
         ignoreInputs: true,
         ignoreDefaultPrevented: true,

@@ -23,7 +23,7 @@ type BoardView = {
     // The card whose dialog is open.
     card?: string;
     // What a smaller screen keeps in view, while it shows on theirs. A follower reads where it is from the same presence
-    // state as `kept`, so a mouse that moves doesn't send the whole view again.
+    // state as `kept`, so a mouse that moves is one message and not a second one for the view.
     keep?: LastMoved;
     kept?: Spot | null;
 };
