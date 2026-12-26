@@ -12,10 +12,10 @@ import type { MapResult } from '@tiptap/pm/transform';
 import type { DecorationSource } from '@tiptap/pm/view';
 import { DecorationSet } from '@tiptap/pm/view';
 import type { ProsemirrorBinding } from '@tiptap/y-tiptap';
-import { relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap';
+import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import type { StoryNode } from '@workspace/lib/docs/eigendoc';
 import { isStoryNode, readStoryId } from '@workspace/lib/docs/eigendoc';
-import * as Y from 'yjs';
+import type * as Y from 'yjs';
 
 // A body transaction that edits a story on purpose, which StoryFormatting lets through: the open story's own edit,
 // forwarded, or an upload's name landing in a story's image. And a story transaction the body made, which the story's
@@ -54,19 +54,16 @@ function elementOf(binding: ProsemirrorBinding, doc: PMNode, node: PMNode): Y.Ab
     return element && binding.mapping.get(element) === node ? element : null;
 }
 
-// Where an element stands in the doc: before the child it is of its parent.
-function positionOf(binding: ProsemirrorBinding, element: Y.AbstractType<unknown>): number | null {
-    const parent = element.parent;
-    if (
-        !(element instanceof Y.XmlElement) ||
-        element._item?.deleted ||
-        !(parent instanceof Y.XmlElement || parent instanceof Y.XmlFragment)
-    )
-        return null;
-    const index = parent.toArray().indexOf(element);
-    if (index < 0) return null;
-    const relative = Y.createRelativePositionFromTypeIndex(parent, index, 0);
-    return relativePositionToAbsolutePosition(binding.doc, binding.type, relative, binding.mapping);
+// Where the node an element maps to stands on the screen. Yjs's own position is off while it lacks what a plugin added
+// after a peer's change, such as the cell that squares a table.
+function positionOf(binding: ProsemirrorBinding, doc: PMNode, element: Y.AbstractType<unknown>): number | null {
+    const mapped = binding.mapping.get(element);
+    let found: number | null = null;
+    doc.descendants((node, pos) => {
+        if (node === mapped) found = pos;
+        return found === null;
+    });
+    return found;
 }
 
 // The anchor of the story whose node is at `pos`; none in an editor without the binding.
@@ -151,19 +148,17 @@ export function findStory(
     if (!binding) return null;
     const { doc } = editor.state;
     const remote = transactions.some((tr) => tr.getMeta(ySyncPluginKey));
-    let pos: number | null = remote ? positionOf(binding, anchor.element) : anchor.pos;
+    let pos: number | null = remote ? positionOf(binding, doc, anchor.element) : anchor.pos;
     if (!remote)
         for (const tr of transactions) {
             const result: MapResult | null = pos === null ? null : tr.mapping.mapResult(pos, 1);
             pos = result && !result.deleted ? result.pos : null;
         }
     let node = pos === null ? null : doc.nodeAt(pos);
-    // A peer's change keeps the element. Only a split here gives the story a new one.
     let element: Y.AbstractType<unknown> | null = null;
-    if (node?.type.name === anchor.type) {
-        if (binding.mapping.get(anchor.element) === node) element = anchor.element;
-        else if (!remote) element = elementOf(binding, doc, node);
-    }
+    // A split here can give the story a new element.
+    if (node?.type.name === anchor.type)
+        element = binding.mapping.get(anchor.element) === node ? anchor.element : elementOf(binding, doc, node);
     let renewed = false;
     if (!element && anchor.id) {
         pos = storyWithId(doc, anchor.type, anchor.id);
