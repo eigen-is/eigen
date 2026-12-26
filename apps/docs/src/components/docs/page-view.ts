@@ -6,8 +6,9 @@
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { Editor } from '@tiptap/react';
 import { isRecord, readNumberIn } from '@workspace/lib/guards';
+import type { Point } from '@workspace/lib/vector';
 import { clamp, POINTER_PX, round4, scrollToShow } from '@workspace/lib/vector';
-import type { FollowView, LastMoved } from '@workspace/ui/components/collab';
+import type { FollowViewWithMouse, LastMoved } from '@workspace/ui/components/collab';
 import type { RefObject } from 'react';
 import type { WebsocketProvider } from 'y-websocket';
 import type { BlockId } from './extensions/block-position';
@@ -26,14 +27,6 @@ type PageView = {
     tables: { block: BlockId; left: number; width: number }[];
     // What the person moved last, for a screen that shows less than theirs. Null when they don't see it themselves.
     keep: Spot | null;
-};
-
-type FollowedPage = {
-    view: FollowView<PageView>;
-    // The spot under a point of the window, for this tab's followers.
-    mouseAt: (clientX: number, clientY: number) => Spot | null;
-    // Where a mouse another tab sent is, in pixels of a layer over the scroll box.
-    placeMouse: (mouse: Record<string, unknown>) => { x: number; y: number } | null;
 };
 
 // A block with no height, such as a page break in a page-less doc, still has a part to be at.
@@ -81,7 +74,7 @@ export function followedPage(
     editor: Editor,
     provider: WebsocketProvider | null,
     scrollerRef: RefObject<HTMLElement | null>,
-): FollowedPage {
+): FollowViewWithMouse<PageView, Spot> {
     // Null while the doc isn't on the screen, such as under a phone's column.
     const live = () => {
         const scroller = scrollerRef.current;
@@ -148,7 +141,7 @@ export function followedPage(
         return dom;
     };
 
-    const placeOf = ({ block, x, y }: Spot): { x: number; y: number; element: Element } | null => {
+    const placeOf = ({ block, x, y }: Spot): (Point & { element: Element }) | null => {
         const element = elementOf(block);
         if (!element) return null;
         const box = boxOf(element);

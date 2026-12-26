@@ -7,7 +7,7 @@ import { isRecord, readIntIn, readNumberIn } from '@workspace/lib/guards';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { GridSpot, Kept, WorkbookInstance } from '@workspace/sheet';
 import { HEADER_LINE } from '@workspace/sheet';
-import type { FollowView, LastMoved } from '@workspace/ui/components/collab';
+import type { FollowView, FollowViewWithMouse, LastMoved } from '@workspace/ui/components/collab';
 import type { RefObject } from 'react';
 import type { WebsocketProvider } from 'y-websocket';
 
@@ -38,12 +38,7 @@ function readCell(value: unknown): { sheetId: string; r: number; c: number } | n
 export function sheetView(
     workbookRef: RefObject<WorkbookInstance | null>,
     provider: WebsocketProvider | null,
-): {
-    view: FollowView<SheetView>;
-    mouseAt: (clientX: number, clientY: number) => GridSpot | null;
-    // Where a mouse another tab sent is, in pixels of the grid's layer.
-    placeMouse: (mouse: Record<string, unknown>) => { x: number; y: number } | null;
-} {
+): FollowViewWithMouse<SheetView, GridSpot> {
     const view: FollowView<SheetView> = {
         read: (moved) => {
             const grid = workbookRef.current;

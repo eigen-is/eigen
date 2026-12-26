@@ -5,6 +5,7 @@
 
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
+import type { Point } from '@workspace/lib/vector';
 import { clamp, round4, scrollToShow } from '@workspace/lib/vector';
 import type { Context } from '../context';
 import type { GlobalCache } from '../types';
@@ -102,7 +103,7 @@ export function spotPoint(
     spot: GridSpot,
     scroll: Scroll,
     { clientWidth, clientHeight }: Size,
-): { x: number; y: number } | null {
+): Point | null {
     const { rows, columns } = axesOf(ctx);
     const at = (axis: Axis, line: number, part: number, scrolled: number, size: number) => {
         if (line === HEADER_LINE) return part * axis.header;
