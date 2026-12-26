@@ -7,6 +7,7 @@
 import { getCollabWebSocketUrl } from '@workspace/lib/api';
 import {
     COLLAB_ACCESS_LOST_CLOSE,
+    COLLAB_AWARENESS_MESSAGE,
     COLLAB_EPOCH_MESSAGE,
     COLLAB_HOME_REPLACED_CLOSE,
     COLLAB_STORAGE_GONE_CLOSE,
@@ -166,6 +167,13 @@ export function useCollabDoc(options: UseCollabDocOptions): CollabDoc {
                 socket.connectBc();
             };
 
+            // Only from the socket, not from a sibling tab: this one would send a sibling's state on, and the server
+            // gives an awareness id to the connection that sends it first.
+            const applyAwareness = socket.messageHandlers[COLLAB_AWARENESS_MESSAGE];
+            socket.messageHandlers[COLLAB_AWARENESS_MESSAGE] = (encoder, decoder, provider, fromSocket, type) => {
+                if (fromSocket) applyAwareness(encoder, decoder, provider, fromSocket, type);
+            };
+
             const handleSync = (isSynced: boolean) => {
                 setSynced(isSynced);
                 if (isSynced) {
@@ -183,8 +191,8 @@ export function useCollabDoc(options: UseCollabDocOptions): CollabDoc {
                 if (!socket.synced && Date.now() < syncDeadline) socket.wsLastMessageReceived = Date.now();
             }, SYNC_WAIT_TICK_MS);
 
-            // y-protocols refuses a state with a number it has seen, so a new connection forgets those of who is gone. At
-            // the drop is too early, since a sibling tab that drops as well sends the old numbers once more.
+            // y-protocols refuses a state with a number it has seen, so a new connection forgets those of who is gone, and
+            // gives this tab's own state a new one for the others.
             const { awareness } = socket;
             let offlineTimer: ReturnType<typeof setTimeout> | undefined;
             const handleStatus: Parameters<typeof socket.on<'status'>>[1] = ({ status }) => {

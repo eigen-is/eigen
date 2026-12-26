@@ -1,6 +1,6 @@
 // The people in a document stay after a short drop of the connection. It runs the real y-websocket provider on a socket
 // the test drives, since what counts is the number y-protocols gives each state: a peer refuses a state whose number it
-// has seen before.
+// has seen before. Each tab hears of the others over its own socket alone, also of a second tab of the same browser.
 
 import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
 import * as decoding from 'lib0/decoding';
@@ -91,15 +91,17 @@ function epochFrame(): Uint8Array {
     return encoding.toUint8Array(frame);
 }
 
-// The number on each state this tab sent over a socket.
-function sentClocks(socket: FakeSocket): number[] {
+// Whose state this tab sent over a socket, and the number on it.
+function sentStates(socket: FakeSocket): { clientId: number; clock: number }[] {
     return socket.sent.flatMap((frame) => {
         const decoder = decoding.createDecoder(frame);
         if (decoding.readVarUint(decoder) !== COLLAB_AWARENESS_MESSAGE) return [];
         const update = decoding.createDecoder(decoding.readVarUint8Array(decoder));
-        decoding.readVarUint(update);
-        decoding.readVarUint(update);
-        return [decoding.readVarUint(update)];
+        return Array.from({ length: decoding.readVarUint(update) }, () => {
+            const sent = { clientId: decoding.readVarUint(update), clock: decoding.readVarUint(update) };
+            decoding.readVarString(update);
+            return sent;
+        });
     });
 }
 
@@ -126,6 +128,7 @@ async function openDocument() {
         return current;
     };
     return {
+        id: () => live().awareness.clientID,
         socket,
         people: () => [...live().awareness.getStates().keys()].filter((id) => id !== live().awareness.clientID),
         open: () => act(() => socket().open()),
@@ -184,11 +187,11 @@ test("a peer is back after this tab's connection dropped, though the peer sent n
 test('this tab numbers its own state again after a drop, so the others take it', async () => {
     const tab = await openDocument();
     tab.open();
-    const before = Math.max(...sentClocks(tab.socket()));
+    const before = Math.max(...sentStates(tab.socket()).map(({ clock }) => clock));
 
     tab.drop();
     tab.reopen();
-    expect(Math.max(...sentClocks(tab.socket()))).toBeGreaterThan(before);
+    expect(Math.max(...sentStates(tab.socket()).map(({ clock }) => clock))).toBeGreaterThan(before);
     await tab.unmount();
 });
 
@@ -221,4 +224,25 @@ test('and after one dropped a moment before the other', async () => {
         expect(tab.people()).toContain(ANNA_TAB);
         await tab.unmount();
     }
+});
+
+test('a tab keeps everyone while another tab of the same browser has no connection', async () => {
+    const [first, second] = await openTwoTabs();
+    first.drop();
+    deliver();
+    expect(first.people()).toEqual([]);
+    expect(second.people()).toContain(ANNA_TAB);
+    for (const tab of [first, second]) await tab.unmount();
+});
+
+// The server gives an awareness id to the connection that first sends it with a new number.
+test("a tab never sends another tab's state over its own connection before the server had it", async () => {
+    const [first, second] = await openTwoTabs();
+    first.drop();
+    deliver();
+    first.reopen();
+    deliver();
+    expect(sentStates(first.socket()).map(({ clientId }) => clientId)).toContain(first.id());
+    expect(sentStates(second.socket()).map(({ clientId }) => clientId)).not.toContain(first.id());
+    for (const tab of [first, second]) await tab.unmount();
 });

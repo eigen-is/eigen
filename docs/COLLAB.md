@@ -94,9 +94,9 @@ Accepted: someone with the document open in two visible tabs is followed in the 
 
 ## A new connection forgets the clocks of who is gone
 
-Awareness numbers each state, and a client ignores one that isn't newer than what it holds. After a short drop the same states come back with the same numbers, so without help everyone would stay invisible until their next renewal, 15 s or more later. So when the socket opens, `useCollabDoc` forgets the number of everyone who has no state, and sets its own state again, which raises its number for them. It doesn't do that at the drop: when two tabs of one browser drop together, each still tells the other over their BroadcastChannel that everyone is gone, and that brings the old numbers back.
+Awareness numbers each state, and a client ignores one that isn't newer than what it holds. After a short drop the same states come back with the same numbers, so without help everyone would stay invisible until their next renewal, 15 s or more later. So when the socket opens, `useCollabDoc` forgets the number of everyone who has no state, and sets its own state again, which raises its number for them.
 
-Accepted: when a tab loses its socket while another tab of the same browser is connected, the connected one can miss people until they renew their state, up to 15 s, because it hears that everyone is gone and gets no new connection that would bring them back. Reopen if a second tab is seen without its people for longer.
+Two tabs of one browser share the document over a BroadcastChannel, but not their awareness: `useCollabDoc` applies an awareness message only when it came over the tab's own socket. y-websocket sends every state it takes on over that socket. So a tab that reconnected and raised its number would reach the server through its sibling as well, and if the sibling came first, the server gave it the id ([§ Awareness frames are validated before apply](#awareness-frames-are-validated-before-apply)). The server then dropped the tab's own states, and its name stayed for up to 30 s after it closed. For the same reason a tab without a connection doesn't tell its sibling that everyone is gone. It shows nobody itself until it is back.
 
 ## A sync step 1 over 1 MiB is dropped unread
 
