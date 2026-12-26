@@ -720,7 +720,8 @@ export function CanvasEditor({
             // The arrow already exists, so the label's text is written in place. An emptied label clears the text and
             // never deletes the arrow.
             if (ed.text !== '' || !empty) sealed(undoManager, () => updateElement(ed.id, { text: empty ? '' : text }));
-            setSelectedIds([ed.id]);
+            // Another slide can end the session, and the arrow is not on that one.
+            if (visibleRef.current.some((el) => el.id === ed.id)) setSelectedIds([ed.id]);
             setTool('select');
         },
         [updateElement, undoManager, setSelectedIds, setTool],
@@ -733,24 +734,32 @@ export function CanvasEditor({
         setRichTextEditId(id);
     };
 
-    // An empty text box that paints nothing is deleted; a shape stays, because the user drew it. It reads the live
-    // element, since the session wrote through updateElement and React state may be one tick behind.
+    // An empty text box that paints nothing is deleted; a shape stays, because the user drew it. It looks in
+    // the whole scene, since the box can be on the slide the user just left.
     const closeRichText = useCallback(() => {
         const id = richTextEditRef.current;
         richTextEditRef.current = null;
         setRichTextEditId(null);
         if (!id) return;
-        const el = visibleRef.current.find((e) => e.id === id);
+        const el = elementsRef.current.find((e) => e.id === id);
         if (el && isTextBox(el) && paintsNothing(el)) {
             // Sealed on both sides: without the leading seal the delete would land inside the undo manager's 500 ms
             // window and merge into the session's last keystroke.
             sealed(undoManager, () => deleteElements([id]));
-            setSelectedIds([]);
+            setSelectedIds(selectedIds.filter((selected) => selected !== id));
             return;
         }
         // The trailing seal makes the session's writes one undo step.
         undoManager?.stopCapturing();
-    }, [deleteElements, setSelectedIds, undoManager]);
+    }, [deleteElements, selectedIds, setSelectedIds, undoManager]);
+
+    // Another slide ends the text session, whoever went there, such as Follow. An open label commits when it loses the
+    // focus.
+    const closeText = useEffectEvent(() => {
+        if (editingRef.current) containerRef.current?.focus();
+        closeRichText();
+    });
+    useEffect(() => closeText(), [frameId]);
 
     // A paste carries no coordinates, unlike a drop, so it anchors on the visible viewport center.
     const viewportCenterScene = useCallback(() => {
