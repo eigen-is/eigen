@@ -1,16 +1,17 @@
 // A copy of the grid's selection, from ⌘C or a menu, and a cut, from ⌘X or a menu, which writes nothing until a paste
 // moves its cells. handleCopy refuses a range that cuts through a merged cell, and several ranges that don't line up
-// or whose conditional formats would not survive the paste; a cut takes one range. It hands the rest to copy, and
-// ends a format painter that was on.
+// or whose conditional formats would not survive the paste; a cut takes one range. It hands the rest to
+// copySelection, and ends a format painter that was on.
 
 import type { Rect } from '@workspace/lib/sheets/ops';
-import { within } from '@workspace/lib/sheets/rect';
+import { cutsMerge } from '../../engine/book/block-ops';
 import type { SingleRange } from '../../engine/types';
 import type { Context } from '../context';
-import { copy } from '../modules/clipboard';
+import { rectOf } from '../modules/cell';
+import { copySelection } from '../modules/clipboard';
 import type { RuleRead } from '../modules/condition-format';
 import { conditionalStyles } from '../modules/condition-format';
-import { selectIsOverlap } from '../modules/selection';
+import { selectionsOverlap } from '../modules/selection';
 import { cancelFormatPainter } from '../modules/toolbar';
 
 export function handleCopy(ctx: Context, cut = false) {
@@ -19,15 +20,15 @@ export function handleCopy(ctx: Context, cut = false) {
     const ranges = ctx.selections ?? [];
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (ranges.length === 0 || !sheet) return;
-    const rects = ranges.map(({ row, column }): Rect => [row[0], column[0], row[1], column[1]]);
-    if (rects.some((rect) => sheet.mergesIn(rect).some((merge) => !within(merge, rect)))) return;
+    const rects = ranges.map(rectOf);
+    if (rects.some((rect) => cutsMerge(sheet, rect))) return;
     if (cut && ranges.length > 1) {
         ctx.warning = "This action won't work on multiple selections.";
         return;
     }
-    if (ranges.length > 1 && (holdsConditionalFormat(ctx, rects) || !linedUp(ranges) || selectIsOverlap(ctx))) return;
+    if (ranges.length > 1 && (holdsConditionalFormat(ctx, rects) || !linedUp(ranges) || selectionsOverlap(ctx))) return;
 
-    copy(ctx, cut);
+    copySelection(ctx, cut);
 }
 
 // A read-only grid moves nothing, so its cut is a copy.

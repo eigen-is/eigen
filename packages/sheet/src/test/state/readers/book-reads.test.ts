@@ -1,4 +1,4 @@
-// The reads that moved from the old sheets to the book: a range's part of a merge, the cells a reference covers, the
+// The reads that moved from the old sheets to the book: the format painter's merges, the cells a reference covers, the
 // tick box a key toggles, the split preview and the formula hint's function.
 
 import { describe, expect, test } from 'bun:test';
@@ -13,25 +13,16 @@ const { createRangeHighlight } = await import('../../../state/modules/formula-ra
 const { FUNCTIONS_BY_NAME } = await import('../../../state/modules/function-list');
 const { splitPieces } = await import('../../../state/modules/split-column');
 const { handleFormatPainter } = await import('../../../state/modules/toolbar');
-const { hasPartMC } = await import('../../../state/modules/validation');
 const { workbookOf } = await import('../../book');
 const { bookContext } = await import('../factories/book-context');
 const { tickBox } = await import('../factories/validations');
 
 const TICK = tickBox();
 
-describe('a range and the merges it meets', () => {
+describe('the format painter and the merges its source meets', () => {
     const ctx = () => bookContext(workbookOf({ merges: ['B2:C3'] }));
 
-    test('a range that holds part of a merge cuts it, one that holds it whole or misses it does not', () => {
-        expect(hasPartMC(ctx(), 1, 1, 1, 1)).toBe(true);
-        expect(hasPartMC(ctx(), 0, 2, 0, 1)).toBe(true);
-        expect(hasPartMC(ctx(), 1, 2, 1, 2)).toBe(false);
-        expect(hasPartMC(ctx(), 0, 4, 0, 4)).toBe(false);
-        expect(hasPartMC(ctx(), 5, 6, 5, 6)).toBe(false);
-    });
-
-    test('the format painter takes no range that cuts a merge', () => {
+    test('it takes no range that cuts a merge', () => {
         const cut = { ...ctx(), allowEdit: true, selections: [{ row: [1, 1], column: [1, 1] }] };
         handleFormatPainter(cut);
         expect(cut.painterSource).toBeUndefined();

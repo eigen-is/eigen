@@ -6,7 +6,7 @@ import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/l
 import type { Op } from '@workspace/lib/sheets/ops';
 import type { Context } from '../../../state/context';
 import { handleOverlayMouseUp } from '../../../state/events/mouse-drag';
-import { onDropCellSelectEnd } from '../../../state/modules/drop-cell';
+import { onFillEnd } from '../../../state/modules/fill-handle';
 import type { GlobalCache, SingleRange } from '../../../state/types';
 
 export const GRID_GEOMETRY = {
@@ -77,5 +77,5 @@ export function dragFill(
         clientY: SHEET_COLUMN_HEADER_HEIGHT + row * 20 + 10,
     } as unknown as MouseEvent;
     ctx.cellSelectExtending = true;
-    onDropCellSelectEnd(ctx, apply, event, scrollEl, container);
+    onFillEnd(ctx, apply, event, scrollEl, container);
 }

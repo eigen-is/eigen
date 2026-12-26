@@ -11,6 +11,7 @@ import type { Book } from '../../engine/book/handle';
 import { inlineChartSpec, readSheetChart, renderSheetChartSvg } from '../../engine/chart-data';
 import type { Context } from '../context';
 import type { Changed } from '../view';
+import { rectOf } from './cell';
 
 // One drawing per chart record with the ranges it read, kept from version to version of the book: a chart keeps its
 // record while nobody changes it, and forgetChartDrawings drops a drawing when a version changed a cell it read.
@@ -34,10 +35,7 @@ export function forgetChartDrawings(book: Book, changed: Changed): void {
             const reads = drawings.get(chart)?.reads;
             if (!reads) continue;
             const read = ([id, rect]: Changed[number]) =>
-                typeof rect !== 'string' &&
-                reads.some(
-                    (ref) => ref.sheetId === id && meets(rect, [ref.row[0], ref.column[0], ref.row[1], ref.column[1]]),
-                );
+                typeof rect !== 'string' && reads.some((ref) => ref.sheetId === id && meets(rect, rectOf(ref)));
             if (changed === 'all' || changed.some(read)) drawings.delete(chart);
         }
     }

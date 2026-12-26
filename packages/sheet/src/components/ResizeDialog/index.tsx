@@ -9,9 +9,10 @@ import { NumberField } from '@workspace/ui/components/number-field';
 import { useContext, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialogProps } from '../../hooks/useDialog';
+import type { Axis } from '../../state';
 import { resizeLines } from '../../state/writers/layout';
 
-export function ResizeDialog({ mode }: { mode: 'row' | 'column' }) {
+export function ResizeDialog({ mode }: { mode: Axis }) {
     const { getContext, setContext } = useContext(WorkbookContext);
     const dialogProps = useDialogProps();
     const isRow = mode === 'row';

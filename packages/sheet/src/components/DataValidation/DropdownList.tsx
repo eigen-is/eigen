@@ -68,8 +68,8 @@ export function DropdownList() {
 
     return (
         <DropdownMenu open={open} onOpenChange={setOpen}>
-            {/* The chevron is painted on the canvas, so Radix places the menu against this box, which cellFocus moves
-                to the focus cell. */}
+            {/* The chevron is painted on the canvas, so Radix places the menu against this box, which
+                placeListAnchor moves to the focus cell. */}
             <DropdownMenuTrigger asChild>
                 <div id="sheet-validation-list-anchor" style={{ display: 'none' }} tabIndex={-1} aria-hidden="true" />
             </DropdownMenuTrigger>

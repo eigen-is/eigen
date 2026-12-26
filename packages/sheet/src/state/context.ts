@@ -15,6 +15,7 @@ import type { RefObject } from 'react';
 import type { Book } from '../engine/book/handle';
 import type { CellGlyph } from './modules/cell-glyph';
 import type { ActiveObject } from './modules/floating';
+import type { FormulaFunctionEntry } from './modules/function-list';
 import { RangePicker } from './modules/range-picker';
 import { RuleAnswers } from './rule-answers';
 import type { Hooks } from './settings';
@@ -29,11 +30,6 @@ import type {
     TakenCells,
     TakenRange,
 } from './types';
-
-type FunctionCandidate = {
-    n: string;
-    d?: string;
-};
 
 export type RefValues = {
     globalCache: GlobalCache;
@@ -122,7 +118,7 @@ export type Context = {
         backgroundColor: string;
     } & PixelRect)[];
     formulaRangeSelect: PixelRect | undefined;
-    functionCandidates: FunctionCandidate[];
+    functionCandidates: FormulaFunctionEntry[];
     functionHint: string | null | undefined;
 
     // The workbook's last copy or cut of cells. A paste is that copy when the clipboard's table carries its id, and a
@@ -245,6 +241,7 @@ export function defaultContext(refs: RefValues): Context {
     };
 }
 
+// Sizes the canvas to its place in the page, at the screen's own pixels, and the view with it.
 export function updateContextWithCanvas(ctx: Context, canvas: HTMLCanvasElement, placeholder: HTMLDivElement) {
     ctx.tableContentSize = [placeholder.clientWidth, placeholder.clientHeight];
     ctx.cellmainHeight = placeholder.clientHeight - SHEET_COLUMN_HEADER_HEIGHT;

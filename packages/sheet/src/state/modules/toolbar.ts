@@ -2,11 +2,12 @@
 // the alignments a cell stores, the format painter's source, and the link card a new link opens in. The setters run
 // inside a setContext recipe.
 
+import { cutsMerge } from '../../engine/book/block-ops';
 import type { Sheet } from '../../engine/book/handle';
 import type { Context } from '../context';
+import { rectOf } from './cell';
 import { showLinkCard } from './hyperlink';
 import { activeCell, takenRange } from './selection';
-import { hasPartMC } from './validation';
 
 // A cell stores its alignment as the index of its name here: `ht` 0 is center, 1 left and 2 right.
 export const HORIZONTAL_ALIGNS = ['center', 'left', 'right'] as const;
@@ -38,9 +39,8 @@ export function handleFormatPainter(ctx: Context) {
     if (!ctx.allowEdit) return;
     // The painter takes one range, and never one that cuts through a merge.
     const selection = ctx.selections?.length === 1 ? ctx.selections[0] : undefined;
-    if (!selection || hasPartMC(ctx, selection.row[0], selection.row[1], selection.column[0], selection.column[1])) {
-        return;
-    }
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (!selection || (sheet && cutsMerge(sheet, rectOf(selection)))) return;
 
     const range = takenRange(selection);
     ctx.formulaRangeSelections = [range];

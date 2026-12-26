@@ -1,6 +1,6 @@
-// Opening the in-cell editor, in one step inside the opener's recipe: the position, the editor's text with the formula
-// bar's copy of it, and the caret, so nothing is left for a render to finish. Every opener comes here, such as a typed
-// key, a double click, the formula bar or Insert function, so a read-only grid refuses them all here. It loads the cell
+// The in-cell editor's opening and end. It opens in one step inside the opener's recipe, the position, the editor's text
+// with the formula bar's copy of it and the caret, so nothing is left for a render to finish. Every opener comes here,
+// such as a typed key, a double click or Insert function, so a read-only grid refuses them all here. It loads the cell
 // only as it opens: from then on the text is the person's, whatever a peer does to the cell or its row.
 
 import { formatKind, numberDisplay } from '@workspace/formula/format';
@@ -9,8 +9,7 @@ import type { Sheet } from '../../engine/book/handle';
 import { parseCellInput } from '../../engine/format';
 import type { Context } from '../context';
 import { CELL_GONE } from '../notices';
-import { clearFormulaAids } from './cell';
-import { functionHTMLGenerate } from './formula-editor';
+import { clearFormulaAids, functionHTMLGenerate } from './formula-editor';
 import { createRangeHighlight } from './formula-range';
 import { placeEditorCaret, runStyleOf, runsHtml } from './inline-string';
 
@@ -42,6 +41,13 @@ export function openCellEditor(
     if (html !== undefined && fxInput) fxInput.innerHTML = html;
     if (caret !== undefined) placeEditorCaret(input, caret);
     return true;
+}
+
+// Ends the open edit, committed or not.
+export function closeCellEditor(ctx: Context) {
+    ctx.editingCellPosition = [];
+    ctx.editingCellGone = undefined;
+    clearFormulaAids(ctx);
 }
 
 // A rich cell opens as its runs. The text and the CSS are escaped: both come from the cell, which any collaborator or

@@ -15,7 +15,7 @@ const { WorkbookContext } = await import('../../../context');
 const { useSheetContextMenu } = await import('../../../components/ContextMenu/useSheetContextMenu');
 const { workbookOf } = await import('../../book');
 const { bookParams } = await import('../readers/book-params');
-type SheetMenuArea = import('../../../components/ContextMenu/useSheetContextMenu').SheetMenuArea;
+type SheetMenuArea = import('../../../state').SheetMenuArea;
 
 const lifecycle = {
     setOpenCardId: () => {},

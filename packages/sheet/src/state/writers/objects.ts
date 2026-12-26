@@ -39,6 +39,7 @@ import {
 import type { Context } from '../context';
 import type { FloatingRef } from '../modules/floating';
 import { changedCrop, imageCropDraft } from '../modules/floating';
+import { lineEdges } from '../modules/location';
 import { activeCell } from '../modules/selection';
 import type { Apply } from '../session';
 import type { GlobalCache } from '../types';
@@ -182,7 +183,7 @@ export function insertChart(ctx: Context, apply: Apply): void {
     if (!sheet) return;
     const id = crypto.randomUUID();
     const [index] = keysAbove(sheet, 1);
-    const x = ref.column[0] === 0 ? 0 : ctx.visibledatacolumn[ref.column[0] - 1];
+    const [x] = lineEdges(ref.column[0], ctx.visibledatacolumn);
     const box = sheetFloatingBox({ x, y: ctx.visibledatarow[ref.row[1]], ...CHART_DEFAULT_SIZE });
     const set: ChartRecord = { index, ...box, ...newChartSpecParts(spec), seed: randomSeed() };
     if (apply([{ kind: 'record', sheet: sheet.id, type: 'chart', id, set, whole: 1 }])) {
@@ -304,8 +305,7 @@ function keysAbove(sheet: Sheet, count: number): string[] {
 function cellOrigin(ctx: Context, sheet: Sheet): { x: number; y: number } {
     const { row, column } = activeCell(ctx.selections) ?? { row: 0, column: 0 };
     const [top, left] = sheet.merge(row, column) ?? [row, column];
-    return {
-        x: left === 0 ? 0 : ctx.visibledatacolumn[left - 1],
-        y: top === 0 ? 0 : ctx.visibledatarow[top - 1],
-    };
+    const [x] = lineEdges(left, ctx.visibledatacolumn);
+    const [y] = lineEdges(top, ctx.visibledatarow);
+    return { x, y };
 }

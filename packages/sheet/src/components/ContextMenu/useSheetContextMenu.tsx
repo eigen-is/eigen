@@ -33,7 +33,7 @@ import { useCallback, useContext } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
 import { useDialog, useDialogProps } from '../../hooks/useDialog';
-import type { ContextMenuPoint } from '../../state';
+import type { Axis, ContextMenuPoint, SheetMenuArea } from '../../state';
 import {
     activeCell,
     flushPendingCopy,
@@ -50,11 +50,6 @@ import { deleteLines, insertLines } from '../../state/writers/lines';
 import { insertTickBox } from '../../state/writers/rules';
 import { saveEditThen } from '../../state/writers/typing';
 import { ResizeDialog } from '../ResizeDialog';
-
-export type SheetMenuArea = 'cell' | 'row' | 'column' | 'corner';
-
-// The state layer names the right-click areas by the surface clicked, and the menus by the axis.
-const STATE_AREA = { cell: 'cell', row: 'rowHeader', column: 'columnHeader', corner: 'corner' } as const;
 
 // One menu per area, reused for every right click in it. The onContextMenu it returns selects what was clicked and
 // opens the shared ContextMenuAnchor at the pointer.
@@ -73,7 +68,7 @@ export function useSheetContextMenu(area: SheetMenuArea): {
         (point: ContextMenuPoint) =>
             setContext((d) => {
                 const cellArea = refs.cellArea.current;
-                if (cellArea) handleContextMenu(d, point, cellArea, STATE_AREA[area]);
+                if (cellArea) handleContextMenu(d, point, cellArea, area);
             }),
         [setContext, refs.cellArea, area],
     );
@@ -123,8 +118,8 @@ function CellMenu() {
             clipboard={<ClipboardItems />}
             create={
                 <>
-                    <InsertItem type="row" before label="Insert 1 row above" />
-                    <InsertItem type="column" before label="Insert 1 column to the left" />
+                    <InsertItem axis="row" before label="Insert 1 row above" />
+                    <InsertItem axis="column" before label="Insert 1 column to the left" />
                     <DropdownMenuSeparator />
                     <LinkItem />
                     <ImageItem />
@@ -142,8 +137,8 @@ function CellMenu() {
             collaborate={<CommentItems part="rows" />}
             destructive={
                 <>
-                    <DeleteItem type="row" label="Delete row" />
-                    <DeleteItem type="column" label="Delete column" />
+                    <DeleteItem axis="row" label="Delete row" />
+                    <DeleteItem axis="column" label="Delete column" />
                     <CommentItems part="delete" />
                 </>
             }
@@ -157,21 +152,21 @@ function RowMenu() {
             clipboard={<ClipboardItems />}
             create={
                 <>
-                    <InsertItem type="row" before label="Insert 1 row above" />
-                    <InsertItem type="row" before={false} label="Insert 1 row below" />
+                    <InsertItem axis="row" before label="Insert 1 row above" />
+                    <InsertItem axis="row" before={false} label="Insert 1 row below" />
                 </>
             }
             organize={
                 <>
                     <ClearItem label="Clear row" />
-                    <HideItem type="row" label="Hide row" />
-                    <ShowHiddenItem type="row" label="Show hidden rows" />
-                    <ResizeItem type="row" label="Resize the row" />
+                    <HideItem axis="row" label="Hide row" />
+                    <ShowHiddenItem axis="row" label="Show hidden rows" />
+                    <ResizeItem axis="row" label="Resize the row" />
                     <DropdownMenuSeparator />
                     <CreateFilterItem />
                 </>
             }
-            destructive={<DeleteItem type="row" label="Delete row" />}
+            destructive={<DeleteItem axis="row" label="Delete row" />}
         />
     );
 }
@@ -182,23 +177,23 @@ function ColumnMenu() {
             clipboard={<ClipboardItems />}
             create={
                 <>
-                    <InsertItem type="column" before label="Insert 1 column to the left" />
-                    <InsertItem type="column" before={false} label="Insert 1 column to the right" />
+                    <InsertItem axis="column" before label="Insert 1 column to the left" />
+                    <InsertItem axis="column" before={false} label="Insert 1 column to the right" />
                 </>
             }
             organize={
                 <>
                     <ClearItem label="Clear column" />
-                    <HideItem type="column" label="Hide column" />
-                    <ShowHiddenItem type="column" label="Show hidden columns" />
-                    <ResizeItem type="column" label="Resize the column" />
+                    <HideItem axis="column" label="Hide column" />
+                    <ShowHiddenItem axis="column" label="Show hidden columns" />
+                    <ResizeItem axis="column" label="Resize the column" />
                     <DropdownMenuSeparator />
                     <CreateFilterItem />
                     <SortItem ascending label="Sort column A → Z" />
                     <SortItem ascending={false} label="Sort column Z → A" />
                 </>
             }
-            destructive={<DeleteItem type="column" label="Delete column" />}
+            destructive={<DeleteItem axis="column" label="Delete column" />}
         />
     );
 }
@@ -207,8 +202,6 @@ function ColumnMenu() {
 function CornerMenu() {
     return <GridMenu clipboard={<ClipboardItems />} />;
 }
-
-type RowColType = 'row' | 'column';
 
 // The shared clipboard rows on the grid's own clipboard handlers. A read-only grid keeps only Copy.
 function ClipboardItems() {
@@ -242,11 +235,11 @@ function ClipboardItems() {
     );
 }
 
-function InsertItem({ type, before, label }: { type: RowColType; before: boolean; label: string }) {
+function InsertItem({ axis, before, label }: { axis: Axis; before: boolean; label: string }) {
     const { setContext } = useContext(WorkbookContext);
     return (
         <DropdownMenuItem
-            onClick={() => saveEditThen(setContext, (d, apply) => insertLines(d, apply, type === 'row', before))}
+            onClick={() => saveEditThen(setContext, (d, apply) => insertLines(d, apply, axis === 'row', before))}
         >
             <Plus className="size-4" />
             {label}
@@ -254,12 +247,12 @@ function InsertItem({ type, before, label }: { type: RowColType; before: boolean
     );
 }
 
-function DeleteItem({ type, label }: { type: RowColType; label: string }) {
+function DeleteItem({ axis, label }: { axis: Axis; label: string }) {
     const { setContext } = useContext(WorkbookContext);
     return (
         <DropdownMenuItem
             variant="destructive"
-            onClick={() => saveEditThen(setContext, (d, apply) => deleteLines(d, apply, type === 'row'))}
+            onClick={() => saveEditThen(setContext, (d, apply) => deleteLines(d, apply, axis === 'row'))}
         >
             <Trash2 className="size-4" />
             {label}
@@ -277,31 +270,31 @@ function ClearItem({ label }: { label: string }) {
     );
 }
 
-function HideItem({ type, label }: { type: RowColType; label: string }) {
+function HideItem({ axis, label }: { axis: Axis; label: string }) {
     const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem onClick={() => setContext((d, apply) => hideLines(d, apply, type === 'row'))}>
+        <DropdownMenuItem onClick={() => setContext((d, apply) => hideLines(d, apply, axis === 'row'))}>
             <EyeOff className="size-4" />
             {label}
         </DropdownMenuItem>
     );
 }
 
-function ShowHiddenItem({ type, label }: { type: RowColType; label: string }) {
+function ShowHiddenItem({ axis, label }: { axis: Axis; label: string }) {
     const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem onClick={() => setContext((d, apply) => showLines(d, apply, type === 'row'))}>
+        <DropdownMenuItem onClick={() => setContext((d, apply) => showLines(d, apply, axis === 'row'))}>
             <Eye className="size-4" />
             {label}
         </DropdownMenuItem>
     );
 }
 
-function ResizeItem({ type, label }: { type: RowColType; label: string }) {
+function ResizeItem({ axis, label }: { axis: Axis; label: string }) {
     const { showDialog } = useDialog();
-    const Icon = type === 'row' ? MoveVertical : MoveHorizontal;
+    const Icon = axis === 'row' ? MoveVertical : MoveHorizontal;
     return (
-        <DropdownMenuItem onClick={() => showDialog(<ResizeDialog mode={type} />)}>
+        <DropdownMenuItem onClick={() => showDialog(<ResizeDialog mode={axis} />)}>
             <Icon className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -353,8 +346,7 @@ function ImageItem() {
     );
 }
 
-// The same action as Insert › Tick box. Someone who wants to turn a column of TRUE and FALSE into tick boxes looks
-// in the cell's menu first, not under a menu that reads as creating something.
+// Insert › Tick box again, as a person with a column of TRUE and FALSE looks for it in the cell's own menu.
 function TickBoxItem() {
     const { setContext } = useContext(WorkbookContext);
     const selected = useWorkbook((c) => c.selections?.[0] != null);

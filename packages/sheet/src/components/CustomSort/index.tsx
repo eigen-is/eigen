@@ -18,7 +18,7 @@ import { useWorkbook, WorkbookContext } from '../../context';
 import type { SortKey } from '../../engine/book/derive';
 import { useDialogProps } from '../../hooks/useDialog';
 import type { Selection } from '../../state';
-import { clipToUsedExtent, scalarText } from '../../state';
+import { clipToUsedExtent, rectOf, scalarText } from '../../state';
 import { sortRange } from '../../state/writers/data';
 
 // `selection` is the one range selected as the dialog opened, which the sort sorts.
@@ -39,7 +39,7 @@ export function CustomSort({ selection }: { selection: Selection }) {
     // sorting by, and the rest would be thousands of empty choices.
     const [range] = clipToUsedExtent({ book, currentSheetId }, [selection]);
     const {
-        row: [rowStart],
+        row: [rowStart, rowEnd],
         column: [columnStart, columnEnd],
     } = range;
 
@@ -59,17 +59,16 @@ export function CustomSort({ selection }: { selection: Selection }) {
                 changed={hasHeaderRow || keys.length > 1 || keys[0].column !== 0 || !keys[0].ascending}
                 onSubmit={() =>
                     setContext((ctx, _, derive) => {
-                        const { row, column } = selection;
                         const byColumn = keys.map((key) => ({
                             column: columnStart + key.column,
                             ascending: key.ascending,
                         }));
-                        sortRange(ctx, derive, [row[0], column[0], row[1], column[1]], byColumn, hasHeaderRow);
+                        sortRange(ctx, derive, rectOf(selection), byColumn, hasHeaderRow);
                     })
                 }
             >
                 <p className="text-sm">
-                    Sort range from {toA1(range.row[0], columnStart)} to {toA1(range.row[1], columnEnd)}
+                    Sort range from {toA1(rowStart, columnStart)} to {toA1(rowEnd, columnEnd)}
                 </p>
 
                 <Field orientation="horizontal">

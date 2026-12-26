@@ -93,7 +93,7 @@ describe('handleGlobalKeyDown — Alt+Down over a list cell', () => {
     });
 
     test('a read-only viewer gets no list', () => {
-        // Same as the mousedown path, which also refuses: cellFocus itself bails.
+        // Same as the mousedown path, which also refuses: placeListAnchor itself bails.
         const ctx = listContext();
         ctx.allowEdit = false;
         keyDown(ctx, 'ArrowDown', { altKey: true });

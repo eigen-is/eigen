@@ -1,0 +1,100 @@
+// Dragging the fill handle, the selection's corner: onFillStart grabs it, onFill shows the range a fill would cover, and
+// onFillEnd fills it from the selection, continuing the series its cells start. The overlay's mouse handlers call all
+// three.
+
+import type { Rect } from '@workspace/lib/sheets/ops';
+import type { Context } from '../context';
+import type { Apply } from '../session';
+import type { Selection } from '../types';
+import { fill } from '../writers/blocks';
+import { rectOf } from './cell';
+import { lineAt, sheetPoint } from './location';
+import { normalizeSelection } from './selection';
+import { showDragPreview } from './selection-geometry';
+
+const PREVIEW = '.sheet-cell-selected-extend';
+
+export function onFillStart(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement, container: HTMLDivElement) {
+    ctx.cellSelectExtending = true;
+    ctx.dragging = true;
+
+    const { x, y } = sheetPoint(ctx, e, cellArea);
+    const [rowTop, rowBottom] = lineAt(y, ctx.visibledatarow);
+    const [colLeft, colRight] = lineAt(x, ctx.visibledatacolumn);
+    showDragPreview(container, PREVIEW, {
+        left: colLeft,
+        width: colRight - colLeft - 1,
+        top: rowTop,
+        height: rowBottom - rowTop - 1,
+    });
+}
+
+export function onFill(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement, container: HTMLDivElement) {
+    const { x, y } = sheetPoint(ctx, e, cellArea);
+    const [rowTop, rowBottom, row] = lineAt(y, ctx.visibledatarow);
+    const [colLeft, colRight, column] = lineAt(x, ctx.visibledatacolumn);
+    const selection = ctx.selections?.at(-1);
+    if (!selection) return;
+    let { top_move: top, height_move: height, left_move: left, width_move: width } = selection;
+    if (top == null || height == null || left == null || width == null) return;
+    const [rowsOut, columnsOut] = linesOut(selection, row, column);
+    if (rowsOut > 0 && rowsOut >= columnsOut) {
+        if (top >= rowTop) {
+            height += top - rowTop;
+            top = rowTop;
+        } else {
+            height = rowBottom - top - 1;
+        }
+    } else if (columnsOut > 0) {
+        if (left >= colLeft) {
+            width += left - colLeft;
+            left = colLeft;
+        } else {
+            width = colRight - left - 1;
+        }
+    }
+
+    showDragPreview(container, PREVIEW, { left, width, top, height });
+}
+
+// The drop of a fill: the selection continues toward the dropped cell, as the preview showed it, and the selection grows
+// over what it covers with its active cell kept, as in Excel.
+export function onFillEnd(
+    ctx: Context,
+    apply: Apply,
+    e: MouseEvent,
+    cellArea: HTMLDivElement,
+    container: HTMLDivElement,
+) {
+    showDragPreview(container, PREVIEW, null);
+    if (!ctx.cellSelectExtending) return;
+    ctx.cellSelectExtending = false;
+    const { x, y } = sheetPoint(ctx, e, cellArea);
+    const row = lineAt(y, ctx.visibledatarow)[2];
+    const column = lineAt(x, ctx.visibledatacolumn)[2];
+    const last = ctx.selections?.at(-1);
+    if (!last) return;
+    const [top, bottom] = last.row;
+    const [left, right] = last.column;
+    const [rowsOut, columnsOut] = linesOut(last, row, column);
+    if (rowsOut === 0 && columnsOut === 0) return;
+    const target: Rect =
+        rowsOut >= columnsOut
+            ? [Math.min(top, row), left, Math.max(bottom, row), right]
+            : [top, Math.min(left, column), bottom, Math.max(right, column)];
+    fill(ctx, apply, rectOf(last), target, true);
+    ctx.selections = normalizeSelection(ctx, [
+        {
+            row: [target[0], target[2]],
+            column: [target[1], target[3]],
+            row_focus: last.row_focus,
+            column_focus: last.column_focus,
+        },
+    ]);
+}
+
+// How many rows and how many columns a cell lies outside the selection. A fill takes the axis it is further out on,
+// rows on a tie, in the preview and at the drop alike.
+function linesOut({ row: [top, bottom], column: [left, right] }: Selection, row: number, column: number) {
+    return [Math.max(top - row, row - bottom, 0), Math.max(left - column, column - right, 0)];
+}

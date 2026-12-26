@@ -1,6 +1,6 @@
 // Single cells and ranges in the open sheet: a cell's value as text, the merge around it, a range grown over its
 // merges, a cell's CSS for the editor box and a copy as HTML, and range text such as referenceRange and selectionName.
-// cancelNormalSelected ends the open edit.
+// The mouse and keyboard handlers, the overlay and the clipboard read them.
 
 import { quoteSheetName } from '@workspace/formula/text';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
@@ -38,11 +38,15 @@ export function mergeBorder(ctx: GridView, row: number, column: number) {
     };
 }
 
+export function rectOf({ row, column }: SingleRange): Rect {
+    return [row[0], column[0], row[1], column[1]];
+}
+
 // A range grown over every merge it meets, and over the merges those reach in turn.
-export function grownOverMerges(ctx: GridView, { row, column }: SingleRange): SingleRange {
+export function grownOverMerges(ctx: GridView, range: SingleRange): SingleRange {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (!sheet) return { row, column };
-    let grown: Rect = [row[0], column[0], row[1], column[1]];
+    if (!sheet) return range;
+    let grown = rectOf(range);
     let held: Rect;
     do {
         held = grown;
@@ -56,28 +60,6 @@ export function grownOverMerges(ctx: GridView, { row, column }: SingleRange): Si
         }
     } while (!sameRect(held, grown));
     return { row: [grown[0], grown[2]], column: [grown[1], grown[3]] };
-}
-
-// Ends the pick of a range into a formula. The next press starts another where the caret takes one, or ends the edit.
-export function endPick(ctx: Context) {
-    ctx.formulaRangeSelect = undefined;
-    ctx.picker.picked = undefined;
-    ctx.picker.picking = undefined;
-}
-
-// Ends the open edit, committed or not.
-export function cancelNormalSelected(ctx: Context) {
-    ctx.editingCellPosition = [];
-    ctx.editingCellGone = undefined;
-    clearFormulaAids(ctx);
-}
-
-// Takes away what a formula being typed shows, the function list and hint and the boxes over its ranges, and its pick.
-export function clearFormulaAids(ctx: Context) {
-    endPick(ctx);
-    ctx.formulaRangeHighlight = [];
-    ctx.functionHint = null;
-    ctx.functionCandidates = [];
 }
 
 function isWholeColumnRef(range: RangeOrWholeAxis): range is { row: [null, null]; column: number[] } {
@@ -97,25 +79,24 @@ export function rangeLabel(ctx: Pick<Context, 'book' | 'currentSheetId'>, sheetI
     }
 
     if (isWholeColumnRef(range)) {
-        return `${prefix + columnIndexToLabel(range.column[0])}:${columnIndexToLabel(range.column[1])}`;
+        return `${prefix}${columnIndexToLabel(range.column[0])}:${columnIndexToLabel(range.column[1])}`;
     }
     if (isWholeRowRef(range)) {
-        return `${prefix + (range.row[0] + 1)}:${range.row[1] + 1}`;
+        return `${prefix}${range.row[0] + 1}:${range.row[1] + 1}`;
     }
 
     const { row, column } = range;
-    if (column[0] === column[1] && row[0] === row[1]) {
-        return prefix + columnIndexToLabel(column[0]) + (row[0] + 1);
-    }
-    return `${prefix + columnIndexToLabel(column[0]) + (row[0] + 1)}:${columnIndexToLabel(column[1])}${row[1] + 1}`;
+    const first = `${prefix}${columnIndexToLabel(column[0])}${row[0] + 1}`;
+    if (column[0] === column[1] && row[0] === row[1]) return first;
+    return `${first}:${columnIndexToLabel(column[1])}${row[1] + 1}`;
 }
 
 // The range that names the given one: the first cell of a range that is one whole merge, as one cell is named, and any
 // other range itself.
-export function namedRange(ctx: Pick<Context, 'book' | 'currentSheetId'>, { row, column }: SingleRange): SingleRange {
-    const merge = ctx.book.sheet(ctx.currentSheetId)?.merge(row[0], column[0]);
-    const oneMerge = merge && sameRect(merge, [row[0], column[0], row[1], column[1]]);
-    return oneMerge ? { row: [row[0], row[0]], column: [column[0], column[0]] } : { row, column };
+export function namedRange(ctx: Pick<Context, 'book' | 'currentSheetId'>, range: SingleRange): SingleRange {
+    const [row, column] = [range.row[0], range.column[0]];
+    const merge = ctx.book.sheet(ctx.currentSheetId)?.merge(row, column);
+    return merge && sameRect(merge, rectOf(range)) ? { row: [row, row], column: [column, column] } : range;
 }
 
 // The last selection's name, which the screen reader's line gives too.
@@ -125,7 +106,7 @@ export function selectionName(context: Pick<Context, 'book' | 'currentSheetId' |
     return rangeLabel(context, context.currentSheetId, namedRange(context, last));
 }
 
-// The cells a typed reference covers, such as a highlighted range in the formula bar, as shownRange gives them.
+// The cells a typed reference covers, such as a highlighted range in the formula bar.
 export function referenceRange(ctx: Pick<Context, 'book' | 'currentSheetId'>, text: string): FormulaDependency | null {
     const ref = typedRef(ctx.book, text, ctx.currentSheetId);
     return ref ? shownRange(ctx.book, ref) : null;

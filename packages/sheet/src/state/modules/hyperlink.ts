@@ -12,7 +12,7 @@ import type { Apply } from '../session';
 import type { LinkOrigin } from '../types';
 import { selectSheet } from '../writers/layout';
 import { scalarText, shownRange } from './cell';
-import { cellRectAt } from './location';
+import { cellRectAt, lineEdges } from './location';
 import { LOST_REF, refText, typedRef } from './rule-ranges';
 import { normalizeSelection } from './selection';
 
@@ -61,8 +61,8 @@ export function goToLink(ctx: Context, apply: Apply, r: number, c: number) {
         const range = shownRange(ctx.book, link.ref);
         if (range == null) return;
         if (!selectSheet(ctx, apply, range.sheetId)) return;
-        const top = range.row[0] === 0 ? 0 : ctx.visibledatarow[range.row[0] - 1];
-        const left = range.column[0] === 0 ? 0 : ctx.visibledatacolumn[range.column[0] - 1];
+        const [top] = lineEdges(range.row[0], ctx.visibledatarow);
+        const [left] = lineEdges(range.column[0], ctx.visibledatacolumn);
         ctx.scrollRequest = { left, top };
         ctx.selections = normalizeSelection(ctx, [range]);
     }

@@ -4,21 +4,20 @@
 
 import type { Context } from '../context';
 import { deselectFloatingObject, takesFormulaReference } from '../modules';
-import { colLocation, rowLocation, sheetPoint } from '../modules/location';
+import { lineAt, sheetPoint } from '../modules/location';
+import type { Axis } from '../types';
 
-type Axis = 'rows' | 'columns';
-
-// Lays a drag line across the grid, `along` px down for rows or in for columns, with its border on the far side. It
+// Lays a drag line across the grid, `along` px down for a row or in for a column, with its border on the far side. It
 // is as long as the cell area the other way, scrolled in.
 function placeLine(ctx: Context, line: Element | null, axis: Axis, along: number, border: number, cellArea: Element) {
     if (!(line instanceof HTMLElement)) return;
     const { width, height } = cellArea.getBoundingClientRect();
-    const rows = axis === 'rows';
-    line.style.top = rows ? `${along}px` : '0';
-    line.style.left = rows ? '0' : `${along}px`;
-    line.style.width = rows ? `${width + ctx.scrollLeft}px` : '1px';
-    line.style.height = rows ? '1px' : `${height + ctx.scrollTop}px`;
-    line.style.borderWidth = rows ? `0 0 ${border}px 0` : `0 ${border}px 0 0`;
+    const isRow = axis === 'row';
+    line.style.top = isRow ? `${along}px` : '0';
+    line.style.left = isRow ? '0' : `${along}px`;
+    line.style.width = isRow ? `${width + ctx.scrollLeft}px` : '1px';
+    line.style.height = isRow ? '1px' : `${height + ctx.scrollTop}px`;
+    line.style.borderWidth = isRow ? `0 0 ${border}px 0` : `0 ${border}px 0 0`;
 }
 
 export function handleSizeHandleMouseDown(
@@ -33,8 +32,8 @@ export function handleSizeHandleMouseDown(
     if (takesFormulaReference(ctx)) return;
     const point = sheetPoint(ctx, e, cellArea);
     const [, edge, index] =
-        axis === 'rows' ? rowLocation(point.y, ctx.visibledatarow) : colLocation(point.x, ctx.visibledatacolumn);
-    if (axis === 'rows') {
+        axis === 'row' ? lineAt(point.y, ctx.visibledatarow) : lineAt(point.x, ctx.visibledatacolumn);
+    if (axis === 'row') {
         ctx.rowsResizing = true;
         ctx.rowsResizeStart = [e.clientY, index];
     } else {
@@ -57,10 +56,10 @@ export function handleFreezeHandleMouseDown(
     const point = sheetPoint(ctx, e, cellArea);
     // The drag lines live on the main pane's transform, so they take its position even over a frozen pane.
     const edge =
-        axis === 'rows'
-            ? rowLocation(point.viewY + ctx.scrollTop, ctx.visibledatarow)[1]
-            : colLocation(point.viewX + ctx.scrollLeft, ctx.visibledatacolumn)[1];
-    if (axis === 'rows') ctx.rowsFreezeDragging = true;
+        axis === 'row'
+            ? lineAt(point.viewY + ctx.scrollTop, ctx.visibledatarow)[1]
+            : lineAt(point.viewX + ctx.scrollLeft, ctx.visibledatacolumn)[1];
+    if (axis === 'row') ctx.rowsFreezeDragging = true;
     else ctx.colsFreezeDragging = true;
     ctx.dragging = true;
     placeLine(ctx, workbookContainer.querySelector('.sheet-freeze-drag-line'), axis, edge - 3, 3, cellArea);

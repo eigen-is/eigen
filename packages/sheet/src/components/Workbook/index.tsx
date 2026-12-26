@@ -45,6 +45,7 @@ import {
     defaultContext,
     handleGlobalKeyDown,
     isValuesPaste,
+    lineEdges,
     SHEET_HOTKEYS,
     sheetChartClipboardItem,
 } from '../../state';
@@ -101,8 +102,8 @@ function buildCellRangeClipboardItem(ctx: Context, text: string): EigenClipboard
     return buildTextClipboardItem({
         text,
         box: {
-            width: ctx.visibledatacolumn[c2] - (c1 === 0 ? 0 : ctx.visibledatacolumn[c1 - 1]),
-            height: ctx.visibledatarow[r2] - (r1 === 0 ? 0 : ctx.visibledatarow[r1 - 1]),
+            width: ctx.visibledatacolumn[c2] - lineEdges(c1, ctx.visibledatacolumn)[0],
+            height: ctx.visibledatarow[r2] - lineEdges(r1, ctx.visibledatarow)[0],
         },
         typography: { fontSize: cellFontSize(ctx.book.sheet(ctx.currentSheetId)?.look(r1, c1).fs) },
     });

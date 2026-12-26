@@ -121,13 +121,13 @@ describe.each(['column', 'row'] as const)('a press on a %s header', (axis) => {
     });
 });
 
-test.each(['columns', 'rows'] as const)('a press on a %s edge resizes only while no formula picks a range', (axis) => {
+test.each(['column', 'row'] as const)('a press on a %s edge resizes only while no formula picks a range', (axis) => {
     const edge = (ctx: Context) => {
         const area = document.createElement('div');
         handleSizeHandleMouseDown(ctx, new MouseEvent('mousedown', { clientX: 100, clientY: 30 }), axis, area, area);
         return [ctx.colsResizing, ctx.rowsResizing];
     };
-    const resizing = axis === 'columns' ? [true, false] : [false, true];
+    const resizing = axis === 'column' ? [true, false] : [false, true];
     expect(edge(composingFormula())).toEqual([false, false]);
     expect(edge(workbookContextFactory())).toEqual(resizing);
 });

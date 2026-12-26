@@ -2,15 +2,19 @@
 // would land, and onCellsMoveEnd moves the cells there, as a cut and a paste would, and the selection with them. A
 // pointer past the view lands at the view's edge. The overlay's mouse handlers call all three.
 
-import type { Rect } from '@workspace/lib/sheets/ops';
 import { clamp } from 'es-toolkit';
 import type { Context } from '../context';
 import type { Apply } from '../session';
-import type { GlobalCache, PixelRect, Selection } from '../types';
+import type { GlobalCache, Selection } from '../types';
 import { moveCells } from '../writers/cells';
-import { colLocation, colLocationByIndex, rowLocation, rowLocationByIndex, sheetPoint } from './location';
+import { rectOf } from './cell';
+import { lineAt, lineEdges, sheetPoint } from './location';
 import { normalizeSelection } from './selection';
+import { showDragPreview } from './selection-geometry';
 
+const PREVIEW = '.sheet-cell-selected-move';
+
+// A press that moves fewer pixels than this on both axes is a click and moves no cells.
 const DRAG_CELL_THRESHOLD = 8;
 
 export function onCellsMoveStart(
@@ -31,14 +35,14 @@ export function onCellsMoveStart(
 
     // A press on the band can sit just past the range, and the cell it grabs is the range's nearest.
     const { x, y } = sheetPoint(ctx, e, cellArea);
-    const rowGrabbed = clamp(rowLocation(y, ctx.visibledatarow)[2], range.row[0], range.row[1]);
-    const columnGrabbed = clamp(colLocation(x, ctx.visibledatacolumn)[2], range.column[0], range.column[1]);
-    const [rowStart, rowEnd] = rowLocationByIndex(rowGrabbed, ctx.visibledatarow);
-    const [columnStart, columnEnd] = colLocationByIndex(columnGrabbed, ctx.visibledatacolumn);
+    const rowGrabbed = clamp(lineAt(y, ctx.visibledatarow)[2], range.row[0], range.row[1]);
+    const columnGrabbed = clamp(lineAt(x, ctx.visibledatacolumn)[2], range.column[0], range.column[1]);
+    const [rowStart, rowEnd] = lineEdges(rowGrabbed, ctx.visibledatarow);
+    const [columnStart, columnEnd] = lineEdges(columnGrabbed, ctx.visibledatacolumn);
 
     ctx.cellSelectMoveIndex = [rowGrabbed, columnGrabbed];
 
-    showMovePreview(container, {
+    showDragPreview(container, PREVIEW, {
         left: columnStart,
         top: rowStart,
         width: columnEnd - columnStart - 1,
@@ -66,12 +70,12 @@ export function onCellsMove(
     if (range == null) return;
 
     const { row, column } = moveLanding(ctx, e, cellArea, range);
-    const columnStart = column[0] === 0 ? 0 : ctx.visibledatacolumn[column[0] - 1];
+    const [columnStart] = lineEdges(column[0], ctx.visibledatacolumn);
     const columnEnd = ctx.visibledatacolumn[column[1]];
-    const rowStart = row[0] === 0 ? 0 : ctx.visibledatarow[row[0] - 1];
+    const [rowStart] = lineEdges(row[0], ctx.visibledatarow);
     const rowEnd = ctx.visibledatarow[row[1]];
 
-    showMovePreview(container, {
+    showDragPreview(container, PREVIEW, {
         left: columnStart,
         top: rowStart,
         width: columnEnd - columnStart - 2,
@@ -87,7 +91,7 @@ export function onCellsMoveEnd(
     cellArea: HTMLDivElement,
     container: HTMLDivElement,
 ) {
-    showMovePreview(container, null);
+    showDragPreview(container, PREVIEW, null);
     if (!ctx.cellSelectMoving) return;
     ctx.cellSelectMoving = false;
     if (globalCache.dragCellStartPos != null) return;
@@ -96,8 +100,7 @@ export function onCellsMoveEnd(
     if (last == null) return;
     const { row, column } = moveLanding(ctx, e, cellArea, last);
     if (row[0] === last.row[0] && column[0] === last.column[0]) return;
-    const from: Rect = [last.row[0], last.column[0], last.row[1], last.column[1]];
-    if (!moveCells(ctx, apply, ctx.currentSheetId, from, row[0], column[0])) return;
+    if (!moveCells(ctx, apply, ctx.currentSheetId, rectOf(last), row[0], column[0])) return;
     const moved = {
         row,
         column,
@@ -125,23 +128,7 @@ function moveLanding(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement, rang
     const columnSpan = range.column[1] - range.column[0];
     const rowLast = ctx.visibledatarow.length - 1 - rowSpan;
     const columnLast = ctx.visibledatacolumn.length - 1 - columnSpan;
-    const row = clamp(range.row[0] - rowGrabbed + rowLocation(y, ctx.visibledatarow)[2], 0, rowLast);
-    const column = clamp(range.column[0] - columnGrabbed + colLocation(x, ctx.visibledatacolumn)[2], 0, columnLast);
+    const row = clamp(range.row[0] - rowGrabbed + lineAt(y, ctx.visibledatarow)[2], 0, rowLast);
+    const column = clamp(range.column[0] - columnGrabbed + lineAt(x, ctx.visibledatacolumn)[2], 0, columnLast);
     return { row: [row, row + rowSpan], column: [column, column + columnSpan] };
-}
-
-// The preview renders once per pane, and each pane's clip shows its part. Null hides it.
-function showMovePreview(container: HTMLDivElement, box: PixelRect | null) {
-    for (const ele of container.querySelectorAll('.sheet-cell-selected-move')) {
-        if (!(ele instanceof HTMLElement)) continue;
-        if (!box) {
-            ele.style.display = 'none';
-            continue;
-        }
-        ele.style.left = `${box.left}px`;
-        ele.style.top = `${box.top}px`;
-        ele.style.width = `${box.width}px`;
-        ele.style.height = `${box.height}px`;
-        ele.style.display = 'block';
-    }
 }

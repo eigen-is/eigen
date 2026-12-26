@@ -15,11 +15,12 @@ import type { OverlayRegionSpec, Presence } from '../../state';
 import {
     cellGlyphAtPointer,
     cellSelection,
-    createDropCellRange,
     freezeOf,
     onCellsMoveStart,
+    onFillStart,
     paneOfCell,
     rangeBox,
+    rectOf,
 } from '../../state';
 
 type Props = {
@@ -68,7 +69,7 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
             const container = containerRef.current;
             if (!container) return;
             if (handle === 'fill') {
-                createDropCellRange(draftCtx, nativeEvent, cellArea, container);
+                onFillStart(draftCtx, nativeEvent, cellArea, container);
             } else {
                 onCellsMoveStart(draftCtx, refs.globalCache, nativeEvent, cellArea, container);
             }
@@ -128,15 +129,12 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
             />
             {formulaRangeSelections.length > 0 && (
                 <div>
-                    {formulaRangeSelections.map(({ row, column }) => {
-                        const box = rangeBox(lines, row[0], row[1], column[0], column[1]);
+                    {formulaRangeSelections.map((range) => {
+                        const rect = rectOf(range);
+                        const box = rangeBox(lines, rect);
                         if (!box) return null;
                         return (
-                            <div
-                                className="sheet-selection-copy"
-                                key={`${row[0]}-${row[1]}-${column[0]}-${column[1]}`}
-                                style={box}
-                            >
+                            <div className="sheet-selection-copy" key={rect.join('-')} style={box}>
                                 {COPY_EDGES}
                             </div>
                         );
@@ -145,7 +143,7 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
             )}
             {outlined.slice(0, MAX_OUTLINED_RANGES).map((range, at) => {
                 const shown = intersect(range, laidOut);
-                const box = shown && rangeBox(lines, shown[0], shown[2], shown[1], shown[3]);
+                const box = shown && rangeBox(lines, shown);
                 if (!box) return null;
                 return (
                     // biome-ignore lint/suspicious/noArrayIndexKey: a rule may name one range twice

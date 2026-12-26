@@ -12,6 +12,7 @@ import type { Sheet } from '../../engine/book/handle';
 import type { RuleKind } from '../../engine/book/records';
 import { parseCellInput } from '../../engine/format';
 import type { Context } from '../context';
+import { rectOf } from '../modules/cell';
 import { CHECKBOX_CHECKED_VALUE, CHECKBOX_UNCHECKED_VALUE } from '../modules/data-validation';
 import type { Apply } from '../session';
 import { clipToUsedExtent } from '../utils';
@@ -54,9 +55,8 @@ export function saveValidation(
 export function insertTickBox(ctx: Context, apply: Apply): void {
     const last = ctx.selections?.at(-1);
     if (!last) return;
-    const [{ row, column }] = clipToUsedExtent(ctx, [last]);
-    const rect: Rect = [row[0], column[0], row[1], column[1]];
-    saveValidation(ctx, apply, ctx.currentSheetId, crypto.randomUUID(), [rect], {
+    const [range] = clipToUsedExtent(ctx, [last]);
+    saveValidation(ctx, apply, ctx.currentSheetId, crypto.randomUUID(), [rectOf(range)], {
         type: 'tickBox',
         checked: CHECKBOX_CHECKED_VALUE,
         unchecked: CHECKBOX_UNCHECKED_VALUE,

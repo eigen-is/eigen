@@ -10,6 +10,8 @@ import type { Cell, FilterConditionName, SingleRange } from '../engine/types';
 
 export type { Cell, DataValidationRule, FilterConditionName, RuleKind, SingleRange };
 
+export type Axis = 'row' | 'column';
+
 export type PixelRect = {
     top: number;
     left: number;
@@ -30,7 +32,6 @@ export type Selection = {
     column: number[];
     row_focus?: number;
     column_focus?: number;
-    moveXY?: { x: number; y: number };
     row_select?: boolean;
     column_select?: boolean;
 };
@@ -62,19 +63,16 @@ export type Presence = {
     };
 };
 
-export type SearchResult = {
-    r: number;
-    c: number;
-    sheetName: string;
-    sheetId: string;
-    cellPosition: string;
-    value: string;
-};
-
 export type SearchHighlight = {
     sheetId: string;
     r: number;
     c: number;
+};
+
+export type SearchResult = SearchHighlight & {
+    sheetName: string;
+    cellPosition: string;
+    value: string;
 };
 
 // A cell's edges in content pixels, a merged cell's whole, for what hangs off it.
@@ -101,15 +99,11 @@ export type LinkCardProps = LinkOrigin & {
     isEditing: boolean;
 };
 
-export type FilterOptions = {
+export type FilterOptions = PixelRect & {
     startRow: number;
     endRow: number;
     startCol: number;
     endCol: number;
-    left: number;
-    top: number;
-    width: number;
-    height: number;
     // One button per visible column, in the rect the canvas paints and the mousedown hit test reads.
     items: (PixelRect & { col: number })[];
 };

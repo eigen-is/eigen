@@ -6,9 +6,11 @@
 import { numberDisplay } from '@workspace/formula/format';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { Rect } from '@workspace/lib/sheets/ops';
+import { disjoint } from '@workspace/lib/sheets/rect';
 import type { Context, GridView } from '../context';
-import type { Selection, SingleRange, TakenRange } from '../types';
-import { grownOverMerges, mergeBorder } from './cell';
+import type { Axis, Selection, SingleRange, TakenRange } from '../types';
+import { grownOverMerges, rectOf } from './cell';
+import { cellRectAt, lineEdges } from './location';
 
 // The cell the person works from: the focus of the last range selected, or its top-left cell without one. Null
 // without a selection.
@@ -23,47 +25,31 @@ export function activeCell(selections: readonly Selection[] | undefined): { row:
 export function normalizeSelection<T extends readonly Selection[] | undefined>(ctx: GridView, selection: T): T;
 export function normalizeSelection(ctx: GridView, selection: readonly Selection[] | undefined) {
     if (!selection) return selection;
+    // The pixels a box covers between two edges, a pixel short of the far one.
+    const between = (start: number, end: number) => (end - start <= 0 ? 0 : end - start - 1);
     const normalized = selection.map((held): Selection => {
-        const r1 = held.row[0];
         // A caller may pass a one-cell `[n]`; the missing end becomes `[n, n]`.
-        const r2 = held.row[1] ?? r1;
-        const c1 = held.column[0];
-        const c2 = held.column[1] ?? c1;
-
-        const rf = held.row_focus ?? r1;
-        const cf = held.column_focus ?? c1;
-
-        const row = ctx.visibledatarow[r2];
-        const rowTop = r1 === 0 ? 0 : ctx.visibledatarow[r1 - 1];
-        const col = ctx.visibledatacolumn[c2];
-        const columnLeft = c1 === 0 ? 0 : ctx.visibledatacolumn[c1 - 1];
-
-        let focusBottom = ctx.visibledatarow[rf];
-        let focusTop = rf === 0 ? 0 : ctx.visibledatarow[rf - 1];
-        let focusRight = ctx.visibledatacolumn[cf];
-        let focusLeft = cf === 0 ? 0 : ctx.visibledatacolumn[cf - 1];
-
-        const merge = mergeBorder(ctx, rf, cf);
-        if (merge) {
-            [focusTop, focusBottom] = merge.row;
-            [focusLeft, focusRight] = merge.column;
-        }
-
+        const [firstRow, lastRow = firstRow] = held.row;
+        const [firstColumn, lastColumn = firstColumn] = held.column;
+        const { row_focus = firstRow, column_focus = firstColumn } = held;
+        const focus = cellRectAt(ctx, row_focus, column_focus);
+        const [top] = lineEdges(firstRow, ctx.visibledatarow);
+        const [left] = lineEdges(firstColumn, ctx.visibledatacolumn);
         const boxes = {
-            row_focus: rf,
-            column_focus: cf,
-            left: focusLeft,
-            width: focusRight - focusLeft <= 0 ? 0 : focusRight - focusLeft - 1,
-            top: focusTop,
-            height: focusBottom - focusTop <= 0 ? 0 : focusBottom - focusTop - 1,
-            left_move: columnLeft,
-            width_move: col - columnLeft <= 0 ? 0 : col - columnLeft - 1,
-            top_move: rowTop,
-            height_move: row - rowTop <= 0 ? 0 : row - rowTop - 1,
+            row_focus,
+            column_focus,
+            left: focus.left,
+            width: between(focus.left, focus.right),
+            top: focus.top,
+            height: between(focus.top, focus.bottom),
+            left_move: left,
+            width_move: between(left, ctx.visibledatacolumn[lastColumn]),
+            top_move: top,
+            height_move: between(top, ctx.visibledatarow[lastRow]),
         };
         const whole = held.row.length === 2 && held.column.length === 2;
         if (whole && Object.entries(boxes).every(([key, value]) => Reflect.get(held, key) === value)) return held;
-        return { ...held, row: [r1, r2], column: [c1, c2], ...boxes };
+        return { ...held, row: [firstRow, lastRow], column: [firstColumn, lastColumn], ...boxes };
     });
     return normalized.every((next, at) => next === selection[at]) ? selection : normalized;
 }
@@ -110,7 +96,7 @@ export function extendSelection(ctx: Context, to: { row?: number; column?: numbe
 
 // Spans whole rows, or whole columns, from the last range's focus to `line`, every line across that the grid lays out
 // now. They grow over no merge, as in Google Sheets, or a delete would take lines the person never pressed.
-export function extendWholeLines(ctx: Context, axis: 'row' | 'column', line: number) {
+export function extendWholeLines(ctx: Context, axis: Axis, line: number) {
     const last = ctx.selections?.at(-1);
     const focus = activeCell(ctx.selections)?.[axis];
     if (!last || focus == null) return;
@@ -168,33 +154,22 @@ export function takenRange({ row, column, row_select, column_select }: Selection
 }
 
 // Whether two of the selected ranges share a cell.
-export function selectIsOverlap(ctx: Context) {
-    const ranges = ctx.selections ?? [];
-    return ranges.some((a, at) =>
-        ranges
-            .slice(at + 1)
-            .some(
-                (b) =>
-                    a.row[0] <= b.row[1] &&
-                    b.row[0] <= a.row[1] &&
-                    a.column[0] <= b.column[1] &&
-                    b.column[0] <= a.column[1],
-            ),
-    );
+export function selectionsOverlap(ctx: Context) {
+    return !disjoint((ctx.selections ?? []).map(rectOf));
 }
 
 // The status bar's figures over the shown cells of the selection: every value counts, and a number that is not a date
 // sums.
 export function calcSelectionInfo(ctx: Pick<Context, 'book' | 'currentSheetId' | 'selections'>) {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    let numberC = 0;
+    let numberCount = 0;
     let count = 0;
     let sum = 0;
     let max = -Infinity;
     let min = Infinity;
     if (sheet) {
-        for (const { row, column } of ctx.selections ?? []) {
-            for (const { r, c } of sheet.values([row[0], column[0], row[1], column[1]])) {
+        for (const range of ctx.selections ?? []) {
+            for (const { r, c } of sheet.values(rectOf(range))) {
                 const value = sheet.value(r, c);
                 if (sheet.isRowOut(r) || sheet.column(c).hidden || value === null) continue;
                 count += 1;
@@ -202,13 +177,17 @@ export function calcSelectionInfo(ctx: Pick<Context, 'book' | 'currentSheetId' |
                 sum += value;
                 max = Math.max(value, max);
                 min = Math.min(value, min);
-                numberC += 1;
+                numberCount += 1;
             }
         }
     }
-    const average = numberDisplay(sum / numberC, '0.00');
-    const sumStr = numberDisplay(sum, '0.00');
-    const maxStr = numberDisplay(max, '0.00');
-    const minStr = numberDisplay(min, '0.00');
-    return { numberC, count, sum: sumStr, max: maxStr, min: minStr, average };
+    const shown = (figure: number) => numberDisplay(figure, '0.00');
+    return {
+        numberCount,
+        count,
+        sum: shown(sum),
+        max: shown(max),
+        min: shown(min),
+        average: shown(sum / numberCount),
+    };
 }

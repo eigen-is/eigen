@@ -5,7 +5,7 @@ import { countCalls } from '@workspace/lib/test/count-calls';
 import { Sheet } from '../../../engine/book/handle';
 import type { Context } from '../../../state/context';
 import { grownOverMerges } from '../../../state/modules/cell';
-import { calcSelectionInfo, selectAll, selectedRanges, selectIsOverlap } from '../../../state/modules/selection';
+import { calcSelectionInfo, selectAll, selectedRanges, selectionsOverlap } from '../../../state/modules/selection';
 import { extendFocusTo, moveHighlightCell, moveHighlightRange } from '../../../state/modules/selection-move';
 import { workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
@@ -35,7 +35,7 @@ describe('the selection reads the book', () => {
         );
         select(ctx, [0, 7], [0, 1]);
         expect(calcSelectionInfo(ctx)).toEqual({
-            numberC: 3,
+            numberCount: 3,
             count: 6,
             sum: '1030.00',
             max: '1000.00',
@@ -269,13 +269,13 @@ describe('the selection reads the book', () => {
         const ctx = bookContext(workbookOf({}));
         const at = (row: number[], column: number[]) => ({ row, column });
         ctx.selections = [at([0, 2], [0, 2]), at([3, 4], [0, 2]), at([0, 2], [3, 3])];
-        expect(selectIsOverlap(ctx)).toBe(false);
+        expect(selectionsOverlap(ctx)).toBe(false);
         ctx.selections.push(at([2, 3], [3, 5]));
-        expect(selectIsOverlap(ctx)).toBe(true);
+        expect(selectionsOverlap(ctx)).toBe(true);
         ctx.selections = [at([0, 9], [1, 1]), at([4, 4], [0, 5])];
-        expect(selectIsOverlap(ctx)).toBe(true);
+        expect(selectionsOverlap(ctx)).toBe(true);
         ctx.selections = [at([2, 2], [0, 0]), at([0, 2], [0, 0])];
-        expect(selectIsOverlap(ctx)).toBe(true);
+        expect(selectionsOverlap(ctx)).toBe(true);
     });
 
     test('a selection grows over every merge it meets, and over those they reach', () => {

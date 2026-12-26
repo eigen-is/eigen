@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { rangeLabel } from '../../../state/modules/cell';
-import { consumePendingCopy, copy } from '../../../state/modules/clipboard';
+import { consumePendingCopy, copySelection } from '../../../state/modules/clipboard';
 import { activeCell, normalizeSelection } from '../../../state/modules/selection';
 import { moveHighlightRange } from '../../../state/modules/selection-move';
 import { copied } from '../factories/clipboard';
@@ -78,7 +78,7 @@ describe('state/modules/selection — copy', () => {
             [{ v: 'two\nlines', m: 'two\nlines' }, null, null, null],
         ];
         ctx.selections = [{ row: [0, 2], column: [0, 1], row_focus: 0, column_focus: 0 }];
-        copy(loaded(ctx));
+        copySelection(loaded(ctx));
         expect(consumePendingCopy()?.plainText).toBe('Month\tNorth\nJan\t10\n"two\nlines"\t');
     });
 
@@ -91,7 +91,7 @@ describe('state/modules/selection — copy', () => {
             [{ v: 'two\nlines', m: 'two\nlines' }, null, null, null],
         ];
         ctx.selections = [{ row: [0, 1], column: [0, 1], row_focus: 0, column_focus: 0 }];
-        copy(loaded(ctx));
+        copySelection(loaded(ctx));
         const pending = consumePendingCopy();
         expect(pending?.plainText).toBe('12" pizza\t"""Hi"""\n"two\nlines"\t');
         expect(pending?.cellText).toBe('12" pizza\t"Hi"\ntwo\nlines\t');

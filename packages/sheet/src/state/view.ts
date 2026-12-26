@@ -6,18 +6,20 @@
 
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
-import type { LineAttrs, Span } from '@workspace/lib/sheets/ops';
+import type { Span } from '@workspace/lib/sheets/ops';
 import { isEqual } from 'es-toolkit';
 import type { Sheet } from '../engine/book/handle';
 import type { ChangedCells } from '../engine/book/value-view';
 import { DEFAULT_SHEET_COLUMN_COUNT, DEFAULT_SHEET_ROW_COUNT } from '../engine/defaults';
 import type { Context } from './context';
-import { cancelNormalSelected } from './modules/cell';
+import { closeCellEditor } from './modules/cell-editor';
 import { forgetChartDrawings } from './modules/chart';
 import { forgetRules } from './modules/condition-format';
 import { createFilterOptions } from './modules/filter';
 import { normalizeSelection } from './modules/selection';
 import type { GlobalCache } from './types';
+
+type Runs = ReturnType<Sheet['lines']>;
 
 // What a version changed: the cells it names, or 'all' when it moved cells, as lines, a sheet-list change, a sort or a
 // cut-paste move do. A filter moves none.
@@ -69,7 +71,7 @@ export function changeSheet(ctx: Context, id: string): void {
             selections: ctx.selections,
         },
     };
-    cancelNormalSelected(ctx);
+    closeCellEditor(ctx);
     ctx.validationListOpen = false;
     ctx.activeObject = undefined;
     ctx.currentSheetId = id;
@@ -167,15 +169,15 @@ export function shownGrid(sheet: Sheet): { rows: number; columns: number } {
         right = Math.max(right, x + width);
     }
     reach(
-        lineAt(sheet.lines('rows'), defaultRowHeight ?? SHEET_DEFAULT_ROW_HEIGHT, bottom, GRID_ROWS - 1),
-        lineAt(sheet.lines('columns'), defaultColWidth ?? SHEET_DEFAULT_COL_WIDTH, right, GRID_COLUMNS - 1),
+        lineInRuns(sheet.lines('rows'), defaultRowHeight ?? SHEET_DEFAULT_ROW_HEIGHT, bottom, GRID_ROWS - 1),
+        lineInRuns(sheet.lines('columns'), defaultColWidth ?? SHEET_DEFAULT_COL_WIDTH, right, GRID_COLUMNS - 1),
     );
     return { rows, columns };
 }
 
 // The line an axis's pixel lies on, each line at its stored size and a hidden one at none, or the axis's last line
 // when the pixel lies past them all. A filter's rows count at their size: their room is the scroller's margin.
-function lineAt(runs: readonly (readonly [Span, Readonly<LineAttrs>])[], size: number, pixel: number, last: number) {
+function lineInRuns(runs: Runs, size: number, pixel: number, last: number) {
     let edge = 0;
     let line = 0;
     // The lines from `line` up to `end`, each `each` pixels: true once the pixel lies on one of them.
@@ -197,7 +199,7 @@ function lineAt(runs: readonly (readonly [Span, Readonly<LineAttrs>])[], size: n
 // The edges of an axis's first `count` lines, and of lines of the default size past them up to `reach` pixels, at most
 // `most` lines: a line hidden past them adds nothing, so the view never lays out more than the scroll can show.
 function reaching(
-    runs: readonly (readonly [Span, Readonly<LineAttrs>])[],
+    runs: Runs,
     out: readonly Span[],
     count: number,
     size: number,
@@ -211,12 +213,7 @@ function reaching(
 
 // The far edge of each of an axis's first `count` lines, in pixels: its size with the gridline on its last pixel, as
 // Excel counts it and the export draws it. A line that is hidden or `out` adds nothing.
-function edges(
-    runs: readonly (readonly [Span, Readonly<LineAttrs>])[],
-    out: readonly Span[],
-    count: number,
-    size: number,
-): number[] {
+function edges(runs: Runs, out: readonly Span[], count: number, size: number): number[] {
     const sizes = new Array<number>(count).fill(size);
     for (const [[first, last], attrs] of runs) {
         sizes.fill(attrs.hidden ? 0 : (attrs.size ?? size), first, Math.min(last, count - 1) + 1);

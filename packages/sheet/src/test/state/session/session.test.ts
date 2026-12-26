@@ -20,7 +20,7 @@ import { Workbook } from '../../../engine/book/workbook';
 import * as ahead from '../../../state/ahead';
 import type { Context } from '../../../state/context';
 import { handleCopy, handleCut } from '../../../state/events/copy';
-import { cancelNormalSelected } from '../../../state/modules/cell';
+import { closeCellEditor } from '../../../state/modules/cell-editor';
 import { sheetChartSvg } from '../../../state/modules/chart';
 import { conditionalStyles } from '../../../state/modules/condition-format';
 import { createFilterOptions } from '../../../state/modules/filter';
@@ -2339,7 +2339,7 @@ describe('the door: rows and columns that move under the addresses the grid hold
 
         test('the next edit lands once the text is closed', () => {
             const { session, sheet } = gone();
-            session.step(cancelNormalSelected);
+            session.step(closeCellEditor);
             session.step(clearCells);
             session.step((ctx, apply) => void typeCell(ctx, apply, 2, 0, 'next'));
             expect(sheet().value(2, 0)).toBe('next');
