@@ -33,8 +33,8 @@ import { isAwarenessState } from './awareness-state';
 import { COLLAB_DB_CONFIG } from './db-config';
 import { DbProvider } from './db-provider';
 
-// A tab names one client id while its socket is open, and may pass on those of the same browser's other tabs. Awareness
-// never forgets an id, so the cap bounds what one connection adds to the memory here and in every peer.
+// A tab names one client id while its socket is open. Awareness never forgets an id, so the cap bounds what one
+// connection adds to the memory here and in every peer.
 const MAX_AWARENESS_CLIENT_IDS = 8;
 // A real awareness state is a person and what their tab shows, most often a few hundred bytes, but the view of a
 // Stickies board alone may take 12,000 characters. The cap bounds what one state costs every peer.
