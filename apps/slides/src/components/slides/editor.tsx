@@ -134,6 +134,7 @@ export function SlideEditor({
         mediaFolderId,
         chatFolderId,
         doc,
+        follow,
         onReveal: revealElement,
     });
     const addComment = canWrite && chatFolderId ? comments.addCommentTo : undefined;

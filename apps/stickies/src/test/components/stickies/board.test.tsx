@@ -655,13 +655,17 @@ describe('while you follow someone', () => {
         });
         await settle();
     };
-    const annaSees = (card?: string) =>
-        act(async () => receivePeers(presence, { 7: { user, view: { column: 'col', columns: {}, card } } }));
-    async function followAnnaTo(card?: string, options: Parameters<typeof openBoard>[1] = {}) {
-        await openBoard(['/before', '/'], options);
+    const CARD = 'ship.eigenchat';
+    const annaSees = (chat?: string) =>
+        act(async () => {
+            const view = { column: 'col', columns: {} };
+            receivePeers(presence, { 7: { user, view, comments: chat ? { chat } : null } });
+        });
+    async function followAnnaTo(chat?: string, options: Parameters<typeof openBoard>[1] = {}) {
+        await openBoard(options.browser ? ['/'] : ['/before', '/'], options);
         // happy-dom gives nothing a size, and a board without one doesn't move.
         Object.defineProperty(scroller(), 'clientWidth', { value: 1_000 });
-        await annaSees(card);
+        await annaSees(chat);
         await act(async () => seen.documentPeople?.follow(seen.documentPeople.people[0]));
         await run();
     }
@@ -674,23 +678,20 @@ describe('while you follow someone', () => {
     const selection = () => presence.awareness.getLocalState()?.selection;
 
     test('the card they have open opens, and closes with theirs in one step back', async () => {
-        await followAnnaTo('card-1');
+        await followAnnaTo(CARD);
         expect(dialogText()).toContain('Ship it');
         expect(following()).toBe(ANNA);
         for (let i = 0; i < 5; i++) await run();
         expect(history.location.state.__TSR_index).toBe(2);
         await annaSees();
-        await act(async () => {
-            for (let i = 0; i < 5; i++) for (const frame of frames.splice(0)) frame(0);
-        });
-        await settle();
+        await run();
         expect(dialogText()).toBeNull();
         expect(history.location.state.__TSR_index).toBe(1);
         expect(following()).toBe(ANNA);
     });
 
     test('your presence names no card that Follow opened, until Follow ends with it open', async () => {
-        await followAnnaTo('card-1');
+        await followAnnaTo(CARD);
         expect(selection()).toEqual([]);
         await press('Escape');
         expect(following()).toBeUndefined();
@@ -702,20 +703,34 @@ describe('while you follow someone', () => {
     });
 
     test('a card you close with back stays closed until they open one again', async () => {
-        await followAnnaTo('card-1');
+        await followAnnaTo(CARD);
         await back();
         await run();
         expect(dialogText()).toBeNull();
         await annaSees();
         await run();
         expect(history.location.state.__TSR_index).toBe(1);
-        await annaSees('card-1');
+        await annaSees(CARD);
         await run();
         expect(dialogText()).toContain('Ship it');
     });
 
+    test('a card they delete while it is open closes once, never past the board', async () => {
+        // A real browser goes back a moment later, so a second back in between would leave the board.
+        await followAnnaTo(CARD, { browser: true });
+        const goBack = spyOn(window.history, 'back');
+        await act(async () => {
+            doc.getMap('tasks').delete('card-1');
+            receivePeers(presence, { 7: { user, view: { column: 'col', columns: {} }, comments: null } });
+        });
+        await settle();
+        expect(dialogText()).toBeNull();
+        expect(goBack).toHaveBeenCalledTimes(1);
+        goBack.mockRestore();
+    });
+
     test('a viewer gets the card without what changes it', async () => {
-        await followAnnaTo('card-1', { canWrite: false });
+        await followAnnaTo(CARD, { canWrite: false });
         expect(dialogText()).toContain('Ship it');
         expect(editButton()).toBeNull();
     });
@@ -724,7 +739,7 @@ describe('while you follow someone', () => {
         await openBoard(['/', '/?chat=ship.eigenchat']);
         Object.defineProperty(scroller(), 'clientWidth', { value: 1_000 });
         await act(async () => receivePeers(presence, { 7: { user, following: ME } }));
-        expect(presence.awareness.getLocalState()?.view).toMatchObject({ card: 'card-1' });
+        expect(presence.awareness.getLocalState()?.comments).toEqual({ chat: CARD });
     });
 
     test('a mouse on a dialog of the board is not a mouse on the board', async () => {

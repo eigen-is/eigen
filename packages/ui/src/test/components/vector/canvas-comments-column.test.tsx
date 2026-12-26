@@ -5,11 +5,13 @@
 // opens as deleted, and a card link's ?card= becomes its ?chat=. A landing reveals its anchor once, when its comment
 // has loaded. The column eases between the list and a thread, each laid out at its own width. The editor beside it
 // never remounts, on a desktop or a phone, and the find bar keeps clear of the column. The palette's In comments hit
-// opens its thread the way a list row does.
-import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
+// opens its thread the way a list row does. While you follow someone, the list and the thread open and close with theirs.
+import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { DocSearchController } from '@workspace/lib/types/doc-search';
+import type { Follow } from '../../../components/collab';
+import { NO_FOLLOW, receivePeers } from '../../awareness-peers';
 import { drivePath } from '../../drive-path';
 import { type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
@@ -21,7 +23,7 @@ installHappyDom();
 
 const Y = await import('yjs');
 const { WebsocketProvider } = await import('y-websocket');
-const { act, createElement, useEffect, useRef, useSyncExternalStore } = await import('react');
+const { act, createElement, useEffect, useRef, useState, useSyncExternalStore } = await import('react');
 const router = await import('@tanstack/react-router');
 const { QueryClientProvider } = await import('@tanstack/react-query');
 const realCollab = await import('@workspace/lib/collab');
@@ -157,12 +159,21 @@ let openCard: (cardId: string) => void = () => {};
 // The host's reveal, which Vector turns into a centering pan: the element and the room the column grows into.
 const reveal = mock((_elementId: string, _growPx: number) => {});
 let toggleComments: () => void = () => {};
+// Starts and stops following the tab with awareness id 7, and being followed.
+let setFollow: (follow: Partial<Follow>) => void = () => {};
 // What the canvas published to the command palette.
 let palette: ReturnType<typeof useOptionalCommandPalette> = null;
 function PaletteProbe() {
     palette = useOptionalCommandPalette();
     return null;
 }
+
+// An element that holds the card, for the tests that reveal it. Written again, it moves.
+const anchorCard = (x = 0) => {
+    const [key] = generateNKeysBetween(null, null, 1);
+    const box = { type: 'rectangle' as const, x, y: 0, width: 100, height: 100, commentCardIds: '["card-1"]' };
+    writeElementInDoc(doc, box, key, VECTOR_STYLE_DEFAULTS, 'box');
+};
 
 // Rows null leave the comment index unanswered, as on a landing before it loads. A browser history runs the router's
 // blockers on back, which a memory history skips.
@@ -195,6 +206,8 @@ async function openCanvas(
     ]);
     function Page() {
         const canvas = useCanvasDoc('owner', 'mount', 'v1', VECTOR_STYLE_DEFAULTS);
+        const [follow, setPart] = useState<Partial<Follow>>({});
+        setFollow = setPart;
         const comments = useCanvasCommentHost({
             ownerId: 'owner',
             path,
@@ -202,6 +215,7 @@ async function openCanvas(
             mediaFolderId: null,
             chatFolderId: 'chats',
             doc: canvas,
+            follow: { ...NO_FOLLOW, ...follow },
             onReveal: (el, growPx) => reveal(el.id, growPx),
         });
         openCard = comments.lifecycle.setOpenCardId;
@@ -367,9 +381,7 @@ test('a click on an anchor opens its thread at its width straight away and write
 });
 
 test("a list row reveals its anchor with the room the thread grows into, and the anchor's own click reveals nothing", async () => {
-    const [key] = generateNKeysBetween(null, null, 1);
-    const box = { type: 'rectangle' as const, x: 0, y: 0, width: 100, height: 100, commentCardIds: '["card-1"]' };
-    writeElementInDoc(doc, box, key, VECTOR_STYLE_DEFAULTS, 'box');
+    anchorCard();
     await openCanvas(['/', '/?panel=comments'], { isTablet: true });
     await click(listRow());
     expect(reveal.mock.calls).toEqual([['box', 144]]);
@@ -382,15 +394,13 @@ test("a list row reveals its anchor with the room the thread grows into, and the
 });
 
 test('a ?chat= landing reveals its anchor once its comment has loaded, with the column already at its width', async () => {
-    const [key] = generateNKeysBetween(null, null, 1);
-    const box = { type: 'rectangle' as const, x: 0, y: 0, width: 100, height: 100, commentCardIds: '["card-1"]' };
-    writeElementInDoc(doc, box, key, VECTOR_STYLE_DEFAULTS, 'box');
+    anchorCard();
     const queryClient = await openCanvas(['/?chat=thread-1.eigenchat'], { rows: null });
     expect(reveal).not.toHaveBeenCalled();
     await act(async () => queryClient.setQueryData(commentKeys.list('owner', 'mount', 'v1'), []));
     await settle();
     expect(reveal.mock.calls).toEqual([['box', 0]]);
-    await act(async () => writeElementInDoc(doc, { ...box, x: 10 }, key, VECTOR_STYLE_DEFAULTS, 'box'));
+    await act(async () => anchorCard(10));
     await settle();
     expect(reveal).toHaveBeenCalledTimes(1);
 });
@@ -398,9 +408,7 @@ test('a ?chat= landing reveals its anchor once its comment has loaded, with the 
 // The landing reveals once, so an anchor that comes back later, such as through a peer's undo, moves nothing.
 test('a ?chat= landing whose anchor is missing reveals nothing, even once the anchor comes', async () => {
     await openCanvas(['/?chat=thread-1.eigenchat']);
-    const [key] = generateNKeysBetween(null, null, 1);
-    const box = { type: 'rectangle' as const, x: 0, y: 0, width: 100, height: 100, commentCardIds: '["card-1"]' };
-    await act(async () => writeElementInDoc(doc, box, key, VECTOR_STYLE_DEFAULTS, 'box'));
+    await act(async () => anchorCard());
     await settle();
     expect(reveal).not.toHaveBeenCalled();
     expect(search().get('chat')).toBe('thread-1.eigenchat');
@@ -415,9 +423,7 @@ test("a card link's ?card= becomes its ?chat= by replace and opens the thread", 
 });
 
 test('a palette hit in comments opens its thread from a closed column, writes ?chat= and reveals its anchor once', async () => {
-    const [key] = generateNKeysBetween(null, null, 1);
-    const box = { type: 'rectangle' as const, x: 0, y: 0, width: 100, height: 100, commentCardIds: '["card-1"]' };
-    writeElementInDoc(doc, box, key, VECTOR_STYLE_DEFAULTS, 'box');
+    anchorCard();
     await openCanvas(['/'], { isTablet: true });
     expect(palette?.docCommentSearch?.docKey).toBe('owner:mount:v1');
     await act(async () => palette?.docCommentSearch?.reveal('thread-1.eigenchat'));
@@ -453,9 +459,7 @@ test('"‹ Comments" goes back to the list by replace, with its scroll kept', as
 });
 
 test('a thread is as wide as the list on a desktop, so nothing grows and its anchor needs no room', async () => {
-    const [key] = generateNKeysBetween(null, null, 1);
-    const box = { type: 'rectangle' as const, x: 0, y: 0, width: 100, height: 100, commentCardIds: '["card-1"]' };
-    writeElementInDoc(doc, box, key, VECTOR_STYLE_DEFAULTS, 'box');
+    anchorCard();
     await openCanvas(['/', '/?panel=comments']);
     await click(listRow());
     expect(columnRole()).toBe('app-panel');
@@ -555,9 +559,7 @@ test('a click opens the thread with its reply box focused, a landing does not', 
 
 // A click marks only the thread it opened while that stays open, so coming forward to it again is a landing.
 test('forward to a thread a click opened and X closed is a landing: no focus, and its anchor reveals', async () => {
-    const [key] = generateNKeysBetween(null, null, 1);
-    const box = { type: 'rectangle' as const, x: 0, y: 0, width: 100, height: 100, commentCardIds: '["card-1"]' };
-    writeElementInDoc(doc, box, key, VECTOR_STYLE_DEFAULTS, 'box');
+    anchorCard();
     await openCanvas(['/']);
     await act(async () => toggleComments());
     await settle();
@@ -695,4 +697,100 @@ test('Discard on back closes the column, and the thread opens again in its view'
     await settle();
     expect(search().get('chat')).toBe('thread-1.eigenchat');
     expect(editDialog()).toBeUndefined();
+});
+
+describe('following someone', () => {
+    const THREAD = { chat: 'thread-1.eigenchat' };
+    // What Anna's tab says its column shows: a thread, the list, or null for nothing.
+    const annaShows = async (comments: { chat?: string } | null) => {
+        await act(async () => receivePeers(provider, { 7: { comments } }));
+        await settle();
+    };
+    const followAnna = async (options?: Options, entries = ['/before', '/']) => {
+        await openCanvas(entries, options);
+        await act(async () => setFollow({ follows: true, watchedId: 7 }));
+        await settle();
+    };
+    const opened = () => [search().get('panel'), search().get('chat')];
+
+    test('the list and the thread they open open here, and close with theirs in one step back', async () => {
+        anchorCard();
+        await followAnna();
+        await annaShows({});
+        expect(opened()).toEqual(['comments', null]);
+        await annaShows(THREAD);
+        expect(thread).toEqual({ chatName: THREAD.chat, autoFocus: false });
+        await annaShows({});
+        expect(opened()).toEqual(['comments', null]);
+        await annaShows(THREAD);
+        await annaShows(null);
+        expect(column()).toBeNull();
+        expect(historyIndex()).toBe(1);
+        // Follow moves the view itself.
+        expect(reveal).not.toHaveBeenCalled();
+    });
+
+    test('a thread stays open as Follow ends, without a jump to its anchor', async () => {
+        anchorCard();
+        await followAnna();
+        await annaShows(THREAD);
+        await act(async () => setFollow({}));
+        await annaShows(null);
+        expect(opened()).toEqual([null, THREAD.chat]);
+        expect(reveal).not.toHaveBeenCalled();
+    });
+
+    test('a column you have open stays while they show none, are gone or come back', async () => {
+        await followAnna({}, ['/?panel=activity']);
+        await annaShows(null);
+        expect(opened()).toEqual(['activity', null]);
+        await annaShows(THREAD);
+        // A tab that just loaded has said nothing yet.
+        for (const state of [null, {}]) {
+            await act(async () => receivePeers(provider, { 7: state }));
+            await settle();
+            expect(opened()).toEqual(['activity', THREAD.chat]);
+        }
+    });
+
+    test('a column you close stays closed until they open something else', async () => {
+        await followAnna();
+        await annaShows(THREAD);
+        await click(button('Close'));
+        await annaShows(THREAD);
+        expect(column()).toBeNull();
+        await annaShows(null);
+        expect(historyIndex()).toBe(1);
+        await annaShows({});
+        expect(opened()).toEqual(['comments', null]);
+    });
+
+    test('a thread this document has no comment for leaves yours open', async () => {
+        await followAnna({}, [`/?chat=${THREAD.chat}`]);
+        await annaShows({ chat: 'other.eigenchat' });
+        expect(opened()).toEqual([null, THREAD.chat]);
+    });
+
+    test('on a phone nothing opens, since the column would cover the document', async () => {
+        await followAnna({ isMobile: true });
+        await annaShows(THREAD);
+        expect(column()).toBeNull();
+    });
+
+    test('only while someone follows you, your tab says what its column shows, and never the activity', async () => {
+        const send = spyOn(provider.awareness, 'setLocalStateField');
+        const sent = () => send.mock.calls.filter(([field]) => field === 'comments').map(([, comments]) => comments);
+        await openCanvas(['/?panel=comments']);
+        expect(sent()).toEqual([]);
+        await act(async () => setFollow({ publishes: true }));
+        await click(listRow());
+        await click(button('Close'));
+        await act(async () => history.push('/?panel=activity'));
+        await settle();
+        await act(async () => history.push('/?panel=comments'));
+        await settle();
+        expect(sent()).toEqual([{}, THREAD, null, {}]);
+        await act(async () => setFollow({}));
+        expect(sent().at(-1)).toBeNull();
+    });
 });

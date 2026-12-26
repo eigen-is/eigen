@@ -65,25 +65,27 @@ A click on a picture follows that person: your view goes where theirs goes until
 | Docs | The block at the top of the screen and how far down it that is, and each table's sideways scroll ([DOCS.md](DOCS.md#a-followers-screen-starts-at-the-same-place-in-the-same-block)) | The block at or above it, and the spot in or beside it |
 | Sheets | The sheet, and the cell in the corner past the frozen panes ([SHEETS.md](SHEETS.md#a-followed-view-is-the-cell-in-the-corner-past-the-frozen-panes)) | The cell or the header, and the spot on it |
 | Slides | The id of the slide | A point on the slide, in present mode too |
-| Stickies | The column in the middle, the first card in view of each column that is scrolled, and the open card ([STICKIES.md](STICKIES.md#a-follower-scrolls-every-column-and-snaps-again-only-from-their-own-scroll)) | The nearest card or the column, and the spot on it |
+| Stickies | The column in the middle and the first card in view of each column that is scrolled ([STICKIES.md](STICKIES.md#a-follower-scrolls-every-column-and-snaps-again-only-from-their-own-scroll)) | The nearest card or the column, and the spot on it |
 | Vector | The box of the drawing on the screen, and the zoom | A point of the drawing |
 
 Slides already shares its slide with everyone, as `frameId`, to show a cursor only on the right one. It sends the id as its view too, because a hidden tab shares `frameId` as well and must not lead. In Vector a follower fits the whole box, never zoomed in more than the other person. Docs, Sheets and Stickies have no zoom to fit a bigger screen. There the view also says what the person moved last, their mouse or their text cursor, cell or card, and a smaller screen goes on from the shared place just far enough to show it (`scrollToShow`). What shows already moves nothing, so a screen of the same size shows exactly the same.
 
-Follow uses three awareness fields and no server code:
+Follow uses four awareness fields and no server code:
 
 | Field | Holds | Sent |
 |---|---|---|
 | `following` | The user id of the person this tab follows | While it follows |
 | `view` | Where this tab looks, in the editor's own shape | While someone follows its user, at most every 100 ms and only a change |
 | `mouse` | The thing under the mouse, in Docs, Sheets and Stickies. Slides and Vector send theirs to everyone, in `cursor` | While someone follows its user |
+| `comments` | The open comment by its chat's name, `{}` for the list of comments, or null for neither | While someone follows its user, only a change |
 
 Everyone in the document gets every awareness message, so a view that nobody watches is not sent. A hidden tab sends none, and neither does a tab that follows someone itself. Docs would draw every peer's caret again at each message, so its caret plugin hears only the ones that change a caret, a name or a color, through `caretPresence` ([DOCS.md](DOCS.md#everyones-carets-are-drawn-again-only-when-a-caret-changed)).
 
 - **The person who is followed isn't told** (the owner's ruling). Their screen shows nothing of it, though `following` does reach the browser of everyone in the document.
 - **Follow is on a person.** A reload gives a tab a new awareness id, and someone can have two tabs, so a follower watches the tab of that person whose view changed last. While the person is gone the screen stands still, for at most half a minute.
 - **A chain ends at its last person.** Whoever follows Anna while she follows Tom watches Tom. A chain that comes back to someone in it has no leader, so both screens stand still until one of them scrolls.
-- **What floats over the document isn't followed.** A dialog, a side panel or a menu is that person's own tool, and one that opened by itself on your screen would be in your way. The open card in Stickies is the exception, since a card is part of the board and its dialog is where its text is read.
+- **What floats over the document isn't followed, except its comments.** A dialog, a menu, the activity or a properties panel is that person's own tool, and one that opened by itself on your screen would be in your way. A properties panel also belongs to what they selected, and Follow never touches your selection. A comment is part of the document, so the one they open opens for you, and so does the list.
+- **The open comment travels beside the view, as a change.** Every host of comments keeps it in its URL ([COMMENTS.md](COMMENTS.md#the-open-thread-is-the-urls-chat)), so one hook, `useFollowComments`, serves the comments column and a Stickies board. It acts only when theirs changes: a column you had open stays while they open nothing, and one you close stays closed until they open another. Nothing scrolls to the comment's text and the reply box takes no focus, since Follow moves the view. A tab that is gone or has just loaded says nothing, which closes nothing. A phone keeps the column closed, as it would cover the document, but opens a board's card.
 - **A mouse is a place in the document too,** never a point of their screen, so it is sent again when the content moves under a mouse that stands still, such as in a scroll.
 - **Input ends it, not a scroll event,** since the browser sends the same scroll event for the wheel and for Follow's own movement. `onOwnInput` listens on the window before anything else does. A modifier key alone doesn't end it, nor does the tail of a trackpad's scroll from before the click, nor a press, a wheel or a key on the pictures and the bar, which carry `FOLLOW_UI`. Esc counts there too, except in the open list of people, which closes on it.
 - **The view is resolved again in each frame.** What only the layout moved, such as a picture that loads above it, moves the screen at once, and what the person moved is eased. So no editor needs code for a late load, a resize or a panel that opens.

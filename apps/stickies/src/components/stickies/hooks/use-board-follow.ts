@@ -1,7 +1,6 @@
 // Following someone on a Stickies board, and being followed. It hands the board's view to the shared Follow, sends this
-// tab's mouse and says where the followed person's arrow is. It keeps which card is open here, which Follow opens and
-// closes with theirs. While you follow, the board doesn't snap to its columns or scroll smoothly by itself, since that
-// works against Follow, which moves it a bit in each frame. The board calls it.
+// tab's mouse and says where the followed person's arrow is. While you follow, the board doesn't snap to its columns or
+// scroll smoothly by itself, since that works against Follow, which moves it a bit in each frame. The board calls it.
 
 import type { Follow } from '@workspace/ui/components/collab';
 import { useFollow, useFollowMouse } from '@workspace/ui/components/collab';
@@ -10,10 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { WebsocketProvider } from 'y-websocket';
 import { boardView } from '../board-view';
 
-type BoardFollowArgs = Omit<Parameters<typeof boardView>[0], 'myState' | 'cardRef'> & {
-    provider: WebsocketProvider | null;
-    openCardId: string | undefined;
-};
+type BoardFollowArgs = Omit<Parameters<typeof boardView>[0], 'myState'> & { provider: WebsocketProvider | null };
 
 type BoardFollow = {
     follow: Follow;
@@ -23,15 +19,10 @@ type BoardFollow = {
     placeMouse: ReturnType<typeof boardView>['placeMouse'];
 };
 
-export function useBoardFollow({ provider, openCardId, ...args }: BoardFollowArgs): BoardFollow {
+export function useBoardFollow({ provider, ...args }: BoardFollowArgs): BoardFollow {
     const myState = () => provider?.awareness.getLocalState();
-    const cardRef = useRef(openCardId);
-    const { view, mouseAt, placeMouse } = boardView({ ...args, myState, cardRef });
+    const { view, mouseAt, placeMouse } = boardView({ ...args, myState });
     const follow = useFollow(provider, view);
-    // While you follow, only Follow writes it, so a card you close with back stays closed.
-    useEffect(() => {
-        if (!follow.follows) cardRef.current = openCardId;
-    }, [follow.follows, openCardId]);
     const mouseHandlers = useFollowMouse(provider, follow.publishes, mouseAt);
     const snaps = useSnapAfterFollow(args.scrollerRef, follow);
     return { follow, snaps, mouseHandlers, placeMouse };
