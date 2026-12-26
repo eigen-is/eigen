@@ -8,7 +8,9 @@ import { renderInDocument } from '@workspace/ui/test/render-in-document';
 installHappyDom();
 
 const { act, createElement, useState } = await import('react');
+const Y = await import('yjs');
 const { Editor } = await import('@tiptap/react');
+const { default: Collaboration } = await import('@tiptap/extension-collaboration');
 const { NodeSelection } = await import('@tiptap/pm/state');
 const { getDocExtensions } = await import('@workspace/lib/docs/eigendoc');
 const { Equation } = await import('../../../../components/docs/extensions/equation');
@@ -135,6 +137,38 @@ test('Enter on a selected equation opens its panel with the field focused', asyn
     expect(state?.selectionPanel).toBe('equation');
     expect(document.activeElement).toBe(field());
     expect(editor.state.doc.childCount).toBe(1);
+});
+
+test('a peer deleting the selected equation closes its panel', async () => {
+    const mine = new Y.Doc();
+    const theirs = new Y.Doc();
+    const editorOn = (document: InstanceType<typeof Y.Doc>) =>
+        new Editor({
+            element: globalThis.document.body.appendChild(globalThis.document.createElement('div')),
+            extensions: [...getDocExtensions(), Collaboration.configure({ document })],
+        });
+    const me = editorOn(mine);
+    const paragraph = [{ type: 'text', text: 'a' }, { type: 'equation' }, { type: 'text', text: 'b' }];
+    me.commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content: paragraph }] });
+    Y.applyUpdate(theirs, Y.encodeStateAsUpdate(mine));
+    const peer = editorOn(theirs);
+    me.commands.setNodeSelection(2);
+    function Host() {
+        state = useSelectionPanel(me, false, closeColumn);
+        return null;
+    }
+    const rendered = await renderInDocument(createElement(Host));
+    unmount = async () => {
+        await rendered.unmount();
+        me.destroy();
+        peer.destroy();
+    };
+    await act(async () => state?.editEquation());
+    expect(state?.selectionPanel).toBe('equation');
+
+    peer.commands.deleteRange({ from: 2, to: 3 });
+    await act(async () => Y.applyUpdate(mine, Y.encodeStateAsUpdate(theirs)));
+    expect(state?.selectionPanel).toBe('document');
 });
 
 // "a" at 1 and a figure at 2.

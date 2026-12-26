@@ -1,0 +1,346 @@
+diff --git a/dist/y-tiptap.js b/dist/y-tiptap.js
+index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..b35256dc19ba97eda42f8de70850e815f5cbb1b8 100644
+--- a/dist/y-tiptap.js
++++ b/dist/y-tiptap.js
+@@ -170,6 +170,7 @@ const ySyncPlugin = (yXmlFragment, {
+           prevSnapshot: null,
+           isChangeOrigin: false,
+           isUndoRedoOperation: false,
++          unwritten: [], // Patched (Eigen, patches/)
+           addToHistory: true,
+           colors,
+           colorMapping,
+@@ -191,6 +192,10 @@ const ySyncPlugin = (yXmlFragment, {
+         pluginState.isChangeOrigin = change !== undefined &&
+           !!change.isChangeOrigin;
+         pluginState.isUndoRedoOperation = change !== undefined && !!change.isChangeOrigin && !!change.isUndoRedoOperation;
++        // Patched (Eigen, patches/): the changes on the screen that Yjs doesn't hold yet, newest first. A plugin's change after
++        // a peer's edit, such as the cell that squares a table, is written only with this tab's next change.
++        if (pluginState.isChangeOrigin) pluginState.unwritten = [];
++        else if (tr.docChanged) pluginState = Object.assign({}, pluginState, { unwritten: [tr.mapping.invert(), ...pluginState.unwritten] });
+         if (binding.prosemirrorView !== null) {
+           if (
+             change !== undefined &&
+@@ -283,53 +288,83 @@ const ySyncPlugin = (yXmlFragment, {
+   return plugin
+ };
+ 
+-/**
+- * Resolves one text-selection endpoint after a remote update. Falls back to
+- * content-based matching when the Yjs resolution is missing or lands in the
+- * wrong block, and keeps the Yjs resolution when the fallback finds nothing.
+- *
+- * @param {import('prosemirror-model').Node} newDoc
+- * @param {import('prosemirror-model').Node} oldDoc
+- * @param {number|null|undefined} oldAbs
+- * @param {number|null} resolved
+- * @return {number|null}
+- */
+-const recoverSelectionEndpoint = (newDoc, oldDoc, oldAbs, resolved) => {
+-  if (oldAbs == null) {
+-    return resolved
+-  }
+-  const misresolved = resolved === null ||
+-    (oldAbs > 1 && resolved <= 1) ||
+-    isMisresolvedAfterStructuralChange(oldDoc, newDoc, oldAbs, resolved);
+-  if (!misresolved) {
+-    return resolved
+-  }
+-  const recovered = findAbsolutePositionAfterStructuralChange(oldDoc, newDoc, oldAbs);
+-  return recovered !== null ? recovered : resolved
++// Patched (Eigen, patches/): Yjs can't move text, so an Enter or a drag deletes letters and writes the same ones elsewhere.
++// Finds where the letter at a position went. Null, when it didn't move, leaves Yjs's own answer.
++const findMovedText = (binding, transaction, { item: beside, type: parentId, assoc }) => {
++  if (beside !== null && !Y.isDeleted(transaction.deleteSet, beside)) return null
++  const isNew = ({ id }) => id.clock >= (transaction.beforeState.get(id.client) ?? 0);
++  const isGone = ({ id }) => Y.isDeleted(transaction.deleteSet, id);
++  // The runs of changed letters among the items that `isThere` takes, those of the doc before or after.
++  const readRuns = (isThere, isChanged) => {
++    const runs = [];
++    const add = (line, letter) => {
++      if (line.run === null) runs.push(line.run = []);
++      line.run.push(letter);
++    };
++    const visit = (type, line) => {
++      let index = 0;
++      for (let item = type._start; item !== null; item = item.right) {
++        if (!item.countable || !isThere(item)) continue
++        const { id, length, content } = item;
++        const child = content instanceof Y.ContentType ? content.type : null;
++        if (child instanceof Y.XmlText) visit(child, line);
++        else if (!isChanged(item)) line.run = null;
++        else for (let i = 0; i < length; i++) add(line, { char: child ? `<${child.nodeName}>` : content.str[i], id: Y.createID(id.client, id.clock + i), type, index: index + i });
++        if (child instanceof Y.XmlElement && (isChanged(item) || transaction.changedParentTypes.has(child))) {
++          const inner = { run: null };
++          visit(child, inner);
++          if (isChanged(item) && inner.run === null) add(inner, { char: '', id: null, type: child, index: 0 });
++        }
++        index += length;
++      }
++    };
++    visit(binding.type, { run: null });
++    return runs
++  };
++  const gone = readRuns((item) => !isNew(item) && (!item.deleted || isGone(item)), isGone);
++  const isMine = ({ id, type, index }) => beside !== null
++    ? Y.compareIDs(id, beside)
++    : Y.compareIDs(type._item?.id ?? null, parentId) && index === 0;
++  const mine = gone.find((run) => run.some(isMine));
++  if (mine === undefined) return null
++  const written = readRuns((item) => !item.deleted, isNew);
++  const isSame = (run) => run.length === mine.length && run.every(({ char }, i) => char === mine[i].char);
++  const twins = written.filter(isSame);
++  // What the edit wrote right beside the moved letters is in the same run, so a longer run that ends or starts with mine
++  // counts too.
++  const run = twins[gone.filter(isSame).indexOf(mine)] ??
++    written.flatMap((run) => [run.slice(-mine.length), run.slice(0, mine.length)]).find(isSame);
++  const moved = run?.[mine.findIndex(isMine)];
++  if (moved === undefined) return null
++  const index = beside !== null && assoc < 0 ? moved.index + 1 : moved.index;
++  const relPos = Y.createRelativePositionFromTypeIndex(moved.type, index, -1);
++  return relativePositionToAbsolutePosition(binding.doc, binding.type, relPos, binding.mapping)
+ };
+ 
+ /**
+  * @param {import('prosemirror-state').Transaction} tr
+  * @param {ReturnType<typeof getRelativeSelection>} relSel
+  * @param {ProsemirrorBinding} binding
+- * @param {import('prosemirror-model').Node} [oldDoc]
+- */
+-const restoreRelativeSelection = (tr, relSel, binding, oldDoc) => {
++ * @param {Y.Transaction} transaction
++ */
++const restoreRelativeSelection = (tr, relSel, binding, transaction) => {
++  // Patched (Eigen, patches/): a selected image or cells stay selected, also when the edit moved them.
++  const nodes = relSel?.nodes?.map((relPos) =>
++    Y.isDeleted(transaction.deleteSet, relPos.item)
++      ? findMovedText(binding, transaction, relPos)
++      : relativePositionToAbsolutePosition(binding.doc, binding.type, relPos, binding.mapping)
++  );
++  if (nodes?.every((pos) => pos !== null)) {
++    try {
++      tr.setSelection(Selection.fromJSON(tr.doc, { type: relSel.type, anchor: nodes[0], head: nodes[nodes.length - 1] }));
++      return
++    } catch (e) {
++      // The two cells are no longer in one table.
++    }
++  }
+   if (relSel !== null && relSel.anchor !== null && relSel.head !== null) {
+     if (relSel.type === 'all') {
+       tr.setSelection(new AllSelection(tr.doc));
+-    } else if (relSel.type === 'node') {
+-      const anchor = relativePositionToAbsolutePosition(
+-        binding.doc,
+-        binding.type,
+-        relSel.anchor,
+-        binding.mapping
+-      );
+-      // anchor is null when the referenced node was deleted or moved out of
+-      // binding.type by a remote update; resolving null would throw.
+-      if (anchor !== null) {
+-        tr.setSelection(createSafeNodeSelection(tr, anchor));
+-      }
+     } else if (relSel.type === 'nodeRange') {
+       const anchor = relativePositionToAbsolutePosition(
+         binding.doc,
+@@ -348,54 +383,18 @@ const restoreRelativeSelection = (tr, relSel, binding, oldDoc) => {
+         tr.setSelection(selection);
+       }
+     } else {
+-      let anchor = relativePositionToAbsolutePosition(
+-        binding.doc,
+-        binding.type,
+-        relSel.anchor,
+-        binding.mapping
+-      );
+-      let head = relativePositionToAbsolutePosition(
+-        binding.doc,
+-        binding.type,
+-        relSel.head,
+-        binding.mapping
+-      );
+-      if (oldDoc != null) {
+-        anchor = recoverSelectionEndpoint(tr.doc, oldDoc, relSel.absAnchor, anchor);
+-        head = recoverSelectionEndpoint(tr.doc, oldDoc, relSel.absHead, head);
+-      }
+-      // Collapse to the surviving endpoint instead of dropping the selection;
+-      // an unset selection maps through the full-doc replace to the doc start.
+-      if (anchor === null) {
+-        anchor = head;
+-      }
+-      if (head === null) {
+-        head = anchor;
+-      }
+-      if (anchor !== null && head !== null) {
+-        tr.setSelection(TextSelection.between(tr.doc.resolve(anchor), tr.doc.resolve(head)));
+-      }
++      // Patched (Eigen, patches/): follows text that moved and trusts Yjs for the rest. The library searched by text and place,
++      // took right positions for wrong ones, and the next key overwrote another cell. Yjs has none for the start of the
++      // doc's first line.
++      const [$anchor, $head] = [relSel.anchor, relSel.head].map((relPos) => tr.doc.resolve(
++        findMovedText(binding, transaction, relPos) ??
++        relativePositionToAbsolutePosition(binding.doc, binding.type, relPos, binding.mapping) ?? 1
++      ));
++      tr.setSelection(TextSelection.between($anchor, $head));
+     }
+   }
+ };
+ 
+-/**
+- * @param {import('prosemirror-state').Transaction} tr
+- * @param {number} pos
+- * @returns {import('prosemirror-state').Selection}
+- *
+- * Creates a NodeSelection if the position points to a valid node, otherwise
+- * creates a TextSelection near the position.
+- */
+-const createSafeNodeSelection = (tr, pos) => {
+-  const $pos = tr.doc.resolve(pos);
+-  if ($pos.nodeAfter) {
+-    return NodeSelection.create(tr.doc, pos)
+-  } else {
+-    return TextSelection.near($pos)
+-  }
+-};
+-
+ /**
+  * Safely reconstructs a NodeRangeSelection from resolved absolute positions.
+  *
+@@ -439,22 +438,34 @@ const createSafeNodeRangeSelection = (tr, anchor, head, depth) => {
+  */
+ const getRelativeSelection = (pmbinding, state) => {
+   const type = /** @type {any} */ (state.selection).jsonID;
++  const { unwritten } = ySyncPluginKey.getState(state);
++  const relative = (pos) => {
++    const relPos = absolutePositionToRelativePosition(
++      unwritten.reduce((at, mapping) => mapping.map(at), pos),
++      pmbinding.type,
++      pmbinding.mapping
++    );
++    const at = Y.createAbsolutePositionFromRelativePosition(relPos, pmbinding.doc);
++    // The start of a selection sticks to its own first letter, or it would take in what a peer puts right before it.
++    if (!state.selection.empty && pos === state.selection.from && at !== null && at.index < at.type.length) return Y.createRelativePositionFromTypeIndex(at.type, at.index)
++    // After an image it sticks to the image. Held by the line's end, it would take in what a peer types there.
++    return at?.type instanceof Y.XmlElement && at.index > 0 ? Y.createRelativePositionFromTypeIndex(at.type, at.index, -1) : relPos
++  };
++  // Patched (Eigen, patches/): the selected node, or the first and the last selected cell, by its own Yjs item. A position
++  // sticks to the letter before the node, so a peer's letter typed between the two was selected instead.
++  const { node, $anchorCell, $headCell } = /** @type {any} */ (state.selection);
++  const held = node ? [state.selection.anchor] : $anchorCell ? [$anchorCell.pos, $headCell.pos] : [];
++  const items = held.map((pos) => {
++    const at = Y.createAbsolutePositionFromRelativePosition(relative(pos), pmbinding.doc);
++    return at?.type instanceof Y.XmlText ? at.type._item.next : at?.type.get(at.index)?._item
++  });
+   return {
+     type,
++    nodes: items.length > 0 && items.every(Boolean) ? items.map((item) => createRelativePosition(item.parent, item)) : undefined,
+     // `depth` is only meaningful for NodeRangeSelection; undefined for every other type.
+     depth: type === 'nodeRange' ? /** @type {any} */ (state.selection).depth : undefined,
+-    anchor: absolutePositionToRelativePosition(
+-      state.selection.anchor,
+-      pmbinding.type,
+-      pmbinding.mapping
+-    ),
+-    head: absolutePositionToRelativePosition(
+-      state.selection.head,
+-      pmbinding.type,
+-      pmbinding.mapping
+-    ),
+-    absAnchor: state.selection.anchor,
+-    absHead: state.selection.head
++    anchor: relative(state.selection.anchor),
++    head: relative(node ? state.selection.anchor : state.selection.head)
+   }
+ };
+ 
+@@ -779,9 +790,11 @@ class ProsemirrorBinding {
+       );
+       transaction.changed.forEach(delType);
+       transaction.changedParentTypes.forEach(delType);
+-      // Rebuild the full Y↔PM mapping so relative cursor positions resolve against
+-      // current node sizes after structural changes (e.g. drag-and-drop block moves).
+-      this.mapping.clear();
++      // Patched (Eigen, patches/): this.mapping.clear() had every node of the doc built and drawn again, so only the deleted
++      // ones leave it.
++      for (const type of this.mapping.keys()) {
++        if (type._item?.deleted) this.mapping.delete(type);
++      }
+       const fragmentContent = this.type.toArray().map((t) =>
+         createNodeIfNotExists(
+           /** @type {Y.XmlElement | Y.XmlHook} */ (t),
+@@ -789,14 +802,16 @@ class ProsemirrorBinding {
+           this
+         )
+       ).filter((n) => n !== null);
+-      const oldDoc = this.prosemirrorView.state.doc;
+       // @ts-ignore
+       let tr = this._tr.replace(
+         0,
+         this.prosemirrorView.state.doc.content.size,
+         new PModel.Slice(PModel.Fragment.from(fragmentContent), 0, 0)
+       );
+-      restoreRelativeSelection(tr, this.beforeTransactionSelection, this, oldDoc);
++      restoreRelativeSelection(tr, this.beforeTransactionSelection, this, transaction);
++      // Patched (Eigen, patches/): a bold or a font picked at the caret still waits for the next letter.
++      const { storedMarks } = this.prosemirrorView.state;
++      if (storedMarks !== null && !(transaction.origin instanceof Y.UndoManager)) tr.setStoredMarks(storedMarks);
+       tr = tr.setMeta(ySyncPluginKey, { isChangeOrigin: true, isUndoRedoOperation: transaction.origin instanceof Y.UndoManager });
+       if (
+         this.beforeTransactionSelection !== null && this._isLocalCursorInView()
+@@ -804,6 +819,9 @@ class ProsemirrorBinding {
+         tr.scrollIntoView();
+       }
+       this.prosemirrorView.dispatch(tr);
++      // Patched (Eigen, patches/): one update can make two transactions, as Yjs tidies formats after a split, and the second
++      // must start from the selection the first one gave.
++      this.beforeTransactionSelection = getRelativeSelection(this, this.prosemirrorView.state);
+     });
+   }
+ 
+@@ -813,6 +831,8 @@ class ProsemirrorBinding {
+   _prosemirrorChanged (doc) {
+     this.doc.transact(() => {
+       updateYFragment(this.doc, this.type, doc, this);
++      // Patched (Eigen, patches/): Yjs holds every change now.
++      ySyncPluginKey.getState(this.prosemirrorView.state).unwritten = [];
+       this.beforeTransactionSelection = getRelativeSelection(
+         this,
+         this.prosemirrorView.state
+@@ -841,6 +861,10 @@ class ProsemirrorBinding {
+   }
+ }
+ 
++// Patched (Eigen, patches/): the node last built from each Yjs element, the only one to use again. A node this tab made can
++// differ from what Yjs stores, such as in a bold on a line break.
++const builtNodes = new WeakMap();
++
+ /**
+  * @private
+  * @param {Y.XmlElement | Y.XmlHook} el
+@@ -860,7 +884,7 @@ const createNodeIfNotExists = (
+   computeYChange
+ ) => {
+   const node = /** @type {PModel.Node} */ (meta.mapping.get(el));
+-  if (node === undefined) {
++  if (node === undefined || builtNodes.get(el) !== node) { // Patched (Eigen, patches/)
+     if (el instanceof Y.XmlElement) {
+       return createNodeFromYElement(
+         el,
+@@ -965,6 +989,7 @@ const createNodeFromYElement = (
+     }
+     const node = schema.node(el.nodeName, attrs, children);
+     meta.mapping.set(el, node);
++    builtNodes.set(el, node); // Patched (Eigen, patches/)
+     return node
+   } catch (e) {
+     // an error occured while creating the node. This is probably a result of a concurrent action.
+@@ -1982,7 +2007,8 @@ const relativePositionToAbsolutePosition = (y, documentType, relPos, mapping) =>
+     // @ts-ignore
+     if (parent._item === null || !parent._item.deleted) {
+       pos += 1; // the start tag
+-      let n = /** @type {Y.AbstractType} */ (parent)._first;
++      // Patched (Eigen, patches/): _start, as _first skips a deleted first line, whose place then read as the end of the doc.
++      let n = /** @type {Y.AbstractType} */ (parent)._start;
+       // now iterate until we found type
+       while (n !== null) {
+         const contentType = /** @type {Y.ContentType} */ (n.content).type;

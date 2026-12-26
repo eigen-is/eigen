@@ -123,7 +123,7 @@ type EquationPropertiesPanelProps = {
 // The LaTeX field edits a draft that no peer sees. A keystroke or a menu item starts it. Cmd or Ctrl and Enter, or a
 // blur out of the field and its menus, writes it if it parses and differs from the LaTeX it started from, and Escape
 // drops it. Until then the field shows the equation as stored, a peer's write too. A draft stays through a
-// transaction that moves the equation and through a collaborator typing above it. A peer's write to the equation or a
+// transaction that moves the equation and through a collaborator typing around it. A peer's write to the equation or a
 // delete of it ends the draft, and the peer's write stays.
 export function EquationPropertiesPanel({ editor, fieldRef }: EquationPropertiesPanelProps) {
     // useEditor re-renders on no transaction, and a write that keeps the equation selected fires no selectionUpdate.
@@ -167,12 +167,9 @@ export function EquationPropertiesPanel({ editor, fieldRef }: EquationProperties
     });
 
     // A draft is its equation's. This tab's own change keeps the equation's node, or a write to it makes a new node
-    // where it stood. A node the document already held is another equation, which a click or a delete moved under the
-    // selection. A change through the Yjs binding builds every node anew, and that is every change a peer makes and
-    // this tab's own undo and redo too. After a peer's change the binding puts the selection back by a Yjs position
-    // that sticks to the equation, or to the character just before it. So the draft stays only while an equation is
-    // still selected and its content is unchanged. A peer's delete can leave another equation selected, and the
-    // binding may even give it the deleted one's Yjs element, so only the content tells the two apart.
+    // where it stood; a node the document already held is another equation, which a click or a delete moved under the
+    // selection. A change through the Yjs binding, a peer's or an undo, can give the equation a new node elsewhere, or
+    // after a peer's delete select the next equation, so the draft then stays only while the content is the same.
     useEffect(() => {
         let owner = shownEquation(editor.state);
         const onTransaction = ({ transaction }: { transaction: Transaction }) => {

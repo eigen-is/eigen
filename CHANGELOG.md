@@ -33,7 +33,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 - **Spreadsheets after the update (breaking)** — a spreadsheet converts to a new format once someone opens it, and an older Eigen then shows it as unreadable. A recent edit from before the update that touched a rule or a link is lost whole, its cell changes too, also in an older version you restore
 - **No Eigen password with SSO (breaking)** — a member's SSO sign-in removes their Eigen password and 2FA. The update does so for members who already use SSO, and signs them out. Delete an unused sign-in provider first, or its members need a password reset. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Speed** — big workbooks, long chats, big folders in Drive, big drawings, long decks and long docs are smoother to work in. Mail and Drive build up in fewer steps, and menus open at once, without a fade
+- **Speed** — big workbooks, long chats, big folders in Drive, big drawings, long decks and long docs are smoother to work in, long docs also while others type. Mail and Drive build up in fewer steps, and menus open at once, without a fade
 - **Previews in Drive** — the details beside the list no longer go blank between two files. In Quick preview, an arrow key shows the next photo sooner, and seeks in a film or sound you clicked
 - **Filtering cards and comments** — the filter in Stickies, and on comments in Docs, Sheets, Slides and Vector, shows how many match and what you filter by
 - **Typed amounts and dates in Sheets** — €5, (5), 15 Jun 2024 and 25:00 become numbers a formula can add up, also in an older cell once you type them again. Type decimals with a point: €12,50 stays text
@@ -50,7 +50,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Going back to another text file in Drive** — with the editor open, the browser's Back and Forward could leave one file's text under another file's name, and a save could overwrite that file. It no longer happens
 - **Text files in Drive** — after a save, the page shows the new text, where the old one could stay on screen, and Windows line endings stay. A file that isn't UTF-8, such as an old Windows export, shows its text instead of an error
 - **Undo in Docs** — Ctrl+Z (Mac: ⌘Z) works right after a change in a side panel. It no longer removes typed text while a menu or dialog is open, nor someone else's next edit when you press it in the find bar
-- **Working together in Docs** — the page no longer jumps back to your cursor while someone else types, so you can read and scroll elsewhere. An undo no longer leaves you with other text than the others see
+- **Working together in Docs** — while someone else types, your cursor and selection stay with your text or cells, and the page no longer jumps to your cursor. Before, your next key could overwrite other text. An undo no longer leaves you with other text than the others see
 - **Pasting into Docs** — paragraphs pasted from another app into a line land as text, not in a new text box
 - **Undo and redo on a German keyboard** — Ctrl+Z undoes and Ctrl+Y redoes in Slides, Vector and Stickies, where both did nothing. In Sheets, Ctrl+Z undoes instead of redoing
 - **Typing after a link** — text you type after a link, such as in Docs, Mail and Stickies, is plain text and no longer part of the link

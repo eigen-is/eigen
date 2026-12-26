@@ -11,7 +11,6 @@ import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
 
-const Y = await import('yjs');
 const { act, createElement, createRef } = await import('react');
 const { Editor } = await import('@tiptap/react');
 const { default: Collaboration } = await import('@tiptap/extension-collaboration');
@@ -20,6 +19,7 @@ const { NodeSelection } = await import('@tiptap/pm/state');
 const { MATH_LIMITS, MATHML_NAMESPACE, readLatex, writeMathml } = await import('@workspace/math');
 const { Equation } = await import('../../../components/docs/extensions/equation');
 const { EquationPropertiesPanel } = await import('../../../components/docs/equation-properties-panel');
+const { linkedDocs } = await import('../../fixtures/doc-editor');
 
 let unmount = async () => {};
 afterEach(() => unmount());
@@ -58,17 +58,10 @@ async function mount(attrs: object = { mathml: typed('x^2') }, next?: object) {
 
 const equation = (latex: string) => ({ type: 'equation', attrs: { mathml: typed(latex) } });
 
-// Tabs A and B on two Y.Docs that hear each other at once, A's panel over the equation at 2 of `content`. The binding
-// builds every node of A anew on each of B's changes.
+// Tabs A and B on two Y.Docs that hear each other at once, A's panel over the equation at 2 of `content`.
 async function peers(content: object[]) {
-    const yA = new Y.Doc();
-    const yB = new Y.Doc();
-    const send = (to: InstanceType<typeof Y.Doc>) => (update: Uint8Array, origin: unknown) => {
-        if (origin !== 'peer') Y.applyUpdate(to, update, 'peer');
-    };
-    yA.on('update', send(yB));
-    yB.on('update', send(yA));
-    const editorOn = (doc: InstanceType<typeof Y.Doc>) =>
+    const { mine, theirs } = linkedDocs();
+    const editorOn = (doc: typeof mine) =>
         new Editor({
             element: document.body.appendChild(document.createElement('div')),
             extensions: [
@@ -77,8 +70,8 @@ async function peers(content: object[]) {
                 Collaboration.configure({ document: doc }),
             ],
         });
-    const a = editorOn(yA);
-    const b = editorOn(yB);
+    const a = editorOn(mine);
+    const b = editorOn(theirs);
     a.commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content }] });
     a.commands.setNodeSelection(2);
     const fieldRef = createRef<HTMLTextAreaElement>();
@@ -474,7 +467,6 @@ test('a peer deleting the equation ends its draft, which never lands on the next
     expect(a.state.doc.nodeAt(3)?.attrs['mathml']).toBe(typed('z'));
 });
 
-// The binding builds the moved equation anew at its new place, and it is still the draft's.
 test.each([
     ['a half-typed draft', '\\frac{a', typed('x^2')],
     ['a draft that parses', 'y', typed('y')],
@@ -488,6 +480,18 @@ test.each([
     expect(field().value).toBe(draft);
     await key('Enter', { metaKey: true });
     expect(b.state.doc.nodeAt(3)?.attrs['mathml']).toBe(written);
+});
+
+test.each<[string, (tr: InstanceType<typeof Editor>['state']['tr']) => void, number]>([
+    ['types right before it', (tr) => tr.insertText('x', 2), 3],
+    ['presses Enter right before it', (tr) => tr.split(2), 4],
+])('a half-typed draft stays with its equation when a peer %s', async (_, edit, at) => {
+    const { a, peer } = await peers(ONE);
+    await type('\\frac{a');
+    await peer(edit);
+    expect(a.state.selection.toJSON()).toEqual({ type: 'node', anchor: at });
+    expect(a.state.doc.nodeAt(at)?.type.name).toBe('equation');
+    expect(field().value).toBe('\\frac{a');
 });
 
 // A drop into another paragraph reinserts the same node, which the binding writes as a new element.

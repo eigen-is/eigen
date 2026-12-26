@@ -23,13 +23,9 @@ import * as Y from 'yjs';
 export const STORY_EDIT = 'storyEdit';
 export const STORY_PULL = 'storyPull';
 
-// The open story is its node's Yjs element, with the node's position, its type and its id. This editor's own changes
-// map the position. A split here can give the story a new element, which the node at the mapped position names. A
-// peer's change or an undo reads the position back from the element, as y-prosemirror applies it as a replace of the
-// whole doc that no mapped position survives. A deleted element is the story gone, never the neighbor its place now
-// holds. The exception is a node of its type with its id that the same change put elsewhere, as a drag, a re-anchor or
-// a join moves it. A cut closes the story before its paste comes. The anchor is never a node: y-tiptap builds every
-// node anew on a peer's update, and a mark or attribute step maps no position yet makes a new node.
+// The open story is its node's Yjs element, with the node's position, its type and its id, which findStory follows
+// through every change. Never the node: an edit inside the story makes a new one, and so does a mark or attribute step,
+// which maps no position.
 export type StoryAnchor = { pos: number; element: Y.AbstractType<unknown>; type: StoryNode; id: string | null };
 
 // What a story's node view keeps for the open editor: the body's decorations inside it, such as the find bar's matches.
@@ -42,8 +38,8 @@ export const registerStoryView = (dom: globalThis.Node, view: StoryView) => stor
 
 const bindingOf = (editor: Editor): ProsemirrorBinding | undefined => ySyncPluginKey.getState(editor.state)?.binding;
 
-// The binding's mapping runs from element to node, so its reverse is built once per doc and mapping: y-tiptap clears
-// and refills the mapping on every peer update, and the notes list looks up each note's element on every render.
+// The binding's mapping runs from element to node, so its reverse is built once per doc and mapping, as the notes list
+// looks up each note's element on every render.
 type Reverse = { doc: PMNode; size: number; elements: Map<PMNode, Y.AbstractType<unknown>> };
 const reverses = new WeakMap<ProsemirrorBinding, Reverse>();
 function elementOf(binding: ProsemirrorBinding, doc: PMNode, node: PMNode): Y.AbstractType<unknown> | null {
