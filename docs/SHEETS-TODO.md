@@ -47,6 +47,10 @@ Verified, user-visible, bounded.
 
 - [ ] **Replace turns a date into text, or gives it this year**: Replace rewrites a date as the cell shows it (`matchText` in `state/modules/search-replace.ts`) and types the result (`replaceCells` in `state/writers/cells.ts`). In `dd/MM/yyyy`, replacing 2024 leaves a text such as `15/06/2025`, and in a format without a year, such as `d MMM`, the date gets this year. **S**
 
+- [ ] **Split text rewrites cells that hold no separator**: `splitText` (`state/writers/cells.ts`) types back the text each cell shows, also where it is one piece, so splitting a column on a comma turns 123456789012 into 123457000000 and `=1/3` into 0.333333333. Leave a cell of one piece as it is. **S**
+
+- [ ] **A pasted table forgets that a cell is text**: `pasteTable` (`state/writers/paste/paste.ts`) reads no text format, from Excel's `mso-number-format:"\@"`, from the cell it lands on or from a copy of our own in another workbook, whose table names none. So `007` lands as 7 and an 18-digit ID loses its last digits, also from behind an apostrophe. Read the text format, and let `copySelection` write it. **S**
+
 - [ ] **A list rule compares texts, so a right number can fail it**: `cellPassesRule` (`state/modules/data-validation.ts`) looks for the text a cell shows among the options, so a 7 shown as 7.00 is marked invalid, and `7.50` picked from a price list is held as text, which a sum skips. An option that starts with an apostrophe loses it when picked. Read each option as a typed value and compare values, as the pills and the drop-down then can too. **M**
 
 - [ ] **Replace and Split text drop an apostrophe at the start of a text**: both type their result (`typedCells` in `state/writers/typing.ts`), which reads a first apostrophe as the mark of a quoted text, so replacing Noord with Zuid in `'s-Hertogenbosch Noord` gives `s-Hertogenbosch Zuid`, and `'007` with 7 replaced by 8 becomes the number 8. A rich text loses one too when its last styled word is deleted. **S**

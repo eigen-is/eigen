@@ -39,7 +39,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Previews in Drive** — the details beside the list no longer go blank between two files. In Quick preview, an arrow key shows the next photo sooner, and seeks in a film or sound you clicked
 - **Filtering cards and comments** — the filter in Stickies, and on comments in Docs, Sheets, Slides and Vector, shows how many match and what you filter by
 - **Typed amounts and dates in Sheets** — €5, (5), 15 Jun 2024 and 25:00 become numbers a formula can add up, also in an older cell once you type them again. Type decimals with a point: €12,50 stays text
-- **Long ID-like numbers in Sheets** — a typed number shaped like a Chinese resident ID, such as `110101199003078888`, becomes a number, as in Excel and Google Sheets, and loses its last digits. Type `'` in front of it to keep them all
+- **Long ID numbers in Sheets** — a number shaped like a Chinese resident ID no longer stays text: `110101199003078888` shows as `1.10101E+17` and its last digits change, also in an older cell once you edit it. Type `'` in front to keep it. Thanks to [MikeiasYuri](https://github.com/MikeiasYuri)
 - **Currency as text in formulas** — a formula such as `=A1*2` counts a text such as £5 or 5 €, where it gave `#VALUE!`
 - **Typing over a number format in Sheets** — another kind of number brings its own format: 7 typed over a date shows 7, and $5 over euros shows dollars
 - **Number rules in Sheets** — a **Decimal number** rule in data validation becomes a **Number** rule, which accepts whole numbers too, as Excel's does
