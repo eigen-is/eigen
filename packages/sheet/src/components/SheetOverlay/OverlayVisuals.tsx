@@ -20,6 +20,7 @@ import {
     onFillStart,
     paneOfCell,
     rangeBox,
+    rectOf,
 } from '../../state';
 
 type Props = {
@@ -128,15 +129,12 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
             />
             {formulaRangeSelections.length > 0 && (
                 <div>
-                    {formulaRangeSelections.map(({ row, column }) => {
-                        const box = rangeBox(lines, [row[0], column[0], row[1], column[1]]);
+                    {formulaRangeSelections.map((range) => {
+                        const rect = rectOf(range);
+                        const box = rangeBox(lines, rect);
                         if (!box) return null;
                         return (
-                            <div
-                                className="sheet-selection-copy"
-                                key={`${row[0]}-${row[1]}-${column[0]}-${column[1]}`}
-                                style={box}
-                            >
+                            <div className="sheet-selection-copy" key={rect.join('-')} style={box}>
                                 {COPY_EDGES}
                             </div>
                         );

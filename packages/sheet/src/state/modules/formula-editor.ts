@@ -27,7 +27,7 @@ export function functionHTMLGenerate(text: string) {
 
     resetFunctionHTMLIndex();
 
-    return `<span dir="auto" class="sheet-formula-text-color">=</span>${functionHTML(text)}`;
+    return `${plainHtml('=')}${functionHTML(text)}`;
 }
 
 function functionHTML(text: string): string {
@@ -118,7 +118,7 @@ function operatorHtml(operator: string) {
     return `<span dir="auto" class="sheet-formula-text-calc">${escapeHtml(operator)}</span>`;
 }
 
-function plainHtml(text: string) {
+export function plainHtml(text: string) {
     return `<span dir="auto" class="sheet-formula-text-color">${escapeHtml(text)}</span>`;
 }
 
@@ -329,7 +329,7 @@ function opensRange(text: string) {
 
 // What a formula opens with in the editor: `=NAME(`, each part in the color of plain formula text.
 export function functionCallHtml(name: string) {
-    return `<span dir="auto" class="sheet-formula-text-color">=</span><span dir="auto" class="sheet-formula-text-color">${escapeHtml(name)}</span><span dir="auto" class="sheet-formula-text-color">(</span>`;
+    return `${plainHtml('=')}${plainHtml(name)}${plainHtml('(')}`;
 }
 
 // Takes an input in one editor over into the other, which until then holds the text from before it. An input that is

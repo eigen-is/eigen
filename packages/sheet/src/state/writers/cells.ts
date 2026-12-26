@@ -15,7 +15,7 @@ import { rangeLabel, rectOf } from '../modules/cell';
 import { openCellEditor } from '../modules/cell-editor';
 import { rangeColor } from '../modules/color';
 import { getCellDataValidation, holdsTickBox, isCheckboxChecked } from '../modules/data-validation';
-import { functionCallHtml } from '../modules/formula-editor';
+import { functionCallHtml, plainHtml } from '../modules/formula-editor';
 import { createRangeHighlight } from '../modules/formula-range';
 import { matchText } from '../modules/search-replace';
 import { cellSplitter } from '../modules/split-column';
@@ -29,8 +29,6 @@ const FILTERED_MOVE = 'Cells in rows a filter hides cannot be moved. Clear the f
 
 // The walk back over blanks for numbers to sum gives up past this many blank cells.
 const MOST_BLANKS = 40;
-
-const CLOSE_HTML = '<span dir="auto" class="sheet-formula-text-color">)</span>';
 
 // A target past the grid's end, or one that cuts a merge in two, is refused with a notice.
 export function refused(ctx: Context, sheet: Sheet, target: Rect): boolean {
@@ -194,11 +192,11 @@ export function autosum(ctx: Context, apply: Apply, name: string): void {
     };
     const open = (r: number, c: number, range?: Rect) => {
         if (!range) {
-            openCellEditor(ctx, r, c, { html: `${functionCallHtml(call)}${CLOSE_HTML}`, caret: call.length + 2 });
+            openCellEditor(ctx, r, c, { html: `${functionCallHtml(call)}${plainHtml(')')}`, caret: call.length + 2 });
             return;
         }
         const reference = referenceTo(range);
-        const html = `${functionCallHtml(call)}<span class="sheet-formula-functionrange-cell" rangeindex="0" dir="auto" style="color:${rangeColor(0)};">${escapeHtml(reference)}</span>${CLOSE_HTML}`;
+        const html = `${functionCallHtml(call)}<span class="sheet-formula-functionrange-cell" rangeindex="0" dir="auto" style="color:${rangeColor(0)};">${escapeHtml(reference)}</span>${plainHtml(')')}`;
         if (!openCellEditor(ctx, r, c, { html, caret: call.length + 2 + reference.length })) return;
         createRangeHighlight(ctx, html);
         // A press on the grid then replaces the range, as a pick does.
