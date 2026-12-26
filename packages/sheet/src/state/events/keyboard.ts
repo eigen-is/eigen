@@ -18,7 +18,7 @@ import {
 } from '@workspace/lib/constants/hotkeys';
 import dayjs from 'dayjs';
 import type { Context } from '../context';
-import { closeCellEditor, openCellEditor } from '../modules/cell-editor';
+import { openCellEditor } from '../modules/cell-editor';
 import { getCellDataValidation, placeListAnchor } from '../modules/data-validation';
 import { freezeOf } from '../modules/freeze';
 import { lineAt, lineEdges } from '../modules/location';
@@ -338,21 +338,13 @@ export function handleGlobalKeyDown(
         }
         e.preventDefault();
     } else if (key === 'F2') {
-        if (ctx.editingCellPosition.length > 0) {
-            return;
-        }
-
         const last = ctx.selections?.at(-1);
         if (last?.row_focus == null || last.column_focus == null) return;
 
         openCellEditor(ctx, last.row_focus, last.column_focus, { caret: 'end' });
         e.preventDefault();
-    } else if (key === 'Escape' && ctx.editingCellPosition.length > 0) {
-        closeCellEditor(ctx);
-        moveHighlightCell(ctx, 'down', 0);
-        e.preventDefault();
     } else if (key === 'Escape') {
-        // Not editing: the key bubbles to the document, where the find bar's Escape hotkey dismisses it.
+        // The key bubbles to the document, where the find bar's Escape hotkey dismisses it.
         return;
     } else if (key === 'Home' || key === 'End') {
         handleHomeEnd(ctx, e);
