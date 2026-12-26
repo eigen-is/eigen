@@ -107,7 +107,7 @@ export function StickiesBoard({
     );
 
     // A card opens in the board's dialog, so closing it goes back to the activity or closes, never to a list.
-    const { lifecycle, openedBy, hasDraft, showList, close, openFollowed } = useCommentHost({
+    const { lifecycle, hasDraft, showList, close, openFollowed } = useCommentHost({
         ownerId,
         mountId: path.mountId,
         pathId: path.id,
@@ -458,12 +458,7 @@ export function StickiesBoard({
                                                 />
                                             )}
 
-                                            <CommentCardDialog
-                                                lifecycle={lifecycle}
-                                                path={path}
-                                                canWrite={canWrite}
-                                                autoFocus={openedBy !== 'follow'}
-                                            />
+                                            <CommentCardDialog lifecycle={lifecycle} path={path} canWrite={canWrite} />
 
                                             <CommentLifecycleDialogs
                                                 lifecycle={lifecycle}
