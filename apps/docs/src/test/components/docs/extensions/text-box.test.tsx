@@ -18,6 +18,7 @@ const { createDocUndoManager } = await import('../../../../components/docs/page-
 const { TextBoxContext } = await import('../../../../components/docs/extensions/text-box');
 const { useOpenStory } = await import('../../../../components/docs/hooks/use-open-story');
 const { drawsStory } = await import('../../../../components/docs/extensions/story');
+const { linkedDocs } = await import('../../../fixtures/doc-editor');
 
 type TestEditor = InstanceType<typeof Editor>;
 type Target = Parameters<typeof docEditorOptions>[0]['target'];
@@ -80,10 +81,7 @@ const BOX = 7;
 
 // Tab A's body drawn with the box's node view, its story editors and the hook; tab B a plain body on a synced doc.
 async function setup(content: JSONContent[] = DOC) {
-    const yA = new Y.Doc();
-    const yB = new Y.Doc();
-    yA.on('update', (update: Uint8Array, origin: unknown) => origin !== 'peer' && Y.applyUpdate(yB, update, 'peer'));
-    yB.on('update', (update: Uint8Array, origin: unknown) => origin !== 'peer' && Y.applyUpdate(yA, update, 'peer'));
+    const { mine: yA, theirs: yB } = linkedDocs();
     const session: { current: Session | null } = { current: null };
     const openAt = (pos: number, at: { left: number; top: number } | null) =>
         session.current?.open(pos, { focus: true, at, selection: null });

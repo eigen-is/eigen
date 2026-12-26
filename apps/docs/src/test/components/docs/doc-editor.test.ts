@@ -21,7 +21,7 @@ const { writeEigenClipboard } = await import('@workspace/lib/clipboard');
 const { linkDialogTarget } = await import('../../../components/docs/link-dialog');
 const { createDocUndoManager } = await import('../../../components/docs/page-setup');
 const { sampleChartParts } = await import('../../fixtures/chart-parts');
-const { destroyDocEditors, mountDocEditor } = await import('../../fixtures/doc-editor');
+const { destroyDocEditors, linkedDocs, mountDocEditor } = await import('../../fixtures/doc-editor');
 
 type Target = Parameters<typeof mountDocEditor>[1];
 
@@ -134,17 +134,12 @@ test.each([
 
 // Two tabs on one doc. An update that throws as a tab applies it stops there, as in a socket's message handler.
 function twoTabs(open: (doc: InstanceType<typeof Y.Doc>) => InstanceType<typeof Editor>) {
-    const yA = new Y.Doc();
-    const yB = new Y.Doc();
-    const send = (to: InstanceType<typeof Y.Doc>) => (update: Uint8Array, origin: unknown) => {
-        if (origin === 'peer') return;
+    const { mine, theirs } = linkedDocs((to, update) => {
         try {
             Y.applyUpdate(to, update, 'peer');
         } catch {}
-    };
-    yA.on('update', send(yB));
-    yB.on('update', send(yA));
-    return { a: open(yA), b: open(yB), yA };
+    });
+    return { a: open(mine), b: open(theirs), yA: mine };
 }
 
 const typeAtEnd = (editor: InstanceType<typeof Editor>, text: string) =>

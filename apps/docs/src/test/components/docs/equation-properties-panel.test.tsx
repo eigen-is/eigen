@@ -11,7 +11,6 @@ import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
 
-const Y = await import('yjs');
 const { act, createElement, createRef } = await import('react');
 const { Editor } = await import('@tiptap/react');
 const { default: Collaboration } = await import('@tiptap/extension-collaboration');
@@ -20,6 +19,7 @@ const { NodeSelection } = await import('@tiptap/pm/state');
 const { MATH_LIMITS, MATHML_NAMESPACE, readLatex, writeMathml } = await import('@workspace/math');
 const { Equation } = await import('../../../components/docs/extensions/equation');
 const { EquationPropertiesPanel } = await import('../../../components/docs/equation-properties-panel');
+const { linkedDocs } = await import('../../fixtures/doc-editor');
 
 let unmount = async () => {};
 afterEach(() => unmount());
@@ -60,14 +60,8 @@ const equation = (latex: string) => ({ type: 'equation', attrs: { mathml: typed(
 
 // Tabs A and B on two Y.Docs that hear each other at once, A's panel over the equation at 2 of `content`.
 async function peers(content: object[]) {
-    const yA = new Y.Doc();
-    const yB = new Y.Doc();
-    const send = (to: InstanceType<typeof Y.Doc>) => (update: Uint8Array, origin: unknown) => {
-        if (origin !== 'peer') Y.applyUpdate(to, update, 'peer');
-    };
-    yA.on('update', send(yB));
-    yB.on('update', send(yA));
-    const editorOn = (doc: InstanceType<typeof Y.Doc>) =>
+    const { mine, theirs } = linkedDocs();
+    const editorOn = (doc: typeof mine) =>
         new Editor({
             element: document.body.appendChild(document.createElement('div')),
             extensions: [
@@ -76,8 +70,8 @@ async function peers(content: object[]) {
                 Collaboration.configure({ document: doc }),
             ],
         });
-    const a = editorOn(yA);
-    const b = editorOn(yB);
+    const a = editorOn(mine);
+    const b = editorOn(theirs);
     a.commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content }] });
     a.commands.setNodeSelection(2);
     const fieldRef = createRef<HTMLTextAreaElement>();

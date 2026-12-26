@@ -3,7 +3,7 @@
 // editor loads with this file.
 
 import { Editor } from '@tiptap/react';
-import type * as Y from 'yjs';
+import * as Y from 'yjs';
 import { docEditorOptions } from '../../components/docs/doc-editor';
 
 type Options = Parameters<typeof docEditorOptions>[0];
@@ -36,6 +36,17 @@ export function mountDocEditor(yDoc: Y.Doc, target: Options['target'], media: Pa
     });
     editors.push(editor);
     return editor;
+}
+
+// Two tabs on one doc: each hears the other's changes at once, through `deliver`.
+export function linkedDocs(deliver = (to: Y.Doc, update: Uint8Array) => Y.applyUpdate(to, update, 'peer')) {
+    const [mine, theirs] = [new Y.Doc(), new Y.Doc()];
+    const send = (to: Y.Doc) => (update: Uint8Array, origin: unknown) => {
+        if (origin !== 'peer') deliver(to, update);
+    };
+    mine.on('update', send(theirs));
+    theirs.on('update', send(mine));
+    return { mine, theirs };
 }
 
 // For afterEach: every editor the test mounted.
