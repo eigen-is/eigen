@@ -21,7 +21,7 @@ import type { Context } from '../context';
 import { closeCellEditor, openCellEditor } from '../modules/cell-editor';
 import { getCellDataValidation, placeListAnchor } from '../modules/data-validation';
 import { freezeOf } from '../modules/freeze';
-import { lineAt } from '../modules/location';
+import { lineAt, lineEdges } from '../modules/location';
 import { normalizeSelection, selectAll } from '../modules/selection';
 import { extendFocusTo, focusCell, moveHighlightCell, moveHighlightRange } from '../modules/selection-move';
 import type { Apply } from '../session';
@@ -132,7 +132,8 @@ function handleControlPlusArrowKey(ctx: Context, e: KeyboardEvent) {
 // has none, and a jump steps over it as the arrows do.
 function shownLine(edges: number[], from: number, step: 1 | -1) {
     for (let line = from; line >= 0 && line < edges.length; line += step) {
-        if (edges[line] > (line === 0 ? 0 : edges[line - 1])) return line;
+        const [start, end] = lineEdges(line, edges);
+        if (end > start) return line;
     }
     return from;
 }

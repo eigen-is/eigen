@@ -30,6 +30,7 @@ import type { Context } from '../context';
 import { cellEditText, closeCellEditor } from '../modules/cell-editor';
 import { cellPassesRule, describeValidationRule } from '../modules/data-validation';
 import { committedRuns, restoreEditorSelection, runStyleOf, sameRunStyle } from '../modules/inline-string';
+import { lineEdges } from '../modules/location';
 import type { CellTextParts } from '../modules/text';
 import { getCellTextInfo } from '../modules/text';
 import { CELL_GONE } from '../notices';
@@ -254,7 +255,7 @@ export function rowFit(
     const heightOf = (column: number, parts: CellTextParts) => {
         const merge = sheet.merge(row, column);
         if (merge && (merge[0] !== merge[2] || merge[1] !== column)) return 0;
-        const left = column === 0 ? 0 : ctx.visibledatacolumn[column - 1];
+        const [left] = lineEdges(column, ctx.visibledatacolumn);
         const cellWidth = ctx.visibledatacolumn[merge?.[3] ?? column] - left - 2;
         if (parts.look.rt) {
             const info = getCellTextInfo(parts, measure, { cellWidth });

@@ -5,12 +5,13 @@
 import type { Rect } from '@workspace/lib/sheets/ops';
 import type { Context } from '../context';
 import type { PixelRect } from '../types';
+import { lineEdges } from './location';
 
 // Null where a line is not laid out.
 export function rangeBox(ctx: Pick<Context, 'visibledatarow' | 'visibledatacolumn'>, [r1, c1, r2, c2]: Rect) {
-    const top = r1 === 0 ? 0 : ctx.visibledatarow[r1 - 1];
+    const [top] = lineEdges(r1, ctx.visibledatarow);
     const bottom = ctx.visibledatarow[r2];
-    const left = c1 === 0 ? 0 : ctx.visibledatacolumn[c1 - 1];
+    const [left] = lineEdges(c1, ctx.visibledatacolumn);
     const right = ctx.visibledatacolumn[c2];
     if (![top, bottom, left, right].every(Number.isFinite)) return null;
     return { left, width: right - left - 1, top, height: bottom - top - 1 };

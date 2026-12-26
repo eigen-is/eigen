@@ -6,6 +6,7 @@ import type { Rect } from '@workspace/lib/sheets/ops';
 import { intersect } from '@workspace/lib/sheets/rect';
 import type { Context, GridView } from '../context';
 import type { FilterOptions } from '../types';
+import { lineEdges } from './location';
 
 // A column narrower than the button gets one as wide as the column, so it never reaches over its neighbor's.
 const FILTER_BUTTON_WIDTH = 20;
@@ -40,8 +41,7 @@ export function createFilterOptions(ctx: Context) {
         // A hidden column is zero-width, so it has no room for a button.
         if (sheet.column(c).hidden === 1) continue;
 
-        const colStart = c === 0 ? 0 : ctx.visibledatacolumn[c - 1];
-        const colEnd = ctx.visibledatacolumn[c];
+        const [colStart, colEnd] = lineEdges(c, ctx.visibledatacolumn);
         const buttonLeft = Math.max(colEnd - FILTER_BUTTON_WIDTH, colStart);
         options.items.push({ col: c, left: buttonLeft, top, width: colEnd - buttonLeft, height: FILTER_BUTTON_HEIGHT });
     }

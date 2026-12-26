@@ -12,6 +12,7 @@ import type { SearchHighlight, SearchResult } from '../types';
 import { byRow } from '../utils';
 import { selectSheet } from '../writers/layout';
 import { scalarText } from './cell';
+import { lineEdges } from './location';
 import { normalizeSelection } from './selection';
 
 // The matching cells of the shown sheets, in tab order then row by row, one per cell as in Excel and Sheets. It changes
@@ -64,11 +65,9 @@ export function setSearchHighlights(ctx: Context, cells: SearchHighlight[]) {
 // Centers the cell, such as a match, so the floating find bar can't cover it. The scroll surface clamps the request, so
 // a stale match out of range scrolls nowhere.
 export function centerCellInView(ctx: Context, r: number, c: number) {
-    const rowBottom = ctx.visibledatarow[r];
-    const colRight = ctx.visibledatacolumn[c];
+    const [rowTop, rowBottom] = lineEdges(r, ctx.visibledatarow);
+    const [colLeft, colRight] = lineEdges(c, ctx.visibledatacolumn);
     if (rowBottom == null || colRight == null) return;
-    const rowTop = r - 1 < 0 ? 0 : ctx.visibledatarow[r - 1];
-    const colLeft = c - 1 < 0 ? 0 : ctx.visibledatacolumn[c - 1];
     ctx.scrollRequest = {
         top: Math.max(0, (rowTop + rowBottom) / 2 - ctx.cellmainHeight / 2),
         left: Math.max(0, (colLeft + colRight) / 2 - ctx.cellmainWidth / 2),

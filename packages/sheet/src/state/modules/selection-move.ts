@@ -10,6 +10,7 @@ import type { Axis } from '../types';
 import { reachView } from '../view';
 import { grownOverMerges, mergeBorder } from './cell';
 import { freezeOf } from './freeze';
+import { lineEdges } from './location';
 import { cellSelection, extendSelection, replaceLast, reshaped } from './selection';
 
 // Selects one cell, or the whole merge it lies in with the merge's first cell the focus, and scrolls it into view.
@@ -153,8 +154,7 @@ function scrollToHighlightCell(ctx: Context, r: number, c: number) {
 
     if (r >= 0) {
         const freezeH = freeze?.rows && r >= freeze.rows.boundary ? freeze.rows.pos : 0;
-        const row = ctx.visibledatarow[r];
-        const rowTop = r === 0 ? 0 : ctx.visibledatarow[r - 1];
+        const [rowTop, row] = lineEdges(r, ctx.visibledatarow);
 
         if (row - scrollTop - winH + 20 > 0) {
             request.top = row - winH + 20;
@@ -166,8 +166,7 @@ function scrollToHighlightCell(ctx: Context, r: number, c: number) {
 
     if (c >= 0) {
         const freezeW = freeze?.columns && c >= freeze.columns.boundary ? freeze.columns.pos : 0;
-        const col = ctx.visibledatacolumn[c];
-        const columnLeft = c === 0 ? 0 : ctx.visibledatacolumn[c - 1];
+        const [columnLeft, col] = lineEdges(c, ctx.visibledatacolumn);
 
         if (col - scrollLeft - winW + 20 > 0) {
             request.left = col - winW + 20;
