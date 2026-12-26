@@ -55,6 +55,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Working together in Docs** — while others type, your cursor and selection stay on your text or cells, and the page doesn't jump. Before, your next key could overwrite other text, and a new table column could lose someone's words in a footnote. Undo leaves everyone with the same text
 - **Pasting into Docs** — paragraphs pasted from another app into a line land as text, not in a new text box
 - **Undo and redo on a German keyboard** — Ctrl+Z undoes and Ctrl+Y redoes in Slides, Vector and Stickies, where both did nothing. In Sheets, Ctrl+Z undoes instead of redoing
+- **Undo in a side panel on a non-Latin keyboard** — with a layout such as Russian, Ctrl+Z and Ctrl+Y (Mac: ⌘Z and ⌘Y) in a side panel's field in Docs and Sheets, or in the find bar, undo and redo. They did nothing there
 - **Typing after a link** — text you type after a link, such as in Docs, Mail and Stickies, is plain text and no longer part of the link
 - **Cropped and flipped pictures from Office** — Slides, Docs and Sheets show them as in the file, also phone photos in PowerPoint and Excel files, no longer squashed or the wrong way round
 - **Long tables in a PDF** — in a PDF or a printout from Docs, a table's header row repeats at the top of every page

@@ -125,7 +125,7 @@ export function FindReplaceBar({
             )}
             // One handler on the root — events bubble here from both inputs and the buttons.
             onKeyDown={(e) => {
-                const chord = undoChord(e);
+                const chord = undoChord(e.nativeEvent);
                 if (!onUndo || !chord) return;
                 e.preventDefault();
                 if (chord === 'undo') onUndo();
