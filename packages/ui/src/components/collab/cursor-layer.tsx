@@ -83,7 +83,8 @@ export function CursorLayer<S extends CursorPeerState = CursorPeerState>({
     if (peers.length === 0) return null;
 
     return (
-        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        // It clips nothing, since the canvas around it does and a zoom scales this layer.
+        <div className="pointer-events-none absolute inset-0">
             {peers.map((peer) => (
                 <PeerView
                     key={peer.clientId}
