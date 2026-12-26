@@ -238,8 +238,8 @@ test("a peer's edit to the open note moves the caret with the text, and one afte
     expect(noteOf(b)).toBe('Oh, Hello Xworld!');
 });
 
-// y-tiptap builds every node anew on a peer's update, and ProseMirror keeps the view of a node equal to the one it drew,
-// so a reference's view can hold a node the doc no longer does.
+// y-tiptap builds a node this tab made anew on a peer's update, and ProseMirror keeps the view of a node equal to the
+// one it drew, so a reference's view can hold a node the doc no longer does.
 test("a peer's edit elsewhere keeps the note open", async () => {
     const { b, note, session, open } = await setup();
     await open(6);

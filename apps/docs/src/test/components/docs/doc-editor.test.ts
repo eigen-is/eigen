@@ -18,47 +18,20 @@ const { BAND_EXCLUDED_NODES, DEFAULT_PAGE_SETUP, getDocExtensions, PAGE_ROOT, pa
 );
 const { FLAT_CHART_LOOK } = await import('@workspace/lib/charts');
 const { writeEigenClipboard } = await import('@workspace/lib/clipboard');
-const { docEditorOptions } = await import('../../../components/docs/doc-editor');
 const { linkDialogTarget } = await import('../../../components/docs/link-dialog');
 const { createDocUndoManager } = await import('../../../components/docs/page-setup');
 const { sampleChartParts } = await import('../../fixtures/chart-parts');
+const { destroyDocEditors, mountDocEditor } = await import('../../fixtures/doc-editor');
 
-type Target = Parameters<typeof docEditorOptions>[0]['target'];
+type Target = Parameters<typeof mountDocEditor>[1];
 
 const pastedMediaName = mock(async () => 'logo-copy.png');
-const media = {
-    mediaFolderId: 'media',
-    resolveMediaPath: () => undefined,
-    uploadImage: async () => {},
-    uploadSvg: async () => {},
-    insertFromDrive: async () => {},
-    replaceImage: async () => {},
-    replaceFromDrive: async () => {},
-    pastedMediaName,
-};
-
-const editors: InstanceType<typeof Editor>[] = [];
 afterEach(() => {
-    for (const editor of editors.splice(0)) editor.destroy();
+    destroyDocEditors();
     pastedMediaName.mockClear();
 });
 
-function mount(doc: InstanceType<typeof Y.Doc>, target: Target) {
-    const editor: InstanceType<typeof Editor> = new Editor({
-        element: document.body.appendChild(document.createElement('div')),
-        ...docEditorOptions({
-            yDoc: doc,
-            editable: true,
-            target,
-            caret: null,
-            coarsePointer: false,
-            media: () => media,
-            editor: () => editor,
-        }),
-    });
-    editors.push(editor);
-    return editor;
-}
+const mount = (doc: InstanceType<typeof Y.Doc>, target: Target) => mountDocEditor(doc, target, { pastedMediaName });
 
 const HEADER = { field: 'header', onLeave: () => {} } as const;
 
