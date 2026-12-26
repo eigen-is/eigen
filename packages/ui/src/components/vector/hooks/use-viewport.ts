@@ -100,12 +100,17 @@ export function useViewport({ mode = 'infinite', frame, resetKey = '' }: UseView
         [containerExtent],
     );
 
-    // The chrome layer takes only the correction from the viewport its children were laid out at.
+    // The chrome layer takes only the correction from the viewport its children were laid out at. A child that keeps its
+    // size on the screen, such as a peer's arrow, scales by the inverse.
     const paint = useCallback(() => {
         const live = viewportRef.current;
+        const committed = committedRef.current;
         if (sceneRef.current) sceneRef.current.style.transform = sceneTransform(live);
         overlayRef.current?.setAttribute('transform', groupTransform(live));
-        if (chromeRef.current) chromeRef.current.style.transform = chromeTransform(committedRef.current, live);
+        if (chromeRef.current) {
+            chromeRef.current.style.transform = chromeTransform(committed, live);
+            chromeRef.current.style.setProperty('--chrome-unscale', String(committed.zoom / live.zoom));
+        }
     }, []);
 
     const frameRef = useRef(0);

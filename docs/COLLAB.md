@@ -88,6 +88,8 @@ Everyone in the document gets every awareness message, so a view that nobody wat
 
 `EasedPlace` is the one movement for the view and the arrow: a lerp after a lerp whose step depends on the time since the last frame. It keeps its speed when a new place comes in ten times a second, where a movement that starts again at each place jerks. All numbers of a place ease together. In Vector those are the zoom and the drawing's offset on the screen, because apart they would let the point under the mouse drift.
 
+On a canvas the arrow and the name of every peer keep their size while the view zooms, yours or the one you follow. A peer's ring doesn't: its line gets a bit thicker or thinner until the zoom rests, as your own selection's does, since the ring has to grow with its object and both are drawn by the same code ([CANVAS.md](CANVAS.md#the-live-viewport-is-a-ref)).
+
 Accepted: someone with the document open in two visible tabs is followed in the one the follower reads last, until either view changes. Reopen if people ask why Follow picked the wrong window.
 
 ## A new connection forgets the clocks of who is gone

@@ -1,22 +1,21 @@
+// The live pointer of a collaborator: an arrow with their name chip below right of its tip. The host, such as the
+// canvas's CursorLayer, puts it with its top-left corner on the peer's point, and this owns only what is drawn there. The
+// chip is the shared PresenceLabel, so a name reads the same here as at a text caret and over a sheet.
+
 import { PresenceLabel } from './presence-label';
 
-// A remote collaborator's live pointer: the arrow glyph with the shared name chip below-right of its
-// tip. The host positions this at the peer's cursor point (an absolutely-positioned wrapper over its
-// own coordinate mapping); CollabPointer owns only the glyph + chip composition. The chip is the
-// shared PresenceLabel (`.collaboration-cursor__label`) so a peer's name reads the same here, in the
-// docs caret, and in the sheet overlay — one label source, print-stripped for free.
 export function CollabPointer({ color, name }: { color: string; name: string }) {
     return (
-        <>
+        // A canvas scales the layer around it while it zooms, and sets the inverse here. Elsewhere there is none.
+        <div className="relative origin-top-left" style={{ scale: 'var(--chrome-unscale, none)' }}>
             <CollabCursorGlyph color={color} />
             <div className="absolute left-3 top-3">
                 <PresenceLabel color={color} name={name} />
             </div>
-        </>
+        </div>
     );
 }
 
-// Excalidraw-style pointer arrow; the tip sits at (0,0) so it lands on the peer's point.
 function CollabCursorGlyph({ color }: { color: string }) {
     return (
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden className="drop-shadow-sm">

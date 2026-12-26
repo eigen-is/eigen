@@ -9,6 +9,7 @@ installHappyDom({ onResizeObserver: (callback) => resizeCallbacks.push(callback)
 
 const { act, createElement } = await import('react');
 const { createRoot } = await import('react-dom/client');
+const { CollabPointer } = await import('../../../../components/collab/collab-pointer');
 const { useViewport } = await import('../../../../components/vector/hooks/use-viewport');
 
 type Viewport = ReturnType<typeof useViewport>;
@@ -19,7 +20,9 @@ const FRAME = { width: 1920, height: 1080 };
 function Harness({ options, onRender }: { options: Options; onRender: (v: Viewport) => void }) {
     const viewport = useViewport(options);
     onRender(viewport);
-    return createElement('div', { ref: viewport.containerRef });
+    const pointer = createElement(CollabPointer, { color: '#112233', name: 'Anna' });
+    const chrome = createElement('div', { ref: viewport.chromeRef }, pointer);
+    return createElement('div', { ref: viewport.containerRef }, chrome);
 }
 
 function mount(options: Options, size: { width: number; height: number }) {
@@ -43,6 +46,7 @@ function mount(options: Options, size: { width: number; height: number }) {
             if (!latest) throw new Error('hook has not rendered');
             return latest;
         },
+        el,
         resize,
         rerender: (next: Options) =>
             act(() => root.render(createElement(Harness, { options: next, onRender: (v) => (latest = v) }))),
@@ -153,6 +157,28 @@ describe('useViewport on the infinite canvas', () => {
         h.wheel({ deltaY: 200 });
         expect(h.state.viewportRef.current.scrollY).toBeLessThan(zoomed.scrollY);
         expect(h.state.viewportRef.current.zoom).toBe(zoomed.zoom);
+        h.unmount();
+    });
+
+    test("a peer's arrow keeps its size in every frame of a zoom, and once it rests", async () => {
+        const h = mount({}, { width: 1600, height: 1000 });
+        const chrome = h.el.firstElementChild;
+        const arrow = chrome?.firstElementChild;
+        if (!(chrome instanceof HTMLElement) || !(arrow instanceof HTMLElement)) throw new Error('no arrow');
+        const layerScale = () => Number(chrome.style.transform.match(/scale\((.+)\)/)?.[1] ?? 1);
+        const arrowScale = () => {
+            const [, name = ''] = arrow.style.scale.match(/^var\((--[\w-]+)/) ?? [];
+            return Number(chrome.style.getPropertyValue(name));
+        };
+        for (const deltaY of [-10, -10, 10, 10, 10]) {
+            h.wheel({ deltaY, ctrlKey: true, clientX: 800, clientY: 500 });
+            await act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+            expect(layerScale()).toBeCloseTo(h.state.viewportRef.current.zoom, 9);
+            expect(layerScale() * arrowScale()).toBeCloseTo(1, 9);
+        }
+        // Another render lays the chrome out at the live zoom, as the end of the gesture does.
+        act(() => h.state.centerOn(0, 0));
+        expect([layerScale(), arrowScale()]).toEqual([1, 1]);
         h.unmount();
     });
 
