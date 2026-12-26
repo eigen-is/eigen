@@ -1,6 +1,6 @@
 export * from './collab-pointer';
 export * from './cursor-layer';
-export type { FollowView, LastMoved, Place } from './follow-view';
+export type { FollowView, FollowViewWithMouse, LastMoved, Place } from './follow-view';
 export * from './followed-pointer';
 export * from './presence-label';
 export * from './remote-selection-ring';
