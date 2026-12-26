@@ -318,17 +318,6 @@ test('Enter between two notes alike keeps the second open', async () => {
     expect(noteOf(b, 1)).toBe('Same!');
 });
 
-test('a body editor built anew finds the open note on the same Yjs element', async () => {
-    const { yA, note, session, open } = await setup();
-    await open(6);
-    const anchor = session.current?.anchor;
-    if (!anchor) throw new Error('no note open');
-    const { findStory } = await import('../../../../components/docs/extensions/story');
-    const rebuilt = bodyOn(yA);
-    expect(findStory(rebuilt, anchor)?.pos).toBe(6);
-    expect(note.isDestroyed).toBe(false);
-});
-
 test('deleting the reference, here or in the other tab, closes the note', async () => {
     const { a, b, session, open } = await setup([
         paragraph(text('One'), footnote(paragraph(text('first'))), text(' two'), footnote(paragraph(text('second')))),

@@ -41,7 +41,7 @@ async function mount(attrs: object = {}, { crop = true, editable = true } = {}) 
         editable,
         extensions: [
             ...getDocExtensions({ exclude: ['figure', 'comment'] }),
-            Figure.configure({ crop }),
+            Figure,
             PositionedFigures.configure({
                 page: () => ({
                     ...DEFAULT_PAGE_SETUP,
@@ -60,6 +60,7 @@ async function mount(attrs: object = {}, { crop = true, editable = true } = {}) 
             ],
         },
     });
+    editor.storage.figure.crop = crop;
     const rendered = await renderInDocument(
         createElement('div', { 'data-document': '', style: { padding: 0 } }, createElement(EditorContent, { editor })),
     );

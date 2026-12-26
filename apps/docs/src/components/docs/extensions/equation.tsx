@@ -73,8 +73,8 @@ export function MathMount({ math, className }: { math: Element; className?: stri
 
 export type EquationOptions = {
     onOpenComment: (cardId: string) => void;
-    // None on a phone, which has no Equation panel: Enter there splits the paragraph, as on a figure.
-    onEdit: (() => void) | undefined;
+    // False on a phone, which has no Equation panel to open: Enter there splits the paragraph, as on a figure.
+    onEdit: () => boolean;
     // A right-click on the equation in `editor`, the body's, a band's or a note's.
     onContextMenu: (editor: Editor, node: PMNode, pos: number, event: React.MouseEvent) => void;
 };
@@ -129,19 +129,15 @@ function EquationView({ editor, node, getPos, selected, extension, decorations }
 
 export const Equation = EquationNode.extend<EquationOptions>({
     addOptions() {
-        return { onOpenComment: () => {}, onEdit: undefined, onContextMenu: () => {} };
+        return { onOpenComment: () => {}, onEdit: () => false, onContextMenu: () => {} };
     },
     addKeyboardShortcuts() {
         return {
             // As a click on it: an arrow selects an equation without opening its panel.
             Enter: ({ editor }) => {
                 const { selection } = editor.state;
-                const { onEdit } = this.options;
-                if (!onEdit || !(selection instanceof NodeSelection) || selection.node.type.name !== this.name) {
-                    return false;
-                }
-                onEdit();
-                return true;
+                const selected = selection instanceof NodeSelection && selection.node.type.name === this.name;
+                return selected && this.options.onEdit();
             },
         };
     },
@@ -157,9 +153,7 @@ export const Equation = EquationNode.extend<EquationOptions>({
                     handleClickOn(view, _pos, node, nodePos, _event, direct) {
                         const { selection } = view.state;
                         const selected = selection instanceof NodeSelection && selection.from === nodePos;
-                        if (!options.onEdit || !direct || node.type.name !== name || !selected) return false;
-                        options.onEdit();
-                        return true;
+                        return direct && node.type.name === name && selected && options.onEdit();
                     },
                 },
             }),

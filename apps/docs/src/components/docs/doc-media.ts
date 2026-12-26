@@ -17,8 +17,8 @@ const NEW_PICTURE = { width: null, height: null, crop: null };
 
 type EditorGetter = () => Editor | null;
 
-// An upload reads its editor again once it settles, as the body's is built anew when its handlers change. `settle` is
-// the editor that then holds the image: for one put in a note, the body, as the note's may have moved on to another.
+// Editors come as getters, as an editor's own paste handler is made before the editor is. `settle` is the one that holds
+// the image once its upload is done: for one put in a note, the body, as the note's may have moved on to another.
 export type DocMedia = {
     mediaFolderId: string | null;
     resolveMediaPath: (mediaName: string) => DrivePath | undefined;

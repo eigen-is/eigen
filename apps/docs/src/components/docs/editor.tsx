@@ -247,7 +247,7 @@ const TiptapEditor = ({
     );
     const tableOfContentsContextMenuRef = useRef<(editor: Editor, pos: number, event: MouseEvent) => void>(() => {});
     const selectionContextMenuRef = useRef<(event: MouseEvent) => boolean>(() => false);
-    const editEquationRef = useRef(() => {});
+    const editEquationRef = useRef((): boolean => false);
     const openNoteRef = useRef((_pos: number) => {});
     const openBoxRef = useRef((_pos: number, _at: { left: number; top: number } | null) => {});
     const jumpToHeadingRef = useRef((_pos: number) => {});
@@ -307,7 +307,7 @@ const TiptapEditor = ({
     };
     // Every editor's equations open the one Equation panel and menu.
     const equation: Omit<EquationOptions, 'onOpenComment'> = {
-        onEdit: isMobile ? undefined : () => editEquationRef.current(),
+        onEdit: () => editEquationRef.current(),
         onContextMenu: (...args) => equationContextMenuRef.current(...args),
     };
     // Every editor's tables of contents open the one menu. Only the body's jumps: a note's lists the note's headings.
@@ -315,40 +315,38 @@ const TiptapEditor = ({
         onContextMenu: (target: Editor, pos: number, event: MouseEvent) =>
             tableOfContentsContextMenuRef.current(target, pos, event),
     };
-    const editor = useDocEditor(
-        {
-            media,
-            yDoc,
-            provider,
-            editable: canWrite,
-            target: { undoManager, cardIds: () => new Set(Object.keys(cardsRef.current)) },
-            figure: { ...figureFrame, crop: !isMobile },
-            chart: { ...figureFrame, onEditData: () => setChartDataOpen(true) },
-            equation: { ...equation, onOpenComment: openComment },
-            table: { onContextMenu: (...args) => tableContextMenuRef.current(...args) },
-            footnote: { onOpen: (pos) => openNoteRef.current(pos), onInsert: () => insertFootnoteRef.current() },
-            textBox: { ...figureFrame, onOpen: (pos, at) => openBoxRef.current(pos, at) },
-            tableOfContents: { ...tableOfContentsMenu, onJump: (pos) => jumpToHeadingRef.current(pos) },
-            extensions: [
-                SearchHighlight,
-                CommentMark.configure({
-                    onCommentClick: openComment,
-                    onCommentContextMenu: (cardId, event) => {
-                        const item = commentMenuItem(cardId);
-                        if (item) commentContextMenu.openAt(item, event.clientX, event.clientY);
-                    },
-                    onSelectionContextMenu: (event) => selectionContextMenuRef.current(event),
-                    onAddComment: () => handleAddCommentRef.current?.(),
-                    onToggleComments: () => toggleCommentsRef.current(),
-                }),
-            ],
-        },
-        [isMobile],
-    );
-    // The body's editor is built anew on a switch to or from a phone, and an upload settles into whichever holds the
-    // doc then.
-    const editorRef = useRef<Editor | null>(null);
-    editorRef.current = editor;
+    const editor = useDocEditor({
+        media,
+        yDoc,
+        provider,
+        editable: canWrite,
+        target: { undoManager, cardIds: () => new Set(Object.keys(cardsRef.current)) },
+        figure: figureFrame,
+        chart: { ...figureFrame, onEditData: () => setChartDataOpen(true) },
+        equation: { ...equation, onOpenComment: openComment },
+        table: { onContextMenu: (...args) => tableContextMenuRef.current(...args) },
+        footnote: { onOpen: (pos) => openNoteRef.current(pos), onInsert: () => insertFootnoteRef.current() },
+        textBox: { ...figureFrame, onOpen: (pos, at) => openBoxRef.current(pos, at) },
+        tableOfContents: { ...tableOfContentsMenu, onJump: (pos) => jumpToHeadingRef.current(pos) },
+        extensions: [
+            SearchHighlight,
+            CommentMark.configure({
+                onCommentClick: openComment,
+                onCommentContextMenu: (cardId, event) => {
+                    const item = commentMenuItem(cardId);
+                    if (item) commentContextMenu.openAt(item, event.clientX, event.clientY);
+                },
+                onSelectionContextMenu: (event) => selectionContextMenuRef.current(event),
+                onAddComment: () => handleAddCommentRef.current?.(),
+                onToggleComments: () => toggleCommentsRef.current(),
+            }),
+        ],
+    });
+    // A phone crops no image. Set as this renders, since the Image panel reads it in the same render.
+    editor.storage.figure.crop = !isMobile;
+    useLayoutEffect(() => {
+        if (isMobile) endCropping(editor);
+    }, [editor, isMobile]);
 
     // The band being edited in place, kept in state rather than read from the focused editor, because a menu takes the
     // focus when it opens. When Different first page goes off, the first page's band hands over to the other pages'.
@@ -381,7 +379,7 @@ const TiptapEditor = ({
         yDoc,
         provider: null,
         editable: canWrite,
-        target: { body: () => editorRef.current, onLeave: () => leaveStoryRef.current(), story },
+        target: { body: () => editor, onLeave: () => leaveStoryRef.current(), story },
         equation,
         tableOfContents: tableOfContentsMenu,
     });
@@ -455,14 +453,10 @@ const TiptapEditor = ({
         applyPageNumberPreset(bands, preset, pageSetup, writeSetup);
         enterBand(entryBand(preset.band));
     };
-    // An image goes where the caret is and settles into that editor: a band's lives as long as the doc, and the body's
-    // is read again once the upload lands. A story's settles in the body, which holds every story.
-    const insertTarget = editingBand
-        ? () => bands[editingBand]
-        : storyEditor
-          ? () => storyEditor
-          : () => editorRef.current;
-    const settleTarget = storyEditor ? () => editorRef.current : insertTarget;
+    // An image goes where the caret is and settles into that editor. A story's settles in the body, which holds every
+    // story.
+    const insertTarget = () => activeEditor;
+    const settleTarget = storyEditor ? () => editor : insertTarget;
 
     // A note's and a text box's history is the body's.
     const history = editingBand
@@ -528,7 +522,10 @@ const TiptapEditor = ({
         isMobile,
         column.close,
     );
-    editEquationRef.current = editEquation;
+    editEquationRef.current = () => {
+        if (!isMobile) editEquation();
+        return !isMobile;
+    };
 
     // The page owns the filter, so it survives when the comments column closes and opens again.
     const commentFilter = useCommentFilter('open');

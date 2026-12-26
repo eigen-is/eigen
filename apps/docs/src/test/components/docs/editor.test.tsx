@@ -117,6 +117,8 @@ let unmount = async () => {};
 afterEach(() => unmount());
 
 let setCanWrite = (_canWrite: boolean) => {};
+// The window crosses a phone's width, as a turned one does.
+let setIsMobile = (_isMobile: boolean) => {};
 let routerHistory = createMemoryHistory();
 // The page's ?chat=, the open comment thread.
 const chatParam = () => new URLSearchParams(routerHistory.location.search).get('chat');
@@ -170,19 +172,21 @@ async function render({
             }),
         });
     }
+    function Page() {
+        const [phone, setPhone] = useState(isMobile);
+        setIsMobile = setPhone;
+        return createElement(
+            LayoutContext,
+            { value: { ...LAYOUT, isMobile: phone, isTablet } },
+            createElement(
+                PreviewProvider,
+                null,
+                createElement(CommandPaletteProvider, null, createElement(Editor), createElement(PaletteProbe)),
+            ),
+        );
+    }
     const router = createRouter({
-        routeTree: createRootRoute({
-            component: () =>
-                createElement(
-                    LayoutContext,
-                    { value: { ...LAYOUT, isMobile, isTablet } },
-                    createElement(
-                        PreviewProvider,
-                        null,
-                        createElement(CommandPaletteProvider, null, createElement(Editor), createElement(PaletteProbe)),
-                    ),
-                ),
-        }),
+        routeTree: createRootRoute({ component: Page }),
         history: (routerHistory = createMemoryHistory({
             initialEntries: chat ? ['/', `/?chat=${chat}`] : ['/'],
         })),
@@ -1204,6 +1208,49 @@ test('a phone crops no image', async () => {
     await render({ canWrite: true, isMobile: true, width: 390 });
     await cropImage(await selectedImage('default'));
     expect(cropping()).toBe(false);
+});
+
+test.each([
+    ['a phone', true],
+    ['a desktop', false],
+])('a window that becomes %s keeps the body and its selection, and crop and Enter follow', async (_, phone) => {
+    write('default', 'Hello');
+    await render({ canWrite: true, isMobile: !phone });
+    const body = bodyEditor();
+    await act(async () => void body.commands.setTextSelection({ from: 2, to: 4 }));
+    await act(async () => setIsMobile(phone));
+    expect(bodyEditor() === body).toBe(true);
+    expect([body.state.selection.from, body.state.selection.to]).toEqual([2, 4]);
+
+    await cropImage(await selectedImage('default'));
+    expect(cropping()).toBe(!phone);
+
+    await act(async () => void body.chain().insertContentAt(1, { type: 'equation' }).setNodeSelection(1).run());
+    await act(async () => {
+        body.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(document.querySelector('textarea[aria-label="LaTeX"]') !== null).toBe(!phone);
+    expect(body.state.doc.childCount).toBe(phone ? 2 : 1);
+});
+
+// TipTap applies fresh options as an update of the view, which writes what a plugin repaired after a peer's edit.
+test('a render of the page applies no options to the mounted editor', async () => {
+    await render(WRITER);
+    const setOptions = spyOn(bodyEditor(), 'setOptions');
+    await act(async () => setIsMobile(true));
+    expect(setOptions).not.toHaveBeenCalled();
+});
+
+test('a window that becomes a phone ends a crop, which the Image panel offers again on a desktop', async () => {
+    write('default', 'Hello');
+    await render(WRITER);
+    await cropImage(await selectedImage('default'));
+    await act(async () => setIsMobile(true));
+    expect(cropping()).toBe(false);
+    await act(async () => setIsMobile(false));
+    expect(cropping()).toBe(false);
+    await act(async () => button('Crop image')?.click());
+    expect(cropping()).toBe(true);
 });
 
 test("a click beside the page ends a note's crop", async () => {

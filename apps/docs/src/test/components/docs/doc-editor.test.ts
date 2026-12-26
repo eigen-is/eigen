@@ -778,44 +778,6 @@ function render(child: ReturnType<typeof createElement>) {
 
 const logo = new File(['png'], 'logo.png', { type: 'image/png' });
 
-// A comment click's handler changes with the layout, and the body's editor is built anew with it.
-test('a body upload that settles after its editor was built anew swaps the name in the new editor', async () => {
-    const doc = new Y.Doc();
-    const undoManager = createDocUndoManager(doc);
-    const rendered: { body: { editor: InstanceType<typeof Editor>; media: Media } | null } = { body: null };
-    let rebuild = () => {};
-    function Body() {
-        const [generation, setGeneration] = useState(0);
-        rebuild = () => setGeneration((n) => n + 1);
-        const media = useDocMedia(path);
-        const editor = useDocEditor(
-            {
-                media,
-                yDoc: doc,
-                provider: null,
-                editable: true,
-                target: { undoManager, cardIds: () => new Set() },
-            },
-            [generation],
-        );
-        rendered.body = { editor, media };
-        return null;
-    }
-    ({ unmount } = await render(createElement(Body)));
-    if (!rendered.body) throw new Error('no editor');
-    const { editor: first, media } = rendered.body;
-    const upload = media.uploadImage(() => rendered.body?.editor ?? null, logo);
-    expect(doc.getXmlFragment('default').toString()).toContain('mediaName="pending:');
-
-    await act(async () => rebuild());
-    expect(rendered.body?.editor).not.toBe(first);
-    await act(async () => {
-        finishUpload('logo-1.png');
-        await upload;
-    });
-    expect(doc.getXmlFragment('default').toString()).toContain('mediaName="logo-1.png"');
-});
-
 // Google Slides keeps a flip on Replace image too. The new picture has its own size, so the old crop means nothing on it.
 test.each([
     [
