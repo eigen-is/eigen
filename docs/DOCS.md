@@ -78,9 +78,9 @@ A plugin's change after a peer's edit, such as the cell that squares a table, is
 Accepted: in some edits the caret or the selection still ends up at other text, as each needs more than Yjs and the letters tell. Reopen if people lose text to one.
 
 - A caret in an empty line that a peer joins to the one above, or in an empty last line when a peer's change to it makes the editor add a new last line, as turning it into a heading does.
-- A caret in the letters that two lines start or end with, such as `Item one` and `Item two`, when they are the only two in the doc, a list or a cell and a peer swaps them.
+- A caret in the letters that two lines start or end with, such as `Item one` and `Item two`, when they are the only two in the doc, a list, a cell or a table, and a peer swaps them.
 - A caret at a line's start follows the first word when a peer drags that word elsewhere.
-- A selection over several lines grows when a peer drags away the line or the word that holds one of its ends, and the next key removes what lies between.
+- A selection grows when a peer drags away the line, or its first or last word, that holds one of its ends, and the next key removes what lies between. For a word the unpatched library does better: it shrinks the selection.
 - A selection that starts at the very end of a line, or with an equation after text, takes in what a peer types right there. One that ends with an equation takes in an Enter right after it.
 - When a peer deletes a selected equation next to one of the same kind, the neighbor can take its place, as y-tiptap gives it the deleted one's Yjs element ([ROADMAP.md](ROADMAP.md#p1-high-value-per-effort-start-next)).
 - Many edits of a peer who was offline arrive as one update, and the caret can end up at other text.
