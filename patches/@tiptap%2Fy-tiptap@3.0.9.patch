@@ -1,5 +1,5 @@
 diff --git a/dist/y-tiptap.js b/dist/y-tiptap.js
-index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..b35256dc19ba97eda42f8de70850e815f5cbb1b8 100644
+index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..95d48b7478352402c03945eae7dd9ba6c2321190 100644
 --- a/dist/y-tiptap.js
 +++ b/dist/y-tiptap.js
 @@ -170,6 +170,7 @@ const ySyncPlugin = (yXmlFragment, {
@@ -15,13 +15,32 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..b35256dc19ba97eda42f8de70850e815
            !!change.isChangeOrigin;
          pluginState.isUndoRedoOperation = change !== undefined && !!change.isChangeOrigin && !!change.isUndoRedoOperation;
 +        // Patched (Eigen, patches/): the changes on the screen that Yjs doesn't hold yet, newest first. A plugin's change after
-+        // a peer's edit, such as the cell that squares a table, is written only with this tab's next change.
++        // a peer's edit, such as the cell that squares a table, is written only once this person types or moves the caret.
 +        if (pluginState.isChangeOrigin) pluginState.unwritten = [];
 +        else if (tr.docChanged) pluginState = Object.assign({}, pluginState, { unwritten: [tr.mapping.invert(), ...pluginState.unwritten] });
          if (binding.prosemirrorView !== null) {
            if (
              change !== undefined &&
-@@ -283,53 +288,83 @@ const ySyncPlugin = (yXmlFragment, {
+@@ -237,7 +242,7 @@ const ySyncPlugin = (yXmlFragment, {
+       }
+       onFirstRender();
+       return {
+-        update: () => {
++        update: (_view, prev) => {
+           const pluginState = plugin.getState(view.state);
+           if (
+             pluginState.snapshot == null && pluginState.prevSnapshot == null
+@@ -252,6 +257,9 @@ const ySyncPlugin = (yXmlFragment, {
+               ) !== null
+             ) {
+               initialContentChanged = true;
++              // Patched (Eigen, patches/): what a plugin changed after a peer's edit waits until this person types or moves the caret.
++              // Written at any update, the cells that square a table crossed those of another idle tab, and the table grew by itself.
++              if (prev.doc === view.state.doc && prev.selection.eq(view.state.selection)) return
+               if (
+                 pluginState.addToHistory === false &&
+                 !pluginState.isChangeOrigin
+@@ -283,53 +291,83 @@ const ySyncPlugin = (yXmlFragment, {
    return plugin
  };
  
@@ -143,7 +162,7 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..b35256dc19ba97eda42f8de70850e815
      } else if (relSel.type === 'nodeRange') {
        const anchor = relativePositionToAbsolutePosition(
          binding.doc,
-@@ -348,54 +383,18 @@ const restoreRelativeSelection = (tr, relSel, binding, oldDoc) => {
+@@ -348,54 +386,18 @@ const restoreRelativeSelection = (tr, relSel, binding, oldDoc) => {
          tr.setSelection(selection);
        }
      } else {
@@ -206,7 +225,7 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..b35256dc19ba97eda42f8de70850e815
  /**
   * Safely reconstructs a NodeRangeSelection from resolved absolute positions.
   *
-@@ -439,22 +438,34 @@ const createSafeNodeRangeSelection = (tr, anchor, head, depth) => {
+@@ -439,22 +441,34 @@ const createSafeNodeRangeSelection = (tr, anchor, head, depth) => {
   */
  const getRelativeSelection = (pmbinding, state) => {
    const type = /** @type {any} */ (state.selection).jsonID;
@@ -253,7 +272,7 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..b35256dc19ba97eda42f8de70850e815
    }
  };
  
-@@ -779,9 +790,11 @@ class ProsemirrorBinding {
+@@ -779,9 +793,11 @@ class ProsemirrorBinding {
        );
        transaction.changed.forEach(delType);
        transaction.changedParentTypes.forEach(delType);
@@ -268,7 +287,7 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..b35256dc19ba97eda42f8de70850e815
        const fragmentContent = this.type.toArray().map((t) =>
          createNodeIfNotExists(
            /** @type {Y.XmlElement | Y.XmlHook} */ (t),
-@@ -789,14 +802,16 @@ class ProsemirrorBinding {
+@@ -789,14 +805,16 @@ class ProsemirrorBinding {
            this
          )
        ).filter((n) => n !== null);
@@ -287,7 +306,7 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..b35256dc19ba97eda42f8de70850e815
        tr = tr.setMeta(ySyncPluginKey, { isChangeOrigin: true, isUndoRedoOperation: transaction.origin instanceof Y.UndoManager });
        if (
          this.beforeTransactionSelection !== null && this._isLocalCursorInView()
-@@ -804,6 +819,9 @@ class ProsemirrorBinding {
+@@ -804,6 +822,9 @@ class ProsemirrorBinding {
          tr.scrollIntoView();
        }
        this.prosemirrorView.dispatch(tr);
@@ -297,7 +316,7 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..b35256dc19ba97eda42f8de70850e815
      });
    }
  
-@@ -813,6 +831,8 @@ class ProsemirrorBinding {
+@@ -813,6 +834,8 @@ class ProsemirrorBinding {
    _prosemirrorChanged (doc) {
      this.doc.transact(() => {
        updateYFragment(this.doc, this.type, doc, this);
@@ -306,7 +325,7 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..b35256dc19ba97eda42f8de70850e815
        this.beforeTransactionSelection = getRelativeSelection(
          this,
          this.prosemirrorView.state
-@@ -841,6 +861,10 @@ class ProsemirrorBinding {
+@@ -841,6 +864,10 @@ class ProsemirrorBinding {
    }
  }
  
@@ -317,7 +336,7 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..b35256dc19ba97eda42f8de70850e815
  /**
   * @private
   * @param {Y.XmlElement | Y.XmlHook} el
-@@ -860,7 +884,7 @@ const createNodeIfNotExists = (
+@@ -860,7 +887,7 @@ const createNodeIfNotExists = (
    computeYChange
  ) => {
    const node = /** @type {PModel.Node} */ (meta.mapping.get(el));
@@ -326,7 +345,7 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..b35256dc19ba97eda42f8de70850e815
      if (el instanceof Y.XmlElement) {
        return createNodeFromYElement(
          el,
-@@ -965,6 +989,7 @@ const createNodeFromYElement = (
+@@ -965,6 +992,7 @@ const createNodeFromYElement = (
      }
      const node = schema.node(el.nodeName, attrs, children);
      meta.mapping.set(el, node);
@@ -334,7 +353,7 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..b35256dc19ba97eda42f8de70850e815
      return node
    } catch (e) {
      // an error occured while creating the node. This is probably a result of a concurrent action.
-@@ -1982,7 +2007,8 @@ const relativePositionToAbsolutePosition = (y, documentType, relPos, mapping) =>
+@@ -1982,7 +2010,8 @@ const relativePositionToAbsolutePosition = (y, documentType, relPos, mapping) =>
      // @ts-ignore
      if (parent._item === null || !parent._item.deleted) {
        pos += 1; // the start tag

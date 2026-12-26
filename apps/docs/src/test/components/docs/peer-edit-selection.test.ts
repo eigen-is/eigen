@@ -1,6 +1,7 @@
 // Guards patches/@tiptap%2Fy-tiptap@3.0.9.patch: what a peer's edit leaves alone in this tab. The caret, a selection,
 // the format picked at the caret and the paragraphs the peer didn't touch all stay, so the next key lands where the
-// person sees the caret and never on other content. Two editors on two Y.Docs stand in for two tabs.
+// person sees the caret and never on other content. A table that the edits of two people left ragged is stored squared
+// once, and not again while nobody does anything. Two editors on two Y.Docs stand in for two tabs.
 import { afterEach, expect, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -9,7 +10,7 @@ installHappyDom();
 
 const Y = await import('yjs');
 const { TextSelection } = await import('@tiptap/pm/state');
-const { ySyncPluginKey } = await import('@tiptap/y-tiptap');
+const { ySyncPluginKey, yUndoPluginKey } = await import('@tiptap/y-tiptap');
 const { createDocUndoManager } = await import('../../../components/docs/page-setup');
 const { destroyDocEditors, linkedDocs, mountDocEditor } = await import('../../fixtures/doc-editor');
 
@@ -101,6 +102,8 @@ const move = (from: number, to: number) => (editor: TestEditor) => {
     editor.view.dispatch(tr.insert(before(to), block));
 };
 const type = (editor: TestEditor, value: string) => editor.view.dispatch(editor.state.tr.insertText(value));
+// What a peer's cursor or the find bar starts: an update that changes neither the doc nor the selection.
+const updateIdly = (editor: TestEditor) => editor.view.dispatch(editor.state.tr);
 
 type Case = [
     string,
@@ -507,7 +510,7 @@ test('a peer moving one of the selected rows to another table keeps their edit',
 });
 
 // A row and a column that cross leave the new row a cell short. This tab adds the cell on its screen, and writes it
-// with its next change only.
+// once this person types or moves the caret.
 test('a caret below a table that crossing edits left ragged stays as a peer types', () => {
     const { me, peer, apart } = twoTabs(table(['a', 'b'], ['c', 'd']), paragraph('Mine'), paragraph('Theirs'));
     apart(() => {
@@ -523,6 +526,48 @@ test('a caret below a table that crossing edits left ragged stays as a peer type
     expect(textOf(peer)).toEqual(textOf(me));
 });
 
+// Each tab squares the table on its own screen. Saved while nobody does anything, the two repairs cross and leave it
+// ragged again.
+test('a table that crossing edits left ragged is stored squared once, with the next edit', () => {
+    const { me, peer, apart } = twoTabs(table(['a', 'b'], ['c', 'd']), paragraph('Mine'), paragraph('Theirs'));
+    apart(() => {
+        caret(0, 0)(me);
+        me.commands.addRowAfter();
+        caret(0, 0)(peer);
+        peer.commands.addColumnAfter();
+    });
+    const squared = ['a', '', 'b', '', '', '', 'c', '', 'd', 'Mine', 'Theirs'];
+    for (let round = 0; round < 3; round++) {
+        apart(() => {
+            updateIdly(me);
+            updateIdly(peer);
+        });
+        expect(textOf(me)).toEqual(squared);
+        expect(textOf(peer)).toEqual(squared);
+    }
+    insert(9, 0, 'x')(me);
+    expect(textOf(me)).toEqual([...squared.slice(0, -2), 'xMine', 'Theirs']);
+    expect(peer.getJSON()).toEqual(me.getJSON());
+});
+
+// Yjs holds a selected cell by its own item, so the cell that squares the table is stored as it is selected.
+test('only the selected cells of a table that crossing edits left ragged are cleared after a peer types', () => {
+    const { me, peer, apart } = twoTabs(table(['a', 'b'], ['c', 'd']), paragraph('Theirs'));
+    apart(() => {
+        caret(0, 0)(me);
+        me.commands.addRowBefore();
+        insert(0, 0, 'New')(me);
+        caret(1, 0)(peer);
+        peer.commands.addColumnAfter();
+    });
+    expect(textOf(me)).toEqual(['', 'New', '', 'a', 'b', '', 'c', 'd', '', 'Theirs']);
+    cells(0, 6)(me);
+    insert(9, 0, 'x')(peer);
+    me.commands.deleteSelection();
+    expect(textOf(me)).toEqual(['', 'New', '', '', 'b', '', '', 'd', '', 'xTheirs']);
+    expect(textOf(peer)).toEqual(textOf(me));
+});
+
 test('a format picked at the caret holds until the next letter while a peer types', () => {
     const { me, peer } = twoTabs(paragraph('Mine '), paragraph('Theirs'));
     caret(0, 5)(me);
@@ -531,6 +576,22 @@ test('a format picked at the caret holds until the next letter while a peer type
     type(me, 'now');
     expect(boldText(peer)).toEqual(['now']);
     expect(textOf(peer)).toEqual(['Mine now', 'xTheirs']);
+});
+
+test('one undo takes back a word typed while a peer types', () => {
+    const { me, peer } = twoTabs(paragraph('Mine '), paragraph('Theirs'));
+    const undoManager = yUndoPluginKey.getState(me.state)?.undoManager;
+    undoManager.stopCapturing();
+    undoManager.captureTimeout = Number.POSITIVE_INFINITY;
+    caret(0, 5)(me);
+    for (const letter of 'now') {
+        insert(1, 0, 'x')(peer);
+        updateIdly(me);
+        type(me, letter);
+    }
+    me.commands.undo();
+    expect(textOf(me)).toEqual(['Mine ', 'xxxTheirs']);
+    expect(textOf(peer)).toEqual(textOf(me));
 });
 
 test('an undo drops a format picked at the caret', () => {

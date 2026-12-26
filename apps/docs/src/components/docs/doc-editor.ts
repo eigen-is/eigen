@@ -375,8 +375,8 @@ export function useDocEditor({ media, provider, editing = true, ...options }: Us
             media: () => mediaRef.current,
             editor: () => editorRef.current,
         }),
-        // An editor belongs to its doc. With no deps TipTap applies the options after every render, an update of the
-        // view that writes a plugin's repair of a peer's edit at once: two idle tabs then answer each other's forever.
+        // An editor belongs to its doc. With no deps TipTap applies the options after every render,
+        // an update of the view that changes nothing.
         [options.yDoc],
     );
     editorRef.current = editor;
