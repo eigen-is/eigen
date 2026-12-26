@@ -13,9 +13,8 @@ import * as Y from 'yjs';
 export const bindingOf = (editor: Editor): ProsemirrorBinding | undefined =>
     ySyncPluginKey.getState(editor.state)?.binding;
 
-// Where the node an element maps to stands on the screen, or null for one that is gone or in another root, such as a
-// band's. Yjs's own position is off while it lacks what a plugin added after a peer's change, such as the cell that
-// squares a table.
+// Where an element's node stands, or null for one that is gone or in another root, such as a band's. Yjs's own position
+// is off while it lacks what a plugin added after a peer's change, such as the cell that squares a table.
 export function positionOf(
     { mapping }: ProsemirrorBinding,
     doc: PMNode,

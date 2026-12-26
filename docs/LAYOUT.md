@@ -408,7 +408,7 @@ A suggestion input inside a dialog is a `role="combobox"` with `aria-expanded`, 
 | Docs figure layers | -1 to 2 | a figure behind or in front of the text, and its grips, in the page's stacking context |
 | In-content floating UI | 10 | inline autocompletes, suggestion lists |
 | Sheet canvas overlays | 8 to 30 | selection, freeze handles, scrollbars, under `cellArea` |
-| Follow | 30 and 40 | the arrow of the person you follow, over what an editor floats in its content, and the bar "Following Anna" over that |
+| Follow | 30 and 40 | 30 is the arrow of the person you follow in Docs, Sheets and Stickies, over what the editor floats in its content; in Slides and Vector the canvas draws it in its own layer. 40 is the bar "Following Anna" |
 | Portaled UI | 50 | shadcn and Radix menus, popovers, dialogs, tooltips; `FilePreview` |
 | In-place menu panel | 51 | the app switcher's `NavigationMenuContent`, which is not portaled |
 | Inline full-screen overlay | 100 | slides `PresentMode` |

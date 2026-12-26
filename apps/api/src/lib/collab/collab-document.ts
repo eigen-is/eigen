@@ -36,8 +36,8 @@ import { DbProvider } from './db-provider';
 // A tab names one client id while its socket is open, and may pass on those of the same browser's other tabs. Awareness
 // never forgets an id, so the cap bounds what one connection adds to the memory here and in every peer.
 const MAX_AWARENESS_CLIENT_IDS = 8;
-// A real awareness state is a name, a color, a user id and a cursor. That is a few hundred bytes, or a
-// few KiB for a large canvas selection. The cap bounds what one state costs every peer.
+// A real awareness state is a person and what their tab shows, most often a few hundred bytes, but the view of a
+// Stickies board alone may take 12,000 characters. The cap bounds what one state costs every peer.
 const MAX_AWARENESS_STATE_BYTES = 16 * 1024;
 // A step 1 is a state vector, a few bytes per client id that ever edited, so 1 MiB is over a hundred thousand
 // editors. Decoding and answering a larger, forged one would hold the event loop.

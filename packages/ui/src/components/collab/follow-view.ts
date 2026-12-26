@@ -3,6 +3,7 @@
 // zooms. Only the editor can turn that into pixels on this screen, so it hands over a FollowView, and ViewMover moves
 // the screen there one frame at a time.
 
+import type { Point } from '@workspace/lib/vector';
 import { EasedPlace, farthest } from './eased-place';
 
 // Where a screen stands. `at` is in pixels, such as the scroll of the page, or of each column of a board. `page` is
@@ -27,6 +28,15 @@ export type FollowView<V> = {
     distance?: (from: Place['at'], to: Place['at']) => number;
     // The awareness field with this tab's text cursor, cell or card, to know what moved last.
     cursorField?: string;
+};
+
+// The view of an editor whose peers show no mouse otherwise, with what useFollowMouse and FollowedPointer ask of it.
+export type FollowViewWithMouse<V, M> = {
+    view: FollowView<V>;
+    // The thing under a point of the window, for this tab's followers.
+    mouseAt: (clientX: number, clientY: number) => M | null;
+    // Where a mouse another tab sent is, in pixels of FollowedPointer's layer.
+    placeMouse: (mouse: Record<string, unknown>) => Point | null;
 };
 
 const VIEW_SOFTNESS_MS = 90;

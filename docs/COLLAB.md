@@ -62,7 +62,7 @@ A click on a picture follows that person: your view goes where theirs goes until
 
 | Editor | The view | The mouse |
 |---|---|---|
-| Docs | The block at the top of the screen and how far down it that is, and each table's sideways scroll ([DOCS.md](DOCS.md#a-followers-screen-starts-at-the-same-place-in-the-same-block)) | The nearest block, and the spot in or beside it |
+| Docs | The block at the top of the screen and how far down it that is, and each table's sideways scroll ([DOCS.md](DOCS.md#a-followers-screen-starts-at-the-same-place-in-the-same-block)) | The block at or above it, and the spot in or beside it |
 | Sheets | The sheet, and the cell in the corner past the frozen panes ([SHEETS.md](SHEETS.md#a-followed-view-is-the-cell-in-the-corner-past-the-frozen-panes)) | The cell or the header, and the spot on it |
 | Slides | The id of the slide | A point on the slide, in present mode too |
 | Stickies | The column in the middle, the first card in view of each column that is scrolled, and the open card ([STICKIES.md](STICKIES.md#a-follower-scrolls-every-column-and-snaps-again-only-from-their-own-scroll)) | The nearest card or the column, and the spot on it |
@@ -83,6 +83,8 @@ Everyone in the document gets every awareness message, so a view that nobody wat
 - **The person who is followed isn't told** (the owner's ruling). Their screen shows nothing of it, though `following` does reach the browser of everyone in the document.
 - **Follow is on a person.** A reload gives a tab a new awareness id, and someone can have two tabs, so a follower watches the tab of that person whose view changed last. While the person is gone the screen stands still, for at most half a minute.
 - **A chain ends at its last person.** Whoever follows Anna while she follows Tom watches Tom. A chain that comes back to someone in it has no leader, so both screens stand still until one of them scrolls.
+- **What floats over the document isn't followed.** A dialog, a side panel or a menu is that person's own tool, and one that opened by itself on your screen would be in your way. The open card in Stickies is the exception, since a card is part of the board and its dialog is where its text is read.
+- **A mouse is a place in the document too,** never a point of their screen, so it is sent again when the content moves under a mouse that stands still, such as in a scroll.
 - **Input ends it, not a scroll event,** since the browser sends the same scroll event for the wheel and for Follow's own movement. `onOwnInput` listens on the window before anything else does. A modifier key alone doesn't end it, nor does the tail of a trackpad's scroll from before the click, nor a press, a wheel or a key on the pictures and the bar, which carry `FOLLOW_UI`. Esc counts there too, except in the open list of people, which closes on it.
 - **The view is resolved again in each frame.** What only the layout moved, such as a picture that loads above it, moves the screen at once, and what the person moved is eased. So no editor needs code for a late load, a resize or a panel that opens.
 
@@ -91,6 +93,8 @@ Everyone in the document gets every awareness message, so a view that nobody wat
 On a canvas the arrow and the name of every peer keep their size while the view zooms, yours or the one you follow. A peer's ring doesn't: its line gets a bit thicker or thinner until the zoom rests, as your own selection's does, since the ring has to grow with its object and both are drawn by the same code ([CANVAS.md](CANVAS.md#the-live-viewport-is-a-ref)).
 
 Accepted: someone with the document open in two visible tabs is followed in the one the follower reads last, until either view changes. Reopen if people ask why Follow picked the wrong window.
+
+Accepted: a hidden tab that follows someone still says so. When a person forgot such a tab in the background, whoever follows them can be led to that third person once the person's active tab is hidden too. Reopen if people end up following someone they didn't pick.
 
 ## A new connection forgets the clocks of who is gone
 

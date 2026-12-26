@@ -5,7 +5,7 @@
 
 import type { CellRangeRef, ChartLook, ChartSpecChange } from '@workspace/lib/types/chart';
 import type { DocSearchOptions } from '@workspace/lib/types/doc-search';
-import type { Box, ZOp } from '@workspace/lib/vector';
+import type { Box, Point, ZOp } from '@workspace/lib/vector';
 import type { Place } from '@workspace/ui/components/collab';
 import type { Book } from '../../engine/book/handle';
 import type { ChartRangeRefusal } from '../../engine/chart-range';
@@ -163,7 +163,7 @@ export function generateAPIs(
             return area && spotAt(getContext(), { clientX, clientY }, area);
         },
         // In pixels of the grid's layer. It follows the scroll the canvas shows, which a frame of its own draws.
-        spotPoint: (spot: GridSpot): { x: number; y: number } | null => {
+        spotPoint: (spot: GridSpot): Point | null => {
             const ctx = getContext();
             const area = cellArea();
             return area && spot.sheetId === ctx.currentSheetId

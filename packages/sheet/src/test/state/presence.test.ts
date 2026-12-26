@@ -23,8 +23,8 @@ describe('state/presence/presencesFromPeers', () => {
         ]);
     });
 
-    // The local client is omitted upstream (useAwarenessPeers), so an entry sharing the local userId is the user's
-    // other window and renders like any peer, as in the other apps.
+    // The peers it is handed leave this tab out, so an entry sharing the local userId is the user's other window and
+    // renders like any peer, as in the other apps.
     test('keeps each window of one user as its own row, told apart by its client', () => {
         const other = { ...alice, selection: { sheetId: 's1', r: 5, c: 0 } };
         const rows = presencesFromPeers(

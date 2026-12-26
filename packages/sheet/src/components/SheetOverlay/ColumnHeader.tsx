@@ -14,6 +14,7 @@ import type { Freeze } from '../../state';
 import {
     computeColumnHeaderRegions,
     getFrozenHandleLeft,
+    HEADER_INSET,
     handleFreezeHandleMouseDown,
     handleHeaderMouseDown,
     handleSizeHandleMouseDown,
@@ -119,7 +120,7 @@ export const ColumnHeader: React.FC = () => {
 
     // The header splits into the body's panes on its own axis: a frozen band that stays put and a main band that
     // scrolls. Each band's clip cuts the highlights at the freeze boundary.
-    const headerHeight = SHEET_COLUMN_HEADER_HEIGHT - 1.5;
+    const headerHeight = SHEET_COLUMN_HEADER_HEIGHT - HEADER_INSET;
     const colFreeze: Freeze | undefined = freeze?.columns ? { columns: freeze.columns } : undefined;
     const regions = computeColumnHeaderRegions(colFreeze, cellmainWidth, headerHeight);
 

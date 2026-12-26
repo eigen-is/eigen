@@ -5,6 +5,7 @@
 
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
+import type { Point } from '@workspace/lib/vector';
 import { clamp, round4, scrollToShow } from '@workspace/lib/vector';
 import type { Context } from '../context';
 import type { GlobalCache } from '../types';
@@ -34,7 +35,7 @@ type Axis = {
 // The line a header counts as, which a mouse can be on and a corner can't.
 export const HEADER_LINE = -1;
 // The overlay lays its headers out this much smaller than the canvas draws them.
-const HEADER_INSET = 1.5;
+export const HEADER_INSET = 1.5;
 const UNFROZEN = { boundary: 0, pos: 0 };
 
 function axesOf(ctx: Context): { rows: Axis; columns: Axis } {
@@ -102,7 +103,7 @@ export function spotPoint(
     spot: GridSpot,
     scroll: Scroll,
     { clientWidth, clientHeight }: Size,
-): { x: number; y: number } | null {
+): Point | null {
     const { rows, columns } = axesOf(ctx);
     const at = (axis: Axis, line: number, part: number, scrolled: number, size: number) => {
         if (line === HEADER_LINE) return part * axis.header;

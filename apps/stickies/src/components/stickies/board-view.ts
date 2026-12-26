@@ -8,7 +8,7 @@ import { isRecord, readNumberIn } from '@workspace/lib/guards';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import type { BoardData } from '@workspace/lib/types/stickies';
 import { clamp, round4, scrollToShow } from '@workspace/lib/vector';
-import type { FollowView, LastMoved } from '@workspace/ui/components/collab';
+import type { FollowView, FollowViewWithMouse, LastMoved } from '@workspace/ui/components/collab';
 import type { RefObject } from 'react';
 
 // A spot on a card, or on a column where no card is: `x` and `y` are parts of its width and height, and `past` is how
@@ -23,7 +23,7 @@ type BoardView = {
     // The card whose dialog is open.
     card?: string;
     // What a smaller screen keeps in view, while it shows on theirs. A follower reads where it is from the same presence
-    // state as `kept`, so a mouse that moves doesn't send the whole view again.
+    // state as `kept`, so a mouse that moves is one message and not a second one for the view.
     keep?: LastMoved;
     kept?: Spot | null;
 };
@@ -68,11 +68,7 @@ export function boardView({
     cardRef,
     canOpenCard,
     setOpenCardId,
-}: BoardViewArgs): {
-    view: FollowView<BoardView>;
-    mouseAt: (clientX: number, clientY: number) => Spot | null;
-    placeMouse: (mouse: Record<string, unknown>) => { x: number; y: number } | null;
-} {
+}: BoardViewArgs): FollowViewWithMouse<BoardView, Spot> {
     // Null while the board has no size, such as under a phone's activity column.
     const live = () => {
         const scroller = scrollerRef.current;
