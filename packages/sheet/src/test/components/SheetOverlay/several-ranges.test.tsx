@@ -75,3 +75,13 @@ test('a Cmd press that takes a range away starts no drag, and one on another cel
     // The only range stays, and stays as it is.
     expect(await drag(grid.at(5, 4), grid.at(4, 4))).toBe('D5:E6');
 });
+
+test("a double click on the last range's border opens its active cell, not the first range's", async () => {
+    const grid = await mount();
+    await grid.pressCell(0, 0);
+    await grid.send(CELLS, 'mousedown', { ...grid.at(7, 5), ...ADD });
+    await grid.send(CELLS, 'mousemove', { ...grid.at(4, 3), ...ADD });
+    await grid.send(CELLS, 'mouseup', { ...grid.at(4, 3), ...ADD });
+    await grid.send(grid.handleOf(1, '.sheet-cs-draghandle'), 'dblclick', grid.at(4, 3));
+    expect(grid.context().editingCellPosition).toEqual([7, 5]);
+});

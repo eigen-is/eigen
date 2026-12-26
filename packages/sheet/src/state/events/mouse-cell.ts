@@ -15,7 +15,14 @@ import { getFilterButtonAtPosition } from '../modules/filter';
 import { pickFormulaRange, takesFormulaReference } from '../modules/formula-range';
 import { showLinkCard } from '../modules/hyperlink';
 import { cellAt, lineAt, sheetPoint } from '../modules/location';
-import { cellSelection, extendSelection, extendWholeLines, normalizeSelection, selectAll } from '../modules/selection';
+import {
+    activeCell,
+    cellSelection,
+    extendSelection,
+    extendWholeLines,
+    normalizeSelection,
+    selectAll,
+} from '../modules/selection';
 import type { Apply } from '../session';
 import type { GlobalCache, Selection } from '../types';
 import { toggleTickBox } from '../writers/cells';
@@ -154,9 +161,9 @@ export function handleCellAreaDoubleClick(ctx: Context, e: MouseEvent, cellArea:
     const column = lineAt(x, ctx.visibledatacolumn)[2];
     if (getCellDataValidation(ctx, row, column)?.type === 'tickBox') return;
 
-    const focus = ctx.selections?.[0];
+    const active = activeCell(ctx.selections);
     const { r, c } = cellAt(ctx, x, y);
-    openCellEditor(ctx, focus?.row_focus ?? r, focus?.column_focus ?? c, { caret: 'end' });
+    openCellEditor(ctx, active?.row ?? r, active?.column ?? c, { caret: 'end' });
 }
 
 // Whether a selection holds the cell at (row, column). A null row asks about a whole column, and a null column about a
