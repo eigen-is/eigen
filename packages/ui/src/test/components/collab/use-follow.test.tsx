@@ -100,6 +100,8 @@ async function openDocument() {
     const page = container.querySelector<HTMLElement>('[data-testid="page"]') ?? container;
     const send = (event: Event, target: EventTarget = page) => act(async () => void target.dispatchEvent(event));
     const picture = (person: string) => container.querySelector<HTMLElement>(`[aria-label="Follow ${person} Account"]`);
+    const stopButton = () =>
+        [...container.querySelectorAll<HTMLElement>('button')].find((button) => button.textContent === 'Stop') ?? null;
     // As a mouse does it: the press comes first, and focuses the button unless a handler prevents that.
     const clickOn = async (button: HTMLElement | null) => {
         if (!button) throw new Error('no button to click');
@@ -121,7 +123,7 @@ async function openDocument() {
                 }
             }),
         click: (person: string) => clickOn(picture(person)),
-        clickStop: () => clickOn(container.querySelector('[role="status"] button')),
+        clickStop: () => clickOn(stopButton()),
         press: async (key: string, target?: EventTarget) => {
             const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
             await send(event, target);
@@ -129,8 +131,8 @@ async function openDocument() {
         },
         wheel: () => send(new WheelEvent('wheel', { bubbles: true, deltaY: 40 })),
         send,
-        bar: () => container.querySelector('[role="status"] > span')?.textContent ?? null,
-        stopButton: () => container.querySelector('[role="status"] button'),
+        bar: () => container.querySelector('[role="status"]')?.textContent ?? null,
+        stopButton,
         picture,
         arrow: () => {
             const { visibility, transform } = page.querySelector<HTMLElement>('.absolute.top-0')?.style ?? {};

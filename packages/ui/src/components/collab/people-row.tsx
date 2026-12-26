@@ -36,7 +36,7 @@ export function PeopleRow() {
     return (
         <div className={cn('flex items-center gap-1', !isMobile && 'mr-2')}>
             {shown.length > 0 && (
-                <div className="flex -space-x-1">
+                <div className="flex -space-x-1 pointer-coarse:space-x-1">
                     {shown.map((person) => (
                         <PersonPicture key={person.userId} person={person} />
                     ))}
@@ -56,7 +56,12 @@ function PersonPicture({ person }: { person: DocumentPerson }) {
                 {...FOLLOW_UI}
                 aria-label={`Follow ${name}`}
                 aria-pressed={followed}
-                className={cn('cursor-pointer rounded-full', followed && 'z-1')}
+                className={cn(
+                    'cursor-pointer rounded-full pointer-coarse:p-1',
+                    // Past the ring of the picture itself, which is wider while you follow.
+                    'focus-visible:z-1 focus-visible:outline-3 focus-visible:outline-offset-5 focus-visible:outline-ring/50',
+                    followed && 'z-1',
+                )}
                 // The focus stays in the document, or Space would press the picture again.
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={toggleFollow}
@@ -92,6 +97,7 @@ function PeopleList({ people, hidden }: { people: readonly DocumentPerson[]; hid
             <DropdownMenuContent
                 {...FOLLOW_UI}
                 align="end"
+                className="w-72 max-w-[calc(100vw-1rem)]"
                 // Opened with the mouse, it gives the focus back to the document, as a click on a picture does.
                 onCloseAutoFocus={(event) => {
                     if (!origin.current) return;
@@ -114,8 +120,8 @@ function PersonRow({ person }: { person: DocumentPerson }) {
     const name = usePersonName(person);
     return (
         <DropdownMenuCheckboxItem checked={followed} onSelect={toggleFollow}>
-            <PersonAvatar person={person} followed={followed} />
-            {name}
+            <PersonAvatar person={person} />
+            <span className="truncate">{name}</span>
         </DropdownMenuCheckboxItem>
     );
 }
