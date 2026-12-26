@@ -198,7 +198,7 @@ A pan or zoom writes `viewportRef` and one animation frame sets the transform of
 
 The scene layer gets no `will-change: transform`, not even while a pan runs. It promises to move one cached bitmap instead of painting the scene again, but with it Chrome sorts every element into layers again on each frame. Measured on a pan with the hint and without: 2,000 elements took 121 ms a frame and 17 ms, and 500 elements on a machine four times slower 49 ms and 17 ms. Firefox drew both sizes as fast either way.
 
-Anything that must be exact mid-gesture reads the ref: scene conversion, hit-test thresholds, the drawing tools' screen-px radii. React's `zoom` lags behind a gesture, so only chrome layout may use it.
+Anything that must be exact mid-gesture reads the ref: scene conversion, hit-test thresholds, the drawing tools' screen-px radii. React's `zoom` lags behind a gesture, so only chrome layout may use it. A write to the ref also sends the mouse to the others again (`onMove`), since a pan or zoom under a mouse that rests puts it elsewhere on the drawing.
 
 The scroll is stored in scene units, Excalidraw's convention: a scene point sits at `(scene + scroll) × zoom` px in the container, and the scene layer, the overlay group and the chrome share that origin. While a drag runs (`frozenRef`) the wheel and a pan start wait, because the drag captured its scene scale and its rotate pivot at pointerdown and a pan or zoom under it would make both wrong; a pinch is the gesture itself, so it still zooms.
 

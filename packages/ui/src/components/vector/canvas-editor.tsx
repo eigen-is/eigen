@@ -302,6 +302,11 @@ export function CanvasEditor({
         (partials: NewVectorElement[]) => addElementsRaw(partials.map((p) => ({ ...p, frameId }))),
         [addElementsRaw, frameId],
     );
+    // Where the mouse rests in the window. The others see it on the drawing, so a pan or zoom under it moves it too.
+    const mouseRef = useRef<Point | null>(null);
+    const shareMouse = () => {
+        if (mouseRef.current) publishCursor(clientToScene(mouseRef.current.x, mouseRef.current.y));
+    };
     const {
         containerRef,
         sceneRef,
@@ -323,6 +328,7 @@ export function CanvasEditor({
         mode: viewport,
         frame: frame ? { width: frame.width, height: frame.height } : undefined,
         resetKey: frameId,
+        onMove: shareMouse,
     });
     // A coarse pointer, a finger or a stylus, gets a larger hit slop and drives the touch policy below.
     const coarse = useIsCoarsePointer();
@@ -1185,8 +1191,9 @@ export function CanvasEditor({
         if (touch.onPointerMove(e)) return;
         // The local cursor is published on every move, throttled downstream and with no React state, so nothing
         // re-renders. Then the live gesture, if any, runs.
+        mouseRef.current = { x: e.clientX, y: e.clientY };
+        shareMouse();
         const scene = clientToScene(e.clientX, e.clientY);
-        publishCursor(scene);
         const g = gestureRef.current;
         // Pan first: a multi-point line draft leaves the surface unfrozen, so a space-pan can start mid-polyline and
         // must keep driving over the draft's trailing point.
@@ -1478,6 +1485,7 @@ export function CanvasEditor({
             // pointer may roam outside the container mid-drag.
             onPointerLeave={() => {
                 if (!gestureRef.current) {
+                    mouseRef.current = null;
                     publishCursor(null);
                     setHoveringSelectable(false);
                     drawing.onPointerLeave();

@@ -38,6 +38,8 @@ type UseViewportOptions = {
     frame?: Extent;
     // The active frame's id, whose change re-fits.
     resetKey?: string;
+    // After each write that moved the viewport, with `viewportRef` already there.
+    onMove?: () => void;
 };
 
 type Viewport = {
@@ -62,7 +64,7 @@ type Viewport = {
     zoom: number;
 };
 
-export function useViewport({ mode = 'infinite', frame, resetKey = '' }: UseViewportOptions = {}): Viewport {
+export function useViewport({ mode = 'infinite', frame, resetKey = '', onMove }: UseViewportOptions = {}): Viewport {
     const containerRef = useRef<HTMLDivElement>(null);
     const sceneRef = useRef<HTMLDivElement>(null);
     const overlayRef = useRef<SVGGElement>(null);
@@ -76,6 +78,9 @@ export function useViewport({ mode = 'infinite', frame, resetKey = '' }: UseView
     const frozenRef = useRef(false);
 
     const { zoom, scrollX, scrollY } = viewport;
+
+    const onMoveRef = useRef(onMove);
+    onMoveRef.current = onMove;
 
     // The live bounds, for the callbacks bound once below; null on the infinite canvas, which has no edges.
     const boundsRef = useRef<Extent | null>(null);
@@ -122,6 +127,7 @@ export function useViewport({ mode = 'infinite', frame, resetKey = '' }: UseView
             const settled = settle(next(viewportRef.current));
             if (same(settled, viewportRef.current)) return;
             viewportRef.current = settled;
+            onMoveRef.current?.();
             if (!frameRef.current) {
                 frameRef.current = requestAnimationFrame(() => {
                     frameRef.current = 0;
@@ -145,6 +151,7 @@ export function useViewport({ mode = 'infinite', frame, resetKey = '' }: UseView
         }
         if (same(next, viewportRef.current)) return;
         viewportRef.current = next;
+        onMoveRef.current?.();
         setViewport(next);
     }, []);
 

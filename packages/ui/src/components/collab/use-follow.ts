@@ -38,7 +38,7 @@ export type Follow = {
     onFrame: (step: (dtMs: number) => void) => () => void;
 };
 
-const PUBLISH_MS = 100;
+export const FOLLOW_SEND_MS = 100;
 const WAIT_MS = 30_000;
 
 export function useFollow<V>(provider: WebsocketProvider | null, view: FollowView<V>): Follow {
@@ -85,19 +85,20 @@ export function useFollow<V>(provider: WebsocketProvider | null, view: FollowVie
         const { awareness } = provider;
         const nothing = JSON.stringify(null);
         let sent = nothing;
-        let mouse: unknown;
         let cursor: string | undefined;
-        let moved: LastMoved = 'cursor';
+        // Since the cursor last changed. The mouse a tab sends also changes when typing scrolls the page under it.
+        let handMoved = false;
+        const onHand = () => {
+            handMoved = true;
+        };
         const publish = () => {
             const { cursorField, read } = viewNow();
             const state = awareness.getLocalState() ?? {};
             // An editor sends the same caret again when someone else types.
             const nextCursor = JSON.stringify(cursorField && state[cursorField]);
-            if (nextCursor !== cursor) moved = 'cursor';
-            // A mouse that is new here may be one at rest when the follower came.
-            if (state.mouse !== mouse) moved = mouse && state.mouse ? 'mouse' : 'cursor';
+            if (nextCursor !== cursor) handMoved = false;
             cursor = nextCursor;
-            mouse = state.mouse;
+            const moved: LastMoved = handMoved && state.mouse ? 'mouse' : 'cursor';
             const next = document.hidden ? null : read(moved);
             const json = JSON.stringify(next);
             if (json === sent) return;
@@ -105,11 +106,15 @@ export function useFollow<V>(provider: WebsocketProvider | null, view: FollowVie
             awareness.setLocalStateField('view', next);
         };
         publish();
-        const timer = setInterval(publish, PUBLISH_MS);
+        const timer = setInterval(publish, FOLLOW_SEND_MS);
         document.addEventListener('visibilitychange', publish);
+        window.addEventListener('pointermove', onHand, true);
+        window.addEventListener('wheel', onHand, { capture: true, passive: true });
         return () => {
             clearInterval(timer);
             document.removeEventListener('visibilitychange', publish);
+            window.removeEventListener('pointermove', onHand, true);
+            window.removeEventListener('wheel', onHand, true);
             if (sent !== nothing) awareness.setLocalStateField('view', null);
         };
     }, [provider, publishes]);
