@@ -29,11 +29,12 @@ function Bar({ person, waiting, onStop }: { person: DocumentPerson; waiting: boo
                 )}
             >
                 <div
-                    role="status"
                     {...FOLLOW_UI}
                     className="pointer-events-auto flex min-w-0 items-center gap-2 rounded-md border bg-popover py-1 pr-1 pl-3 text-sm shadow-md"
                 >
-                    <span className="truncate">{waiting ? `Waiting for ${name}` : `Following ${name}`}</span>
+                    <span role="status" className="truncate">
+                        {waiting ? `Waiting for ${name}` : `Following ${name}`}
+                    </span>
                     <Button
                         variant="secondary"
                         size="sm"

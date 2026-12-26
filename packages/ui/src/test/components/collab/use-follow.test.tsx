@@ -75,7 +75,7 @@ const fakeView: FollowView<View> = {
 
 function Editor() {
     const follow = useFollow(provider, fakeView);
-    const mouse = useFollowMouse(provider, follow.publishes, (x, y) => ({ x, y }));
+    const mouse = useFollowMouse(provider, follow.publishes, (x, y) => ({ x, y: y + screen.y }));
     return (
         <div data-testid="page" data-follows={follow.follows} tabIndex={-1} {...mouse}>
             <FollowedPointer
@@ -100,6 +100,8 @@ async function openDocument() {
     const page = container.querySelector<HTMLElement>('[data-testid="page"]') ?? container;
     const send = (event: Event, target: EventTarget = page) => act(async () => void target.dispatchEvent(event));
     const picture = (person: string) => container.querySelector<HTMLElement>(`[aria-label="Follow ${person} Account"]`);
+    const stopButton = () =>
+        [...container.querySelectorAll<HTMLElement>('button')].find((button) => button.textContent === 'Stop') ?? null;
     // As a mouse does it: the press comes first, and focuses the button unless a handler prevents that.
     const clickOn = async (button: HTMLElement | null) => {
         if (!button) throw new Error('no button to click');
@@ -121,7 +123,7 @@ async function openDocument() {
                 }
             }),
         click: (person: string) => clickOn(picture(person)),
-        clickStop: () => clickOn(container.querySelector('[role="status"] button')),
+        clickStop: () => clickOn(stopButton()),
         press: async (key: string, target?: EventTarget) => {
             const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
             await send(event, target);
@@ -129,8 +131,8 @@ async function openDocument() {
         },
         wheel: () => send(new WheelEvent('wheel', { bubbles: true, deltaY: 40 })),
         send,
-        bar: () => container.querySelector('[role="status"] > span')?.textContent ?? null,
-        stopButton: () => container.querySelector('[role="status"] button'),
+        bar: () => container.querySelector('[role="status"]')?.textContent ?? null,
+        stopButton,
         picture,
         arrow: () => {
             const { visibility, transform } = page.querySelector<HTMLElement>('.absolute.top-0')?.style ?? {};
@@ -472,6 +474,43 @@ describe('what a tab sends', () => {
         await doc.receive({ 1: tabOf('anna', { following: ME }) });
         await doc.run(500);
         expect(doc.sent()).toMatchObject({ mouse: { x: 5, y: 6 }, view: { moved: 'cursor' } });
+    });
+
+    test('its mouse again when the content moves under it, and nothing while both stand still', async () => {
+        const doc = await openDocument();
+        await doc.receive({ 1: tabOf('anna', { following: ME }) });
+        await doc.send(new PointerEvent('pointermove', { bubbles: true, clientX: 5, clientY: 6 }));
+        await doc.run(500);
+        expect(doc.sent().mouse).toEqual({ x: 5, y: 6 });
+
+        screen.y = 3_000;
+        await doc.wheel();
+        await doc.run(200);
+        expect(doc.sent()).toMatchObject({ mouse: { x: 5, y: 3_006 }, view: { block: '3000', moved: 'mouse' } });
+        let messages = 0;
+        provider.awareness.on('update', () => messages++);
+        await doc.run(1_000);
+        expect(messages).toBe(0);
+
+        // Off the document there is no place to send, however far it scrolls on.
+        await doc.send(new PointerEvent('pointerout', { bubbles: true, relatedTarget: document.body }));
+        screen.y = 6_000;
+        await doc.run(200);
+        expect(doc.sent().mouse).toBeNull();
+    });
+
+    test('a cell that moved last stays so while the screen scrolls after it under a still mouse', async () => {
+        const doc = await openDocument();
+        await doc.receive({ 1: tabOf('anna', { following: ME }) });
+        await doc.send(new PointerEvent('pointermove', { bubbles: true, clientX: 5, clientY: 6 }));
+        await doc.run(200);
+        expect(doc.sent().view).toMatchObject({ moved: 'mouse' });
+        provider.awareness.setLocalStateField('cell', { row: 90 });
+        for (const y of [500, 1_000, 1_500]) {
+            screen.y = y;
+            await doc.run(100, 10);
+            expect(doc.sent()).toMatchObject({ mouse: { y: y + 6 }, view: { moved: 'cursor' } });
+        }
     });
 
     test('its mouse only while someone follows, at once when it rests, and nothing when it leaves', async () => {

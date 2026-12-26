@@ -243,7 +243,7 @@ function LoginButton() {
 }
 
 export function Topbar({ rootRoute }: TopbarProps) {
-    const { appName, documentTitle, isMobile } = useLayout();
+    const { appName, documentTitle, documentPeople, isMobile } = useLayout();
     const auth = useAuth();
     const isGuest = useIsGuest();
     const { data: unreadCount = 0 } = useUnreadNotificationCount(auth.user?.id ?? '');
@@ -269,7 +269,7 @@ export function Topbar({ rootRoute }: TopbarProps) {
                             <EigenLogo className="h-5 w-5" />
                         </div>
                     )}
-                    <AppLogo appName={appName.toLowerCase()} />
+                    <AppLogo appName={appName.toLowerCase()} besidePeople={!!documentPeople?.people.length} />
                 </div>
 
                 <div className="flex justify-center min-w-0">

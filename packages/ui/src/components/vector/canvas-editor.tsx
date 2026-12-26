@@ -302,6 +302,11 @@ export function CanvasEditor({
         (partials: NewVectorElement[]) => addElementsRaw(partials.map((p) => ({ ...p, frameId }))),
         [addElementsRaw, frameId],
     );
+    // Where the mouse rests in the window. The others see it on the drawing, so a pan or zoom under it moves it too.
+    const mouseRef = useRef<Point | null>(null);
+    const shareMouse = () => {
+        if (mouseRef.current) publishCursor(clientToScene(mouseRef.current.x, mouseRef.current.y));
+    };
     const {
         containerRef,
         sceneRef,
@@ -323,6 +328,7 @@ export function CanvasEditor({
         mode: viewport,
         frame: frame ? { width: frame.width, height: frame.height } : undefined,
         resetKey: frameId,
+        onMove: shareMouse,
     });
     // A coarse pointer, a finger or a stylus, gets a larger hit slop and drives the touch policy below.
     const coarse = useIsCoarsePointer();
@@ -720,7 +726,8 @@ export function CanvasEditor({
             // The arrow already exists, so the label's text is written in place. An emptied label clears the text and
             // never deletes the arrow.
             if (ed.text !== '' || !empty) sealed(undoManager, () => updateElement(ed.id, { text: empty ? '' : text }));
-            setSelectedIds([ed.id]);
+            // Another slide can end the session, and the arrow is not on that one.
+            if (visibleRef.current.some((el) => el.id === ed.id)) setSelectedIds([ed.id]);
             setTool('select');
         },
         [updateElement, undoManager, setSelectedIds, setTool],
@@ -733,24 +740,32 @@ export function CanvasEditor({
         setRichTextEditId(id);
     };
 
-    // An empty text box that paints nothing is deleted; a shape stays, because the user drew it. It reads the live
-    // element, since the session wrote through updateElement and React state may be one tick behind.
+    // An empty text box that paints nothing is deleted; a shape stays, because the user drew it. It looks in
+    // the whole scene, since the box can be on the slide the user just left.
     const closeRichText = useCallback(() => {
         const id = richTextEditRef.current;
         richTextEditRef.current = null;
         setRichTextEditId(null);
         if (!id) return;
-        const el = visibleRef.current.find((e) => e.id === id);
+        const el = elementsRef.current.find((e) => e.id === id);
         if (el && isTextBox(el) && paintsNothing(el)) {
             // Sealed on both sides: without the leading seal the delete would land inside the undo manager's 500 ms
             // window and merge into the session's last keystroke.
             sealed(undoManager, () => deleteElements([id]));
-            setSelectedIds([]);
+            setSelectedIds(selectedIds.filter((selected) => selected !== id));
             return;
         }
         // The trailing seal makes the session's writes one undo step.
         undoManager?.stopCapturing();
-    }, [deleteElements, setSelectedIds, undoManager]);
+    }, [deleteElements, selectedIds, setSelectedIds, undoManager]);
+
+    // Another slide ends the text session, whoever went there, such as Follow. An open label commits when it loses the
+    // focus.
+    const closeText = useEffectEvent(() => {
+        if (editingRef.current) containerRef.current?.focus();
+        closeRichText();
+    });
+    useEffect(() => closeText(), [frameId]);
 
     // A paste carries no coordinates, unlike a drop, so it anchors on the visible viewport center.
     const viewportCenterScene = useCallback(() => {
@@ -1176,8 +1191,9 @@ export function CanvasEditor({
         if (touch.onPointerMove(e)) return;
         // The local cursor is published on every move, throttled downstream and with no React state, so nothing
         // re-renders. Then the live gesture, if any, runs.
+        mouseRef.current = { x: e.clientX, y: e.clientY };
+        shareMouse();
         const scene = clientToScene(e.clientX, e.clientY);
-        publishCursor(scene);
         const g = gestureRef.current;
         // Pan first: a multi-point line draft leaves the surface unfrozen, so a space-pan can start mid-polyline and
         // must keep driving over the draft's trailing point.
@@ -1469,6 +1485,7 @@ export function CanvasEditor({
             // pointer may roam outside the container mid-drag.
             onPointerLeave={() => {
                 if (!gestureRef.current) {
+                    mouseRef.current = null;
                     publishCursor(null);
                     setHoveringSelectable(false);
                     drawing.onPointerLeave();

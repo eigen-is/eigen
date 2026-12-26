@@ -3,8 +3,7 @@
 // outline reads like yours, just colored, and turns with the object's angle. The host, such as a
 // slide or drawing canvas, maps the object's box to container pixels through `boxToStyle`.
 
-import type { Box } from '@workspace/lib/vector';
-import type { CSSProperties } from 'react';
+import type { Box, BoxPx } from '@workspace/lib/vector';
 
 export function RemoteSelectionRing({
     box,
@@ -12,7 +11,7 @@ export function RemoteSelectionRing({
     color,
 }: {
     box: Box;
-    boxToStyle: (box: Box) => CSSProperties;
+    boxToStyle: (box: Box) => BoxPx;
     color: string;
 }) {
     return (

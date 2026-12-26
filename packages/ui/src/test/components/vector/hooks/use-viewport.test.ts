@@ -182,6 +182,18 @@ describe('useViewport on the infinite canvas', () => {
         h.unmount();
     });
 
+    test('show goes to the viewport it is given, and extent is the size the canvas has now', () => {
+        const h = mount({}, { width: 1600, height: 1000 });
+        expect(h.state.extent()).toEqual({ width: 1600, height: 1000 });
+        h.resize({ width: 800, height: 600 });
+        expect(h.state.extent()).toEqual({ width: 800, height: 600 });
+
+        const theirs = { zoom: 2, scrollX: -30, scrollY: 40 };
+        act(() => h.state.show(theirs));
+        expect(h.state.viewportRef.current).toEqual(theirs);
+        h.unmount();
+    });
+
     test('centerOn brings a scene point to the container center at the current zoom', () => {
         const h = mount({ mode: 'infinite' }, { width: 1600, height: 1000 });
         act(() => h.state.centerOn(300, -200));
