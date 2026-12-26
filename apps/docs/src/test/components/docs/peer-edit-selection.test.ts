@@ -91,7 +91,7 @@ const enter = (line: number, offset: number) => (editor: TestEditor) => {
     caret(line, offset)(editor);
     editor.commands.splitBlock();
 };
-const insert = (line: number, offset: number, value: string) => (editor: TestEditor) =>
+const insert = (line: number, offset: number, value: string | JSONContent) => (editor: TestEditor) =>
     editor.commands.insertContentAt(lines(editor)[line].start + offset, value);
 // Puts the block at `from` before the one that is then at `to`, as a drag does.
 const move = (from: number, to: number) => (editor: TestEditor) => {
@@ -104,13 +104,13 @@ const move = (from: number, to: number) => (editor: TestEditor) => {
 };
 const type = (editor: TestEditor, value: string) => editor.view.dispatch(editor.state.tr.insertText(value));
 
+type Case = [
+    string,
+    { doc: JSONContent[]; mine: (me: TestEditor) => void; edit: (peer: TestEditor) => void; expected: string[] },
+];
+
 // The person has `mine` selected, the peer edits, and the person types NEW.
-test.each<
-    [
-        string,
-        { doc: JSONContent[]; mine: (me: TestEditor) => void; edit: (peer: TestEditor) => void; expected: string[] },
-    ]
->([
+test.each<Case>([
     // Yjs has the position right, and the text at it says nothing.
     [
         'a word in a cell, and a peer adds a row above',
@@ -228,6 +228,34 @@ test.each<
             expected: ['NEW', 'ab', 'X'],
         },
     ],
+    [
+        'a caret, and a peer puts an equation before it in its line',
+        {
+            doc: [paragraph('Mine and theirs')],
+            mine: caret(0, 11),
+            edit: insert(0, 4, equation),
+            expected: ['Mine# and thNEWeirs'],
+        },
+    ],
+    // A place after an equation keeps to the equation, as one after a letter does.
+    [
+        'a range that ends in an equation, and a peer types after it',
+        {
+            doc: [paragraph('Area ', equation)],
+            mine: wholeLine(0),
+            edit: insert(0, 6, ' theirs'),
+            expected: ['NEW theirs'],
+        },
+    ],
+    [
+        'nothing at a caret after an equation, and a peer types there',
+        {
+            doc: [paragraph('Area ', equation)],
+            mine: caret(0, 6),
+            edit: insert(0, 6, ' theirs'),
+            expected: ['Area #NEW theirs'],
+        },
+    ],
     // A selected equation is held itself, not the place it stands at.
     [
         'a selected equation, and a peer types right before it',
@@ -248,6 +276,18 @@ test.each<
         },
     ],
     [
+        'the third of three equal equations, and a peer makes their lines a quote',
+        {
+            doc: [paragraph(equation), paragraph(equation), paragraph(equation)],
+            mine: equationIn(2),
+            edit: (peer) => {
+                peer.commands.setTextSelection({ from: lines(peer)[0].start, to: lines(peer)[2].start });
+                peer.commands.toggleBlockquote();
+            },
+            expected: ['#', '#', 'NEW'],
+        },
+    ],
+    [
         'nothing, when a peer deletes the selected equation',
         {
             doc: [paragraph('Area ', equation, 'here')],
@@ -257,6 +297,24 @@ test.each<
                 peer.commands.deleteSelection();
             },
             expected: ['Area NEWhere'],
+        },
+    ],
+    [
+        "nothing, when a peer deletes the doc's first line with the selected equation in it",
+        {
+            doc: [paragraph('Area ', equation), paragraph('Below')],
+            mine: equationIn(0),
+            edit: (peer) => peer.commands.deleteRange({ from: 0, to: 8 }),
+            expected: ['NEWBelow'],
+        },
+    ],
+    [
+        'nothing, when a peer deletes the line of the selected equation above a horizontal rule',
+        {
+            doc: [paragraph('Above'), paragraph(equation), { type: 'horizontalRule' }, paragraph('Below')],
+            mine: equationIn(1),
+            edit: (peer) => peer.commands.deleteRange({ from: 7, to: 10 }),
+            expected: ['Above', 'NEWBelow'],
         },
     ],
 ])('typing replaces only %s', (_, { doc, mine, edit, expected }) => {
@@ -286,16 +344,67 @@ test("selected cells stay selected through a peer's typing above them", () => {
 });
 
 // A tab back online sends what it did meanwhile as one update.
-test('a caret stays at its text when one update holds two edits of its line', () => {
-    const { me, peer, apart } = twoTabs(paragraph('Old ', equation, 'and mine'));
-    caret(0, 7)(me);
+test.each<Case>([
+    [
+        'deletes the start of its line and presses Enter',
+        {
+            doc: [paragraph('Old ', equation, 'and mine')],
+            mine: caret(0, 7),
+            edit: (peer) => {
+                peer.commands.deleteRange({ from: 1, to: 5 });
+                enter(0, 1)(peer);
+            },
+            expected: ['#', 'anNEWd mine'],
+        },
+    ],
+    [
+        'presses Enter before it and types a letter',
+        {
+            doc: [paragraph('Mine and theirs')],
+            mine: caret(0, 11),
+            edit: (peer) => {
+                enter(0, 4)(peer);
+                insert(1, 0, 'x')(peer);
+            },
+            expected: ['Mine', 'x and thNEWeirs'],
+        },
+    ],
+    [
+        'makes its line a heading and types at the end',
+        {
+            doc: [paragraph('Mine')],
+            mine: caret(0, 2),
+            edit: (peer) => {
+                caret(0, 0)(peer);
+                peer.commands.setHeading({ level: 1 });
+                insert(0, 4, ' x')(peer);
+            },
+            expected: ['MiNEWne x'],
+        },
+    ],
+    // Yjs tidies the bold after the split, in a second transaction of the same update.
+    [
+        'presses Enter before a word this tab made bold',
+        {
+            doc: [paragraph('one two three four')],
+            mine: (me) => {
+                me.commands.setTextSelection({ from: 5, to: 8 });
+                me.commands.toggleBold();
+                caret(0, 15)(me);
+            },
+            edit: enter(0, 3),
+            expected: ['one', ' two three fNEWour'],
+        },
+    ],
+])('a caret stays at its text when a peer, in one update, %s', (_, { doc, mine, edit, expected }) => {
+    const { me, peer, apart } = twoTabs(...doc, paragraph('End'));
     apart(() => {
-        peer.commands.deleteRange({ from: 1, to: 5 });
-        enter(0, 1)(peer);
+        mine(me);
+        edit(peer);
     });
     type(me, 'NEW');
-    expect(textOf(me).slice(0, 2)).toEqual(['#', 'anNEWd mine']);
-    expect(textOf(peer)).toEqual(textOf(me));
+    expect(textOf(me)).toEqual([...expected, 'End']);
+    expect(textOf(peer)).toEqual([...expected, 'End']);
 });
 
 // A selection of cells in two tables can't be made. An error there would lose the peer's edit, as this tab's next key

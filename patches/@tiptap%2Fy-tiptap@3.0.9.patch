@@ -1,5 +1,5 @@
 diff --git a/dist/y-tiptap.js b/dist/y-tiptap.js
-index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..0008c729ec182cf5324aff6eb5ced970330f3275 100644
+index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..ccad4643eb8d678238f885fb8d02fce745f42e4a 100644
 --- a/dist/y-tiptap.js
 +++ b/dist/y-tiptap.js
 @@ -170,6 +170,7 @@ const ySyncPlugin = (yXmlFragment, {
@@ -21,7 +21,7 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..0008c729ec182cf5324aff6eb5ced970
          if (binding.prosemirrorView !== null) {
            if (
              change !== undefined &&
-@@ -283,38 +288,79 @@ const ySyncPlugin = (yXmlFragment, {
+@@ -283,53 +288,90 @@ const ySyncPlugin = (yXmlFragment, {
    return plugin
  };
  
@@ -51,7 +51,7 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..0008c729ec182cf5324aff6eb5ced970
 +// Patched (Eigen, patches/): where the text at a position went, or null when it didn't move, as Yjs has the position right
 +// then. Yjs can't move text: an Enter, a join or a drag deletes letters and writes the same ones elsewhere, in one
 +// transaction. So the run of deleted letters at the position is looked up among the runs written. Of equal runs, the first
-+// goes with the first. An image or another node in a line counts as a letter, and so does the end of a line.
++// goes with the first. An image or another node in a line counts as a letter, and an empty line is a run of its own.
 +const findMovedText = (binding, transaction, { item: beside, type: held, assoc }) => {
 +  if (beside !== null && !Y.isDeleted(transaction.deleteSet, beside)) return null
 +  const isNew = ({ id }) => id.clock >= (transaction.beforeState.get(id.client) ?? 0);
@@ -71,29 +71,32 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..0008c729ec182cf5324aff6eb5ced970
 +        const child = content instanceof Y.ContentType ? content.type : null;
 +        if (child instanceof Y.XmlText) visit(child, line);
 +        else if (!isChanged(item)) line.run = null;
-+        else for (let i = 0; i < length; i++) add(line, { char: child ? '\ufffc' : content.str[i], id: Y.createID(id.client, id.clock + i), type, index: index + i });
++        else for (let i = 0; i < length; i++) add(line, { char: child ? `<${child.nodeName}>` : content.str[i], id: Y.createID(id.client, id.clock + i), type, index: index + i });
 +        if (child instanceof Y.XmlElement && (isChanged(item) || transaction.changedParentTypes.has(child))) {
 +          const inner = { run: null };
-+          const end = visit(child, inner);
-+          if (isChanged(item)) add(inner, { char: '', id: null, type: child, index: end });
++          visit(child, inner);
++          if (isChanged(item) && inner.run === null) add(inner, { char: '', id: null, type: child, index: 0 });
 +        }
 +        index += length;
 +      }
-+      return index
 +    };
 +    visit(binding.type, { run: null });
 +    return runs
 +  };
 +  const gone = readRuns((item) => !isNew(item) && (!item.deleted || isGone(item)), isGone);
-+  const isMine = ({ char, id, type, index }) => beside !== null
++  const isMine = ({ id, type, index }) => beside !== null
 +    ? Y.compareIDs(id, beside)
-+    : Y.compareIDs(type._item?.id ?? null, held) && (assoc < 0 ? index === 0 : char === '');
++    : Y.compareIDs(type._item?.id ?? null, held) && index === 0;
 +  const mine = gone.find((run) => run.some(isMine));
 +  if (mine === undefined) return null
 +  const written = readRuns((item) => !item.deleted, isNew);
-+  const textOf = (run) => run.map(({ char }) => char).join('');
-+  const isSame = (run) => textOf(run) === textOf(mine);
-+  const moved = written.filter(isSame)[gone.filter(isSame).indexOf(mine)]?.[mine.findIndex(isMine)];
++  const isSame = (run) => run.length === mine.length && run.every(({ char }, i) => char === mine[i].char);
++  const twins = written.filter(isSame);
++  // Letters or an image that the edit put right beside the moved ones are in their run.
++  const run = twins[gone.filter(isSame).indexOf(mine)] ??
++    written.map((run) => run.slice(-mine.length)).find(isSame) ??
++    written.map((run) => run.slice(0, mine.length)).find(isSame);
++  const moved = run?.[mine.findIndex(isMine)];
 +  if (moved === undefined) return null
 +  const index = beside !== null && assoc < 0 ? moved.index + 1 : moved.index;
 +  const relPos = Y.createRelativePositionFromTypeIndex(moved.type, index, assoc);
@@ -127,32 +130,65 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..0008c729ec182cf5324aff6eb5ced970
    if (relSel !== null && relSel.anchor !== null && relSel.head !== null) {
      if (relSel.type === 'all') {
        tr.setSelection(new AllSelection(tr.doc));
-@@ -328,7 +374,8 @@ const restoreRelativeSelection = (tr, relSel, binding, oldDoc) => {
-       // anchor is null when the referenced node was deleted or moved out of
-       // binding.type by a remote update; resolving null would throw.
-       if (anchor !== null) {
+     } else if (relSel.type === 'node') {
+-      const anchor = relativePositionToAbsolutePosition(
+-        binding.doc,
+-        binding.type,
+-        relSel.anchor,
+-        binding.mapping
+-      );
+-      // anchor is null when the referenced node was deleted or moved out of
+-      // binding.type by a remote update; resolving null would throw.
+-      if (anchor !== null) {
 -        tr.setSelection(createSafeNodeSelection(tr, anchor));
-+        // Patched (Eigen, patches/): a caret. The library selected the node that stood next, and the next key overwrote it.
-+        tr.setSelection(TextSelection.near(tr.doc.resolve(anchor)));
-       }
+-      }
++      // Patched (Eigen, patches/): a caret. The library selected the node that stood next, and the next key overwrote it.
++      const anchor = relativePositionToAbsolutePosition(binding.doc, binding.type, relSel.anchor, binding.mapping) ?? 1;
++      const $at = tr.doc.resolve(anchor);
++      tr.setSelection(TextSelection.between($at, $at));
      } else if (relSel.type === 'nodeRange') {
        const anchor = relativePositionToAbsolutePosition(
-@@ -360,10 +407,10 @@ const restoreRelativeSelection = (tr, relSel, binding, oldDoc) => {
-         relSel.head,
-         binding.mapping
-       );
+         binding.doc,
+@@ -348,54 +390,18 @@ const restoreRelativeSelection = (tr, relSel, binding, oldDoc) => {
+         tr.setSelection(selection);
+       }
+     } else {
+-      let anchor = relativePositionToAbsolutePosition(
+-        binding.doc,
+-        binding.type,
+-        relSel.anchor,
+-        binding.mapping
+-      );
+-      let head = relativePositionToAbsolutePosition(
+-        binding.doc,
+-        binding.type,
+-        relSel.head,
+-        binding.mapping
+-      );
 -      if (oldDoc != null) {
 -        anchor = recoverSelectionEndpoint(tr.doc, oldDoc, relSel.absAnchor, anchor);
 -        head = recoverSelectionEndpoint(tr.doc, oldDoc, relSel.absHead, head);
 -      }
+-      // Collapse to the surviving endpoint instead of dropping the selection;
+-      // an unset selection maps through the full-doc replace to the doc start.
+-      if (anchor === null) {
+-        anchor = head;
+-      }
+-      if (head === null) {
+-        head = anchor;
+-      }
+-      if (anchor !== null && head !== null) {
+-        tr.setSelection(TextSelection.between(tr.doc.resolve(anchor), tr.doc.resolve(head)));
+-      }
 +      // Patched (Eigen, patches/): follows text that moved and trusts Yjs for the rest. The library searched by text and place,
-+      // took right positions for wrong ones, and the next key overwrote another cell. Null is the start of the first line.
-+      anchor = findMovedText(binding, transaction, relSel.anchor) ?? anchor ?? 1;
-+      head = findMovedText(binding, transaction, relSel.head) ?? head ?? 1;
-       // Collapse to the surviving endpoint instead of dropping the selection;
-       // an unset selection maps through the full-doc replace to the doc start.
-       if (anchor === null) {
-@@ -379,23 +426,6 @@ const restoreRelativeSelection = (tr, relSel, binding, oldDoc) => {
++      // took right positions for wrong ones, and the next key overwrote another cell. Yjs has none for the start of the
++      // doc's first line.
++      const [$anchor, $head] = [relSel.anchor, relSel.head].map((relPos) => tr.doc.resolve(
++        findMovedText(binding, transaction, relPos) ??
++        relativePositionToAbsolutePosition(binding.doc, binding.type, relPos, binding.mapping) ?? 1
++      ));
++      tr.setSelection(TextSelection.between($anchor, $head));
+     }
    }
  };
  
@@ -176,16 +212,21 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..0008c729ec182cf5324aff6eb5ced970
  /**
   * Safely reconstructs a NodeRangeSelection from resolved absolute positions.
   *
-@@ -439,20 +469,27 @@ const createSafeNodeRangeSelection = (tr, anchor, head, depth) => {
+@@ -439,22 +445,32 @@ const createSafeNodeRangeSelection = (tr, anchor, head, depth) => {
   */
  const getRelativeSelection = (pmbinding, state) => {
    const type = /** @type {any} */ (state.selection).jsonID;
 +  const { unwritten } = ySyncPluginKey.getState(state);
-+  const relative = (pos) => absolutePositionToRelativePosition(
-+    unwritten.reduce((at, mapping) => mapping.map(at), pos),
-+    pmbinding.type,
-+    pmbinding.mapping
-+  );
++  const relative = (pos) => {
++    const relPos = absolutePositionToRelativePosition(
++      unwritten.reduce((at, mapping) => mapping.map(at), pos),
++      pmbinding.type,
++      pmbinding.mapping
++    );
++    // After an image it sticks to the image, as it does to a letter. At the line's end it took in what a peer typed there.
++    const at = Y.createAbsolutePositionFromRelativePosition(relPos, pmbinding.doc);
++    return at?.type instanceof Y.XmlElement && at.index > 0 ? Y.createRelativePositionFromTypeIndex(at.type, at.index, -1) : relPos
++  };
 +  // Patched (Eigen, patches/): the selected node, or the first and the last selected cell, by its own Yjs item. A position
 +  // sticks to the letter before the node, so a peer's letter typed between the two was selected instead.
 +  const { node, $anchorCell, $headCell } = /** @type {any} */ (state.selection);
@@ -209,12 +250,14 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..0008c729ec182cf5324aff6eb5ced970
 -      pmbinding.type,
 -      pmbinding.mapping
 -    ),
+-    absAnchor: state.selection.anchor,
+-    absHead: state.selection.head
 +    anchor: relative(state.selection.anchor),
-+    head: relative(state.selection.head),
-     absAnchor: state.selection.anchor,
-     absHead: state.selection.head
++    head: relative(state.selection.head)
    }
-@@ -779,9 +816,11 @@ class ProsemirrorBinding {
+ };
+ 
+@@ -779,9 +795,11 @@ class ProsemirrorBinding {
        );
        transaction.changed.forEach(delType);
        transaction.changedParentTypes.forEach(delType);
@@ -229,7 +272,7 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..0008c729ec182cf5324aff6eb5ced970
        const fragmentContent = this.type.toArray().map((t) =>
          createNodeIfNotExists(
            /** @type {Y.XmlElement | Y.XmlHook} */ (t),
-@@ -789,14 +828,16 @@ class ProsemirrorBinding {
+@@ -789,14 +807,16 @@ class ProsemirrorBinding {
            this
          )
        ).filter((n) => n !== null);
@@ -248,7 +291,17 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..0008c729ec182cf5324aff6eb5ced970
        tr = tr.setMeta(ySyncPluginKey, { isChangeOrigin: true, isUndoRedoOperation: transaction.origin instanceof Y.UndoManager });
        if (
          this.beforeTransactionSelection !== null && this._isLocalCursorInView()
-@@ -813,6 +854,8 @@ class ProsemirrorBinding {
+@@ -804,6 +824,9 @@ class ProsemirrorBinding {
+         tr.scrollIntoView();
+       }
+       this.prosemirrorView.dispatch(tr);
++      // Patched (Eigen, patches/): one update can make two transactions, as Yjs tidies formats after a split, and the second
++      // must start from the selection the first one gave.
++      this.beforeTransactionSelection = getRelativeSelection(this, this.prosemirrorView.state);
+     });
+   }
+ 
+@@ -813,6 +836,8 @@ class ProsemirrorBinding {
    _prosemirrorChanged (doc) {
      this.doc.transact(() => {
        updateYFragment(this.doc, this.type, doc, this);
@@ -257,7 +310,7 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..0008c729ec182cf5324aff6eb5ced970
        this.beforeTransactionSelection = getRelativeSelection(
          this,
          this.prosemirrorView.state
-@@ -841,6 +884,10 @@ class ProsemirrorBinding {
+@@ -841,6 +866,10 @@ class ProsemirrorBinding {
    }
  }
  
@@ -268,7 +321,7 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..0008c729ec182cf5324aff6eb5ced970
  /**
   * @private
   * @param {Y.XmlElement | Y.XmlHook} el
-@@ -860,7 +907,7 @@ const createNodeIfNotExists = (
+@@ -860,7 +889,7 @@ const createNodeIfNotExists = (
    computeYChange
  ) => {
    const node = /** @type {PModel.Node} */ (meta.mapping.get(el));
@@ -277,7 +330,7 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..0008c729ec182cf5324aff6eb5ced970
      if (el instanceof Y.XmlElement) {
        return createNodeFromYElement(
          el,
-@@ -965,6 +1012,7 @@ const createNodeFromYElement = (
+@@ -965,6 +994,7 @@ const createNodeFromYElement = (
      }
      const node = schema.node(el.nodeName, attrs, children);
      meta.mapping.set(el, node);
@@ -285,3 +338,13 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..0008c729ec182cf5324aff6eb5ced970
      return node
    } catch (e) {
      // an error occured while creating the node. This is probably a result of a concurrent action.
+@@ -1982,7 +2012,8 @@ const relativePositionToAbsolutePosition = (y, documentType, relPos, mapping) =>
+     // @ts-ignore
+     if (parent._item === null || !parent._item.deleted) {
+       pos += 1; // the start tag
+-      let n = /** @type {Y.AbstractType} */ (parent)._first;
++      // Patched (Eigen, patches/): _start, as _first skips a deleted first line, whose place then read as the end of the doc.
++      let n = /** @type {Y.AbstractType} */ (parent)._start;
+       // now iterate until we found type
+       while (n !== null) {
+         const contentType = /** @type {Y.ContentType} */ (n.content).type;
