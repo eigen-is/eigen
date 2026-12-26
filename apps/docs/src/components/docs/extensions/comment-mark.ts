@@ -96,12 +96,15 @@ function lineUnderPointer(anchor: Element, { clientX, clientY }: React.MouseEven
     return line ?? anchor.getBoundingClientRect();
 }
 
-// A node that holds a card attribute and is selected alone takes the new card there. Any other range takes it as the
-// comment mark on its text.
-export function addCommentAnchor(editor: Editor, { from, to }: { from: number; to: number }, cardId: string): void {
-    const node = editor.state.doc.nodeAt(from);
+// A node that holds a card attribute and is selected alone takes the new card there. Any other selection takes it as the
+// comment mark on its text. False, with nothing written, when the selection holds nothing to anchor on.
+export function addCommentAnchor(editor: Editor, cardId: string): false | undefined {
+    if (!canAnchorComment(editor.state)) return false;
+    const { doc, selection, tr } = editor.state;
+    const { from, to } = selection;
+    const node = doc.nodeAt(from);
     if (node && anchorsByAttribute(node) && to === from + node.nodeSize) {
-        editor.view.dispatch(editor.state.tr.setNodeAttribute(from, COMMENT_CARD_ATTRIBUTE, cardId));
+        editor.view.dispatch(tr.setNodeAttribute(from, COMMENT_CARD_ATTRIBUTE, cardId));
         return;
     }
     editor.chain().focus().setTextSelection({ from, to }).setComment(cardId).run();

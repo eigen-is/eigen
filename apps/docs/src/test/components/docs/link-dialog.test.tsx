@@ -11,11 +11,13 @@ import { withBrowserFrames } from '../../fixtures/browser-frames';
 
 installHappyDom();
 
-const { act, createElement, useState } = await import('react');
+const { act, createElement, useEffect } = await import('react');
 const { Editor } = await import('@tiptap/react');
 const { getDocExtensions } = await import('@workspace/lib/docs/eigendoc');
 const { MenuSections } = await import('@workspace/ui/components/context-menu');
-const { LinkDialog, linkDialogTarget } = await import('../../../components/docs/link-dialog');
+const { linkDialogTarget } = await import('../../../components/docs/link-at');
+const { LinkDialog } = await import('../../../components/docs/link-dialog');
+const { useLinkDialog } = await import('../../../components/docs/hooks/use-link-dialog');
 const { linkMenuSections } = await import('../../../components/docs/link-menu-sections');
 const { keepEditorFocus } = await import('../../../components/docs/editor-toolbar');
 
@@ -57,18 +59,15 @@ const resetDoc = () => {
 
 beforeEach(resetDoc);
 
-function LinkHost({ target }: { target: ReturnType<typeof linkDialogTarget> }) {
-    const [open, setOpen] = useState(true);
-    return createElement(LinkDialog, {
-        ...target,
-        open,
-        onOpenChange: setOpen,
-        onCloseAutoFocus: keepEditorFocus(editor),
-    });
+// Opens on the selection as it mounts.
+function LinkHost() {
+    const { linkDialog, openLinkDialog } = useLinkDialog(editor);
+    useEffect(openLinkDialog, []);
+    return linkDialog && createElement(LinkDialog, { ...linkDialog, onCloseAutoFocus: keepEditorFocus(editor) });
 }
 
 async function openDialog() {
-    ({ unmount } = await renderInDocument(createElement(LinkHost, { target: linkDialogTarget(editor) })));
+    ({ unmount } = await renderInDocument(createElement(LinkHost)));
 }
 
 const title = () => document.querySelector('[role="dialog"] h2')?.textContent;
@@ -103,7 +102,7 @@ test('the link dialog keeps the dialog contract', async () => {
         render: () => {
             resetDoc();
             editor.commands.setTextSelection(5);
-            return createElement(LinkHost, { target: linkDialogTarget(editor) });
+            return createElement(LinkHost);
         },
         submitLabel: 'Apply',
         firstField: 'Display text',
@@ -181,6 +180,20 @@ test('on a link the dialog edits that link whole, and its formatting stays', asy
     expect(editor.getJSON().content?.[0]?.content?.[1]?.marks).toContainEqual({ type: 'bold' });
 });
 
+// The address it opens with is its link's, though the selection starts before that link.
+test('a selection wider than its link takes the new address on all of it', async () => {
+    editor.commands.setContent(LINKED);
+    editor.commands.setTextSelection({ from: 1, to: 13 });
+    await openDialog();
+    await type('Link address', 'https://eigen.is/docs');
+    await click('Apply');
+    expect(runs().map(([text, hrefs]) => [text, hrefs?.[0]])).toEqual([
+        ['see ', 'https://eigen.is/docs'],
+        ['the ', 'https://eigen.is/docs'],
+        ['docs', 'https://eigen.is/docs'],
+    ]);
+});
+
 test.each([
     ['start', 5],
     ['end', 13],
@@ -213,8 +226,8 @@ test('Cancel on a link leaves the caret where it was', async () => {
 
 async function openLinkMenu(href: string, onEdit = () => {}) {
     editor.commands.setContent(LINKED);
-    editor.commands.setTextSelection(1);
-    const rows = linkMenuSections(editor, { from: 5, to: 13, href }, onEdit);
+    editor.commands.setTextSelection(10);
+    const rows = linkMenuSections(editor, href, onEdit);
     ({ unmount } = await renderOpenMenu(createElement(MenuSections, rows)));
 }
 
@@ -240,6 +253,7 @@ test('Edit link hands the link to the dialog, and Remove link unlinks it all', a
     await openLinkMenu('https://eigen.is', onEdit);
     await clickRow('Edit link');
     expect(onEdit).toHaveBeenCalledTimes(1);
+    expect(linkDialogTarget(editor)).toEqual({ from: 5, to: 13, href: 'https://eigen.is' });
     await unmount();
 
     await openLinkMenu('https://eigen.is');

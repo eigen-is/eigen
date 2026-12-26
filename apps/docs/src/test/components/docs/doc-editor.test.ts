@@ -18,7 +18,7 @@ const { BAND_EXCLUDED_NODES, DEFAULT_PAGE_SETUP, getDocExtensions, PAGE_ROOT, pa
 );
 const { FLAT_CHART_LOOK } = await import('@workspace/lib/charts');
 const { writeEigenClipboard } = await import('@workspace/lib/clipboard');
-const { linkDialogTarget } = await import('../../../components/docs/link-dialog');
+const { linkDialogTarget } = await import('../../../components/docs/link-at');
 const { createDocUndoManager } = await import('../../../components/docs/page-setup');
 const { sampleChartParts } = await import('../../fixtures/chart-parts');
 const { destroyDocEditors, linkedDocs, mountDocEditor } = await import('../../fixtures/doc-editor');
