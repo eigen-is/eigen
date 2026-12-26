@@ -129,8 +129,6 @@ export function handleCellAreaMouseDown(
     if (e.shiftKey) {
         extendSelection(ctx, { row, column });
     } else if (e.ctrlKey || e.metaKey) {
-        // Cmd/Ctrl+click on a selected cell deselects it. A duplicate range would collide on the overlay's React key
-        // and leave a stuck highlight until reload.
         const { selections } = ctx;
         if (!selections) return;
         const held = selections.find((selection) => holds(selection, row, column));

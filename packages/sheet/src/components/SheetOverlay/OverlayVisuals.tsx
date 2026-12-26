@@ -156,9 +156,10 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
             <div className="sheet-cell-selected-move" onMouseDown={(e) => e.preventDefault()} />
             {selections && selections.length > 0 && (
                 <div>
-                    {selections.map((selection) => (
+                    {selections.map((selection, at) => (
                         <div
-                            key={`${selection.row[0]}-${selection.row[1]}-${selection.column[0]}-${selection.column[1]}`}
+                            // biome-ignore lint/suspicious/noArrayIndexKey: one range may be selected twice
+                            key={at}
                             className="sheet-cell-selected"
                             style={{
                                 left: selection.left_move,

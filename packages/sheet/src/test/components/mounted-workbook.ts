@@ -145,8 +145,10 @@ export async function mountWorkbook(specs: SheetSpec[], pane: () => ReactNode, h
         key,
         pressCell: (row: number, column: number, init: MouseEventInit = {}) =>
             press(CELLS, { ...at(row, column), ...init }),
-        pressColumn: (column: number) => press('.sheet-col-header', { ...at(0, column), clientY: -5 }),
-        pressRow: (row: number) => press('.sheet-row-header', { ...at(row, 0), clientX: -5 }),
+        pressColumn: (column: number, init: MouseEventInit = {}) =>
+            press('.sheet-col-header', { ...at(0, column), clientY: -5, ...init }),
+        pressRow: (row: number, init: MouseEventInit = {}) =>
+            press('.sheet-row-header', { ...at(row, 0), clientX: -5, ...init }),
         dragCells: async (from: [number, number], to: [number, number]) => {
             await send(CELLS, 'mousedown', at(...from));
             await send(CELLS, 'mousemove', at(...to));

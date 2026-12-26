@@ -10,6 +10,7 @@ const { selectionText } = await import('../../../state');
 
 const CELLS = '.sheet-cell-table';
 const ADD = { metaKey: true };
+type Grid = Awaited<ReturnType<typeof mount>>;
 
 async function mount() {
     const grid = await mountWorkbook([{ id: 's1', name: 'One', cells: { A1: 1, D5: 2 } }], () => null);
@@ -84,4 +85,17 @@ test("a double click on the last range's border opens its active cell, not the f
     await grid.send(CELLS, 'mouseup', { ...grid.at(4, 3), ...ADD });
     await grid.send(grid.handleOf(1, '.sheet-cs-draghandle'), 'dblclick', grid.at(4, 3));
     expect(grid.context().editingCellPosition).toEqual([7, 5]);
+});
+
+// React keeps the second of two highlights with one key on the page.
+test.each([
+    ['row', (grid: Grid) => grid.pressRow(2, ADD)],
+    ['column', (grid: Grid) => grid.pressColumn(2, ADD)],
+] as const)('a %s Cmd-clicked twice leaves no highlight behind', async (_, press) => {
+    const grid = await mount();
+    await grid.pressCell(0, 0);
+    await press(grid);
+    await press(grid);
+    await grid.pressCell(1, 1);
+    expect(grid.ranges().length).toBe(1);
 });
