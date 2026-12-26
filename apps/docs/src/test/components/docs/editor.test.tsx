@@ -1989,8 +1989,9 @@ test('the outline lies over the scroll box, as a panel does, so the page keeps i
     await pick('Show outline');
     const title = [...document.querySelectorAll('.eigen-toolbar-title')].find((t) => t.textContent === 'Outline');
     const scroller = bodyView()?.closest('.overflow-y-scroll');
-    expect(scroller?.parentElement).toBeTruthy();
-    expect(title?.closest('.pointer-events-none')?.parentElement).toBe(scroller?.parentElement);
+    const overlay = title?.closest('.pointer-events-none');
+    expect(overlay?.classList.contains('absolute')).toBe(true);
+    expect(overlay?.parentElement === scroller?.parentElement?.parentElement).toBe(true);
 });
 
 test.each([

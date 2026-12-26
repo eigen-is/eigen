@@ -861,163 +861,170 @@ const TiptapEditor = ({
                                     {pageStylesheet(pageSetup, '[data-document]')}
                                     {pageless && `\n${pagelessStylesheet}`}
                                 </style>
-                                <div
-                                    ref={setScrollContainer}
-                                    className={cn(
-                                        'h-full w-full overflow-y-scroll p-4',
-                                        // A page-less doc has no paper, so the whole view is its white, in dark mode
-                                        // too.
-                                        pageless ? 'eigen-paper bg-white' : 'bg-muted',
-                                        needsScale && 'overflow-x-hidden',
-                                    )}
-                                    {...mouseHandlers}
-                                    onPointerDownCapture={(e) => {
-                                        pressedRef.current = e.target;
-                                    }}
-                                    onClick={(e) => {
-                                        // Safari gives a drag from the page to the grey a click here, which began there.
-                                        const pressed = pressedRef.current ?? e.target;
-                                        pressedRef.current = null;
-                                        // A press in the text changes the selection, which ends a crop too.
-                                        if (pressed instanceof Element && !activeEditor.view.dom.contains(pressed)) {
-                                            endCropping(activeEditor);
-                                        }
-                                        if (pressed === scrollContainerRef.current && !editingBand) {
-                                            editor.commands.blur();
-                                        }
-                                    }}
-                                    // A press outside an edited band or an open story keeps the caret, as it would
-                                    // focus nothing and Esc and typing would reach nothing. One in the body leaves.
-                                    onMouseDown={
-                                        story.anchor && !editingBand
-                                            ? (e) => {
-                                                  const target = e.target;
-                                                  if (
-                                                      !(target instanceof Element) ||
-                                                      !e.currentTarget.contains(target) ||
-                                                      e.defaultPrevented ||
-                                                      story.editor?.view.dom.contains(target)
-                                                  ) {
-                                                      return;
-                                                  }
-                                                  if (target.closest('[data-page-body]')) story.close();
-                                                  else e.preventDefault();
-                                              }
-                                            : editingBand
-                                              ? (e) => {
-                                                    const target = e.target;
-                                                    if (
-                                                        !(target instanceof Element) ||
-                                                        !e.currentTarget.contains(target)
-                                                    ) {
-                                                        return;
-                                                    }
-                                                    if (target.closest('[data-page-body]')) {
-                                                        setEditingBand(null);
-                                                        return;
-                                                    }
-                                                    const pressed = BAND_ROOTS.find((root) =>
-                                                        bands[root].view.dom.contains(target),
-                                                    );
-                                                    if (pressed === editingBand) return;
-                                                    e.preventDefault();
-                                                    if (pressed)
-                                                        enterBand(pressed, { left: e.clientX, top: e.clientY });
-                                                }
-                                              : undefined
-                                    }
-                                >
+                                {/* Isolated, so the outline and the panels after it cover the arrow of the person you
+                                    follow. */}
+                                <div className="relative isolate h-full">
                                     <div
-                                        data-document="true"
-                                        data-pageless={pageless || undefined}
+                                        ref={setScrollContainer}
                                         className={cn(
-                                            // eigen-paper keeps the page light, in dark mode too, and isolate makes
-                                            // the figures behind the text draw on the paper, at every scale.
-                                            'eigen-paper isolate grid grid-rows-[auto_1fr_auto_auto] bg-white',
-                                            pageless
-                                                ? 'min-h-full'
-                                                : 'rounded-lg shadow-sm shadow-transparent print:shadow-none',
-                                            !pageless && !needsScale && 'min-h-full m-auto',
+                                            'h-full w-full overflow-y-scroll p-4',
+                                            // A page-less doc has no paper, so the whole view is its white, in dark mode
+                                            // too.
+                                            pageless ? 'eigen-paper bg-white' : 'bg-muted',
+                                            needsScale && 'overflow-x-hidden',
                                         )}
-                                        ref={setDocumentEl}
-                                        // The doc's Normal, which the body and the bands draw unformatted text in.
-                                        style={{
-                                            ...normalStyleProperties(normalStyle),
-                                            ...breakoutProperty,
-                                            ...(needsScale
-                                                ? {
-                                                      transform: `scale(${canvasScale})`,
-                                                      transformOrigin: 'top left',
-                                                      marginBottom: -(1 - canvasScale) * docHeight,
-                                                  }
-                                                : !pageless &&
-                                                  canvasShift > 0 && {
-                                                      transform: `translateX(${-canvasShift}px)`,
-                                                  }),
+                                        {...mouseHandlers}
+                                        onPointerDownCapture={(e) => {
+                                            pressedRef.current = e.target;
                                         }}
+                                        onClick={(e) => {
+                                            // Safari gives a drag from the page to the grey a click here, which began there.
+                                            const pressed = pressedRef.current ?? e.target;
+                                            pressedRef.current = null;
+                                            // A press in the text changes the selection, which ends a crop too.
+                                            if (
+                                                pressed instanceof Element &&
+                                                !activeEditor.view.dom.contains(pressed)
+                                            ) {
+                                                endCropping(activeEditor);
+                                            }
+                                            if (pressed === scrollContainerRef.current && !editingBand) {
+                                                editor.commands.blur();
+                                            }
+                                        }}
+                                        // A press outside an edited band or an open story keeps the caret, as it would
+                                        // focus nothing and Esc and typing would reach nothing. One in the body leaves.
+                                        onMouseDown={
+                                            story.anchor && !editingBand
+                                                ? (e) => {
+                                                      const target = e.target;
+                                                      if (
+                                                          !(target instanceof Element) ||
+                                                          !e.currentTarget.contains(target) ||
+                                                          e.defaultPrevented ||
+                                                          story.editor?.view.dom.contains(target)
+                                                      ) {
+                                                          return;
+                                                      }
+                                                      if (target.closest('[data-page-body]')) story.close();
+                                                      else e.preventDefault();
+                                                  }
+                                                : editingBand
+                                                  ? (e) => {
+                                                        const target = e.target;
+                                                        if (
+                                                            !(target instanceof Element) ||
+                                                            !e.currentTarget.contains(target)
+                                                        ) {
+                                                            return;
+                                                        }
+                                                        if (target.closest('[data-page-body]')) {
+                                                            setEditingBand(null);
+                                                            return;
+                                                        }
+                                                        const pressed = BAND_ROOTS.find((root) =>
+                                                            bands[root].view.dom.contains(target),
+                                                        );
+                                                        if (pressed === editingBand) return;
+                                                        e.preventDefault();
+                                                        if (pressed)
+                                                            enterBand(pressed, { left: e.clientX, top: e.clientY });
+                                                    }
+                                                  : undefined
+                                        }
                                     >
-                                        {!pageless && (
-                                            <PageBands
-                                                edge="header"
-                                                editors={bands}
-                                                setup={pageSetup}
-                                                editing={editingBand}
-                                                onEnter={
-                                                    bandsAllowed
-                                                        ? (root, at) => enterBand(root ?? entryBand('header'), at)
-                                                        : undefined
-                                                }
-                                                controls={bandControls}
-                                            />
-                                        )}
-                                        <TextBoxContext.Provider value={textBoxContext}>
-                                            {/* On a parent, as EditorContent draws its node views' portals beside its
-                                                own div, where a React event from a figure's mark never reaches it. */}
-                                            <div
-                                                className="contents"
-                                                onMouseOver={(e) => reportCommentHover(editor, commentHover, e)}
-                                                onMouseLeave={() => commentHover.report(null)}
-                                                onMouseDown={() => commentHover.report(null)}
-                                            >
-                                                <EditorContent
-                                                    editor={editor}
-                                                    data-page-body
-                                                    className="row-start-2 h-full min-w-0 tiptap-wrapper"
+                                        <div
+                                            data-document="true"
+                                            data-pageless={pageless || undefined}
+                                            className={cn(
+                                                // eigen-paper keeps the page light, in dark mode too, and isolate makes
+                                                // the figures behind the text draw on the paper, at every scale.
+                                                'eigen-paper isolate grid grid-rows-[auto_1fr_auto_auto] bg-white',
+                                                pageless
+                                                    ? 'min-h-full'
+                                                    : 'rounded-lg shadow-sm shadow-transparent print:shadow-none',
+                                                !pageless && !needsScale && 'min-h-full m-auto',
+                                            )}
+                                            ref={setDocumentEl}
+                                            // The doc's Normal, which the body and the bands draw unformatted text in.
+                                            style={{
+                                                ...normalStyleProperties(normalStyle),
+                                                ...breakoutProperty,
+                                                ...(needsScale
+                                                    ? {
+                                                          transform: `scale(${canvasScale})`,
+                                                          transformOrigin: 'top left',
+                                                          marginBottom: -(1 - canvasScale) * docHeight,
+                                                      }
+                                                    : !pageless &&
+                                                      canvasShift > 0 && {
+                                                          transform: `translateX(${-canvasShift}px)`,
+                                                      }),
+                                            }}
+                                        >
+                                            {!pageless && (
+                                                <PageBands
+                                                    edge="header"
+                                                    editors={bands}
+                                                    setup={pageSetup}
+                                                    editing={editingBand}
+                                                    onEnter={
+                                                        bandsAllowed
+                                                            ? (root, at) => enterBand(root ?? entryBand('header'), at)
+                                                            : undefined
+                                                    }
+                                                    controls={bandControls}
                                                 />
-                                            </div>
-                                        </TextBoxContext.Provider>
-                                        <FootnoteList
-                                            body={editor}
-                                            note={noteEditor}
-                                            open={story.anchor}
-                                            onOpen={bandsAllowed ? openStory : undefined}
-                                        />
-                                        {!pageless && (
-                                            <PageBands
-                                                edge="footer"
-                                                editors={bands}
-                                                setup={pageSetup}
-                                                editing={editingBand}
-                                                onEnter={
-                                                    bandsAllowed
-                                                        ? (root, at) => enterBand(root ?? entryBand('footer'), at)
-                                                        : undefined
-                                                }
-                                                controls={bandControls}
+                                            )}
+                                            <TextBoxContext.Provider value={textBoxContext}>
+                                                {/* On a parent, as EditorContent draws its node views' portals beside its
+                                                    own div, where a React event from a figure's mark never reaches it. */}
+                                                <div
+                                                    className="contents"
+                                                    onMouseOver={(e) => reportCommentHover(editor, commentHover, e)}
+                                                    onMouseLeave={() => commentHover.report(null)}
+                                                    onMouseDown={() => commentHover.report(null)}
+                                                >
+                                                    <EditorContent
+                                                        editor={editor}
+                                                        data-page-body
+                                                        className="row-start-2 h-full min-w-0 tiptap-wrapper"
+                                                    />
+                                                </div>
+                                            </TextBoxContext.Provider>
+                                            <FootnoteList
+                                                body={editor}
+                                                note={noteEditor}
+                                                open={story.anchor}
+                                                onOpen={bandsAllowed ? openStory : undefined}
                                             />
-                                        )}
+                                            {!pageless && (
+                                                <PageBands
+                                                    edge="footer"
+                                                    editors={bands}
+                                                    setup={pageSetup}
+                                                    editing={editingBand}
+                                                    onEnter={
+                                                        bandsAllowed
+                                                            ? (root, at) => enterBand(root ?? entryBand('footer'), at)
+                                                            : undefined
+                                                    }
+                                                    controls={bandControls}
+                                                />
+                                            )}
+                                        </div>
                                     </div>
+                                    <FollowedPointer provider={provider} follow={follow} place={followed.placeMouse} />
                                 </div>
-                                <FollowedPointer provider={provider} follow={follow} place={followed.placeMouse} />
                                 <div aria-hidden className="invisible absolute inset-x-0 top-0 h-0">
                                     <div ref={setPanelProbe} className="app-panel" />
                                     <div ref={setDetailProbe} className="app-detail" />
                                     <div ref={setOutlineProbe} className="app-sidebar" />
                                 </div>
                                 {/* The stable gutter ends the panel left of the scrollbar. The outline lies over the page's left
-                                    side, so it moves no page. Both cover the arrow of the person you follow. */}
+                                    side, so it moves no page. */}
                                 {(showSidebar || outlineOverlayShown) && (
-                                    <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden [scrollbar-gutter:stable]">
+                                    <div className="pointer-events-none absolute inset-0 overflow-hidden [scrollbar-gutter:stable]">
                                         {outlineOverlayShown && (
                                             <div className="pointer-events-auto absolute inset-y-0 left-0">
                                                 <OutlineColumn
