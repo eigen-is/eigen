@@ -29,6 +29,7 @@ import {
     TEXT_FORMAT,
     VCARD_FORMAT,
 } from '../../lib/preview/preview-cache';
+import { generateTextPreview } from '../../lib/preview/text-preview';
 import { isVideoCandidate } from '../../lib/preview/video-preview';
 import { generateImagePreview, saveThumbnail } from '../../lib/shared/thumbnails';
 import { createGetLocalDatabase } from '../fault-storage-helpers';
@@ -141,20 +142,24 @@ describe('Preview', () => {
         expect(data.mode).toBe('markdown');
     });
 
-    test('markdown with a later rule or unclosed fence leaves content as markdown', async () => {
-        const laterRule = 'Intro\n---\nSection\n---\nEnd';
-        const { res: resLater } = await uploadAndTextPreview('later-rule.md', laterRule, 'text/markdown');
-        expect(resLater.status).toBe(200);
-        const dataLater = await resLater.json();
-        expect(dataLater.body).not.toContain('<pre><code>');
-        expect(dataLater.body).toContain('<h2>Intro</h2>');
+    test.each([
+        ['a later pair of rules', 'Intro\n\n---\n\nkey: value\n\n---\n\nEnd'],
+        ['a rule on the first line', '---\n\nIntro\n\n---\n\nEnd'],
+        ['a rule right above text', '---\nIntro\n\n---\n\nEnd'],
+        ['a block that never closes', '---\ntitle: Test\n\nEnd'],
+    ])('markdown with %s has no frontmatter block', (_case, content) => {
+        const { body } = generateTextPreview(content, 'markdown', 'notes.md');
+        expect(body).toContain('<hr>');
+        expect(body).toContain('<p>End</p>');
+        expect(body).not.toContain('<pre>');
+    });
 
-        const unclosed = '---\ntitle: Test\nSome text';
-        const { res: resUnclosed } = await uploadAndTextPreview('unclosed.md', unclosed, 'text/markdown');
-        expect(resUnclosed.status).toBe(200);
-        const dataUnclosed = await resUnclosed.json();
-        expect(dataUnclosed.body).not.toContain('<pre><code>');
-        expect(dataUnclosed.body).toContain('<hr>');
+    test.each([
+        ['a key with a space', 'Date created: 2026'],
+        ['a list under its first key', 'tags:\n  - a'],
+    ])('markdown frontmatter with %s and nothing after it is a block', (_case, yaml) => {
+        const { body } = generateTextPreview(`---\n${yaml}\n---`, 'markdown', 'notes.md');
+        expect(body.trim()).toBe(`<pre><code>${yaml}</code></pre>`);
     });
 
     test('markdown remote image cannot beacon a viewer', async () => {

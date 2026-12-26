@@ -58,36 +58,20 @@ const LANGUAGE_MAP: Record<string, string> = {
     '.cfg': 'ini',
 };
 
-// Splits a leading YAML frontmatter block (`---` on line 1 through its closing `---` line) from a Markdown body.
-function splitFrontmatter(content: string): { frontmatter: string | null; rest: string } {
-    const normalized = content.replace(/\r\n/g, '\n');
-    if (!normalized.startsWith('---\n')) {
-        return { frontmatter: null, rest: content };
-    }
-    const closeIndex = normalized.indexOf('\n---\n', 3);
-    const endsWithFence = closeIndex === -1 && normalized.endsWith('\n---');
-    if (closeIndex === -1 && !endsWithFence) {
-        return { frontmatter: null, rest: content };
-    }
-    const fenceStart = closeIndex === -1 ? normalized.length - 4 : closeIndex;
-    const frontmatter = normalized.slice(4, fenceStart);
-    if (frontmatter === '') {
-        return { frontmatter: null, rest: content };
-    }
-    const rest = closeIndex === -1 ? '' : normalized.slice(closeIndex + 5);
-    return { frontmatter, rest };
-}
+// Metadata many programs write at the top of a Markdown file: YAML between two `---` lines, its first line a `key:`.
+// Without that key it is a document that opens with a rule.
+const FRONTMATTER = /^---[ \t]*\r?\n(?=[^\s#][^\n]*:\s)([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
 
 export function generateTextPreview(content: string, mode: BytesTextPreviewMode, fileName: string): TextPreviewResult {
     if (mode === 'markdown') {
         const md = new MarkdownIt({ html: false, linkify: true, typographer: true });
+        const frontmatter = FRONTMATTER.exec(content);
+        // markdown-it would draw the metadata as a rule and a heading.
+        const html = frontmatter
+            ? `<pre><code>${escapeHtml(frontmatter[1])}</code></pre>\n${md.render(content.slice(frontmatter[0].length))}`
+            : md.render(content);
         // An image on another server would tell it who views the file, so the sanitizer drops remote references.
-        const { frontmatter, rest } = splitFrontmatter(content);
-        const raw =
-            frontmatter !== null
-                ? `<pre><code>${escapeHtml(frontmatter)}</code></pre>\n${md.render(rest)}`
-                : md.render(content);
-        return { body: sanitizeExportHtml(raw) || '<p></p>', mode };
+        return { body: sanitizeExportHtml(html) || '<p></p>', mode };
     }
 
     if (mode === 'code') {
