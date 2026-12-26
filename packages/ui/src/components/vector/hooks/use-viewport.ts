@@ -3,7 +3,7 @@
 // that must be exact mid-gesture, such as clientToScene, read the ref. The infinite canvas pans and zooms freely, and
 // frame mode holds one page at its fit. CanvasEditor calls it and attaches the nodes.
 
-import type { Box, CanvasViewport, Extent } from '@workspace/lib/vector';
+import type { Box, BoxPx, CanvasViewport, Extent } from '@workspace/lib/vector';
 import {
     chromeTransform,
     clamp,
@@ -52,7 +52,7 @@ type Viewport = {
     viewportRef: RefObject<CanvasViewport>;
     clientToScene: (clientX: number, clientY: number) => { x: number; y: number };
     screenDeltaToScene: (dxPx: number, dyPx: number) => { dx: number; dy: number };
-    boxToStyle: (box: Box) => { left: number; top: number; width: number; height: number };
+    boxToStyle: (box: Box) => BoxPx;
     panBy: (dxPx: number, dyPx: number) => void;
     pinch: (scale: number, px: number, py: number, panDxPx: number, panDyPx: number) => void;
     resetZoom: () => void;

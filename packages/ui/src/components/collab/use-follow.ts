@@ -13,7 +13,7 @@ import type { FollowView, LastMoved } from './follow-view';
 import { ViewMover } from './follow-view';
 import { FollowedTabs } from './followed-tabs';
 import { onOwnInput } from './own-input';
-import { useAwarenessValue } from './use-awareness-value';
+import { peerStates, useAwarenessValue } from './use-awareness-value';
 import type { DocumentPerson } from './use-document-people';
 import { useDocumentPeople } from './use-document-people';
 
@@ -135,9 +135,7 @@ export function useFollow<V>(provider: WebsocketProvider | null, view: FollowVie
         const mover = new ViewMover(viewNow);
         let watched = tabs.watched(followedId, myId);
         const read = () => {
-            const peers = new Map(awareness.getStates());
-            peers.delete(awareness.clientID);
-            tabs.read(peers);
+            tabs.read(peerStates(awareness));
             watched = tabs.watched(followedId, myId);
             setWatchedId(watched?.clientId ?? null);
         };

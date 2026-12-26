@@ -5,13 +5,14 @@
 // The arrow of the person you follow is eased; everyone else's is where they last sent it.
 
 import { readNumberIn } from '@workspace/lib/guards';
-import type { Box, Point } from '@workspace/lib/vector';
+import type { Box, BoxPx, Point } from '@workspace/lib/vector';
+import { FARTHEST } from '@workspace/lib/vector';
 import { memo, useMemo, useRef } from 'react';
 import type { WebsocketProvider } from 'y-websocket';
 import { CollabPointer } from './collab-pointer';
 import { EasedPointer } from './eased-pointer';
 import { RemoteSelectionRing } from './remote-selection-ring';
-import { useAwarenessPeers } from './use-awareness-peers';
+import { useAwarenessValue } from './use-awareness-value';
 import type { Follow } from './use-follow';
 
 // The awareness fields this layer reads, of which each host writes a subset. A host's own fields, such as the frame a
@@ -22,9 +23,6 @@ export type CursorPeerState = {
     selection?: string[];
 };
 
-// A box in pixels, as CSS places it.
-type BoxPx = { left: number; top: number; width: number; height: number };
-
 type Peer = {
     clientId: number;
     name: string;
@@ -33,30 +31,23 @@ type Peer = {
     selection: string[];
 };
 
-// Further than any drawing goes.
-const FAR = 1e9;
-
-type CursorLayerProps<S extends CursorPeerState> = {
+type CursorLayerProps = {
     provider: WebsocketProvider | null;
     // Memoized by the host, so a cursor tick doesn't rebuild it.
     boxes: ReadonlyMap<string, Box>;
     // A scene box in container pixels: the seam the host's own selection chrome is placed by.
     boxToStyle: (box: Box) => BoxPx;
     // Hides a peer's cursor and rings, such as a peer on another slide.
-    isPeerVisible?: (state: S) => boolean;
+    isPeerVisible?: (state: CursorPeerState) => boolean;
     follow: Follow;
 };
 
+const readStates = (peers: ReadonlyMap<number, CursorPeerState>) => [...peers];
+
 // Mounted outside the host's zoom group, like its selection chrome. The awareness subscription lives here, so a peer's
 // cursor tick re-renders this layer alone, never the host's scene.
-export function CursorLayer<S extends CursorPeerState = CursorPeerState>({
-    provider,
-    boxes,
-    boxToStyle,
-    isPeerVisible,
-    follow,
-}: CursorLayerProps<S>) {
-    const states = useAwarenessPeers<S>(provider);
+export function CursorLayer({ provider, boxes, boxToStyle, isPeerVisible, follow }: CursorLayerProps) {
+    const states = useAwarenessValue(provider, readStates);
 
     // An unchanged peer keeps its object, so the memoized PeerView skips it on another peer's tick.
     const prevPeers = useRef<Peer[]>([]);
@@ -111,8 +102,8 @@ const PeerView = memo(function PeerView({
     follow: Follow | null;
 }) {
     const place = (mouse: Point): Point | null => {
-        const x = readNumberIn(mouse.x, -FAR, FAR);
-        const y = readNumberIn(mouse.y, -FAR, FAR);
+        const x = readNumberIn(mouse.x, -FARTHEST, FARTHEST);
+        const y = readNumberIn(mouse.y, -FARTHEST, FARTHEST);
         if (x === null || y === null) return null;
         const { left, top } = boxToStyle({ x, y, width: 0, height: 0, angle: 0 });
         return { x: left, y: top };

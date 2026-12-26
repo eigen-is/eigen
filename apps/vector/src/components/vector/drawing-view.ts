@@ -4,7 +4,7 @@
 
 import { isRecord, readNumberIn } from '@workspace/lib/guards';
 import type { CanvasViewport } from '@workspace/lib/vector';
-import { fitBoxViewport, MAX_ZOOM, MIN_ZOOM } from '@workspace/lib/vector';
+import { FARTHEST, fitBoxViewport, MAX_ZOOM, MIN_ZOOM } from '@workspace/lib/vector';
 import type { FollowView, Place } from '@workspace/ui/components/collab';
 import type { CanvasHandle } from '@workspace/ui/components/vector';
 import type { RefObject } from 'react';
@@ -14,8 +14,6 @@ type DrawingView = { x: number; y: number; width: number; height: number; zoom: 
 // The zoom and the drawing's place on the screen ease together, so the point under the mouse doesn't drift. A zoom of 1
 // weighs as much as this many pixels, since it moves what is far from the corner that much further.
 const ZOOM_PX = 100_000;
-// Further than any drawing goes, for the numbers another client sends.
-const FAR = 1e9;
 
 const toPlace = ({ zoom, scrollX, scrollY }: CanvasViewport) => ({
     zoom: zoom * ZOOM_PX,
@@ -44,10 +42,10 @@ export function drawingView(canvasRef: RefObject<CanvasHandle | null>): FollowVi
         },
         parse: ({ view }) => {
             if (!isRecord(view)) return null;
-            const x = readNumberIn(view.x, -FAR, FAR);
-            const y = readNumberIn(view.y, -FAR, FAR);
-            const width = readNumberIn(view.width, 1, FAR);
-            const height = readNumberIn(view.height, 1, FAR);
+            const x = readNumberIn(view.x, -FARTHEST, FARTHEST);
+            const y = readNumberIn(view.y, -FARTHEST, FARTHEST);
+            const width = readNumberIn(view.width, 1, FARTHEST);
+            const height = readNumberIn(view.height, 1, FARTHEST);
             const zoom = readNumberIn(view.zoom, MIN_ZOOM, MAX_ZOOM);
             const whole = x !== null && y !== null && width !== null && height !== null && zoom !== null;
             return whole ? { x, y, width, height, zoom } : null;

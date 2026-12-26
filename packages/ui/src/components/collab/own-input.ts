@@ -1,7 +1,7 @@
 // What ends following someone: the user scrolls, presses or types anywhere in the window, since a side panel or the find
 // bar moves the view too. It listens to the input itself, because a scroll event looks the same for the user's wheel
 // and for the movement of Follow. useFollow calls it while it follows. The pictures and the bar, which carry FOLLOW_UI,
-// don't count.
+// don't count, except for Esc.
 
 export const FOLLOW_UI = { 'data-follow-ui': '' };
 

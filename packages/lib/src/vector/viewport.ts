@@ -9,10 +9,15 @@ import { clamp } from './outline';
 
 export type CanvasViewport = { zoom: number; scrollX: number; scrollY: number };
 export type Extent = { width: number; height: number };
+// A box in pixels, as CSS places it.
+export type BoxPx = { left: number; top: number; width: number; height: number };
 
 // The zooms a user can reach on the infinite canvas.
 export const MIN_ZOOM = 0.1;
 export const MAX_ZOOM = 30;
+
+// Further than any drawing goes, for the scene numbers another client sends.
+export const FARTHEST = 1e9;
 
 // Screen px of breathing room around a fitted frame.
 const FRAME_FIT_PADDING = 24;
