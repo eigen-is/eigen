@@ -29,10 +29,9 @@ import {
 import { useDocCommentSearchHalf } from '@workspace/lib/search';
 import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { EigenClipboardChartItem } from '@workspace/lib/types/clipboard';
-import type { CardAttachmentDraft, CardFormPatch, CommentCard } from '@workspace/lib/types/comments';
+import type { CommentCard } from '@workspace/lib/types/comments';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isImageMime } from '@workspace/lib/types/file-kinds';
-import type { Reference } from '@workspace/lib/types/owner';
 import { CardFormDialog } from '@workspace/ui/components/cards';
 import { downloadChartImage } from '@workspace/ui/components/charts';
 import { FollowedPointer, useFollow, useFollowMouse } from '@workspace/ui/components/collab';
@@ -76,10 +75,8 @@ import { EditorToolbar, keepEditorFocus } from './editor-toolbar';
 import { equationMenuSections } from './equation-menu-sections';
 import { EquationPropertiesPanel } from './equation-properties-panel';
 import {
-    addCommentAnchor,
     CommentMark,
     canAnchorComment,
-    commentAnchorText,
     commentCardIdAt,
     nodeCommentCardId,
     removeCommentAnchors,
@@ -96,16 +93,16 @@ import { pageScale } from './extensions/text-column';
 import { FigurePropertiesPanel } from './figure-properties-panel';
 import { FootnoteList } from './footnote-list';
 import { useActiveComments } from './hooks/use-active-comments';
+import { useLinkDialog } from './hooks/use-link-dialog';
+import { useNewComment } from './hooks/use-new-comment';
 import { useOpenStory } from './hooks/use-open-story';
 import { useOutlineShown } from './hooks/use-outline-shown';
 import { useSelectionPanel } from './hooks/use-selection-panel';
 import { cellBackground, selectCellCommands } from './hooks/use-toolbar-state';
 import { useYMapRead } from './hooks/use-y-map-read';
 import { FigureImageMenuItems } from './image-actions';
-import type { DocLink } from './link-at';
-import type { LinkDialogTarget } from './link-dialog';
-import { LinkDialog, linkDialogTarget } from './link-dialog';
-import { linkAtPointer, linkMenuSections } from './link-menu-sections';
+import { LinkDialog } from './link-dialog';
+import { linkMenuSections, selectPressedLink } from './link-menu-sections';
 import { updateNormalStyle } from './normal-style';
 import { OutlineColumn } from './outline-sidebar';
 import { BandControls, PageBands } from './page-band';
@@ -220,8 +217,6 @@ const TiptapEditor = ({
     initialSearchTerm?: string;
 }) => {
     const media = useDocMedia(path);
-    const [addOpen, setAddOpen] = useState(false);
-    const [pendingMarkRange, setPendingMarkRange] = useState<{ from: number; to: number; text: string } | null>(null);
     const { isMobile } = useLayout();
     const outline = useOutlineShown(isMobile);
     const outlinePaneOpen = isMobile && outline.shown;
@@ -250,7 +245,7 @@ const TiptapEditor = ({
     );
     const tableOfContentsContextMenuRef = useRef<(editor: Editor, pos: number, event: MouseEvent) => void>(() => {});
     const selectionContextMenuRef = useRef<(event: MouseEvent) => boolean>(() => false);
-    const editEquationRef = useRef(() => {});
+    const editEquationRef = useRef((): boolean => false);
     const openNoteRef = useRef((_pos: number) => {});
     const openBoxRef = useRef((_pos: number, _at: { left: number; top: number } | null) => {});
     const jumpToHeadingRef = useRef((_pos: number) => {});
@@ -310,7 +305,7 @@ const TiptapEditor = ({
     };
     // Every editor's equations open the one Equation panel and menu.
     const equation: Omit<EquationOptions, 'onOpenComment'> = {
-        onEdit: isMobile ? undefined : () => editEquationRef.current(),
+        onEdit: () => editEquationRef.current(),
         onContextMenu: (...args) => equationContextMenuRef.current(...args),
     };
     // Every editor's tables of contents open the one menu. Only the body's jumps: a note's lists the note's headings.
@@ -318,40 +313,38 @@ const TiptapEditor = ({
         onContextMenu: (target: Editor, pos: number, event: MouseEvent) =>
             tableOfContentsContextMenuRef.current(target, pos, event),
     };
-    const editor = useDocEditor(
-        {
-            media,
-            yDoc,
-            provider,
-            editable: canWrite,
-            target: { undoManager, cardIds: () => new Set(Object.keys(cardsRef.current)) },
-            figure: { ...figureFrame, crop: !isMobile },
-            chart: { ...figureFrame, onEditData: () => setChartDataOpen(true) },
-            equation: { ...equation, onOpenComment: openComment },
-            table: { onContextMenu: (...args) => tableContextMenuRef.current(...args) },
-            footnote: { onOpen: (pos) => openNoteRef.current(pos), onInsert: () => insertFootnoteRef.current() },
-            textBox: { ...figureFrame, onOpen: (pos, at) => openBoxRef.current(pos, at) },
-            tableOfContents: { ...tableOfContentsMenu, onJump: (pos) => jumpToHeadingRef.current(pos) },
-            extensions: [
-                SearchHighlight,
-                CommentMark.configure({
-                    onCommentClick: openComment,
-                    onCommentContextMenu: (cardId, event) => {
-                        const item = commentMenuItem(cardId);
-                        if (item) commentContextMenu.openAt(item, event.clientX, event.clientY);
-                    },
-                    onSelectionContextMenu: (event) => selectionContextMenuRef.current(event),
-                    onAddComment: () => handleAddCommentRef.current?.(),
-                    onToggleComments: () => toggleCommentsRef.current(),
-                }),
-            ],
-        },
-        [isMobile],
-    );
-    // The body's editor is built anew on a switch to or from a phone, and an upload settles into whichever holds the
-    // doc then.
-    const editorRef = useRef<Editor | null>(null);
-    editorRef.current = editor;
+    const editor = useDocEditor({
+        media,
+        yDoc,
+        provider,
+        editable: canWrite,
+        target: { undoManager, cardIds: () => new Set(Object.keys(cardsRef.current)) },
+        figure: figureFrame,
+        chart: { ...figureFrame, onEditData: () => setChartDataOpen(true) },
+        equation: { ...equation, onOpenComment: openComment },
+        table: { onContextMenu: (...args) => tableContextMenuRef.current(...args) },
+        footnote: { onOpen: (pos) => openNoteRef.current(pos), onInsert: () => insertFootnoteRef.current() },
+        textBox: { ...figureFrame, onOpen: (pos, at) => openBoxRef.current(pos, at) },
+        tableOfContents: { ...tableOfContentsMenu, onJump: (pos) => jumpToHeadingRef.current(pos) },
+        extensions: [
+            SearchHighlight,
+            CommentMark.configure({
+                onCommentClick: openComment,
+                onCommentContextMenu: (cardId, event) => {
+                    const item = commentMenuItem(cardId);
+                    if (item) commentContextMenu.openAt(item, event.clientX, event.clientY);
+                },
+                onSelectionContextMenu: (event) => selectionContextMenuRef.current(event),
+                onAddComment: () => handleAddCommentRef.current?.(),
+                onToggleComments: () => toggleCommentsRef.current(),
+            }),
+        ],
+    });
+    // A phone crops no image. Set as this renders, since the Image panel reads it in the same render.
+    editor.storage.figure.crop = !isMobile;
+    useLayoutEffect(() => {
+        if (isMobile) endCropping(editor);
+    }, [editor, isMobile]);
     const followed = useMemo(() => followedPage(editor, provider, scrollContainerRef), [editor, provider]);
     const follow = useFollow(provider, followed.view);
     const mouseHandlers = useFollowMouse(provider, follow.publishes, followed.mouseAt);
@@ -387,7 +380,7 @@ const TiptapEditor = ({
         yDoc,
         provider: null,
         editable: canWrite,
-        target: { body: () => editorRef.current, onLeave: () => leaveStoryRef.current(), story },
+        target: { body: () => editor, onLeave: () => leaveStoryRef.current(), story },
         equation,
         tableOfContents: tableOfContentsMenu,
     });
@@ -461,14 +454,10 @@ const TiptapEditor = ({
         applyPageNumberPreset(bands, preset, pageSetup, writeSetup);
         enterBand(entryBand(preset.band));
     };
-    // An image goes where the caret is and settles into that editor: a band's lives as long as the doc, and the body's
-    // is read again once the upload lands. A story's settles in the body, which holds every story.
-    const insertTarget = editingBand
-        ? () => bands[editingBand]
-        : storyEditor
-          ? () => storyEditor
-          : () => editorRef.current;
-    const settleTarget = storyEditor ? () => editorRef.current : insertTarget;
+    // An image goes where the caret is and settles into that editor. A story's settles in the body, which holds every
+    // story.
+    const insertTarget = () => activeEditor;
+    const settleTarget = storyEditor ? () => editor : insertTarget;
 
     // A note's and a text box's history is the body's.
     const history = editingBand
@@ -486,16 +475,6 @@ const TiptapEditor = ({
         ignoreInputs: true,
         ignoreDefaultPrevented: true,
     });
-
-    const handleAddComment = () => {
-        if (!chatFolderId) return;
-        const { from, to } = editor.state.selection;
-        const text = commentAnchorText(editor.state.doc, from, to);
-        if (!text.trim()) return;
-        setPendingMarkRange({ from, to, text });
-        setAddOpen(true);
-    };
-    handleAddCommentRef.current = canWrite && chatFolderId ? handleAddComment : null;
 
     const activeComments = useActiveComments(editor);
     const { lifecycle, column } = useCommentsColumn({
@@ -533,7 +512,10 @@ const TiptapEditor = ({
             table.scrollTo({ left: Math.min(inTable(start.left), Math.max(table.scrollLeft, least)), behavior });
         },
     });
-    const { allComments, cards, createCard, members, assignedCount } = lifecycle;
+    const { allComments, cards, members, assignedCount } = lifecycle;
+    const newComment = useNewComment(editor, lifecycle.createCard);
+    const handleAddComment = chatFolderId ? newComment.start : undefined;
+    handleAddCommentRef.current = (canWrite && handleAddComment) || null;
     // A comment's own anchor, such as its highlighted text, opens its thread without a reveal, so the caret stays where
     // the click put it.
     openCommentRef.current = lifecycle.setOpenCardId;
@@ -544,7 +526,10 @@ const TiptapEditor = ({
         isMobile,
         column.close,
     );
-    editEquationRef.current = editEquation;
+    editEquationRef.current = () => {
+        if (!isMobile) editEquation();
+        return !isMobile;
+    };
 
     // The page owns the filter, so it survives when the comments column closes and opens again.
     const commentFilter = useCommentFilter('open');
@@ -553,18 +538,17 @@ const TiptapEditor = ({
     cardsRef.current = cards;
 
     const commentContextMenu = useContextMenu<CommentContextMenuItem>();
-    const selectionContextMenu = useContextMenu<{ link: DocLink | null; comment: boolean }>();
+    const selectionContextMenu = useContextMenu<{ linkHref: string | null; comment: boolean }>();
     // A writer's right-click on a link, or on text a comment can anchor to; anywhere else the browser's own menu shows.
     selectionContextMenuRef.current = (event) => {
-        const link = canWrite ? linkAtPointer(editor, event) : null;
+        const linkHref = canWrite ? selectPressedLink(editor, event) : null;
         const comment = handleAddCommentRef.current != null && canAnchorComment(editor.state);
-        if (!link && !comment) return false;
-        selectionContextMenu.openAt({ link, comment }, event.clientX, event.clientY);
+        if (!linkHref && !comment) return false;
+        selectionContextMenu.openAt({ linkHref, comment }, event.clientX, event.clientY);
         return true;
     };
     const selectionItem = selectionContextMenu.item;
-    const menuLink = selectionItem?.link;
-    const [linkDialog, setLinkDialog] = useState<(LinkDialogTarget & { open: boolean }) | null>(null);
+    const { linkDialog, openLinkDialog } = useLinkDialog(activeEditor);
     const figureContextMenu = useContextMenu<{
         picture: boolean;
         imagePath: DrivePath | undefined;
@@ -619,18 +603,6 @@ const TiptapEditor = ({
         target.commands.setNodeSelection(pos);
         tableOfContentsContextMenu.openAt(target, event.clientX, event.clientY);
     };
-
-    const handleSaveNew = useCallback(
-        async (patch: CardFormPatch, attachments?: CardAttachmentDraft[], assignee?: Reference | null) => {
-            if (!pendingMarkRange) return;
-            await createCard({ title: pendingMarkRange.text, ...patch, attachments, assignee }, (created) =>
-                addCommentAnchor(editor, pendingMarkRange, created.id),
-            );
-            setPendingMarkRange(null);
-            setAddOpen(false);
-        },
-        [editor, pendingMarkRange, createCard],
-    );
 
     // A comment highlights its text in its card's color until it is resolved, and the open one in the find bar's mark,
     // so the body's decorations learn all three whenever a card, a comment or the open thread changes.
@@ -732,7 +704,7 @@ const TiptapEditor = ({
             lifecycle={lifecycle}
             item={item.comment}
             canWrite={canWrite}
-            onAddComment={item.editor === editor && chatFolderId && anchors ? handleAddComment : undefined}
+            onAddComment={item.editor === editor && anchors ? handleAddComment : undefined}
             part="rows"
         />
     );
@@ -848,10 +820,10 @@ const TiptapEditor = ({
                                             : undefined
                                     }
                                     onReplaceImage={() => setReplacePickerOpen(true)}
-                                    onLink={() => setLinkDialog({ ...linkDialogTarget(activeEditor), open: true })}
+                                    onLink={openLinkDialog}
                                     // Comments anchor in the body only, and a band's or a note's equation comes from a
                                     // paste or a Word file, which its panel edits: Insert grays both out there.
-                                    onAddComment={chatFolderId ? handleAddComment : undefined}
+                                    onAddComment={handleAddComment}
                                     onInsertEquation={insertEquation}
                                     onInsertFootnote={bandsAllowed ? insertFootnote : undefined}
                                     onInsertTextBox={bandsAllowed ? insertBox : undefined}
@@ -1105,13 +1077,10 @@ const TiptapEditor = ({
             {chartDataOpen && <ChartDataEditor editor={editor} undoManager={undoManager} onClose={closeChartData} />}
 
             <CardFormDialog
-                open={addOpen}
-                onOpenChange={(open) => {
-                    setAddOpen(open);
-                    if (!open) setPendingMarkRange(null);
-                }}
-                initialTitle={pendingMarkRange?.text ?? ''}
-                onSave={handleSaveNew}
+                open={newComment.quote !== null}
+                onOpenChange={newComment.close}
+                initialTitle={newComment.quote ?? ''}
+                onSave={newComment.save}
                 allowAttachments={!!mediaFolderId}
                 members={members}
                 dialogTitle="New comment"
@@ -1239,10 +1208,8 @@ const TiptapEditor = ({
             <ContextMenuAnchor contextMenu={selectionContextMenu}>
                 {selectionItem && (
                     <MenuSections
-                        {...(menuLink &&
-                            linkMenuSections(editor, menuLink, () =>
-                                setLinkDialog({ editor, ...menuLink, open: true }),
-                            ))}
+                        {...(selectionItem.linkHref &&
+                            linkMenuSections(editor, selectionItem.linkHref, openLinkDialog))}
                         collaborate={
                             selectionItem.comment && (
                                 <CommentMenuItems
@@ -1270,13 +1237,7 @@ const TiptapEditor = ({
                 onTextWidthChange={isMobile ? undefined : setTextWidth}
             />
 
-            {linkDialog && (
-                <LinkDialog
-                    {...linkDialog}
-                    onOpenChange={(open) => setLinkDialog({ ...linkDialog, open })}
-                    onCloseAutoFocus={keepEditorFocus(linkDialog.editor)}
-                />
-            )}
+            {linkDialog && <LinkDialog {...linkDialog} onCloseAutoFocus={keepEditorFocus(activeEditor)} />}
         </>
     );
 };

@@ -33,7 +33,6 @@ import { isPendingMediaName, useZombieMediaSweep } from '@workspace/lib/drive';
 import { useIsCoarsePointer } from '@workspace/lib/media';
 import { renderPresenceCaret } from '@workspace/ui/components/collab';
 import { common, createLowlight } from 'lowlight';
-import type { DependencyList } from 'react';
 import { useLayoutEffect, useRef } from 'react';
 import type { WebsocketProvider } from 'y-websocket';
 import type * as Y from 'yjs';
@@ -46,8 +45,8 @@ import type { ChartOptions } from './extensions/chart';
 import { Chart } from './extensions/chart';
 import type { EquationOptions } from './extensions/equation';
 import { Equation } from './extensions/equation';
-import type { FigureOptions } from './extensions/figure';
 import { Figure } from './extensions/figure';
+import type { FigureFrameOptions } from './extensions/figure-frame';
 import type { FootnoteOptions } from './extensions/footnote';
 import { Footnote } from './extensions/footnote';
 import { PageNumber } from './extensions/page-number';
@@ -127,7 +126,7 @@ type DocEditorOptions = {
     // A column's border drags with a mouse only: prosemirror-tables reads mouse events, so a finger
     // drags nothing, and a tap beside a border would start a drag that swallows the caret.
     coarsePointer: boolean;
-    figure?: Partial<FigureOptions>;
+    figure?: Partial<FigureFrameOptions>;
     chart?: Partial<ChartOptions>;
     equation?: Partial<EquationOptions>;
     // A right-click in a cell, at `pos`: true when the host opened the table menu.
@@ -355,10 +354,7 @@ type UseDocEditorOptions = Omit<DocEditorOptions, 'caret' | 'coarsePointer' | 'm
     editing?: boolean;
 };
 
-export function useDocEditor(
-    { media, provider, editing = true, ...options }: UseDocEditorOptions,
-    deps: DependencyList = [],
-): Editor {
+export function useDocEditor({ media, provider, editing = true, ...options }: UseDocEditorOptions): Editor {
     const auth = useAuth();
     const coarsePointer = useIsCoarsePointer();
     const mediaRef = useRef(media);
@@ -379,7 +375,9 @@ export function useDocEditor(
             media: () => mediaRef.current,
             editor: () => editorRef.current,
         }),
-        deps,
+        // An editor belongs to its doc. With no deps TipTap applies the options after every render, an update of the
+        // view that writes a plugin's repair of a peer's edit at once: two idle tabs then answer each other's forever.
+        [options.yDoc],
     );
     editorRef.current = editor;
     // TipTap keeps an editor's editable flag across renders, so write access gained or lost and a band entered or left

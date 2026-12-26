@@ -15,6 +15,7 @@ import type { DocCommentSearch } from '@workspace/lib/types/doc-search';
 import type { RuleKind } from '@workspace/sheet';
 import type { Book } from '@workspace/sheet/engine';
 import { drivePath } from '@workspace/ui/test/drive-path';
+import { field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { LAYOUT } from '@workspace/ui/test/layout-value';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -43,6 +44,7 @@ type GridProps = {
         onActiveObjectChange: (item: FloatingRecordItem | null) => void;
         commentLifecycle: { setOpenCardId: (cardId: string | null) => void };
         getCommentInfo: (row: number, column: number) => { card: unknown } | null;
+        onAddComment: (row: number, column: number) => void;
         onPasteImageFile?: (file: File) => Promise<void>;
         onPasteEigenImages?: (items: EigenClipboardImageItem[]) => void;
         onOpenRules?: (kind: RuleKind) => void;
@@ -72,6 +74,11 @@ const workbook = {
     book: () => book,
     revealSearchMatch: (cell: unknown) => calls.push(['reveal', cell]),
     focusGrid: () => calls.push(['focus grid']),
+    // A grid that takes no anchor, as while an undo waits.
+    anchorComment: () => {
+        calls.push(['anchor']);
+        return false;
+    },
     insertImages: (images: { mediaName: string }[]) => {
         calls.push(['insert images', images.map((i) => i.mediaName)]);
         if (landing === 'throws') throw new Error('The grid broke');
@@ -117,7 +124,6 @@ const realDropOverlay = { ...(await import('@workspace/ui/components/file-drop-o
 const realUiComments = { ...(await import('@workspace/ui/components/comments')) };
 const realThread = { ...(await import('@workspace/ui/components/comments/comment-thread')) };
 const realSearch = { ...(await import('@workspace/ui/components/search/doc-search-provider')) };
-const realCards = { ...(await import('@workspace/ui/components/cards')) };
 const realDropTarget = { ...(await import('@workspace/ui/hooks/use-file-drop-target')) };
 const realUploads = { ...(await import('@workspace/ui/components/upload-provider')) };
 const realUseSheet = { ...(await import('../../../components/sheets/hooks/use-sheet')) };
@@ -212,7 +218,6 @@ mock.module('@workspace/ui/components/search/doc-search-provider', () => ({
         return props.children;
     },
 }));
-mock.module('@workspace/ui/components/cards', () => ({ ...realCards, CardFormDialog: Nothing }));
 mock.module('@workspace/ui/hooks/use-file-drop-target', () => ({
     ...realDropTarget,
     useFileDropTarget: (onFiles: (files: readonly File[]) => void, armed: boolean) => {
@@ -231,9 +236,8 @@ mock.module('../../../components/sheets/hooks/use-search-controller', () => ({
     },
 }));
 // Every request hangs, so the comment rows and the chat folder are what the test sets.
-const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
-    Object.assign(() => new Promise<Response>(() => {}), { preconnect: fetch.preconnect }),
-);
+const hang = Object.assign(() => new Promise<Response>(() => {}), { preconnect: fetch.preconnect });
+const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(hang);
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@workspace/lib/comments', () => realComments);
@@ -245,7 +249,6 @@ afterAll(() => {
     mock.module('@workspace/ui/components/comments', () => realUiComments);
     mock.module('@workspace/ui/components/comments/comment-thread', () => realThread);
     mock.module('@workspace/ui/components/search/doc-search-provider', () => realSearch);
-    mock.module('@workspace/ui/components/cards', () => realCards);
     mock.module('@workspace/ui/hooks/use-file-drop-target', () => realDropTarget);
     mock.module('@workspace/ui/components/upload-provider', () => realUploads);
     mock.module('../../../components/sheets/hooks/use-sheet', () => realUseSheet);
@@ -302,6 +305,7 @@ const image: FloatingRecordItem = {
 let unmount = async () => {};
 afterEach(() => unmount());
 beforeEach(() => {
+    fetchSpy.mockImplementation(hang);
     calls.length = 0;
     chips.length = 0;
     uploadSignal = undefined;
@@ -420,6 +424,25 @@ const run = async (action: (() => void) | undefined) => {
     await act(async () => action?.());
     await settle();
 };
+
+test('Add comment writes no card and stays open with what was typed when the grid takes no anchor', async () => {
+    const grid = await renderEditor();
+    await run(() => grid.hooks.onAddComment(1, 1));
+    await type('Title', 'Mine');
+    // The chat folder's listing, then the new thread.
+    const thread = { ...path, id: 'chat-b', name: 'chat-2.eigenchat' };
+    fetchSpy.mockImplementation(
+        Object.assign(
+            async (input: RequestInfo | URL) =>
+                Response.json(String(input).endsWith('/create/chat') ? thread : [thread]),
+            { preconnect: fetch.preconnect },
+        ),
+    );
+    await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'Add comment'));
+    expect(calls).toEqual([['anchor']]);
+    expect(field('Title')).toHaveProperty('value', 'Mine');
+    expect([...doc.getMap('comments').keys()]).toEqual(['c1']);
+});
 
 test('a report from the grid shows the hover card on that cell, and none hides it', async () => {
     const grid = await renderEditor();

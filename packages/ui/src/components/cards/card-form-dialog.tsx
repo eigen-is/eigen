@@ -1,13 +1,14 @@
 // The dialog that adds a card, to a document as a comment or to a board's column: the card form under the host's
 // title, such as "Add comment" in docs or "Add card" on a board. It is as wide as the dialog an existing card opens
 // into, so a card looks the same being made as being read. The host saves the card; the dialog closes once that
-// resolves, and every close waits while it runs. Esc, the X and a click outside ask "Discard changes?" once the form
-// changed; Cancel drops it.
+// resolves, or stays open with what was typed when it resolves false, and every close waits while it runs. Esc, the X
+// and a click outside ask "Discard changes?" once the form changed; Cancel drops it.
 
 import type { CardAttachmentDraft, CardFormPatch } from '@workspace/lib/types/comments';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
 import { useState } from 'react';
+import type { DialogAction } from '../../hooks/use-dialog-pending';
 import { useDialogPending } from '../../hooks/use-dialog-pending';
 import { useDiscardChanges } from '../../hooks/use-discard-changes';
 import { Dialog, DialogContent } from '../dialog';
@@ -25,7 +26,7 @@ type CardFormDialogProps = {
         patch: CardFormPatch,
         attachments?: CardAttachmentDraft[],
         assignee?: Reference | null,
-    ) => void | Promise<void>;
+    ) => ReturnType<DialogAction>;
 };
 
 export function CardFormDialog({ open, onOpenChange, onSave, ...rest }: CardFormDialogProps) {

@@ -30,7 +30,12 @@ async function mount(isMobile = false) {
         element: document.body.appendChild(document.createElement('div')),
         extensions: [
             ...getDocExtensions({ exclude: ['equation'] }),
-            Equation.configure({ onEdit: () => editEquation() }),
+            Equation.configure({
+                onEdit: () => {
+                    editEquation();
+                    return true;
+                },
+            }),
         ],
         content: {
             type: 'doc',

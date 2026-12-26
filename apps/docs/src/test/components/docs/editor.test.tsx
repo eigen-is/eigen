@@ -10,7 +10,7 @@ import type { BandRoot } from '@workspace/lib/docs/eigendoc';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { receivePeers } from '@workspace/ui/test/awareness-peers';
 import { stubCanvasImageFonts } from '@workspace/ui/test/canvas-image';
-import { messageBox, pressInBox, type } from '@workspace/ui/test/form-contract';
+import { field, messageBox, pressInBox, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { LAYOUT } from '@workspace/ui/test/layout-value';
 import { menuRows } from '@workspace/ui/test/menu-rows';
@@ -39,6 +39,7 @@ const { PreviewProvider } = await import('@workspace/ui/components/preview-provi
 const { drivePath } = await import('@workspace/ui/test/drive-path');
 const download = await import('@workspace/lib/download');
 const { newChartSpecParts, sampleChartSpec } = await import('@workspace/lib/charts');
+const { toast } = await import('sonner');
 const fonts = stubCanvasImageFonts();
 
 let doc = new Y.Doc();
@@ -87,11 +88,13 @@ const { MediaResolverProvider } = await import('@workspace/lib/drive');
 const path = drivePath({ name: 'Letter', mimeType: DRIVE_MIME_DOC });
 
 // Every request answers empty, but the chat folder, which lists one thread, the thread's own path, which an open card
-// reads for its name, the thread's permissions, which let the writer reply, and an upload, which answers when the test
-// lets it.
+// reads for its name, the thread's permissions, which let the writer reply, a new thread, which waits for
+// `threadMade`, and an upload, which answers when the test lets it.
 const thread = { ...path, id: 'chat-a', name: 'thread-1.eigenchat', parentId: 'chat', mimeType: DRIVE_MIME_CHAT };
 const finishUpload = answerUploads(path);
 let commentRows: object[] = [];
+let threadsAsked = 0;
+let threadMade = Promise.resolve();
 spyOn(globalThis, 'fetch').mockImplementation(
     Object.assign(
         async (input: RequestInfo | URL) => {
@@ -99,6 +102,11 @@ spyOn(globalThis, 'fetch').mockImplementation(
             if (String(input).endsWith('/path/chat-a')) return Response.json(thread);
             if (String(input).endsWith('/path/chat-a/permissions')) return Response.json({ canWrite: true });
             if (String(input).endsWith('/comments')) return Response.json(commentRows);
+            if (String(input).endsWith('/create/chat')) {
+                threadsAsked++;
+                await threadMade;
+                return Response.json(thread);
+            }
             return Response.json([]);
         },
         { preconnect: fetch.preconnect },
@@ -110,6 +118,8 @@ beforeEach(() => {
     doc = new Y.Doc();
     provider = new WebsocketProvider('ws://localhost:1', 'test', doc, { connect: false });
     commentRows = [];
+    threadsAsked = 0;
+    threadMade = Promise.resolve();
     window.happyDOM.settings.device.prefersReducedMotion = 'no-preference';
     // The outline's shown or hidden, which the browser remembers.
     localStorage.clear();
@@ -118,7 +128,15 @@ beforeEach(() => {
 let unmount = async () => {};
 afterEach(() => unmount());
 
+let toastError = spyOn(toast, 'error');
+beforeEach(() => {
+    toastError = spyOn(toast, 'error').mockReturnValue('');
+});
+afterEach(() => toastError.mockRestore());
+
 let setCanWrite = (_canWrite: boolean) => {};
+// The window crosses a phone's width, as a turned one does.
+let setIsMobile = (_isMobile: boolean) => {};
 let routerHistory = createMemoryHistory();
 // The page's ?chat=, the open comment thread.
 const chatParam = () => new URLSearchParams(routerHistory.location.search).get('chat');
@@ -172,19 +190,21 @@ async function render({
             }),
         });
     }
+    function Page() {
+        const [phone, setPhone] = useState(isMobile);
+        setIsMobile = setPhone;
+        return createElement(
+            LayoutContext,
+            { value: { ...layout, isMobile: phone, isTablet } },
+            createElement(
+                PreviewProvider,
+                null,
+                createElement(CommandPaletteProvider, null, createElement(Editor), createElement(PaletteProbe)),
+            ),
+        );
+    }
     const router = createRouter({
-        routeTree: createRootRoute({
-            component: () =>
-                createElement(
-                    LayoutContext,
-                    { value: { ...layout, isMobile, isTablet } },
-                    createElement(
-                        PreviewProvider,
-                        null,
-                        createElement(CommandPaletteProvider, null, createElement(Editor), createElement(PaletteProbe)),
-                    ),
-                ),
-        }),
+        routeTree: createRootRoute({ component: Page }),
         history: (routerHistory = createMemoryHistory({
             initialEntries: chat ? ['/', `/?chat=${chat}`] : ['/'],
         })),
@@ -1195,6 +1215,49 @@ test('a phone crops no image', async () => {
     expect(cropping()).toBe(false);
 });
 
+test.each([
+    ['a phone', true],
+    ['a desktop', false],
+])('a window that becomes %s keeps the body and its selection, and crop and Enter follow', async (_, phone) => {
+    write('default', 'Hello');
+    await render({ canWrite: true, isMobile: !phone });
+    const body = bodyEditor();
+    await act(async () => void body.commands.setTextSelection({ from: 2, to: 4 }));
+    await act(async () => setIsMobile(phone));
+    expect(bodyEditor() === body).toBe(true);
+    expect([body.state.selection.from, body.state.selection.to]).toEqual([2, 4]);
+
+    await cropImage(await selectedImage('default'));
+    expect(cropping()).toBe(!phone);
+
+    await act(async () => void body.chain().insertContentAt(1, { type: 'equation' }).setNodeSelection(1).run());
+    await act(async () => {
+        body.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(document.querySelector('textarea[aria-label="LaTeX"]') !== null).toBe(!phone);
+    expect(body.state.doc.childCount).toBe(phone ? 2 : 1);
+});
+
+// TipTap applies fresh options as an update of the view, which writes what a plugin repaired after a peer's edit.
+test('a render of the page applies no options to the mounted editor', async () => {
+    await render(WRITER);
+    const setOptions = spyOn(bodyEditor(), 'setOptions');
+    await act(async () => setIsMobile(true));
+    expect(setOptions).not.toHaveBeenCalled();
+});
+
+test('a window that becomes a phone ends a crop, which the Image panel offers again on a desktop', async () => {
+    write('default', 'Hello');
+    await render(WRITER);
+    await cropImage(await selectedImage('default'));
+    await act(async () => setIsMobile(true));
+    expect(cropping()).toBe(false);
+    await act(async () => setIsMobile(false));
+    expect(cropping()).toBe(false);
+    await act(async () => button('Crop image')?.click());
+    expect(cropping()).toBe(true);
+});
+
 test("a click beside the page ends a note's crop", async () => {
     write('default', 'Hello');
     await render(WRITER);
@@ -1630,14 +1693,213 @@ test('a link right-clicked with its text selected offers Add comment after its r
     expect(menuRows()).toEqual([...LINK_ROWS, '—', 'Add comment']);
 });
 
-test('Edit link opens the Edit link dialog on the whole link', async () => {
-    await render(WRITER);
-    await linkedBody(1);
+// The Add comment and link dialogs write on the words they were opened on, wherever a peer's edit put them, and refuse
+// once those are gone.
+const EIGEN = 'https://eigen.is';
+const HELP = 'https://eigen.is/help';
+
+// "Top", then "see the docs now", where the docs is linked or not, then "more", which is linked.
+async function docsBody(linked: boolean) {
+    write('default', 'Top');
+    write('default', 'see the docs now');
+    write('default', 'more', { link: { href: 'https://eigen.is/more' } });
+    if (linked) lineIn(doc.getXmlFragment('default'), 1).format(4, 8, { link: { href: EIGEN } });
+    await render({ ...WRITER, chatFolderId: 'chat' });
+}
+
+type Body = ReturnType<typeof doc.getXmlFragment>;
+
+function lineIn(body: Body, index: number) {
+    const paragraph = body.get(index);
+    const text = paragraph instanceof Y.XmlElement && paragraph.get(0);
+    if (!(text instanceof Y.XmlText)) throw new Error(`no text in line ${index}`);
+    return text;
+}
+
+// A peer's edit of the body in a tab of their own, which reaches this one as an update.
+const peerEdits = (edit: (body: Body) => void) =>
+    act(async () => {
+        const theirs = new Y.Doc();
+        Y.applyUpdate(theirs, Y.encodeStateAsUpdate(doc));
+        edit(theirs.getXmlFragment('default'));
+        Y.applyUpdate(doc, Y.encodeStateAsUpdate(theirs), 'peer');
+    });
+const typesAbove = (body: Body) => {
+    lineIn(body, 0).insert(0, 'Five ');
+    lineIn(body, 1).insert(0, 'Oh, ');
+};
+const deletesWords = (body: Body) => lineIn(body, 1).delete(4, 8);
+
+// The body's text that holds a comment or a link, each with what it holds.
+const marked = (name: 'comment' | 'link') => {
+    const found: [string | undefined, string][] = [];
+    bodyEditor().state.doc.descendants((node) => {
+        const mark = node.marks.find((m) => m.type.name === name);
+        if (mark) found.push([node.text, mark.attrs['href'] ?? 'card']);
+    });
+    return found;
+};
+
+const MORE: [string, string] = ['more', 'https://eigen.is/more'];
+const select = (selection: number | { from: number; to: number }) =>
+    act(async () => void bodyEditor().commands.setTextSelection(selection));
+const WORDS = { from: 10, to: 18 };
+const dialogTitle = () => document.querySelector('[role="dialog"] h2')?.textContent;
+const submitDialog = (label: string) =>
+    inBrowserFrames(() =>
+        [...document.querySelectorAll<HTMLElement>('[role="dialog"] button')]
+            .find((b) => b.textContent === label)
+            ?.click(),
+    );
+
+const DIALOGS = {
+    'Add comment': async () => {
+        await docsBody(false);
+        await select(WORDS);
+        await openMenu('Insert');
+        await pick(`Comment${hotkeyLabel('Mod+Alt+M')}`);
+        await type('Title', 'Mine');
+    },
+    'Insert link': async () => {
+        await docsBody(false);
+        await select(WORDS);
+        await act(async () => button('Add link')?.click());
+        await type('Link address', HELP);
+    },
+    'Edit link from a caret': async () => {
+        await docsBody(true);
+        await select(12);
+        await act(async () => button('Add link')?.click());
+        await type('Link address', HELP);
+    },
+};
+
+test.each([
+    ['Add comment', 'Add comment', 'comment', [['the docs', 'card']]],
+    ['Insert link', 'Apply', 'link', [['the docs', HELP], MORE]],
+    ['Edit link from a caret', 'Apply', 'link', [['the docs', HELP], MORE]],
+] as const)(
+    '%s lands on its words after a peer types above them and in their line',
+    async (dialog, submit, mark, on) => {
+        await DIALOGS[dialog]();
+        await peerEdits(typesAbove);
+        await submitDialog(submit);
+        await waitUntil(() => !dialogTitle(), 'the dialog to close');
+        expect(marked(mark)).toEqual(on.map((run) => [...run]));
+        expect(bodyEditor().getText()).toContain('Oh, see the docs now');
+    },
+);
+
+const COMMENT_GONE = 'What this comment is about is gone. Copy your text, then close this dialog.';
+const LINK_GONE = 'This link or its text is gone or changed. Copy your link, then close this dialog.';
+const changesAddress = (body: Body) => lineIn(body, 1).format(4, 8, { link: { href: 'https://eigen.is/theirs' } });
+
+test.each([
+    ['Add comment', 'deletes its words', deletesWords, 'Add comment', 'New comment', 'Title', 'Mine', COMMENT_GONE],
+    ['Insert link', 'deletes its words', deletesWords, 'Apply', 'Insert link', 'Link address', HELP, LINK_GONE],
+    ['Edit link from a caret', 'deletes it', deletesWords, 'Apply', 'Edit link', 'Link address', HELP, LINK_GONE],
+    ['Edit link from a caret', 'edits it', changesAddress, 'Apply', 'Edit link', 'Link address', HELP, LINK_GONE],
+] as const)(
+    '%s writes nothing once a peer %s, and stays open with what was typed',
+    async (dialog, _, edit, submit, title, label, typed, message) => {
+        await DIALOGS[dialog]();
+        await peerEdits(edit);
+        const before = content();
+        await submitDialog(submit);
+        expect(toastError.mock.calls).toEqual([[message]]);
+        expect(content()).toBe(before);
+        expect(dialogTitle()).toBe(title);
+        expect(field(label)).toHaveProperty('value', typed);
+        expect(threadsAsked).toBe(0);
+    },
+);
+
+test('a comment whose words go while its thread is made writes no card and stays open, and a second try makes no second thread', async () => {
+    const made = Promise.withResolvers<void>();
+    threadMade = made.promise;
+    await DIALOGS['Add comment']();
+    await submitDialog('Add comment');
+    await peerEdits(deletesWords);
+    await act(async () => made.resolve());
+    await waitUntil(() => toastError.mock.calls.length > 0, 'the refusal');
+    expect(doc.getMap('comments').size).toBe(0);
+    await submitDialog('Add comment');
+    expect(toastError.mock.calls).toEqual([[COMMENT_GONE], [COMMENT_GONE]]);
+    expect(marked('comment')).toEqual([]);
+    expect(field('Title')).toHaveProperty('value', 'Mine');
+    expect(threadsAsked).toBe(1);
+});
+
+const typesBefore = (body: Body) => lineIn(body, 1).insert(4, 'all ', {});
+
+test.each([
+    ['Edit link', 'above it', typesAbove],
+    ['Edit link', 'right before it', typesBefore],
+    ['Remove link', 'above it', typesAbove],
+    ['Remove link', 'right before it', typesBefore],
+] as const)('%s acts on the link right-clicked after a peer types %s', async (row, _, edit) => {
+    await docsBody(true);
+    // A press on a link's left edge leaves the caret at its start.
+    await select(10);
     await rightClick(bodyView()?.querySelector('a'));
+    await peerEdits(edit);
+    await pick(row);
+    if (row === 'Remove link') expect(marked('link')).toEqual([MORE]);
+    else {
+        expect(dialogTitle()).toBe('Edit link');
+        expect(field('Display text')).toHaveProperty('value', 'the docs');
+        expect(field('Link address')).toHaveProperty('value', EIGEN);
+    }
+});
+
+test('Remove link takes the link right-clicked, not the first in the selection with its address', async () => {
+    await docsBody(true);
+    await act(async () => lineIn(doc.getXmlFragment('default'), 1).format(13, 3, { link: { href: EIGEN } }));
+    await select({ from: 7, to: 22 });
+    await rightClick(bodyView()?.querySelectorAll('a')[1]);
+    await pick('Remove link');
+    expect(marked('link')).toEqual([['the docs', EIGEN], MORE]);
+});
+
+test('a link right-clicked in a wider selection is the one edited, and the selection stays while the menu is open', async () => {
+    await docsBody(true);
+    await select({ from: 7, to: 22 });
+    await rightClick(bodyView()?.querySelector('a'));
+    expect(menuRows()).toEqual([...LINK_ROWS, '—', 'Add comment']);
+    expect(bodyEditor().state.selection.to).toBe(22);
     await pick('Edit link');
-    expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe('Edit link');
-    expect(document.querySelector<HTMLInputElement>('#link-text')?.value).toBe('the docs');
-    expect(document.querySelector<HTMLInputElement>('#link-address')?.value).toBe('https://eigen.is');
+    expect(field('Display text')).toHaveProperty('value', 'the docs');
+});
+
+test.each(['Edit link', 'Remove link'])(
+    '%s does nothing for a link a peer deleted under the open menu',
+    async (row) => {
+        await docsBody(true);
+        await rightClick(bodyView()?.querySelector('a'));
+        await peerEdits(deletesWords);
+        await pick(row);
+        expect(marked('link')).toEqual([MORE]);
+        expect(dialogTitle()).toBeUndefined();
+    },
+);
+
+test('a link dialog over a footnote a peer deletes stays open and writes nothing', async () => {
+    write('default', 'Hello');
+    await render(WRITER);
+    const note = await noteView();
+    await act(async () => button('Add link')?.click());
+    await type('Link address', HELP);
+    await peerEdits((body) => {
+        const paragraph = body.get(0);
+        if (paragraph instanceof Y.XmlElement) paragraph.delete(1, 1);
+    });
+    const before = note?.editor?.getHTML();
+    await submitDialog('Apply');
+    expect(toastError.mock.calls).toEqual([[LINK_GONE]]);
+    expect(dialogTitle()).toBe('Insert link');
+    expect(field('Link address')).toHaveProperty('value', HELP);
+    expect(note?.editor?.getHTML()).toBe(before);
+    expect(content()).toBe('<paragraph>Hello</paragraph>');
 });
 
 test.each([
