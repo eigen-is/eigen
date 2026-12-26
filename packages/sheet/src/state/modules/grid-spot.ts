@@ -34,7 +34,7 @@ type Axis = {
 // The line a header counts as, which a mouse can be on and a corner can't.
 export const HEADER_LINE = -1;
 // The overlay lays its headers out this much smaller than the canvas draws them.
-const HEADER_INSET = 1.5;
+export const HEADER_INSET = 1.5;
 const UNFROZEN = { boundary: 0, pos: 0 };
 
 function axesOf(ctx: Context): { rows: Axis; columns: Axis } {
