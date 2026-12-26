@@ -171,8 +171,8 @@ export function findStory(
     return pos !== null && node && element && view ? { pos, node, view, element, renewed } : null;
 }
 
-// ProseMirror's textBetween reads a story's text in its node's place, run on from the words around it. A word count, a
-// copy's text and a comment's quote read the body's text alone, with what `story` gives where a story stands.
+// ProseMirror's textBetween reads a story's text in its node's place, run on from the words around it. This
+// puts what `story` gives there instead.
 export function textOutsideStories(
     doc: PMNode,
     from: number,
