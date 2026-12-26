@@ -604,9 +604,9 @@ const TiptapEditor = ({
     const handleSaveNew = useCallback(
         async (patch: CardFormPatch, attachments?: CardAttachmentDraft[], assignee?: Reference | null) => {
             if (!pendingMarkRange) return;
-            await createCard({ title: pendingMarkRange.text, ...patch, attachments, assignee }, (created) =>
-                addCommentAnchor(editor, pendingMarkRange, created.id),
-            );
+            await createCard({ title: pendingMarkRange.text, ...patch, attachments, assignee }, (created) => {
+                addCommentAnchor(editor, pendingMarkRange, created.id);
+            });
             setPendingMarkRange(null);
             setAddOpen(false);
         },

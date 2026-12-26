@@ -1,6 +1,6 @@
-// Raises a comment card: its thread in the document's chat folder first, then the card in the Y.Doc, and then its
-// assignee if the form picked one. The host's anchor lands in the card's transaction, so one undo takes both back. The
-// comment lifecycle hands it to every host, and a board's duplicate drag calls it too.
+// Raises a comment card: its thread in the document's chat folder first, then the host's anchor and the card in the
+// Y.Doc, in one transaction so a peer gets both at once, and then its assignee if the form picked one. The comment
+// lifecycle hands it to every host, and a board's duplicate drag calls it too.
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useMyReference } from '@workspace/lib/auth';
@@ -23,6 +23,10 @@ export type CreateCommentCardInput = {
     assignee?: Reference | null;
 };
 
+// Must be synchronous: whatever it awaits or defers runs outside the card's transaction. False refuses the card: none is
+// written, the create resolves undefined and only the empty thread stays.
+type AnchorInTransact = (card: CommentCard) => false | undefined;
+
 export function useCreateCommentCard(
     ownerId: string,
     mountId: string,
@@ -31,10 +35,7 @@ export function useCreateCommentCard(
     mediaFolderId: string | null,
     doc: Y.Doc | null,
     mapName: CommentMapName = 'comments',
-): (
-    input?: CreateCommentCardInput,
-    anchorInTransact?: (card: CommentCard) => void,
-) => Promise<CommentCard | undefined> {
+): (input?: CreateCommentCardInput, anchorInTransact?: AnchorInTransact) => Promise<CommentCard | undefined> {
     const queryClient = useQueryClient();
     const createChat = useCreateDriveItem('chat');
     const createChatRef = useRef(createChat);
@@ -45,12 +46,10 @@ export function useCreateCommentCard(
     const meRef = useRef(me);
     meRef.current = me;
 
-    // anchorInTransact runs inside the card's transaction, so the card and the host's anchor are one undo step. It must
-    // be synchronous: whatever it awaits or defers runs outside the transaction.
     return useCallback(
         async (
             input: CreateCommentCardInput = {},
-            anchorInTransact?: (card: CommentCard) => void,
+            anchorInTransact?: AnchorInTransact,
         ): Promise<CommentCard | undefined> => {
             if (!doc || !chatFolderId) return undefined;
 
@@ -75,10 +74,12 @@ export function useCreateCommentCard(
                 createdAt: Date.now(),
                 attachments,
             };
-            doc.transact(() => {
+            const written = doc.transact(() => {
+                if (anchorInTransact?.(card) === false) return false;
                 writeCardToDoc(doc, mapName, card);
-                anchorInTransact?.(card);
+                return true;
             });
+            if (!written) return undefined;
             // Creating the chat wrote its index row on the server but sent no event. Without this refetch the new card
             // would have no row until the list goes stale.
             invalidateComments(queryClient, ownerId, mountId, pathId);
