@@ -6,7 +6,7 @@
 
 The owner asked for this on 24 December 2026. It waits for calls ([PROPOSAL_VIDEO_CALLS.md](PROPOSAL_VIDEO_CALLS.md)), where the shared document is a frame inside Meet's page, without a top bar of its own. Meet's top bar stands above it and shows the same pictures.
 
-**The page and the frame send each other two messages** with the browser's `postMessage`, which works because Eigen's apps share one address. No server is involved.
+**The page and the frame send each other two messages** with the browser's `postMessage`. That works across addresses too, but Eigen's apps share one, so each side can check who sent a message. No server is involved.
 
 - **From the document to Meet:** who is in this document, and whom you follow, at each change, and an empty list when it closes.
 - **From Meet to the document:** follow this person, or nobody.

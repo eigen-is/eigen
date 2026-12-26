@@ -26,7 +26,8 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Invitations that were not sent** — when your server can't email a guest about your event, or send your answer to an outside invitation, the bell tells you
 - **Custom repeats in Calendar** — **Custom…** under an event's repeat options sets a schedule of your own, such as every two weeks on Monday and Thursday, until a date or for a number of times
 - **Crop and flip pictures** — in Docs, Sheets, Slides and Vector, double-click a picture to crop it, and right-click to flip it or take the crop off with **Reset image**. A crop hides a part and never removes it
-- **See who is in a document and follow them** — in Docs, Sheets, Slides, Vector and Stickies, the top bar shows the people who have it open. Click a picture, and your view goes where theirs goes, with their mouse, until you scroll, click or type
+- **See who is in a document and follow them** — in Docs, Sheets, Slides, Vector and Stickies, the top bar shows the people who have it open. Click a picture, and you see what they see, with their mouse and the card they open in Stickies, until you scroll, click or type
+- **Your mouse while you present** — in Slides, people who look at the slide you present see your mouse on it, with your name
 - **Private events in Calendar** — tick **Private** in an event's form, and people who can only view the calendar see "Busy" instead of the details
 - **Require 2FA** — the owner can require two-factor authentication under **Sign-in** in Admin's **Settings**. Everyone with an Eigen password then sets it up before going on. Thanks to [Tobias Sattler](https://github.com/seitsu)
 

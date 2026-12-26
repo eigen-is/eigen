@@ -17,16 +17,18 @@ The top bar shows a picture of everyone who has the document open, each with a r
 
 On a phone you see one picture, with a number when there are more people. Tap it for the list.
 
-You see the people you share the document with by name or through a team, and the people who can edit it. Someone who can only view it, through a link or because anyone signed in can view it, isn't shown and sees no pictures.
+You see the owner, the people the document is shared with by name or through a team, and everyone who can edit it. Someone who can only view it, through a link or because anyone signed in can view it, isn't shown and sees no pictures.
 
 ## Follow someone
 
 1. Click the person's picture, or their name in the list.
 2. A bar at the bottom says who you follow, such as "Following Anna de Vries". Your view now goes where theirs goes, and you see their mouse with their name.
 
-You can follow someone and be followed when you may only view the document, too. The other person isn't told that you follow them, and your own cursor or selection stays where it was.
+You can follow someone and be followed when you may only view the document, too. The other person isn't told that you follow them. Your own cursor or selection stays where it was, unless they go to another slide or sheet.
 
-If they reload the page or lose their connection, the bar says "Waiting for Anna de Vries". You follow them again when they are back within about half a minute.
+If they reload the page or lose their connection, the bar says "Waiting for Anna de Vries". You follow them again when they are back within about half a minute. While they look at another browser tab, your screen stays where it is.
+
+If the person you follow follows someone else, you see what that person sees. If you follow each other, both screens stand still until one of you scrolls.
 
 ## Stop following
 
@@ -39,5 +41,7 @@ Do something yourself: scroll, click, or type. You can also click **Stop** in th
 - **Slides**: the slide they are on, also while they [present](/support/slides/present).
 - **Stickies**: the board and every column scroll along. Cards that your filter hides are skipped. A card they open or close opens or closes for you too. When you stop following, an open card stays open so you can read on.
 - **Vector**: the whole part of the drawing they see.
+
+Apart from a card in Stickies, the side panels, menus, and dialogs they open don't open for you.
 
 In Docs, Sheets, and Stickies, on a smaller screen than theirs, the view moves a bit further when that's needed to show their mouse or cursor.

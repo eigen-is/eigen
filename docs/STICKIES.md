@@ -90,7 +90,7 @@ A click on someone's picture follows them ([COLLAB.md § A view is shared as a p
 - **The open card is the view's `page`,** as a slide or a sheet is, so another one is a switch and the scroll under the dialog jumps instead of easing. It is a field of its own, because a peer's `selection` holds a dragged card too. Only the fact that it is open travels, never a draft. A card the filter hides opens too, and one that isn't on this board changes nothing.
 - **Follow opens and closes a card once.** The page does it through the URL, which takes a few frames, so `useBoardFollow` keeps the card Follow asked for in `cardRef`; asking again in each frame would push an entry or go back each time. So a card you close with the browser's back stays closed until they open another. A deleted card's dialog is left to the page, which may be going back already.
 - **A card that Follow opened isn't in your `selection`,** or your name would appear on it on the board of the person you follow. Once Follow ends the card stays open and goes out, as it is yours then. A sheet you were taken to works the same way ([SHEETS.md](SHEETS.md#a-followed-view-is-the-cell-in-the-corner-past-the-frozen-panes)).
-- **A card or column that is gone leaves that scroll alone,** and the view leaves out the columns farthest from the middle when it would pass the size the server takes ([COLLAB.md](COLLAB.md#awareness-frames-are-validated-before-apply)).
+- **A card or column that is gone leaves that scroll alone,** and the view leaves out the columns farthest from the middle when it would pass the size the server takes, which stand at their top for a follower ([COLLAB.md](COLLAB.md#awareness-frames-are-validated-before-apply)).
 
 ## The board reuses the comment UI
 

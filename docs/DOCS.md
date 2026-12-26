@@ -441,6 +441,8 @@ The follower's selection stays where it is.
 
 Accepted: a new doc has no Yjs block until someone types, so until then there is no place to share, and followers see no arrow.
 
+Accepted: some places in a doc can't be found for a while, and a follower's screen then stands still there. A table or a list replaced by an equal copy loses the places inside it in that one tab, until it is edited again or the tab reloads. A table two people reshape at the same moment isn't found until the next edit or caret move. Reopen if followers get stuck in a table.
+
 ## The outline is the body's headings, by one rule the stored JSON shares
 
 The outline is the list of the body's headings, levels 1 to 6, in document order, that the outline sidebar shows and every table of contents lists. `readOutline` (`packages/lib/src/docs/eigendoc/outline.ts`) reads it from the editor's document as each heading's level, text and position. A heading's text leaves out its footnotes, whose paragraphs hold the note's text, and a heading with no text is not listed. The title and subtitle are nodes of their own, and the bands and the open note are other editors, so none of them is in the outline.
