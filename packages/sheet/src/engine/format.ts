@@ -7,7 +7,7 @@ import { formatKind, isError, numberColor } from '@workspace/formula/format';
 import { parseDateTime, parseNumber, serialDate } from '@workspace/formula/text';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import type { Literal } from './book/handle';
-import { ID_CARD_NUMBER, isPlainNumber } from './validation';
+import { isPlainNumber } from './validation';
 
 // The formats of the menu's Date, Time and Date time, which a formula such as TODAY gives its cell too.
 export const DATE_FORMAT = 'dd/MM/yyyy';
@@ -100,7 +100,6 @@ const NO_BREAK_SPACE = /[\u00a0\u202f]/g;
 export function parseCellInput(text: string, year?: number): { value: string | number | boolean; fa?: string } {
     const typed = text.replace(NO_BREAK_SPACE, ' ').trim();
     if (/^(true|false)$/i.test(text)) return { value: text.toUpperCase() === 'TRUE' };
-    if (ID_CARD_NUMBER.test(typed)) return { value: text };
     if (isPlainNumber(typed)) return { value: Number(typed) };
     const amount = AMOUNT.exec(typed);
     const number = amount ? parseNumber(typed) : undefined;
