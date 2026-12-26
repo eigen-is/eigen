@@ -139,6 +139,15 @@ test.each([
     expect([grid.batches.length, selectionText(grid.context(), 's1', true)]).toEqual([1, after]);
 });
 
+test.each(['.sheet-cs-draghandle', '.sheet-cs-fillhandle'])('a right press on %s drags nothing', async (handle) => {
+    const grid = await mount();
+    await grid.pressCell(4, 3);
+    await grid.send(handle, 'mousedown', { ...grid.at(4, 3), button: 2 });
+    await grid.send(CELLS, 'mousemove', { ...grid.at(7, 5), button: 2 });
+    await grid.send(CELLS, 'mouseup', { ...grid.at(7, 5), button: 2 });
+    expect([grid.batches, selectionText(grid.context(), 's1', true)]).toEqual([[], 'D5']);
+});
+
 test.each([
     ['row', '.sheet-row-header', { clientX: -5, clientY: 29 }],
     ['column', '.sheet-col-header', { clientX: 130, clientY: -5 }],

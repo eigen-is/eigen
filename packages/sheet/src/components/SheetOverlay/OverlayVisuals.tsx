@@ -57,11 +57,12 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
     const pickingRange = useWorkbook((c) => c.pickingRange);
     const editing = useWorkbook((c) => c.editingCellPosition.length > 0);
 
-    // A press on a list chevron or a tick box goes on to the cell area, which opens the list or toggles the box.
+    // A press on a list chevron or a tick box goes on to the cell area, which opens the list or toggles the box, and so
+    // does a right press, for the menu.
     const onHandleMouseDown = (e: React.MouseEvent<HTMLDivElement>, handle: 'move' | 'fill') => {
         const { nativeEvent } = e;
         const cellArea = refs.cellArea.current;
-        if (!cellArea || cellGlyphAtPointer(getContext(), nativeEvent, cellArea) != null) return;
+        if (!cellArea || e.button !== 0 || cellGlyphAtPointer(getContext(), nativeEvent, cellArea) != null) return;
         e.stopPropagation();
         // The focus stays where it is, while a press left to the cell takes it to the grid.
         if (handle === 'move') e.preventDefault();
