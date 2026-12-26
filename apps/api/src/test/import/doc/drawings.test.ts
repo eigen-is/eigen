@@ -1169,9 +1169,8 @@ describe('text boxes as boxes', () => {
         expect(boxes[0]?.attrs).toMatchObject({ paddingX: null, paddingY: null });
     });
 
-    // Word writes a theme color with its slot after it, as hex or as a CSS color name. Transparent and system colors
-    // read as none.
-    test("a VML box reads a color past Word's theme slot", async () => {
+    // Word writes a theme color with its slot after it, as a hex or as a CSS color name.
+    test("a VML box reads hex and named colors past Word's theme slot, and transparent and system colors as none", async () => {
         const colored = (fill: string, stroke: string) =>
             vmlBox(PLACED)
                 .replace('fillcolor="#ffeeaa"', `fillcolor="${fill}"`)
@@ -1181,12 +1180,14 @@ describe('text boxes as boxes', () => {
             colored('white', 'black [3213]'),
             colored('Black', 'transparent'),
             colored('windowText', 'none'),
+            colored('#0c9', 'rgb(1,2,3)'),
         );
         expect(boxes.map((box) => [box.attrs?.['fill'], box.attrs?.['outline']])).toEqual([
             ['#4f81bd', '2px solid #1f497d'],
             ['#ffffff', '2px solid #000000'],
             ['#000000', null],
             [null, null],
+            ['#00cc99', null],
         ]);
     });
 

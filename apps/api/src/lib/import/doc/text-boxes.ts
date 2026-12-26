@@ -24,7 +24,6 @@ import {
     DEFAULT_LINE_WIDTH_EMU,
     drawingColor,
     lineWidthEmu,
-    namedColorHex,
     strokeStyleOf,
 } from '../../ooxml/drawingml';
 import { A_NS, EMU_PER_PX, V_NS, W10_NS, WPS_NS } from '../../ooxml/ooxml';
@@ -171,11 +170,12 @@ export function readVmlTextBox(
     return textBoxNode(reader, items, look, layout, false);
 }
 
-// A VML color as #rrggbb. Word writes a theme color with its slot after it, as in `#4f81bd [3204]` or `black [3213]`,
-// which goes. A CSS color name resolves through namedColorHex; transparent and system colors read as none.
+// A VML color as #rrggbb, from a hex or a CSS color name. Word writes a theme color with its slot after it, as in
+// `#4f81bd [3204]` or `black [3213]`, which goes. `transparent`, which Bun.color reads as black, and a system color such
+// as windowText read as none.
 function vmlColor(value: string): string | null {
-    const [, color] = /^(\S*)(?:\s+\[\d+\])?$/.exec(value.trim()) ?? [];
-    return readHexColor(color) ?? readHexColor(namedColorHex(color));
+    const [, color = ''] = /^(#?\w+)(?:\s+\[\d+\])?$/.exec(value.trim().toLowerCase()) ?? [];
+    return color === 'transparent' ? null : readHexColor(Bun.color(color, 'hex'));
 }
 
 // The box's paragraphs, read as a note's: a list's, a heading's or a table's become paragraphs and a nested box or note
