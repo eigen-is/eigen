@@ -1,7 +1,7 @@
 // The top bar shows who else is in the open document. One picture a person whatever their tabs, never your own, the
 // name from the account rather than the one a client sends, and the same pictures through a short drop.
 
-import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, jest, spyOn, test } from 'bun:test';
 import type { WebsocketProvider } from 'y-websocket';
 import type { FollowView } from '../../../components/collab';
 import type { PeerState } from '../../awareness-peers';
@@ -11,7 +11,7 @@ import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
 
-const { DocumentLayout, MEMBERS, mockAccounts, tabOf } = await import('../../document-people');
+const { accountId, DocumentLayout, MEMBERS, mockAccounts, tabOf } = await import('../../document-people');
 await mockAccounts();
 const { act, useState } = await import('react');
 const { useFollow } = await import('../../../components/collab');
@@ -100,6 +100,21 @@ describe('the pictures in the top bar', () => {
         expect(bar.pictures()).toBe(1);
         expect(bar.list()?.textContent).toBe('2');
         expect(await openList(bar.list())).toEqual(['anna Account', 'tom Account']);
+    });
+
+    test('a phone shows the person you follow, whoever came first', async () => {
+        const frames = spyOn(globalThis, 'requestAnimationFrame').mockReturnValue(0);
+        const bar = await openDocument({ isMobile: true });
+        const tomInRed = { user: { name: 'tom', color: '#ff0000', userId: accountId('tom') } };
+        await bar.receive({ 1: tabOf('anna'), 2: tomInRed });
+        const shown = () =>
+            bar.list()?.querySelector<HTMLElement>('[data-slot="avatar"]')?.style.getPropertyValue('--peer-color');
+        expect(shown()).toBe('#112233');
+        await openList(bar.list());
+        const tom = [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].at(1);
+        await act(async () => tom?.click());
+        expect(shown()).toBe('#ff0000');
+        frames.mockRestore();
     });
 
     test('a guest, whom the lookup does not know, has the name they came with', async () => {

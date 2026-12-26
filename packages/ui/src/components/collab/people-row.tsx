@@ -1,7 +1,7 @@
 // The pictures in the top bar of the people who are in the open document with you, each with a ring in the color of
 // their cursor. A click on one follows that person, and a second click stops it. More than a few go behind "+2", which
-// opens a list of everyone; a phone shows one picture with a count, which opens the same list. The top bar draws it, and
-// the open editor hands over the people and the click through the layout.
+// opens a list of everyone; a phone shows one picture with a count, of whom you follow if anyone, which opens the same
+// list. The top bar draws it, and the open editor hands over the people and the click through the layout.
 
 import { usePerson } from '@workspace/lib/public';
 import type { Reference } from '@workspace/lib/types/owner';
@@ -11,6 +11,7 @@ import { cn } from '@workspace/ui/lib/utils';
 import { useRef } from 'react';
 import { focusOrigin, returnFocusTo } from '../../hooks/use-focus-return';
 import { Button } from '../button';
+import { CountBadge } from '../count-badge';
 import {
     DropdownMenu,
     DropdownMenuCheckboxItem,
@@ -33,7 +34,7 @@ export function PeopleRow() {
 
     const shown = isMobile ? [] : people.slice(0, MAX_PICTURES);
     return (
-        <div className="mr-2 flex items-center gap-1">
+        <div className={cn('flex items-center gap-1', !isMobile && 'mr-2')}>
             {shown.length > 0 && (
                 <div className="flex -space-x-1">
                     {shown.map((person) => (
@@ -55,7 +56,7 @@ function PersonPicture({ person }: { person: DocumentPerson }) {
                 {...FOLLOW_UI}
                 aria-label={`Follow ${name}`}
                 aria-pressed={followed}
-                className="cursor-pointer rounded-full"
+                className={cn('cursor-pointer rounded-full', followed && 'z-1')}
                 // The focus stays in the document, or Space would press the picture again.
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={toggleFollow}
@@ -68,7 +69,8 @@ function PersonPicture({ person }: { person: DocumentPerson }) {
 }
 
 function PeopleList({ people, hidden }: { people: readonly DocumentPerson[]; hidden: number }) {
-    const { isMobile } = useLayout();
+    const { documentPeople, isMobile } = useLayout();
+    const followed = documentPeople?.followed;
     const origin = useRef<ReturnType<typeof focusOrigin> | null>(null);
     return (
         <DropdownMenu>
@@ -78,13 +80,13 @@ function PeopleList({ people, hidden }: { people: readonly DocumentPerson[]; hid
                     variant="ghost"
                     size="sm"
                     aria-label={`${people.length} in this document`}
-                    className="h-8 min-w-8 rounded-full px-1 text-xs text-[var(--topbar-icon)] hover:bg-[var(--topbar-icon-hover-bg)] hover:text-[var(--topbar-icon-hover-fg)]"
+                    className="relative h-8 min-w-8 rounded-full px-1 text-xs text-[var(--topbar-icon)] hover:bg-[var(--topbar-icon-hover-bg)] hover:text-[var(--topbar-icon-hover-fg)]"
                     onPointerDown={() => {
                         origin.current = focusOrigin();
                     }}
                 >
-                    {isMobile ? <PersonAvatar person={people[0]} /> : `+${hidden}`}
-                    {isMobile && people.length > 1 && people.length}
+                    {isMobile ? <PersonAvatar person={followed ?? people[0]} followed={!!followed} /> : `+${hidden}`}
+                    {isMobile && people.length > 1 && <CountBadge count={people.length} />}
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent
@@ -131,10 +133,7 @@ function PersonAvatar({ person, followed = false }: { person: DocumentPerson; fo
             reference={isGuest ? undefined : reference}
             avatar={`data:image/svg+xml,${encodeURIComponent(colorSquareSvg(person.color))}`}
             size="sm"
-            className={cn(
-                'ring-(--peer-color)',
-                followed ? 'z-1 ring-3 ring-offset-2 ring-offset-background' : 'ring-2',
-            )}
+            className={cn('ring-(--peer-color)', followed ? 'ring-3 ring-offset-2 ring-offset-background' : 'ring-2')}
             style={{ '--peer-color': person.color }}
         />
     );
