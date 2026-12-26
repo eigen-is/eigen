@@ -72,7 +72,8 @@ test('a new card on an equation selected alone anchors as its attribute', () => 
         extensions: [...getDocExtensions(), AtomMarks],
         content: docOf(text('a '), equation('x')),
     });
-    addCommentAnchor(editor, { from: 3, to: 4 }, 'card-1');
+    editor.commands.setNodeSelection(3);
+    addCommentAnchor(editor, 'card-1');
     expect(anchors(editor.state.doc)).toEqual([
         ['a ', null, null],
         ['equation', 'card-1', null],
@@ -161,7 +162,8 @@ test('a new card on text and an equation marks the text alone', () => {
         extensions: [...getDocExtensions(), AtomMarks],
         content: docOf(text('a '), equation('x')),
     });
-    addCommentAnchor(editor, { from: 1, to: 4 }, 'card-1');
+    editor.commands.setTextSelection({ from: 1, to: 4 });
+    addCommentAnchor(editor, 'card-1');
     expect(anchors(editor.state.doc)).toEqual([
         ['a ', null, 'card-1'],
         ['equation', null, null],
@@ -208,7 +210,8 @@ test('a page number anchors no card by attribute, and a card on one selected alo
     });
     const node = editor.state.doc.nodeAt(3);
     expect(node && nodeCommentCardId(node)).toBeNull();
-    expect(() => addCommentAnchor(editor, { from: 3, to: 4 }, 'card-1')).not.toThrow();
+    editor.commands.setNodeSelection(3);
+    expect(addCommentAnchor(editor, 'card-1')).toBe(false);
     expect(anchors(editor.state.doc)).toEqual([
         ['a ', null, null],
         ['pageNumber', null, null],

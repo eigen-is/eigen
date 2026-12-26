@@ -36,9 +36,9 @@ Each fact lives where its writer is. Text, color and creator change in the edito
 | Stickies | The card id in a column's `taskIds` |
 | Slides, vector | `VectorElementBase.commentCardIds`, a JSON id string, because every stored canvas field is a scalar ([CANVAS.md](CANVAS.md#every-stored-field-is-a-scalar)) |
 
-`useCreateCommentCard` creates the chat, then writes the card and runs the host's anchor callback inside one Y.Doc transaction, so in docs and stickies the card and its anchor are one undo step. The callback must be synchronous: anything it defers escapes the transaction. The canvas is the exception: it anchors once the card exists, as an untracked write, because its `comments` map is outside the undo scope ([CANVAS.md § One discrete op is one undo step](CANVAS.md#one-discrete-op-is-one-undo-step)).
+`useCreateCommentCard` creates the chat, then runs the host's anchor callback and writes the card inside one Y.Doc transaction, so a peer never sees one without the other, and in stickies they are one undo step. In docs ⌘Z takes back neither, as its undo doesn't track that transaction. The callback must be synchronous: anything it defers escapes the transaction. It answers false when there is nothing left to anchor on, such as docs text a peer deleted, or when a sheet takes no anchor while an undo waits, and then no card is written and nobody is assigned. The canvas is the exception: it anchors once the card exists, as an untracked write, because its `comments` map is outside the undo scope ([CANVAS.md § One discrete op is one undo step](CANVAS.md#one-discrete-op-is-one-undo-step)).
 
-Accepted: a chat can outlive a card that never landed. The chat exists before the card that names it, so a card write that fails leaves a chat nothing names. It takes little space and nobody sees it. Reopen if such chats pile up.
+Accepted: a chat can outlive a card that never landed. The chat exists before the card that names it, so a card write that fails, or an anchor the host refuses, leaves a chat nothing names. It takes little space and nobody sees it. Reopen if such chats pile up.
 
 A docs image, chart, text box or equation anchors through an attribute, not the mark, because the Yjs binding keeps a mark only on text ([DOCS.md](DOCS.md#a-comment-anchors-on-text-as-a-mark-and-on-a-figure-a-chart-or-an-equation-as-an-attribute)).
 

@@ -28,7 +28,7 @@ type UseDragAndDropProps = {
     // same transaction.
     createCard: (
         input: CreateCommentCardInput,
-        anchorInTransact?: (card: CommentCard) => void,
+        anchorInTransact?: (card: CommentCard) => false | undefined,
     ) => Promise<CommentCard | undefined>;
     onRecordEvent?: (
         event:

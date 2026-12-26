@@ -14,3 +14,13 @@ export function linkAt(editor: Editor, pos: number): DocLink | null {
     const href = range && doc.nodeAt(range.from)?.marks.find((mark) => mark.type === type)?.attrs['href'];
     return href ? { ...range, href } : null;
 }
+
+// The whole link the selection lies in, so the link dialog edits all of it, else the selection itself, its href empty
+// when it holds no link.
+export function linkDialogTarget(editor: Editor): DocLink {
+    const { from, to } = editor.state.selection;
+    const link = linkAt(editor, from);
+    if (link && link.to >= to) return link;
+    const { href = '' } = editor.getAttributes('link');
+    return { from, to, href };
+}

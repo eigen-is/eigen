@@ -221,21 +221,21 @@ function FigureView(props: NodeViewProps) {
     );
 }
 
+// Whether a picture can be cropped here, which the page turns off on a phone.
+type FigureStorage = { crop: boolean };
+
 declare module '@tiptap/core' {
     interface Storage {
-        figure: { crop: boolean };
+        figure: FigureStorage;
     }
 }
 
-// Whether a picture can be cropped here, which it can't on a phone.
-export type FigureOptions = FigureFrameOptions & { crop: boolean };
-
-export const Figure = FigureNode.extend<FigureOptions, { crop: boolean }>({
+export const Figure = FigureNode.extend<FigureFrameOptions, FigureStorage>({
     addOptions() {
-        return { onContextMenu: () => {}, onOpenComment: () => {}, crop: true };
+        return { onContextMenu: () => {}, onOpenComment: () => {} };
     },
     addStorage() {
-        return { crop: this.options.crop };
+        return { crop: true };
     },
     addExtensions() {
         return [CropKeys];
