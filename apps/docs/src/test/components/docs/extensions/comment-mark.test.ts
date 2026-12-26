@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import type { JSONContent } from '@tiptap/core';
 import { Editor, getSchema } from '@tiptap/core';
 import type { Node } from '@tiptap/pm/model';
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
@@ -6,6 +7,7 @@ import { prosemirrorJSONToYDoc, yXmlFragmentToProsemirrorJSON } from '@tiptap/y-
 import { commentCardIdsIn, getDocExtensions } from '@workspace/lib/docs/eigendoc';
 import { readLatex, writeMathml } from '@workspace/math';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { createLowlight } from 'lowlight';
 import { AtomMarks } from '../../../../components/docs/extensions/atom-marks';
 import {
     addCommentAnchor,
@@ -60,6 +62,11 @@ test('a comment on a text box alone reads as "Text box", leaving out its own tex
     };
     const doc = schema.nodeFromJSON(docOf(box));
     expect(commentAnchorText(doc, 0, doc.content.size)).toBe('Text box');
+});
+
+test('a comment on part of a text is titled by that part', () => {
+    const doc = schema.nodeFromJSON(docOf(text('Hello world again')));
+    expect(commentAnchorText(doc, 7, 12)).toBe('world');
 });
 
 test('a comment over a page number quotes its #', () => {
@@ -236,6 +243,51 @@ test('a comment anchors on text or a node holding a card attribute, never on a p
     expect(anchorable((doc) => TextSelection.create(doc, 2))).toBe(false);
     editor.destroy();
 });
+
+const code = { type: 'code' };
+const codeLines = (...content: object[]) => ({ type: 'codeBlock', content });
+test.each<{ name: string; content: JSONContent; title: string; marked: string[] }>([
+    { name: 'inline code alone', content: docOf(text('npm install', code)), title: '', marked: [] },
+    {
+        name: 'inline code between words',
+        content: docOf(text('Use '), text('npm install', code), text(' to start')),
+        title: 'Use to start',
+        marked: ['Use ', ' to start'],
+    },
+    { name: 'inline code and a space', content: docOf(text('npm', code), text(' ')), title: '', marked: [' '] },
+    { name: 'a code block', content: { type: 'doc', content: [codeLines(text('let x'))] }, title: '', marked: [] },
+    {
+        name: 'a code block between paragraphs',
+        content: {
+            type: 'doc',
+            content: [...docOf(text('Before')).content, codeLines(text('let x')), ...docOf(text('After')).content],
+        },
+        title: 'Before After',
+        marked: ['Before', 'After'],
+    },
+    {
+        name: 'text that has a comment',
+        content: docOf(text('old', { type: 'comment', attrs: { cardId: 'card-0' } })),
+        title: 'old',
+        marked: ['old'],
+    },
+])(
+    'a comment over $name is offered, titled and drawn by its text that takes the mark',
+    ({ content, title, marked }) => {
+        const editor = new Editor({
+            extensions: [...getDocExtensions({ lowlight: createLowlight() }), AtomMarks],
+            content,
+        });
+        editor.commands.selectAll();
+        expect(canAnchorComment(editor.state)).toBe(marked.length > 0);
+        expect(commentAnchorText(editor.state.doc, 0, editor.state.doc.content.size)).toBe(title);
+        expect(addCommentAnchor(editor, 'card-1')).toBe(marked.length > 0 ? undefined : false);
+        expect(anchors(editor.state.doc).flatMap(([words, , card]) => (card === 'card-1' ? [words] : []))).toEqual(
+            marked,
+        );
+        editor.destroy();
+    },
+);
 
 // The server reads the stored Yjs as JSON, with no editor, to keep the threads a doc still uses. A card the editor finds
 // that the server's read missed would lose its thread.
