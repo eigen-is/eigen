@@ -58,3 +58,20 @@ test("a drag of the last range's fill handle fills from that range alone", async
     const sheet = grid.book().sheet('s1');
     expect([grid.batches.length, sheet?.value(5, 3), sheet?.value(6, 3), sheet?.value(1, 0)]).toEqual([1, 2, 2, null]);
 });
+
+test('a Cmd press that takes a range away starts no drag, and one on another cell adds and drags one', async () => {
+    const grid = await mount();
+    const drag = async (from: MouseEventInit, to: MouseEventInit) => {
+        await grid.send(CELLS, 'mousedown', { ...from, ...ADD });
+        await grid.send(CELLS, 'mousemove', { ...to, ...ADD });
+        await grid.send(CELLS, 'mouseup', { ...to, ...ADD });
+        return grid.selected();
+    };
+    await grid.pressCell(0, 0);
+    expect(await drag(grid.at(4, 3), grid.at(5, 4))).toBe('A1, D5:E6');
+    expect(await drag(grid.at(5, 4), grid.at(7, 5))).toBe('A1');
+    expect(await drag(grid.at(4, 3), grid.at(5, 4))).toBe('A1, D5:E6');
+    expect(await drag(grid.at(0, 0), grid.at(7, 5))).toBe('D5:E6');
+    // The only range stays, and stays as it is.
+    expect(await drag(grid.at(5, 4), grid.at(4, 4))).toBe('D5:E6');
+});

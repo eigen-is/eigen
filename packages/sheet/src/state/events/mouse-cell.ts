@@ -106,10 +106,9 @@ export function handleCellAreaMouseDown(
     // A right-click inside the selection keeps it for the menu.
     if (e.button === 2 && inSelection(ctx, row, column)) return;
 
-    ctx.dragging = true;
-
     if (ctx.editingCellPosition.length > 0) {
         if (takesFormulaReference(ctx)) {
+            ctx.dragging = true;
             // The selection stays as it is: a new one would end the edit.
             pickFormulaRange(ctx, e, cellInput, fxInput, 'cells', row, column);
             return;
@@ -117,7 +116,6 @@ export function handleCellAreaMouseDown(
         // A refused edit stays open, and the press selects nothing.
         if (!commitEdit(ctx, apply)) return;
     }
-    ctx.selectionActive = true;
 
     // Shift aside, each arm sets only lines and a focus: normalizeSelection below sets every selection's pixels.
     const pressed = { row: [row, lastRow], column: [column, lastColumn], row_focus: row, column_focus: column };
@@ -129,13 +127,19 @@ export function handleCellAreaMouseDown(
         const { selections } = ctx;
         if (!selections) return;
         const held = selections.find((selection) => holds(selection, row, column));
-        if (!held) ctx.selections = [...selections, pressed];
-        else if (selections.length > 1) ctx.selections = selections.filter((selection) => selection !== held);
+        if (held) {
+            if (selections.length > 1) ctx.selections = selections.filter((selection) => selection !== held);
+            // No drag starts, as it would stretch the last range from its own focus.
+            return;
+        }
+        ctx.selections = [...selections, pressed];
     } else {
         ctx.selections = [pressed];
     }
 
     ctx.selections = normalizeSelection(ctx, ctx.selections);
+    ctx.dragging = true;
+    ctx.selectionActive = true;
 }
 
 export function handleCellAreaDoubleClick(ctx: Context, e: MouseEvent, cellArea: HTMLElement) {
