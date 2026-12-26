@@ -824,7 +824,7 @@ describe('VML', () => {
     });
 });
 
-// A shape's text sits on its fill, which the schema drops, so light text there takes the body color.
+// Light text in a shape with no fill of its own, or a white one, takes the body color, or it would vanish.
 describe('text boxes', () => {
     const box = (text: string, color: string) =>
         `<w:txbxContent><w:p><w:r><w:rPr><w:color w:val="${color}"/></w:rPr><w:t>${text}</w:t></w:r></w:p></w:txbxContent>`;
@@ -1189,6 +1189,34 @@ describe('text boxes as boxes', () => {
             [null, null],
             ['#00cc99', null],
         ]);
+    });
+
+    // As a table cell's does: white on the box's dark fill, which the box stores.
+    test("a box's text reads its color on the box's own fill, in both formats", async () => {
+        const run = (color: string, value: string) =>
+            `<w:p><w:r><w:rPr>${color}</w:rPr><w:t>${value}</w:t></w:r></w:p>`;
+        const content = `${run('<w:color w:val="FFFFFF"/>', 'White')}${run('', 'Automatic')}`;
+        const vml = (fill: string, style = PLACED) =>
+            paragraph(
+                vmlBox(style).replace('fillcolor="#ffeeaa"', `fillcolor="${fill}"`).replace(text('Legacy'), content),
+            );
+        const drawn = (fill: string) =>
+            anchored({ content, spPr: `<a:solidFill><a:srgbClr val="${fill}"/></a:solidFill>` });
+        const colorsOf = async (body: string) =>
+            marksOfType((await boxesOf(body)).json, 'textStyle').map((mark) => [mark.text, mark.attrs['color']]);
+        const onDark = [
+            ['White', '#ffffff'],
+            ['Automatic', '#ffffff'],
+        ];
+        expect(await colorsOf(vml('black [3213]'))).toEqual(onDark);
+        expect(await colorsOf(drawn('1F497D'))).toEqual(onDark);
+        expect(await colorsOf(vml('white'))).toEqual([]);
+        // A white box in a dark cell shows its own white, not the cell's fill.
+        const inCell = `<w:tbl><w:tr><w:tc><w:tcPr><w:shd w:val="clear" w:fill="000000"/></w:tcPr>${vml('white')}</w:tc></w:tr></w:tbl>`;
+        expect(await colorsOf(inCell)).toEqual([]);
+        // One the page can't place leaves its text on the paper.
+        const unplaced = PLACED.replaceAll('relative:text', 'relative:page');
+        expect(await colorsOf(vml('black', unplaced))).toEqual([]);
     });
 
     // As VML reads a length with no unit: px in the CSS style, as a browser reads one, and EMU in an attribute.
