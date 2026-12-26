@@ -47,7 +47,7 @@ describe('engine/format — parseCellInput', () => {
         ['1.5e3', 1500, undefined, '1500'],
         ['1234567890.123457', 1234567890.123457, undefined, '1234567890'],
         ['1e12', 1000000000000, undefined, '1E+12'],
-        ['110101199003078888', 110101199003078880, undefined, '1.10101E+17'],
+        ['123456789012345', 123456789012345, undefined, '1.23457E+14'],
         ['1,000', 1000, '#,##0', '1,000'],
         ['1,000,000.50', 1000000.5, '#,##0.00', '1,000,000.50'],
         ['-1,000.5', -1000.5, '#,##0.0', '-1,000.5'],
@@ -89,9 +89,14 @@ describe('engine/format — parseCellInput', () => {
         ['a year before 1900', ['15 Jun 1850', '1850-06-15', '1899-12-31', '0024-01-05', 'June 1024']],
         ['a code that ends or starts as a date', ['1234-5-6', '0815-1-2', 'DEC1000', '12DEC1000']],
         ['no time of a day', ['1:60', '13:00 PM', '25:00 PM', '2020-01-01 24:00', '2020-01-01 1:60', '4:5:6']],
+        ['more digits than a number keeps', ['4111111111111111', '110101199010078888', '0000000000000007']],
         ['half of a time', ['2020-01-01 AM', '2020/1/1PM', '15 Jun 2024 14']],
     ])('stays text: %s', (_what, texts) => {
         expect(texts.map((typed) => parseCellInput(typed, 2026))).toEqual(texts.map((value) => ({ value })));
+    });
+
+    test('a long run of digits loses the spaces around it, as a number does', () => {
+        expect(parseCellInput(' 4111111111111111 ')).toEqual({ value: '4111111111111111' });
     });
 
     // The format mirrors the text, so what is shown reads back as the same date.

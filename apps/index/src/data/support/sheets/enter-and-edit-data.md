@@ -6,7 +6,7 @@ category: Basics
 tags: [sheets, cells, data, editing, keyboard, formula-bar]
 related: [sheets/get-started, sheets/create-and-edit, sheets/formulas]
 order: 30
-updated: 2026-12-23
+updated: 2026-12-26
 ---
 
 Type text, numbers, and formulas into any cell, change them later, and fill a range in one go. Changes are saved automatically.
@@ -36,7 +36,9 @@ Sheets recognizes these as you type them, and gives the cell a matching number f
 
 Use a point for decimals and a comma for thousands, as in `€1,234.50`. Write the month as an English name, or start with the year. An amount such as `€12,50` or a date such as `5/1/2026` stays text, and a sum skips it. So does a date before 1900.
 
-To keep a number or a date as text, type `'` in front of it, or choose **Format → Number → Plain text** first. The `'` shows in the formula bar and while you edit the cell, not in the grid. Do this for a card or ID number of more than 15 digits, as its last digits can change when it is read as a number.
+To keep a number or a date as text, type `'` in front of it, or choose **Format → Number → Plain text** first. The `'` shows in the formula bar and while you edit the cell, not in the grid.
+
+A number of more than 15 digits, such as a card or ID number, stays text without a `'`, so it keeps every digit. A sum skips it. To type an amount that long, use commas, as in `1,000,000,000,000,000`.
 
 ## Edit a cell
 

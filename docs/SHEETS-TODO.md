@@ -49,7 +49,7 @@ Verified, user-visible, bounded.
 
 - [ ] **Split text rewrites cells that hold no separator**: `splitText` (`state/writers/cells.ts`) types back the text each cell shows, also where it is one piece, so splitting a column on a comma turns 123456789012 into 123457000000 and `=1/3` into 0.333333333. Leave a cell of one piece as it is. **S**
 
-- [ ] **A pasted table forgets that a cell is text**: `pasteTable` (`state/writers/paste/paste.ts`) reads no text format, from Excel's `mso-number-format:"\@"`, from the cell it lands on or from a copy of our own in another workbook, whose table names none. So `007` lands as 7 and an 18-digit ID loses its last digits, also from behind an apostrophe. Read the text format, and let `copySelection` write it. **S**
+- [ ] **A pasted table forgets that a cell is text**: `pasteTable` (`state/writers/paste/paste.ts`) reads no text format, from Excel's `mso-number-format:"\@"`, from the cell it lands on or from a copy of our own in another workbook, whose table names none. So `007` lands as 7, also from behind an apostrophe. Read the text format, and let `copySelection` write it. **S**
 
 - [ ] **A list rule compares texts, so a right number can fail it**: `cellPassesRule` (`state/modules/data-validation.ts`) looks for the text a cell shows among the options, so a 7 shown as 7.00 is marked invalid, and `7.50` picked from a price list is held as text, which a sum skips. An option that starts with an apostrophe loses it when picked. Read each option as a typed value and compare values, as the pills and the drop-down then can too. **M**
 

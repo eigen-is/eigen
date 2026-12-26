@@ -153,20 +153,21 @@ describe('typeCell', () => {
     test("a number's own text typed back changes nothing, though it says less than the number", () => {
         const { ctx, apply, sheet, batches } = grid({
             id: 'S',
-            cells: { A1: 0.12345, A2: 0.3756, A3: 1e12, A4: 7 },
+            cells: { A1: 0.12345, A2: 0.3756, A3: 1e12, A4: 4111111111111111, A5: 7 },
             looks: [
                 ['A1', { fa: '0%' }],
                 ['A2', { fa: 'h:mm' }],
-                ['A4', { fa: '@' }],
+                ['A5', { fa: '@' }],
             ],
         });
-        for (const [row, typed] of ['12%', '9:00', '1000000000000'].entries()) typeCell(ctx, apply, row, 0, typed);
+        const shown = ['12%', '9:00', '1000000000000', '4111111111111111'];
+        for (const [row, typed] of shown.entries()) typeCell(ctx, apply, row, 0, typed);
         expect(batches).toEqual([]);
         typeCell(ctx, apply, 0, 0, '13%');
         expect(sheet().value(0, 0)).toBe(0.13);
         // A cell in the text format takes it as text.
-        typeCell(ctx, apply, 3, 0, '7');
-        expect(sheet().value(3, 0)).toBe('7');
+        typeCell(ctx, apply, 4, 0, '7');
+        expect(sheet().value(4, 0)).toBe('7');
     });
 
     test('the number a formula shows, typed over it, takes its place', () => {
@@ -287,11 +288,15 @@ describe('typeCell', () => {
     });
 
     test('typing what the cell holds applies nothing: a value, a formula, and nothing into an empty cell', () => {
-        const { ctx, apply, batches } = grid({ id: 'S', cells: { A1: 5, A2: '=A1+1', A3: 'x' } });
+        const { ctx, apply, batches } = grid({
+            id: 'S',
+            cells: { A1: 5, A2: '=A1+1', A3: 'x', A5: '110101199003078888' },
+        });
         typeCell(ctx, apply, 0, 0, '5');
         typeCell(ctx, apply, 1, 0, '=A1+1');
         typeCell(ctx, apply, 2, 0, 'x');
         typeCell(ctx, apply, 3, 0, '');
+        typeCell(ctx, apply, 4, 0, '110101199003078888');
         expect(batches).toEqual([]);
     });
 

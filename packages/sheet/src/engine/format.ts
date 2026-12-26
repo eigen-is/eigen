@@ -95,11 +95,15 @@ const ELAPSED = /\[(?:h+|m+|s+)\]/i;
 // The no-break spaces that text copied from a web page has where a person types a space, as in 5 €.
 const NO_BREAK_SPACE = /[\u00a0\u202f]/g;
 
+// More digits than the 15 a number is sure to keep, such as a card or an ID number.
+const LONG_DIGITS = /^\d{16,}$/;
+
 // A person's typed text as a number, a boolean or itself, with the number format a number brings: 1,000.50 is 1000.5 in
 // #,##0.00, and 3.5 brings none, as in Excel. A date without a year is of `year`, or text when none is given.
 export function parseCellInput(text: string, year?: number): { value: string | number | boolean; fa?: string } {
     const typed = text.replace(NO_BREAK_SPACE, ' ').trim();
     if (/^(true|false)$/i.test(text)) return { value: text.toUpperCase() === 'TRUE' };
+    if (LONG_DIGITS.test(typed)) return { value: typed };
     if (isPlainNumber(typed)) return { value: Number(typed) };
     const amount = AMOUNT.exec(typed);
     const number = amount ? parseNumber(typed) : undefined;
