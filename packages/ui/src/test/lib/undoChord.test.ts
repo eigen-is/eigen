@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test';
+import { detectPlatform } from '@tanstack/react-hotkeys';
 import { undoChord } from '@workspace/ui/lib/undoChord';
 import { installHappyDom } from '../happy-dom';
 
 installHappyDom();
 
-// The shortcut modifier: ⌘ on a Mac, Ctrl elsewhere, as the hotkey matcher reads the platform.
-const isMac = /mac/i.test(`${navigator.platform} ${navigator.userAgent}`);
+const isMac = detectPlatform() === 'mac';
 const MOD = { ctrlKey: !isMac, metaKey: isMac };
 const OTHER_MOD = { ctrlKey: isMac, metaKey: !isMac };
 
