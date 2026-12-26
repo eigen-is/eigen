@@ -48,8 +48,8 @@ const VML_TEXT_ANCHORS = new Map<string, BoxLook['verticalAlign']>([
 // The w10:wrap types that wrap the body's text on a side of the box.
 const VML_FLOATING_WRAPS = new Set(['square', 'tight', 'through']);
 
-// A box's paragraphs own no spacing, as a cell's don't, and it holds no table of contents. Its text takes its color on
-// the box's `fill`, or on the fill around a box without one.
+// A box's paragraphs own no spacing, as a cell's don't, and it holds no table of contents. Its text is colored on the
+// box's `fill`, or on the one around it.
 export function textBoxScope(scope: Scope, fill: string | null): Scope {
     const behind = hexColor(fill ?? undefined) ?? scope.fill;
     return { ...scope, box: true, fill: behind, onFill: !isFill(behind), inShape: true };
@@ -111,9 +111,8 @@ export function textBoxWidth(extent: XmlElement | undefined, room: number): numb
     return readTextBoxSide(cx > 0 ? Math.min(room, cx / EMU_PER_PX) : null) ?? TEXT_BOX_DEFAULT_WIDTH;
 }
 
-// Where a VML shape's CSS style and its w10:wrap place it, as the doc holds it. Word's VML places from the column and the
-// paragraph as `text`. One it can't place, absolute in the flow of no paragraph, is null. `spaceBefore` is the space
-// Word draws above the paragraph, which a top counted from the paragraph includes.
+// Where a VML shape's style and w10:wrap place it: null for one placed from the page, not from `text`. A top counted from
+// the paragraph includes `spaceBefore`, the space Word draws above it.
 export function vmlPlacement(shape: XmlElement, room: number, spaceBefore: number): FigureFrameAttrs | null {
     const css = vmlStyle(shape);
     const px = (name: string) => vmlPx(css.get(name), 'px');

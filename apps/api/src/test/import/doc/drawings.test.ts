@@ -1212,8 +1212,10 @@ describe('text boxes as boxes', () => {
         expect(await colorsOf(drawn('1F497D'))).toEqual(onDark);
         expect(await colorsOf(vml('white'))).toEqual([]);
         // A white box in a dark cell shows its own white, not the cell's fill.
-        const inCell = `<w:tbl><w:tr><w:tc><w:tcPr><w:shd w:val="clear" w:fill="000000"/></w:tcPr>${vml('white')}</w:tc></w:tr></w:tbl>`;
-        expect(await colorsOf(inCell)).toEqual([]);
+        const inCell = (box: string) =>
+            `<w:tbl><w:tr><w:tc><w:tcPr><w:shd w:val="clear" w:fill="000000"/></w:tcPr>${box}</w:tc></w:tr></w:tbl>`;
+        expect(await colorsOf(inCell(vml('white')))).toEqual([]);
+        expect(await colorsOf(inCell(vml('white').replace('fillcolor', 'filled="f" fillcolor')))).toEqual(onDark);
         // One the page can't place leaves its text on the paper.
         const unplaced = PLACED.replaceAll('relative:text', 'relative:page');
         expect(await colorsOf(vml('black', unplaced))).toEqual([]);
