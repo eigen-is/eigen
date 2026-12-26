@@ -8,9 +8,10 @@ import { installHappyDom } from '@workspace/ui/test/happy-dom';
 installHappyDom();
 
 const Y = await import('yjs');
+const { TextSelection } = await import('@tiptap/pm/state');
 const { ySyncPluginKey } = await import('@tiptap/y-tiptap');
 const { createDocUndoManager } = await import('../../../components/docs/page-setup');
-const { destroyDocEditors, mountDocEditor } = await import('../../fixtures/doc-editor');
+const { destroyDocEditors, linkedDocs, mountDocEditor } = await import('../../fixtures/doc-editor');
 
 type TestEditor = ReturnType<typeof mountDocEditor>;
 
@@ -21,14 +22,10 @@ const mount = (doc: InstanceType<typeof Y.Doc>) =>
 
 // Both tabs hear each other at once, but for the edits made inside `apart`, which cross as one update each.
 function twoTabs(...content: JSONContent[]) {
-    const mine = new Y.Doc();
-    const theirs = new Y.Doc();
     let online = true;
-    const send = (to: InstanceType<typeof Y.Doc>) => (update: Uint8Array, origin: unknown) => {
-        if (online && origin !== 'peer') Y.applyUpdate(to, update, 'peer');
-    };
-    mine.on('update', send(theirs));
-    theirs.on('update', send(mine));
+    const { mine, theirs } = linkedDocs((to, update) => {
+        if (online) Y.applyUpdate(to, update, 'peer');
+    });
     const me = mount(mine);
     const peer = mount(theirs);
     me.commands.setContent({ type: 'doc', content });
@@ -71,10 +68,11 @@ const textOf = (editor: TestEditor) => lines(editor).map((line) => line.text);
 
 const caret = (line: number, offset: number) => (editor: TestEditor) =>
     editor.commands.setTextSelection(lines(editor)[line].start + offset);
-const wholeLine = (line: number) => (editor: TestEditor) => {
-    const { text, start } = lines(editor)[line];
-    editor.commands.setTextSelection({ from: start, to: start + text.length });
+const range = (line: number, from: number, to: number) => (editor: TestEditor) => {
+    const { start } = lines(editor)[line];
+    editor.commands.setTextSelection({ from: start + from, to: start + to });
 };
+const wholeLine = (line: number) => (editor: TestEditor) => range(line, 0, lines(editor)[line].text.length)(editor);
 const equationIn = (line: number) => (editor: TestEditor) => {
     const { text, start } = lines(editor)[line];
     editor.commands.setNodeSelection(start + text.indexOf('#'));
@@ -137,7 +135,7 @@ test.each<Case>([
         'a word in the first line, and a peer deletes the one before it',
         {
             doc: [paragraph('The old text')],
-            mine: (me) => me.commands.setTextSelection({ from: 5, to: 8 }),
+            mine: range(0, 4, 7),
             edit: (peer) => peer.commands.deleteRange({ from: 1, to: 5 }),
             expected: ['NEW text'],
         },
@@ -151,7 +149,74 @@ test.each<Case>([
             expected: ['Above', '', 'NEW', 'Below'],
         },
     ],
+    // A selection keeps to its own first and last letter, so what a peer puts right beside it stays out.
+    [
+        'a word, and a peer types right before it',
+        {
+            doc: [paragraph('The old text')],
+            mine: range(0, 4, 7),
+            edit: insert(0, 4, 'very '),
+            expected: ['The very NEW text'],
+        },
+    ],
+    [
+        'a word, and a peer types right after it',
+        {
+            doc: [paragraph('The old text')],
+            mine: range(0, 4, 7),
+            edit: insert(0, 7, 'er'),
+            expected: ['The NEWer text'],
+        },
+    ],
+    [
+        'a word at the start of its line, and a peer types there',
+        {
+            doc: [paragraph('Above'), paragraph('Mine here')],
+            mine: range(1, 0, 4),
+            edit: insert(1, 0, 'Not '),
+            expected: ['Above', 'Not NEW here'],
+        },
+    ],
+    [
+        'a word after an equation, and a peer types between the two',
+        {
+            doc: [paragraph('Area ', equation, 'here')],
+            mine: range(0, 6, 10),
+            edit: insert(0, 6, 'is '),
+            expected: ['Area #is NEW'],
+        },
+    ],
+    [
+        'a word, and a peer deletes its first letter',
+        {
+            doc: [paragraph('The old text')],
+            mine: range(0, 4, 7),
+            edit: (peer) => peer.commands.deleteRange({ from: 5, to: 6 }),
+            expected: ['The NEW text'],
+        },
+    ],
+    [
+        'nothing at a caret, and a peer types there',
+        {
+            doc: [paragraph('The old text')],
+            mine: caret(0, 4),
+            edit: insert(0, 4, 'very '),
+            expected: ['The NEWvery old text'],
+        },
+    ],
     // The peer's edit deletes the text and writes it again elsewhere.
+    [
+        'the whole first line, and a peer makes it a heading',
+        {
+            doc: [paragraph('Mine'), paragraph('Theirs')],
+            mine: wholeLine(0),
+            edit: (peer) => {
+                caret(0, 0)(peer);
+                peer.commands.setHeading({ level: 1 });
+            },
+            expected: ['NEW', 'Theirs'],
+        },
+    ],
     [
         'a line, and a peer presses Enter before it',
         {
@@ -326,6 +391,16 @@ test.each<Case>([
     expect(textOf(peer)).toEqual([...expected, 'End']);
 });
 
+test("a selection made backward keeps its direction and its letters through a peer's Enter right before it", () => {
+    const { me, peer } = twoTabs(paragraph('The old text'));
+    me.view.dispatch(me.state.tr.setSelection(TextSelection.create(me.state.doc, 8, 5)));
+    enter(0, 4)(peer);
+    expect(me.state.selection.anchor - me.state.selection.head).toBe(3);
+    type(me, 'NEW');
+    expect(textOf(me)).toEqual(['The ', 'NEW text']);
+    expect(textOf(peer)).toEqual(textOf(me));
+});
+
 const boldText = (editor: TestEditor) => {
     const bold: string[] = [];
     editor.state.doc.descendants((node) => {
@@ -388,7 +463,7 @@ test.each<Case>([
         {
             doc: [paragraph('one two three four')],
             mine: (me) => {
-                me.commands.setTextSelection({ from: 5, to: 8 });
+                range(0, 4, 7)(me);
                 me.commands.toggleBold();
                 caret(0, 15)(me);
             },
