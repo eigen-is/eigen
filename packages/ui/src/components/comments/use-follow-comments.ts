@@ -35,10 +35,11 @@ export function useFollowComments({
     useEffect(() => {
         if (publishes) provider?.awareness.setLocalStateField('comments', isOpen ? { chat } : null);
     }, [provider, publishes, isOpen, chat]);
-    // On its own, or a switch to another thread would say in between that nothing is open.
+    // On its own, or a switch to another thread would say something else in between. Undefined, since a null left behind
+    // would close the comments of whoever follows next, just before the open one arrives.
     useEffect(() => {
         if (!provider || !publishes) return;
-        return () => provider.awareness.setLocalStateField('comments', null);
+        return () => provider.awareness.setLocalStateField('comments', undefined);
     }, [provider, publishes]);
 
     const readTheirs = useCallback(
@@ -55,6 +56,6 @@ export function useFollowComments({
         if (!follows || theirs === undefined) return;
         const last = lastRef.current;
         lastRef.current = theirs;
-        if (theirs || last) showTheirs(theirs);
+        if (!theirs !== !last || theirs?.chat !== last?.chat) showTheirs(theirs);
     }, [follows, theirs]);
 }

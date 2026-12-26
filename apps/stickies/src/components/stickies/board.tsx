@@ -107,7 +107,7 @@ export function StickiesBoard({
     );
 
     // A card opens in the board's dialog, so closing it goes back to the activity or closes, never to a list.
-    const { lifecycle, showList, close, openFollowed } = useCommentHost({
+    const { lifecycle, openedBy, hasDraft, showList, close, openFollowed } = useCommentHost({
         ownerId,
         mountId: path.mountId,
         pathId: path.id,
@@ -251,6 +251,8 @@ export function StickiesBoard({
         follow,
         open: chat ? { chat } : null,
         show: (theirs) => {
+            // A move would lose an unsent reply.
+            if (hasDraft) return;
             if (theirs?.chat) openFollowed(theirs.chat);
             else if (chat && !lifecycle.chatMissing) setOpenCardId(null);
         },
@@ -456,7 +458,12 @@ export function StickiesBoard({
                                                 />
                                             )}
 
-                                            <CommentCardDialog lifecycle={lifecycle} path={path} canWrite={canWrite} />
+                                            <CommentCardDialog
+                                                lifecycle={lifecycle}
+                                                path={path}
+                                                canWrite={canWrite}
+                                                autoFocus={openedBy !== 'follow'}
+                                            />
 
                                             <CommentLifecycleDialogs
                                                 lifecycle={lifecycle}

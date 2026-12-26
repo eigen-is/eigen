@@ -26,6 +26,7 @@ export type CommentLifecycleBundle = ReturnType<typeof useCommentLifecycle> & {
     openCardForEdit: (cardId: string) => void;
     openCardEditing: boolean;
     setOpenCardEditing: (editing: boolean) => void;
+    setHasDraft: (hasDraft: boolean) => void;
 };
 
 type Opener = 'click' | 'follow';
@@ -34,6 +35,8 @@ export type CommentHost = {
     lifecycle: CommentLifecycleBundle;
     // What opened the open thread: a click here or the person you follow. Undefined for a link or a reload.
     openedBy: Opener | undefined;
+    // Whether the open thread holds an unsent reply, which is lost as the thread closes.
+    hasDraft: boolean;
     // Opens a thread the person you follow opened, if this document has a comment for it.
     openFollowed: (chatName: string) => void;
     showList: (panel: DocumentPanel) => void;
@@ -62,6 +65,7 @@ export function useCommentHost({ listPanel, ...lifecycleArgs }: CommentHostArgs)
     }
     // Edit mode is pinned to a card id, so Edit can name a card before the URL opens it.
     const [editCardId, setEditCardId] = useState<string | null>(null);
+    const [hasDraft, setHasDraft] = useState(false);
 
     const openThread = (chatName: string, by: Opener = 'click') => {
         setOpened({ chat: chatName, by });
@@ -116,7 +120,9 @@ export function useCommentHost({ listPanel, ...lifecycleArgs }: CommentHostArgs)
             },
             openCardEditing: !!openCardId && openCardId === editCardId,
             setOpenCardEditing: (editing) => setEditCardId(editing ? openCardId : null),
+            setHasDraft,
         },
+        hasDraft,
         openedBy: chat && chat === opened?.chat ? opened.by : undefined,
         openFollowed: (chatName) => {
             if (findCardIdByChatName(cards, chatName) || hasRow(chatName)) openThread(chatName, 'follow');

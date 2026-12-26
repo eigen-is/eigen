@@ -57,7 +57,7 @@ export function useCommentsColumn({ provider, follow, reveal, ...hostArgs }: Com
     // A tablet's panel is too narrow to read a conversation in, so only there a thread widens the column.
     const threadWidth = isTablet ? 'detail' : 'panel';
     const listPanel = panel ?? 'comments';
-    const { lifecycle, openedBy, openFollowed, showList, close } = useCommentHost({ ...hostArgs, listPanel });
+    const { lifecycle, openedBy, hasDraft, openFollowed, showList, close } = useCommentHost({ ...hostArgs, listPanel });
     const open = !!panel || !!chat;
 
     useFollowComments({
@@ -65,10 +65,11 @@ export function useCommentsColumn({ provider, follow, reveal, ...hostArgs }: Com
         follow,
         open: chat ? { chat } : panel === 'comments' ? {} : null,
         show: (theirs) => {
-            // A phone's column would cover the document you follow them in.
-            if (isMobile) return;
+            // A phone's column would cover the document you follow them in, and a move would lose an unsent reply.
+            if (isMobile || hasDraft) return;
             if (theirs?.chat) openFollowed(theirs.chat);
             else if (theirs) showList('comments');
+            else if (panel === 'activity') showList('activity');
             else if (open) close();
         },
     });

@@ -13,9 +13,11 @@ type CommentCardDialogProps = {
     lifecycle: CommentLifecycleBundle;
     path: DrivePath;
     canWrite: boolean;
+    // Whether the reply box takes the focus as the dialog opens.
+    autoFocus?: boolean;
 };
 
-export function CommentCardDialog({ lifecycle, path, canWrite }: CommentCardDialogProps) {
+export function CommentCardDialog({ lifecycle, path, canWrite, autoFocus }: CommentCardDialogProps) {
     const { openCard, openEntry, setOpenCardId } = lifecycle;
 
     return (
@@ -23,6 +25,7 @@ export function CommentCardDialog({ lifecycle, path, canWrite }: CommentCardDial
             open={!!openCard || !!openEntry}
             onOpenChange={(open) => !open && setOpenCardId(null)}
             {...lifecycleCardDetailProps(lifecycle, path, canWrite)}
+            autoFocus={autoFocus}
         />
     );
 }
@@ -53,5 +56,6 @@ export function lifecycleCardDetailProps(
         onResolve: (chatName, next, title) => resolveComment.mutate({ chatName, status: next, title }),
         onAssign: (chatName, assignee, title) => assignComment.mutate({ chatName, assignee, title }),
         onDelete: lifecycle.requestDelete,
+        onDraftChange: lifecycle.setHasDraft,
     };
 }

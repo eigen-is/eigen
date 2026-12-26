@@ -33,6 +33,8 @@ const realGuard = { ...(await import('../../../components/layout/app/unsynced-ed
 
 // What the thread was last drawn with: its chat, and whether its reply box takes the focus.
 const thread: { chatName?: string; autoFocus?: boolean } = {};
+// Types in the open thread's reply box, or empties it.
+let setDraft: ((hasDraft: boolean) => void) | undefined;
 
 let doc = new Y.Doc();
 let provider = new WebsocketProvider('ws://localhost:1', 'test', doc, { connect: false });
@@ -77,9 +79,10 @@ mock.module('@workspace/lib/auth', () => ({
 }));
 // The thread's chat room fetches; only what the column hands it is under test here.
 mock.module('../../../components/comments/comment-thread', () => ({
-    CommentThread: (props: { chatName: string; autoFocus?: boolean }) => {
+    CommentThread: (props: { chatName: string; autoFocus?: boolean; onDraftChange?: typeof setDraft }) => {
         thread.chatName = props.chatName;
         thread.autoFocus = props.autoFocus;
+        setDraft = props.onDraftChange;
         return createElement('div', { 'data-testid': 'thread' }, props.chatName);
     },
 }));
@@ -765,6 +768,36 @@ describe('following someone', () => {
         expect(opened()).toEqual(['comments', null]);
     });
 
+    test('a column you close stays closed as their tab goes out of sight and comes back', async () => {
+        await followAnna();
+        await annaShows(THREAD);
+        await click(button('Close'));
+        for (const watchedId of [null, 7]) {
+            await act(async () => setFollow({ follows: true, watchedId }));
+            await settle();
+        }
+        expect(column()).toBeNull();
+    });
+
+    test('an unsent reply keeps its thread open until it is sent', async () => {
+        await followAnna();
+        await annaShows(THREAD);
+        await act(async () => setDraft?.(true));
+        await annaShows({});
+        await annaShows(null);
+        expect(opened()).toEqual([null, THREAD.chat]);
+        await act(async () => setDraft?.(false));
+        await annaShows({});
+        expect(opened()).toEqual(['comments', null]);
+    });
+
+    test('your activity comes back as they close the thread that took its place', async () => {
+        await followAnna({}, ['/?panel=activity']);
+        await annaShows(THREAD);
+        await annaShows(null);
+        expect(opened()).toEqual(['activity', null]);
+    });
+
     test('a thread this document has no comment for leaves yours open', async () => {
         await followAnna({}, [`/?chat=${THREAD.chat}`]);
         await annaShows({ chat: 'other.eigenchat' });
@@ -790,7 +823,8 @@ describe('following someone', () => {
         await act(async () => history.push('/?panel=comments'));
         await settle();
         expect(sent()).toEqual([{}, THREAD, null, {}]);
+        // Nothing rather than closed, or who follows you next would close theirs before they hear what is open.
         await act(async () => setFollow({}));
-        expect(sent().at(-1)).toBeNull();
+        expect(sent()).toEqual([{}, THREAD, null, {}, undefined]);
     });
 });
