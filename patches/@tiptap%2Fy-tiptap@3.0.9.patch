@@ -1,5 +1,5 @@
 diff --git a/dist/y-tiptap.js b/dist/y-tiptap.js
-index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..c06098964b6b878f0e50f4869c3e4367eb3cc1f5 100644
+index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..b35256dc19ba97eda42f8de70850e815f5cbb1b8 100644
 --- a/dist/y-tiptap.js
 +++ b/dist/y-tiptap.js
 @@ -170,6 +170,7 @@ const ySyncPlugin = (yXmlFragment, {
@@ -219,7 +219,7 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..c06098964b6b878f0e50f4869c3e4367
 +    );
 +    const at = Y.createAbsolutePositionFromRelativePosition(relPos, pmbinding.doc);
 +    // The start of a selection sticks to its own first letter, or it would take in what a peer puts right before it.
-+    if (!state.selection.empty && pos === state.selection.from && at?.type instanceof Y.XmlText && at.index < at.type.length) return Y.createRelativePositionFromTypeIndex(at.type, at.index)
++    if (!state.selection.empty && pos === state.selection.from && at !== null && at.index < at.type.length) return Y.createRelativePositionFromTypeIndex(at.type, at.index)
 +    // After an image it sticks to the image. Held by the line's end, it would take in what a peer types there.
 +    return at?.type instanceof Y.XmlElement && at.index > 0 ? Y.createRelativePositionFromTypeIndex(at.type, at.index, -1) : relPos
 +  };

@@ -187,6 +187,15 @@ test.each<Case>([
         },
     ],
     [
+        'the second of two equations with the word after it, and a peer types between the two',
+        {
+            doc: [paragraph('Area ', equation, equation, 'here')],
+            mine: range(0, 6, 11),
+            edit: insert(0, 6, 'is '),
+            expected: ['Area #is NEW'],
+        },
+    ],
+    [
         'a word, and a peer deletes its first letter',
         {
             doc: [paragraph('The old text')],
