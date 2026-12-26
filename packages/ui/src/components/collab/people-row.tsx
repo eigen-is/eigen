@@ -58,8 +58,8 @@ function PersonPicture({ person }: { person: DocumentPerson }) {
                 aria-pressed={followed}
                 className={cn(
                     'cursor-pointer rounded-full pointer-coarse:p-1',
-                    // Past the ring of the picture itself, which is wider while you follow.
-                    'focus-visible:z-1 focus-visible:outline-3 focus-visible:outline-offset-5 focus-visible:outline-ring/50',
+                    // Past the ring of the picture itself, which stands off it while you follow.
+                    'focus-visible:z-1 focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-ring/50',
                     followed && 'z-1',
                 )}
                 // The focus stays in the document, or Space would press the picture again.
@@ -68,7 +68,7 @@ function PersonPicture({ person }: { person: DocumentPerson }) {
             >
                 <PersonAvatar person={person} followed={followed} />
             </TooltipTrigger>
-            <TooltipContent>{name} is in this document</TooltipContent>
+            <TooltipContent>{followed ? `Stop following ${name}` : `Follow ${name}`}</TooltipContent>
         </Tooltip>
     );
 }
@@ -91,7 +91,9 @@ function PeopleList({ people, hidden }: { people: readonly DocumentPerson[]; hid
                     }}
                 >
                     {isMobile ? <PersonAvatar person={followed ?? people[0]} followed={!!followed} /> : `+${hidden}`}
-                    {isMobile && people.length > 1 && <CountBadge count={people.length} />}
+                    {isMobile && people.length > 1 && (
+                        <CountBadge count={people.length} className="bg-foreground text-background" />
+                    )}
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent
@@ -139,7 +141,7 @@ function PersonAvatar({ person, followed = false }: { person: DocumentPerson; fo
             reference={isGuest ? undefined : reference}
             avatar={`data:image/svg+xml,${encodeURIComponent(colorSquareSvg(person.color))}`}
             size="sm"
-            className={cn('ring-(--peer-color)', followed ? 'ring-3 ring-offset-2 ring-offset-background' : 'ring-2')}
+            className={cn('ring-(--peer-color)', followed ? 'ring-1 ring-offset-2 ring-offset-background' : 'ring-2')}
             style={{ '--peer-color': person.color }}
         />
     );
