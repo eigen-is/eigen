@@ -6,7 +6,7 @@ How each part of Eigen works and why, one doc per domain. Where each concept liv
 - Databases: [DATABASE.md](DATABASE.md)
 - Identity, how Eigen names a person: [IDENTITY.md](IDENTITY.md); single sign-on through a company's own login system: [SSO.md](SSO.md); the log of sign-ins and admin actions: [SECURITY-LOG.md](SECURITY-LOG.md)
 - Sharing and permissions: [ACL.md](ACL.md); guests: [GUEST-ACCESS.md](GUEST-ACCESS.md); organizations and teams: [ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md)
-- Collab documents (Yjs, offline, restore): [COLLAB.md](COLLAB.md)
+- Collab documents (Yjs, offline, restore, who is in one, Follow): [COLLAB.md](COLLAB.md)
 - Canvas engine (vector + slides): [CANVAS.md](CANVAS.md), [SLIDES.md](SLIDES.md); charts: [CHARTS.md](CHARTS.md), and the research behind their look: [CHART-DRAWING-RESEARCH.md](CHART-DRAWING-RESEARCH.md); clipboard: [CLIPBOARD.md](CLIPBOARD.md)
 - Docs app, the eigendoc schema and figures: [DOCS.md](DOCS.md); equations, the math tree and its OMML, MathML and LaTeX: [MATH.md](MATH.md)
 - Sheets: [SHEETS.md](SHEETS.md), and how its grid paints and scrolls: [RENDERING.md](../packages/sheet/RENDERING.md); the new formula engine, `packages/formula`: [FORMULA.md](FORMULA.md); how the server reads and writes document content: [DOCUMENT-CONTENT-LAYER.md](DOCUMENT-CONTENT-LAYER.md); editing a text file in Drive: [INLINE-EDITING.md](INLINE-EDITING.md); the files a document embeds: [MEDIA-REFERENCES.md](MEDIA-REFERENCES.md)

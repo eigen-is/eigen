@@ -7,7 +7,7 @@ tags: [vector, getting-started, drawing, diagram, canvas]
 related: [vector/draw-shapes-and-text, vector/connect-with-arrows, vector/share-and-comment]
 crossSections: [getting-started]
 order: 10
-updated: 2026-12-13
+updated: 2026-12-24
 ---
 
 Vector is where you make drawings and diagrams in Eigen. You work on an infinite canvas: add shapes, connect them with arrows, drop in text and images, and the canvas grows to fit.
@@ -48,6 +48,6 @@ Scroll to pan, and hold **Ctrl** or **Cmd** and scroll (or pinch on a trackpad) 
 
 ## Share and export
 
-Click **Share** in the top-right corner of the toolbar to give other people access. See [Share a drawing and comment](/support/vector/share-and-comment).
+Click **Share** in the top-right corner of the toolbar to give other people access. See [Share a drawing and comment](/support/vector/share-and-comment). The top bar shows who else has the drawing open, and a click on a picture [follows that person](/support/getting-started/follow-someone).
 
 **File → Download** saves your drawing as an **SVG image (.svg)** for a sharp, scalable picture, or a **PDF (.pdf)** for printing and sending on. See [Download a drawing as SVG or PDF](/support/vector/export-drawing).

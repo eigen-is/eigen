@@ -19,6 +19,7 @@ import {
     followScroll,
     getCellHyperlink,
     getCellRowColumn,
+    HEADER_INSET,
     handleCellAreaDoubleClick,
     handleCellAreaMouseDown,
     handleOverlayMouseMove,
@@ -316,8 +317,8 @@ export const SheetOverlay: React.FC = () => {
                     onContextMenu={cornerContextMenu}
                     tabIndex={0}
                     style={{
-                        width: SHEET_ROW_HEADER_WIDTH - 1.5,
-                        height: SHEET_COLUMN_HEADER_HEIGHT - 1.5,
+                        width: SHEET_ROW_HEADER_WIDTH - HEADER_INSET,
+                        height: SHEET_COLUMN_HEADER_HEIGHT - HEADER_INSET,
                     }}
                 />
                 {cornerMenuAnchor}

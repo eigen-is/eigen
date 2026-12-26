@@ -17,6 +17,8 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
 import type {
     Box,
+    CanvasViewport,
+    Extent,
     ImageSize,
     MarqueeMode,
     NewVectorElement,
@@ -71,6 +73,7 @@ import { useDialogOpen, useMenuOpen } from '../../hooks/use-dialog-open';
 import { useFileDropTarget } from '../../hooks/use-file-drop-target';
 import { useFilePasteTarget } from '../../hooks/use-file-paste-target';
 import { useFocusInDetail } from '../../hooks/use-focus-in-detail';
+import type { Follow } from '../collab';
 import { CursorLayer } from '../collab';
 import type { MenuSectionsProps } from '../context-menu';
 import {
@@ -163,6 +166,9 @@ export type CanvasHandle = {
     // Centers the element at the current zoom, short of `rightInsetPx` at the right, such as the room a comments column
     // grows into as its thread opens.
     centerOn: (el: VectorElement, rightInsetPx?: number) => void;
+    // The live viewport and the size it fills, also in the middle of a gesture, and a move to another, for Follow.
+    liveViewport: () => { viewport: CanvasViewport; extent: Extent };
+    showViewport: (viewport: CanvasViewport) => void;
     // Every element the canvas shows, on its background, as the SVG the browser draws, such as for File › Download.
     downloadDrawing: () => void;
     cut: () => void;
@@ -207,6 +213,8 @@ type CanvasEditorProps = {
     // Awareness: doc.provider drives the CursorLayer's own subscription, and publishCursor sends the local pointer's
     // scene position, throttled downstream.
     publishCursor: PublishCursor;
+    // Whose arrow the layer eases.
+    follow: Follow;
     canvasRef: { current: CanvasHandle | null };
     // Whether a text editor is open on the canvas, for the host's toolbar, whose Edit rows stand down as the keys do.
     onTextEditingChange: (textEditing: boolean) => void;
@@ -249,6 +257,7 @@ export function CanvasEditor({
     croppingId,
     setCroppingId,
     publishCursor,
+    follow,
     canvasRef,
     onTextEditingChange,
     onOpenCard,
@@ -293,6 +302,11 @@ export function CanvasEditor({
         (partials: NewVectorElement[]) => addElementsRaw(partials.map((p) => ({ ...p, frameId }))),
         [addElementsRaw, frameId],
     );
+    // Where the mouse rests in the window. The others see it on the drawing, so a pan or zoom under it moves it too.
+    const mouseRef = useRef<Point | null>(null);
+    const shareMouse = () => {
+        if (mouseRef.current) publishCursor(clientToScene(mouseRef.current.x, mouseRef.current.y));
+    };
     const {
         containerRef,
         sceneRef,
@@ -306,12 +320,15 @@ export function CanvasEditor({
         pinch,
         resetZoom,
         centerOn,
+        show,
+        extent,
         frozenRef,
         zoom,
     } = useViewport({
         mode: viewport,
         frame: frame ? { width: frame.width, height: frame.height } : undefined,
         resetKey: frameId,
+        onMove: shareMouse,
     });
     // A coarse pointer, a finger or a stylus, gets a larger hit slop and drives the touch policy below.
     const coarse = useIsCoarsePointer();
@@ -709,7 +726,8 @@ export function CanvasEditor({
             // The arrow already exists, so the label's text is written in place. An emptied label clears the text and
             // never deletes the arrow.
             if (ed.text !== '' || !empty) sealed(undoManager, () => updateElement(ed.id, { text: empty ? '' : text }));
-            setSelectedIds([ed.id]);
+            // Another slide can end the session, and the arrow is not on that one.
+            if (visibleRef.current.some((el) => el.id === ed.id)) setSelectedIds([ed.id]);
             setTool('select');
         },
         [updateElement, undoManager, setSelectedIds, setTool],
@@ -722,24 +740,32 @@ export function CanvasEditor({
         setRichTextEditId(id);
     };
 
-    // An empty text box that paints nothing is deleted; a shape stays, because the user drew it. It reads the live
-    // element, since the session wrote through updateElement and React state may be one tick behind.
+    // An empty text box that paints nothing is deleted; a shape stays, because the user drew it. It looks in
+    // the whole scene, since the box can be on the slide the user just left.
     const closeRichText = useCallback(() => {
         const id = richTextEditRef.current;
         richTextEditRef.current = null;
         setRichTextEditId(null);
         if (!id) return;
-        const el = visibleRef.current.find((e) => e.id === id);
+        const el = elementsRef.current.find((e) => e.id === id);
         if (el && isTextBox(el) && paintsNothing(el)) {
             // Sealed on both sides: without the leading seal the delete would land inside the undo manager's 500 ms
             // window and merge into the session's last keystroke.
             sealed(undoManager, () => deleteElements([id]));
-            setSelectedIds([]);
+            setSelectedIds(selectedIds.filter((selected) => selected !== id));
             return;
         }
         // The trailing seal makes the session's writes one undo step.
         undoManager?.stopCapturing();
-    }, [deleteElements, setSelectedIds, undoManager]);
+    }, [deleteElements, selectedIds, setSelectedIds, undoManager]);
+
+    // Another slide ends the text session, whoever went there, such as Follow. An open label commits when it loses the
+    // focus.
+    const closeText = useEffectEvent(() => {
+        if (editingRef.current) containerRef.current?.focus();
+        closeRichText();
+    });
+    useEffect(() => closeText(), [frameId]);
 
     // A paste carries no coordinates, unlike a drop, so it anchors on the visible viewport center.
     const viewportCenterScene = useCallback(() => {
@@ -902,6 +928,8 @@ export function CanvasEditor({
             const box = elementBox(el);
             centerOn(box.x + box.width / 2, box.y + box.height / 2, rightInsetPx);
         },
+        liveViewport: () => ({ viewport: viewportRef.current, extent: extent() }),
+        showViewport: show,
         downloadDrawing: () => downloadImage(imageName, ordered, meta.background),
         cut: onMenuCut,
         copy: onMenuCopy,
@@ -1163,8 +1191,9 @@ export function CanvasEditor({
         if (touch.onPointerMove(e)) return;
         // The local cursor is published on every move, throttled downstream and with no React state, so nothing
         // re-renders. Then the live gesture, if any, runs.
+        mouseRef.current = { x: e.clientX, y: e.clientY };
+        shareMouse();
         const scene = clientToScene(e.clientX, e.clientY);
-        publishCursor(scene);
         const g = gestureRef.current;
         // Pan first: a multi-point line draft leaves the surface unfrozen, so a space-pan can start mid-polyline and
         // must keep driving over the draft's trailing point.
@@ -1456,6 +1485,7 @@ export function CanvasEditor({
             // pointer may roam outside the container mid-drag.
             onPointerLeave={() => {
                 if (!gestureRef.current) {
+                    mouseRef.current = null;
                     publishCursor(null);
                     setHoveringSelectable(false);
                     drawing.onPointerLeave();
@@ -1672,6 +1702,7 @@ export function CanvasEditor({
                     boxes={cursorBoxes}
                     boxToStyle={boxToStyle}
                     isPeerVisible={isPeerVisible}
+                    follow={follow}
                 />
             </div>
             {/* Paper-pinned like the chrome layer: its border and label are `primary`, which in dark mode is near white,

@@ -100,4 +100,4 @@ Click inside the table. On a wide screen, the **Table** panel opens on the right
 - **Toggle header row** switches the first row between a header row and a normal row. In a PDF, the header row repeats at the top of every page the table runs over.
 - **Delete table** removes the whole table.
 
-To resize a column, drag the border between two columns. To make the whole table wider or narrower, drag its right edge.
+To resize a column, drag the border between two columns. To make the whole table wider or narrower, drag its right edge. A table that is wider than the page scrolls sideways.

@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2894 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2917 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (356)
+## Components (357)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -73,6 +73,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `CodeBlockCopyButton` | `@workspace/ui/components/code-block` | packages/ui/src/components/code-block.tsx |
 | `CollabPointer` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/collab-pointer.tsx |
 | `CursorLayer` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/cursor-layer.tsx |
+| `FollowedPointer` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/followed-pointer.tsx |
 | `PresenceLabel` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/presence-label.tsx |
 | `RemoteSelectionRing` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/remote-selection-ring.tsx |
 | `Collapsible` | `@workspace/ui/components/collapsible` | packages/ui/src/components/collapsible.tsx |
@@ -412,7 +413,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `FocusOriginContext` | `@workspace/ui/hooks/use-focus-return` | packages/ui/src/hooks/use-focus-return.ts |
 
-## Hooks (367)
+## Hooks (369)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -721,7 +722,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useAttachmentChipMenu` | `@workspace/ui/components/attachment` | packages/ui/src/components/attachment/use-attachment-chip-menu.ts |
 | `useAttachmentMeta` | `@workspace/ui/components/attachment` | packages/ui/src/components/attachment/use-attachment-meta.ts |
 | `useAwarenessIdentity` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/use-awareness-identity.ts |
-| `useAwarenessPeers` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/use-awareness-peers.ts |
+| `useAwarenessValue` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/use-awareness-value.ts |
+| `useFollow` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/use-follow.ts |
+| `useFollowMouse` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/use-follow-mouse.ts |
 | `useThrottledAwarenessField` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/use-throttled-awareness-field.ts |
 | `useCommentHost` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/use-comment-host.ts |
 | `useCommentsColumn` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/use-comments-column.ts |
@@ -784,7 +787,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (561)
+## Types (569)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1226,6 +1229,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ArrowShape` | `@workspace/lib/vector` | packages/lib/src/vector/types.ts |
 | `Bounds` | `@workspace/lib/vector` | packages/lib/src/vector/geometry.ts |
 | `Box` | `@workspace/lib/vector` | packages/lib/src/vector/geometry.ts |
+| `BoxPx` | `@workspace/lib/vector` | packages/lib/src/vector/viewport.ts |
 | `CanvasViewport` | `@workspace/lib/vector` | packages/lib/src/vector/viewport.ts |
 | `Corners` | `@workspace/lib/vector` | packages/lib/src/vector/types.ts |
 | `CropChange` | `@workspace/lib/vector` | packages/lib/src/vector/crop-mode.ts |
@@ -1297,6 +1301,12 @@ rather than inlining `queryClient.invalidateQueries`.
 | `EventDetailCardProps` | `@workspace/ui/components/calendar` | packages/ui/src/components/calendar/event-detail-card.tsx |
 | `ChatMessageInputHandle` | `@workspace/ui/components/chat` | packages/ui/src/components/chat/chat-message-input.tsx |
 | `CursorPeerState` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/cursor-layer.tsx |
+| `DocumentPeople` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/use-follow.ts |
+| `Follow` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/use-follow.ts |
+| `FollowView` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/follow-view.ts |
+| `FollowViewWithMouse` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/follow-view.ts |
+| `LastMoved` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/follow-view.ts |
+| `Place` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/follow-view.ts |
 | `CommentContextMenuItem` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/comment-menu-items.tsx |
 | `CommentLifecycleBundle` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/use-comment-host.ts |
 | `CommentsColumnState` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/use-comments-column.ts |
@@ -1346,11 +1356,12 @@ rather than inlining `queryClient.invalidateQueries`.
 | `DialogAction` | `@workspace/ui/hooks/use-dialog-pending` | packages/ui/src/hooks/use-dialog-pending.ts |
 | `UseListSelectionReturn` | `@workspace/ui/hooks/use-list-selection` | packages/ui/src/hooks/use-list-selection.ts |
 | `SuggestionKey` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
+| `PeerState` | `@workspace/ui/test/awareness-peers` | packages/ui/src/test/awareness-peers.ts |
 | `ContextMenuSource` | `@workspace/ui/test/context-menu-event` | packages/ui/src/test/context-menu-event.ts |
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1580)
+## Utilities & constants (1592)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2572,7 +2583,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `elementsInFrame` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
 | `ellipseOutline` | `@workspace/lib/vector` | packages/lib/src/vector/outline.ts |
 | `EMPTY_OUTLINE` | `@workspace/lib/vector` | packages/lib/src/vector/outline.ts |
+| `FARTHEST` | `@workspace/lib/vector` | packages/lib/src/vector/viewport.ts |
 | `FILL_STYLES` | `@workspace/lib/vector` | packages/lib/src/vector/types.ts |
+| `fitBoxViewport` | `@workspace/lib/vector` | packages/lib/src/vector/viewport.ts |
 | `fitCrop` | `@workspace/lib/vector` | packages/lib/src/vector/image-crop.ts |
 | `fitFrameViewport` | `@workspace/lib/vector` | packages/lib/src/vector/viewport.ts |
 | `fitImageSize` | `@workspace/lib/vector` | packages/lib/src/vector/image-fit.ts |
@@ -2643,10 +2656,12 @@ rather than inlining `queryClient.invalidateQueries`.
 | `MAX_PATH_BYTES` | `@workspace/lib/vector` | packages/lib/src/vector/kinds/read-fields.ts |
 | `MAX_PATH_COMMANDS` | `@workspace/lib/vector` | packages/lib/src/vector/kinds/read-fields.ts |
 | `MAX_SLIDE_WIDTH` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
+| `MAX_ZOOM` | `@workspace/lib/vector` | packages/lib/src/vector/viewport.ts |
 | `measureLabel` | `@workspace/lib/vector` | packages/lib/src/vector/text-width.ts |
 | `MIN_CROP_SIDE` | `@workspace/lib/vector` | packages/lib/src/vector/image-crop.ts |
 | `MIN_FONT_SIZE_PX` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
 | `MIN_SLIDE_WIDTH` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
+| `MIN_ZOOM` | `@workspace/lib/vector` | packages/lib/src/vector/viewport.ts |
 | `moveEndpoints` | `@workspace/lib/vector` | packages/lib/src/vector/elbow-pins.ts |
 | `moveSegment` | `@workspace/lib/vector` | packages/lib/src/vector/elbow-pins.ts |
 | `nearestFrameId` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
@@ -2687,6 +2702,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `photoBox` | `@workspace/lib/vector` | packages/lib/src/vector/crop-mode.ts |
 | `placeLayer` | `@workspace/lib/vector` | packages/lib/src/vector/scene-layers.ts |
 | `PLACEMENT_FIELDS` | `@workspace/lib/vector` | packages/lib/src/vector/scene-layers.ts |
+| `POINTER_PX` | `@workspace/lib/vector` | packages/lib/src/vector/viewport.ts |
 | `pointInFrame` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
 | `pointInPolygon` | `@workspace/lib/vector` | packages/lib/src/vector/outline.ts |
 | `pointsBounds` | `@workspace/lib/vector` | packages/lib/src/vector/points.ts |
@@ -2725,6 +2741,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `sceneReadingOrder` | `@workspace/lib/vector` | packages/lib/src/vector/search-scene.ts |
 | `sceneToSvg` | `@workspace/lib/vector` | packages/lib/src/vector/scene-to-svg.ts |
 | `sceneTransform` | `@workspace/lib/vector` | packages/lib/src/vector/viewport.ts |
+| `scrollToShow` | `@workspace/lib/vector` | packages/lib/src/vector/viewport.ts |
 | `searchScene` | `@workspace/lib/vector` | packages/lib/src/vector/search-scene.ts |
 | `segSegIntersect` | `@workspace/lib/vector` | packages/lib/src/vector/outline.ts |
 | `serializeBackgroundFill` | `@workspace/lib/vector` | packages/lib/src/vector/fill.ts |
@@ -2809,6 +2826,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `NEWER_CHART_DATA_NOTICE` | `@workspace/ui/components/charts` | packages/ui/src/components/charts/chart-data-dialog.tsx |
 | `getSlashTargetQuery` | `@workspace/ui/components/chat` | packages/ui/src/components/chat/chat-utils.ts |
 | `takesPerson` | `@workspace/ui/components/chat` | packages/ui/src/components/chat/chat-utils.ts |
+| `FOLLOW_SEND_MS` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/use-follow.ts |
+| `peerStates` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/use-awareness-value.ts |
 | `renderPresenceCaret` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/presence-label.tsx |
 | `threadBlockTopPx` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/comments-column.tsx |
 | `EXPORTING_CONTACTS_TITLE` | `@workspace/ui/components/contacts` | packages/ui/src/components/contacts/transfer-titles.ts |
@@ -2882,6 +2901,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `endsNudgeBurst` | `@workspace/ui/hooks/use-nudge-burst` | packages/ui/src/hooks/use-nudge-burst.ts |
 | `createEigenAppRouter` | `@workspace/ui/lib/eigenAppRouter` | packages/ui/src/lib/eigenAppRouter.tsx |
 | `mountEigenApp` | `@workspace/ui/lib/eigenAppRouter` | packages/ui/src/lib/eigenAppRouter.tsx |
+| `NO_FOLLOW` | `@workspace/ui/test/awareness-peers` | packages/ui/src/test/awareness-peers.ts |
+| `offlinePresence` | `@workspace/ui/test/awareness-peers` | packages/ui/src/test/awareness-peers.ts |
+| `receivePeers` | `@workspace/ui/test/awareness-peers` | packages/ui/src/test/awareness-peers.ts |
 | `stubCanvasImageFonts` | `@workspace/ui/test/canvas-image` | packages/ui/src/test/canvas-image.ts |
 | `closingDialog` | `@workspace/ui/test/closing-dialog` | packages/ui/src/test/closing-dialog.ts |
 | `holdClosingDialogs` | `@workspace/ui/test/closing-dialog` | packages/ui/src/test/closing-dialog.ts |
@@ -2906,6 +2928,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `typeInBox` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `installHappyDom` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 | `expectKeyboardReveal` | `@workspace/ui/test/hover-reveal` | packages/ui/src/test/hover-reveal.ts |
+| `LAYOUT` | `@workspace/ui/test/layout-value` | packages/ui/src/test/layout-value.ts |
 | `checkRows` | `@workspace/ui/test/menu-rows` | packages/ui/src/test/menu-rows.ts |
 | `clickRow` | `@workspace/ui/test/menu-rows` | packages/ui/src/test/menu-rows.ts |
 | `collapseSeparators` | `@workspace/ui/test/menu-rows` | packages/ui/src/test/menu-rows.ts |

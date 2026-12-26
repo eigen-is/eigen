@@ -13,6 +13,7 @@ import type { Freeze } from '../../state';
 import {
     computeRowHeaderRegions,
     getFrozenHandleTop,
+    HEADER_INSET,
     handleFreezeHandleMouseDown,
     handleHeaderMouseDown,
     handleSizeHandleMouseDown,
@@ -109,7 +110,7 @@ export const RowHeader: React.FC = () => {
 
     // The header splits into the body's panes on its own axis: a frozen band that stays put and a main band that
     // scrolls. Each band's clip cuts the highlights at the freeze boundary.
-    const headerWidth = SHEET_ROW_HEADER_WIDTH - 1.5;
+    const headerWidth = SHEET_ROW_HEADER_WIDTH - HEADER_INSET;
     const rowFreeze: Freeze | undefined = freeze?.rows ? { rows: freeze.rows } : undefined;
     const regions = computeRowHeaderRegions(rowFreeze, headerWidth, cellmainHeight);
 

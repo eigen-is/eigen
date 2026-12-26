@@ -75,6 +75,9 @@ type AdditionalProps = {
     toolbarRightItems?: React.ReactNode;
     // A host's pane, such as its comments, under the menu bar and beside the grid. Its keys are its own.
     rightSlot?: React.ReactNode;
+    // What a host lays over the cells and their headers, such as another person's mouse, and the pointer's moves there.
+    gridLayer?: React.ReactNode;
+    gridHandlers?: Pick<React.HTMLAttributes<HTMLDivElement>, 'onPointerMove' | 'onPointerLeave'>;
 };
 
 // Why a document could not be loaded, as the banner over the blank grid says it.
@@ -121,6 +124,8 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
             toolbarLeftItems,
             toolbarRightItems,
             rightSlot,
+            gridLayer,
+            gridHandlers,
             stored,
             allowEdit = true,
             hooks,
@@ -445,7 +450,10 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                         <div className="flex min-h-0 flex-1">
                             <div className="relative isolate flex min-w-0 flex-1 flex-col">
                                 <FxEditor />
-                                <Sheet />
+                                <div className="relative flex min-h-0 flex-1 flex-col" {...gridHandlers}>
+                                    <Sheet />
+                                    {gridLayer}
+                                </div>
                                 <SheetTab />
                                 <ComputingChip />
                             </div>

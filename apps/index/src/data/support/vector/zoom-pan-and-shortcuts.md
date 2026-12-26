@@ -6,7 +6,7 @@ category: Reference
 tags: [vector, shortcuts, keyboard, zoom, navigation, search]
 related: [vector/get-started, vector/arrange-and-align]
 order: 60
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 Move around the canvas, find text in a drawing, and look up the keyboard shortcuts for tools, editing, and the view.
@@ -66,6 +66,7 @@ Press **⌘F** (or **Ctrl+F**) to open the find bar, and type. It searches every
 | Nudge the selection by 1px | Arrow keys | Arrow keys |
 | Nudge the selection further | `⇧` + arrow keys | `Shift` + arrow keys |
 | Cancel what you're drawing, or clear the selection | `Esc` | `Esc` |
+| Stop [following someone](/support/getting-started/follow-someone) | `Esc` | `Esc` |
 
 ### Arrange
 

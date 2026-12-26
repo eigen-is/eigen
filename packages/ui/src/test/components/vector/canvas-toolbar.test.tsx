@@ -130,6 +130,8 @@ test("the drawing's File menu has no import", async () => {
 function handle(log: string[] = []) {
     return {
         insertFiles: () => {},
+        liveViewport: () => ({ viewport: { zoom: 1, scrollX: 0, scrollY: 0 }, extent: { width: 0, height: 0 } }),
+        showViewport: () => {},
         insertDrivePaths: async () => {},
         insertChart: () => {},
         centerOn: () => {},

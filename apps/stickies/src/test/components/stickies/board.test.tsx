@@ -2,15 +2,18 @@
 // activity row and a click on a card open it through the URL, and closing the dialog takes ?chat= out again. A copied
 // card's ?card= becomes its ?chat= by replace. The activity is a column under the toolbar at ?panel=activity, which
 // covers the board on a phone without remounting it, and shares its entry with a card it opens.
-import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { getIdArray, readBoard } from '@workspace/lib/collab';
 import type { useCommentFilter } from '@workspace/lib/comments';
 import { DRIVE_MIME_STICKIES } from '@workspace/lib/types/drive';
 import type { FileEvent } from '@workspace/lib/types/file-history';
+import type { DocumentPeople } from '@workspace/ui/components/collab';
+import { offlinePresence, receivePeers } from '@workspace/ui/test/awareness-peers';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { LAYOUT } from '@workspace/ui/test/layout-value';
 import { testRef } from '@workspace/ui/test/reference';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import type { ReactNode } from 'react';
@@ -32,7 +35,9 @@ const seen: {
     toolbar?: ToolbarProps;
     rightSlot?: 'panel' | 'detail';
     onSearchOpenChange?: (open: boolean) => void;
+    documentPeople?: DocumentPeople | null;
 } = {};
+let provider: ReturnType<typeof offlinePresence> | null = null;
 let doc = new Y.Doc();
 let undoManager: Y.UndoManager | null = null;
 // The board's column mounts, so a remount shows.
@@ -104,11 +109,11 @@ mock.module('../../../components/stickies/hooks/use-board', () => ({
         unsyncedEdits: false,
         yjsDoc: doc,
         undoManager,
-        provider: null,
+        provider,
     }),
 }));
 mock.module('../../../components/stickies/hooks/use-stickies-presence', () => ({
-    useStickiesPresence: () => {},
+    useStickiesPresence: realPresence.useStickiesPresence,
     useCardPresence: () => new Map(),
 }));
 mock.module('../../../components/stickies/toolbar', () => ({
@@ -130,7 +135,10 @@ mock.module('../../../components/stickies/column', () => ({
         useEffect(() => {
             mounts++;
         }, []);
-        return createElement('div', { 'data-testid': 'board-column' }, createElement(DraggableCard));
+        const cards = props.cards.map((_, index) => createElement(DraggableCard, { key: index }));
+        // A list in a list, the shape Follow measures.
+        const list = createElement('div', null, createElement('div', null, cards));
+        return createElement('div', { 'data-testid': 'board-column' }, list);
     },
 }));
 // Every request hangs, so the comment rows are what the test sets.
@@ -162,6 +170,7 @@ beforeEach(() => {
     isSynced = true;
     mounts = 0;
     undoManager = null;
+    provider = null;
     doc = new Y.Doc();
     const card = new Y.Map<unknown>();
     card.set('title', 'Ship it');
@@ -231,20 +240,10 @@ async function openBoard(entries: string[], { browser = false, isMobile = false,
     history = browser ? router.createBrowserHistory() : router.createMemoryHistory({ initialEntries: entries });
     const memory = router.createRouter({ routeTree: root.addChildren([page]), history });
     await memory.load();
-    const layout = {
-        appName: '',
-        setAppName: () => {},
-        documentTitle: '',
-        setDocumentTitle: () => {},
-        sidebarOpen: false,
-        setSidebarOpen: () => {},
-        sidebarColumnShown: false,
-        sidebarMode: 'collapsible' as const,
-        sidebarHidden: false,
-        setSidebarHidden: () => {},
-        isMobile,
-        isTablet: false,
+    const setDocumentPeople = (people: DocumentPeople | null) => {
+        seen.documentPeople = people;
     };
+    const layout = { ...LAYOUT, isMobile, setDocumentPeople };
     ({ unmount } = await renderInDocument(
         createElement(
             LayoutContext.Provider,
@@ -581,4 +580,167 @@ test('⌘Z with the focus in the activity leaves the board alone, and on the boa
         document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', bubbles: true, ...MOD }));
     });
     expect(columns.has('col-2')).toBe(false);
+});
+
+// The browser snaps the board to its columns, and its own smooth scrolling and that snap would work against Follow.
+describe('while you follow someone', () => {
+    const ANNA = 'anna'.padEnd(32, '0');
+    const ME = 'u1'.padEnd(32, '0');
+    const user = { name: 'Anna', color: '#112233', userId: ANNA };
+    const realFrames = { request: globalThis.requestAnimationFrame, cancel: globalThis.cancelAnimationFrame };
+    let presence: ReturnType<typeof offlinePresence>;
+    let frames: FrameRequestCallback[] = [];
+    beforeEach(() => {
+        presence = provider = offlinePresence();
+        frames = [];
+        // Follow asks for a frame in each frame, which happy-dom's stand-in would answer for ever.
+        globalThis.requestAnimationFrame = (callback) => frames.push(callback);
+        globalThis.cancelAnimationFrame = () => {};
+    });
+    afterEach(async () => {
+        await unmount();
+        presence.destroy();
+        globalThis.requestAnimationFrame = realFrames.request;
+        globalThis.cancelAnimationFrame = realFrames.cancel;
+    });
+    const scroller = () => {
+        const found = document.querySelector<HTMLElement>('[data-testid="board-column"]')?.closest('[style]');
+        if (!(found instanceof HTMLElement)) throw new Error('no board');
+        return found;
+    };
+    const snap = () => [scroller().style.scrollSnapType, scroller().style.scrollBehavior];
+    const scrollBoard = (left: number) =>
+        act(async () => {
+            scroller().scrollLeft = left;
+            scroller().dispatchEvent(new Event('scroll'));
+        });
+
+    // Follows Anna, whose board stands at 120, until a key ends it.
+    async function followAndStop(scrollLeft = 120) {
+        await openBoard(['/']);
+        await act(async () => receivePeers(presence, { 7: { user } }));
+        expect(snap()).toEqual(['x mandatory', 'smooth']);
+        const person = seen.documentPeople?.people[0];
+        await act(async () => seen.documentPeople?.follow(person ?? null));
+        expect(snap()).toEqual(['', '']);
+        await scrollBoard(120);
+        expect(snap()).toEqual(['', '']);
+        for (const frame of frames.splice(0)) frame(0);
+        await act(async () => {
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+            scroller().scrollLeft = scrollLeft;
+        });
+    }
+
+    test('the board stops snapping, and snaps again from your own next scroll', async () => {
+        await followAndStop();
+        expect(seen.documentPeople?.followed).toBeNull();
+        // Nothing moves under what ended Follow, nor at the last scroll event of Follow itself.
+        expect(snap()).toEqual(['', '']);
+        await scrollBoard(120);
+        expect(snap()).toEqual(['', '']);
+        await scrollBoard(140);
+        expect(snap()).toEqual(['x mandatory', 'smooth']);
+    });
+
+    test('the board snaps again at once after input that both ended Follow and scrolled it', async () => {
+        await followAndStop(180);
+        expect(snap()).toEqual(['x mandatory', 'smooth']);
+    });
+
+    // One frame, and the page changes its URL and draws.
+    const run = async () => {
+        await act(async () => {
+            for (const frame of frames.splice(0)) frame(0);
+        });
+        await settle();
+    };
+    const annaSees = (card?: string) =>
+        act(async () => receivePeers(presence, { 7: { user, view: { column: 'col', columns: {}, card } } }));
+    async function followAnnaTo(card?: string, options: Parameters<typeof openBoard>[1] = {}) {
+        await openBoard(['/before', '/'], options);
+        // happy-dom gives nothing a size, and a board without one doesn't move.
+        Object.defineProperty(scroller(), 'clientWidth', { value: 1_000 });
+        await annaSees(card);
+        await act(async () => seen.documentPeople?.follow(seen.documentPeople.people[0]));
+        await run();
+    }
+    const following = () => seen.documentPeople?.followed?.userId;
+    const press = (key: string) =>
+        act(async () => {
+            const target = document.querySelector('[role="dialog"]') ?? document.body;
+            target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        });
+    const selection = () => presence.awareness.getLocalState()?.selection;
+
+    test('the card they have open opens, and closes with theirs in one step back', async () => {
+        await followAnnaTo('card-1');
+        expect(dialogText()).toContain('Ship it');
+        expect(following()).toBe(ANNA);
+        for (let i = 0; i < 5; i++) await run();
+        expect(history.location.state.__TSR_index).toBe(2);
+        await annaSees();
+        await act(async () => {
+            for (let i = 0; i < 5; i++) for (const frame of frames.splice(0)) frame(0);
+        });
+        await settle();
+        expect(dialogText()).toBeNull();
+        expect(history.location.state.__TSR_index).toBe(1);
+        expect(following()).toBe(ANNA);
+    });
+
+    test('your presence names no card that Follow opened, until Follow ends with it open', async () => {
+        await followAnnaTo('card-1');
+        expect(selection()).toEqual([]);
+        await press('Escape');
+        expect(following()).toBeUndefined();
+        expect(dialogText()).toContain('Ship it');
+        expect(selection()).toEqual(['card-1']);
+        await closeDialog();
+        expect(dialogText()).toBeNull();
+        expect(selection()).toEqual([]);
+    });
+
+    test('a card you close with back stays closed until they open one again', async () => {
+        await followAnnaTo('card-1');
+        await back();
+        await run();
+        expect(dialogText()).toBeNull();
+        await annaSees();
+        await run();
+        expect(history.location.state.__TSR_index).toBe(1);
+        await annaSees('card-1');
+        await run();
+        expect(dialogText()).toContain('Ship it');
+    });
+
+    test('a viewer gets the card without what changes it', async () => {
+        await followAnnaTo('card-1', { canWrite: false });
+        expect(dialogText()).toContain('Ship it');
+        expect(editButton()).toBeNull();
+    });
+
+    test('a follower of yours hears which card you have open', async () => {
+        await openBoard(['/', '/?chat=ship.eigenchat']);
+        Object.defineProperty(scroller(), 'clientWidth', { value: 1_000 });
+        await act(async () => receivePeers(presence, { 7: { user, following: ME } }));
+        expect(presence.awareness.getLocalState()?.view).toMatchObject({ card: 'card-1' });
+    });
+
+    test('a mouse on a dialog of the board is not a mouse on the board', async () => {
+        await openBoard(['/', '/?chat=ship.eigenchat']);
+        Object.defineProperty(scroller(), 'clientWidth', { value: 1_000 });
+        await act(async () => receivePeers(presence, { 7: { user, following: ME } }));
+        const send = spyOn(presence.awareness, 'setLocalStateField');
+        // Over the column's header, since a card has no size here.
+        const move = (target: Element | null) =>
+            act(async () =>
+                target?.dispatchEvent(new PointerEvent('pointermove', { clientX: 5, clientY: -1, bubbles: true })),
+            );
+        const mice = () => send.mock.calls.filter(([field]) => field === 'mouse').length;
+        await move(document.querySelector('[role="dialog"]'));
+        expect(mice()).toBe(0);
+        await move(document.querySelector('[data-testid="board-column"]'));
+        expect(mice()).toBe(1);
+    });
 });

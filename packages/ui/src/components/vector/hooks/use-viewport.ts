@@ -3,20 +3,20 @@
 // that must be exact mid-gesture, such as clientToScene, read the ref. The infinite canvas pans and zooms freely, and
 // frame mode holds one page at its fit. CanvasEditor calls it and attaches the nodes.
 
-import type { Box, CanvasViewport, Extent } from '@workspace/lib/vector';
+import type { Box, BoxPx, CanvasViewport, Extent } from '@workspace/lib/vector';
 import {
     chromeTransform,
     clamp,
     clampFrameViewport,
     fitFrameViewport,
     groupTransform,
+    MAX_ZOOM,
+    MIN_ZOOM,
     sceneTransform,
 } from '@workspace/lib/vector';
-import type { CSSProperties, RefObject } from 'react';
+import type { RefObject } from 'react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-const MIN_ZOOM = 0.1;
-const MAX_ZOOM = 30;
 const WHEEL_DELTA_CLAMP = 10;
 // Long enough to span a trackpad's wheel stream and a pointerup, short enough that the zoom pill settles at once.
 const COMMIT_DELAY_MS = 120;
@@ -38,6 +38,8 @@ type UseViewportOptions = {
     frame?: Extent;
     // The active frame's id, whose change re-fits.
     resetKey?: string;
+    // After each write that moved the viewport, with `viewportRef` already there.
+    onMove?: () => void;
 };
 
 type Viewport = {
@@ -50,16 +52,19 @@ type Viewport = {
     viewportRef: RefObject<CanvasViewport>;
     clientToScene: (clientX: number, clientY: number) => { x: number; y: number };
     screenDeltaToScene: (dxPx: number, dyPx: number) => { dx: number; dy: number };
-    boxToStyle: (box: Box) => CSSProperties;
+    boxToStyle: (box: Box) => BoxPx;
     panBy: (dxPx: number, dyPx: number) => void;
     pinch: (scale: number, px: number, py: number, panDxPx: number, panDyPx: number) => void;
     resetZoom: () => void;
     centerOn: (x: number, y: number, rightInsetPx?: number) => void;
+    // A step of a movement that shows another's view, which is a gesture of theirs.
+    show: (viewport: CanvasViewport) => void;
+    extent: () => Extent;
     frozenRef: RefObject<boolean>;
     zoom: number;
 };
 
-export function useViewport({ mode = 'infinite', frame, resetKey = '' }: UseViewportOptions = {}): Viewport {
+export function useViewport({ mode = 'infinite', frame, resetKey = '', onMove }: UseViewportOptions = {}): Viewport {
     const containerRef = useRef<HTMLDivElement>(null);
     const sceneRef = useRef<HTMLDivElement>(null);
     const overlayRef = useRef<SVGGElement>(null);
@@ -73,6 +78,9 @@ export function useViewport({ mode = 'infinite', frame, resetKey = '' }: UseView
     const frozenRef = useRef(false);
 
     const { zoom, scrollX, scrollY } = viewport;
+
+    const onMoveRef = useRef(onMove);
+    onMoveRef.current = onMove;
 
     // The live bounds, for the callbacks bound once below; null on the infinite canvas, which has no edges.
     const boundsRef = useRef<Extent | null>(null);
@@ -97,12 +105,17 @@ export function useViewport({ mode = 'infinite', frame, resetKey = '' }: UseView
         [containerExtent],
     );
 
-    // The chrome layer takes only the correction from the viewport its children were laid out at.
+    // The chrome layer takes only the correction from the viewport its children were laid out at. A child that keeps its
+    // size on the screen, such as a peer's arrow, scales by the inverse.
     const paint = useCallback(() => {
         const live = viewportRef.current;
+        const committed = committedRef.current;
         if (sceneRef.current) sceneRef.current.style.transform = sceneTransform(live);
         overlayRef.current?.setAttribute('transform', groupTransform(live));
-        if (chromeRef.current) chromeRef.current.style.transform = chromeTransform(committedRef.current, live);
+        if (chromeRef.current) {
+            chromeRef.current.style.transform = chromeTransform(committed, live);
+            chromeRef.current.style.setProperty('--chrome-unscale', String(committed.zoom / live.zoom));
+        }
     }, []);
 
     const frameRef = useRef(0);
@@ -114,6 +127,7 @@ export function useViewport({ mode = 'infinite', frame, resetKey = '' }: UseView
             const settled = settle(next(viewportRef.current));
             if (same(settled, viewportRef.current)) return;
             viewportRef.current = settled;
+            onMoveRef.current?.();
             if (!frameRef.current) {
                 frameRef.current = requestAnimationFrame(() => {
                     frameRef.current = 0;
@@ -137,6 +151,7 @@ export function useViewport({ mode = 'infinite', frame, resetKey = '' }: UseView
         }
         if (same(next, viewportRef.current)) return;
         viewportRef.current = next;
+        onMoveRef.current?.();
         setViewport(next);
     }, []);
 
@@ -203,7 +218,7 @@ export function useViewport({ mode = 'infinite', frame, resetKey = '' }: UseView
     // A scene box's unrotated place in container px, at the committed viewport the chrome layer is laid out at. The
     // chrome adds its own rotate().
     const boxToStyle = useCallback(
-        (box: Box): CSSProperties => ({
+        (box: Box) => ({
             left: (box.x + scrollX) * zoom,
             top: (box.y + scrollY) * zoom,
             width: box.width * zoom,
@@ -256,6 +271,8 @@ export function useViewport({ mode = 'infinite', frame, resetKey = '' }: UseView
         [containerExtent, settle, set],
     );
 
+    const show = useCallback((viewport: CanvasViewport) => write(() => viewport), [write]);
+
     // Non-passive, so it can stop the page scroll: a wheel pans, and with ctrl or meta, which a trackpad pinch sends,
     // it zooms at the cursor.
     useEffect(() => {
@@ -297,6 +314,8 @@ export function useViewport({ mode = 'infinite', frame, resetKey = '' }: UseView
         pinch,
         resetZoom,
         centerOn,
+        show,
+        extent: containerExtent,
         frozenRef,
         zoom,
     };

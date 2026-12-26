@@ -12,6 +12,7 @@ import {
     SLIDES_STYLE_DEFAULTS,
     serializeBackgroundFill,
 } from '@workspace/lib/vector';
+import { useFollow } from '@workspace/ui/components/collab';
 import type { MenuSectionsProps } from '@workspace/ui/components/context-menu';
 import { ContextMenuAnchor, MenuSections, useContextMenu } from '@workspace/ui/components/context-menu';
 import { DocumentImportPicker } from '@workspace/ui/components/drive';
@@ -41,6 +42,7 @@ import { PresentMode, presentStep } from './present-mode';
 import { seedDeck } from './seed-deck';
 import { SlideBackgroundPanel } from './slide-background-panel';
 import { SlidePanel, SlideStrip } from './slide-panel';
+import { slideView } from './slide-view';
 
 type SlideEditorProps = {
     ownerId: string;
@@ -87,6 +89,7 @@ export function SlideEditor({
     const { user } = useAuth();
     // Presence carries the frame, so a peer's cursor shows only on the slide they are on.
     const publishCursor = useCanvasPresence(doc.provider, user, selectedIds, frameId);
+    const follow = useFollow(doc.provider, slideView(doc.frames, frameId, setFrameId));
     const { resolveMediaUrl } = useMediaResolver();
     const { mutateAsync: uploadFile } = useUploadFile(ownerId, path.mountId);
     const { mutateAsync: copyToMediaFolder } = useCopyToMediaFolder(ownerId, path.mountId);
@@ -306,6 +309,7 @@ export function SlideEditor({
                     frame={frame}
                     nextFrame={doc.frames.at(frameIndex + 1)}
                     elements={doc.elements}
+                    publishCursor={publishCursor}
                     onNext={() => presentTo(1)}
                     onPrev={() => presentTo(-1)}
                     onExit={exitPresent}
@@ -448,6 +452,7 @@ export function SlideEditor({
                             croppingId={croppingId}
                             setCroppingId={setCroppingId}
                             publishCursor={publishCursor}
+                            follow={follow}
                             canvasRef={canvasRef}
                             onTextEditingChange={setTextEditing}
                             onOpenCard={comments.lifecycle.setOpenCardId}

@@ -8,9 +8,11 @@ import { yUndoPluginKey } from '@tiptap/y-tiptap';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import type { BandRoot } from '@workspace/lib/docs/eigendoc';
 import { waitUntil } from '@workspace/lib/test/wait-until';
+import { receivePeers } from '@workspace/ui/test/awareness-peers';
 import { stubCanvasImageFonts } from '@workspace/ui/test/canvas-image';
 import { field, messageBox, pressInBox, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { LAYOUT } from '@workspace/ui/test/layout-value';
 import { menuRows } from '@workspace/ui/test/menu-rows';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import { answerUploads } from '../../fixtures/answered-upload';
@@ -193,7 +195,7 @@ async function render({
         setIsMobile = setPhone;
         return createElement(
             LayoutContext,
-            { value: { ...LAYOUT, isMobile: phone, isTablet } },
+            { value: { ...layout, isMobile: phone, isTablet } },
             createElement(
                 PreviewProvider,
                 null,
@@ -211,20 +213,7 @@ async function render({
     ({ unmount } = await renderInDocument(createElement(RouterProvider, { router })));
 }
 
-const LAYOUT = {
-    appName: 'Docs',
-    setAppName: () => {},
-    documentTitle: '',
-    setDocumentTitle: () => {},
-    sidebarOpen: false,
-    setSidebarOpen: () => {},
-    sidebarColumnShown: false,
-    sidebarMode: 'none' as const,
-    sidebarHidden: true,
-    setSidebarHidden: () => {},
-    isMobile: false,
-    isTablet: false,
-};
+const layout = { ...LAYOUT, appName: 'Docs', sidebarMode: 'none' as const, sidebarHidden: true };
 
 // An action, with Tiptap's frame run as a browser runs it: after React has drawn what the action changed. happy-dom runs
 // a frame before act lets React draw, when the band the caret goes to is not editable yet.
@@ -2262,8 +2251,9 @@ test('the outline lies over the scroll box, as a panel does, so the page keeps i
     await pick('Show outline');
     const title = [...document.querySelectorAll('.eigen-toolbar-title')].find((t) => t.textContent === 'Outline');
     const scroller = bodyView()?.closest('.overflow-y-scroll');
-    expect(scroller?.parentElement).toBeTruthy();
-    expect(title?.closest('.pointer-events-none')?.parentElement).toBe(scroller?.parentElement);
+    const overlay = title?.closest('.pointer-events-none');
+    expect(overlay?.classList.contains('absolute')).toBe(true);
+    expect(overlay?.parentElement === scroller?.parentElement?.parentElement).toBe(true);
 });
 
 test.each([
@@ -2556,6 +2546,45 @@ test.each([
         expect(scrollTo).toHaveBeenCalledWith({ top: 300 + 700 - 100 - (48 + 12), behavior });
     },
 );
+
+// The table shows 600 px from 100 on, scrolled to 200, and the page is drawn at half its size.
+test.each([
+    ['past its right edge', { left: 480, right: 520 }, 440, false],
+    ["past what a tablet's wider thread leaves of it", { left: 480, right: 520 }, 584, true],
+    ['before its left edge', { left: 60, right: 90 }, 120, false],
+    ['on the screen', { left: 200, right: 240 }, 200, false],
+    ['wider than the table', { left: 380, right: 900 }, 760, false],
+])('a list row scrolls a wide table to its word %s', async (_where, word, left, isTablet) => {
+    for (const width of ['panel', 'detail'] as const)
+        document.documentElement.style.setProperty(`--app-${width}-w`, `${OVERLAY_PX[`app-${width}`]}px`);
+    const cell = (content: object[]) => ({ type: 'tableCell', content: [{ type: 'paragraph', content }] });
+    const comment = { type: 'comment', attrs: { cardId: 'c1' } };
+    writeCard();
+    await render({ ...WRITER, isTablet, chatFolderId: 'chat' });
+    await act(async () => {
+        const row = [cell([]), cell([{ type: 'text', text: 'Hello', marks: [comment] }])];
+        bodyEditor().commands.setContent({
+            type: 'doc',
+            content: [{ type: 'table', content: [{ type: 'tableRow', content: row }] }],
+        });
+    });
+    const table = bodyView()?.querySelector<HTMLElement>('.tableWrapper');
+    const body = bodyView();
+    if (!table || !body) throw new Error('no table');
+    Object.defineProperty(body, 'offsetWidth', { value: 1000 });
+    spyOn(body, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 0, 500, 900));
+    Object.defineProperty(table, 'clientWidth', { value: 600 });
+    spyOn(table, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 0, 300, 50));
+    table.scrollLeft = 200;
+    spyOn(bodyEditor().view, 'coordsAtPos').mockImplementation((_pos, side) => {
+        const x = side === -1 ? word.right : word.left;
+        return { left: x, right: x, top: 0, bottom: 20 };
+    });
+    await act(async () => button('Comments')?.click());
+    await waitUntil(() => listRow() !== undefined, 'the list row');
+    await inBrowserFrames(() => listRow()?.click());
+    await waitUntil(() => table.scrollLeft === left, `the table at ${left}`);
+});
 
 test('the editor is never rebuilt or remounted as the column opens, drills into a thread, goes back and closes', async () => {
     write('default', 'Hello', { comment: { cardId: 'c1' } });
@@ -2970,4 +2999,27 @@ test('⌘Z right after Insert › Equation takes the equation back, and leaves a
     await pressMod('z');
     expect(content()).toBe(before);
     expect(document.activeElement === bodyView()).toBe(true);
+});
+
+test('someone who follows you gets the place you look at and your mouse, on the grey beside the page too', async () => {
+    write('default', 'Hello');
+    await render(WRITER);
+    const scroller = document.querySelector('[data-document]')?.parentElement;
+    if (!scroller) throw new Error('no page');
+    const shared = () => provider.awareness.getLocalState() ?? {};
+    const moveOnGrey = () =>
+        act(async () => void scroller.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 9 })));
+    const tom = { name: 'Tom', color: '#aa3300', userId: 'tom' };
+
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 900 });
+    await moveOnGrey();
+    expect([shared().view, shared().mouse]).toEqual([undefined, undefined]);
+
+    await act(async () => receivePeers(provider, { 7: { user: tom, following: WRITER_ID } }));
+    await moveOnGrey();
+    expect(shared().view).toMatchObject({ block: { client: doc.clientID }, tables: [] });
+    expect(shared().mouse).toMatchObject({ block: shared().view.block });
+
+    await act(async () => receivePeers(provider, { 7: { user: tom, following: null } }));
+    expect([shared().view, shared().mouse]).toEqual([null, null]);
 });

@@ -61,6 +61,15 @@ export function lineAt(at: number, edges: readonly number[]): LineEdges {
     return lineEdges(index >= edges.length && at > 0 ? edges.length - 1 : index, edges);
 }
 
+// The line on screen that a sheet pixel lies on, never a hidden one, and past the end the last one that shows.
+export function shownLineAt(pixel: number, edges: readonly number[]): number {
+    const end = edges.at(-1) ?? 0;
+    let line = sortedIndex(edges, Math.min(pixel, end));
+    // A hidden line ends where the one before it does.
+    while (pixel < end && edges[line] <= pixel) line++;
+    return line;
+}
+
 export function cellRectAt(ctx: GridView, r: number, c: number): CellRect {
     const merge = mergeBorder(ctx, r, c);
     const [top, bottom] = merge?.row ?? lineEdges(r, ctx.visibledatarow);

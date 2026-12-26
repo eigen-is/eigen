@@ -25,10 +25,6 @@
     z-index: 20;
 }
 
-.tiptap .tableWrapper {
-    overflow: hidden;
-}
-
 .tiptap .tableWrapper table {
     table-layout: auto;
 }
@@ -36,6 +32,13 @@
 /* The cut-off part of a picture being cropped in a cell lies over the rest of the page, as in Google. */
 .tiptap .tableWrapper:has([data-crop-overlay]) {
     overflow: visible;
+}
+
+/* A peer's name and the resize line stick out of the table, which would give it a scrollbar. */
+@media screen {
+    .tiptap .tableWrapper:not(:has([data-crop-overlay])) > table {
+        contain: paint;
+    }
 }
 
 .tiptap.resize-cursor,
@@ -54,6 +57,11 @@
         transform: none !important;
         /* biome-ignore lint/complexity/noImportantStyles: must beat the cloned inline margin */
         margin-bottom: 0 !important;
+    }
+
+    /* A wide table is cut off on paper, where its scrollbar would print. */
+    .tiptap .tableWrapper {
+        overflow: hidden;
     }
 }
 

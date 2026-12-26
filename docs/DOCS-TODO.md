@@ -55,6 +55,8 @@ Verified, bounded, cheap to fix on the next touch.
 
 - **A peer's new paragraph above a picture can end a drag on it** (S–M): When this tab changed the picture's paragraph since the last edit of a peer, the new paragraph rebuilds the picture's node view, so a drag of a resize grip or a crop handle snaps back and writes nothing. Dragging again works.
 
+- **Cropping a picture in a table that is scrolled sideways moves the picture away** (S): While a picture in a cell is cropped, its table draws past its edges (`overflow: visible`, the docs app's `css/globals.css`), so the cut-off part shows over the page. A table that doesn't clip has no scroll, so a wide one jumps back to its first column, and the picture in a far column can end off the screen until crop mode ends, when the scroll comes back. A table that fits is fine. Fix: keep a wide table's scroll while cropping, and let its edge cut the picture's cut-off part.
+
 - **The page and its headers and footers undo apart** (M, a design): Each header and footer has an undo list of its own (`DocEditorTarget` in `apps/docs/src/components/docs/doc-editor.ts`), so ⌘Z in the page never takes back a change in the header. One list for the whole document would.
 
 - **Undo and redo in a new doc add an empty line** (S): Type in a doc that was never edited, press ⌘Z and then ⇧⌘Z, and an empty paragraph stands above the text, also after a reload. The undo takes the doc's first paragraph along, so the editor probably writes a new one that the redo then keeps.

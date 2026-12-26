@@ -16,16 +16,16 @@ import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import type { StoryNode } from '@workspace/lib/docs/eigendoc';
 import { isStoryNode, readStoryId } from '@workspace/lib/docs/eigendoc';
 import type * as Y from 'yjs';
+import { bindingOf, positionOf } from './block-position';
 
-// A body transaction that edits a story on purpose, which StoryFormatting lets through: the open story's own edit,
-// forwarded, or an upload's name landing in a story's image. And a story transaction the body made, which the story's
-// editor forwards no further.
+// A body transaction that edits a story on purpose, such as the open story's own edit, which StoryFormatting lets
+// through.
 export const STORY_EDIT = 'storyEdit';
+// A story transaction that brings the body's text in, which the story's editor doesn't send back.
 export const STORY_PULL = 'storyPull';
 
-// The open story is its node's Yjs element, with the node's position, its type and its id, which findStory follows
-// through every change. Never the node: an edit inside the story makes a new one, and so does a mark or attribute step,
-// which maps no position.
+// The open story, which findStory follows through every change. It holds no node, as an edit inside the story makes a
+// new one, and so does a mark or attribute step, which maps no position.
 export type StoryAnchor = { pos: number; element: Y.AbstractType<unknown>; type: StoryNode; id: string | null };
 
 // What a story's node view keeps for the open editor: the body's decorations inside it, such as the find bar's matches.
@@ -35,8 +35,6 @@ type StoryView = { innerDecorations: DecorationSource };
 const storyViews = new WeakMap<globalThis.Node, StoryView>();
 
 export const registerStoryView = (dom: globalThis.Node, view: StoryView) => storyViews.set(dom, view);
-
-const bindingOf = (editor: Editor): ProsemirrorBinding | undefined => ySyncPluginKey.getState(editor.state)?.binding;
 
 // The binding's mapping runs from element to node, so its reverse is built once per doc and mapping, as the notes list
 // looks up each note's element on every render.
@@ -52,18 +50,6 @@ function elementOf(binding: ProsemirrorBinding, doc: PMNode, node: PMNode): Y.Ab
     }
     const element = reverse.elements.get(node);
     return element && binding.mapping.get(element) === node ? element : null;
-}
-
-// Where the node an element maps to stands on the screen. Yjs's own position is off while it lacks what a plugin added
-// after a peer's change, such as the cell that squares a table.
-function positionOf(binding: ProsemirrorBinding, doc: PMNode, element: Y.AbstractType<unknown>): number | null {
-    const mapped = binding.mapping.get(element);
-    let found: number | null = null;
-    doc.descendants((node, pos) => {
-        if (node === mapped) found = pos;
-        return found === null;
-    });
-    return found;
 }
 
 // The anchor of the story whose node is at `pos`; none in an editor without the binding.
@@ -136,9 +122,8 @@ export type FoundStory = {
     renewed: boolean;
 };
 
-// Where an open story stands after `transactions`, or now with none, and its element then. Once its element is gone,
-// deleted and inserted again by one change, such as a drag, or split into a new element in another tab, it is the one
-// node of its type that carries its id; null when there is none, or two. Its node view comes along for the decorations.
+// Where an open story stands after `transactions`, or now with none. A drag, or a split in another tab, gives it a new
+// element, and then it is the one node of its type that carries its id: null when there is none, or two.
 export function findStory(
     editor: Editor,
     anchor: StoryAnchor,
@@ -195,11 +180,8 @@ export function textOutsideStories(
 
 const guardKey = new PluginKey('storyFormatting');
 
-// The body never formats a story's text: in Google Docs a bold, a color, a comment or Clear formatting across a
-// reference leaves the note alone, and in Word across a box's anchor the box. ProseMirror's mark and block commands
-// descend into the story, so a body transaction that left a story's text as it was and changed its marks or attributes
-// gets the story back as it was. Find and replace changes the text and stays; the open story's editor, a peer and undo
-// change stories and are never this editor's own.
+// A bold or a comment across a story leaves it alone, as in Google Docs and Word, but ProseMirror's commands descend
+// into it. So a story whose format changed and whose text didn't is put back, and a replace in its text stays.
 function keepStoryFormatting(
     transactions: readonly Transaction[],
     oldDoc: PMNode,

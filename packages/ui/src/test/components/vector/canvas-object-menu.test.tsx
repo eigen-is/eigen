@@ -4,6 +4,7 @@
 // Edit menu reaches the same writes through the canvas handle.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { stubCanvasImageFonts } from '../../canvas-image';
+import { CANVAS_PROPS } from '../../canvas-props';
 import { installHappyDom } from '../../happy-dom';
 import { menuRows } from '../../menu-rows';
 import { renderInDocument } from '../../render-in-document';
@@ -119,27 +120,12 @@ async function render(canEdit: boolean, selected: string[] = []) {
         const canvas = useCanvasDoc('owner', 'mount', 'drawing', VECTOR_STYLE_DEFAULTS);
         const [selectedIds, setSelectedIds] = useState(selected);
         return createElement(CanvasEditor, {
-            onCommentHover: () => {},
+            ...CANVAS_PROPS,
             doc: canvas,
-            viewport: 'infinite',
-            styleDefaults: VECTOR_STYLE_DEFAULTS,
-            tool: 'select',
-            setTool: () => {},
-            toolLocked: false,
-            setToolLocked: () => {},
             canEdit,
-            ownerId: 'owner',
-            mountId: 'mount',
-            fileName: 'Plan',
             selectedIds,
             setSelectedIds,
-            toggle: () => {},
-            aspectLocked: false,
-            croppingId: null,
-            setCroppingId: () => {},
-            publishCursor: () => {},
             canvasRef,
-            onTextEditingChange: () => {},
         });
     }
     const rendered = await renderInDocument(
