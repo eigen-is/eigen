@@ -65,11 +65,13 @@ const FRONTMATTER = /^---[ \t]*\r?\n(?=[^\s#][^\n]*:\s)([\s\S]*?)\r?\n---[ \t]*(
 export function generateTextPreview(content: string, mode: BytesTextPreviewMode, fileName: string): TextPreviewResult {
     if (mode === 'markdown') {
         const md = new MarkdownIt({ html: false, linkify: true, typographer: true });
-        const frontmatter = FRONTMATTER.exec(content);
+        // A byte order mark, as Windows programs write, would stand before the first `#` or `---`.
+        const text = content.replace(/^\uFEFF/, '');
+        const frontmatter = FRONTMATTER.exec(text);
         // markdown-it would draw the metadata as a rule and a heading.
         const html = frontmatter
-            ? `<pre><code>${escapeHtml(frontmatter[1])}</code></pre>\n${md.render(content.slice(frontmatter[0].length))}`
-            : md.render(content);
+            ? `<pre><code>${escapeHtml(frontmatter[1])}</code></pre>\n${md.render(text.slice(frontmatter[0].length))}`
+            : md.render(text);
         // An image on another server would tell it who views the file, so the sanitizer drops remote references.
         return { body: sanitizeExportHtml(html) || '<p></p>', mode };
     }

@@ -162,6 +162,12 @@ describe('Preview', () => {
         expect(body.trim()).toBe(`<pre><code>${yaml}</code></pre>`);
     });
 
+    test('a byte order mark does not hide what a markdown file starts with', () => {
+        expect(generateTextPreview('\uFEFF# Title', 'markdown', 'notes.md').body).toContain('<h1>Title</h1>');
+        const { body } = generateTextPreview('\uFEFF---\r\ntitle: Test\r\n---\r\nText', 'markdown', 'notes.md');
+        expect(body).toContain('<pre><code>title: Test</code></pre>');
+    });
+
     test('markdown remote image cannot beacon a viewer', async () => {
         // The body renders as live DOM in the drive hero, so a `.md` image pointing at a
         // remote URL must not survive into an <img src> that fetches on every view.
