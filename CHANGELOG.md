@@ -64,7 +64,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Links and lists in Sheets** — a link to a range, and a drop-down list that takes its options from cells, follow those cells when you move them, rename their sheet, or insert or delete rows and columns
 - **Number format colors in Sheets** — a color in a number format, such as `[Red]` for negative numbers, also shows in a PDF, an HTML export and Drive's preview. The grid shows the other colors too, such as `[Blue]`
 - **Selecting rows and columns in Sheets** — Shift-click a row or column header to select everything up to it as whole rows or columns, and keep dragging from there
-- **Several selected ranges in Sheets** — only the last range you add can be dragged by its border or corner. Dragging another one moved or filled the last range's cells instead
+- **Dragging cells in Sheets** — a click on the small square at a selection's corner no longer fills the cells beside it. With several ranges selected you drag the last one, where a drag of another moved the wrong cells
 - **Date rules in Sheets** — a conditional format with **Date is** colors the cells that hold that date. It never colored anything before
 - **Unusual file names in Drive** — a quick preview of a PDF, video or sound file with # or ? in its name opens, and a file such as `say "hi".txt` keeps its quotes when you upload it
 - **Uploading many files at once** — while someone uploads hundreds of files to Drive in one go, Eigen keeps working for everyone else. It could stand still for seconds

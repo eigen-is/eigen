@@ -14,7 +14,7 @@ import {
 import { handleOverlayMouseMove, handleOverlayMouseUp } from '../../../state/events/mouse-drag';
 import { handleHeaderMouseDown } from '../../../state/events/mouse-header';
 import { handleFreezeHandleMouseDown, handleSizeHandleMouseDown } from '../../../state/events/mouse-resize';
-import { onFill, onFillStart } from '../../../state/modules/fill-handle';
+import { onFill } from '../../../state/modules/fill-handle';
 import { dragPick } from '../../../state/modules/formula-range';
 import { getCellRowColumn, sheetPoint } from '../../../state/modules/location';
 import { onCellsMove, onCellsMoveStart } from '../../../state/modules/move-cells';
@@ -256,16 +256,6 @@ describe('a cell move', () => {
 });
 
 describe('a fill drag', () => {
-    test('pressed in a frozen column of a scrolled sheet starts from the frozen cell', () => {
-        const ctx = grid(FROZEN);
-        const container = noElements();
-        const preview = container.ownerDocument.createElement('div');
-        preview.className = 'sheet-cell-selected-extend';
-        container.append(preview);
-        onFillStart(ctx, at(5, 105), cellAreaAt(3 * COLUMN), container);
-        expect([preview.style.left, preview.style.top]).toEqual(['0px', `${5 * ROW}px`]);
-    });
-
     test('dragged onto a frozen row of a scrolled sheet reads the frozen row', () => {
         const ctx = grid(FROZEN);
         ctx.selections = [
@@ -284,7 +274,7 @@ describe('a fill drag', () => {
         const preview = container.ownerDocument.createElement('div');
         preview.className = 'sheet-cell-selected-extend';
         container.append(preview);
-        onFill(ctx, at(3 * COLUMN + 5, 5), cellAreaAt(0, 10 * ROW), container);
+        onFill(ctx, ctx.getRefs().globalCache, at(3 * COLUMN + 5, 5), cellAreaAt(0, 10 * ROW), container);
         // The preview runs up to row 1 on the frozen pane, not to row 11 scrolled under it.
         expect(preview.style.top).toBe('0px');
     });

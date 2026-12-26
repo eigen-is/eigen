@@ -10,12 +10,9 @@ import { moveCells } from '../writers/cells';
 import { rectOf } from './cell';
 import { lineAt, lineEdges, sheetPoint } from './location';
 import { normalizeSelection } from './selection';
-import { showDragPreview } from './selection-geometry';
+import { isDrag, showDragPreview } from './selection-geometry';
 
 const PREVIEW = '.sheet-cell-selected-move';
-
-// A press that moves fewer pixels than this on both axes is a click and moves no cells.
-const DRAG_CELL_THRESHOLD = 8;
 
 export function onCellsMoveStart(
     ctx: Context,
@@ -58,14 +55,7 @@ export function onCellsMove(
     container: HTMLDivElement,
 ) {
     if (!ctx.cellSelectMoving) return;
-    if (globalCache.dragCellStartPos != null) {
-        const deltaX = Math.abs(globalCache.dragCellStartPos.x - e.clientX);
-        const deltaY = Math.abs(globalCache.dragCellStartPos.y - e.clientY);
-        if (deltaX < DRAG_CELL_THRESHOLD && deltaY < DRAG_CELL_THRESHOLD) {
-            return;
-        }
-        globalCache.dragCellStartPos = undefined;
-    }
+    if (!isDrag(globalCache, e)) return;
     const range = ctx.selections?.at(-1);
     if (range == null) return;
 
@@ -94,7 +84,7 @@ export function onCellsMoveEnd(
     showDragPreview(container, PREVIEW, null);
     if (!ctx.cellSelectMoving) return;
     ctx.cellSelectMoving = false;
-    if (globalCache.dragCellStartPos != null) return;
+    if (!isDrag(globalCache, e)) return;
 
     const last = ctx.selections?.at(-1);
     if (last == null) return;

@@ -49,7 +49,7 @@ export function handleOverlayMouseMove(
         ctx.colsResizing ||
         ctx.rowsResizing
     ) {
-        followDrag(ctx, e, cellInput, cellArea, container, fxInput);
+        followDrag(ctx, globalCache, e, cellInput, cellArea, container, fxInput);
     }
 }
 
@@ -116,7 +116,7 @@ export function handleOverlayMouseUp(
         dropFreeze(ctx, apply, true, Math.min(viewY, height), container);
     }
 
-    onFillEnd(ctx, apply, e, cellArea, container);
+    onFillEnd(ctx, apply, globalCache, e, cellArea, container);
 }
 
 // Writes only on a change, so a mouse move that changes nothing redraws nothing. Over a glyph the drag handles drop
@@ -131,6 +131,7 @@ function updateCanvasHover(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement
 
 function followDrag(
     ctx: Context,
+    globalCache: GlobalCache,
     e: MouseEvent,
     cellInput: HTMLDivElement,
     cellArea: HTMLDivElement,
@@ -156,7 +157,7 @@ function followDrag(
     } else if (ctx.cellSelectMoving) {
         // onCellsMove draws it, so the drags below must not run during one.
     } else if (ctx.cellSelectExtending) {
-        onFill(ctx, e, cellArea, container);
+        onFill(ctx, globalCache, e, cellArea, container);
     } else if (ctx.colsResizing) {
         renderColResize(ctx, e, cellArea, container);
     } else if (ctx.rowsResizing) {

@@ -1461,7 +1461,7 @@ describe('the fill handle', () => {
             clientX: SHEET_ROW_HEADER_WIDTH + 4 * 100 + 50,
             clientY: SHEET_COLUMN_HEADER_HEIGHT + 4 * 20 + 10,
         });
-        onFill(ctx, at, scrollEl, container);
+        onFill(ctx, ctx.getRefs().globalCache, at, scrollEl, container);
         expect([preview.style.top, preview.style.height, preview.style.left, preview.style.width]).toEqual([
             '40px',
             '59px',
@@ -1469,7 +1469,7 @@ describe('the fill handle', () => {
             '99px',
         ]);
         ctx.cellSelectExtending = true;
-        onFillEnd(ctx, apply, at, scrollEl, container);
+        onFillEnd(ctx, apply, ctx.getRefs().globalCache, at, scrollEl, container);
         expect([sheet().value(3, 2), sheet().value(4, 2), sheet().value(2, 3)]).toEqual([5, 5, null]);
     });
 
@@ -1501,12 +1501,12 @@ describe('the fill handle', () => {
             clientX: SHEET_ROW_HEADER_WIDTH + 50,
             clientY: SHEET_COLUMN_HEADER_HEIGHT + 4 * 20 + 10,
         });
-        onFill(ctx, inside, scrollEl, container);
+        onFill(ctx, ctx.getRefs().globalCache, inside, scrollEl, container);
         expect([preview.style.height, preview.style.width]).toEqual(['199px', '99px']);
-        onFill(ctx, at, scrollEl, container);
+        onFill(ctx, ctx.getRefs().globalCache, at, scrollEl, container);
         expect([preview.style.height, preview.style.width]).toEqual(['199px', '299px']);
         ctx.cellSelectExtending = true;
-        onFillEnd(ctx, apply, at, scrollEl, container);
+        onFillEnd(ctx, apply, ctx.getRefs().globalCache, at, scrollEl, container);
         expect([sheet().value(0, 2), sheet().value(9, 2)]).toEqual([1, null]);
     });
 

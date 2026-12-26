@@ -69,7 +69,7 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
             const container = containerRef.current;
             if (!container) return;
             if (handle === 'fill') {
-                onFillStart(draftCtx, nativeEvent, cellArea, container);
+                onFillStart(draftCtx, refs.globalCache, nativeEvent);
             } else {
                 onCellsMoveStart(draftCtx, refs.globalCache, nativeEvent, cellArea, container);
             }
