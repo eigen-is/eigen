@@ -145,6 +145,14 @@ const noteOf = (editor: TestEditor, index = 0) => {
     return notes[index];
 };
 
+const notePositions = (editor: TestEditor) => {
+    const positions: number[] = [];
+    editor.state.doc.descendants((node, pos) => {
+        if (node.type.name === 'footnote') positions.push(pos);
+    });
+    return positions;
+};
+
 const typeInto = (editor: TestEditor, chars: string) => {
     for (const char of chars) editor.view.dispatch(editor.state.tr.insertText(char));
 };
@@ -274,11 +282,7 @@ test.each([
     const context = await setup();
     const { a, b, note, session, open } = context;
     await act(async () => change(context));
-    let pos = -1;
-    a.state.doc.descendants((node, at) => {
-        if (node.type.name === 'footnote') pos = at;
-    });
-    await open(pos);
+    await open(notePositions(a)[0]);
     expect(session.current?.anchor).not.toBeNull();
     note.commands.setTextSelection(12);
     typeInto(note, '!');
@@ -303,11 +307,7 @@ test('Enter between two notes alike keeps the second open', async () => {
     const { a, b, note, session, open } = await setup([
         paragraph(text('Cl'), footnote(paragraph(text('Same'))), text('aim'), footnote(paragraph(text('Same')))),
     ]);
-    let second = -1;
-    a.state.doc.descendants((node, pos) => {
-        if (node.type.name === 'footnote') second = pos;
-    });
-    await open(second);
+    await open(notePositions(a)[1]);
     // "Cl" 1..3, the first note 3..11, "aim" 11..14: Enter after its "a".
     a.commands.setTextSelection(12);
     a.commands.splitBlock();
@@ -340,10 +340,7 @@ test('deleting the reference, here or in the other tab, closes the note', async 
     expect(session.current?.anchor).toBeNull();
     expect(noteOf(b)).toBe('second');
 
-    let last = -1;
-    a.state.doc.descendants((node, pos) => {
-        if (node.type.name === 'footnote') last = pos;
-    });
+    const [last] = notePositions(a);
     await open(last);
     await act(async () => {
         b.view.dispatch(b.state.tr.delete(last, last + (b.state.doc.nodeAt(last)?.nodeSize ?? 0)));
@@ -741,6 +738,28 @@ describe("a peer's cut and paste of the open note's reference", () => {
         expect(noteOf(a)).toBe('Note!');
         expect(noteOf(b)).toBe('Note!');
     });
+});
+
+// The peer's new row lacks the cell of this tab's new column. The one that squares the table is on the screen before Yjs
+// has it, and stands before the note.
+test("keeps a peer's text in the open note when their table row and this tab's column cross", async () => {
+    const cell = (t: string): JSONContent => ({ type: 'tableCell', content: [paragraph(text(t))] });
+    const table = { type: 'table', content: [{ type: 'tableRow', content: [cell('a'), cell('b')] }] };
+    const { a, b, note, open, hold, release } = await setup([table, ...DOC]);
+    const inCell = 4;
+    hold();
+    a.commands.setTextSelection(inCell);
+    a.commands.addColumnAfter();
+    await open(notePositions(a)[0]);
+    note.commands.setTextSelection(1);
+    typeInto(note, 'Mine ');
+    b.commands.setTextSelection(inCell);
+    b.commands.addRowAfter();
+    b.view.dispatch(b.state.tr.insertText(' theirs', notePositions(b)[0] + 2 + 'Hello world'.length));
+    await release();
+    expect(noteOf(a)).toBe('Mine Hello world theirs');
+    expect(noteOf(b)).toBe('Mine Hello world theirs');
+    expect(note.state.doc.textContent).toBe('Mine Hello world theirs');
 });
 
 // One undo step that typed into the open note and moved its reference, in either order: ⌘Z takes back both, and ⇧⌘Z
