@@ -410,6 +410,10 @@ The selection carries two invisible DOM hit targets over the canvas: the move ba
 
 The hover path writes the same answer to `context.cellGlyphHover`, which shows a pointer over a chevron or tick box and stands the handles' own cursors down. Row and column resize never compete, because those handles live in the headers.
 
+## Only the last of several ranges can be dragged
+
+With several ranges selected, only the last one has the move band and the fill handle, because a move and a fill take the last range. A press on the edge of an earlier range is one on the cell under it. Google Sheets does the same, except that it refuses the fill, where Eigen fills from the last range; Excel gives several ranges no handle at all (both checked 26 Dec 2026). A ⌘-click on a selected range takes it away and starts no drag, since the drag would stretch the range that is then last. `packages/sheet/src/test/components/SheetOverlay/several-ranges.test.tsx` pins both.
+
 ## A collaborator's ring hugs the cell from inside
 
 A peer's cell is ringed by the code that places your own selection, `cellSelection` ([COLLAB.md](COLLAB.md#a-collaborators-ring-is-placed-by-the-code-that-places-your-own-selection)); the grid adapts only the offset and the chip (`components/SheetOverlay/OverlayVisuals.tsx`). The ring hugs the cell from inside, so the edge of the cell area on row 1 and column A and the edge of a frozen pane never cut it; your own selection sits one pixel further out, on the grid lines. Each frozen pane draws the ring and clips it, so a merge across a split is ringed whole, but only the pane holding the peer's cell draws the chip, or a frozen band would keep a chip whose cell scrolled away. On a pane's first row nothing shows above the box, so there the chip hangs below it. A peer's awareness carries one cell, never a range, so the ring shows their cell and not the range they selected.

@@ -1,5 +1,5 @@
 // The rectangles drawn over the grid in each pane region, such as the selection, the focus box, formula ranges, the
-// cells of the rule pointed at and peers' rings, plus the selection's move band and fill handle, whose press starts a
+// cells of the rule pointed at and peers' rings, plus the last range's move band and fill handle, whose press starts a
 // cell move or a fill drag. Each pane renders them once in content coordinates, and its overflow clip shows its part; a
 // peer's name shows only in the pane holding its cell. The state layer moves some of them itself, such as the move
 // preview.
@@ -172,7 +172,7 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
                             <div className="sheet-cs-inner-border" />
                             {/* Without the handles a press on the selection's edge is one on the cell under it, which
                                 an open formula or a range field picks. */}
-                            {allowEdit && !pickingRange && !editing && (
+                            {selection === focus && allowEdit && !pickingRange && !editing && (
                                 <>
                                     {/* Its stopPropagation keeps the parent's move-start off: at the corner the fill
                                         wins. */}
