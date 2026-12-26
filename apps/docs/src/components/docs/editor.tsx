@@ -92,6 +92,7 @@ import { endCropping } from './extensions/figure-crop';
 import type { FigureFrameOptions } from './extensions/figure-frame';
 import { insertNote } from './extensions/footnote';
 import { TextBoxContext } from './extensions/text-box';
+import { pageScale } from './extensions/text-column';
 import { FigurePropertiesPanel } from './figure-properties-panel';
 import { FootnoteList } from './footnote-list';
 import { useActiveComments } from './hooks/use-active-comments';
@@ -509,17 +510,28 @@ const TiptapEditor = ({
         ready: activeComments.ready,
         // A list row, an activity row and a landing select the comment's anchor in the body, and scroll it level with
         // the comment's block in the thread beside it, whose top is the scroller's.
-        reveal: (cardId) => {
+        reveal: (cardId, growPx) => {
             if (!selectCommentAnchor(editor, cardId)) return;
             setEditingBand(null);
             const scroller = scrollContainerRef.current;
-            if (scroller) {
-                const top = editor.view.coordsAtPos(editor.state.selection.from).top;
-                scroller.scrollTo({
-                    top: scroller.scrollTop + top - scroller.getBoundingClientRect().top - threadBlockTopPx(),
-                    behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-                });
-            }
+            if (!scroller) return;
+            const { view, state } = editor;
+            const { from, $from } = state.selection;
+            const start = view.coordsAtPos(from);
+            const behavior = prefersReducedMotion() ? 'auto' : 'smooth';
+            scroller.scrollTo({
+                top: scroller.scrollTop + start.top - scroller.getBoundingClientRect().top - threadBlockTopPx(),
+                behavior,
+            });
+            // A wide table scrolls sideways on its own, just far enough to show the anchor.
+            const { node } = view.domAtPos(from);
+            const table = (node instanceof Element ? node : node.parentElement)?.closest('.tableWrapper');
+            if (!table) return;
+            const inTable = (clientX: number) =>
+                (clientX - table.getBoundingClientRect().left) / pageScale(view.dom) + table.scrollLeft;
+            const end = view.coordsAtPos(from + ($from.nodeAfter?.nodeSize ?? 0), -1);
+            const least = inTable(end.right) - (table.clientWidth - growPx);
+            table.scrollTo({ left: Math.min(inTable(start.left), Math.max(table.scrollLeft, least)), behavior });
         },
     });
     const { allComments, cards, createCard, members, assignedCount } = lifecycle;
