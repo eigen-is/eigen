@@ -7,7 +7,7 @@ tags: [stickies, kanban, cards, columns, getting-started]
 related: [stickies/create-board, stickies/add-and-edit-cards, stickies/move-cards, stickies/card-comments]
 crossSections: [getting-started]
 order: 10
-updated: 2026-12-13
+updated: 2026-12-24
 ---
 
 Stickies is a board of cards in columns, also called a kanban board. You move cards from column to column as the work moves on, and each card has its own comment thread for the people you share the board with.
@@ -45,4 +45,4 @@ Click one of the color swatches in the toolbar to show only the cards with that 
 
 ## Sharing
 
-Boards are private to you until you share them. Click the share button in the top-right corner of the toolbar to give other people access and choose whether they can view or also edit. See [Share a board and manage access](/support/stickies/share-board).
+Boards are private to you until you share them. Click the share button in the top-right corner of the toolbar to give other people access and choose whether they can view or also edit. See [Share a board and manage access](/support/stickies/share-board). The top bar shows who else has the board open, and a click on a picture [follows that person](/support/getting-started/follow-someone).

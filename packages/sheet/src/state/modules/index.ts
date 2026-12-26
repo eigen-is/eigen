@@ -21,6 +21,7 @@ export * from './formula-editor';
 export * from './formula-range';
 export * from './freeze';
 export * from './function-list';
+export * from './grid-spot';
 export * from './hyperlink';
 export * from './inline-string';
 export * from './location';

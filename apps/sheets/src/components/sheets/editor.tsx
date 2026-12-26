@@ -22,6 +22,7 @@ import type { ChartPanelState, RuleKind, WorkbookInstance } from '@workspace/she
 import { ChartPanelSections, ImagePanelSection, RulesPanel, Workbook } from '@workspace/sheet';
 import type { Book } from '@workspace/sheet/engine';
 import { CardFormDialog } from '@workspace/ui/components/cards';
+import { FollowedPointer, useFollow, useFollowMouse } from '@workspace/ui/components/collab';
 import type { CommentContextMenuItem } from '@workspace/ui/components/comments';
 import {
     CommentHoverCard,
@@ -48,6 +49,7 @@ import { usePresence } from './hooks/use-presence';
 import { useSheet } from './hooks/use-sheet';
 import type { SheetSearchHandle } from './sheet-search';
 import { SheetSearch } from './sheet-search';
+import { sheetView } from './sheet-view';
 import { ToolbarLeftItems } from './toolbar';
 
 const NO_COMMENTS = anchoredComments([], '');
@@ -100,7 +102,10 @@ export function SheetEditor({
     } = useSheet(ownerId, path.mountId, path.id);
 
     const auth = useAuth();
-    const publishSelection = usePresence(provider, workbookRef, auth.user, synced);
+    const { view, mouseAt, placeMouse } = sheetView(workbookRef, provider);
+    const follow = useFollow(provider, view);
+    const mouseHandlers = useFollowMouse(provider, follow.publishes, mouseAt);
+    const publishSelection = usePresence(provider, workbookRef, auth.user, synced, follow.follows);
     const { mutateAsync: copyToMediaFolder } = useCopyToMediaFolder(ownerId, path.mountId);
     const uploadFile = useUploadFile(ownerId, path.mountId);
     const { resolveMediaUrlByPath } = useMediaResolver();
@@ -412,6 +417,14 @@ export function SheetEditor({
                                             toolbarLeftItems={leftItems}
                                             toolbarRightItems={rightItems}
                                             rightSlot={rightSlot}
+                                            gridHandlers={mouseHandlers}
+                                            gridLayer={
+                                                <FollowedPointer
+                                                    provider={provider}
+                                                    follow={follow}
+                                                    place={placeMouse}
+                                                />
+                                            }
                                             aspectLocked={aspectLocked}
                                             commentCards={cards}
                                             hooks={{

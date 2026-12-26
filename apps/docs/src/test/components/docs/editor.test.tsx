@@ -8,9 +8,11 @@ import { yUndoPluginKey } from '@tiptap/y-tiptap';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import type { BandRoot } from '@workspace/lib/docs/eigendoc';
 import { waitUntil } from '@workspace/lib/test/wait-until';
+import { receivePeers } from '@workspace/ui/test/awareness-peers';
 import { stubCanvasImageFonts } from '@workspace/ui/test/canvas-image';
 import { messageBox, pressInBox, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { LAYOUT } from '@workspace/ui/test/layout-value';
 import { menuRows } from '@workspace/ui/test/menu-rows';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import { answerUploads } from '../../fixtures/answered-upload';
@@ -175,7 +177,7 @@ async function render({
             component: () =>
                 createElement(
                     LayoutContext,
-                    { value: { ...LAYOUT, isMobile, isTablet } },
+                    { value: { ...layout, isMobile, isTablet } },
                     createElement(
                         PreviewProvider,
                         null,
@@ -191,20 +193,7 @@ async function render({
     ({ unmount } = await renderInDocument(createElement(RouterProvider, { router })));
 }
 
-const LAYOUT = {
-    appName: 'Docs',
-    setAppName: () => {},
-    documentTitle: '',
-    setDocumentTitle: () => {},
-    sidebarOpen: false,
-    setSidebarOpen: () => {},
-    sidebarColumnShown: false,
-    sidebarMode: 'none' as const,
-    sidebarHidden: true,
-    setSidebarHidden: () => {},
-    isMobile: false,
-    isTablet: false,
-};
+const layout = { ...LAYOUT, appName: 'Docs', sidebarMode: 'none' as const, sidebarHidden: true };
 
 // An action, with Tiptap's frame run as a browser runs it: after React has drawn what the action changed. happy-dom runs
 // a frame before act lets React draw, when the band the caret goes to is not editable yet.
@@ -2708,4 +2697,27 @@ test('⌘Z right after Insert › Equation takes the equation back, and leaves a
     await pressMod('z');
     expect(content()).toBe(before);
     expect(document.activeElement === bodyView()).toBe(true);
+});
+
+test('someone who follows you gets the place you look at and your mouse, on the grey beside the page too', async () => {
+    write('default', 'Hello');
+    await render(WRITER);
+    const scroller = document.querySelector('[data-document]')?.parentElement;
+    if (!scroller) throw new Error('no page');
+    const shared = () => provider.awareness.getLocalState() ?? {};
+    const moveOnGrey = () =>
+        act(async () => void scroller.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 9 })));
+    const tom = { name: 'Tom', color: '#aa3300', userId: 'tom' };
+
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 900 });
+    await moveOnGrey();
+    expect([shared().view, shared().mouse]).toEqual([undefined, undefined]);
+
+    await act(async () => receivePeers(provider, { 7: { user: tom, following: WRITER_ID } }));
+    await moveOnGrey();
+    expect(shared().view).toMatchObject({ block: { client: doc.clientID }, tables: [] });
+    expect(shared().mouse).toMatchObject({ block: shared().view.block });
+
+    await act(async () => receivePeers(provider, { 7: { user: tom, following: null } }));
+    expect([shared().view, shared().mouse]).toEqual([null, null]);
 });

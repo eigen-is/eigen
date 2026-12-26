@@ -3,10 +3,15 @@ import {
     chromeTransform,
     clampFrameViewport,
     FRAME_CARD_RADIUS,
+    fitBoxViewport,
     fitFrameViewport,
     frameClipRadius,
     groupTransform,
+    MAX_ZOOM,
+    MIN_ZOOM,
+    POINTER_PX,
     sceneTransform,
+    scrollToShow,
 } from '../../vector/viewport';
 
 const FRAME = { width: 1920, height: 1080 };
@@ -35,6 +40,55 @@ describe('fitFrameViewport', () => {
 
     test('a degenerate container never produces a zero or negative zoom', () => {
         expect(fitFrameViewport({ width: 0, height: 0 }, FRAME).zoom).toBeGreaterThan(0);
+    });
+});
+
+describe('fitBoxViewport, the view a follower gets', () => {
+    // What someone sees on a screen of 1000 by 500 at zoom 2.
+    const VIEW = { x: 100, y: -50, width: 500, height: 250 };
+
+    test('a screen of the same size shows exactly the same', () => {
+        expect(fitBoxViewport({ width: 1000, height: 500 }, VIEW, 2)).toEqual({ zoom: 2, scrollX: -100, scrollY: 50 });
+    });
+
+    test('a smaller screen shows the whole box, centered', () => {
+        const v = fitBoxViewport({ width: 400, height: 800 }, VIEW, 2);
+        expect(v.zoom).toBe(0.8);
+        expect((VIEW.x + v.scrollX) * v.zoom).toBeCloseTo(0, 9);
+        expect((VIEW.y + VIEW.height / 2 + v.scrollY) * v.zoom).toBeCloseTo(400, 9);
+    });
+
+    test('a bigger screen is never zoomed in more than they are', () => {
+        const v = fitBoxViewport({ width: 4000, height: 3000 }, VIEW, 2);
+        expect(v.zoom).toBe(2);
+        expect((VIEW.x + VIEW.width / 2 + v.scrollX) * v.zoom).toBeCloseTo(2000, 9);
+    });
+
+    test('a box no screen can show whole stays within the zooms the canvas has', () => {
+        expect(fitBoxViewport({ width: 400, height: 400 }, { ...VIEW, width: 1e7 }, 1).zoom).toBe(MIN_ZOOM);
+        expect(fitBoxViewport({ width: 400, height: 400 }, { ...VIEW, width: 1e-7, height: 1e-7 }, 1e9).zoom).toBe(
+            MAX_ZOOM,
+        );
+    });
+});
+
+describe('scrollToShow, what a follower keeps in view', () => {
+    // A window of 500 px whose view starts at 100, and a spot with 50 px of its cell or card on both sides.
+    test.each([
+        ['stays for a spot that shows, whatever of the thing around it is cut off', 590, 100],
+        ['stays for one on its very end, though that was rounded on the way', 600.4, 100],
+        ['scrolls just far enough for one past the end', 700, 250],
+        ['goes back to the start of the thing around one before it', 90, 40],
+    ])('%s', (_, at, expected) => {
+        expect(scrollToShow(100, 500, at, at - 50, at + 50)).toBe(expected);
+    });
+
+    test('shows the start of a thing that is bigger than the window', () => {
+        expect(scrollToShow(100, 500, 700, 690, 2_000)).toBe(690);
+    });
+
+    test('of a mouse shows the arrow and the name', () => {
+        expect(scrollToShow(100, 500, 700)).toBe(700 + POINTER_PX - 500);
     });
 });
 

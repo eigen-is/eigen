@@ -337,7 +337,7 @@ Eigen has no video meetings and no code toward them: no WebRTC, no screen sharin
 | 188 | Find the files of one chat or room | No | They sit inside the room, which Drive doesn't open, and the chat has no files panel | None |
 | 189 | Notifications per chat or room | Partly | Watch adds file events; message and mention notifications can't be turned off per room | None |
 | 190 | Mute a chat without leaving | No | | None |
-| 191 | Set your availability and see colleagues' | No | The only presence is the live cursors in the editors | None |
+| 191 | Set your availability and see colleagues' | No | Presence is only in an open document: who is in it, and their cursors | None |
 | 192 | Formatting: bold, lists, links | Partly | Links only | None |
 | 193 | Share code with its formatting | No | Whitespace is kept; no code blocks | None |
 | 194 | See which messages and @mentions are unread | Partly | A dot per room in the sidebar. No count, no line in the room, no separate mention marker | None |

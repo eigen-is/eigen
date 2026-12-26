@@ -1,8 +1,8 @@
-// The bar across the top of every app: the app switcher and the app's logo on the left, the command palette
-// in the middle, and the notification bell and the account menu on the right. The account menu links to
-// Space's pages, picks the theme and signs out; a guest gets a shorter one. A visitor who is signed out gets the
-// logo, the open document's name and a quiet login icon instead, which comes back to the page after the login, or
-// goes to the demo on a demo server.
+// The bar across the top of every app: the app switcher and the app's logo on the left, the command palette in the
+// middle, and the people in the open document, the notification bell and the account menu on the right. The account
+// menu links to Space's pages, picks the theme and signs out; a guest gets a shorter one. A visitor who is signed out
+// gets the logo, the open document's name and a quiet login icon instead, which comes back to the page after the login,
+// or goes to the demo on a demo server.
 
 import { useLocation, useRouter } from '@tanstack/react-router';
 import { useIsAdmin } from '@workspace/lib/admin';
@@ -24,6 +24,7 @@ import { Grip, LifeBuoy, LogIn, LogOut, Palette, Settings, Shield, UserRound } f
 import { useEffect, useState } from 'react';
 import { EigenLogo } from '../../braket/eigen-logo';
 import { Button } from '../../button';
+import { PeopleRow } from '../../collab/people-row';
 import { ConfirmDialog } from '../../confirm-dialog';
 import {
     ChoiceMenuSub,
@@ -280,6 +281,7 @@ export function Topbar({ rootRoute }: TopbarProps) {
 
                 <div className="flex items-center justify-end gap-1 app-gutter-x">
                     {isMobile && auth.isAuthenticated && <CommandPaletteTrigger />}
+                    <PeopleRow />
                     <NotificationBell />
                     <AccountMenu rootRoute={rootRoute} isGuest={isGuest} />
                     {!auth.isAuthenticated && !auth.isLoading && <LoginButton />}

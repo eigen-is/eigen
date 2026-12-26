@@ -35,6 +35,7 @@ import { isImageMime } from '@workspace/lib/types/file-kinds';
 import type { Reference } from '@workspace/lib/types/owner';
 import { CardFormDialog } from '@workspace/ui/components/cards';
 import { downloadChartImage } from '@workspace/ui/components/charts';
+import { FollowedPointer, useFollow, useFollowMouse } from '@workspace/ui/components/collab';
 import type { CommentContextMenuItem } from '@workspace/ui/components/comments';
 import {
     CommentHoverCard,
@@ -111,6 +112,7 @@ import type { PageNumberPreset } from './page-numbers';
 import { applyPageNumberPreset } from './page-numbers';
 import { createDocUndoManager, TEXT_WIDTHS, writePageSetup } from './page-setup';
 import { PageSetupDialog } from './page-setup-dialog';
+import { followedPage } from './page-view';
 import { useProseMirrorSearchController } from './prosemirror-search-controller';
 import { SearchHighlight } from './prosemirror-search-highlight';
 import { tableMenuSections } from './table-menu-sections';
@@ -349,6 +351,9 @@ const TiptapEditor = ({
     // doc then.
     const editorRef = useRef<Editor | null>(null);
     editorRef.current = editor;
+    const followed = useMemo(() => followedPage(editor, provider, scrollContainerRef), [editor, provider]);
+    const follow = useFollow(provider, followed.view);
+    const mouseHandlers = useFollowMouse(provider, follow.publishes, followed.mouseAt);
 
     // The band being edited in place, kept in state rather than read from the focused editor, because a menu takes the
     // focus when it opens. When Different first page goes off, the first page's band hands over to the other pages'.
@@ -865,6 +870,7 @@ const TiptapEditor = ({
                                         pageless ? 'eigen-paper bg-white' : 'bg-muted',
                                         needsScale && 'overflow-x-hidden',
                                     )}
+                                    {...mouseHandlers}
                                     onPointerDownCapture={(e) => {
                                         pressedRef.current = e.target;
                                     }}
@@ -1002,15 +1008,16 @@ const TiptapEditor = ({
                                         )}
                                     </div>
                                 </div>
+                                <FollowedPointer provider={provider} follow={follow} place={followed.placeMouse} />
                                 <div aria-hidden className="invisible absolute inset-x-0 top-0 h-0">
                                     <div ref={setPanelProbe} className="app-panel" />
                                     <div ref={setDetailProbe} className="app-detail" />
                                     <div ref={setOutlineProbe} className="app-sidebar" />
                                 </div>
-                                {/* The stable gutter ends the panel left of the scrollbar. The outline lies over the
-                                    page's left side, so like a panel it moves no page. */}
+                                {/* The stable gutter ends the panel left of the scrollbar. The outline lies over the page's left
+                                    side, so it moves no page. Both cover the arrow of the person you follow. */}
                                 {(showSidebar || outlineOverlayShown) && (
-                                    <div className="pointer-events-none absolute inset-0 overflow-hidden [scrollbar-gutter:stable]">
+                                    <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden [scrollbar-gutter:stable]">
                                         {outlineOverlayShown && (
                                             <div className="pointer-events-auto absolute inset-y-0 left-0">
                                                 <OutlineColumn

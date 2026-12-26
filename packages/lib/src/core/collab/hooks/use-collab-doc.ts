@@ -183,6 +183,9 @@ export function useCollabDoc(options: UseCollabDocOptions): CollabDoc {
                 if (!socket.synced && Date.now() < syncDeadline) socket.wsLastMessageReceived = Date.now();
             }, SYNC_WAIT_TICK_MS);
 
+            // y-protocols refuses a state with a number it has seen, so a new connection forgets those of who is gone. At
+            // the drop is too early, since a sibling tab that drops as well sends the old numbers once more.
+            const { awareness } = socket;
             let offlineTimer: ReturnType<typeof setTimeout> | undefined;
             const handleStatus: Parameters<typeof socket.on<'status'>>[1] = ({ status }) => {
                 if (status === 'connected') {
@@ -190,6 +193,9 @@ export function useCollabDoc(options: UseCollabDocOptions): CollabDoc {
                     clearTimeout(offlineTimer);
                     offlineTimer = undefined;
                     setConnected(true);
+                    for (const id of [...awareness.meta.keys()])
+                        if (!awareness.states.has(id)) awareness.meta.delete(id);
+                    awareness.setLocalState(awareness.getLocalState());
                     return;
                 }
                 if (status !== 'disconnected') return;

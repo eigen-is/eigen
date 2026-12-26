@@ -64,8 +64,7 @@ test('the slot sits under the full-width menu bar, beside the formula bar, the g
     const { container } = await mount();
     const pane = container.querySelector('[data-testid="pane"]');
     const bar = container.querySelector('[aria-label="Formatting"]')?.closest('.\\@container');
-    const canvas = container.querySelector('canvas');
-    const row = canvas?.parentElement?.parentElement?.parentElement;
+    const row = pane?.parentElement?.parentElement;
     if (!pane || !bar || !row) throw new Error('no pane, bar or grid');
     // The pane and the grid share a row; the bar is above that row, not in it.
     expect(row.contains(pane)).toBe(true);

@@ -36,6 +36,8 @@ class FakeProvider {
     // y-websocket sends the local state on open, and y-protocols' setLocalStateField writes only while it is set.
     private localState: Record<string, unknown> | null = {};
     public awareness = {
+        clientID: 1,
+        meta: new Map<number, unknown>(),
         getLocalState: () => this.localState,
         setLocalState: (state: Record<string, unknown> | null) => {
             this.localState = state;

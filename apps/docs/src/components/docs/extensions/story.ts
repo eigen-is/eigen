@@ -16,6 +16,7 @@ import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import type { StoryNode } from '@workspace/lib/docs/eigendoc';
 import { isStoryNode, readStoryId } from '@workspace/lib/docs/eigendoc';
 import type * as Y from 'yjs';
+import { bindingOf, positionOf } from './block-position';
 
 // A body transaction that edits a story on purpose, which StoryFormatting lets through: the open story's own edit,
 // forwarded, or an upload's name landing in a story's image. And a story transaction the body made, which the story's
@@ -36,8 +37,6 @@ const storyViews = new WeakMap<globalThis.Node, StoryView>();
 
 export const registerStoryView = (dom: globalThis.Node, view: StoryView) => storyViews.set(dom, view);
 
-const bindingOf = (editor: Editor): ProsemirrorBinding | undefined => ySyncPluginKey.getState(editor.state)?.binding;
-
 // The binding's mapping runs from element to node, so its reverse is built once per doc and mapping, as the notes list
 // looks up each note's element on every render.
 type Reverse = { doc: PMNode; size: number; elements: Map<PMNode, Y.AbstractType<unknown>> };
@@ -52,18 +51,6 @@ function elementOf(binding: ProsemirrorBinding, doc: PMNode, node: PMNode): Y.Ab
     }
     const element = reverse.elements.get(node);
     return element && binding.mapping.get(element) === node ? element : null;
-}
-
-// Where the node an element maps to stands on the screen. Yjs's own position is off while it lacks what a plugin added
-// after a peer's change, such as the cell that squares a table.
-function positionOf(binding: ProsemirrorBinding, doc: PMNode, element: Y.AbstractType<unknown>): number | null {
-    const mapped = binding.mapping.get(element);
-    let found: number | null = null;
-    doc.descendants((node, pos) => {
-        if (node === mapped) found = pos;
-        return found === null;
-    });
-    return found;
 }
 
 // The anchor of the story whose node is at `pos`; none in an editor without the binding.

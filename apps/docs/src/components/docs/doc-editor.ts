@@ -37,6 +37,7 @@ import type { DependencyList } from 'react';
 import { useLayoutEffect, useRef } from 'react';
 import type { WebsocketProvider } from 'y-websocket';
 import type * as Y from 'yjs';
+import { caretPresence } from './caret-presence';
 import { insertEigenItems, writeDocsClipboard } from './clipboard';
 import type { DocMedia } from './doc-media';
 import { swapFigureMediaName } from './doc-media';
@@ -245,7 +246,7 @@ export function docEditorOptions({
             ...(caret && !note
                 ? [
                       CollaborationCaret.configure({
-                          provider: caret.provider,
+                          provider: caretPresence(caret.provider),
                           // userId is what the server's awareness gate checks; without it every frame is dropped
                           user: caret.user,
                           render: (user: Record<string, string>) =>
