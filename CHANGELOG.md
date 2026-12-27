@@ -26,7 +26,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Invitations that were not sent** — when your server can't email a guest about your event, or send your answer to an outside invitation, the bell tells you
 - **Custom repeats in Calendar** — **Custom…** under an event's repeat options sets a schedule of your own, such as every two weeks on Monday and Thursday, until a date or for a number of times
 - **Crop and flip pictures** — in Docs, Sheets, Slides and Vector, double-click a picture to crop it, and right-click to flip it or take the crop off with **Reset image**. A crop hides a part and never removes it
-- **See who is in a document and follow them** — in Docs, Sheets, Slides, Vector and Stickies, the top bar shows the people who have it open. Click a picture, and you see what they see, with their mouse and the card they open in Stickies, until you scroll, click or type
+- **See who is in a document and follow them** — in Docs, Sheets, Slides, Vector and Stickies, the top bar shows the people who have it open. Click a picture, and you see what they see, with their mouse and the comments or cards they open, until you scroll, click or type
 - **Your mouse while you present** — in Slides, people who look at the slide you present see your mouse on it, with your name
 - **Private events in Calendar** — tick **Private** in an event's form, and people who can only view the calendar see "Busy" instead of the details
 - **Require 2FA** — the owner can require two-factor authentication under **Sign-in** in Admin's **Settings**. Everyone with an Eigen password then sets it up before going on. Thanks to [Tobias Sattler](https://github.com/seitsu)
@@ -53,11 +53,12 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Text files in Drive** — after a save, the page shows the new text, where the old one could stay on screen, and Windows line endings stay. A file that isn't UTF-8, such as an old Windows export, shows its text instead of an error
 - **Markdown files with metadata at the top** — lines such as `title:` and `tags:` between two `---` lines show as a block of their own in a preview, no longer as one big heading. Thanks to [MikeiasYuri](https://github.com/MikeiasYuri)
 - **Undo in Docs** — Ctrl+Z (Mac: ⌘Z) works right after a change in a side panel. It no longer removes typed text while a menu or dialog is open, nor someone else's next edit when you press it in the find bar
-- **Working together in Docs** — while others type, your cursor and selection stay on your text or cells, and the page doesn't jump. Before, your next key could overwrite other text, and a new table column could lose someone's words in a footnote. Undo leaves everyone with the same text
+- **Working together in Docs** — while others type, your cursor and selection stay on your text or cells, and the page doesn't jump. Before, your next key could overwrite other text, a new table column could lose someone's words in a footnote, and a table could keep adding columns by itself. Undo leaves everyone with the same text. An image someone selects has a frame with their name, and no longer pushes the text down
 - **Pasting into Docs** — paragraphs pasted from another app into a line land as text, not in a new text box
-- **Undo and redo on a German keyboard** — Ctrl+Z undoes and Ctrl+Y redoes in Slides, Vector and Stickies, where both did nothing. In Sheets, Ctrl+Z undoes instead of redoing
+- **Undo and redo on other keyboards** — Ctrl+Z undoes and Ctrl+Y redoes with a German layout in Sheets, Slides, Vector and Stickies, and with one such as Russian in a side panel's fields in Docs and Sheets and in the find bar. Thanks to [Blazze](https://github.com/blazze-dev)
 - **Typing after a link** — text you type after a link, such as in Docs, Mail and Stickies, is plain text and no longer part of the link
 - **Cropped and flipped pictures from Office** — Slides, Docs and Sheets show them as in the file, also phone photos in PowerPoint and Excel files, no longer squashed or the wrong way round
+- **Text boxes from Word files** — white text on a dark box stays white, where it could turn dark and unreadable. Boxes in older files keep a fill or outline stored as a color name, such as black. Thanks to [Volkan Tuncay](https://github.com/volkan-creator)
 - **Long tables in a PDF** — in a PDF or a printout from Docs, a table's header row repeats at the top of every page
 - **Typing in Sheets** — what you type in a cell is saved when you go to another tab before pressing Enter, sort or insert rows from a menu, or when its row or column is hidden. It could be lost or land in another cell
 - **Working together in Sheets** — when someone inserts or deletes rows or columns, the cell you type in, your selection and what you copied stay on their own cells. Your text could land in another cell
@@ -77,7 +78,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Files opened by a link in Drive** — when a folder's link also opens the files in it, their **Share** dialog says so, where it said **Restricted**. **Shared by me** also lists what you shared only with a link
 - **Sharing in a file's activity** — a line shows who opened or closed a link, set its expiry date, gave someone another role or changed **Editors can share**. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Finding a file by its name** — in ⌘K, the file with exactly the name you type comes before newer files that only mention the word
-- **Pop-ups in chat** — a new message in the chat or comment thread you are looking at no longer raises a pop-up
+- **Pop-ups in chat** — a new message in the chat or comment thread you are looking at no longer raises a pop-up. A message that arrives while the tab is in the background stays unread until you come back to it. Thanks to [Prowin7](https://github.com/Prowin7)
 - **Invitations to people outside Eigen** — a long guest list no longer loses emails at a mail server that takes only so many at once. Moving a series no longer drops someone invited to only some of its dates
 - **Repeating events in Calendar** — a link to a daily event in the afternoon opens the right day, not the day before. An invitation to a series with fifty or more deleted dates no longer shows them again
 - **Huge invitations in Calendar** — an invitation with thousands of guests or dates no longer freezes Calendar. It lists at most 500 guests, and a view shows at most 500 dates of one event

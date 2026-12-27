@@ -6,10 +6,10 @@ category: Collaboration
 tags: [docs, comments, collaboration, review]
 related: [docs/share-a-document, docs/create-and-edit]
 order: 80
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
-Leave a note on any text or image in a document. Each comment has its own thread, so people can reply, discuss, and resolve it without touching the document itself. Anyone who can edit the document can add comments.
+Leave a note on text or an image in a document. Each comment has its own thread, so people can reply, discuss, and resolve it without touching the document itself. Anyone who can edit the document can add comments.
 
 ## Add a comment
 

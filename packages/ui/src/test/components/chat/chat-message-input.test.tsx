@@ -325,6 +325,19 @@ test('Send is offered for text or a staged file, and never while the composer is
     await disabled.cleanup();
 });
 
+test('the host hears once that the box holds something unsent, and once that it is gone', async () => {
+    const heard: boolean[] = [];
+    const typed = await mountSending({ onDraftChange: (hasDraft) => heard.push(hasDraft) });
+    await typeInBox(typed.box, 'a repl');
+    await typeInBox(typed.box, 'y');
+    expect(heard).toEqual([true]);
+    await pressInBox(typed.box, 'Enter');
+    expect(heard).toEqual([true, false]);
+    await typed.stage(photo);
+    await typed.cleanup();
+    expect(heard).toEqual([true, false, true, false]);
+});
+
 test('the Send button sends what the box holds', async () => {
     const { sends, box, cleanup } = await mountSending();
     await typeInBox(box, 'by button');

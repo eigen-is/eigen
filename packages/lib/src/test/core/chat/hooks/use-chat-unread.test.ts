@@ -16,7 +16,32 @@ const realFetch = globalThis.fetch;
 afterEach(() => {
     jest.useRealTimers();
     globalThis.fetch = realFetch;
+    setVisibility('visible');
 });
+
+function setVisibility(value: 'visible' | 'hidden') {
+    Object.defineProperty(document, 'visibilityState', { value, configurable: true });
+    document.dispatchEvent(new window.Event('visibilitychange'));
+}
+
+// Counts the bell's requests and answers each: a PATCH reads a row, a GET lists them.
+function countRequests() {
+    const asked = { reads: 0, lists: 0 };
+    globalThis.fetch = Object.assign(
+        async (input: RequestInfo | URL, init?: RequestInit) => {
+            const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+            if (method === 'GET') asked.lists++;
+            else asked.reads++;
+            return Response.json(method === 'GET' ? [] : { success: true });
+        },
+        { preconnect: realFetch.preconnect },
+    );
+    return asked;
+}
+
+async function settle() {
+    for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
+}
 
 const USER = 'user-1';
 const BOARD = { ownerId: USER, mountId: 'm1', pathId: 'board-1' };
@@ -92,16 +117,7 @@ describe('useUnreadCommentChatNames', () => {
 describe('useAutoMarkChatRead', () => {
     test('opening a chat with 30 unread rows reads each and refetches the bell once', async () => {
         jest.useFakeTimers();
-        const asked = { reads: 0, lists: 0 };
-        globalThis.fetch = Object.assign(
-            async (input: RequestInfo | URL, init?: RequestInit) => {
-                const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
-                if (method === 'GET') asked.lists++;
-                else asked.reads++;
-                return Response.json(method === 'GET' ? [] : { success: true });
-            },
-            { preconnect: realFetch.preconnect },
-        );
+        const asked = countRequests();
         const queryClient = new QueryClient();
         const rows = Array.from({ length: 30 }, (_, i) => ({
             ...row('chat-message', chatActivityTag(BOARD)),
@@ -113,7 +129,7 @@ describe('useAutoMarkChatRead', () => {
         expect(queryClient.getQueryData(notificationKeys.unreadCount(USER))).toBe(0);
         await act(async () => {
             jest.advanceTimersByTime(1000);
-            for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
+            await settle();
         });
         expect(asked).toEqual({ reads: 30, lists: 1 });
         await unmount();
@@ -139,9 +155,6 @@ describe('useAutoMarkChatRead', () => {
         const queryClient = new QueryClient();
         queryClient.setQueryData(notificationKeys.list(USER), [row('chat-message', chatActivityTag(BOARD))]);
         const { unmount } = await renderHook(() => useAutoMarkChatRead(USER, BOARD.pathId), queryClient);
-        const settle = async () => {
-            for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
-        };
         const advance = () =>
             act(async () => {
                 await settle();
@@ -155,5 +168,49 @@ describe('useAutoMarkChatRead', () => {
         await advance();
         expect(lists).toBe(1);
         await unmount();
+    });
+
+    test('messages that arrive in a hidden tab stay unread until the tab is visible again', async () => {
+        jest.useFakeTimers();
+        const asked = countRequests();
+        const queryClient = new QueryClient();
+        queryClient.setQueryData(notificationKeys.list(USER), []);
+        const { unmount } = await renderHook(() => useAutoMarkChatRead(USER, BOARD.pathId), queryClient);
+        const first = row('chat-message', chatActivityTag(BOARD));
+        const mention = row('mention-chat', chatMentionTag(BOARD, ME));
+        const arrive = (rows: Notification[]) =>
+            act(async () => {
+                queryClient.setQueryData(notificationKeys.list(USER), rows);
+                jest.advanceTimersByTime(0);
+                await settle();
+            });
+        const unread = () =>
+            queryClient.getQueryData<Notification[]>(notificationKeys.list(USER))?.filter((n) => !n.read).length;
+
+        setVisibility('hidden');
+        await arrive([first]);
+        await arrive([mention, first]);
+        expect(unread()).toBe(2);
+        expect(asked.reads).toBe(0);
+
+        await act(async () => {
+            setVisibility('visible');
+            await settle();
+        });
+        expect(unread()).toBe(0);
+        expect(asked.reads).toBe(2);
+        await unmount();
+    });
+
+    test('a chat closed while the tab is hidden stays unread when the tab is visible again', async () => {
+        const asked = countRequests();
+        const queryClient = new QueryClient();
+        queryClient.setQueryData(notificationKeys.list(USER), [row('chat-message', chatActivityTag(BOARD))]);
+        setVisibility('hidden');
+        const { unmount } = await renderHook(() => useAutoMarkChatRead(USER, BOARD.pathId), queryClient);
+        await unmount();
+        setVisibility('visible');
+        await settle();
+        expect(asked.reads).toBe(0);
     });
 });

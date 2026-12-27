@@ -25,7 +25,6 @@ import type { CommentHover } from '@workspace/lib/types/comments';
 import { truncateText } from '@workspace/lib/validation';
 import type React from 'react';
 import { proseMirrorKey } from './prosemirror-key';
-import { textOutsideStories } from './story';
 
 type CommentMarkOptions = {
     onCommentClick?: (cardId: string) => void;
@@ -110,6 +109,17 @@ export function addCommentAnchor(editor: Editor, cardId: string): false | undefi
     editor.chain().focus().setTextSelection({ from, to }).setComment(cardId).run();
 }
 
+// Whether a node's text takes the comment mark: code takes no mark, in a line or as a block. A mark type excludes itself,
+// so an older comment there is no refusal, and the new one replaces it.
+function takesComment({ isText, type, marks }: Node, parent: Node | null): boolean {
+    const comment = type.schema.marks[CommentMarkSchema.name];
+    return (
+        isText &&
+        !!parent?.type.allowsMarkType(comment) &&
+        !marks.some((mark) => mark.type !== comment && mark.type.excludes(comment))
+    );
+}
+
 // Whether addCommentAnchor would anchor a card on the selection. AtomMarks strips the mark from any other atom, and a
 // story keeps the body's marks off its text, so a page number or a note's reference alone takes no comment.
 export function canAnchorComment({ doc, selection: { from, to, empty } }: EditorState): boolean {
@@ -117,8 +127,8 @@ export function canAnchorComment({ doc, selection: { from, to, empty } }: Editor
     const node = doc.nodeAt(from);
     if (node && anchorsByAttribute(node) && to === from + node.nodeSize) return true;
     let text = false;
-    doc.nodesBetween(from, to, (child) => {
-        text ||= child.isText;
+    doc.nodesBetween(from, to, (child, _pos, parent) => {
+        text ||= takesComment(child, parent);
         return !text && !isStoryNode(child.type.name);
     });
     return text;
@@ -147,22 +157,19 @@ export function selectCommentAnchor(editor: Editor, cardId: string): boolean {
 
 const QUOTE_WORDS: Record<FigureFrameNode, string> = { figure: 'Image', chart: 'Chart', textBox: 'Text box' };
 
-// A comment on an image, a chart or a text box alone has no text to quote, so it reads as the word for that node, such
-// as "Image". A story's text stays out of the quote, because a story takes no comment, so a note reads as nothing.
+// A new card's title: the selected text that takes the mark, so no code and no story's text. An image, a chart or a text
+// box reads as a word, such as "Image".
 export function commentAnchorText(doc: Node, from: number, to: number): string {
-    const text = textOutsideStories(
-        doc,
-        from,
-        to,
-        ' ',
-        (story) => (isFigureFrameNode(story.type.name) ? QUOTE_WORDS[story.type.name] : ''),
-        (leaf) => {
-            if (isFigureFrameNode(leaf.type.name)) return QUOTE_WORDS[leaf.type.name];
-            if (leaf.type.name === 'equation') return readEquation(leaf.attrs).text || 'Equation';
-            return leaf.type.name === 'pageNumber' ? PAGE_NUMBER_TEXT : '';
-        },
-    );
-    return truncateText(text, 100);
+    let text = '';
+    doc.nodesBetween(from, to, (node, pos, parent) => {
+        if (node.isTextblock) text += ' ';
+        if (isFigureFrameNode(node.type.name)) text += QUOTE_WORDS[node.type.name];
+        else if (node.type.name === 'equation') text += readEquation(node.attrs).text || 'Equation';
+        else if (node.type.name === 'pageNumber') text += PAGE_NUMBER_TEXT;
+        else if (takesComment(node, parent)) text += node.textBetween(Math.max(0, from - pos), to - pos);
+        return !isStoryNode(node.type.name);
+    });
+    return truncateText(text.replace(/\s+/g, ' ').trim(), 100);
 }
 
 function buildDecorations(state: EditorState, colors: CommentColors): DecorationSet {

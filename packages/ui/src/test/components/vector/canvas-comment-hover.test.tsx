@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { CommentCard, CommentHoverTarget } from '@workspace/lib/types/comments';
 import type { DocSearchController } from '@workspace/lib/types/doc-search';
+import { NO_FOLLOW } from '../../awareness-peers';
 import { CANVAS_PROPS } from '../../canvas-props';
 import { drivePath } from '../../drive-path';
 import { installHappyDom } from '../../happy-dom';
@@ -176,6 +177,7 @@ async function renderShell({
             mediaFolderId: null,
             chatFolderId: null,
             doc: canvas,
+            follow: NO_FOLLOW,
             onReveal: (el) => reveal(el.id),
         });
         return createElement(CanvasDocumentShell, {

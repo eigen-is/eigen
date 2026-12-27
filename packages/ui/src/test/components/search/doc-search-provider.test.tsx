@@ -6,7 +6,7 @@ import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
 
-const { HotkeysProvider } = await import('@tanstack/react-hotkeys');
+const { detectPlatform, HotkeysProvider } = await import('@tanstack/react-hotkeys');
 const { act, createElement, useState } = await import('react');
 const { DocSearchProvider, useOptionalDocSearchBar } = await import('../../../components/search/doc-search-provider');
 
@@ -65,4 +65,27 @@ test.each<['mac' | 'windows', string, boolean, boolean]>([
     expect(pressed.defaultPrevented).toBe(opens);
     await press({ key: 'Escape' });
     expect(bar()).toBeNull();
+});
+
+test("undo and redo in the bar run the document's history, on a Russian layout too", async () => {
+    const ran: string[] = [];
+    const host = createElement(DocSearchProvider, {
+        controller,
+        onUndo: () => ran.push('undo'),
+        onRedo: () => ran.push('redo'),
+        children: null,
+    });
+    ({ unmount } = await renderInDocument(host));
+    const MOD = detectPlatform() === 'mac' ? { metaKey: true } : { ctrlKey: true };
+    const press = async (init: KeyboardEventInit) => {
+        const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...MOD, ...init });
+        await act(async () => (document.querySelector('input') ?? document.body).dispatchEvent(event));
+        return event.defaultPrevented;
+    };
+    await press({ key: 'f' });
+    expect(await press({ key: 'z', code: 'KeyZ' })).toBe(true);
+    expect(await press({ key: 'я', code: 'KeyZ' })).toBe(true);
+    expect(await press({ key: 'н', code: 'KeyY' })).toBe(true);
+    expect(await press({ key: 'x', code: 'KeyX' })).toBe(false);
+    expect(ran).toEqual(['undo', 'undo', 'redo']);
 });
