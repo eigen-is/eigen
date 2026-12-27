@@ -45,7 +45,7 @@ Verified, user-visible, bounded.
 
 - [ ] **On touch, the first tap in a cell's long-press menu does nothing**: the press leaves `useLongPress` waiting to swallow one click, and the menu is mounted inside the cell area that waits (`cellMenuAnchor` in `components/SheetOverlay/index.tsx`), so that click is the first tap on a row; the second works. The row and column headers mount theirs beside the pressed element, where a first tap works: do the same. Seen with synthetic touch in headless Chrome, not on a phone. **S**
 
-- [ ] **A cell keeps its orange fill after a jump from the comments list**: opening a comment from the list or the activity marks its cell as the current search match (`revealSearchMatch` in `state/modules/search-replace.ts`), and nothing takes the mark off when the thread closes or the comment is deleted. Clear it with the thread, or only select the cell. **S**
+- [ ] **A cell keeps its orange fill after a jump from the comments list**: opening a comment from the list or the activity marks its cell as the current search match (`revealSearchMatch` in `state/modules/search-replace.ts`), and nothing takes the mark off when the thread closes or the comment is deleted. Clear that mark with the thread, and leave the matches of an open find bar alone. **S**
 
 - [ ] **A plain number typed into a percent cell is not a percent**: in a cell formatted as a percent, a typed `7` is held as 7 and shows as 700%, where Google Sheets shows 7.00% and Excel 7%. `formatAfter` (`engine/format.ts`) keeps the percent format, and the typing writer (`typedValue` in `state/writers/typing.ts`) would divide the plain number by 100. **S**
 
