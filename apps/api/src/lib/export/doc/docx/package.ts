@@ -3,12 +3,13 @@
 
 import type { JSONContent } from '@tiptap/core';
 import type { NormalStyle, PageSetup } from '@workspace/lib/docs/eigendoc';
+import { SINGLE_LINE } from '../../../document/looks';
 import type { CodeHighlighter } from '../../../document/lowlight';
 import type { Lost } from '../../../document/transform/protocol';
 import { A_NS, M_NS, MC_NS, PIC_NS, R_NS, W_NS, W14_NS, WP_NS, WPS_NS } from '../../../ooxml/ooxml';
 import type { PartRelationships } from '../../../ooxml/opc';
 import type { NOTE_SEPARATORS, StyleId } from '../../../ooxml/wordml';
-import { SINGLE_LINE, WEB_VIEW, WORD_SETTINGS_URI } from '../../../ooxml/wordml';
+import { WEB_VIEW, WORD_SETTINGS_URI } from '../../../ooxml/wordml';
 import type { OfficeImages } from '../../export-image';
 import type { OfficeCharts } from '../../office-chart';
 import type { FontSlot } from './fonts';

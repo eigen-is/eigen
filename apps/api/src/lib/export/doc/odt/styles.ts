@@ -12,6 +12,7 @@ import {
     LINK_LOOK,
     normalTextLook,
     QUOTE_LOOK,
+    SINGLE_LINE,
     textMetrics,
     twips,
 } from '../../../document/looks';
@@ -19,7 +20,6 @@ import { proseValue } from '../../../document/prose-css';
 import { pt, styleNameOf } from '../../../odf/odf';
 import type { TextProperties } from '../../../odf/text';
 import { textPropertiesXml } from '../../../odf/text';
-import { SINGLE_LINE } from '../../../ooxml/wordml';
 import type { Context } from './paragraphs';
 
 // Lengths in twips, as every look in the export is, and the line in 240ths of the font's own.

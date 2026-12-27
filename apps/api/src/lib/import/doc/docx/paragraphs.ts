@@ -28,6 +28,7 @@ import {
     nodeLook,
     ownTextLook,
     QUOTE_LOOK,
+    SINGLE_LINE,
     TASK_DONE_LOOK,
 } from '../../../document/looks';
 import type { Lost } from '../../../document/transform/protocol';
@@ -42,7 +43,6 @@ import {
     LIST_LEVELS,
     NO_TOC_ENTRIES,
     NOTE_SEPARATORS,
-    SINGLE_LINE,
     STYLE_NAMES,
     TWIPS_PER_PX,
     textAlignOf,
