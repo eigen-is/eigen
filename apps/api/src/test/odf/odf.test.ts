@@ -1,6 +1,16 @@
 import { describe, expect, test } from 'bun:test';
 import { parseXml } from '../../lib/core/xml';
-import { displayNameOf, odfAttr, odfChild, odfName, pt, readCount, readLength, styleNameOf } from '../../lib/odf/odf';
+import {
+    displayNameOf,
+    odfAttr,
+    odfChild,
+    odfLongAttr,
+    odfName,
+    pt,
+    readCount,
+    readLength,
+    styleNameOf,
+} from '../../lib/odf/odf';
 
 describe('lengths', () => {
     test.each([
@@ -66,4 +76,17 @@ test('names are the standard ones whatever prefixes the file declares', () => {
     expect(odfAttr(root, 'text:style-name')).toBe('P1');
     expect(odfChild(root, 'text:p')).toBeUndefined();
     expect(odfChild(root, 'text:span')?.name).toBe('a:span');
+});
+
+test('a value past 4,096 characters is read only by who asks for a long one', () => {
+    const element = (length: number) => {
+        const root = parseXml(
+            `<text:a xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" text:style-name="${'x'.repeat(length)}"/>`,
+        );
+        if (!root) throw new Error('no root');
+        return root;
+    };
+    expect(odfAttr(element(4096), 'text:style-name')).toHaveLength(4096);
+    expect(odfAttr(element(4097), 'text:style-name')).toBeUndefined();
+    expect(odfLongAttr(element(4097), 'text:style-name')).toHaveLength(4097);
 });

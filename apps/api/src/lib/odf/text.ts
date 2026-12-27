@@ -8,7 +8,7 @@ import { EIGEN_FONTS } from '@workspace/lib/constants/fonts';
 import { escapeXml, escapeXmlText } from '@workspace/lib/xml';
 import type { Budget } from '../core/budget';
 import type { XmlElement } from '../core/xml';
-import { odfAttr, odfName, pt, readCount } from './odf';
+import { odfAttr, odfLongAttr, odfName, pt, readCount } from './odf';
 import type { OdfStyles, StyleChain } from './styles';
 
 export type TextProperties = {
@@ -73,7 +73,7 @@ export function readText(paragraph: XmlElement, styles: OdfStyles, spaces: Budge
         if (name !== 'text:span' && name !== 'text:a') return walk(element, place);
         const chain = styles.chain('text', odfAttr(element, 'text:style-name'));
         if (chain.property('style:text-properties', 'text:display') === 'none') return;
-        const href = name === 'text:a' ? odfAttr(element, 'xlink:href') : undefined;
+        const href = name === 'text:a' ? odfLongAttr(element, 'xlink:href') : undefined;
         walk(element, {
             properties: { ...place.properties, ...readTextProperties(chain) },
             link: href === undefined ? place.link : { href, title: odfAttr(element, 'office:title') },

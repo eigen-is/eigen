@@ -45,7 +45,19 @@ export function odfName(element: XmlElement): string | undefined {
     return prefix && `${prefix}:${element.local}`;
 }
 
+// Ten times the longest style name in 2,591 real files, and no other value but those of odfLongAttr comes near one.
+const MAX_VALUE_LENGTH = 4096;
+
+// A value past the bound reads as absent: a file of a few KB can hold one of megabytes, and a style's is read again for
+// every element that wears it.
 export function odfAttr(element: XmlElement, name: OdfName): string | undefined {
+    const value = odfLongAttr(element, name);
+    return value !== undefined && value.length <= MAX_VALUE_LENGTH ? value : undefined;
+}
+
+// For a value that is long by nature, such as a formula, a link, a text or a path. Its caller reads it once an element
+// and bounds what it does with it.
+export function odfLongAttr(element: XmlElement, name: OdfName): string | undefined {
     return xmlAttr(element, ...resolved(name));
 }
 

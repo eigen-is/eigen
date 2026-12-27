@@ -112,6 +112,14 @@ describe('a style and its parents', () => {
         }
     });
 
+    test('a value of megabytes is absent, so the parent decides', () => {
+        const styles = stylesOf(
+            style('P1', 'Top', weight('1'.repeat(1_000_000))),
+            style('Top', undefined, weight('700')),
+        );
+        expect(weightOf(styles, 'P1')).toBe('700');
+    });
+
     test('a chain of 20,000 parents is cut', () => {
         const chain = Array.from({ length: 20_000 }, (_, index) => style(`S${index}`, `S${index + 1}`)).join('');
         expect(stylesOf('', chain).chain('paragraph', 'S0').styles.length).toBeLessThan(100);

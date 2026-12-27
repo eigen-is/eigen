@@ -11,7 +11,7 @@ import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
 import { xmlElements } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
-import { odfAttr, odfName, readCount } from '../../../odf/odf';
+import { odfAttr, odfLongAttr, odfName, readCount } from '../../../odf/odf';
 import type { OdfStyles } from '../../../odf/styles';
 import { readText } from '../../../odf/text';
 import { TOO_MANY_CELLS } from '../../messages';
@@ -180,19 +180,19 @@ const ERRORS: ReadonlySet<string> = new Set(ERROR_LITERALS);
 // None when it holds no value, text or formula.
 function readCell(element: XmlElement, context: GridContext): ReadCell | undefined {
     if (element.children.length === 0 && Object.keys(element.attributes).length === 0) return undefined;
-    const written = odfAttr(element, 'table:formula');
+    const written = odfLongAttr(element, 'table:formula');
     const type = odfAttr(element, 'calcext:value-type') ?? odfAttr(element, 'office:value-type');
     if (written === undefined && type === undefined && element.children.length === 0) return undefined;
     // A constant error is written as a formula of nothing else, as the format has no type for one. Excel gives it 0.
     const constant = written?.slice(written.indexOf('=') + 1);
     if (constant !== undefined && ERRORS.has(constant)) return { cell: { v: constant, e: 1 } };
     if (type === 'error') {
-        const text = cellText(element, context) || odfAttr(element, 'office:string-value') || '';
+        const text = cellText(element, context) || odfLongAttr(element, 'office:string-value') || '';
         const cell: CellContent = { v: ERRORS.has(text) ? text : '#VALUE!', e: 1 };
         return { cell, ...(written !== undefined && formulaOf(element, written)) };
     }
     const { value, kind } = typedValue(element, type) ?? {
-        value: odfAttr(element, 'office:string-value') ?? cellText(element, context),
+        value: odfLongAttr(element, 'office:string-value') ?? cellText(element, context),
     };
     if (written !== undefined) return { cell: { v: value }, kind, ...formulaOf(element, written) };
     return value === '' ? undefined : { cell: { v: value }, kind };

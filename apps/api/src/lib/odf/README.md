@@ -121,7 +121,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 ### odf.ts
 
 - `OdfPrefix`, `OdfName`: a prefix the standard uses, and a name under one, such as `text:p`. A file may bind any prefix it likes: names are matched by namespace.
-- `odfName(element): string | undefined`, `odfAttr(element, name): string | undefined`, `odfChild(element, name): XmlElement | undefined`, `odfChildren(element, name): XmlElement[]`.
+- `odfName(element): string | undefined`, `odfAttr(element, name): string | undefined`, `odfLongAttr(element, name): string | undefined`, `odfChild(element, name): XmlElement | undefined`, `odfChildren(element, name): XmlElement[]`.
 - `namespaceDeclarations(prefixes): string`.
 - `readLength(value): number | undefined` and `pt(points): string`: a length in points.
 - `readCount(value): number`: a repeat, a span or a level, 1 where the file says nothing it can mean. It has no upper bound: the caller charges it.
@@ -163,6 +163,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 - The manifest is read for encryption before any content is parsed.
 - `packagePath` returns nothing for a link that leaves the package, so nothing is ever fetched and no path climbs out.
 - A `text:s` is charged to the caller's budget before its spaces are made.
+- `odfAttr` reads a value past 4,096 characters as absent, since a value of megabytes is legal XML in a file of a few KB and a style's is read again wherever it is worn. In 2,591 real files no value is over 432 characters but formulas, links, texts, conditions, cell ranges and the points and paths of a shape. A reader asks `odfLongAttr` for those, once an element.
 - A style is linked to the one it builds on, and keeps the answer to each question it was asked. So one huge parent, or a chain of thousands, is searched once a question however many styles build on it, and a loop reads as what the styles in it say. `StyleChain.styles` lists 32 at most.
 
 ## What it does not do
