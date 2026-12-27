@@ -16,7 +16,7 @@ import { HEADER_CELL_LOOK, HEADING_LOOKS, SMALL_LOOK, textMetrics } from '../../
 import { toTransferableText } from '../../../../lib/document/transform/protocol';
 import { writeDocx } from '../../../../lib/export/doc/docx/to-docx';
 import { docxToPmJson } from '../../../../lib/import/doc/docx/from-docx';
-import type { ImportedMedia } from '../../../../lib/import/image-types';
+import type { ImportedMedia } from '../../../../lib/import/media';
 import { M_NS, parseOoxml, W_NS } from '../../../../lib/ooxml/ooxml';
 import { seriesIdsByPlace } from '../../../../scripts/office-audit';
 import { axesOf, directedChartParts, sampleChartParts, withDataLabels } from '../../../fixtures/chart-parts';

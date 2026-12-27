@@ -20,8 +20,8 @@ import {
     SLIDE_MASTER_TYPE,
     SLIDE_TYPE,
 } from '../../../ooxml/presentationml';
-import type { MediaPart } from '../../image-types';
-import { pictureMediaPart } from '../../image-types';
+import type { MediaPart } from '../../media';
+import { pictureMediaPart } from '../../media';
 import { IMPORT_MESSAGES, SAVE_AS_PPTX } from '../../messages';
 import { cachedBy, charge, childOf, childrenOf, firstChildOf, prefixedAttrOf } from './lookup';
 

@@ -26,7 +26,7 @@ import { MAX_INLINE_NODES } from '../../../../lib/import/doc/docx/paragraphs';
 import { Styles } from '../../../../lib/import/doc/docx/styles';
 import * as tables from '../../../../lib/import/doc/docx/tables';
 import { MAX_MERGED_ROWS, MAX_TABLE_DEPTH } from '../../../../lib/import/doc/docx/tables';
-import { PICTURE_NOT_IMPORTED } from '../../../../lib/import/image-types';
+import { PICTURE_NOT_IMPORTED } from '../../../../lib/import/media';
 import { IMPORT_MESSAGES } from '../../../../lib/import/messages';
 import { C_NS, M_NS, parseOoxml } from '../../../../lib/ooxml/ooxml';
 import { CHART_NOT_IMPORTED, chartCost } from '../../../../lib/ooxml/ooxml-chart';

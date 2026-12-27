@@ -10,7 +10,7 @@ import { solidFill } from '@workspace/lib/vector';
 import { IMAGE_EXTENSION_BY_MIME } from '../../../../lib/core/image-types';
 import { optional } from '../../../../lib/core/xml-package';
 import { MAX_DECOMPRESSED_BYTES, openZip, writeZip } from '../../../../lib/core/zip';
-import { MAX_MEDIA_PARTS } from '../../../../lib/import/image-types';
+import { MAX_MEDIA_PARTS } from '../../../../lib/import/media';
 import { IMPORT_MESSAGES } from '../../../../lib/import/messages';
 import { CHART_SHEET_SIZE, drawingPath, placeDrawings } from '../../../../lib/import/sheets/xlsx/drawing';
 import { readXlsx } from '../../../../lib/import/sheets/xlsx/from-xlsx';

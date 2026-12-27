@@ -52,7 +52,7 @@ import {
 } from '../../../ooxml/ooxml';
 import { CHART_NOT_IMPORTED, droppedChart } from '../../../ooxml/ooxml-chart';
 import type { Part } from '../../../ooxml/opc';
-import { PICTURE_NOT_IMPORTED } from '../../image-types';
+import { PICTURE_NOT_IMPORTED } from '../../media';
 import { IMPORT_MESSAGES } from '../../messages';
 import type { GeometryPath } from '../geometry';
 import { closedPath } from '../geometry';

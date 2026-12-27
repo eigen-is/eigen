@@ -35,8 +35,8 @@ import type { ChartPartRead } from '../../../ooxml/ooxml-chart';
 import { chartCost, chartPart, readChart, readChartPartLook } from '../../../ooxml/ooxml-chart';
 import type { OoxmlPackage, Relationship } from '../../../ooxml/opc';
 import { relTarget } from '../../../ooxml/opc';
-import type { MediaPart } from '../../image-types';
-import { pictureMediaPart } from '../../image-types';
+import type { MediaPart } from '../../media';
+import { pictureMediaPart } from '../../media';
 
 export type Drawing = {
     // The sheet whose records the drawing's charts and pictures join, its lines and default sizes read.

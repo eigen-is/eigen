@@ -4,7 +4,7 @@ import { CHART_DEFAULT_SIZE, CHART_MAX_SIDE, DEFAULT_CHART_SERIES_STYLE, readCha
 import { MAX_PAPER_MM, MAX_TEXT_BOX_PADDING, mmToPx, TEXT_BOX_DEFAULT_WIDTH } from '@workspace/lib/docs/eigendoc';
 import { CAPTION_LOOK, LIST_LEVEL } from '../../../../lib/document/looks';
 import { docxToPmJson, readDocx } from '../../../../lib/import/doc/docx/from-docx';
-import { MAX_MEDIA_PARTS, PICTURE_NOT_IMPORTED } from '../../../../lib/import/image-types';
+import { MAX_MEDIA_PARTS, PICTURE_NOT_IMPORTED } from '../../../../lib/import/media';
 import { C_NS } from '../../../../lib/ooxml/ooxml';
 import * as ooxmlChart from '../../../../lib/ooxml/ooxml-chart';
 import { CHART_CONTENT_TYPE, CHART_NOT_IMPORTED } from '../../../../lib/ooxml/ooxml-chart';

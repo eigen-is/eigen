@@ -22,7 +22,7 @@ import {
 import type { TransformWarning } from '../lib/document/transform/protocol';
 import { lossCounter } from '../lib/document/transform/protocol';
 import type { writePptx } from '../lib/export/slides/pptx/to-pptx';
-import type { ImportedMedia } from '../lib/import/image-types';
+import type { ImportedMedia } from '../lib/import/media';
 import { EMU_PER_POINT } from '../lib/ooxml/ooxml';
 import type {
     DifferenceGroup,

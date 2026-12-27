@@ -48,7 +48,7 @@ import {
     textAlignOf,
     tocLevel,
 } from '../../../ooxml/wordml';
-import type { MediaFiles } from '../../image-types';
+import type { MediaFiles } from '../../media';
 import { IMPORT_MESSAGES } from '../../messages';
 import { isFill, isLightNeutral, markColor } from '../colors';
 import type { Item, ParagraphItem } from './assemble';
