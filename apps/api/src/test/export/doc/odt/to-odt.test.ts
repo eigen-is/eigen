@@ -150,13 +150,34 @@ describe('tables', () => {
         expect(warnings).toEqual([{ code: 'tables-simplified', count: 1 }]);
     });
 
-    test('a merged cell leaves a covered one in each place it takes', () => {
+    // Each row's elements, one that repeats with its count.
+    const rowsOf = ({ content }: Written) =>
+        all(content, 'table:table-row').map((row) =>
+            xmlElements(row).map(
+                (element) =>
+                    `${odfName(element) === 'table:table-cell' ? 'cell' : 'covered'}${odfAttr(element, 'table:number-columns-repeated') ?? ''}`,
+            ),
+        );
+
+    test('a merged cell covers each other place it takes, neighbors as one element', () => {
         const written = write([table([cell('a', { colspan: 2, rowspan: 2 }), cell('b')], [cell('c')])]);
-        const rows = all(written.content, 'table:table-row').map((row) => xmlElements(row).map(odfName));
-        expect(rows).toEqual([
-            ['table:table-cell', 'table:covered-table-cell', 'table:table-cell'],
-            ['table:covered-table-cell', 'table:covered-table-cell', 'table:table-cell'],
+        expect(rowsOf(written)).toEqual([
+            ['cell', 'covered', 'cell'],
+            ['covered2', 'cell'],
         ]);
+    });
+
+    test('a merge over a million places writes an element a row, and so do places no cell takes', () => {
+        const rows = Array.from({ length: 999 }, () => []);
+        const merged = write([table([cell('a', { colspan: 1000, rowspan: 1000 })], ...rows)]);
+        expect(rowsOf(merged)).toEqual([['cell', 'covered999'], ...rows.map(() => ['covered1000'])]);
+        const empty = write([table([cell('a', { colspan: 1000 })], ...rows)]);
+        expect(rowsOf(empty)).toEqual([['cell', 'covered999'], ...rows.map(() => ['cell1000'])]);
+    });
+
+    test('merges a peer stored over each other lose no text', () => {
+        const rows = [[cell('a'), cell('b', { rowspan: 3 })], [cell('c', { colspan: 2 })], [cell('d'), cell('e')]];
+        expect(all(write([table(...rows)]).content, 'text:p').map(textOf)).toEqual(['a', 'b', 'c', 'd', 'e']);
     });
 });
 
