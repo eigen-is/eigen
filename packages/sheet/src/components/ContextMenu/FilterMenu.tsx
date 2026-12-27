@@ -63,7 +63,7 @@ const DateSelectTreeItem: React.FC<{
     const [expand, setExpand] = useState(initialExpand(item.key));
     const checked = isChecked(item.key);
     if (!isItemVisible(item)) return null;
-    const hasChildren = item.children && item.children.length > 0;
+    const hasChildren = item.children.length > 0;
     return (
         <div>
             <div
@@ -80,7 +80,7 @@ const DateSelectTreeItem: React.FC<{
                         type="button"
                         aria-label={`Toggle ${item.text}`}
                         aria-expanded={expand}
-                        className="flex shrink-0 rounded-sm outline-hidden focus-visible:ring-1 focus-visible:ring-ring"
+                        className="flex shrink-0 rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
                     >
                         {expand ? (
                             <ChevronDown className="size-3.5" aria-hidden="true" />
