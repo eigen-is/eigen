@@ -283,6 +283,8 @@ export const CommentMark = CommentMarkSchema.extend<CommentMarkOptions, CommentC
                 props: {
                     handleClick: onCommentClick
                         ? (_view, _pos, event) => {
+                              // ProseMirror calls this for a right-click too, a Mac's Ctrl+click included.
+                              if (event.button !== 0 || event.ctrlKey) return false;
                               const cardId = shownCardIdAt(event.target);
                               if (cardId) {
                                   onCommentClick(cardId);

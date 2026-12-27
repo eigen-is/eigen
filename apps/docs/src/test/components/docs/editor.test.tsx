@@ -2514,10 +2514,10 @@ const pressEscapeOnPage = () =>
 
 // A click on a comment's highlighted text, as ProseMirror hands it to the comment mark after the browser placed the
 // caret.
-async function clickCommentText() {
-    const span = bodyView()?.querySelector('.comment-highlight');
+async function clickCommentText(init: MouseEventInit = {}) {
+    const span = highlight();
     if (!span) throw new Error('no highlight');
-    const click = new MouseEvent('click', { bubbles: true });
+    const click = new MouseEvent('click', { bubbles: true, ...init });
     span.dispatchEvent(click);
     const { view } = bodyEditor();
     await act(async () => void view.someProp('handleClick', (handle) => handle(view, 9, click)));
@@ -2574,6 +2574,18 @@ test("a click on a comment's text opens its thread and leaves the caret; a list 
     await act(async () => listRow()?.click());
     await waitUntil(() => chatParam() === 'thread-1.eigenchat', 'the thread from the list');
     expect(bodyEditor().state.selection.from).toBe(8);
+});
+
+// ProseMirror calls its click handlers for any button.
+test.each([
+    ['a right-click', { button: 2 }],
+    ["a Mac's Ctrl+click", { ctrlKey: true }],
+])("%s on a comment's text opens no thread, where a plain click does", async (_, init) => {
+    await commentedBody(true);
+    await clickCommentText(init);
+    expect(chatParam()).toBeNull();
+    await clickCommentText();
+    await waitUntil(() => chatParam() === 'thread-1.eigenchat', 'the thread');
 });
 
 // The row's press takes the focus off the page, so a reveal that focused the editor would take it back from the box.
