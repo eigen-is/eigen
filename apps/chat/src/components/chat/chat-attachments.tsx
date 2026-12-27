@@ -1,7 +1,7 @@
-// The files posted in a chat room, drawn with Drive's own list in the viewer's Drive sort. The room's page shows
-// it in its attachments column. A click opens the preview, and a row offers what a file inside a document allows, such as
-// a download, a copy to Drive or a jump to its message. The rows are the list's own and not Drive's, whose rename or move to trash the server
-// refuses here.
+// The files posted in a chat room, drawn with Drive's own list in the viewer's Drive sort. The room's page shows it in
+// its attachments column. A click opens the preview, and a row offers what a file inside a document allows, such as a
+// download, a copy to Drive or a jump to its message. The rows are the list's own and not Drive's, whose rename or move
+// to trash the server refuses here.
 
 import { downloadDriveFile } from '@workspace/lib/download';
 import {
