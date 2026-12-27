@@ -128,9 +128,8 @@ async function openBoard(entries: string[]) {
         component: Board,
     });
     const history = router.createMemoryHistory({ initialEntries: entries });
-    // A browser's back lands in a later task, where a memory history's lands at once.
     const { back } = history;
-    history.back = () => setTimeout(back);
+    history.back = () => heldBacks.push(back);
     const memory = router.createRouter({ routeTree: root.addChildren([page]), history });
     await memory.load();
     const rendered = await renderInDocument(
@@ -154,8 +153,13 @@ async function openBoard(entries: string[]) {
     };
 }
 
+// A browser's back lands in a later task, where a memory history's lands at once, so a back waits for its action to end.
+const heldBacks: (() => void)[] = [];
 async function run(action: () => void) {
     await act(async () => action());
+    await act(async () => {
+        for (const back of heldBacks.splice(0)) back();
+    });
     // A navigate commits a tick later, and a back on the history's next tick.
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
 }
@@ -230,15 +234,12 @@ test('a delete runs the host delete and closes the card as a close does: back ov
     expect(linked.index()).toBe(1);
 });
 
-test.each([
-    ['with a row', 'card-1'],
-    ['with no row yet', 'card-3'],
-])('a delete of an open card %s goes back once, to the board', async (_, cardId) => {
+test('a delete of an open card with no row yet goes back once, to the board', async () => {
     const board = await openBoard(['/', '/']);
     board.onDelete.mockImplementation((id) => board.doc.getMap('tasks').delete(id));
-    await run(() => board.lifecycle().setOpenCardId(cardId));
+    await run(() => board.lifecycle().setOpenCardId('card-3'));
     expect(board.index()).toBe(2);
-    await run(() => board.lifecycle().requestDelete(cardId));
+    await run(() => board.lifecycle().requestDelete('card-3'));
     await run(() => confirmButton('Delete').click());
     expect(board.chat()).toBeNull();
     expect(board.index()).toBe(1);

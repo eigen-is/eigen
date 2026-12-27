@@ -46,7 +46,6 @@ export function CommentLifecycleDialogs({
                     noun={noun}
                     onConfirm={() => {
                         onDelete(deleting.id);
-                        // Else a host that keeps a deleted card, or its row, would show it open in its deleted state.
                         closeDeleted(deleting.chatName);
                     }}
                 />

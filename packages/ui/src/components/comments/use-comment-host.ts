@@ -63,7 +63,6 @@ export function useCommentHost({ listPanel, ...lifecycleArgs }: CommentHostArgs)
     const lifecycle = useCommentLifecycle({ ...lifecycleArgs, chat });
     const { cards, allComments, openCard, chatMissing } = lifecycle;
     const [opened, setOpened] = useState<{ chat: string; by: Opener } | null>(null);
-    // The thread the URL shows, and whether you deleted its comment here.
     const [shown, setShown] = useState({ chat, deleted: false });
     if (chat !== shown.chat) {
         setShown({ chat, deleted: false });
@@ -90,8 +89,7 @@ export function useCommentHost({ listPanel, ...lifecycleArgs }: CommentHostArgs)
     openCardRef.current = openCardNow;
     const setOpenCardId = useCallback((cardId: string | null) => openCardRef.current(cardId), []);
 
-    // A thread closes once its chat names nothing or you deleted its comment, so back never lands on it. Your delete can
-    // be both, and a back lands later, so a second close would go back twice and leave the page.
+    // Your delete can be both, and a back lands later, so a close for each would go back twice and leave the page.
     const gone = chatMissing || shown.deleted;
     const closeGone = useEffectEvent(closeThread);
     useEffect(() => {
