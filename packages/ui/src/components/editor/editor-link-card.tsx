@@ -6,8 +6,7 @@ import type { Editor } from '@tiptap/react';
 import { useEditorState } from '@tiptap/react';
 import { copyToClipboard } from '@workspace/lib/clipboard';
 import type { DocLink } from '@workspace/lib/docs/eigendoc';
-import { closeLinkCard, linkAt, linkCardAnchor, openLink } from '@workspace/lib/docs/eigendoc';
-import { webLinkHref } from '@workspace/lib/validation';
+import { closeLinkCard, linkAt, linkCardAnchor, linkHref, openLink } from '@workspace/lib/docs/eigendoc';
 import { LinkCard } from '../link-card';
 import { PopoverAnchor } from '../popover';
 
@@ -28,7 +27,7 @@ export function EditorLinkCard({ editor, onEdit }: EditorLinkCardProps) {
         closeLinkCard(editor.view);
         if (link) act(link);
     };
-    const opens = webLinkHref(anchor.getAttribute('href') ?? '') !== null;
+    const opens = linkHref(anchor.getAttribute('href') ?? '') !== null;
 
     return (
         <LinkCard

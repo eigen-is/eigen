@@ -5,8 +5,7 @@
 import type { Editor } from '@tiptap/react';
 import { copyToClipboard } from '@workspace/lib/clipboard';
 import type { DocLink } from '@workspace/lib/docs/eigendoc';
-import { linkAt, openLink } from '@workspace/lib/docs/eigendoc';
-import { webLinkHref } from '@workspace/lib/validation';
+import { linkAt, linkHref, openLink } from '@workspace/lib/docs/eigendoc';
 import type { MenuSectionsProps } from '@workspace/ui/components/context-menu';
 import { DropdownMenuItem } from '@workspace/ui/components/dropdown-menu';
 import { Copy, ExternalLink, Pencil, Unlink } from 'lucide-react';
@@ -47,7 +46,7 @@ export function linkMenuSections(editor: Editor, href: string, onEdit: () => voi
         if (link) editor.chain().focus().setTextSelection(link).unsetLink().run();
     };
     return {
-        open: webLinkHref(href) && (
+        open: linkHref(href) && (
             <DropdownMenuItem onClick={() => openLink(href)}>
                 <ExternalLink className="h-4 w-4" /> Open link
             </DropdownMenuItem>

@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2930 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2931 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1365,7 +1365,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1601)
+## Utilities & constants (1602)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2023,6 +2023,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `LINE_SPACING_PROPERTY` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/paragraph-format.ts |
 | `linkAt` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/link-click.ts |
 | `linkCardAnchor` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/link-click.ts |
+| `linkHref` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/link-click.ts |
 | `listTypeOfStyle` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/ordered-list.ts |
 | `matchPaperSize` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/page.ts |
 | `mathAsText` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/equation-paste.ts |

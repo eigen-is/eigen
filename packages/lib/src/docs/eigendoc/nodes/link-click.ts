@@ -27,9 +27,15 @@ export function linkAt({ doc, schema }: EditorState, pos: number): DocLink | nul
     return href ? { ...range, href } : null;
 }
 
-// A mail or a peer can store any address, so one a browser can't open as a page or a mail opens nothing.
+// What a link's address opens, or null when that is no page or mail, as a mail or a peer can store any. A path stays
+// one, as an imported document stores its links into this Eigen.
+export function linkHref(address: string): string | null {
+    const trimmed = address.trim();
+    return /^\/(?![/\\])/.test(trimmed) ? trimmed : webLinkHref(trimmed);
+}
+
 export function openLink(address: string): void {
-    const href = webLinkHref(address);
+    const href = linkHref(address);
     if (href) window.open(href, '_blank', 'noopener,noreferrer');
 }
 

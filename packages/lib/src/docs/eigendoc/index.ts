@@ -62,7 +62,7 @@ export {
 } from './nodes/footnote';
 export { EigenLink } from './nodes/link';
 export type { DocLink } from './nodes/link-click';
-export { closeLinkCard, linkAt, linkCardAnchor, MOD_KEY, openLink } from './nodes/link-click';
+export { closeLinkCard, linkAt, linkCardAnchor, linkHref, MOD_KEY, openLink } from './nodes/link-click';
 export { listTypeOfStyle } from './nodes/ordered-list';
 export { PAGE_BREAK_CLASS } from './nodes/page-break';
 export type { PageNumberKind } from './nodes/page-number';
