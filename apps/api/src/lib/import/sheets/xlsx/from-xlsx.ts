@@ -14,6 +14,7 @@ import { MAX_FORMULA_LENGTH } from '../../../ooxml/spreadsheetml';
 import { importMedia } from '../../media';
 import { IMPORT_MESSAGES, importError } from '../../messages';
 import { cellsAndBands } from '../bands';
+import { readBudget } from '../batches';
 import type { ReadOptions, ReadSheets } from '../book';
 import { identifySheets, outputBudget, requireSheets } from '../book';
 import { MAX_INLINED_TEXT } from '../limits';
@@ -22,7 +23,7 @@ import { readGrid } from './cells';
 import type { Drawing } from './drawing';
 import { drawingPath, placeDrawings } from './drawing';
 import { nameInliner } from './names';
-import { readBudget, readInBatches, readXlsxPackage } from './package';
+import { readInBatches, readXlsxPackage } from './package';
 import { readRules } from './rules';
 import { readSharedStrings } from './strings';
 import { defaultFontDigitWidth, NO_LOOK, normalFontSize, readDxfs, readLooks, themePalette } from './styles';
@@ -34,7 +35,7 @@ import { readWorksheet } from './worksheet';
 export function readXlsx(bytes: Uint8Array, options: ReadOptions): ReadSheets {
     try {
         const book = readXlsxPackage(bytes);
-        const reads = readBudget();
+        const reads = readBudget(IMPORT_MESSAGES.xlsx.tooLarge);
         const palette = themePalette(book.theme);
         const looks = readLooks(book.styles, palette);
         // Style 0, the Normal style, is what the cells the file leaves plain wear; its font's size is what the default

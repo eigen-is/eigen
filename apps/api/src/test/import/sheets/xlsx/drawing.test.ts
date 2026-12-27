@@ -12,9 +12,9 @@ import { optional } from '../../../../lib/core/xml-package';
 import { MAX_DECOMPRESSED_BYTES, openZip, writeZip } from '../../../../lib/core/zip';
 import { MAX_MEDIA_PARTS } from '../../../../lib/import/media';
 import { IMPORT_MESSAGES } from '../../../../lib/import/messages';
+import { MAX_ELEMENTS } from '../../../../lib/import/sheets/batches';
 import { CHART_SHEET_SIZE, drawingPath, placeDrawings } from '../../../../lib/import/sheets/xlsx/drawing';
 import { readXlsx } from '../../../../lib/import/sheets/xlsx/from-xlsx';
-import { MAX_XLSX_ELEMENTS } from '../../../../lib/import/sheets/xlsx/package';
 import { drawingTheme } from '../../../../lib/ooxml/drawingml';
 import { CHART_CONTENT_TYPE } from '../../../../lib/ooxml/ooxml-chart';
 import { openPackage } from '../../../../lib/ooxml/opc';
@@ -350,7 +350,7 @@ describe('a worksheet chart', () => {
         const heavy = chartSpace(
             `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>${declared.repeat(32)}<c:axId val="1"/><c:axId val="2"/></c:barChart>${AXES}`,
         );
-        const count = Math.ceil(MAX_XLSX_ELEMENTS / (34 * 2000)) + 10;
+        const count = Math.ceil(MAX_ELEMENTS / (34 * 2000)) + 10;
         const { sheets, warnings } = read(
             workbook({
                 sheets: [{ name: 'Data', data: DATA }],
@@ -409,7 +409,7 @@ describe('a worksheet chart', () => {
     // Placing an anchor walks the tracks before its corners, so a far one costs its columns and rows.
     test('anchors far down the grid are charged their tracks, and those past the budget left out', () => {
         const far = (REFERENCE_COLUMN_COUNT - 2 + REFERENCE_ROW_COUNT - 2) * 2;
-        const count = Math.floor(MAX_XLSX_ELEMENTS / far) + 3;
+        const count = Math.floor(MAX_ELEMENTS / far) + 3;
         const { sheets, warnings } = read(
             workbook({
                 sheets: [{ name: 'Data', data: DATA }],

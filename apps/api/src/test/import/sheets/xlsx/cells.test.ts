@@ -3,9 +3,10 @@ import { parseStored, printA1, storedText } from '@workspace/formula/text';
 import type { CellLink } from '@workspace/lib/sheets';
 import { REFERENCE_COLUMN_COUNT } from '@workspace/lib/sheets';
 import type { Span } from '@workspace/lib/sheets/ops';
+import { readBudget } from '../../../../lib/import/sheets/batches';
 import { cellKey } from '../../../../lib/import/sheets/grid';
 import { readGrid } from '../../../../lib/import/sheets/xlsx/cells';
-import { readBudget, readInBatches } from '../../../../lib/import/sheets/xlsx/package';
+import { readInBatches } from '../../../../lib/import/sheets/xlsx/package';
 import { readSharedStrings } from '../../../../lib/import/sheets/xlsx/strings';
 import { readLooks } from '../../../../lib/import/sheets/xlsx/styles';
 import { parseOoxml } from '../../../../lib/ooxml/ooxml';
@@ -35,7 +36,7 @@ function read(
         `<sst xmlns="${SML}">${(options.strings ?? []).map((si) => `<si>${si}</si>`).join('')}</sst>`,
     );
     const part = new TextEncoder().encode(sheetXml({ data }));
-    const budget = readBudget();
+    const budget = readBudget('Too large');
     const looks = readLooks(parseOoxml(`<styleSheet xmlns="${SML}">${STYLES}</styleSheet>`) ?? undefined, PALETTE);
     const grid = readGrid(readInBatches(part, 'sheetData', 'row', budget).children, {
         looks,

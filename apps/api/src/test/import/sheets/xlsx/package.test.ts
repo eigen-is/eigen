@@ -3,15 +3,12 @@ import { ApiError } from '../../../../lib/core/errors';
 import { XmlError, xmlAttr, xmlChild, xmlElements } from '../../../../lib/core/xml';
 import { MAX_PACKAGE_XML_BYTES, MAX_PACKAGE_XML_TAGS } from '../../../../lib/core/xml-package';
 import { writeZip, ZipError } from '../../../../lib/core/zip';
-import {
-    BATCH_BYTES,
-    MAX_XLSX_ELEMENTS,
-    readBudget,
-    readInBatches,
-    readXlsxPackage,
-} from '../../../../lib/import/sheets/xlsx/package';
+import { BATCH_BYTES, MAX_ELEMENTS, readBudget } from '../../../../lib/import/sheets/batches';
+import { readInBatches, readXlsxPackage } from '../../../../lib/import/sheets/xlsx/package';
 import { OFFICE_COLORS, SML, sheetXml, xlsxFixture } from '../../../fixtures/xlsx';
 import { present } from '../../../wait-test-helpers';
+
+const TOO_LARGE = 'This spreadsheet is too large to import';
 
 // The workbook part through the package's relationships, and a part's children read a batch at a time.
 
@@ -195,7 +192,7 @@ describe('the workbook', () => {
 describe("a part's children, a batch at a time", () => {
     const encode = (text: string) => new TextEncoder().encode(text);
     const rowsOf = (part: string) => {
-        const { rest, children } = readInBatches(encode(part), 'sheetData', 'row', readBudget());
+        const { rest, children } = readInBatches(encode(part), 'sheetData', 'row', readBudget(TOO_LARGE));
         return { rows: [...children].map((row) => xmlAttr(row, '', 'r') ?? ''), rest };
     };
     // Enough rows to cut the grid into several batches.
@@ -225,7 +222,7 @@ describe("a part's children, a batch at a time", () => {
 
     test('the root itself can hold the children, as the shared strings do', () => {
         const part = `<?xml version="1.0"?><sst xmlns="${SML}">${Array.from({ length: COUNT }, (_, index) => `<si><t>${index}${'x'.repeat(40)}</t></si>`).join('')}</sst>`;
-        expect([...readInBatches(encode(part), undefined, 'si', readBudget()).children]).toHaveLength(COUNT);
+        expect([...readInBatches(encode(part), undefined, 'si', readBudget(TOO_LARGE)).children]).toHaveLength(COUNT);
     });
 
     // A cut inside a comment, CDATA or an instruction leaves its batch malformed, never misread. No Excel, LibreOffice
@@ -271,7 +268,7 @@ describe("a part's children, a batch at a time", () => {
             `﻿${sheetXml({ data: '<row r="1"/><row r="2"/>' }).replace('UTF-8', 'UTF-16')}`,
             'utf16le',
         );
-        const rows = [...readInBatches(utf16, 'sheetData', 'row', readBudget()).children].map((row) =>
+        const rows = [...readInBatches(utf16, 'sheetData', 'row', readBudget(TOO_LARGE)).children].map((row) =>
             xmlAttr(row, '', 'r'),
         );
         expect(rows).toEqual(['1', '2']);
@@ -282,8 +279,8 @@ describe("a part's children, a batch at a time", () => {
     test("the children's elements are charged together, before the first batch is parsed", () => {
         // Five elements: two rows, two cells and a value.
         const part = encode(sheetXml({ data: '<row><c/></row><row r="2"><c><v>1</v></c></row>' }));
-        const budget = readBudget();
-        budget.elements.charge(MAX_XLSX_ELEMENTS - 8);
+        const budget = readBudget(TOO_LARGE);
+        budget.elements.charge(MAX_ELEMENTS - 8);
         readInBatches(part, 'sheetData', 'row', budget);
         expect(thrown(() => readInBatches(part, 'sheetData', 'row', budget))).toMatchObject({
             status: 413,
@@ -299,7 +296,7 @@ describe("a part's children, a batch at a time", () => {
             `${'<?a?>'.repeat(WRAPPER_ELEMENTS - 2)}<worksheet xmlns="${SML}"><sheetData>${manyRows(COUNT)}</sheetData></worksheet>`,
         );
         const charged: number[] = [];
-        const reads = readBudget();
+        const reads = readBudget(TOO_LARGE);
         const budget = {
             ...reads,
             elements: { ...reads.elements, charge: (count: number) => void charged.push(count) },
@@ -314,7 +311,7 @@ describe("a part's children, a batch at a time", () => {
     test('what is parsed whole, the rest of a part or a part that must be, is charged its bytes and tags', () => {
         const part = encode(sheetXml({ data: '<row r="1"/>' }));
         const nearlyFull = (spend: (budget: ReturnType<typeof readBudget>) => void) => {
-            const budget = readBudget();
+            const budget = readBudget(TOO_LARGE);
             spend(budget);
             return budget;
         };
@@ -334,7 +331,7 @@ describe("a part's children, a batch at a time", () => {
     // A single 40 MB row was one batch of 2.25 GB.
     test('a child longer than a batch may be is too large before it is parsed', () => {
         const part = encode(sheetXml({ data: `<row r="1">${'<c><v>1</v></c>'.repeat(900_000)}</row><row r="2"/>` }));
-        const { children } = readInBatches(part, 'sheetData', 'row', readBudget());
+        const { children } = readInBatches(part, 'sheetData', 'row', readBudget(TOO_LARGE));
         expect(thrown(() => [...children])).toMatchObject({
             status: 413,
             message: 'This spreadsheet is too large to import',
