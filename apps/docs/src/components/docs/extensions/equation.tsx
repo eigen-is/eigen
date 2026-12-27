@@ -76,8 +76,14 @@ export type EquationOptions = {
     onOpenComment: (cardId: string) => void;
     // False on a phone, which has no Equation panel to open: Enter there splits the paragraph, as on a figure.
     onEdit: () => boolean;
-    // A right-click on the equation in `editor`, the body's, a band's or a note's.
-    onContextMenu: (editor: Editor, node: PMNode, pos: number, event: React.MouseEvent) => void;
+    // A right-click on the equation in `editor`, the body's, a band's or a note's, with the card its corner mark shows.
+    onContextMenu: (
+        editor: Editor,
+        node: PMNode,
+        pos: number,
+        event: React.MouseEvent,
+        cardId: string | undefined,
+    ) => void;
 };
 
 function EquationView({ editor, node, getPos, selected, extension, decorations }: NodeViewProps) {
@@ -101,7 +107,7 @@ function EquationView({ editor, node, getPos, selected, extension, decorations }
             // ProseMirror never sees a node view's right-click (stopEvent), so the equation asks here, as a figure does.
             onContextMenu={(e: React.MouseEvent) => {
                 const pos = getPos();
-                if (pos !== undefined) onContextMenu(editor, node, pos, e);
+                if (pos !== undefined) onContextMenu(editor, node, pos, e, cardId);
             }}
         >
             {equation.row.length === 0 ? (

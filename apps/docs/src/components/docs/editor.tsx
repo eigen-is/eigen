@@ -4,7 +4,6 @@
 // toolbar and menus, the outline, the selection's properties panel or the comments column in its place, and search,
 // all through the body's, a band's or an open story's editor, whichever holds the selection.
 
-import type { Node } from '@tiptap/pm/model';
 import { Selection } from '@tiptap/pm/state';
 import type { Editor } from '@tiptap/react';
 import { EditorContent } from '@tiptap/react';
@@ -76,7 +75,6 @@ import { EquationPropertiesPanel } from './equation-properties-panel';
 import {
     CommentMark,
     canAnchorComment,
-    nodeShownCardId,
     removeCommentAnchors,
     reportCommentHover,
     selectCommentAnchor,
@@ -242,11 +240,9 @@ const TiptapEditor = ({
     const cardsRef = useRef<Readonly<Record<string, CommentCard>>>({});
     // The extensions keep the closures they were created with, so the figure, table, equation and table of contents
     // menus read this render's state here.
-    const figureContextMenuRef = useRef<(node: Node, pos: number, event: React.MouseEvent) => void>(() => {});
+    const figureContextMenuRef = useRef<FigureFrameOptions['onContextMenu']>(() => {});
     const tableContextMenuRef = useRef<(editor: Editor, pos: number, event: MouseEvent) => boolean>(() => false);
-    const equationContextMenuRef = useRef<(editor: Editor, node: Node, pos: number, event: React.MouseEvent) => void>(
-        () => {},
-    );
+    const equationContextMenuRef = useRef<EquationOptions['onContextMenu']>(() => {});
     const tableOfContentsContextMenuRef = useRef<(editor: Editor, pos: number, event: MouseEvent) => void>(() => {});
     const selectionContextMenuRef = useRef<(event: MouseEvent) => boolean>(() => false);
     const editEquationRef = useRef((): boolean => false);
@@ -267,7 +263,7 @@ const TiptapEditor = ({
     // Only the text column has to stay clear of the panel; the page's right margin may tuck under it.
     const textColumnRight = page.width - page.margin.right;
 
-    const commentMenuItem = (cardId: string | null): CommentContextMenuItem | null => {
+    const commentMenuItem = (cardId: string | null | undefined): CommentContextMenuItem | null => {
         const card = cardId ? cardsRef.current[cardId] : undefined;
         if (!card) return null;
         const entry = allCommentsRef.current.find((c) => c.chatName === card.chatName);
@@ -563,10 +559,10 @@ const TiptapEditor = ({
         comment: CommentContextMenuItem | null;
     }>();
     // Opens only when a row will render; otherwise the browser's own menu shows.
-    figureContextMenuRef.current = (node, pos, event) => {
+    figureContextMenuRef.current = (node, pos, event, cardId) => {
         const imagePath = media.resolveMediaPath(node.attrs.mediaName ?? '');
         const chart = node.type.name === 'chart' ? chartClipboardItem(node) : null;
-        const comment = commentMenuItem(nodeShownCardId(editor, pos));
+        const comment = commentMenuItem(cardId);
         if (!canWrite && !imagePath && !chart && !comment) return;
         // Selected first, so Add comment anchors to it.
         editor.commands.setNodeSelection(pos);
@@ -592,11 +588,11 @@ const TiptapEditor = ({
         return true;
     };
     const equationContextMenu = useContextMenu<EquationMenuItem>();
-    equationContextMenuRef.current = (target, node, pos, event) => {
+    equationContextMenuRef.current = (target, node, pos, event, cardId) => {
         if (!target.isEditable) return;
         // Selected as a click selects it, which opens its panel.
         target.chain().setNodeSelection(pos).setMeta('pointer', true).run();
-        const comment = commentMenuItem(nodeShownCardId(target, pos));
+        const comment = commentMenuItem(cardId);
         equationContextMenu.handleContextMenu(event, { editor: target, display: node.attrs.display === true, comment });
     };
     // Edit equation opens the panel once the menu has closed, or the menu would hand the focus back from its field.

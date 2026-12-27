@@ -2150,8 +2150,7 @@ test.each(COMMENTED_NODES)(
         writeCommentedNode(writeNode);
         await render({ ...WRITER, chatFolderId: 'chats' });
         const mark = bodyView()?.querySelector('button[data-shown-comment-id="c1"]');
-        if (!mark) throw new Error('no comment mark');
-        await act(async () => mark.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+        await rightClick(mark);
         const rows = menuRows();
         expect(rows.slice(rows.indexOf('Add comment'), rows.indexOf('View comment') + 1)).toEqual([
             'Add comment',
@@ -2160,6 +2159,28 @@ test.each(COMMENTED_NODES)(
         expect(rows).toContain('Delete comment');
     },
 );
+
+// An open note's editor draws the body's comment marks.
+test("a right-click on a commented equation in an open note offers its comment's rows, and no new comment", async () => {
+    write('default', 'Hello');
+    writeCard();
+    await render({ ...WRITER, chatFolderId: 'chats' });
+    const note = await noteView();
+    const equation = {
+        type: 'equation',
+        attrs: { mathml: '<math xmlns="http://www.w3.org/1998/Math/MathML"><mi>x</mi></math>', commentCardId: 'c1' },
+    };
+    await act(async () => void note?.editor?.commands.insertContent(equation));
+    await rightClick(note?.querySelector('button[data-shown-comment-id="c1"]'));
+    expect(menuRows()).toEqual([
+        ...EQUATION_ROWS,
+        '—',
+        ...COMMENT_ROWS.slice(0, 5),
+        '—',
+        'Delete equation',
+        'Delete comment',
+    ]);
+});
 
 // A comment's hover card, over the body only: the highlighted text and each node's corner mark show the card after a
 // pause, leaving the body hides it, and a click on it opens the card as a click on the text does.

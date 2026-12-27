@@ -15,7 +15,6 @@ import {
     canAnchorComment,
     commentAnchorText,
     nodeCommentCardIds,
-    nodeShownCardId,
     removeCommentAnchors,
     selectCommentAnchor,
     shownCardIdAt,
@@ -265,18 +264,18 @@ test('a new comment on a commented equation keeps the older one, and deleting on
     editor.destroy();
 });
 
-// A place shows one card: the unresolved one on the least text, else none on text, and a node's oldest.
+// A text shows one card, the unresolved one on the least text, else none.
 test.each<[string, string[], string | null, string[]]>([
-    ['none resolved', [], null, ['one =all', 'two=word', ' six=all', 'x=all']],
-    ["the word's resolved", ['word'], null, ['one =all', 'two=all', ' six=all', 'x=all']],
-    ['both resolved', ['word', 'all'], null, ['x=all']],
+    ['none resolved', [], null, ['one =all', 'two=word', ' six=all']],
+    ["the word's resolved", ['word'], null, ['one =all', 'two=all', ' six=all']],
+    ['both resolved', ['word', 'all'], null, []],
     [
         "the sentence's open, a click on the word still opens the word's",
         [],
         'all',
-        ['one =all', 'two=word', ' six=all', 'x=all'],
+        ['one =all', 'two=word', ' six=all'],
     ],
-])('overlapping comments show one card a place: %s', async (_, resolved, openId, expected) => {
+])('overlapping comments show one card on each text: %s', async (_, resolved, openId, expected) => {
     const comment = (cardId: string) => ({ type: 'comment', attrs: { cardId } });
     const editor = new Editor({
         element: document.body.appendChild(document.createElement('div')),
@@ -285,13 +284,11 @@ test.each<[string, string[], string | null, string[]]>([
             text('one ', comment('all')),
             text('two', comment('all'), comment('word')),
             text(' six', comment('all')),
-            equation('x', 'all'),
         ),
     });
     updateCommentDecorations(editor, { resolvedIds: new Set(resolved), colorMap: new Map(), openId });
     const shown: string[] = [];
     editor.state.doc.descendants((node, pos) => {
-        if (node.type.name === 'equation') shown.push(`x=${nodeShownCardId(editor, pos)}`);
         if (!node.isText) return;
         const cardId = shownCardIdAt(editor.view.domAtPos(pos + 1).node.parentElement);
         if (cardId) shown.push(`${node.text}=${cardId}`);

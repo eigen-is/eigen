@@ -137,8 +137,9 @@ export const RERENDER_ON_DECORATIONS: Partial<ReactNodeViewRendererOptions> = {
 };
 
 export type FigureFrameOptions = {
-    // The host decides whether a menu opens, so a figure with no rows keeps the browser's own.
-    onContextMenu: (node: PMNode, pos: number, event: React.MouseEvent) => void;
+    // The host decides whether a menu opens, so a figure with no rows keeps the browser's own. `cardId` is the card its
+    // corner mark shows.
+    onContextMenu: (node: PMNode, pos: number, event: React.MouseEvent, cardId: string | undefined) => void;
     onOpenComment: (cardId: string) => void;
 };
 
@@ -439,7 +440,7 @@ export function FigureFrame({
     // ProseMirror never sees a node view's right-click (stopEvent), so the figure asks here.
     const openMenu = (e: React.MouseEvent) => {
         const pos = getPos();
-        if (pos !== undefined) onContextMenu(node, pos, e);
+        if (pos !== undefined) onContextMenu(node, pos, e, cardId);
     };
 
     return (

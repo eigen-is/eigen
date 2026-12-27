@@ -91,12 +91,6 @@ function shownCardId(
 export const cornerMarkOf = (decorations: readonly Decoration[]): { cardId?: string; color?: string } =>
     decorations.find(({ spec }) => 'cardId' in spec)?.spec ?? {};
 
-// The card the corner mark of the node at `pos` shows. An open story draws the body's marks and has none of its own.
-export function nodeShownCardId(editor: Editor, pos: number): string | null {
-    const on = decorationKey.getState(editor.state)?.find(pos, pos) ?? [];
-    return cornerMarkOf(on.filter(({ from }) => from === pos)).cardId ?? null;
-}
-
 function findCommentAnchors(doc: Node, cardId: string): { node: Node; pos: number; end: number }[] {
     const anchors: { node: Node; pos: number; end: number }[] = [];
     doc.descendants((node, pos) => {
