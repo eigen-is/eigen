@@ -105,6 +105,7 @@ export function RestoreVersionDialog({
 
     return (
         <ConfirmDialog
+            size="lg"
             open={open}
             onOpenChange={onOpenChange}
             title="Restore this version?"
@@ -142,6 +143,7 @@ export function DeleteHistoryDialog({
 
     return (
         <ConfirmDialog
+            size="lg"
             open={open}
             onOpenChange={onOpenChange}
             title="Delete version history"
