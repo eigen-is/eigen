@@ -31,7 +31,7 @@ Each fact lives where its writer is. Text, color and creator change in the edito
 
 | App | Anchor |
 |---|---|
-| Docs | The `comment` mark on text (`cardId`, `data-comment-id` in HTML); an image's, a chart's, a text box's or an equation's `commentCardId` attribute. Either lists several cards where comments overlap ([DOCS.md](DOCS.md#overlapping-comments-share-one-mark-that-lists-their-cards)) |
+| Docs | A `comment` mark on text for each card (`cardId`, `data-comment-id` in HTML); an image's, a chart's, a text box's or an equation's `commentCardId` attribute, which lists its cards ([DOCS.md](DOCS.md#overlapping-comments-are-a-mark-each-on-text-and-a-list-on-an-image)) |
 | Sheets | A `comment` record of the sheet, keyed by the card id, with its row and column |
 | Stickies | The card id in a column's `taskIds` |
 | Slides, vector | `VectorElementBase.commentCardIds`, a JSON id string, because every stored canvas field is a scalar ([CANVAS.md](CANVAS.md#every-stored-field-is-a-scalar)) |

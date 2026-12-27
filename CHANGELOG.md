@@ -49,7 +49,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Fixed
 
-- **Comments that overlap in Docs** — text or an image that has a comment can take another, such as one on a word in a commented sentence. The new comment no longer silently removes the older one
+- **Comments that overlap in Docs** — text or an image with a comment can take another, where the new one silently removed the older. Right-click the selected text or the image for **Add comment**. A resolved comment on text opens from the comments list, no longer with a click
 - **Going back to another text file in Drive** — with the editor open, the browser's Back and Forward could leave one file's text under another file's name, and a save could overwrite that file. It no longer happens
 - **Text files in Drive** — after a save, the page shows the new text, where the old one could stay on screen, and Windows line endings stay. A file that isn't UTF-8, such as an old Windows export, shows its text instead of an error
 - **Undo in Docs** — Ctrl+Z (Mac: ⌘Z) works right after a change in a side panel. It no longer removes typed text while a menu or dialog is open, nor someone else's next edit when you press it in the find bar
