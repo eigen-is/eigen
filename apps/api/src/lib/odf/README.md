@@ -1,0 +1,182 @@
+# odf
+
+odf is the OpenDocument core: what Eigen's readers and writers of odt, ods and odp files have in common. It opens an untrusted package and refuses an encrypted one or one of another type, resolves what a style says once its parents are counted, and reads and writes the text of a paragraph. It also writes the package around a format's own parts. It returns Eigen's own shapes and plain values, and knows nothing of docs, sheets or slides: a format's reader and writer live in `import/` and `export/` and build on it. The odt reader and writer are the first two.
+
+The zip code, the XML parser and the parse budget are not OpenDocument's own, so they are in `../core`, where the Office core (`../ooxml`) uses them too.
+
+## What it reads and writes
+
+| | Reads | Writes |
+|---|---|---|
+| Package | `mimetype`, `META-INF/manifest.xml`, any part by its path | `mimetype` first and stored, the manifest, `meta.xml`, `settings.xml`, and the `content.xml`, `styles.xml` and files it is given |
+| Styles | Automatic and common styles of any family through their parents, list levels | Automatic styles, one per look |
+| Text | Spaces, tabs, breaks, spans, links, bold and italic | Spaces, tabs and breaks, a run's look, font faces |
+
+## Layering
+
+Each module imports only from the ones before it.
+
+1. `odf.ts`: namespaces, element and attribute names with their usual prefix, lengths, counts and style names.
+2. `package.ts` opens and writes a package, `styles.ts` resolves the styles of a part, and `style-pool.ts` collects the automatic styles a writer makes.
+3. `text.ts`: a paragraph's text and its look, both ways.
+
+## Quick start
+
+Each example runs as written from this folder: save it anywhere and run `bun -e "$(cat example.ts)"` with this folder as the working directory. The output is pasted from real runs.
+
+### Write a package
+
+```ts
+import { ODT_MIME } from '@workspace/lib/constants/mime';
+import { odfRoot, writePackage } from './package';
+import { stylePool } from './style-pool';
+import { textPropertiesXml, textXml } from './text';
+
+const styles = stylePool();
+const bold = () =>
+    styles.use('T', (name) => `<style:style style:name="${name}" style:family="text">${textPropertiesXml({ bold: true })}</style:style>`);
+const body = ['one', 'two  words'].map((text) => `<text:p><text:span text:style-name="${bold()}">${textXml(text, true)}</text:span></text:p>`);
+const bytes = writePackage({
+    mimetype: ODT_MIME,
+    title: 'Hello',
+    content: odfRoot(
+        'document-content',
+        ['office', 'style', 'fo', 'text'],
+        `<office:automatic-styles>${styles.xml()}</office:automatic-styles><office:body><office:text>${body.join('')}</office:text></office:body>`,
+    ),
+    styles: odfRoot('document-styles', ['office'], '<office:styles/>'),
+    settings: {},
+    files: [],
+});
+console.log(body.join('\n'));
+await Bun.write('/tmp/hello.odt', bytes);
+```
+
+```
+<text:p><text:span text:style-name="T1">one</text:span></text:p>
+<text:p><text:span text:style-name="T1">two <text:s text:c="1"/>words</text:span></text:p>
+```
+
+### Read it back
+
+```ts
+import { ODT_MIME } from '@workspace/lib/constants/mime';
+import { budget } from '../core/budget';
+import { odfChild, odfChildren } from './odf';
+import { openPackage } from './package';
+import { odfStyles } from './styles';
+import { readText } from './text';
+
+const bytes = await Bun.file('/tmp/hello.odt').bytes();
+const pkg = openPackage(bytes, ODT_MIME, { passwordProtected: 'Remove the password first', tooLarge: 'Too large to import' });
+const content = pkg.part('content.xml');
+if (!content) throw new Error('no content.xml');
+const styles = odfStyles(content, pkg.part('styles.xml'));
+const body = odfChild(content, 'office:body');
+const flow = body && odfChild(body, 'office:text');
+for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
+    console.log(readText(paragraph, styles, budget(1000, 'Too many spaces')));
+```
+
+```
+[
+  {
+    kind: "text",
+    text: "one",
+    properties: {
+      bold: true,
+    },
+    link: undefined,
+  }
+]
+[
+  {
+    kind: "text",
+    text: "two ",
+    properties: {
+      bold: true,
+    },
+    link: undefined,
+  }, {
+    kind: "text",
+    text: " ",
+    properties: {
+      bold: true,
+    },
+    link: undefined,
+  }, {
+    kind: "text",
+    text: "words",
+    properties: {
+      bold: true,
+    },
+    link: undefined,
+  }
+]
+```
+
+## Public API
+
+### odf.ts
+
+- `OdfPrefix`, `OdfName`: a prefix the standard uses, and a name under one, such as `text:p`. A file may bind any prefix it likes: names are matched by namespace.
+- `odfName(element): string | undefined`, `odfAttr(element, name): string | undefined`, `odfChild(element, name): XmlElement | undefined`, `odfChildren(element, name): XmlElement[]`.
+- `namespaceDeclarations(prefixes): string`.
+- `readLength(value): number | undefined` and `pt(points): string`: a length in points.
+- `readCount(value): number`: a repeat, a span or a level, 1 where the file says nothing it can mean. It has no upper bound: the caller charges it.
+- `styleNameOf(displayName): string`, `displayNameOf(styleName): string`: `Heading 1` and `Heading_20_1`.
+- `NUMBER_FORMATS`: the number formats the standard defines.
+
+### package.ts
+
+- `openPackage(bytes, mimetype, { passwordProtected, tooLarge }): XmlPackage`: `mimetype` is the type the reader takes. A template of it is taken too.
+- `packagePath(href): string | undefined`: the file inside the package a link names.
+- `odfRoot(local, prefixes, xml): string`: a part's root element.
+- `writePackage({ mimetype, title, content, styles, settings, files }): Uint8Array`: `settings` are LibreOffice's own compatibility settings. Once a file states one, LibreOffice reads each it leaves out as its first versions behaved, so a writer states all it relies on.
+
+### styles.ts
+
+- `odfStyles(part, stylesPart): OdfStyles`: the styles the part's elements name, its own automatic ones first.
+- `OdfStyles`: `chain(family, name): StyleChain` and `listLevel(name, level): XmlElement | undefined`.
+- `StyleChain`: `styles`, a style and its parents, nearest first. `property(group, ...names)` is the first value one of them states. `direct.property(…)` asks the automatic style alone.
+
+### style-pool.ts
+
+- `stylePool(): StylePool`: `use(prefix, write)` returns the name of the style `write` gives, the same name for the same look. `xml()` is every style made.
+
+### text.ts
+
+- `readText(paragraph, styles, spaces): TextPiece[]`: the paragraph as pieces in order: text with its look and link, a break, or an object such as a drawing, which each format reads its own way.
+- `readTextProperties(chain): ReadProperties`: what a chain says of a run's look.
+- `textXml(text, collapsing): string`, `textPropertiesXml(properties): string`, `fontFacesXml(fonts): string`.
+
+## Safety model for untrusted files
+
+- The zip and the XML have the guards of `../core`: entry count, declared size, checksum, no DOCTYPE, a depth cap, and one budget for all parts of a package.
+- The manifest is read for encryption before any content is parsed.
+- `packagePath` returns nothing for a link that leaves the package, so nothing is ever fetched and no path climbs out.
+- A `text:s` is charged to the caller's budget before its spaces are made.
+- A style chain stops after 32 parents, and its answers are cached, so a loop costs little and reads as what the styles in it say.
+
+## What it does not do
+
+- It reads no encrypted file, no flat XML file (`.fodt`) and no macros.
+- It doesn't read a style's defaults (`style:default-style`), a conditional style or a style's percentage lengths.
+- It reads of a run's look only bold and italic.
+- It holds no page layouts, header or footer styles, drawings, charts or formulas.
+
+## Tests
+
+The tests live in `apps/api/src/test/odf/`, a file per module. Run them from `apps/api`:
+
+```
+bun test --preload ./src/test/preload.ts ./src/test/odf
+```
+
+`apps/api/src/test/fixtures/odf.ts` builds a file part by part, for the odt reader's tests too.
+
+## Further reading
+
+- [EXPORT.md](../../../../../docs/EXPORT.md): the odt reader and writer.
+- [ooxml/README.md](../ooxml/README.md): the same for the Office formats.
+- [DOCUMENT-TRANSFORMS.md](../../../../../docs/DOCUMENT-TRANSFORMS.md): the transform process and the package's parse budget.

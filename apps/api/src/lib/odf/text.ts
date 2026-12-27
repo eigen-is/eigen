@@ -1,0 +1,145 @@
+// The text of an OpenDocument paragraph, both ways. XML collapses its white space, so spaces past the first, tabs and
+// line breaks are elements, and a word's look is the span around it. readText gives a reader the paragraph as pieces
+// in order, each with the look its spans state and the link it is in. textXml and textPropertiesXml write the same.
+
+import type { EigenFont } from '@workspace/lib/constants/fonts';
+import { EIGEN_FONTS } from '@workspace/lib/constants/fonts';
+import { escapeXml, escapeXmlText } from '@workspace/lib/xml';
+import type { Budget } from '../core/budget';
+import type { XmlElement } from '../core/xml';
+import { odfAttr, odfName, pt, readCount } from './odf';
+import type { OdfStyles, StyleChain } from './styles';
+
+export type TextProperties = {
+    // The name of a font face the part declares.
+    font?: string;
+    sizePt?: number;
+    color?: string;
+    letterSpacingPt?: number;
+    bold?: boolean;
+    italic?: boolean;
+    underline?: boolean;
+};
+
+export type ReadProperties = Pick<TextProperties, 'bold' | 'italic'>;
+export type OdfLink = { href: string; title: string | undefined };
+
+export type TextPiece =
+    | { kind: 'text'; text: string; properties: ReadProperties; link?: OdfLink }
+    | { kind: 'break' }
+    // A drawing or a note, which each format reads its own way.
+    | { kind: 'object'; element: XmlElement };
+
+// What a paragraph holds that is no part of its text: a comment, a note about how a word is said, and a script.
+const UNREAD = new Set(['office:annotation', 'text:ruby-text', 'text:script']);
+
+type Place = { properties: ReadProperties; link?: OdfLink };
+
+// `spaces` is charged for every space a text:s asks for before the space is made.
+export function readText(paragraph: XmlElement, styles: OdfStyles, spaces: Budget): TextPiece[] {
+    const pieces: TextPiece[] = [];
+    // White space at the start or after other white space draws nothing.
+    let collapsing = true;
+    const push = (text: string, { properties, link }: Place) => {
+        if (text) pieces.push({ kind: 'text', text, properties, link });
+    };
+    const walk = (parent: XmlElement, place: Place) => {
+        for (const child of parent.children) {
+            if (typeof child === 'string') {
+                const single = child.replace(/[ \t\r\n]+/g, ' ');
+                push(collapsing && single.startsWith(' ') ? single.slice(1) : single, place);
+                if (single) collapsing = single.endsWith(' ');
+                continue;
+            }
+            if (!('name' in child)) continue;
+            const name = odfName(child) ?? '';
+            if (UNREAD.has(name)) continue;
+            if (name === 'text:s') {
+                const count = readCount(odfAttr(child, 'text:c'));
+                spaces.charge(count);
+                push(' '.repeat(count), place);
+            } else if (name === 'text:tab') push('\t', place);
+            else if (name === 'text:line-break') pieces.push({ kind: 'break' });
+            else if (name.startsWith('draw:') || name === 'text:note') pieces.push({ kind: 'object', element: child });
+            else {
+                walkInside(child, name, place);
+                continue;
+            }
+            collapsing = false;
+        }
+    };
+    const walkInside = (element: XmlElement, name: string, place: Place) => {
+        if (name !== 'text:span' && name !== 'text:a') return walk(element, place);
+        const chain = styles.chain('text', odfAttr(element, 'text:style-name'));
+        if (chain.property('style:text-properties', 'text:display') === 'none') return;
+        const href = name === 'text:a' ? odfAttr(element, 'xlink:href') : undefined;
+        walk(element, {
+            properties: { ...place.properties, ...readTextProperties(chain) },
+            link: href === undefined ? place.link : { href, title: odfAttr(element, 'office:title') },
+        });
+    };
+    walk(paragraph, { properties: {} });
+    return pieces;
+}
+
+// What a chain's styles state of the look of text. A property none states is absent, so what is around the text
+// decides it.
+export function readTextProperties(chain: Pick<StyleChain, 'property'>): ReadProperties {
+    const weight = chain.property('style:text-properties', 'fo:font-weight');
+    const slant = chain.property('style:text-properties', 'fo:font-style');
+    return {
+        ...(weight !== undefined && { bold: weight === 'bold' || Number(weight) >= 600 }),
+        ...(slant !== undefined && { italic: slant === 'italic' || slant === 'oblique' }),
+    };
+}
+
+// Text with its line breaks, tabs and spaces as elements. `collapsing` says that nothing but white space or an element
+// stands before it in its paragraph, where a reader drops a plain space.
+export function textXml(text: string, collapsing: boolean): string {
+    return escapeXmlText(text).replace(/\t|\r\n?|\n| +/g, (match, at: number, whole: string) => {
+        if (match === '\t') return '<text:tab/>';
+        if (!match.startsWith(' ')) return '<text:line-break/>';
+        const dropped = at === 0 ? collapsing : /[\t\r\n]/.test(whole.charAt(at - 1));
+        const spaces = match.length - (dropped ? 0 : 1);
+        return `${dropped ? '' : ' '}${spaces === 0 ? '' : `<text:s text:c="${spaces}"/>`}`;
+    });
+}
+
+// Written for the three scripts OpenDocument tells apart, since Eigen has one look for all.
+export function textPropertiesXml(properties: TextProperties): string {
+    const { font, sizePt, color, letterSpacingPt, bold, italic, underline } = properties;
+    const scripts = (name: (script: string) => string, value: string) =>
+        ['', '-asian', '-complex'].map((script) => ` ${name(script)}="${value}"`).join('');
+    const attributes = [
+        color !== undefined && ` fo:color="${color}"`,
+        letterSpacingPt !== undefined && ` fo:letter-spacing="${pt(letterSpacingPt)}"`,
+        font !== undefined && scripts((script) => `style:font-name${script}`, escapeXml(font)),
+        sizePt !== undefined && scripts((script) => `${script ? 'style' : 'fo'}:font-size${script}`, pt(sizePt)),
+        bold !== undefined &&
+            scripts((script) => `${script ? 'style' : 'fo'}:font-weight${script}`, bold ? 'bold' : 'normal'),
+        italic !== undefined &&
+            scripts((script) => `${script ? 'style' : 'fo'}:font-style${script}`, italic ? 'italic' : 'normal'),
+        underline !== undefined &&
+            (underline
+                ? ' style:text-underline-style="solid" style:text-underline-width="auto" style:text-underline-color="font-color"'
+                : ' style:text-underline-style="none"'),
+    ].filter(Boolean);
+    return attributes.length === 0 ? '' : `<style:text-properties${attributes.join('')}/>`;
+}
+
+const GENERIC_FAMILIES: Record<EigenFont['category'], string> = {
+    'sans-serif': 'swiss',
+    serif: 'roman',
+    monospace: 'modern',
+    'hand-drawn': 'script',
+};
+
+// The fonts a part's styles name. A computer without one goes by its kind.
+export function fontFacesXml(fonts: string[]): string {
+    const faces = fonts.map((font) => {
+        const { category = 'sans-serif' } = EIGEN_FONTS.find(({ name }) => name === font) ?? {};
+        const name = escapeXml(font);
+        return `<style:font-face style:name="${name}" svg:font-family="'${name}'" style:font-family-generic="${GENERIC_FAMILIES[category]}"/>`;
+    });
+    return `<office:font-face-decls>${faces.join('')}</office:font-face-decls>`;
+}

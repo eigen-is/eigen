@@ -1,0 +1,100 @@
+// The vocabulary every OpenDocument file shares: its namespaces, its lengths and the names of its styles. A reader asks
+// an element for its name or an attribute as the standard writes them, such as text:p, whatever prefixes the file
+// itself declares. A writer declares those same prefixes on the root of each part it makes.
+
+import type { XmlElement } from '../core/xml';
+import { xmlAttr, xmlChild, xmlChildren } from '../core/xml';
+
+const OASIS = 'urn:oasis:names:tc:opendocument:xmlns:';
+
+const NAMESPACES = {
+    config: `${OASIS}config:1.0`,
+    dc: 'http://purl.org/dc/elements/1.1/',
+    draw: `${OASIS}drawing:1.0`,
+    fo: `${OASIS}xsl-fo-compatible:1.0`,
+    manifest: `${OASIS}manifest:1.0`,
+    meta: `${OASIS}meta:1.0`,
+    office: `${OASIS}office:1.0`,
+    ooo: 'http://openoffice.org/2004/office',
+    style: `${OASIS}style:1.0`,
+    svg: `${OASIS}svg-compatible:1.0`,
+    table: `${OASIS}table:1.0`,
+    text: `${OASIS}text:1.0`,
+    xlink: 'http://www.w3.org/1999/xlink',
+} as const;
+
+export type OdfPrefix = keyof typeof NAMESPACES;
+export type OdfName = `${OdfPrefix}:${string}`;
+
+const NAMESPACE_BY_PREFIX: ReadonlyMap<string, string> = new Map(Object.entries(NAMESPACES));
+const PREFIX_BY_NAMESPACE: ReadonlyMap<string, string> = new Map(
+    Object.entries(NAMESPACES).map(([prefix, ns]) => [ns, prefix]),
+);
+
+function resolved(name: OdfName): [ns: string, local: string] {
+    const colon = name.indexOf(':');
+    return [NAMESPACE_BY_PREFIX.get(name.slice(0, colon)) ?? '', name.slice(colon + 1)];
+}
+
+// The element's name as the standard writes it. One in any other namespace has none, so it matches no name.
+export function odfName(element: XmlElement): string | undefined {
+    const prefix = PREFIX_BY_NAMESPACE.get(element.ns);
+    return prefix && `${prefix}:${element.local}`;
+}
+
+export function odfAttr(element: XmlElement, name: OdfName): string | undefined {
+    return xmlAttr(element, ...resolved(name));
+}
+
+export function odfChild(element: XmlElement, name: OdfName): XmlElement | undefined {
+    return xmlChild(element, ...resolved(name));
+}
+
+export function odfChildren(element: XmlElement, name: OdfName): XmlElement[] {
+    return xmlChildren(element, ...resolved(name));
+}
+
+// The xmlns declarations of a part's root, each with the space before it.
+export function namespaceDeclarations(prefixes: readonly OdfPrefix[]): string {
+    return prefixes.map((prefix) => ` xmlns:${prefix}="${NAMESPACES[prefix]}"`).join('');
+}
+
+const POINTS_PER_UNIT: ReadonlyMap<string, number> = new Map([
+    ['cm', 72 / 2.54],
+    ['mm', 72 / 25.4],
+    ['in', 72],
+    ['pc', 12],
+    ['pt', 1],
+    ['px', 0.75],
+]);
+
+// A length in points. A percentage, a word or a number without a unit is no length.
+export function readLength(value: string | undefined): number | undefined {
+    const [, number, unit = ''] = value?.slice(0, 64).match(/^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))([a-z]{2})\s*$/) ?? [];
+    const points = POINTS_PER_UNIT.get(unit);
+    return points === undefined ? undefined : Number(number) * points;
+}
+
+// Points as a length, no finer than any reader draws.
+export function pt(points: number): string {
+    return `${Math.round(points * 1000) / 1000}pt`;
+}
+
+// A count such as the spaces of a text:s or the columns a cell spans: one where the file says nothing it can mean.
+export function readCount(value: string | undefined): number {
+    return value !== undefined && /^\d+$/.test(value) ? Math.max(1, Number(value)) : 1;
+}
+
+// A style's name is an XML name, so any other character of the name people see is written as its code between
+// underscores, such as Heading_20_1 for Heading 1.
+export function styleNameOf(displayName: string): string {
+    return displayName.replace(/[^A-Za-z0-9.-]/g, (character) => `_${character.charCodeAt(0).toString(16)}_`);
+}
+
+// The name people see, off a style that gives no display name.
+export function displayNameOf(styleName: string): string {
+    return styleName.replace(/_([0-9a-f]{1,4})_/g, (_, code) => String.fromCharCode(Number.parseInt(code, 16)));
+}
+
+// The formats OpenDocument itself defines for a number, which HTML's numbered lists have too, by the same names.
+export const NUMBER_FORMATS: ReadonlySet<string> = new Set(['1', 'a', 'A', 'i', 'I']);

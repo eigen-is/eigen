@@ -17,7 +17,7 @@ import {
     Folder,
     Presentation,
 } from 'lucide-react';
-import { DOCX_MIME, PPTX_MIME, XLSX_MIME } from '../constants/mime';
+import { DOCX_MIME, ODT_MIME, PPTX_MIME, XLSX_MIME } from '../constants/mime';
 import type { DrivePathType } from '../types';
 import { DRIVE_TYPE_FOLDER, getEigenDocInfoByMime, isEmlFile, isIcsFile, isImageMime, isVCardFile } from '../types';
 import { apps } from './apps';
@@ -57,7 +57,7 @@ const PRESENTATION_MIMES = new Set([
     'application/vnd.oasis.opendocument.presentation',
 ]);
 
-const WORD_MIMES = new Set(['application/msword', DOCX_MIME, 'application/vnd.oasis.opendocument.text']);
+const WORD_MIMES = new Set(['application/msword', DOCX_MIME, ODT_MIME]);
 
 const EXECUTABLE_MIMES = new Set(['application/x-msdownload', 'application/x-executable']);
 const DB_MIMES = new Set(['application/vnd.sqlite3', 'application/x-sqlite3', 'application/vnd.ms-access']);
