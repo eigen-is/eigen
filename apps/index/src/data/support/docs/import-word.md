@@ -5,7 +5,7 @@ type: how-to
 tags: [docs, import, word, docx]
 related: [docs/export, docs/create-and-edit, docs/page-setup]
 order: 100
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 Bring a `.docx` file into a document you have open. Its text and formatting, headings, lists, tables, page breaks, images, charts, and equations come across.
@@ -19,7 +19,7 @@ Importing replaces the entire document: its text, headers and footers, and page 
 ## Import from inside the document
 
 1. Choose **File → Import…**.
-2. In the **Import docx file** dialog, select the `.docx` file in your Drive and click **Select**. To use a file from your computer, click **Upload from device**.
+2. In the **Import document** dialog, select the `.docx` file in your Drive and click **Select**. To use a file from your computer, click **Upload from device**.
 3. A dialog reminds you that the file replaces the whole document. Click **Import**.
 
 After the import, a message counts anything that didn't come across.

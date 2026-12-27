@@ -87,11 +87,11 @@ test('no dialog shows while nothing imports', async () => {
 });
 
 test('the progress dialog shows while a device file imports', async () => {
-    expect(await dialogTitleWhile({ device: true, drive: false })).toBe('Importing xlsx file');
+    expect(await dialogTitleWhile({ device: true, drive: false })).toBe('Importing spreadsheet');
 });
 
 test('the progress dialog shows while a Drive file imports', async () => {
-    expect(await dialogTitleWhile({ device: false, drive: true })).toBe('Importing xlsx file');
+    expect(await dialogTitleWhile({ device: false, drive: true })).toBe('Importing spreadsheet');
 });
 
 // Drive stores the type the uploader claimed, and a .pptx often arrives as application/octet-stream, so a row is
@@ -184,7 +184,7 @@ async function click(text: string): Promise<void> {
 
 test('a pick runs nothing until Import, and a deck inserts after the current slide by default', async () => {
     const unmount = await pickFromDrive('eigenslides', 'Quarterly review.pptx');
-    expect(dialog()?.querySelector('h2')?.textContent).toBe('Import pptx file');
+    expect(dialog()?.querySelector('h2')?.textContent).toBe('Import presentation');
     expect(dialog()?.textContent).toContain('Quarterly review.pptx');
     expect(dialog()?.textContent).toContain('Insert slides');
     expect(dialog()?.textContent).toContain('Replace all slides');
@@ -232,6 +232,7 @@ test('a canceled choice keeps naming the file while it closes', async () => {
 test('a doc offers no choice: it warns that the file replaces the document, a version saved first', async () => {
     const unmount = await pickFromDrive('eigendoc', 'Report.docx');
     expect(radios()).toEqual([]);
+    expect(dialog()?.querySelector('h2')?.textContent).toBe('Import document');
     expect(dialog()?.textContent).toContain('Report.docx replaces this whole document');
     expect(dialog()?.textContent).toContain('version history');
     await click('Import');
@@ -267,7 +268,7 @@ test('an import that fails keeps the choice open for another try', async () => {
     await act(async () => document.querySelectorAll<HTMLElement>('[role="radio"]')[1]?.click());
     await click('Import');
     expect(fromDrive).toHaveLength(1);
-    expect(dialog()?.querySelector('h2')?.textContent).toBe('Import xlsx file');
+    expect(dialog()?.querySelector('h2')?.textContent).toBe('Import spreadsheet');
     expect(radios()).toEqual(['false', 'true']);
     expect(button('Import')?.disabled).toBe(false);
 

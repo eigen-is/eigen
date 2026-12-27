@@ -25,6 +25,12 @@ type DocumentImportPickerProps = {
 
 type ImportSource = { name: string; file: File } | { name: string; drive: DrivePath };
 
+const IMPORT_TITLES: Record<ConvertTarget, { title: string; running: string }> = {
+    eigensheets: { title: 'Import spreadsheet', running: 'Importing spreadsheet' },
+    eigendoc: { title: 'Import document', running: 'Importing document' },
+    eigenslides: { title: 'Import presentation', running: 'Importing presentation' },
+};
+
 const VERSION_NOTE = 'A version is saved first, so you can restore it from version history.';
 
 // What Import… offers per document type, the default first, as Google Sheets' import dialog does. A doc has none: the
@@ -51,7 +57,7 @@ export function DocumentImportPicker({ path, open, onOpenChange, target, afterFr
     const choice = useDialogValue<ImportSource>();
     const source = choice.value;
     const { format } = CONVERT_SOURCES[target];
-    const title = `Import ${format} file`;
+    const { title, running } = IMPORT_TITLES[target];
 
     const runImport = async (from: ImportSource, mode: ImportMode) => {
         const options = { mode, afterFrameId };
@@ -80,7 +86,7 @@ export function DocumentImportPicker({ path, open, onOpenChange, target, afterFr
                 onDeviceFile={(file) => choice.openDialog({ name: file.name, file })}
                 onDrivePick={(drive) => choice.openDialog({ name: drive.name, drive })}
                 pending={importMutation.isPending || importFromDriveMutation.isPending}
-                progressTitle={`Importing ${format} file`}
+                progressTitle={running}
             />
             {source && (
                 <FormDialog
