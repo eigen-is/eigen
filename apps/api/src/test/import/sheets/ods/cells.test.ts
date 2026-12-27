@@ -48,6 +48,7 @@ describe('values', () => {
             cell(`${of('of:=#N/A')} office:value-type="string" calcext:value-type="error"`, '#N/A'),
             { v: '#N/A', e: 1 },
         ],
+        ['a constant error Excel saved as 0', float(0, of('msoxl:=#VALUE!')), { v: '#VALUE!', e: 1 }],
         [
             'two paragraphs',
             cell('office:value-type="string"', 'a</text:p><text:p>b<text:line-break/>c'),
