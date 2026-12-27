@@ -118,8 +118,8 @@ async function runImport(
             return { ok: true, result, warnings };
         }
         case 'docx': {
-            const { importDocxToEigendocUpdate } = await import('../../import/doc/transform');
-            const { warnings, ...result } = importDocxToEigendocUpdate(request.data, request);
+            const { importToEigendocUpdate } = await import('../../import/doc/transform');
+            const { warnings, ...result } = importToEigendocUpdate(request.data, request);
             return { ok: true, result, warnings };
         }
         case 'pptx': {

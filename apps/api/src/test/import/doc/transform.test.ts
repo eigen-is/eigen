@@ -10,11 +10,16 @@ import * as Y from 'yjs';
 import { ApiError } from '../../../lib/core/errors';
 import { MAX_DECOMPRESSED_BYTES } from '../../../lib/core/zip';
 import { docExtensions, docSchema } from '../../../lib/document/doc-schema';
-import { asOpened, importDocxToEigendocUpdate, MAX_TABLE_REPAIRS } from '../../../lib/import/doc/transform';
+import { asOpened, importToEigendocUpdate, MAX_TABLE_REPAIRS } from '../../../lib/import/doc/transform';
 import { buildDocxWithBands, buildDocxWithBody, nodesOfType } from '../../fixtures/golden-docx';
 import { rejectionOf } from '../../rejection-test-helpers';
 
-const JOB = { publicOrigin: undefined, maxMediaBytes: MAX_DECOMPRESSED_BYTES };
+const TOO_LARGE = 'This document is too large to import';
+const JOB: Parameters<typeof importToEigendocUpdate>[1] = {
+    sourceFormat: 'docx',
+    publicOrigin: undefined,
+    maxMediaBytes: MAX_DECOMPRESSED_BYTES,
+};
 
 // An imported doc is stored as the editor leaves it on open: a first open that pads a table or appends a paragraph
 // writes Yjs updates nobody typed, and two people opening it together write them twice.
@@ -23,7 +28,7 @@ const editor = new Editor({ extensions: docExtensions(), content: { type: 'doc',
 
 function stored(data: ArrayBuffer): JSONContent {
     const ydoc = new Y.Doc();
-    Y.applyUpdate(ydoc, new Uint8Array(importDocxToEigendocUpdate(data, JOB).update));
+    Y.applyUpdate(ydoc, new Uint8Array(importToEigendocUpdate(data, JOB).update));
     return yXmlFragmentToProseMirrorRootNode(ydoc.getXmlFragment('default'), editor.schema).toJSON();
 }
 
@@ -48,7 +53,7 @@ describe('an imported doc is stored as the editor leaves it on open', () => {
             { id: 'h1', kind: 'header', xml: table([cell('A') + cell('B') + cell('C')]) },
         ]);
         const ydoc = new Y.Doc();
-        Y.applyUpdate(ydoc, new Uint8Array(importDocxToEigendocUpdate(data, JOB).update));
+        Y.applyUpdate(ydoc, new Uint8Array(importToEigendocUpdate(data, JOB).update));
         const header = yXmlFragmentToProseMirrorRootNode(ydoc.getXmlFragment('header'), editor.schema).toJSON();
         expect((header.content ?? []).map((node: JSONContent) => node.type)).toEqual(['table', 'paragraph']);
         expect(opened(header)).toEqual(header);
@@ -113,12 +118,12 @@ describe('the repairs on open are bounded', () => {
     const side = Math.floor(Math.sqrt(MAX_TABLE_REPAIRS));
 
     test('a table with repairs times rows within the bound is repaired', () => {
-        const doc = asOpened(ragged(side));
+        const doc = asOpened(ragged(side), TOO_LARGE);
         expect(nodesOfType(doc.toJSON(), 'tableRow').every((row) => row.content?.length === 2)).toBe(true);
     });
 
     test('a table past it is 413', () => {
-        expect(() => asOpened(ragged(side + 2))).toThrow('This document is too large to import');
+        expect(() => asOpened(ragged(side + 2), TOO_LARGE)).toThrow(TOO_LARGE);
     });
 
     const stacked = (rows: [number, number][]) =>
@@ -141,6 +146,7 @@ describe('the repairs on open are bounded', () => {
                 [1, 2],
                 [2, 2],
             ]),
+            TOO_LARGE,
         );
         expect(fixTables(EditorState.create({ doc }))).toBeUndefined();
     });
@@ -154,8 +160,9 @@ describe('the repairs on open are bounded', () => {
                     [1, 2],
                     [2, 1],
                 ]),
+                TOO_LARGE,
             ),
-        ).toThrow('This document is too large to import');
+        ).toThrow(TOO_LARGE);
     });
 });
 
@@ -163,13 +170,7 @@ describe('the repairs on open are bounded', () => {
 describe('a slip converting the doc is refused as the reader refuses one', () => {
     test.each([
         ['a TypeError', new TypeError('slip'), 400, 'Not a valid docx file', 1],
-        [
-            'a stack overflow',
-            new RangeError('Maximum call stack size exceeded.'),
-            413,
-            'This document is too large to import',
-            0,
-        ],
+        ['a stack overflow', new RangeError('Maximum call stack size exceeded.'), 413, TOO_LARGE, 0],
         ['a schema RangeError', new RangeError('Invalid content for node table'), 400, 'Not a valid docx file', 1],
     ])('%s is a %d', async (_name, thrown, status, message, logged) => {
         const docx = await buildDocxWithBody(table([cell('A') + cell('B') + cell('C')]));
@@ -178,7 +179,7 @@ describe('a slip converting the doc is refused as the reader refuses one', () =>
         });
         const warn = spyOn(console, 'warn').mockImplementation(() => {});
         try {
-            const error = await rejectionOf(Promise.resolve().then(() => importDocxToEigendocUpdate(docx, JOB)));
+            const error = await rejectionOf(Promise.resolve().then(() => importToEigendocUpdate(docx, JOB)));
             expect(error).toBeInstanceOf(ApiError);
             expect(error).toMatchObject({ status, message });
             expect(warn).toHaveBeenCalledTimes(logged);
@@ -196,7 +197,7 @@ describe('a slip converting the doc is refused as the reader refuses one', () =>
             throw outOfMemory;
         });
         try {
-            const error = await rejectionOf(Promise.resolve().then(() => importDocxToEigendocUpdate(docx, JOB)));
+            const error = await rejectionOf(Promise.resolve().then(() => importToEigendocUpdate(docx, JOB)));
             expect(error).toBe(outOfMemory);
         } finally {
             slip.mockRestore();
@@ -211,7 +212,7 @@ describe('a slip converting the doc is refused as the reader refuses one', () =>
             throw outOfMemory;
         });
         try {
-            const error = await rejectionOf(Promise.resolve().then(() => importDocxToEigendocUpdate(docx, JOB)));
+            const error = await rejectionOf(Promise.resolve().then(() => importToEigendocUpdate(docx, JOB)));
             expect(error).toBe(outOfMemory);
         } finally {
             check.mockRestore();

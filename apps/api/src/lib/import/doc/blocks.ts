@@ -4,13 +4,27 @@
 
 import type { JSONContent } from '@tiptap/core';
 import type { Node } from '@tiptap/pm/model';
+import type { BandRoot, NormalStyle, PageSetup } from '@workspace/lib/docs/eigendoc';
 import { PROSE_TEXTBLOCKS } from '@workspace/lib/docs/eigendoc';
 import { CHARS_PER_UNIT } from '../../core/budget';
 import { ApiError, isOutOfMemory } from '../../core/errors';
 import { docSchema } from '../../document/doc-schema';
-import type { Lost } from '../../document/transform/protocol';
+import type { Lost, TransformWarning } from '../../document/transform/protocol';
 import type { ImportedMedia } from '../media';
 import { UNSHOWN_IMAGE_TYPES } from '../media';
+
+// Links into this instance come back root-relative through the public origin.
+export type ReadOptions = { publicOrigin: string | undefined; maxMediaBytes: number };
+
+// A document file as a reader gives it back.
+export type ReadDoc = {
+    doc: Node;
+    bands: Partial<Record<BandRoot, Node>>;
+    page: PageSetup;
+    style: NormalStyle;
+    media: ImportedMedia[];
+    warnings: TransformWarning[];
+};
 
 // Each node and mark a reader emits is a Yjs item: 1.3 to 2.4 KB of peak memory through the transform per unit of
 // weight, 3.8 KB for a cell's 63 column widths. At this budget the heaviest file met peaks near 1 GB, and the docx

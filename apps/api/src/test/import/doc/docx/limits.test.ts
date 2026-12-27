@@ -138,7 +138,7 @@ function measuredImport(
 } {
     const script = `
         const { docxToPmJson } = await import(process.env.READER);
-        const { importDocxToEigendocUpdate } = await import(process.env.TRANSFORM);
+        const { importToEigendocUpdate } = await import(process.env.TRANSFORM);
         const { peakRss } = await import(process.env.PEAK_RSS);
         const data = await Bun.stdin.arrayBuffer();
         const peak = peakRss();
@@ -147,7 +147,7 @@ function measuredImport(
         let result;
         try {
             if (process.env.THROUGH === 'transform') {
-                importDocxToEigendocUpdate(data, { publicOrigin: undefined, maxMediaBytes: ${MAX_DECOMPRESSED_BYTES} });
+                importToEigendocUpdate(data, { sourceFormat: 'docx', publicOrigin: undefined, maxMediaBytes: ${MAX_DECOMPRESSED_BYTES} });
                 result = {};
             } else {
                 const { json } = docxToPmJson(Buffer.from(data));

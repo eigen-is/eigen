@@ -13,24 +13,12 @@ import { lossCounter } from '../../../document/transform/protocol';
 import type { ImportedMedia } from '../../media';
 import { importMedia } from '../../media';
 import { IMPORT_MESSAGES, importError } from '../../messages';
+import type { ReadDoc, ReadOptions } from '../blocks';
 import { asParagraphs, checkedDoc, shownMedia, weighBlocks } from '../blocks';
 import { readDocxPackage } from './package';
 import { createReader, readBand, readDocument } from './paragraphs';
 
-// Links into this instance come back root-relative through the public origin.
-export type DocxOptions = { publicOrigin: string | undefined; maxMediaBytes: number };
-
-export function readDocx(
-    buffer: Buffer,
-    options: DocxOptions,
-): {
-    doc: Node;
-    bands: Partial<Record<BandRoot, Node>>;
-    page: PageSetup;
-    style: NormalStyle;
-    media: ImportedMedia[];
-    warnings: TransformWarning[];
-} {
+export function readDocx(buffer: Buffer, options: ReadOptions): ReadDoc {
     try {
         const losses = lossCounter();
         const pkg = readDocxPackage(buffer, losses.lost);

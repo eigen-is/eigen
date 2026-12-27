@@ -12,7 +12,7 @@ import { documentTransformRunner } from '../../lib/document/transform/runner';
 import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home/get-home';
 import { docxToPmJson } from '../../lib/import/doc/docx/from-docx';
-import { importDocxToEigendocUpdate } from '../../lib/import/doc/transform';
+import { importToEigendocUpdate } from '../../lib/import/doc/transform';
 import { importIntoDocument } from '../../lib/import/import-document';
 import { descendantIds } from '../../lib/mount/helpers';
 import { getUserById } from '../../lib/user';
@@ -658,7 +658,11 @@ describe('docx import errors', () => {
     async function importError(data: ArrayBuffer): Promise<[number, string]> {
         let error: unknown;
         try {
-            importDocxToEigendocUpdate(data, { publicOrigin: undefined, maxMediaBytes: MAX_DECOMPRESSED_BYTES });
+            importToEigendocUpdate(data, {
+                sourceFormat: 'docx',
+                publicOrigin: undefined,
+                maxMediaBytes: MAX_DECOMPRESSED_BYTES,
+            });
         } catch (e) {
             error = e;
         }
