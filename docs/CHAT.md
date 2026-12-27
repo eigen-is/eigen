@@ -102,7 +102,7 @@ The list has one rule for scrolling, `settle` in `ChatMessageList`: go to the me
 
 A list with a `lead`, such as a comment thread, opens at its top. While the lead is at the top of the view the reader has no place, so a reply moves nothing.
 
-A scroll counts as the reader's only while the box has the size the observer last saw. Browsers keep a message in place as the text above it wraps, and that scroll event can come before the observer: without the check, a reader at the newest message ends up above it as a column opens, in Chromium and in Firefox.
+A scroll counts as the reader's only while the box has the size the observer last saw. Browsers keep a message in place as the text above it wraps, and that scroll event can come before the observer: without the check, a reader at the newest message ends up above it as a column opens, in Chromium and in Firefox. The loader for an older page takes no height, since a row of its own would push the newest message out of view.
 
 ## A new message reads only what came after
 

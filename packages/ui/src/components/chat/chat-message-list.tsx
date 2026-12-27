@@ -218,8 +218,10 @@ export function ChatMessageList({
         <div ref={scrollRef} onScroll={handleScroll} className={cn('flex-1 overflow-y-auto relative', className)}>
             {lead}
             {isFetchingOlderMessages && (
-                <div className="eigen-late sticky top-0 z-10 flex justify-center py-3">
-                    <EigenLoader />
+                <div className="eigen-late sticky top-0 z-10 flex h-0 justify-center">
+                    <div className="mt-2 flex h-8 items-center rounded-md border bg-background px-2 shadow-sm">
+                        <EigenLoader />
+                    </div>
                 </div>
             )}
             {shownMessages.map((message, i) => {
