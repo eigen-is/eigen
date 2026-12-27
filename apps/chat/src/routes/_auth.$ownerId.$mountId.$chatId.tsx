@@ -123,7 +123,6 @@ function ChatRoomView() {
     const attachmentsColumn = view ? (
         <DetailColumn
             width="detail"
-            rightSlot
             title="Attachments"
             actions={<DriveViewControls narrow />}
             onClose={attachments.close}
@@ -142,46 +141,44 @@ function ChatRoomView() {
         <>
             <ColumnLayout>
                 <PhoneDetail detail={attachmentsColumn}>
-                    <Column id="messages" width="flex" onBack="sidebar" toolbarBorder="always" toolbar={toolbar}>
-                        <div className="flex h-full">
-                            <div className="flex flex-1 min-w-0 flex-col bg-background">
-                                <ChatMessageList
-                                    messages={chat.messages}
-                                    isLoading={chat.isLoading}
-                                    viewer={chat.viewer}
-                                    ownerId={ownerId}
-                                    mountId={mountId}
-                                    mediaFolderId={chat.mediaFolderId}
-                                    hasOlderMessages={chat.hasOlderMessages}
-                                    isFetchingOlderMessages={chat.isFetchingOlderMessages}
-                                    onLoadMore={chat.fetchOlderMessages}
-                                    messageToShow={messageToShow}
-                                    onEditMessage={editing.setEditingMessageId}
-                                    onDeleteMessage={editing.setDeleteTarget}
-                                    editingMessageId={editing.editingMessageId}
-                                    onSaveEdit={editing.handleSaveEdit}
-                                    onCancelEdit={editing.endEditing}
-                                    roomMembers={chat.roomMembers}
-                                />
-                                <ChatMessageInput
-                                    ref={chatInputRef}
-                                    onSend={chat.handleSendMessage}
-                                    disabled={chat.disabled}
-                                    readOnly={chat.readOnly}
-                                    placeholder={`Message ${chat.chatName}`}
-                                    roomMembers={chat.roomMembers}
-                                    viewer={chat.viewer}
-                                    focusTrigger={editing.focusTrigger}
-                                    onKeyDown={editing.onKeyDown}
-                                    onAttachClick={() => setFilePickerOpen(true)}
-                                    driveAttachments={chat.driveAttachments}
-                                    onRemoveDriveAttachment={chat.removeDriveAttachment}
-                                />
-                            </div>
-                            {!isMobile && attachmentsColumn}
+                    <Column id="messages" width="flex" onBack="sidebar" toolbar={toolbar}>
+                        <div className="flex flex-col h-full bg-background">
+                            <ChatMessageList
+                                messages={chat.messages}
+                                isLoading={chat.isLoading}
+                                viewer={chat.viewer}
+                                ownerId={ownerId}
+                                mountId={mountId}
+                                mediaFolderId={chat.mediaFolderId}
+                                hasOlderMessages={chat.hasOlderMessages}
+                                isFetchingOlderMessages={chat.isFetchingOlderMessages}
+                                onLoadMore={chat.fetchOlderMessages}
+                                messageToShow={messageToShow}
+                                onEditMessage={editing.setEditingMessageId}
+                                onDeleteMessage={editing.setDeleteTarget}
+                                editingMessageId={editing.editingMessageId}
+                                onSaveEdit={editing.handleSaveEdit}
+                                onCancelEdit={editing.endEditing}
+                                roomMembers={chat.roomMembers}
+                            />
+                            <ChatMessageInput
+                                ref={chatInputRef}
+                                onSend={chat.handleSendMessage}
+                                disabled={chat.disabled}
+                                readOnly={chat.readOnly}
+                                placeholder={`Message ${chat.chatName}`}
+                                roomMembers={chat.roomMembers}
+                                viewer={chat.viewer}
+                                focusTrigger={editing.focusTrigger}
+                                onKeyDown={editing.onKeyDown}
+                                onAttachClick={() => setFilePickerOpen(true)}
+                                driveAttachments={chat.driveAttachments}
+                                onRemoveDriveAttachment={chat.removeDriveAttachment}
+                            />
                         </div>
                     </Column>
                 </PhoneDetail>
+                {!isMobile && attachmentsColumn}
             </ColumnLayout>
 
             <DriveAccessDialog

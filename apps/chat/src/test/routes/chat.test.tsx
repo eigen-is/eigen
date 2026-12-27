@@ -388,6 +388,8 @@ test('the toggle opens the files beside the messages in the order Drive sorts th
     expect(page.search()).toEqual({ view: 'attachments' });
     expect(toggle()?.getAttribute('aria-pressed')).toBe('true');
     expect(columnBar()).toBe('Attachments');
+    // Two columns side by side, each with its own bar, as in Drive.
+    expect(document.querySelectorAll('.app-main [data-slot="detail-column"]').length).toBe(0);
     expect(fileNames()).toEqual(['attic.png', 'beach.png']);
     expect(document.querySelector('[role="grid"]')?.textContent).not.toContain('Owner');
     // The column is too narrow for a date column to sort by, so its menu sorts, in the list too.
