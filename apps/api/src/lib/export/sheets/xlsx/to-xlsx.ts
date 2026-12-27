@@ -14,9 +14,10 @@ import { partRelationships, relationshipsXml, relsPathOf, writePackage } from '.
 import { SPREADSHEETML } from '../../../ooxml/spreadsheetml';
 import type { OfficeMedia } from '../../export-image';
 import { OFFICE_IMAGE_CONTENT_TYPES, officeImages } from '../../export-image';
+import { activeTabOf, sheetNames } from '../book';
 import { CELL_METADATA_XML, holdsDynamic } from './cells';
 import { drawingOf } from './drawing';
-import { activeTabOf, sheetNames, workbookXml } from './package';
+import { workbookXml } from './package';
 import { sharedStringTable } from './strings';
 import { styleRegistry } from './styles';
 import { worksheetPart } from './worksheet';

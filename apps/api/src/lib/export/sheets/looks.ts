@@ -1,7 +1,7 @@
-// Where a sheet's looks go in the xlsx, as Excel stores them: each column's most worn look as its <col> style, a row
-// whose cells mostly wear one look other than their columns' as its <row> style, and a cell only where its look is
-// neither. The writer's work grows with the sheet's runs of looks and the cells it writes, never with the cells a look
-// covers, so a look over the whole grid is a few lines of XML.
+// Where a sheet's looks go in a spreadsheet file, as Excel and LibreOffice store them: each column's most worn look as the
+// column's style, a row whose cells mostly wear one look other than their columns' as the row's, and a cell only where its
+// look is neither. A writer's work grows with the sheet's runs of looks and the cells it writes, never with the cells a
+// look covers, so a look over the whole grid is a few lines of XML.
 
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';

@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { columnIndexToLabel } from '@workspace/lib/sheets';
 import { engineBook } from '@workspace/sheet/engine';
-import { readBook } from '../../../../lib/document/sheets';
-import { renderEigensheetsExport } from '../../../../lib/export/sheets/transform';
-import { lookLayout } from '../../../../lib/export/sheets/xlsx/looks';
-import { cellAt, importedSheets, lookAt } from '../../../fixtures/imported-sheets';
-import type { SheetSpec } from '../../../fixtures/sheets-book';
-import { bookOf, sheetsDocOf } from '../../../fixtures/sheets-book';
-import { excelLooks, exportXlsx, writtenSheet } from '../../../fixtures/xlsx';
+import { readBook } from '../../../lib/document/sheets';
+import { lookLayout } from '../../../lib/export/sheets/looks';
+import { renderEigensheetsExport } from '../../../lib/export/sheets/transform';
+import { cellAt, importedSheets, lookAt } from '../../fixtures/imported-sheets';
+import type { SheetSpec } from '../../fixtures/sheets-book';
+import { bookOf, sheetsDocOf } from '../../fixtures/sheets-book';
+import { excelLooks, exportXlsx, writtenSheet } from '../../fixtures/xlsx';
 
 const LAST_ROW = 1_048_575;
 const LAST_COLUMN = 16_383;

@@ -27,7 +27,7 @@ import { peakRss } from '../lib/document/transform/peak-rss';
 import type { SheetsImportJob } from '../lib/document/transform/protocol';
 import { lossCounter } from '../lib/document/transform/protocol';
 import { TRANSFORM_LIMITS } from '../lib/document/transform/runner';
-import { sheetNames } from '../lib/export/sheets/xlsx/package';
+import { sheetNames } from '../lib/export/sheets/book';
 import type { writeXlsx } from '../lib/export/sheets/xlsx/to-xlsx';
 import type { readXlsx } from '../lib/import/sheets/xlsx/from-xlsx';
 import { CONTENT_TYPES_NS, PACKAGE_RELATIONSHIPS_NS, R_NS, SML_NS } from '../lib/ooxml/ooxml';

@@ -16,11 +16,12 @@ import { MAX_ZIP_BYTES, zipNeedsZip64 } from '../../../core/zip';
 import type { Lost } from '../../../document/transform/protocol';
 import { SML_NS } from '../../../ooxml/ooxml';
 import { DEFAULT_FONT_SIZE_PT, MAX_FORMULA_LENGTH } from '../../../ooxml/spreadsheetml';
+import { BATCH_CHARS, valueKeys } from '../book';
 import { firstAtOrPast, trackLength } from '../cell-style';
-import type { LookColumns, LookRows } from './looks';
-import { lookLayout } from './looks';
+import type { LookColumns, LookRows } from '../looks';
+import { lookLayout } from '../looks';
 import type { SharedStringTable } from './strings';
-import { BATCH_CHARS, cutText } from './strings';
+import { cutText } from './strings';
 import type { StyleRegistry } from './styles';
 
 export type GridContext = {
@@ -55,10 +56,7 @@ const MIN_CELL_BYTES = '<c r="A1"/>'.length;
 const NO_LOOKS: LookRows = { first: Number.POSITIVE_INFINITY, last: Number.POSITIVE_INFINITY, cells: [] };
 
 export function sheetGrid(sheet: Sheet, context: GridContext): Grid {
-    // The cells that hold a value or a formula, each once as row * REFERENCE_COLUMN_COUNT + column, ascending.
-    const keys: number[] = [];
-    for (const { r, c } of sheet.values()) keys.push(r * REFERENCE_COLUMN_COUNT + c);
-    const values = Float64Array.from(keys).sort();
+    const values = valueKeys(sheet);
     const layout = lookLayout(sheet);
     const rowOf = (key: number) => Math.floor(key / REFERENCE_COLUMN_COUNT);
     let [top, left, bottom, right] = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, -1, -1];
