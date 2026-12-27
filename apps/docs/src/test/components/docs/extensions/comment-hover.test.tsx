@@ -4,6 +4,7 @@
 // target's attribute stays out of what the document writes.
 import { afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { CommentHover, CommentHoverTarget } from '@workspace/lib/types/comments';
+import { clickLink } from '@workspace/ui/test/click-link';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -167,4 +168,16 @@ test('the corner mark stays out of what the document writes and copies', async (
         expect(html).not.toContain('<button');
         expect(html).toContain('data-comment-id="on-figure"');
     }
+});
+
+// The comment's card would cover the link's, as in Sheets.
+test('a commented link names its card until a click shows the link card', async () => {
+    const { editor, element } = await mount();
+    const href = 'https://eigen.is';
+    await act(async () => void editor.chain().setTextSelection({ from: 1, to: 6 }).setLink({ href }).run());
+    await moveOver(element('.comment-highlight'));
+    expect(report.mock.lastCall?.[0]?.cardId).toBe('on-text');
+    await clickLink(editor, href);
+    await moveOver(element('.comment-highlight'));
+    expect(report).toHaveBeenLastCalledWith(null);
 });

@@ -1,6 +1,6 @@
 // The link mark of the rich-text editors, such as Docs', whose schema the server's export shares, and the light
 // editor's. It links a URL once a space or Enter ends it, reading past a footnote's note, and it ends with its text, so
-// what is typed after a link is plain.
+// what is typed after a link is plain. A click on one shows its card rather than opening it.
 
 import { combineTransactionSteps, getChangedRanges } from '@tiptap/core';
 import type { LinkOptions } from '@tiptap/extension-link';
@@ -9,6 +9,7 @@ import type { MarkType, Node } from '@tiptap/pm/model';
 import type { Transaction } from '@tiptap/pm/state';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { tokenize } from 'linkifyjs';
+import { linkClick } from './link-click';
 
 // remote: a transaction the editor's binding applied, a peer's change or an undo, which links nothing.
 type EigenLinkOptions = LinkOptions & { remote: (tr: Transaction) => boolean };
@@ -20,6 +21,7 @@ export const EigenLink = Link.extend<EigenLinkOptions>({
         return {
             ...Link.options,
             autolink: false,
+            openOnClick: false,
             HTMLAttributes: { target: '_blank', rel: 'noopener noreferrer' },
             remote: () => false,
         };
@@ -41,7 +43,7 @@ export const EigenLink = Link.extend<EigenLinkOptions>({
         };
     },
     addProseMirrorPlugins() {
-        return [autolink(this.type, this.options), ...(this.parent?.() ?? [])];
+        return [linkClick(), autolink(this.type, this.options), ...(this.parent?.() ?? [])];
     },
 });
 

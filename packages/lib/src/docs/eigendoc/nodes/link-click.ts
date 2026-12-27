@@ -1,0 +1,76 @@
+// What a click on a link does in a rich-text editor that can be written in, as in Google Docs: it puts the caret in the
+// link and shows the link card, and a mod-click opens the link instead. The link mark runs this plugin, and an editor's
+// host draws the card at the anchor it gives, for as long as the caret stays on a link. In a read-only editor the
+// browser follows the link.
+
+import { getMarkRange, isMacOS } from '@tiptap/core';
+import type { EditorState } from '@tiptap/pm/state';
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
+import type { EditorView } from '@tiptap/pm/view';
+import { webLinkHref } from '../../../validation/web-link';
+
+export type DocLink = { from: number; to: number; href: string };
+
+// The key a click holds to act on what it lands on rather than on the text, as ProseMirror reads it. On a Mac, control
+// and a click is the right-click.
+export const MOD_KEY = isMacOS() ? 'metaKey' : 'ctrlKey';
+
+// Whether the card shows.
+const linkCardKey = new PluginKey<boolean>('linkCard');
+
+// The whole link around a position. A link ends with its text, so a caret at its end is off the mark, and this counts
+// both ends as on it.
+export function linkAt({ doc, schema }: EditorState, pos: number): DocLink | null {
+    const type = schema.marks['link'];
+    const range = type && getMarkRange(doc.resolve(pos), type);
+    const href = range && doc.nodeAt(range.from)?.marks.find((mark) => mark.type === type)?.attrs['href'];
+    return href ? { ...range, href } : null;
+}
+
+// A mail or a peer can store any address, so one a browser can't open as a page or a mail opens nothing.
+export function openLink(address: string): void {
+    const href = webLinkHref(address);
+    if (href) window.open(href, '_blank', 'noopener,noreferrer');
+}
+
+export function linkClick(): Plugin<boolean> {
+    return new Plugin<boolean>({
+        key: linkCardKey,
+        state: {
+            init: () => false,
+            apply: (tr, shown, _oldState, state) => {
+                const { empty, from } = state.selection;
+                return (tr.getMeta(linkCardKey) ?? shown) && !tr.getMeta('blur') && empty && !!linkAt(state, from);
+            },
+        },
+        props: {
+            handleClick: (view, pos, event) => {
+                // A press on a node inside a link, such as an equation, is the node's.
+                const { target } = event;
+                const pressed = target instanceof Element ? target.closest('a, [contenteditable="false"]') : null;
+                const link = pressed?.matches('a') && linkAt(view.state, pos);
+                if (!link || !view.editable || event.button !== 0) return false;
+                if (event[MOD_KEY]) {
+                    openLink(link.href);
+                    return true;
+                }
+                // The browser may tell ProseMirror of the caret only after this click.
+                const { tr } = view.state;
+                tr.setSelection(TextSelection.create(tr.doc, pos)).setMeta('pointer', true);
+                view.dispatch(tr.setMeta(linkCardKey, true));
+                return true;
+            },
+        },
+    });
+}
+
+export function closeLinkCard(view: EditorView): void {
+    view.dispatch(view.state.tr.setMeta(linkCardKey, false));
+}
+
+// The element the card hangs from, the link's own, or null while no card shows. An edit or a peer's caret in the link
+// draws a new one, so it is read again after each transaction.
+export function linkCardAnchor(state: EditorState, view: EditorView): Element | null {
+    const link = linkCardKey.getState(state) ? linkAt(state, state.selection.from) : null;
+    return (link && view.nodeDOM(link.from)?.parentElement?.closest('a')) ?? null;
+}

@@ -13,6 +13,7 @@ import {
     canInsertTableOfContents,
     insertFootnote,
     insertTextBox,
+    linkAt,
     readFigureAttrs,
     readTextBoxAttrs,
     selectionFontSizes,
@@ -21,7 +22,6 @@ import {
 import type { TextAlign } from '@workspace/lib/vector';
 import { oneOf, TEXT_ALIGNS } from '@workspace/lib/vector';
 import { canAnchorComment } from '../extensions/comment-mark';
-import { linkAt } from '../link-at';
 import { numberedListType, orderedListDepth } from '../list-numbering';
 import { paragraphStyleOf } from '../paragraph-styles';
 
@@ -169,7 +169,7 @@ export function useToolbarState(editor: Editor): ToolbarState {
                               view?.nodeDOM(selection.$from.before(listDepth)),
                           ),
                 taskList: active('taskList'),
-                link: selection.empty ? linkAt(editor, selection.from) !== null : active('link'),
+                link: selection.empty ? linkAt(editor.state, selection.from) !== null : active('link'),
                 selectionEmpty: selection.empty,
                 canComment: canAnchorComment(editor.state),
                 canInsertFootnote: insertFootnote(editor.state.tr) !== null,

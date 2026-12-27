@@ -55,6 +55,7 @@ import {
 } from '@workspace/ui/components/context-menu';
 import { DrivePickerWithUpload } from '@workspace/ui/components/drive';
 import { DropdownMenuItem } from '@workspace/ui/components/dropdown-menu';
+import { EditorLinkCard } from '@workspace/ui/components/editor';
 import { CollabDocumentGate, Column, UnsyncedEditsGuard, useLayout } from '@workspace/ui/components/layout/app';
 import { PropertyHistoryContext } from '@workspace/ui/components/properties-panel';
 import { DocSearchProvider } from '@workspace/ui/components/search/doc-search-provider';
@@ -1239,6 +1240,7 @@ const TiptapEditor = ({
                 onTextWidthChange={isMobile ? undefined : setTextWidth}
             />
 
+            <EditorLinkCard editor={activeEditor} onEdit={openLinkDialog} />
             {linkDialog && <LinkDialog {...linkDialog} onCloseAutoFocus={keepEditorFocus(activeEditor)} />}
         </>
     );

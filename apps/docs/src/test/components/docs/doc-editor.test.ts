@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, jest, mock, spyOn, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
 import { waitUntil } from '@workspace/lib/test/wait-until';
+import { clickLink } from '@workspace/ui/test/click-link';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { answerUploads } from '../../fixtures/answered-upload';
 
@@ -13,12 +14,11 @@ const Y = await import('yjs');
 const { Editor, getSchema } = await import('@tiptap/react');
 const { default: Collaboration } = await import('@tiptap/extension-collaboration');
 const { prosemirrorJSONToYXmlFragment, ySyncPluginKey, yUndoPluginKey } = await import('@tiptap/y-tiptap');
-const { BAND_EXCLUDED_NODES, DEFAULT_PAGE_SETUP, getDocExtensions, PAGE_ROOT, pagePx, pageRecord } = await import(
-    '@workspace/lib/docs/eigendoc'
-);
+const { BAND_EXCLUDED_NODES, DEFAULT_PAGE_SETUP, getDocExtensions, linkCardAnchor, PAGE_ROOT, pagePx, pageRecord } =
+    await import('@workspace/lib/docs/eigendoc');
 const { FLAT_CHART_LOOK } = await import('@workspace/lib/charts');
 const { writeEigenClipboard } = await import('@workspace/lib/clipboard');
-const { linkDialogTarget } = await import('../../../components/docs/link-at');
+const { linkDialogTarget } = await import('../../../components/docs/hooks/use-link-dialog');
 const { createDocUndoManager } = await import('../../../components/docs/page-setup');
 const { sampleChartParts } = await import('../../fixtures/chart-parts');
 const { destroyDocEditors, linkedDocs, mountDocEditor } = await import('../../fixtures/doc-editor');
@@ -144,6 +144,22 @@ function twoTabs(open: (doc: InstanceType<typeof Y.Doc>) => InstanceType<typeof 
 
 const typeAtEnd = (editor: InstanceType<typeof Editor>, text: string) =>
     editor.commands.insertContentAt(editor.state.doc.content.size - 1, text);
+
+// y-tiptap replaces the whole doc for a peer's change, and the caret stays on its text.
+test("another tab's edits around a link leave its card, which goes with the link", async () => {
+    const { a, b } = twoTabs(body);
+    const href = 'https://eigen.is';
+    a.commands.insertContent([{ type: 'text', text: 'docs', marks: [{ type: 'link', attrs: { href } }] }]);
+    const cardOn = () => linkCardAnchor(a.state, a.view)?.textContent;
+    await clickLink(a, href);
+    expect(cardOn()).toBe('docs');
+    b.commands.insertContentAt(1, 'See the ');
+    typeAtEnd(b, ' now');
+    expect(a.getText()).toBe('See the docs now');
+    expect(cardOn()).toBe('docs');
+    b.chain().setTextSelection(10).unsetLink().run();
+    expect(cardOn()).toBeUndefined();
+});
 
 // No editor has the focus, as when the find bar or a panel's button has it.
 describe.each([

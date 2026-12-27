@@ -1,21 +1,25 @@
 // The row of formatting buttons that floats over a LightEditor's selection: bold, italic, lists, quote and a link. The
-// link button opens a small URL field. Enter there sets the link without submitting a form the editor sits in, and
-// Escape drops what was typed without closing a dialog around it; both give the focus back to the editor.
+// link button opens a small URL field, and so does the pencil of the link card, which this draws for the caret. Enter
+// there sets the link without submitting a form the editor sits in, and Escape drops what was typed without closing a
+// dialog around it; both give the focus back to the editor.
 
 import type { Editor } from '@tiptap/react';
 import { useEditorState } from '@tiptap/react';
+import type { DocLink } from '@workspace/lib/docs/eigendoc';
 import { webLinkHref } from '@workspace/lib/validation';
 import { Bold, Italic, Link, List, ListChecks, ListOrdered, Quote } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
+import { EditorLinkCard } from './editor-link-card';
 
 // The key of the bubble menu the toolbar sits in, so the toolbar can ask the menu to place itself again.
 export const LIGHT_EDITOR_BUBBLE_MENU = 'lightEditorBubbleMenu';
 
 // Whether the editor has checklists is passed in: one that React shows late is destroyed by then, and has no schema.
 export function LightEditorToolbar({ editor, taskList }: { editor: Editor; taskList: boolean }) {
-    const [linkUrl, setLinkUrl] = useState('');
-    const [showLinkInput, setShowLinkInput] = useState(false);
+    // What the URL field holds, or null while it is closed.
+    const [linkUrl, setLinkUrl] = useState<string | null>(null);
+    const showLinkInput = linkUrl !== null;
     const linkField = useRef<HTMLInputElement>(null);
     // The editor re-renders nothing on a new selection, so the toolbar follows what it shows.
     const active = useEditorState({
@@ -42,17 +46,23 @@ export function LightEditorToolbar({ editor, taskList }: { editor: Editor; taskL
     // Enter sets the typed link, Escape drops it; either way the field closes empty and the editor has the focus. An
     // address no browser opens stays in the field.
     const closeLinkField = (set: boolean) => {
-        const href = set ? webLinkHref(linkUrl) : null;
-        if (set && linkUrl.trim() && !href) return;
+        const href = set && linkUrl ? webLinkHref(linkUrl) : null;
+        if (set && linkUrl?.trim() && !href) return;
         const chain = editor.chain().focus();
         if (href) chain.setLink({ href });
         chain.run();
-        setShowLinkInput(false);
-        setLinkUrl('');
+        setLinkUrl(null);
+    };
+
+    // The menu waits a quarter second to show a new selection, and its field can't take the focus before that.
+    const editLink = ({ from, to, href }: DocLink) => {
+        editor.chain().setTextSelection({ from, to }).setMeta(LIGHT_EDITOR_BUBBLE_MENU, 'show').run();
+        setLinkUrl(href);
     };
 
     return (
         <div className="flex items-center gap-0.5 p-1 rounded-md border bg-popover text-popover-foreground shadow-md">
+            <EditorLinkCard editor={editor} onEdit={editLink} />
             <TooltipButton
                 icon={Bold}
                 active={active.bold}
@@ -112,7 +122,7 @@ export function LightEditorToolbar({ editor, taskList }: { editor: Editor; taskL
                     if (active.link) {
                         editor.chain().focus().unsetLink().run();
                     } else {
-                        setShowLinkInput(true);
+                        setLinkUrl('');
                     }
                 }}
                 tooltipText="Link"

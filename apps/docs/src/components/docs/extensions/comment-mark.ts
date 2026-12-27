@@ -18,6 +18,7 @@ import {
     CommentMarkSchema,
     isFigureFrameNode,
     isStoryNode,
+    linkCardAnchor,
     PAGE_NUMBER_TEXT,
     readEquation,
 } from '@workspace/lib/docs/eigendoc';
@@ -75,10 +76,11 @@ export function commentCardIdAt(target: EventTarget | null): string | null {
 }
 
 // From a React handler, as node views stop ProseMirror's events: unlike commentCardIdAt it also finds a corner mark.
+// Nothing while the link card shows, which the comment's would cover.
 export function reportCommentHover(editor: Editor, { report }: CommentHover, event: React.MouseEvent): void {
     const anchor = event.target instanceof Element ? event.target.closest('[data-comment-id]') : null;
     const cardId = anchor?.getAttribute('data-comment-id');
-    if (!anchor || !cardId || event.buttons !== 0) {
+    if (!anchor || !cardId || event.buttons !== 0 || linkCardAnchor(editor.state, editor.view)) {
         report(null);
         return;
     }

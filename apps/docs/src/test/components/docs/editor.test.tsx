@@ -10,6 +10,7 @@ import type { BandRoot } from '@workspace/lib/docs/eigendoc';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { receivePeers } from '@workspace/ui/test/awareness-peers';
 import { stubCanvasImageFonts } from '@workspace/ui/test/canvas-image';
+import { clickLink } from '@workspace/ui/test/click-link';
 import { field, messageBox, pressInBox, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { LAYOUT } from '@workspace/ui/test/layout-value';
@@ -2450,6 +2451,43 @@ async function clickCommentText() {
     const { view } = bodyEditor();
     await act(async () => void view.someProp('handleClick', (handle) => handle(view, 9, click)));
 }
+
+const LINK = 'https://eigen.is/docs';
+const linkCard = () => document.querySelector('[data-slot="popover-content"][role="toolbar"]');
+const pressLinkCard = (label: string) =>
+    act(async () => linkCard()?.querySelector<HTMLElement>(`button[aria-label="${label}"]`)?.click());
+
+// A click on a link shows the card of Sheets and the light editor, whose pencil opens Docs' link dialog on the whole
+// link.
+test("a writer's click on a link shows its card, and the pencil edits the link in the dialog", async () => {
+    write('default', 'the docs', { link: { href: LINK } });
+    await render(WRITER);
+    await act(async () => bodyEditor().view.focus());
+    await clickLink(bodyEditor(), LINK);
+    expect(linkCard()).not.toBeNull();
+    await pressLinkCard('Edit link');
+    expect(linkCard()).toBeNull();
+    expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe('Edit link');
+    const values = [...document.querySelectorAll<HTMLInputElement>('[role="dialog"] input')].map(({ value }) => value);
+    expect(values).toEqual(['the docs', LINK]);
+});
+
+test("a viewer's click on a link shows no card", async () => {
+    write('default', 'the docs', { link: { href: LINK } });
+    await render({ canWrite: false, isMobile: false });
+    await clickLink(bodyEditor(), LINK);
+    expect(linkCard()).toBeNull();
+});
+
+test('a click on a commented link shows the link card and opens no thread', async () => {
+    write('default', 'the docs', { link: { href: LINK }, comment: { cardId: 'c1' } });
+    writeCard();
+    await render({ ...WRITER, chatFolderId: 'chat' });
+    await act(async () => bodyEditor().view.focus());
+    await clickLink(bodyEditor(), LINK);
+    expect(linkCard()).not.toBeNull();
+    expect(threadLayer()).toBeNull();
+});
 
 // The toolbar's toggles open the comments column at its list, as wide as the properties panel it takes turns with,
 // pushing ?panel=, so X, Esc and back close it.

@@ -15,9 +15,8 @@ const { act, createElement, useEffect } = await import('react');
 const { Editor } = await import('@tiptap/react');
 const { getDocExtensions } = await import('@workspace/lib/docs/eigendoc');
 const { MenuSections } = await import('@workspace/ui/components/context-menu');
-const { linkDialogTarget } = await import('../../../components/docs/link-at');
 const { LinkDialog } = await import('../../../components/docs/link-dialog');
-const { useLinkDialog } = await import('../../../components/docs/hooks/use-link-dialog');
+const { linkDialogTarget, useLinkDialog } = await import('../../../components/docs/hooks/use-link-dialog');
 const { linkMenuSections } = await import('../../../components/docs/link-menu-sections');
 const { keepEditorFocus } = await import('../../../components/docs/editor-toolbar');
 
