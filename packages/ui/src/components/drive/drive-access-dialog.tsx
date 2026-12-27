@@ -74,7 +74,7 @@ function ShareDialog({
     const canShare = useCanShare(path);
 
     return (
-        <FormDialog open={open} onOpenChange={onOpenChange} title={`Share '${stripEigenExtension(path.name)}'`}>
+        <FormDialog open={open} onOpenChange={onOpenChange} title={`Share ${stripEigenExtension(path.name)}`}>
             {canShare ? (
                 <DriveAccessListEdit path={path} requester={requester} onEmailClick={onEmailClick} />
             ) : (

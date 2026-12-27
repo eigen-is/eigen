@@ -144,7 +144,7 @@ export function DeleteHistoryDialog({
         <ConfirmDialog
             open={open}
             onOpenChange={onOpenChange}
-            title="Delete version history?"
+            title="Delete version history"
             description={
                 <>
                     Delete the earlier versions of <strong>{stripEigenExtension(path.name)}</strong> and its comments?

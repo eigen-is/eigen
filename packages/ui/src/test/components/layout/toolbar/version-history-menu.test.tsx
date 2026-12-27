@@ -106,7 +106,7 @@ test('the dialog names the size the menu passed and deletes on its button', asyn
     ));
     const dialog = document.querySelector('[role="dialog"]');
 
-    expect(dialog?.querySelector('h2')?.textContent).toBe('Delete version history?');
+    expect(dialog?.querySelector('h2')?.textContent).toBe('Delete version history');
     expect(dialog?.querySelector('p')?.textContent).toBe(
         `Delete the earlier versions of Plan and its comments? This frees ${formatFileSize(size)}. Images and comments ` +
             'you deleted are removed now, except those added or replied to in the last 3 days. This cannot be undone.',

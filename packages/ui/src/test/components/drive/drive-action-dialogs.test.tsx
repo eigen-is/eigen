@@ -197,6 +197,6 @@ test.each([
 ])('Share open on an item $name', async ({ answer, keepsForm = false }) => {
     await openShare();
     await hearAnswer(SSEventType.DRIVE_PATH_TRASHED, answer);
-    expect(dialogText()).toContain("Share 'Plan'");
+    expect(dialogText()).toContain('Share Plan');
     expect(!!document.querySelector('[role="dialog"] input')).toBe(keepsForm);
 });
