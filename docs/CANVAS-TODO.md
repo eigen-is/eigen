@@ -50,6 +50,8 @@ The backlog for the canvas apps: Slides, Vector and the canvas engine they share
 
 - **Stick figures in the empty states, and stick-figure celebrations** ([proposal](proposals/PROPOSAL_CELEBRATIONS.md)) (S, then S–M): Only the confetti burst is built. After clipart's phase 2: stick figures in `EmptyState`, then the celebrations and what triggers them. A person draws the figures, as the clipart: no AI-made art.
 
+- **The text toolbar shrinks with the canvas** (S–M): The light editor's toolbar floats inside the scaled layer (`RichTextInPlaceEditor` in `packages/ui/src/components/vector/kinds/rich-text.tsx`), so on a slide that fits the window its buttons and its link field are drawn at about a third of their size, and the address the link card's pencil opens is too small to read. The card itself is drawn at full size, as it is a portal. Draw the toolbar outside the layer too, minding the text session, which a press outside ends.
+
 ## Bugs and small fixes
 
 Verified, bounded, cheap to fix on the next touch.
