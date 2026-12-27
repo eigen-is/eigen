@@ -7,6 +7,10 @@ import type { ChatCommand } from '../types/chat';
 import { parseEmailAddress } from './email';
 import { readMention } from './mention-token';
 
+// A command and its aliases, which the message box also reads while the user still types.
+export const WHISPER_COMMANDS: ReadonlySet<string> = new Set(['whisper', 'tell']);
+export const INSPECT_COMMANDS: ReadonlySet<string> = new Set(['inspect', 'look', 'finger']);
+
 export function validateCommand(raw: string): ChatCommand {
     const trimmed = raw.trim();
 
@@ -47,7 +51,7 @@ export function validateCommand(raw: string): ChatCommand {
         return { kind: 'emote', content: rest };
     }
 
-    if (cmdWord === 'whisper' || cmdWord === 'tell') {
+    if (WHISPER_COMMANDS.has(cmdWord)) {
         const si = rest.indexOf(' ');
         if (si <= 0) return { kind: 'error', error: `/${cmdWord} requires a person and a message` };
         const target = readMention(rest.slice(0, si));
@@ -66,7 +70,7 @@ export function validateCommand(raw: string): ChatCommand {
         return target ? { kind: 'invite', target } : { kind: 'error', error: `'${rest}' is not a valid email address` };
     }
 
-    if (cmdWord === 'inspect' || cmdWord === 'look' || cmdWord === 'finger') {
+    if (INSPECT_COMMANDS.has(cmdWord)) {
         const target = readMention(rest);
         if (!target) return { kind: 'error', error: `/${cmdWord} names a person picked from the list` };
         return { kind: 'inspect', target };

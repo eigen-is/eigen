@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2924 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2926 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1363,7 +1363,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1597)
+## Utilities & constants (1599)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2454,6 +2454,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `fitName` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
 | `formatMention` | `@workspace/lib/validation` | packages/lib/src/validation/mention-token.ts |
 | `incompleteReason` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
+| `INSPECT_COMMANDS` | `@workspace/lib/validation` | packages/lib/src/validation/command.ts |
 | `isCompleteArchive` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
 | `isPersonRefusal` | `@workspace/lib/validation` | packages/lib/src/validation/person-refusals.ts |
 | `isSafeFileName` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
@@ -2505,6 +2506,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `validateTeamLocalPart` | `@workspace/lib/validation` | packages/lib/src/validation/username.ts |
 | `validateUsername` | `@workspace/lib/validation` | packages/lib/src/validation/username.ts |
 | `webLinkHref` | `@workspace/lib/validation` | packages/lib/src/validation/web-link.ts |
+| `WHISPER_COMMANDS` | `@workspace/lib/validation` | packages/lib/src/validation/command.ts |
 | `wholeNumberProblem` | `@workspace/lib/validation` | packages/lib/src/validation/number.ts |
 | `wireAddress` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `activeCommentCardIds` | `@workspace/lib/vector` | packages/lib/src/vector/comments.ts |

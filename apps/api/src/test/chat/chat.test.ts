@@ -394,15 +394,15 @@ describe('Chat', () => {
         });
     });
 
-    // The ids of the files an open tab heard were deleted from the chat, once it heard of `messages` deleted messages.
+    // The ids of the files an open tab heard were deleted from the chat, once it heard of `count` deleted messages.
     // A message's own event comes after those of its files.
-    async function filesDeletedWith(messages: number, sse: SSECollector, chatId: string, mediaFolderId: string) {
+    async function filesDeletedWith(count: number, sse: SSECollector, chatId: string, mediaFolderId: string) {
         await eventually(
             () =>
                 sse.events.filter(
                     (event) => event.type === SSEventType.CHAT_MESSAGE_DELETED && event.chat.chatId === chatId,
-                ).length >= messages,
-            `${messages} deleted messages to be told`,
+                ).length >= count,
+            `${count} deleted messages to be told`,
         );
         return sse.events.flatMap((event) =>
             event.type === SSEventType.DRIVE_FILE_DELETED && event.path.parentId === mediaFolderId

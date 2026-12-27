@@ -231,32 +231,31 @@ export function DriveListToolbar({
     );
 }
 
-type DriveListProps = CreateCallbacks &
-    ViewSettingProps & {
-        // Already sorted by the caller: the list draws them and selects ranges in this order.
-        items: readonly DrivePath[];
-        error?: Error | null;
-        onRowSelect?: (path: DrivePath) => void;
-        onRowActivate?: (path: DrivePath) => void;
-        activeRowId?: string;
-        onUploadFiles?: (files: File[]) => void;
-        getItemHref?: (item: DrivePath) => string | undefined;
-        ownerId: string;
-        mountId: string;
-        pathId?: string;
-        allowUpload?: boolean;
-        // What the rows' menus, keys and drops do. Absent in a listing with actions of its own.
-        actions?: DriveActionRunner;
-        onQuickLook?: (path: DrivePath) => void;
-        unreadPathIds?: ReadonlySet<string>;
-        hideOwner?: boolean;
-        hideShared?: boolean;
-        date?: DriveListDate;
-        // The rows of a listing with actions of its own, such as Trash, for the items they act on: the
-        // rows' menu draws them and the command palette offers them.
-        ownActions?: (items: readonly DrivePath[]) => PaletteSelectionAction[];
-        sort?: DriveSortControl;
-    };
+type DriveListProps = CreateCallbacks & {
+    // Already sorted by the caller: the list draws them and selects ranges in this order.
+    items: readonly DrivePath[];
+    error?: Error | null;
+    onRowSelect?: (path: DrivePath) => void;
+    onRowActivate?: (path: DrivePath) => void;
+    activeRowId?: string;
+    onUploadFiles?: (files: File[]) => void;
+    getItemHref?: (item: DrivePath) => string | undefined;
+    ownerId: string;
+    mountId: string;
+    pathId?: string;
+    allowUpload?: boolean;
+    // What the rows' menus, keys and drops do. Absent in a listing with actions of its own.
+    actions?: DriveActionRunner;
+    onQuickLook?: (path: DrivePath) => void;
+    unreadPathIds?: ReadonlySet<string>;
+    hideShared?: boolean;
+    date?: DriveListDate;
+    // The rows of a listing with actions of its own, such as Trash, for the items they act on: the
+    // rows' menu draws them and the command palette offers them.
+    ownActions?: (items: readonly DrivePath[]) => PaletteSelectionAction[];
+    sort?: DriveSortControl;
+    viewSetting?: DriveViewSetting;
+};
 
 export function DriveList({
     items,
@@ -276,7 +275,6 @@ export function DriveList({
     actions,
     onQuickLook,
     unreadPathIds,
-    hideOwner,
     hideShared,
     date,
     ownActions,
@@ -350,7 +348,6 @@ export function DriveList({
             ) : (
                 <DriveTable
                     {...sharedProps}
-                    hideOwner={hideOwner}
                     // A visitor is never told who else has an item, so the column would stay empty.
                     hideShared={hideShared || !user}
                     date={date}

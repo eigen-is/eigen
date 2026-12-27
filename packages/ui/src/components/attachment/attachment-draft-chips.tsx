@@ -12,8 +12,6 @@ type AttachmentDraftChipsProps = {
     className?: string;
 };
 
-// Renders any mix of staged attachment drafts: device Files, drive picks, settled
-// filenames, and references. Pure — resolution/upload is the caller's concern.
 export function AttachmentDraftChips({ items, onRemove, className }: AttachmentDraftChipsProps) {
     if (items.length === 0) return null;
     return (

@@ -4,15 +4,10 @@
 // own rows would offer a rename or a move to trash, which the server refuses here.
 
 import { downloadDriveFile } from '@workspace/lib/download';
-import {
-    sortDrivePaths,
-    useAttachmentSubjects,
-    useDownloadPaths,
-    useDriveViewPreferences,
-    useFolderContent,
-} from '@workspace/lib/drive';
+import { sortDrivePaths, useDownloadPaths, useDriveViewPreferences, useFolderContent } from '@workspace/lib/drive';
 import type { PaletteSelectionAction } from '@workspace/lib/types/command-palette';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import type { FileSubject } from '@workspace/lib/types/file-subject';
 import { DriveList } from '@workspace/ui/components/drive/drive-list';
 import { useFileActionRunner } from '@workspace/ui/components/file-actions';
 import { LoadingState } from '@workspace/ui/components/layout/app';
@@ -30,7 +25,6 @@ type ChatAttachmentsProps = {
 
 export function ChatAttachments({ ownerId, mountId, mediaFolderId, onShowInChat }: ChatAttachmentsProps) {
     const { data: files, isPending, error } = useFolderContent(ownerId, mountId, mediaFolderId ?? '');
-    const { subjectsOf } = useAttachmentSubjects(ownerId, mountId, mediaFolderId);
     const { openPreview } = usePreview();
     const { openPicker, dialogs } = useFileActionRunner(null);
     const downloadPaths = useDownloadPaths();
@@ -39,7 +33,8 @@ export function ChatAttachments({ ownerId, mountId, mediaFolderId, onShowInChat 
     const { sortKey, sortDir } = useDriveViewPreferences('chatFilesView');
     const sortedFiles = useMemo(() => sortDrivePaths(files ?? [], sortKey, sortDir), [files, sortKey, sortDir]);
 
-    const subjectsFor = (paths: readonly DrivePath[]) => subjectsOf(paths.map((path) => path.name));
+    const subjectsFor = (paths: readonly DrivePath[]) =>
+        paths.map((drive): FileSubject => ({ drive, attachment: true }));
     const preview = (file: DrivePath) => {
         const [subject] = subjectsFor([file]);
         openPreview(subject, subjectsFor(sortedFiles));
@@ -93,7 +88,6 @@ export function ChatAttachments({ ownerId, mountId, mediaFolderId, onShowInChat 
                 error={error}
                 ownerId={ownerId}
                 mountId={mountId}
-                hideOwner
                 hideShared
                 viewSetting="chatFilesView"
                 activeRowId={activeId}

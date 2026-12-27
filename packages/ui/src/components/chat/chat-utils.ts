@@ -2,9 +2,7 @@
 // for /whisper or a contact for /invite, which commands name someone in the chat, and whether the text is a whisper.
 
 import { getEmoteCommand, resolveEmoteKey } from '@workspace/lib/chat';
-
-const WHISPER_COMMANDS = new Set(['whisper', 'tell']);
-const INSPECT_COMMANDS = new Set(['inspect', 'look', 'finger']);
+import { INSPECT_COMMANDS, WHISPER_COMMANDS } from '@workspace/lib/validation';
 
 type SlashTargetContext = {
     query: string;

@@ -24,7 +24,7 @@ const room: { messages: ChatMessage[] } & Record<string, unknown> = {
     handleEditMessage: async () => {},
     handleDeleteMessage: async () => {},
     driveAttachments: [],
-    addDriveAttachments: async () => {},
+    addDriveAttachments: () => {},
     removeDriveAttachment: () => {},
 };
 const realAuth = { ...(await import('@workspace/lib/auth')) };

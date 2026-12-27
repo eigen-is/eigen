@@ -5,10 +5,10 @@
 // opens a column with the files posted in the room, which the URL names: beside the messages, or over them on a phone.
 // What waits to be sent stays. A file there leads to its message.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { ChatMessage } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_CHAT } from '@workspace/lib/types/drive';
-import type { FileSubject } from '@workspace/lib/types/file-subject';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { messageBox, pressInBox, shownText, typeInBox } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -104,15 +104,6 @@ const media: { data: DrivePath[] | undefined; isPending: boolean; error: Error |
     isPending: false,
     error: null,
 };
-const attachmentSubject = (name: string | null): FileSubject | undefined => {
-    const drive = files.find((file) => file.name === name);
-    return drive && { drive, attachment: true };
-};
-const attachmentSubjects = {
-    subjectOf: attachmentSubject,
-    subjectsOf: (names: readonly string[] | null | undefined) =>
-        (names ?? []).flatMap((name) => attachmentSubject(name) ?? []),
-};
 const zipped: string[][] = [];
 
 // The setter of the room on screen. A send that ends after its room was left calls the setter of that room.
@@ -139,7 +130,6 @@ mock.module('@workspace/lib/drive', () => ({
     useCheckPermissions: () => permissions,
     useCanWriteFolder: () => folder.canWrite,
     useFolderContent: () => media,
-    useAttachmentSubjects: () => attachmentSubjects,
     useDownloadPaths: () => (paths: readonly DrivePath[]) => zipped.push(paths.map((path) => path.name)),
 }));
 afterAll(() => {
@@ -393,7 +383,6 @@ test('the toggle opens the files beside the messages with the newest first, and 
     // Two columns side by side, each with its own bar, as in Drive.
     expect(document.querySelectorAll('.app-main [data-slot="detail-column"]').length).toBe(0);
     expect(fileNames()).toEqual(['beach.png', 'attic.png']);
-    expect(document.querySelector('[role="grid"]')?.textContent).not.toContain('Owner');
     // The column is too narrow for a date column to sort by, so its menu sorts, in the list too.
     expect(document.querySelectorAll('[data-slot="detail-column"] button[aria-label="View options"]').length).toBe(1);
     expect(messagesHidden()).toBe(false);
@@ -412,7 +401,8 @@ test('the files show as a grid until the viewer picks the list, which leaves the
     if (!options) throw new Error('no View options button');
     await pressTrigger(options);
     await clickRow('List');
-    expect(fileTiles()).toHaveLength(0);
+    // The pick shows once the setting's write has started, a task or more after the click.
+    await waitUntil(() => fileTiles().length === 0, 'the files to show as a list');
     expect(fileNames()).toEqual(['beach.png', 'attic.png']);
     expect(Object.keys(window.localStorage).filter((key) => key.startsWith('eigen-drive-view'))).toEqual([]);
 });
