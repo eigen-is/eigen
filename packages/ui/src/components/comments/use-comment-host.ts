@@ -30,7 +30,7 @@ export type CommentLifecycleBundle = ReturnType<typeof useCommentLifecycle> & {
     setHasDraft: (hasDraft: boolean) => void;
     // Asks before the card goes, in the dialog CommentLifecycleDialogs mounts.
     requestDelete: (cardId: string) => void;
-    deleteDialog: Omit<ReturnType<typeof useDialogValue<CommentCard>>, 'openDialog'>;
+    deleteDialog: ReturnType<typeof useDialogValue<CommentCard>>;
 };
 
 type Opener = 'click' | 'follow';
@@ -70,7 +70,7 @@ export function useCommentHost({ listPanel, ...lifecycleArgs }: CommentHostArgs)
     // Edit mode is pinned to a card id, so Edit can name a card before the URL opens it.
     const [editCardId, setEditCardId] = useState<string | null>(null);
     const [hasDraft, setHasDraft] = useState(false);
-    const { openDialog: askDelete, ...deleteDialog } = useDialogValue<CommentCard>();
+    const deleteDialog = useDialogValue<CommentCard>();
 
     const openThread = (chatName: string, by: Opener = 'click') => {
         setOpened({ chat: chatName, by });
@@ -126,7 +126,7 @@ export function useCommentHost({ listPanel, ...lifecycleArgs }: CommentHostArgs)
             openCardEditing: !!openCardId && openCardId === editCardId,
             setOpenCardEditing: (editing) => setEditCardId(editing ? openCardId : null),
             setHasDraft,
-            requestDelete: (cardId) => askDelete(cards[cardId]),
+            requestDelete: (cardId) => deleteDialog.openDialog(cards[cardId]),
             deleteDialog,
         },
         hasDraft,

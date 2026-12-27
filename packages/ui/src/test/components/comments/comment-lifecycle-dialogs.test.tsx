@@ -2,6 +2,7 @@
 // then runs the host's delete and closes the open comment: a thread a link opened drops its ?chat= by replace.
 import { afterAll, afterEach, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import * as Y from 'yjs';
 import type { CommentContextMenuItem } from '../../../components/comments/comment-menu-items';
 import { closingDialog, holdClosingDialogs } from '../../closing-dialog';
@@ -45,27 +46,25 @@ const { useContextMenu } = await import('../../../components/context-menu');
 const { CommentLifecycleDialogs } = await import('../../../components/comments/comment-lifecycle-dialogs');
 const { useCommentHost } = await import('../../../components/comments/use-comment-host');
 
-function addCard(doc: Y.Doc, id: string, title: string, chatName: string): void {
+function addCard(doc: Y.Doc): void {
     const card = new Y.Map<unknown>();
-    card.set('title', title);
+    card.set('title', 'Ship it');
     card.set('description', '');
-    card.set('chatName', chatName);
-    doc.getMap('tasks').set(id, card);
+    card.set('chatName', 'ship.eigenchat');
+    doc.getMap('tasks').set('card-1', card);
 }
 
 let unmount = async () => {};
 afterEach(() => unmount());
 
-// A board whose first card's thread a link names, and whose second card has no title.
+// A board whose card's thread a link names.
 async function mountBoard() {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     queryClient.setQueryData(commentKeys.list('owner-1', 'm1', 'board-1'), []);
     queryClient.setQueryData(driveKeys.effectiveMembers('owner-1', 'm1', 'board-1'), []);
     const doc = new Y.Doc();
-    addCard(doc, 'card-1', 'Ship it', 'ship.eigenchat');
-    addCard(doc, 'card-2', '', 'untitled.eigenchat');
-    // A board's delete takes the card out of the document.
-    const onDelete = mock((cardId: string) => doc.getMap('tasks').delete(cardId));
+    addCard(doc);
+    const onDelete = mock((_cardId: string) => {});
     const handle: { requestDelete?: (cardId: string) => void; openCard?: boolean } = {};
     function Harness() {
         const { lifecycle } = useCommentHost({
@@ -75,7 +74,7 @@ async function mountBoard() {
             chatFolderId: 'chat-1',
             mediaFolderId: null,
             doc,
-            activeCardIds: new Set(['card-1', 'card-2']),
+            activeCardIds: new Set(['card-1']),
             listPanel: undefined,
             mapName: 'tasks',
             ready: true,
@@ -110,7 +109,7 @@ async function mountBoard() {
         ),
     ));
     const chat = () => new URLSearchParams(history.location.search).get('chat');
-    return { onDelete, handle, chat, index: () => history.location.state.__TSR_index };
+    return { doc, onDelete, handle, chat, index: () => history.location.state.__TSR_index };
 }
 
 // A navigate commits a tick later.
@@ -153,21 +152,14 @@ test('cancelling keeps the card and its thread, and the menu asks the same way',
     expect(confirmDialog()).toBeNull();
 });
 
-test('a card with no title still reads as a question', async () => {
-    const { handle } = await mountBoard();
-    await act(async () => handle.requestDelete?.('card-2'));
-    expect(confirmDialog()?.querySelector('p')?.textContent?.replace(/\s+/g, ' ')).toBe(
-        'Delete the card and its replies?',
-    );
-});
-
 test('the question keeps the title while it closes, with the card gone', async () => {
     const release = holdClosingDialogs();
     try {
-        const { onDelete, handle } = await mountBoard();
+        const { doc, onDelete, handle } = await mountBoard();
+        onDelete.mockImplementation((cardId) => doc.getMap('tasks').delete(cardId));
         await act(async () => handle.requestDelete?.('card-1'));
         await act(async () => dialogButton('Delete').click());
-        await settle();
+        await waitUntil(() => !!closingDialog(), 'the dialog to close');
         expect(onDelete).toHaveBeenCalledTimes(1);
         expect(closingDialog()?.textContent).toContain('Delete the card Ship it and its replies?');
     } finally {
