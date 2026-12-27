@@ -27,6 +27,7 @@ type CommentThreadProps = {
     lead?: ReactNode;
     // Whether the reply box takes the focus as the thread shows, as it does in a dialog.
     autoFocus?: boolean;
+    onDraftChange?: (hasDraft: boolean) => void;
     className?: string;
 };
 
@@ -38,6 +39,7 @@ export function CommentThread({
     hasReplies,
     lead,
     autoFocus,
+    onDraftChange,
     className,
 }: CommentThreadProps) {
     const { resolveChatId, isChatMissing } = useMediaResolver();
@@ -64,6 +66,7 @@ export function CommentThread({
             hasReplies={hasReplies}
             lead={lead}
             autoFocus={autoFocus}
+            onDraftChange={onDraftChange}
             className={className}
         />
     );
@@ -77,6 +80,7 @@ function CommentThreadInner({
     hasReplies,
     lead,
     autoFocus,
+    onDraftChange,
     className,
 }: { chatId: string } & Omit<CommentThreadProps, 'chatName'>) {
     const chat = useChatRoom(ownerId, mountId, chatId, pathId);
@@ -128,6 +132,7 @@ function CommentThreadInner({
                 driveAttachments={chat.driveAttachments}
                 onRemoveDriveAttachment={chat.removeDriveAttachment}
                 autoFocus={autoFocus}
+                onDraftChange={onDraftChange}
             />
             <ConfirmDialog
                 open={!!editing.deleteTarget}
