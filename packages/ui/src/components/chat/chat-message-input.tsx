@@ -4,7 +4,7 @@
 // it had no use for. A whisper with files waits until they are removed.
 
 import { rethrowUntoasted } from '@workspace/lib/api-error';
-import type { ChatAttachment, RoomMember } from '@workspace/lib/types/chat';
+import type { AttachmentDraft, RoomMember } from '@workspace/lib/types/chat';
 import type { Reference } from '@workspace/lib/types/owner';
 import { Paperclip, Send } from 'lucide-react';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
@@ -32,8 +32,8 @@ type ChatMessageInputProps = {
     focusTrigger: number;
     onKeyDown?: (e: KeyboardEvent, content: string) => boolean | undefined;
     onAttachClick: () => void;
-    driveAttachments: readonly ChatAttachment[];
-    onRemoveDriveAttachment: (attachment: ChatAttachment) => void;
+    driveAttachments: readonly AttachmentDraft[];
+    onRemoveDriveAttachment: (attachment: AttachmentDraft) => void;
     // On, the box takes the focus as it opens. Off, it does so only after the user's own send or edit, such as in a
     // comment thread a link opened beside a document.
     autoFocus?: boolean;

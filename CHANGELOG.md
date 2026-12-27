@@ -104,6 +104,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Deleted comments on a public link** — a document opened through its public link no longer carries the text and author of comments you deleted
 - **Team calendars** — someone with only **Free/busy** on a team's calendar sees just when the team is busy, also through Eigen's API. One address there gave every member of the team all events in full
 - **Private events on a shared calendar** — people with **Can view** no longer see the details of an event marked private in Outlook or on a phone, only "Busy" and its time
+- **Files picked from Drive in Chat** — a file you pick from Drive goes into the chat when you send the message. It used to be copied as soon as you picked it, so people in the chat could open it even if you removed it before sending. Comments do the same
 - **Files in a whisper** — a whisper in Chat or a comment no longer takes files, because everyone in the chat could open them
 - **Requests made to slow the server down** — a very large request from someone without an account, or a calendar event, a mail or an upload built for it, no longer holds up Eigen for everyone. A profile picture can be at most 32 MB
 

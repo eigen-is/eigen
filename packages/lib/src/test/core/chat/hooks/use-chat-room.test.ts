@@ -1,6 +1,7 @@
 // A send clears the drive attachments waiting beside the composer at once. Pinned here: a post that fails puts them
 // back and still rejects, so the composer restores its own text, and a post that succeeds leaves them gone. A local
-// command, such as /help, posts and uploads nothing, leaves them waiting and tells the composer to keep its files. The
+// command, such as /help, posts and uploads nothing, leaves them waiting and tells the composer to keep its files. A
+// file picked from Drive is copied into the room only by the send, so one removed again never gets there. The
 // composer can't send until the room's media folder is known, so no staged file is ever skipped. A whisper or an emote
 // goes out as the text the box wrote, its person a mention token, for the server to parse.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
@@ -84,6 +85,13 @@ function path(over: Partial<DrivePath> & Pick<DrivePath, 'id' | 'name' | 'type' 
     };
 }
 const media = path({ id: 'media-1', name: 'media', type: 'folder', mimeType: '' });
+const report = path({
+    id: 'file-1',
+    name: 'report.pdf',
+    type: 'file',
+    mimeType: 'application/pdf',
+    parentId: 'home-1',
+});
 const doc = path({ id: 'doc-1', name: 'Plan.eigendoc', type: 'doc', mimeType: DRIVE_MIME_DOC });
 
 // A staged file goes up by XHR, which the fetch stub never sees, so its upload is a post answered the same way.
@@ -225,6 +233,52 @@ test('a message takes the staged files: it uploads them and posts', async () => 
     });
     expect(filesTaken).toBe(true);
     expect(posts).toHaveLength(2);
+    await unmount();
+});
+
+test('a file picked from Drive is copied into the room when the message goes, under the name it got there', async () => {
+    const copied = { ...report, id: 'copy-1', name: 'report (2).pdf', parentId: 'media-1' };
+    answerPostsWith(200, { copies: [copied], failed: [] });
+    const { room, unmount } = await renderRoom();
+    await act(async () => room().addDriveAttachments([report]));
+    expect(posts).toEqual([]);
+    expect(room().driveAttachments).toEqual([toAttachmentReference(doc), report]);
+
+    await act(async () => room().handleSendMessage('hello'));
+    expect(posts).toHaveLength(2);
+    expect(posts[0]).toEndWith('/path/copy');
+    expect(bodies[1]).toEqual({ content: 'hello', attachments: [toAttachmentReference(doc), 'report (2).pdf'] });
+    await unmount();
+});
+
+test('a file picked from Drive and removed again never reaches the room', async () => {
+    answerPostsWith(200);
+    const { room, unmount } = await renderRoom();
+    await act(async () => room().addDriveAttachments([report]));
+    await act(async () => room().removeDriveAttachment(report));
+    await act(async () => room().handleSendMessage('hello'));
+    expect(bodies).toEqual([{ content: 'hello', attachments: [toAttachmentReference(doc)] }]);
+    await unmount();
+});
+
+test('a picked file that fails to copy stops the message and waits again', async () => {
+    answerPostsWith(503);
+    const { room, unmount } = await renderRoom();
+    await act(async () => room().addDriveAttachments([report]));
+    let rejected = false;
+    await act(async () => {
+        await room()
+            .handleSendMessage('hello')
+            .catch(() => {
+                rejected = true;
+            });
+    });
+    expect(rejected).toBe(true);
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toEndWith('/path/copy');
+    expect(room().driveAttachments).toEqual([toAttachmentReference(doc), report]);
+    expect(room().disabled).toBe(false);
+    expect(toasts).toHaveLength(1);
     await unmount();
 });
 
