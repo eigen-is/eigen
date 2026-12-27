@@ -1,8 +1,9 @@
 // The Share dialog for one Drive item: who has access, the link's general access, and whether editors may share. An
 // owner or an editor by name edits the list and saves it; everyone else only sees it, such as a guest or anyone while
-// the item is in the trash. Drive's item menu, an editor's Share button and an access request open it, the last with
-// the requester waiting in the list. Its envelope opens Email collaborators for the same item, which outlives the
-// closed Share, and a host that moves to another item, as Back does in an editor, gets a fresh dialog for that item.
+// the item is in the trash. It opens from places such as Drive's item menu, an editor's Share button and an access
+// request, the last with the requester waiting in the list. Its envelope opens Email collaborators for the same item,
+// which outlives the closed Share, and a host that moves to another item, as Back does in an editor, gets a fresh
+// dialog for that item.
 
 import { useCanShare } from '@workspace/lib/drive';
 import type { DrivePath } from '@workspace/lib/types/drive';

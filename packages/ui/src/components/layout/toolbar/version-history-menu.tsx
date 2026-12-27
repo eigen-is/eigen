@@ -159,7 +159,6 @@ export function DeleteHistoryDialog({
     );
 }
 
-// VersionHistoryMenu's rows as plain buttons, for the gone screen outside any menu.
 export function StorageGoneVersions({ path }: { path: DrivePath }) {
     const { data } = useVersions(path.ownerId, path.mountId, path.id);
     const restoreDialog = useDialogValue<Snapshot>();
