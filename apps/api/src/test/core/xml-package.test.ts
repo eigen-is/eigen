@@ -68,6 +68,13 @@ describe("a package's parse budget", () => {
         expect(reads.mock.calls.map(([name]) => name)).not.toContain('b.xml');
     });
 
+    test("a part whose bytes don't inflate spends nothing", () => {
+        const damaged = { ...deflated('a.xml', '<a/>'), body: new Uint8Array([0xff]), size: MAX_PACKAGE_XML_BYTES };
+        const pkg = openXmlPackage(build([damaged, deflated('b.xml', '<b/>')]), parseXml, 'Too large');
+        expect(thrown(() => pkg.part('a.xml'))).toMatchObject({ code: 'corrupt' });
+        expect(pkg.part('b.xml')?.local).toBe('b');
+    });
+
     test('the parts past the tags left are 413 before they parse', () => {
         const parses = spyOn(xml, 'parseXml');
         spies.push(parses);

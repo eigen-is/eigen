@@ -1,9 +1,15 @@
 import { describe, expect, test } from 'bun:test';
-import { MAX_PATH_BYTES, MAX_PATH_COMMANDS, parsePathCommands } from '@workspace/lib/vector';
+import {
+    MAX_PATH_BYTES,
+    MAX_PATH_COMMANDS,
+    PATH_COORD_MAX,
+    PATH_COORD_MIN,
+    parsePathCommands,
+} from '@workspace/lib/vector';
 import type { Budget } from '../../../lib/core/budget';
 import { budget } from '../../../lib/core/budget';
 import type { DrawnPath, GeometryPath, Subpath } from '../../../lib/import/slides/geometry';
-import { closedPath, geometriesOf, MAX_SHAPE_PATHS } from '../../../lib/import/slides/geometry';
+import { closedPath, geometriesOf, inBox, MAX_SHAPE_PATHS } from '../../../lib/import/slides/geometry';
 
 // A shape's subpaths, spelled as a path in its unit box → what the canvas path elements store.
 
@@ -45,6 +51,16 @@ const leftAfter = (limit: number, read: (work: Budget) => unknown) => {
 const rect = (x0: number, y0: number, x1: number, y1: number) =>
     `M ${x0} ${y0} L ${x1} ${y0} L ${x1} ${y1} L ${x0} ${y1} Z`;
 const SQUARE = rect(0, 0, 1, 1);
+
+test.each([
+    ['a value is a fraction of its extent, to 4 decimals', 200, 300, 0.6667],
+    ['NaN is 0', Number.NaN, 300, 0],
+    ['a box of no extent has every value at 0', 200, 0, 0],
+    ['far below the box is the least the canvas keeps', -1e9, 300, PATH_COORD_MIN],
+    ['far above it is the most', 1e9, 300, PATH_COORD_MAX],
+])('a coordinate in its box: %s', (_, value, extent, expected) => {
+    expect(inBox(value, extent)).toBe(expected);
+});
 
 describe('the paths of a shape', () => {
     test('painting alike and apart concatenate, and each shade is a geometry of its own', () => {
@@ -128,6 +144,18 @@ describe('the winding of a filled path', () => {
             square(0, 1),
             square(0.2, 0.8),
         ]);
+    });
+
+    test('of contours side by side is clockwise for each', () => {
+        const backwards = 'M 0 0 L 0 0.4 L 0.4 0.4 L 0.4 0 Z';
+        expect(pathOf(filled(`${backwards} ${rect(0.6, 0.6, 1, 1)}`))).toBe(
+            'M 0.4 0 L 0.4 0.4 L 0 0.4 L 0 0 Z M 0.6 0.6 L 1 0.6 L 1 1 L 0.6 1 Z',
+        );
+    });
+
+    test('of a contour sharing its first corner with the one around it is still a hole', () => {
+        const outer = 'M 1 0 L 1 1 L 0 1 L 0 0 Z';
+        expect(pathOf(filled(`${outer} M 1 0 L 0.5 0.5 L 0.5 0 Z`))).toBe(`${outer} M 0.5 0 L 0.5 0.5 L 1 0 Z`);
     });
 
     test('is not worked out for more subpaths than can fit', () => {
