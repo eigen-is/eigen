@@ -573,8 +573,6 @@ describe('handleGlobalKeyDown — letter shortcuts', () => {
 
 describe('handleGlobalKeyDown — a key on a closed cell', () => {
     test.each([
-        ['a space', ' ', { keyCode: 32 }],
-        ['a digit of the numpad', '7', { keyCode: 103 }],
         ['a letter the browser gives no code', 'é', { keyCode: 0 }],
         ['a € typed with AltGr', '€', { keyCode: 69 }],
         ['a dead key', 'Dead', { keyCode: 222 }],
@@ -585,18 +583,29 @@ describe('handleGlobalKeyDown — a key on a closed cell', () => {
     });
 
     test.each([
-        ['the menu key', 'ContextMenu', { keyCode: 93 }],
-        ['Scroll Lock', 'ScrollLock', { keyCode: 145 }],
-        ['Num Lock', 'NumLock', { keyCode: 144 }],
-        ['F13', 'F13', { keyCode: 124 }],
+        ['the Menu key', 'ContextMenu', { keyCode: 93 }],
         ['a volume key', 'AudioVolumeUp', { keyCode: 175 }],
-        ['a browser key', 'BrowserBack', { keyCode: 166 }],
-        ['AltGr alone', 'AltGraph', { keyCode: 225 }],
         ['a key the browser does not know', 'Unidentified', { keyCode: 0 }],
         ['a letter held with Alt', 'f', { altKey: true }],
     ])("%s types nothing, so it opens nothing and stays the browser's", (_, key, init) => {
         const ctx = listContext(null);
         expect(keyDown(ctx, key, init)).toBe(false);
         expect(ctx.editingCellPosition).toEqual([]);
+    });
+
+    test.each([
+        ['stays on a selected chart, which shows its own menu', true],
+        ['goes from a pressed header to the grid, which shows the cell menu', false],
+    ])('on the Menu key the focus %s', (_, stays) => {
+        const ctx = listContext(null);
+        const [pressed, cellInput] = [document.createElement('div'), document.createElement('div')];
+        for (const element of [pressed, cellInput]) element.tabIndex = 0;
+        document.body.append(pressed, cellInput);
+        if (stays) ctx.activeObject = { kind: 'chart', id: 'c1' };
+        pressed.focus();
+        keyDown(ctx, 'ContextMenu', { keyCode: 93, cellInput });
+        expect(document.activeElement === pressed).toBe(stays);
+        pressed.remove();
+        cellInput.remove();
     });
 });

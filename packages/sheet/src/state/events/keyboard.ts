@@ -365,8 +365,8 @@ export function handleGlobalKeyDown(
         if (ctx.editingCellPosition.length === 0 && !ctx.cellSelectMoving && !ctx.cellSelectExtending) {
             const [direction, step] = arrowStep(key);
             moveHighlightCell(ctx, direction, step);
-            // A viewer's editor takes no text, so the browser would scroll the grid as well.
-            e.preventDefault();
+            // A viewer's editor takes no text, so the browser would scroll the grid as well. With Alt it goes back a page.
+            if (!e.altKey) e.preventDefault();
         }
     } else if (typesIntoEditor(e)) {
         const last = ctx.selections?.at(-1);
@@ -379,6 +379,9 @@ export function handleGlobalKeyDown(
             refuseWhileLoading(ctx, editsOnceLoaded);
             e.preventDefault();
         }
+    } else if (ctx.activeObject) {
+        // The focus stays on a selected chart or image, so the Menu key opens its own menu.
+        return;
     }
 
     if (cellInput !== document.activeElement) cellInput.focus();
