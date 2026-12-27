@@ -122,6 +122,17 @@ describe('Eigendoc export route — response contract', () => {
         expect(core).toContain('<dc:title>Doc Contract</dc:title>');
     });
 
+    test('odt export serves an OpenDocument text with its content type', async () => {
+        const res = await exportRequest(ctx.alice.user, mountId, docPath.id, 'odt');
+        expect(res.status).toBe(200);
+        expect(res.headers.get('content-type')).toBe('application/vnd.oasis.opendocument.text');
+        expect(res.headers.get('content-disposition')).toBe('attachment; filename="Doc Contract.odt"');
+        const zip = openZip(Buffer.from(await res.arrayBuffer()));
+        expect(new TextDecoder().decode(zip.read('mimetype'))).toBe('application/vnd.oasis.opendocument.text');
+        expect(new TextDecoder().decode(zip.read('meta.xml'))).toContain('<dc:title>Doc Contract</dc:title>');
+        expect(zip.names().filter((name) => name.startsWith('Pictures/'))).toHaveLength(1);
+    });
+
     test.each(['xlsx', 'pptx'])('an unsupported format, %s, is rejected with 400', async (format) => {
         const res = await exportRequest(ctx.alice.user, mountId, docPath.id, format);
         expect(res.status).toBe(400);

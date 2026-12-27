@@ -61,6 +61,7 @@ export type DocumentUploadOptions = DocumentImportOptions & { format: ImportForm
 
 export const EXPORT_FORMAT_LABELS: Record<ExportFormat, string> = {
     docx: 'Microsoft Word (.docx)',
+    odt: 'OpenDocument Text (.odt)',
     xlsx: 'Microsoft Excel (.xlsx)',
     pptx: 'Microsoft PowerPoint (.pptx)',
     pdf: 'PDF (.pdf)',

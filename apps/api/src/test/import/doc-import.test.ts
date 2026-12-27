@@ -3,6 +3,7 @@ import type { JSONContent } from '@tiptap/core';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { ConvertResult, DocumentImportOptions, ImportResult } from '@workspace/lib/types/drive-convert';
 import { SSEventType } from '@workspace/lib/types/sse';
+import sharp from 'sharp';
 import { getPublicOrigin } from '../../lib/config/server-config';
 import { ApiError } from '../../lib/core';
 import { MAX_DECOMPRESSED_BYTES, openZip, writeZip } from '../../lib/core/zip';
@@ -26,7 +27,7 @@ import {
     GOLDEN_DOCX_LINK,
     nodesOfType,
 } from '../fixtures/golden-docx';
-import { buildOdt, ODT_TYPE } from '../fixtures/odf';
+import { buildOdt, ODT_TYPE, shapeOf } from '../fixtures/odf';
 import { buildDeclaredSizeBombZip } from '../fixtures/zip-bomb';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
@@ -39,6 +40,7 @@ import {
     drivePost,
     drivePut,
     driveUpload,
+    exportRequest,
     getTestContext,
     listVersions,
     restoreVersion,
@@ -656,6 +658,24 @@ describe('an odt takes the path a docx takes', () => {
     const png = { name: 'Pictures/a.png', data: Buffer.from(TEST_PNG_BYTES) };
     const picture =
         '<text:p><draw:frame svg:width="2cm" svg:height="2cm"><draw:image xlink:href="Pictures/a.png"/></draw:frame></text:p>';
+
+    test('downloaded as an odt and converted back, a doc is what it was', async () => {
+        const uploaded = await upload(await buildGoldenDocx(TEST_PNG_BYTES), 'golden.docx');
+        const { path: source } = await assertJson<ConvertResult>(await convertRequest(uploaded.id));
+        const download = await exportRequest(ctx.alice.user, mountId, source.id, 'odt');
+        expect(download.headers.get('content-type')).toBe(ODT_TYPE);
+        const odt = await upload(await download.arrayBuffer(), 'golden-again.odt', ODT_TYPE);
+        const { path: converted, summary } = await assertJson<ConvertResult>(await convertRequest(odt.id));
+        expect([converted.name, summary]).toEqual(['golden-again.eigendoc', null]);
+        expect(shapeOf(await readDocJson(converted.id))).toBe(shapeOf(await readDocJson(source.id)));
+        // An export re-encodes its pictures.
+        const sizeOf = async (bytes: Uint8Array) => {
+            const { width, height } = await sharp(bytes).metadata();
+            return [width, height];
+        };
+        const picture = await readDocMedia(converted.id, await docImageName(converted.id));
+        expect(await sizeOf(picture)).toEqual(await sizeOf(TEST_PNG_BYTES));
+    });
 
     test('an import replaces the document, and says what did not come over', async () => {
         const docPath = await createDoc('odt-import-target');

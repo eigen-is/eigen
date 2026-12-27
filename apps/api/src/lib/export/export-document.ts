@@ -2,7 +2,7 @@
 // transform process renders it, and a PDF is that document through WeasyPrint. The media the document names is
 // prepared here, beside the Mount, and what the writer left out comes back as a summary for the user.
 
-import { DOCX_MIME, PPTX_MIME, XLSX_MIME } from '@workspace/lib/constants/mime';
+import { DOCX_MIME, ODT_MIME, PPTX_MIME, XLSX_MIME } from '@workspace/lib/constants/mime';
 import { DRIVE_MIME_DOC, DRIVE_MIME_SHEETS, DRIVE_MIME_SLIDES, DRIVE_MIME_VECTOR } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { EIGEN_DOC_TYPE_INFO, isCollabType, stripEigenExtension } from '@workspace/lib/types/drive';
@@ -39,6 +39,7 @@ const EXPORT_ENVELOPES = {
     pdf: { transformFormat: 'pdf-html', contentType: 'application/pdf', extension: 'pdf' },
     xlsx: { transformFormat: 'xlsx', contentType: XLSX_MIME, extension: 'xlsx' },
     docx: { transformFormat: 'docx', contentType: DOCX_MIME, extension: 'docx' },
+    odt: { transformFormat: 'odt', contentType: ODT_MIME, extension: 'odt' },
     pptx: { transformFormat: 'pptx', contentType: PPTX_MIME, extension: 'pptx' },
 } as const;
 
@@ -140,7 +141,7 @@ async function serveExport(
 
 // The one main-thread entry every export takes: run the shared transform seam, and prepare
 // the media the child names once it has read the document. The child returns the finished
-// bytes, the UTF-8 document for html and pdf-html or the zip for xlsx, docx and pptx, and a
+// bytes, the UTF-8 document for html and pdf-html or the zip for an office file such as a docx, and a
 // deck's pdf-html the zoom WeasyPrint prints it at, with the warnings that count what it left out.
 export async function runDocumentExport(
     job: ExportJob,

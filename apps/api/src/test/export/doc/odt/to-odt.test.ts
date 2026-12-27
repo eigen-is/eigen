@@ -1,0 +1,257 @@
+import { describe, expect, test } from 'bun:test';
+import type { JSONContent } from '@tiptap/core';
+import type { NormalStyle } from '@workspace/lib/docs/eigendoc';
+import { DEFAULT_NORMAL_STYLE } from '@workspace/lib/docs/eigendoc';
+import type { XmlElement } from '../../../../lib/core/xml';
+import { parseXml, xmlElements } from '../../../../lib/core/xml';
+import { openZip } from '../../../../lib/core/zip';
+import { docSchema } from '../../../../lib/document/doc-schema';
+import type { TransformWarning } from '../../../../lib/document/transform/protocol';
+import { lossCounter, toTransferableText } from '../../../../lib/document/transform/protocol';
+import { writeOdt } from '../../../../lib/export/doc/odt/to-odt';
+import type { OfficeMedia } from '../../../../lib/export/export-image';
+import type { OdfName } from '../../../../lib/odf/odf';
+import { odfAttr, odfName } from '../../../../lib/odf/odf';
+import { buildAllFeaturesDocJson, buildAllFeaturesDocMedia } from '../../../fixtures/golden-documents';
+import { present } from '../../../wait-test-helpers';
+
+type Written = {
+    content: XmlElement;
+    styles: XmlElement;
+    settings: XmlElement;
+    files: string[];
+    warnings: TransformWarning[];
+};
+
+function write(
+    content: JSONContent[],
+    { media = [], normal = DEFAULT_NORMAL_STYLE }: { media?: OfficeMedia[]; normal?: NormalStyle } = {},
+): Written {
+    const { lost, warnings } = lossCounter();
+    const file = writeOdt(
+        { json: { type: 'doc', content }, style: normal },
+        { title: 'Notes.eigendoc', media, publicOrigin: 'https://eigen.test', lost },
+    );
+    const zip = openZip(Buffer.from(file));
+    const part = (name: string) => present(parseXml(present(zip.read(name), name).toString()), name);
+    return {
+        content: part('content.xml'),
+        styles: part('styles.xml'),
+        settings: part('settings.xml'),
+        files: zip.names().filter((name) => name.startsWith('Pictures/')),
+        warnings: warnings(),
+    };
+}
+
+// Every element of the name under the root, in document order.
+function all(root: XmlElement, name: OdfName): XmlElement[] {
+    return xmlElements(root).flatMap((element) => [
+        ...(odfName(element) === name ? [element] : []),
+        ...all(element, name),
+    ]);
+}
+
+// What the named style, automatic or common, states in one of its properties elements.
+function stated({ content, styles }: Written, name: string | undefined, attribute: OdfName): string | undefined {
+    const style = [...all(content, 'style:style'), ...all(styles, 'style:style')].find(
+        (element) => odfAttr(element, 'style:name') === name,
+    );
+    return xmlElements(present(style, `style ${name}`))
+        .map((properties) => odfAttr(properties, attribute))
+        .find((value) => value !== undefined);
+}
+
+const text = (value: string): JSONContent => ({ type: 'text', text: value });
+const p = (value: string): JSONContent => ({ type: 'paragraph', content: [text(value)] });
+const cell = (value: string, attrs = {}): JSONContent => ({ type: 'tableCell', attrs, content: [p(value)] });
+const table = (...rows: JSONContent[][]): JSONContent => ({
+    type: 'table',
+    content: rows.map((content) => ({ type: 'tableRow', content })),
+});
+const figure = (attrs: JSONContent['attrs']): JSONContent => ({
+    type: 'paragraph',
+    content: [{ type: 'figure', attrs }],
+});
+const picture = (name: string, width = 400, height = 200): OfficeMedia => ({
+    name,
+    contentType: 'image/png',
+    data: toTransferableText(name),
+    width,
+    height,
+});
+
+describe('styles', () => {
+    test("the text takes the doc's Normal, its font and size and spacing", () => {
+        const normal = { ...DEFAULT_NORMAL_STYLE, font: 'Source Serif 4', size: 12, color: '#112233', spaceAfter: 10 };
+        const written = write([p('a')], { normal });
+        const [paragraph] = all(written.content, 'text:p');
+        expect(paragraph && odfAttr(paragraph, 'text:style-name')).toBe('Standard');
+        const own = (name: OdfName) => stated(written, 'Standard', name);
+        expect(own('style:font-name')).toBe('Source Serif 4');
+        expect(own('fo:font-size')).toBe('12pt');
+        expect(own('fo:color')).toBe('#112233');
+        expect(own('fo:margin-bottom')).toBe('10pt');
+        const [face] = all(written.styles, 'style:font-face');
+        expect(face && odfAttr(face, 'svg:font-family')).toBe("'Source Serif 4'");
+    });
+
+    test('blocks of one look share one automatic style', () => {
+        const bold = (value: string) => ({ ...text(value), marks: [{ type: 'bold' }] });
+        const written = write([
+            { type: 'paragraph', content: [bold('a'), text('b'), bold('c')] },
+            table([cell('a'), cell('b')], [cell('c'), cell('d')]),
+        ]);
+        const families = all(written.content, 'style:style').map((style) => odfAttr(style, 'style:family'));
+        expect(families.toSorted()).toEqual(['table', 'table-cell', 'text']);
+    });
+});
+
+test('a space after a break is an element, as a program may drop a plain one', () => {
+    const content = [text('a'), { type: 'hardBreak' }, text(' b')];
+    const written = write([{ type: 'paragraph', content }]);
+    const [paragraph] = all(written.content, 'text:p');
+    expect(xmlElements(present(paragraph, 'paragraph')).map(odfName)).toEqual(['text:line-break', 'text:s']);
+});
+
+test('LibreOffice is told to take the larger of two spacings that meet, as Eigen does', () => {
+    const [stated] = all(write([p('a')]).settings, 'config:config-item').filter(
+        (item) => odfAttr(item, 'config:name') === 'AddParaTableSpacing',
+    );
+    expect(textOf(present(stated, 'the setting'))).toBe('false');
+});
+
+test('a list closes around a table, which stands where the text of its item does', () => {
+    const items = [{ type: 'listItem', content: [p('a'), table([cell('b')]), p('c')] }];
+    const written = write([{ type: 'bulletList', content: items }]);
+    const [body] = all(written.content, 'office:text');
+    expect(xmlElements(present(body, 'body')).map(odfName)).toEqual(['text:list', 'table:table', 'text:list']);
+    const [level] = all(written.content, 'style:list-level-label-alignment');
+    const [placed] = all(written.content, 'table:table');
+    const margin = level && odfAttr(level, 'fo:margin-left');
+    expect(margin).toBe('16.5pt');
+    expect(stated(written, placed && odfAttr(placed, 'table:style-name'), 'fo:margin-left')).toBe(margin);
+});
+
+describe('tables', () => {
+    test.each<[string, number[], string[]]>([
+        ['keep the widths they store', [100, 200], ['75pt', '150pt']],
+        ['wider than the page shrink to it', [1000, 1000], ['240.75pt', '240.75pt']],
+    ])('%s', (_name, widths, expected) => {
+        const written = write([table(widths.map((width) => cell('a', { colwidth: [width] })))]);
+        const columns = all(written.content, 'table:table-column').map((column) =>
+            stated(written, odfAttr(column, 'table:style-name'), 'style:column-width'),
+        );
+        expect(columns).toEqual(expected);
+    });
+
+    test('columns past the thousandth are left out and counted', () => {
+        const { content, warnings } = write([table(Array.from({ length: 1001 }, () => cell('a')))]);
+        expect(all(content, 'table:table-column')).toHaveLength(1000);
+        expect(warnings).toEqual([{ code: 'tables-simplified', count: 1 }]);
+    });
+
+    test('a merged cell leaves a covered one in each place it takes', () => {
+        const written = write([table([cell('a', { colspan: 2, rowspan: 2 }), cell('b')], [cell('c')])]);
+        const rows = all(written.content, 'table:table-row').map((row) => xmlElements(row).map(odfName));
+        expect(rows).toEqual([
+            ['table:table-cell', 'table:covered-table-cell', 'table:table-cell'],
+            ['table:covered-table-cell', 'table:covered-table-cell', 'table:table-cell'],
+        ]);
+    });
+});
+
+describe('pictures', () => {
+    const size = ({ content }: Written) => {
+        const [frame] = all(content, 'draw:frame');
+        return frame && [odfAttr(frame, 'svg:width'), odfAttr(frame, 'svg:height')];
+    };
+
+    test.each<[string, JSONContent['attrs'], string[]]>([
+        ['its stored size', { width: 100, height: 80 }, ['75pt', '60pt']],
+        ['its own size when it stores none', {}, ['300pt', '150pt']],
+        ["the page's width when it is wider", { width: 1000, height: 500 }, ['481.5pt', '240.75pt']],
+        [
+            'its own proportions when it is cropped, as the whole picture is drawn',
+            { width: 100, height: 100, crop: '0.25 0 0.25 0' },
+            ['75pt', '37.5pt'],
+        ],
+    ])('one takes %s', (_name, attrs, expected) => {
+        const written = write([figure({ mediaName: 'a.png', ...attrs })], { media: [picture('a.png')] });
+        expect(size(written)).toEqual(expected);
+        expect(written.files).toHaveLength(1);
+    });
+
+    test('a vector picture carries its bitmap for a program that draws none', () => {
+        const svg = {
+            ...picture('a.svg'),
+            contentType: 'image/svg+xml',
+            data: toTransferableText('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="2"/>'),
+            png: toTransferableText('png'),
+        };
+        const { content, files } = write([figure({ mediaName: 'a.svg' })], { media: [svg] });
+        const parts = all(content, 'draw:image').map((image) => odfAttr(image, 'xlink:href'));
+        expect(parts.map((part) => part?.split('.').at(-1))).toEqual(['svg', 'png']);
+        expect(parts.toSorted()).toEqual(files.toSorted());
+    });
+
+    test('a crop is counted', () => {
+        const cropped = figure({ mediaName: 'a.png', width: 100, height: 100, crop: '0.25 0 0.25 0' });
+        const { warnings } = write([cropped], { media: [picture('a.png')] });
+        expect(warnings).toEqual([{ code: 'crops-dropped', count: 1 }]);
+    });
+
+    test('one whose file is gone is left out and counted', () => {
+        const written = write([figure({ mediaName: 'gone.png' })]);
+        expect(all(written.content, 'draw:frame')).toEqual([]);
+        expect(written.files).toEqual([]);
+        expect(written.warnings).toEqual([{ code: 'images-dropped', count: 1 }]);
+    });
+});
+
+test('a link no browser may follow is written as its text', () => {
+    const linked = (href: string) => ({ ...text('a'), marks: [{ type: 'link', attrs: { href } }] });
+    const { content } = write([
+        { type: 'paragraph', content: [linked('javascript:alert(1)'), linked('/drive/x'), linked('https://eigen.is')] },
+    ]);
+    expect(all(content, 'text:a').map((link) => odfAttr(link, 'xlink:href'))).toEqual([
+        'https://eigen.test/drive/x',
+        'https://eigen.is',
+    ]);
+    expect(all(content, 'text:p').map(textOf)).toEqual(['aaa']);
+});
+
+describe('what the odt does not carry yet', () => {
+    test('a doc with everything keeps its text and counts what it lost', () => {
+        const doc = docSchema().nodeFromJSON(buildAllFeaturesDocJson());
+        const { content, warnings } = write(doc.toJSON().content, { media: buildAllFeaturesDocMedia() });
+        const [body] = all(content, 'office:text');
+        const written = bare(textOf(present(body, 'body')));
+        const missing: string[] = [];
+        doc.descendants((node) => {
+            if (node.isText && !written.includes(bare(node.text ?? ''))) missing.push(node.text ?? '');
+        });
+        expect(missing).toEqual([]);
+        expect(warnings.map(({ code }) => code).toSorted()).toEqual(['blocks-flattened', 'charts-dropped']);
+    });
+
+    test('blocks and text where the schema allows none still come out', () => {
+        const loose = [text('a'), { type: 'bulletList', content: [p('b')] }, { type: 'paragraph', content: [p('c')] }];
+        const { content } = write([
+            { type: 'listItem', content: loose },
+            { type: 'unknown', content: [text('d')] },
+        ]);
+        const [body] = all(content, 'office:text');
+        expect(textOf(present(body, 'body'))).toBe('abcd');
+    });
+});
+
+function textOf(element: XmlElement): string {
+    return element.children
+        .map((child) => (typeof child === 'string' ? child : 'children' in child ? textOf(child) : ''))
+        .join('');
+}
+
+// Spaces and tabs are elements in an odt.
+function bare(value: string): string {
+    return value.replace(/\s/g, '');
+}

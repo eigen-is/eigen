@@ -16,8 +16,8 @@ import type { DocumentReferences } from '../references';
 // transform returns the document it renders from.
 export type SheetExportFormat = 'html' | 'xlsx' | 'pdf-html';
 export type DocumentExportFormat = 'html' | 'pdf-html';
-// Only eigendoc exports to docx and only eigenslides to pptx; the other routes reject them.
-export type EigendocExportFormat = DocumentExportFormat | 'docx';
+// Only eigendoc exports to docx and odt and only eigenslides to pptx; the other routes reject them.
+export type EigendocExportFormat = DocumentExportFormat | 'docx' | 'odt';
 export type SlidesExportFormat = DocumentExportFormat | 'pptx';
 // A drawing exports as one page WeasyPrint renders to PDF; its SVG is the editor's own (packages/ui's canvas image).
 export type VectorExportFormat = 'pdf-html';

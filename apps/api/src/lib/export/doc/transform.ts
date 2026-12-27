@@ -1,5 +1,5 @@
-// A doc's export inside the transform process: the HTML download, the document WeasyPrint prints, and the docx. Each
-// returns its bytes and the warnings that count what it left out.
+// A doc's export inside the transform process: the HTML download, the document WeasyPrint prints, the docx and
+// the odt. Each returns its bytes and the warnings that count what it left out.
 
 import type { JSONContent } from '@tiptap/core';
 import { DOCUMENT_FONT, EIGEN_FONTS, fontLineHeight } from '@workspace/lib/constants/fonts';
@@ -47,8 +47,8 @@ import { figureMediaKey, pastedFigureMedia } from './pasted-media';
 import { renderDocHtml, withAbsoluteLinks } from './render';
 
 // HTML and PDF render the same document: WeasyPrint prints what the HTML download serves, but for the small caps the
-// PDF fakes and the equations it draws as SVG. The docx writer loads lazily, so an HTML export never evaluates it, its
-// styles or its fonts. Every format draws a pasted data: image re-encoded, without its EXIF.
+// PDF fakes and the equations it draws as SVG. The docx and odt writers load lazily, so an HTML export never evaluates
+// one, its styles or its fonts. Every format draws a pasted data: image re-encoded, without its EXIF.
 export async function renderEigendocExport(
     doc: Y.Doc,
     format: EigendocExportFormat,
@@ -62,15 +62,15 @@ export async function renderEigendocExport(
     const bands = readEigendocBands(doc);
     const media = await loadMedia(mediaNamesIn([json, bands]));
     const pasted = await pastedFigureMedia([json, ...Object.values(bands)]);
-    if (format === 'docx') {
-        const { writeDocx } = await import('./docx/to-docx');
-        const docxMedia = await withSvgFallbacks([...media, ...pasted]);
-        const losses = lossCounter();
-        const docx = writeDocx(
-            { json, bands, page, style },
-            { title, media: docxMedia, publicOrigin, lost: losses.lost },
-        );
-        return { data: toTransferableBuffer(docx), warnings: losses.warnings() };
+    if (format === 'docx' || format === 'odt') {
+        const { lost, warnings } = lossCounter();
+        const options = { title, media: await withSvgFallbacks([...media, ...pasted]), publicOrigin, lost };
+        const content = { json, bands, page, style };
+        const file =
+            format === 'docx'
+                ? (await import('./docx/to-docx')).writeDocx(content, options)
+                : (await import('./odt/to-odt')).writeOdt(content, options);
+        return { data: toTransferableBuffer(file), warnings: warnings() };
     }
     const dataUriMap = toDataUriMap([...media, ...pasted]);
     const pdf = htmlExportMode(format) === 'pdf';
