@@ -105,7 +105,6 @@ Calendar does what people do in Google Calendar every day.
 - **Copy a chart or a drawing as a picture** ([CLIPBOARD.md](CLIPBOARD.md)) (S–M): A copied chart pastes nothing into Mail, Slack or another office suite, and a mail being written shows no pictures in its text at all. A Copy as image row beside Download image writes a PNG.
 - **Print in Sheets, Slides, Vector and Stickies** (M): Only Docs prints its own layout; the others print the whole page, toolbar included.
 - **A Help menu with keyboard shortcuts in every editor** (M): One shared menu, last on every bar, whose ⌘/ dialog lists the shortcuts each app really uses.
-- **One link card for Docs and Sheets** (M): Docs and Sheets each have their own. One card in `packages/ui`, on its own branch (owner).
 - **File History: email digests, and one history panel** ([FILE-HISTORY.md](FILE-HISTORY.md)) (M, migration): Mail about watched files at a pace you choose, and Activity inside Version History.
 - **Look at an old version before you restore it** (M, route): Picking a version only asks whether to restore it, so you find out what it held by replacing what you have. Show it read-only first, in every editor.
 - **Search: items shared into the home** ([SEARCH.md](SEARCH.md)) (M): A path another user shared with you is never searched.

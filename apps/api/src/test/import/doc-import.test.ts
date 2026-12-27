@@ -11,7 +11,7 @@ import { toTransferableBuffer } from '../../lib/document/transform/protocol';
 import { documentTransformRunner } from '../../lib/document/transform/runner';
 import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home/get-home';
-import { docxToPmJson } from '../../lib/import/doc/from-docx';
+import { docxToPmJson } from '../../lib/import/doc/docx/from-docx';
 import { importDocxToEigendocUpdate } from '../../lib/import/doc/transform';
 import { importIntoDocument } from '../../lib/import/import-document';
 import { descendantIds } from '../../lib/mount/helpers';

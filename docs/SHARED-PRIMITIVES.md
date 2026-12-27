@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2921 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2931 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (357)
+## Components (359)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -167,6 +167,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `DropdownMenuSubTrigger` | `@workspace/ui/components/dropdown-menu` | packages/ui/src/components/dropdown-menu.tsx |
 | `DropdownMenuTrigger` | `@workspace/ui/components/dropdown-menu` | packages/ui/src/components/dropdown-menu.tsx |
 | `MenuRows` | `@workspace/ui/components/dropdown-menu` | packages/ui/src/components/dropdown-menu.tsx |
+| `EditorLinkCard` | `@workspace/ui/components/editor` | packages/ui/src/components/editor/editor-link-card.tsx |
 | `LightEditor` | `@workspace/ui/components/editor` | packages/ui/src/components/editor/light-editor.tsx |
 | `Field` | `@workspace/ui/components/field` | packages/ui/src/components/field.tsx |
 | `FieldContent` | `@workspace/ui/components/field` | packages/ui/src/components/field.tsx |
@@ -254,6 +255,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ToolbarSeparator` | `@workspace/ui/components/layout/toolbar` | packages/ui/src/components/layout/toolbar/toolbar-separator.tsx |
 | `ToolbarTitle` | `@workspace/ui/components/layout/toolbar` | packages/ui/src/components/layout/toolbar/toolbar-title.tsx |
 | `TooltipButton` | `@workspace/ui/components/layout/toolbar` | packages/ui/src/components/layout/toolbar/tooltip-button.tsx |
+| `LinkCard` | `@workspace/ui/components/link-card` | packages/ui/src/components/link-card.tsx |
 | `LinkAddressField` | `@workspace/ui/components/link-fields` | packages/ui/src/components/link-fields.tsx |
 | `LinkTextField` | `@workspace/ui/components/link-fields` | packages/ui/src/components/link-fields.tsx |
 | `LinkedText` | `@workspace/ui/components/linked-text` | packages/ui/src/components/linked-text.tsx |
@@ -788,7 +790,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (569)
+## Types (570)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -842,6 +844,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `CellBorderAttribute` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/table-cell.ts |
 | `CellSide` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/table-cell.ts |
 | `ChartAttrs` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/chart.ts |
+| `DocLink` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/link-click.ts |
 | `Equation` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/equation-paste.ts |
 | `FigureAlignment` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/figure-frame.ts |
 | `FigureAttrs` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/figure.ts |
@@ -1362,7 +1365,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1595)
+## Utilities & constants (1602)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1979,6 +1982,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `CELL_BORDER_SIDES` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/table-cell.ts |
 | `chartBox` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/chart.ts |
 | `chartSvg` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/chart.ts |
+| `closeLinkCard` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/link-click.ts |
 | `cmText` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/page.ts |
 | `codeLanguageClass` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/code-block.ts |
 | `columnFit` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/table.ts |
@@ -2017,6 +2021,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `keepAttributesSound` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/sound-attributes.ts |
 | `keepOnPaper` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/figure-frame.ts |
 | `LINE_SPACING_PROPERTY` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/paragraph-format.ts |
+| `linkAt` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/link-click.ts |
+| `linkCardAnchor` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/link-click.ts |
+| `linkHref` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/link-click.ts |
 | `listTypeOfStyle` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/ordered-list.ts |
 | `matchPaperSize` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/page.ts |
 | `mathAsText` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/equation-paste.ts |
@@ -2028,8 +2035,10 @@ rather than inlining `queryClient.invalidateQueries`.
 | `MIN_TEXT_MM` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/page.ts |
 | `mmToPt` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/page.ts |
 | `mmToPx` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/page.ts |
+| `MOD_KEY` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/link-click.ts |
 | `newStoryId` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/stories.ts |
 | `normalStyleProperties` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/normal-style.ts |
+| `openLink` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/link-click.ts |
 | `outlineEntry` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/outline.ts |
 | `PAGE_BAND_CLASS` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/bands.ts |
 | `PAGE_BREAK_CLASS` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/page-break.ts |
@@ -2909,6 +2918,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `offlinePresence` | `@workspace/ui/test/awareness-peers` | packages/ui/src/test/awareness-peers.ts |
 | `receivePeers` | `@workspace/ui/test/awareness-peers` | packages/ui/src/test/awareness-peers.ts |
 | `stubCanvasImageFonts` | `@workspace/ui/test/canvas-image` | packages/ui/src/test/canvas-image.ts |
+| `clickLink` | `@workspace/ui/test/click-link` | packages/ui/src/test/click-link.ts |
 | `closingDialog` | `@workspace/ui/test/closing-dialog` | packages/ui/src/test/closing-dialog.ts |
 | `holdClosingDialogs` | `@workspace/ui/test/closing-dialog` | packages/ui/src/test/closing-dialog.ts |
 | `contextMenuEvent` | `@workspace/ui/test/context-menu-event` | packages/ui/src/test/context-menu-event.ts |

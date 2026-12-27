@@ -12,7 +12,7 @@ import { docSchema } from '../../document/doc-schema';
 import type { DocImportJob, DocImportResult } from '../../document/transform/protocol';
 import { toTransferableBuffer, toTransferableMedia } from '../../document/transform/protocol';
 import { IMPORT_MESSAGES, importError } from '../messages';
-import { readDocx } from './from-docx';
+import { readDocx } from './docx/from-docx';
 
 export function importDocxToEigendocUpdate(
     data: ArrayBuffer,

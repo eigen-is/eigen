@@ -7,9 +7,9 @@ import { cellFontName, cellFontSize, fittedRowHeight, SHEET_DEFAULT_FONT } from 
 import type { CellAttrs, CellContent, LineAttrs, Rect, Span } from '@workspace/lib/sheets/ops';
 import { advanceOf, textFace } from '@workspace/lib/vector';
 import { breaksLineAfter } from '@workspace/sheet/engine';
-import type { Grid } from './cells';
-import { cellKey, spanAt } from './cells';
-import type { Worksheet } from './worksheet';
+import type { Grid } from './xlsx/cells';
+import { cellKey, spanAt } from './xlsx/cells';
+import type { Worksheet } from './xlsx/worksheet';
 
 // As spans of equal rows. A row that fits its text is never shorter than the sheet's default height.
 export function rowLines(grid: Grid, { fields, columns, merges }: Worksheet, normalSize: number): [Span, LineAttrs][] {
