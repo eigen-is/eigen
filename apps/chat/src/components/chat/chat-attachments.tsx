@@ -1,7 +1,7 @@
-// The files posted in a chat room, drawn with Drive's own list in the viewer's Drive sort. The room's page shows it in
-// its attachments column. A click opens the preview, and a row offers what a file inside a document allows, such as a
-// download, a copy to Drive or a jump to its message. The rows are the list's own and not Drive's, whose rename or move
-// to trash the server refuses here.
+// The files posted in a chat room, drawn with Drive's own list, which keeps a view of its own here. The room's page
+// shows it in its attachments column. As in Drive, a click selects a file and a click on the selected one opens it. A
+// row offers what a file inside a document allows, such as a download, a copy to Drive or a jump to its message. Drive's
+// own rows would offer a rename or a move to trash, which the server refuses here.
 
 import { downloadDriveFile } from '@workspace/lib/download';
 import {
@@ -18,7 +18,7 @@ import { useFileActionRunner } from '@workspace/ui/components/file-actions';
 import { LoadingState } from '@workspace/ui/components/layout/app';
 import { usePreview } from '@workspace/ui/components/preview-provider';
 import { Download, Eye, FolderDown, MessageSquare } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 
 type ChatAttachmentsProps = {
     ownerId: string;
@@ -34,8 +34,9 @@ export function ChatAttachments({ ownerId, mountId, mediaFolderId, onShowInChat 
     const { openPreview } = usePreview();
     const { openPicker, dialogs } = useFileActionRunner(null);
     const downloadPaths = useDownloadPaths();
+    const [activeId, setActiveId] = useState<string>();
 
-    const { sortKey, sortDir } = useDriveViewPreferences();
+    const { sortKey, sortDir } = useDriveViewPreferences('chatFilesView');
     const sortedFiles = useMemo(() => sortDrivePaths(files ?? [], sortKey, sortDir), [files, sortKey, sortDir]);
 
     const subjectsFor = (paths: readonly DrivePath[]) => subjectsOf(paths.map((path) => path.name));
@@ -94,7 +95,11 @@ export function ChatAttachments({ ownerId, mountId, mediaFolderId, onShowInChat 
                 mountId={mountId}
                 hideOwner
                 hideShared
-                onRowSelect={preview}
+                viewSetting="chatFilesView"
+                activeRowId={activeId}
+                onRowSelect={(file) => setActiveId(file.id)}
+                onRowActivate={preview}
+                onQuickLook={preview}
                 ownActions={fileActions}
             />
             {dialogs}

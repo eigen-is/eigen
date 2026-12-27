@@ -124,7 +124,7 @@ function ChatRoomView() {
         <DetailColumn
             width="detail"
             title="Attachments"
-            actions={<DriveViewControls narrow />}
+            actions={<DriveViewControls narrow viewSetting="chatFilesView" />}
             onClose={attachments.close}
             fill
         >

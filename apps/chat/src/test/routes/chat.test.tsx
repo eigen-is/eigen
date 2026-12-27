@@ -13,7 +13,7 @@ import { drivePath } from '@workspace/ui/test/drive-path';
 import { messageBox, pressInBox, shownText, typeInBox } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { clickRow, menuRows } from '@workspace/ui/test/menu-rows';
-import { pressKeyAtFocus } from '@workspace/ui/test/pointer-press';
+import { pressKeyAtFocus, pressTrigger } from '@workspace/ui/test/pointer-press';
 import { testRef } from '@workspace/ui/test/reference';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -180,6 +180,7 @@ beforeEach(() => {
     media.data = files;
     media.isPending = false;
     zipped.length = 0;
+    window.localStorage.clear();
     window.happyDOM.setViewport(DESKTOP);
 });
 
@@ -349,7 +350,8 @@ const clickButton = (label: string) =>
         if (!button) throw new Error(`no ${label} button`);
         button.click();
     });
-const fileRows = () => [...document.querySelectorAll('[role="grid"] [role="row"].eigen-list-item')];
+const fileTiles = () => [...document.querySelectorAll('[role="grid"] .eigen-tile')];
+const fileRows = () => [...fileTiles(), ...document.querySelectorAll('[role="grid"] [role="row"].eigen-list-item')];
 const fileNames = () => fileRows().map((row) => row.querySelector('.truncate')?.textContent);
 const fileRow = (name: string) => {
     const row = fileRows().find((entry) => entry.textContent?.includes(name));
@@ -379,7 +381,7 @@ const goBackFromColumn = () =>
         back.click();
     });
 
-test('the toggle opens the files beside the messages in the order Drive sorts them, and closes them', async () => {
+test('the toggle opens the files beside the messages with the newest first, and closes them', async () => {
     const page = await open(ROOM);
     expect(toggle()?.getAttribute('aria-pressed')).toBe('false');
     expect(fileNames()).toEqual([]);
@@ -390,7 +392,7 @@ test('the toggle opens the files beside the messages in the order Drive sorts th
     expect(columnBar()).toBe('Attachments');
     // Two columns side by side, each with its own bar, as in Drive.
     expect(document.querySelectorAll('.app-main [data-slot="detail-column"]').length).toBe(0);
-    expect(fileNames()).toEqual(['attic.png', 'beach.png']);
+    expect(fileNames()).toEqual(['beach.png', 'attic.png']);
     expect(document.querySelector('[role="grid"]')?.textContent).not.toContain('Owner');
     // The column is too narrow for a date column to sort by, so its menu sorts, in the list too.
     expect(document.querySelectorAll('[data-slot="detail-column"] button[aria-label="View options"]').length).toBe(1);
@@ -401,9 +403,23 @@ test('the toggle opens the files beside the messages in the order Drive sorts th
     expect(fileNames()).toEqual([]);
 });
 
+test('the files show as a grid until the viewer picks the list, which leaves the view of Drive alone', async () => {
+    // A guest has no settings on the server, so the pick stays in this browser.
+    guest.value = true;
+    await open(`${ROOM}?view=attachments`);
+    expect(fileTiles()).toHaveLength(2);
+    const options = document.querySelector<HTMLElement>('button[aria-label="View options"]');
+    if (!options) throw new Error('no View options button');
+    await pressTrigger(options);
+    await clickRow('List');
+    expect(fileTiles()).toHaveLength(0);
+    expect(fileNames()).toEqual(['beach.png', 'attic.png']);
+    expect(Object.keys(window.localStorage).filter((key) => key.startsWith('eigen-drive-view'))).toEqual([]);
+});
+
 test('a link opens a room on its files, and closing them leaves its messages', async () => {
     const page = await open(`${ROOM}?view=attachments`);
-    expect(fileNames()).toEqual(['attic.png', 'beach.png']);
+    expect(fileNames()).toEqual(['beach.png', 'attic.png']);
     await clickButton('Close');
     expect(page.path()).toBe(ROOM);
     expect(page.search()).toEqual({});
@@ -449,21 +465,21 @@ test('while the files load the room claims no empty list', async () => {
     expect((await open(`${ROOM}?view=attachments`)).text()).toContain(EMPTY);
 });
 
-test.each([{ way: 'a click' }, { way: 'Enter', key: 'Enter' }, { way: 'Space', key: ' ' }])(
-    '$way on a file opens its preview, and the arrows page through the list',
+test.each([{ way: 'a second click' }, { way: 'Enter', key: 'Enter' }, { way: 'Space', key: ' ' }])(
+    'a click selects a file as in Drive, $way opens its preview, and the arrows page through the list',
     async ({ key }) => {
         await open(`${ROOM}?view=attachments`);
+        await clickFile('beach.png');
+        expect(dialogTitle()).toBeUndefined();
         if (key) {
             await act(async () => document.querySelector<HTMLElement>('[role="grid"]')?.focus());
-            await pressKeyAtFocus('ArrowDown');
-            expect(dialogTitle()).toBeUndefined();
             await pressKeyAtFocus(key);
         } else {
-            await clickFile('attic.png');
+            await clickFile('beach.png');
         }
-        expect(dialogTitle()).toBe('attic.png');
-        await pressKeyAtFocus('ArrowRight');
         expect(dialogTitle()).toBe('beach.png');
+        await pressKeyAtFocus('ArrowRight');
+        expect(dialogTitle()).toBe('attic.png');
     },
 );
 
@@ -478,7 +494,7 @@ test('a file offers a preview, a download and a copy to Drive, and nothing that 
 const flashing = () => [...document.querySelectorAll('.eigen-row-flash')].map((row) => row.textContent);
 
 test.each([
-    { screen: 'a desktop, beside the files', viewport: DESKTOP, filesAfter: ['attic.png', 'beach.png'] },
+    { screen: 'a desktop, beside the files', viewport: DESKTOP, filesAfter: ['beach.png', 'attic.png'] },
     { screen: 'a phone, whose files close', viewport: PHONE, filesAfter: [] },
 ])('Show in chat shows the message a file came with on $screen', async ({ viewport, filesAfter }) => {
     window.happyDOM.setViewport(viewport);
@@ -504,7 +520,7 @@ test('several files are saved or downloaded together, and have no preview', asyn
     await openFileMenu('beach.png');
     expect(menuRows()).toEqual(['Download 2 items', 'Save 2 files to Drive…']);
     await clickRow('Download 2 items');
-    expect(zipped).toEqual([['attic.png', 'beach.png']]);
+    expect(zipped).toEqual([['beach.png', 'attic.png']]);
     await openFileMenu('beach.png');
     await clickRow('Save 2 files to Drive…');
     expect(dialogTitle()).toBe('Save 2 files to Drive');
@@ -521,7 +537,7 @@ test('on a phone the files take the whole screen, and the back in their bar show
     window.happyDOM.setViewport(PHONE);
     await open(ROOM);
     await clickButton('Attachments');
-    expect(fileNames()).toEqual(['attic.png', 'beach.png']);
+    expect(fileNames()).toEqual(['beach.png', 'attic.png']);
     expect(messagesHidden()).toBe(true);
     expect(columnBar()).toBe('Attachments');
     expect(document.querySelectorAll('[data-slot="detail-column"] button[aria-label="View options"]').length).toBe(1);

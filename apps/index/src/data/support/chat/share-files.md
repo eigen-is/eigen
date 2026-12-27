@@ -34,7 +34,7 @@ Click a chip to open a preview of the file. Right-click a chip for an uploaded f
 
 ## See all files in a chat
 
-Click the **Attachments** icon at the top right of a chat to open a list of every file posted in it, beside the messages. Click a file to preview it, or right-click it to download it or save it to Drive. Click the icon again to close the list.
+Click the **Attachments** icon at the top right of a chat to see every file posted in it beside the messages, with the newest first. Click a file to select it, and click it again to preview it. Right-click it to download it or save it to Drive. To see a list instead of a grid, or to sort the files another way, click the **⋮** at the top of the column. Click the icon again to close the list.
 
 To see the message a file came with, right-click the file and choose **Show in chat**. The chat scrolls to that message.
 
