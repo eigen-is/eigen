@@ -363,14 +363,7 @@ export class ChatRoom {
             await db.update(schema.messages).set({ deletedAt: new Date(), content: '' }).where(live);
             // Anyone who may post can name any file here, so a file goes only once no live message names it. Read after
             // the update, so of two deletes at once the last still takes it.
-            const unnamed = db.all<{ name: string }>(sql`
-                SELECT value AS name FROM json_each(${JSON.stringify(existing.attachments ?? [])})
-                WHERE type = 'text' AND value NOT IN (
-                    SELECT attachment.value FROM ${schema.messages}, json_each(${schema.messages.attachments}) AS attachment
-                    WHERE ${isNull(schema.messages.deletedAt)}
-                )
-            `);
-            return { existing, unnamed };
+            return { existing, unnamed: unnamedFiles(db, existing.attachments ?? []) };
         });
 
         if (unnamed.length > 0) {
@@ -379,7 +372,7 @@ export class ChatRoom {
             const { mount } = await this.drive.resolveFile(this.path.mountId, this.path.id);
             const mediaFolder = await mount.getChildByName(this.path.id, CONTAINER_MEDIA_FOLDER);
             if (mediaFolder) {
-                for (const { name } of unnamed) {
+                for (const name of unnamed) {
                     const media = await mount.getChildByName(mediaFolder.id, name);
                     // The lookup ignores case, so a name in another spelling finds a file the query did not ask about.
                     if (media?.name === name) await deleteForGood(this.drive, mount, media);
@@ -393,6 +386,10 @@ export class ChatRoom {
         if (existing.type !== 'whisper') {
             await this.updateCommentIndex((index) => index.decrementCount(this.path.name), members);
         }
+    }
+
+    public async namesFile(name: string): Promise<boolean> {
+        return this.withDb(async (db) => unnamedFiles(db, [name]).length === 0);
     }
 
     // Sends the event to the tabs of the owner and of every effective member. Nobody waits for it, so a failure is
@@ -449,6 +446,18 @@ export class ChatRoom {
 // No message names or tells a member who can't read the chat.
 function peopleInChat(members: readonly EffectiveMember[]): ReadonlySet<string> {
     return new Set(readerRefs(members));
+}
+
+// The file names among the attachments that no live message names, in exactly that spelling.
+function unnamedFiles(db: BunSQLiteDatabase<typeof schema>, attachments: readonly ChatAttachment[]): string[] {
+    const rows = db.all<{ name: string }>(sql`
+        SELECT value AS name FROM json_each(${JSON.stringify(attachments)})
+        WHERE type = 'text' AND value NOT IN (
+            SELECT attachment.value FROM ${schema.messages}, json_each(${schema.messages.attachments}) AS attachment
+            WHERE ${isNull(schema.messages.deletedAt)}
+        )
+    `);
+    return rows.map((row) => row.name);
 }
 
 // The newest text of the thread, newest first, for the comment index. It is built again in full on

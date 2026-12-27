@@ -84,6 +84,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Finding a file by its name** — in ⌘K, the file with exactly the name you type comes before newer files that only mention the word
 - **Pop-ups in chat** — a new message in the chat or comment thread you are looking at no longer raises a pop-up. A message that arrives while the tab is in the background stays unread until you come back to it. Thanks to [Prowin7](https://github.com/Prowin7)
 - **The newest message in Chat** — stays in view when you attach a file, type a long message or make the window smaller. The message box could slide over it
+- **Messages that fail to send in Chat** — their files no longer stay behind in the chat, where a second try added them twice
 - **Invitations to people outside Eigen** — a long guest list no longer loses emails at a mail server that takes only so many at once. Moving a series no longer drops someone invited to only some of its dates
 - **Repeating events in Calendar** — a link to a daily event in the afternoon opens the right day, not the day before. An invitation to a series with fifty or more deleted dates no longer shows them again
 - **Huge invitations in Calendar** — an invitation with thousands of guests or dates no longer freezes Calendar. It lists at most 500 guests, and a view shows at most 500 dates of one event
