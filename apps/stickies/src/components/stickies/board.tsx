@@ -26,6 +26,7 @@ import {
     CommentCardTile,
     CommentLifecycleDialogs,
     useCommentHost,
+    useFollowComments,
 } from '@workspace/ui/components/comments';
 import { useContextMenu } from '@workspace/ui/components/context-menu';
 import { useEigenDocEditorSearch } from '@workspace/ui/components/drive';
@@ -79,7 +80,7 @@ export function StickiesBoard({
     initialSearchTerm,
 }: StickiesBoardProps) {
     const { ownerId } = path;
-    const { panel } = useEigenDocEditorSearch();
+    const { panel, chat } = useEigenDocEditorSearch();
     const {
         board,
         isAddColumnDialogOpen,
@@ -106,7 +107,7 @@ export function StickiesBoard({
     );
 
     // A card opens in the board's dialog, so closing it goes back to the activity or closes, never to a list.
-    const { lifecycle, showList, close } = useCommentHost({
+    const { lifecycle, hasDraft, showList, close, openFollowed } = useCommentHost({
         ownerId,
         mountId: path.mountId,
         pathId: path.id,
@@ -244,9 +245,17 @@ export function StickiesBoard({
         rowRef: columnRowRef,
         board,
         columnCards,
-        openCardId: openCard?.id,
-        canOpenCard: (cardId) => activeCardIds.has(cardId) && Object.hasOwn(cards, cardId),
-        setOpenCardId,
+    });
+    useFollowComments({
+        provider,
+        follow,
+        open: chat ? { chat } : null,
+        show: (theirs) => {
+            // A move would lose an unsent reply.
+            if (hasDraft) return;
+            if (theirs?.chat) openFollowed(theirs.chat);
+            else if (chat && !lifecycle.chatMissing) setOpenCardId(null);
+        },
     });
 
     // The card this user works on: the card open in the dialog, else the card being dragged. Peers see it outlined
