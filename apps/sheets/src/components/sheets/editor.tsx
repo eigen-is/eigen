@@ -139,6 +139,8 @@ export function SheetEditor({
         // The workbook hands its book over once it loaded, so the active set counts from then. A document it could
         // not load hands none: its blank cells anchor nothing, so every comment would read as deleted.
         ready: anchored !== null,
+        provider,
+        follow,
         // A list row, an activity row and a landing jump to the comment's first cell. The jump centers the cell, so it
         // stays in view as a thread narrows the grid.
         reveal: (cardId) => {

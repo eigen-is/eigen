@@ -37,8 +37,6 @@ type Screen = {
     // A phone's column fills the screen but for its margins.
     phone?: boolean;
     state?: Record<string, unknown>;
-    // The card whose dialog is open.
-    openCardId?: string;
 };
 
 async function openBoard({
@@ -50,7 +48,6 @@ async function openBoard({
     cardHeight = 100,
     phone = false,
     state = {},
-    openCardId,
 }: Screen) {
     const cardsOf = (column: string): CommentCard[] =>
         Array.from({ length: COUNT }, (_, index) => index)
@@ -67,9 +64,6 @@ async function openBoard({
     const scrollerRef: { current: HTMLDivElement | null } = { current: null };
     const rowRef: { current: HTMLDivElement | null } = { current: null };
     const nothing = () => {};
-    const cardRef = { current: openCardId };
-    const opened: (string | null)[] = [];
-    const cardIds = new Set(columns.flatMap((id) => board.columns[id].taskIds));
     await renderInDocument(
         <DndContext>
             <div ref={scrollerRef}>
@@ -136,19 +130,8 @@ async function openBoard({
         return list;
     };
     return {
-        ...boardView({
-            scrollerRef,
-            rowRef,
-            board,
-            columnCards,
-            myState: () => state,
-            cardRef,
-            canOpenCard: (id) => cardIds.has(id),
-            setOpenCardId: (id) => opened.push(id),
-        }),
+        ...boardView({ scrollerRef, rowRef, board, columnCards, myState: () => state }),
         state,
-        // The cards it was told to open, and null for a close.
-        opened,
         scroller,
         listOf,
         // Where a card's top is on the screen, under the column's title.
@@ -291,7 +274,6 @@ describe('the view of a board', () => {
         ['no columns', { column: 'c1' }],
         ['a column that is no record', { ...right, columns: { c1: 'c1-1' } }],
         ['a card that is no text', { ...right, columns: { c1: { card: null, part: 0 } } }],
-        ['an open card that is no text', { ...right, card: 7 }],
         ['a part that is text', { ...right, columns: { c1: { card: 'c1-1', part: '0.5' } } }],
         ['a part that is not finite', { ...right, columns: { c1: { card: 'c1-1', part: Number.NaN } } }],
     ])('%s is no view', async (_, view) => {
@@ -305,44 +287,6 @@ describe('the view of a board', () => {
         const list = tom.listOf('c1');
         follow(tom, { view: { ...right, columns: { c1: { card: 'c1-1', part: 1e300 } } } });
         expect(list.scrollTop).toBe(list.scrollHeight - list.clientHeight);
-    });
-});
-
-describe('the open card', () => {
-    test('opens, switches and closes with theirs, each once, though the page takes a while to do it', async () => {
-        const tom = await openBoard(LAPTOP);
-        for (const openCardId of ['c1-2', 'c1-2', 'c4-1', undefined, undefined]) {
-            follow(tom, sent(await openBoard({ ...DESKTOP, openCardId })));
-        }
-        expect(tom.opened).toEqual(['c1-2', 'c4-1', null]);
-    });
-
-    test('a card the filter hides opens too', async () => {
-        const tom = await openBoard({ ...LAPTOP, shown: (id) => id !== 'c1-2' });
-        follow(tom, sent(await openBoard({ ...DESKTOP, openCardId: 'c1-2' })));
-        expect(tom.opened).toEqual(['c1-2']);
-    });
-
-    test('a card that is not on this board opens nothing, and leaves the one that is open', async () => {
-        const anna = sent(await openBoard({ ...DESKTOP, openCardId: 'c1-2' }));
-        for (const openCardId of [undefined, 'c0-1']) {
-            const tom = await openBoard({ ...LAPTOP, held: (_, index) => index !== 2, openCardId });
-            expect(follow(tom, anna)).not.toBeNull();
-            expect(tom.opened).toEqual([]);
-        }
-    });
-
-    // The page closes the dialog of a deleted card itself, and a second close would go back past the board.
-    test('a card that was deleted while it was open is not closed again', async () => {
-        const tom = await openBoard({ ...LAPTOP, held: (_, index) => index !== 2, openCardId: 'c1-2' });
-        follow(tom, sent(await openBoard(DESKTOP)));
-        expect(tom.opened).toEqual([]);
-    });
-
-    test('a card they drag is not an open one', async () => {
-        const tom = await openBoard(LAPTOP);
-        follow(tom, sent(await openBoard({ ...DESKTOP, state: { selection: ['c1-2'] } })));
-        expect(tom.opened).toEqual([]);
     });
 });
 

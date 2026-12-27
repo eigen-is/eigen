@@ -14,6 +14,7 @@ import type { VectorElement } from '@workspace/lib/vector';
 import { elementForCommentCard, parseIdList, serializeIdList } from '@workspace/lib/vector';
 import type { ComponentProps } from 'react';
 import { useCallback, useState } from 'react';
+import type { Follow } from '../../collab';
 import type {
     CommentContextMenuItem,
     CommentHoverCard,
@@ -33,6 +34,7 @@ type CanvasCommentHostArgs = {
     mediaFolderId: string | null;
     chatFolderId: string | null;
     doc: CanvasDoc;
+    follow: Follow;
     // Bring an element into view as a thread opens from a list row or a link, clear of the `growPx` the column is about
     // to grow by over the canvas.
     onReveal: (el: VectorElement, growPx: number) => void;
@@ -65,6 +67,7 @@ export function useCanvasCommentHost({
     mediaFolderId,
     chatFolderId,
     doc,
+    follow,
     onReveal,
 }: CanvasCommentHostArgs): CanvasCommentHost {
     // The cards are read here, so the active set doesn't depend on the lifecycle's own read of them.
@@ -80,6 +83,8 @@ export function useCanvasCommentHost({
         doc: doc.yjsDoc,
         activeCardIds: activeComments.ids,
         ready: doc.loaded,
+        provider: doc.provider,
+        follow,
         reveal: (cardId, growPx) => {
             const el = elementForCommentCard(doc.elements, cardId);
             if (el) onReveal(el, growPx);

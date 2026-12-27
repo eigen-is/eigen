@@ -17,12 +17,15 @@ installHappyDom();
 
 const { act, createElement, createRef, useState } = await import('react');
 const { createRoot } = await import('react-dom/client');
+const { detectPlatform } = await import('@tanstack/react-hotkeys');
 const { Workbook } = await import('../../../components/Workbook');
 const { ChartPanelSections } = await import('../../../components/ChartPanelSections');
 const { PropertyGestureContext, PropertyHistoryContext } = await import('@workspace/ui/components/properties-panel');
 type ChartPanelState = import('../../../state').ChartPanelState;
 type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
 type RefObject<T> = import('react').RefObject<T>;
+
+const MOD = detectPlatform() === 'mac' ? { metaKey: true } : { ctrlKey: true };
 
 const ref = (row: [number, number], column: [number, number], sheetId = 's1'): CellRangeRef => ({
     sheetId,
@@ -243,7 +246,7 @@ test('⌘Z in the data range undoes the range Enter wrote', async () => {
     await type(input, 'A1:B3');
     await key({ key: 'Enter' });
     expect(record()).not.toEqual(before);
-    await key({ key: 'z', metaKey: true });
+    await key({ key: 'z', ...MOD });
     expect(record()).toEqual(before);
     expect(input.value).toBe('A1:B4');
 });

@@ -958,7 +958,7 @@ mtable[columnalign="left"] > mtr > mtd {
         border-color: #3f3f46;
     }
 
-    code {
+    :not(pre) > code {
         background-color: #27272a;
         color: #f87171;
     }
