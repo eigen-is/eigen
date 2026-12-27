@@ -7,7 +7,7 @@ import type { JSONContent } from '@tiptap/core';
 import { DEFAULT_NORMAL_STYLE, DEFAULT_PAGE_SETUP } from '@workspace/lib/docs/eigendoc';
 import { writeZip } from '../../lib/core/zip';
 import { writeDocx } from '../../lib/export/doc/docx/to-docx';
-import { docxToPmJson } from '../../lib/import/doc/from-docx';
+import { docxToPmJson } from '../../lib/import/doc/docx/from-docx';
 import type { Feature, Tally } from '../../scripts/docx-audit';
 import {
     auditImported,

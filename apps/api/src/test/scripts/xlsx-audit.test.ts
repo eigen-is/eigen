@@ -29,7 +29,7 @@ import { importedSheets } from '../fixtures/imported-sheets';
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'xlsx-audit-'));
 afterAll(() => fs.rmSync(scratch, { recursive: true, force: true }));
 
-const READER = fileURLToPath(new URL('../../lib/import/sheets/from-xlsx.ts', import.meta.url));
+const READER = fileURLToPath(new URL('../../lib/import/sheets/xlsx/from-xlsx.ts', import.meta.url));
 const WRITER = fileURLToPath(new URL('../../lib/export/sheets/xlsx/to-xlsx.ts', import.meta.url));
 const ZIP = fileURLToPath(new URL('../../lib/core/zip.ts', import.meta.url));
 
