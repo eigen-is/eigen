@@ -58,9 +58,9 @@ describe("Excel's future functions", () => {
         ]);
     });
 
-    test("the engine's dotted functions are Excel's, each but two added after 2007", () => {
-        // ERROR.TYPE predates 2007, and ISO.CEILING is in ECMA-376 itself.
-        const unprefixed = new Set(['ERROR.TYPE', 'ISO.CEILING']);
+    test("the engine's dotted functions are Excel's, each but four written with the prefix", () => {
+        // ERROR.TYPE predates 2007, ISO.CEILING is in ECMA-376 itself, and Excel stores the last two bare.
+        const unprefixed = new Set(['ERROR.TYPE', 'ISO.CEILING', 'NETWORKDAYS.INTL', 'WORKDAY.INTL']);
         const names = [...FUNCTIONS.keys()].filter((name) => name.includes('.'));
         expect(formulasOut(names.map((name) => `${name}(1)`))).toEqual(
             names.map((name) => (unprefixed.has(name) ? `${name}(1)` : `_xlfn.${name}(1)`)),

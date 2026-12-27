@@ -436,6 +436,14 @@ describe('text/xlsx: the file spellings', () => {
         );
     });
 
+    test('NETWORKDAYS.INTL and WORKDAY.INTL are written bare, as Excel does, and read with or without the prefix', () => {
+        const bare = 'NETWORKDAYS.INTL(A1,A2)+WORKDAY.INTL(A1,5)';
+        for (const text of [bare, '_xlfn.NETWORKDAYS.INTL(A1,A2)+_xlfn.WORKDAY.INTL(A1,5)']) {
+            expect(shown(text)).toBe(`=${bare}`);
+            expect(round(text)).toBe(bare);
+        }
+    });
+
     test('_xlfn. on a name the inventory lacks stays, byte for byte, and so do the other prefixes', () => {
         for (const text of [
             '_xlfn.NEWTHING(1)',
