@@ -10,9 +10,8 @@ import { toast } from 'sonner';
 import { CONTAINER_MEDIA_FOLDER } from '../../../constants/container';
 import type { AttachmentDraft, ChatMessage, RoomMember } from '../../../types/chat';
 import type { DrivePath } from '../../../types/drive';
-import { isContainerType, stripEigenExtension } from '../../../types/drive';
+import { stripEigenExtension } from '../../../types/drive';
 import { readerRefs } from '../../../types/drive-access';
-import { toAttachmentReference } from '../../../types/drive-reference';
 import type { Reference } from '../../../types/owner';
 import { onMutationError } from '../../api-error';
 import { useAuth, useMyReference } from '../../auth';
@@ -21,7 +20,7 @@ import { usePeople } from '../../public';
 import { COMMANDS_HELP, getLocalCommand, isUnknownCommand } from '../commands';
 import { useDeleteMessage, useEditMessage, useInviteToChat, useMessages, usePostMessage } from './use-chat';
 import { useAutoMarkChatRead } from './use-chat-unread';
-import { useResolveAttachments } from './use-resolve-attachments';
+import { useResolveAttachments, withDrivePicks } from './use-resolve-attachments';
 
 export type ChatRoomState = {
     messages: readonly ChatMessage[];
@@ -158,11 +157,10 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
     );
     const resolveAttachments = useResolveAttachments(ownerId, mountId, mediaFolder?.id ?? null);
 
-    // A document shows as the link it will be sent as.
-    const addDriveAttachments = useCallback((paths: readonly DrivePath[]) => {
-        const picked = paths.map((path) => (isContainerType(path.type) ? toAttachmentReference(path) : path));
-        setPendingDriveAttachments((prev) => [...prev, ...picked]);
-    }, []);
+    const addDriveAttachments = useCallback(
+        (paths: readonly DrivePath[]) => setPendingDriveAttachments((prev) => withDrivePicks(prev, paths)),
+        [],
+    );
 
     const removeDriveAttachment = useCallback((attachment: AttachmentDraft) => {
         setPendingDriveAttachments((prev) => prev.filter((pending) => pending !== attachment));

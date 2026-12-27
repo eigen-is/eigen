@@ -5,6 +5,7 @@
 // offer Delete, which the host confirms.
 
 import { useMyReference } from '@workspace/lib/auth';
+import { withDrivePicks } from '@workspace/lib/chat';
 import { DEFAULT_CARD_COLOR, EIGEN_STICKIES_COLORS } from '@workspace/lib/constants';
 import type { AttachmentDraft, ChatAttachment } from '@workspace/lib/types/chat';
 import type { CardFormPatch } from '@workspace/lib/types/comments';
@@ -237,7 +238,7 @@ export function CardForm({
                                         onOpenChange={setPickerOpen}
                                         multiSelect
                                         multiple
-                                        onPickFromDrive={(paths) => setDrafts((prev) => [...prev, ...paths])}
+                                        onPickFromDrive={(paths) => setDrafts((prev) => withDrivePicks(prev, paths))}
                                         onPickFromDevice={stageFiles}
                                     />
                                 </>

@@ -164,20 +164,22 @@ async function renderRoom() {
     return { room, unmount };
 }
 
+async function sendRejects(room: ReturnType<typeof useChatRoom>): Promise<boolean> {
+    let rejected = false;
+    await act(async () => {
+        await room.handleSendMessage('hello').catch(() => {
+            rejected = true;
+        });
+    });
+    return rejected;
+}
+
 test('a post that fails puts the drive attachments back, rejects, and toasts once', async () => {
     answerPostsWith(503);
     const { room, unmount } = await renderRoom();
     expect(room().driveAttachments).toEqual([toAttachmentReference(doc)]);
 
-    let rejected = false;
-    await act(async () => {
-        await room()
-            .handleSendMessage('hello')
-            .catch(() => {
-                rejected = true;
-            });
-    });
-    expect(rejected).toBe(true);
+    expect(await sendRejects(room())).toBe(true);
     expect(room().driveAttachments).toEqual([toAttachmentReference(doc)]);
     expect(toasts).toHaveLength(1);
     await unmount();
@@ -266,19 +268,22 @@ test('a file picked from Drive and removed again never reaches the room', async 
     await unmount();
 });
 
+test('a file or a document picked again while it waits is there once, and goes away with one removal', async () => {
+    answerPostsWith(200);
+    const { room, unmount } = await renderRoom();
+    await act(async () => room().addDriveAttachments([report]));
+    await act(async () => room().addDriveAttachments([doc, report]));
+    expect(room().driveAttachments).toEqual([toAttachmentReference(doc), report]);
+    await act(async () => room().removeDriveAttachment(report));
+    expect(room().driveAttachments).toEqual([toAttachmentReference(doc)]);
+    await unmount();
+});
+
 test('a picked file that fails to copy stops the message and waits again', async () => {
     answerPostsWith(503);
     const { room, unmount } = await renderRoom();
     await act(async () => room().addDriveAttachments([report]));
-    let rejected = false;
-    await act(async () => {
-        await room()
-            .handleSendMessage('hello')
-            .catch(() => {
-                rejected = true;
-            });
-    });
-    expect(rejected).toBe(true);
+    expect(await sendRejects(room())).toBe(true);
     expect(posts).toHaveLength(1);
     expect(posts[0]).toEndWith('/path/copy');
     expect(room().driveAttachments).toEqual([toAttachmentReference(doc), report]);

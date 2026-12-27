@@ -1,13 +1,23 @@
-// Turns the attachments staged for a chat message or a card into ones it can store, as the message is sent or the card
-// saved. Doing it then and not at pick time means a file the user removes again never reaches the others. A file from
-// the device is uploaded into the container's media folder. A file from Drive is copied there too, because every
-// collaborator of the container must be able to read it. A container, such as a document, stays a reference.
+// The attachments a chat message or a card holds before it is sent or saved. withDrivePicks stages what the user picks
+// from Drive, and useResolveAttachments turns everything staged into attachments that can be stored, as the message is
+// sent or the card saved. Doing it then and not at pick time means a file the user removes again never reaches the
+// others. A file from the device is uploaded into the container's media folder. A file from Drive is copied there too,
+// because every collaborator of the container must be able to read it.
 
 import { useCallback } from 'react';
 import type { AttachmentDraft, ChatAttachment } from '../../../types/chat';
+import type { DrivePath } from '../../../types/drive';
 import { isContainerType } from '../../../types/drive';
 import { toAttachmentReference } from '../../../types/drive-reference';
 import { useCopyToMediaFolder, useUploadFile } from '../../drive';
+
+// A document stays where it is, so it waits as the link it will be stored as. A pick that waits already is skipped.
+export function withDrivePicks(drafts: readonly AttachmentDraft[], paths: readonly DrivePath[]): AttachmentDraft[] {
+    const picked = paths
+        .filter(({ id }) => !drafts.some((draft) => typeof draft === 'object' && 'id' in draft && draft.id === id))
+        .map((path) => (isContainerType(path.type) ? toAttachmentReference(path) : path));
+    return [...drafts, ...picked];
+}
 
 export function useResolveAttachments(
     ownerId: string,
@@ -26,7 +36,6 @@ export function useResolveAttachments(
                     return [uploaded.name];
                 }
                 if (typeof draft === 'string' || 'driveType' in draft) return [draft];
-                if (isContainerType(draft.type)) return [toAttachmentReference(draft)];
                 if (!mediaFolderId) return [];
                 const [copied] = await copyToMediaFolder({ paths: [draft], mediaFolderId });
                 return [copied.name];
