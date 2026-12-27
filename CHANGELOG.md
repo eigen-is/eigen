@@ -51,6 +51,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 - **Going back to another text file in Drive** — with the editor open, the browser's Back and Forward could leave one file's text under another file's name, and a save could overwrite that file. It no longer happens
 - **Text files in Drive** — after a save, the page shows the new text, where the old one could stay on screen, and Windows line endings stay. A file that isn't UTF-8, such as an old Windows export, shows its text instead of an error
+- **Markdown files with metadata at the top** — lines such as `title:` and `tags:` between two `---` lines show as a block of their own in a preview, no longer as one big heading. Thanks to [MikeiasYuri](https://github.com/MikeiasYuri)
 - **Undo in Docs** — Ctrl+Z (Mac: ⌘Z) works right after a change in a side panel. It no longer removes typed text while a menu or dialog is open, nor someone else's next edit when you press it in the find bar
 - **Working together in Docs** — while others type, your cursor and selection stay on your text or cells, and the page doesn't jump. Before, your next key could overwrite other text, a new table column could lose someone's words in a footnote, and a table could keep adding columns by itself. Undo leaves everyone with the same text. An image someone selects has a frame with their name, and no longer pushes the text down
 - **Pasting into Docs** — paragraphs pasted from another app into a line land as text, not in a new text box

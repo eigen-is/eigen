@@ -29,6 +29,7 @@ import {
     TEXT_FORMAT,
     VCARD_FORMAT,
 } from '../../lib/preview/preview-cache';
+import { generateTextPreview } from '../../lib/preview/text-preview';
 import { isVideoCandidate } from '../../lib/preview/video-preview';
 import { generateImagePreview, saveThumbnail } from '../../lib/shared/thumbnails';
 import { createGetLocalDatabase } from '../fault-storage-helpers';
@@ -125,6 +126,50 @@ describe('Preview', () => {
         expect(data.body).toContain('<h1>Title</h1>');
         expect(data.body).toContain('<strong>bold</strong>');
         expect(data.mode).toBe('markdown');
+    });
+
+    test('markdown frontmatter renders as an escaped code block instead of a heading', async () => {
+        const content =
+            '---\r\ntitle: Test <b>raw</b>\r\ntags: [a, b]\r\n---\r\nSome text\r\n\r\n---\r\n\r\nAfter rule';
+        const { res } = await uploadAndTextPreview('frontmatter.md', content, 'text/markdown');
+        expect(res.status).toBe(200);
+        const data = await res.json();
+        expect(data.body).toContain('<pre><code>title: Test &lt;b&gt;raw&lt;/b&gt;\ntags: [a, b]</code></pre>');
+        expect(data.body).toContain('<p>Some text</p>');
+        expect(data.body).toContain('<hr>');
+        expect(data.body).toContain('<p>After rule</p>');
+        expect(data.mode).toBe('markdown');
+    });
+
+    test.each([
+        ['a later pair of rules', 'Intro\n\n---\nkey: value\n---\n\nEnd'],
+        ['a rule on the first line', '---\n\nIntro\n\n---\n\nEnd'],
+        ['a rule right above text', '---\nIntro\n\n---\n\nEnd'],
+        ['a rule right above a heading', '---\n# Step: one\n\n---\n\nEnd'],
+        ['a rule right above a list', '---\n- Milk: two\n\n---\n\nEnd'],
+        ['a rule right above bold text', '---\n**Date**: today\n\n---\n\nEnd'],
+        ['a rule right above a link', '---\nhttps://eigen.is\n\n---\n\nEnd'],
+        ['a block that never closes', '---\ntitle: Test\n\nEnd'],
+    ])('markdown with %s has no frontmatter block', (_case, content) => {
+        const { body } = generateTextPreview(content, 'markdown', 'notes.md');
+        expect(body).toContain('<hr>');
+        expect(body).toContain('<p>End</p>');
+        expect(body).not.toContain('<pre>');
+    });
+
+    test.each([
+        ['a key with a space', 'Date created: 2026'],
+        ['a key in another script', '日付: 2026'],
+        ['a list under its first key', 'tags:\n  - a'],
+    ])('markdown frontmatter with %s and nothing after it is a block', (_case, yaml) => {
+        const { body } = generateTextPreview(`--- \n${yaml}\n--- `, 'markdown', 'notes.md');
+        expect(body.trim()).toBe(`<pre><code>${yaml}</code></pre>`);
+    });
+
+    test('a byte order mark does not hide what a markdown file starts with', () => {
+        expect(generateTextPreview('\uFEFF# Title', 'markdown', 'notes.md').body).toContain('<h1>Title</h1>');
+        const { body } = generateTextPreview('\uFEFF---\r\ntitle: Test\r\n---\r\nText', 'markdown', 'notes.md');
+        expect(body).toContain('<pre><code>title: Test</code></pre>');
     });
 
     test('markdown remote image cannot beacon a viewer', async () => {
