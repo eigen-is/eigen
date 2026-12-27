@@ -93,6 +93,25 @@ describe('quotes', () => {
     });
 });
 
+describe('what a quoted paragraph anchors stands in its quote', () => {
+    const LINES = '<text:list><text:list-item><text:p>n</text:p></text:list-item></text:list>';
+    const note = (body: string) => `<text:note><text:note-body>${body}</text:note-body></text:note>`;
+    const frame = (body: string) => `<draw:frame>${body}</draw:frame>`;
+    const item = (content: string) => `<text:list-item>${content}</text:list-item>`;
+
+    test.each([
+        ['a note', note('<text:p>n</text:p>'), 'p[n]'],
+        ['a list in a note', note(LINES), 'ul[li[p[n]]]'],
+        ['a text box', frame('<draw:text-box><text:p>n</text:p></draw:text-box>'), 'p[n]'],
+        ['the line a missing picture leaves', frame('<draw:image xlink:href="gone.png"/>'), 'p[Picture not imported]'],
+    ])('%s', (_name, anchored, shape) => {
+        const body = p('Quotations', `a${anchored}`) + p('Quotations', 'b');
+        expect(shapeOfParts({ body, common: COMMON })).toBe(`q[p[a] ${shape} p[b]]`);
+        const list = `<text:list>${item(p('Quotations', `a${anchored}`))}${item(p('Quotations', 'b'))}</text:list>`;
+        expect(shapeOfParts({ body: list, common: COMMON })).toBe(`q[ul[li[p[a] ${shape}] li[p[b]]]]`);
+    });
+});
+
 describe('what Eigen reads in part keeps its text and is counted', () => {
     test.each([
         [

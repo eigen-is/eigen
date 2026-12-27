@@ -15,7 +15,7 @@ import type { MediaFiles } from '../../media';
 import { IMPORT_MESSAGES } from '../../messages';
 import { MAX_INLINE_NODES } from '../blocks';
 import type { Block } from './assemble';
-import { assembleBlocks, placeTable } from './assemble';
+import { assembleBlocks, placeTable, quoteBlock } from './assemble';
 import { readDrawing } from './drawings';
 import type { ListCounts, ListLevel } from './numbering';
 import { readInlines } from './runs';
@@ -112,7 +112,10 @@ function readParagraph(reader: Reader, element: XmlElement, into: Block[], scope
                   : { type: 'paragraph', ...(inlines.length > 0 && { content: inlines }) };
         into.push({ kind: 'block', node, quote });
     }
-    for (const block of after) into.push(block);
+    for (const block of after) {
+        quoteBlock(block, quote);
+        into.push(block);
+    }
 }
 
 // A figure alone in its paragraph stands where the paragraph's text would.
