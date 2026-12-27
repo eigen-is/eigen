@@ -256,6 +256,8 @@ The bar of every document app is a `CenteredToolbar`: menus left, the icon row a
 
 **An editor's bar menus read File, Edit, View, Insert, Format, the app's own menus, Tools and Help, as Google's do, and each app shows the ones it has.** Docs has File, Edit, Insert, Format and Tools; Sheets File, Edit, View, Insert, Format and Data; Slides and Vector File, Edit and Insert; Stickies File, Edit, Insert and Filter. A user who knows Google Docs or Sheets looks for a menu in that place, so an app that adds a menu puts it in its Google place.
 
+Accepted: Docs has no View menu, though Google's holds Show outline, which sits in Tools here. It would be the menu's only row, and a sixth menu does not fit: at 1280 px, with the caret in a link in a wide font, Tools and the style picker print over each other. Making room would fold text color, highlight, link and image away on a small laptop.
+
 Every editor's Edit is `EditMenu` (`packages/ui/src/components/layout/toolbar/edit-menu.tsx`): Undo and Redo, the host's rows, then Find. A host that cuts and copies hands it `ClipboardMenuItems`, the rows its right-click menus draw, so Cut, Copy, Paste, Select all, Duplicate and Delete have one label, icon and order in Docs, Sheets, Slides and Vector. Sheets adds **Paste values only** under Paste. Stickies has no clipboard rows.
 
 ## A row greys while it waits, and hides when it can never act

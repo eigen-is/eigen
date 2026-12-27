@@ -1,3 +1,7 @@
+// The find and replace bar that floats over a document, such as a doc, a sheet or a text file in Drive. It only draws:
+// DocSearchProvider holds the query, the matches and the replacing, and opens and closes it. A surface that can't replace
+// gets the find row alone.
+
 import type { DocSearchOptions } from '@workspace/lib/types/doc-search';
 import {
     InputGroup,
@@ -47,17 +51,13 @@ export type FindReplaceBarProps = {
     onToggleMode: () => void;
     onReplace: () => void;
     onReplaceAll: () => void;
-    // Route the surface's own undo/redo out of the bar (⌘Z / ⇧⌘Z / Ctrl+Y). Focus lives in the bar's
-    // input after Replace, so the editor keymap never sees the key — without this the browser applies
-    // useless native input-undo. Absent → default behavior (search-only surfaces don't wire them).
+    // The focus stays in the bar after a Replace, where the editor's own undo keys don't reach. A surface whose page
+    // hotkeys fire in fields too, such as a canvas, gives none.
     onUndo?: () => void;
     onRedo?: () => void;
 };
 
-// Compact icon toggle for a search/replace option. onMouseDown-preventDefault keeps the input focused
-// so toggling a filter never interrupts typing (the repo's preventFocusLoss idiom). Pressed styling
-// keys off aria-pressed, NOT data-[state=on]: TooltipTrigger asChild overwrites data-state
-// (open/closed) on this same element, so Toggle's own on-state selector can never match here.
+// The pressed look reads aria-pressed, since TooltipTrigger writes its own open or closed over the Toggle's data-state.
 function OptionToggle({
     pressed,
     label,
@@ -123,9 +123,8 @@ export function FindReplaceBar({
                 'flex w-full flex-col gap-1 rounded-lg border bg-popover p-1 shadow-md sm:w-96',
                 'origin-top animate-in fade-in-0 slide-in-from-top-2 duration-150',
             )}
-            // One handler on the root — events bubble here from both inputs and the buttons.
             onKeyDown={(e) => {
-                const chord = undoChord(e);
+                const chord = undoChord(e.nativeEvent);
                 if (!onUndo || !chord) return;
                 e.preventDefault();
                 if (chord === 'undo') onUndo();

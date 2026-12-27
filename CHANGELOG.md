@@ -39,6 +39,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Previews in Drive** — the details beside the list no longer go blank between two files. In Quick preview, an arrow key shows the next photo sooner, and seeks in a film or sound you clicked
 - **Filtering cards and comments** — the filter in Stickies, and on comments in Docs, Sheets, Slides and Vector, shows how many match and what you filter by
 - **Typed amounts and dates in Sheets** — €5, (5), 15 Jun 2024 and 25:00 become numbers a formula can add up, also in an older cell once you type them again. Type decimals with a point: €12,50 stays text
+- **Long numbers in Sheets** — a typed or pasted number of more than 15 digits, such as a card or ID number, stays text and keeps every digit. A sum skips it, unless you type it with commas. Thanks to [MikeiasYuri](https://github.com/MikeiasYuri)
 - **Currency as text in formulas** — a formula such as `=A1*2` counts a text such as £5 or 5 €, where it gave `#VALUE!`
 - **Typing over a number format in Sheets** — another kind of number brings its own format: 7 typed over a date shows 7, and $5 over euros shows dollars
 - **Number rules in Sheets** — a **Decimal number** rule in data validation becomes a **Number** rule, which accepts whole numbers too, as Excel's does
@@ -53,10 +54,11 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Right-clicking commented text in Docs** — a link inside it shows the link's rows too, where only the comment's showed. **Add comment** shows only on the words you selected, where it could land on an older selection elsewhere
 - **Going back to another text file in Drive** — with the editor open, the browser's Back and Forward could leave one file's text under another file's name, and a save could overwrite that file. It no longer happens
 - **Text files in Drive** — after a save, the page shows the new text, where the old one could stay on screen, and Windows line endings stay. A file that isn't UTF-8, such as an old Windows export, shows its text instead of an error
+- **Markdown files with metadata at the top** — lines such as `title:` and `tags:` between two `---` lines show as a block of their own in a preview, no longer as one big heading. Thanks to [MikeiasYuri](https://github.com/MikeiasYuri)
 - **Undo in Docs** — Ctrl+Z (Mac: ⌘Z) works right after a change in a side panel. It no longer removes typed text while a menu or dialog is open, nor someone else's next edit when you press it in the find bar
 - **Working together in Docs** — while others type, your cursor and selection stay on your text or cells, and the page doesn't jump. Before, your next key could overwrite other text, a new table column could lose someone's words in a footnote, and a table could keep adding columns by itself. Undo leaves everyone with the same text. An image someone selects has a frame with their name, and no longer pushes the text down
 - **Pasting into Docs** — paragraphs pasted from another app into a line land as text, not in a new text box
-- **Undo and redo on a German keyboard** — Ctrl+Z undoes and Ctrl+Y redoes in Slides, Vector and Stickies, where both did nothing. In Sheets, Ctrl+Z undoes instead of redoing
+- **Undo and redo on other keyboards** — Ctrl+Z undoes and Ctrl+Y redoes with a German layout in Sheets, Slides, Vector and Stickies, and with one such as Russian in a side panel's fields in Docs and Sheets and in the find bar. Thanks to [Blazze](https://github.com/blazze-dev)
 - **Typing after a link** — text you type after a link, such as in Docs, Mail and Stickies, is plain text and no longer part of the link
 - **Cropped and flipped pictures from Office** — Slides, Docs and Sheets show them as in the file, also phone photos in PowerPoint and Excel files, no longer squashed or the wrong way round
 - **Text boxes from Word files** — white text on a dark box stays white, where it could turn dark and unreadable. Boxes in older files keep a fill or outline stored as a color name, such as black. Thanks to [Volkan Tuncay](https://github.com/volkan-creator)
