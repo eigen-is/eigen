@@ -2094,6 +2094,29 @@ test("Delete comment on an image's menu asks first: Cancel keeps the comment, De
     await waitUntil(() => !figure.getAttribute('commentCardId'), 'the comment to go');
 });
 
+// The comment still counts as in use for 200 ms after its delete, which must not keep its changed form open.
+test('a delete from a changed edit form closes the thread without a question about the changes', async () => {
+    writeCard();
+    write('default', 'Hello', { comment: { cardId: 'c1' } });
+    await render({ ...WRITER, chatFolderId: 'chat', chat: 'thread-1.eigenchat' });
+    await waitUntil(() => threadText().includes('Check this'), 'the thread');
+    await act(async () => columnButton('Edit')?.click());
+    await type('Title', 'Check that');
+    await act(async () => button('Delete')?.click());
+    const dialogs = () => [...document.querySelectorAll('[role="dialog"]')];
+    const ask = dialogs().find((dialog) => dialog.textContent?.includes('and its replies?'));
+    const confirm = [...(ask?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Delete');
+    if (!confirm) throw new Error('no delete question');
+    await act(async () => confirm.click());
+    let asked = false;
+    await waitUntil(() => {
+        asked ||= dialogs().some((dialog) => dialog.textContent?.includes('Discard changes?'));
+        return chatParam() === null;
+    }, 'the thread to close');
+    expect(asked).toBe(false);
+    expect(panelParam()).toBe('comments');
+});
+
 const COMMENT_ROWS = [
     'View comment',
     'Edit comment',

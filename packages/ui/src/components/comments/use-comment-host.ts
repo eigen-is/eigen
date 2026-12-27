@@ -128,7 +128,8 @@ export function useCommentHost({ listPanel, ...lifecycleArgs }: CommentHostArgs)
                 setEditCardId(cardId);
                 setOpenCardId(cardId);
             },
-            openCardEditing: !!openCardId && openCardId === editCardId,
+            // A deleted card can stay active for a moment, and its changed form would ask before the thread closes.
+            openCardEditing: !gone && !!openCardId && openCardId === editCardId,
             setOpenCardEditing: (editing) => setEditCardId(editing ? openCardId : null),
             setHasDraft,
             closeDeleted: (chatName) =>
