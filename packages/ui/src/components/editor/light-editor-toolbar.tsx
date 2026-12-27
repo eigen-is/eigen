@@ -138,7 +138,7 @@ export function LightEditorToolbar({ editor, taskList }: { editor: Editor; taskL
                     ref={linkField}
                     type="url"
                     aria-label="Link URL"
-                    // Escape closes this field only, not a dialog the editor sits in.
+                    // Escape closes this field only, not a dialog or a slide's text session the editor sits in.
                     data-owns-escape
                     placeholder="https://..."
                     className="ml-1 px-2 py-1 text-xs border rounded bg-background w-40 max-sm:grow"
@@ -146,6 +146,7 @@ export function LightEditorToolbar({ editor, taskList }: { editor: Editor; taskL
                     onChange={(e) => setLinkUrl(e.target.value)}
                     onKeyDown={(e) => {
                         if (e.key === 'Enter') e.preventDefault();
+                        if (e.key === 'Escape') e.stopPropagation();
                         if (e.key === 'Enter' || e.key === 'Escape') closeLinkField(e.key === 'Enter' ? linkUrl : '');
                     }}
                 />

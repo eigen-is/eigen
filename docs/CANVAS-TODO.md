@@ -66,8 +66,6 @@ Verified, bounded, cheap to fix on the next touch.
 
 - **Vector and Slides PDF: centered text taller than its shape spills down only, and wraps wider** (S–M): On the canvas and the web page download it spills evenly. WeasyPrint does not center an overflowing flex item and lets the text column grow to its widest word (`richTextCssText` in `packages/lib/src/vector/kinds`). Fix with a print-only centering rule and a pixel gate on text boxes and shapes.
 
-- **The text toolbar shrinks with the canvas** (S–M): The light editor's toolbar floats inside the scaled layer (`RichTextInPlaceEditor` in `packages/ui/src/components/vector/kinds/rich-text.tsx`), so on a slide that fits the window its buttons and its link field are drawn at about a third of their size, and the address the link card's pencil opens is too small to read. The card itself is drawn at full size, as it is a portal. Draw the toolbar outside the layer too, minding the text session, which a press outside ends.
-
 ## After 1.0
 
 Build only when a trigger appears.

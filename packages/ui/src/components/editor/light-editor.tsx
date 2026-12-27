@@ -33,6 +33,9 @@ type LightEditorProps = {
     proseStyle?: boolean;
     // A minimum height goes here: the editor fills this box, and the shared .tiptap style overrides one of its own.
     containerClassName?: string;
+    // Where the floating toolbar is drawn, for an editor inside a scaled layer, or else beside the text. Read once, when
+    // the editor mounts.
+    toolbarParent?: HTMLElement;
     // Read once, when the editor mounts.
     taskList?: boolean;
     // Inside a form, Mod+Enter adds no line break, so the form's submit shortcut gets the key. Read once, when the editor
@@ -54,6 +57,7 @@ export function LightEditor({
     editable = true,
     proseStyle = true,
     containerClassName = 'relative flex flex-col h-full',
+    toolbarParent,
     taskList = false,
     submitOnModEnter = false,
     leaveQuoteOnEnter = false,
@@ -110,7 +114,7 @@ export function LightEditor({
 
     return (
         <div className={containerClassName}>
-            <BubbleMenu editor={editor} pluginKey={LIGHT_EDITOR_BUBBLE_MENU}>
+            <BubbleMenu editor={editor} pluginKey={LIGHT_EDITOR_BUBBLE_MENU} appendTo={toolbarParent}>
                 <LightEditorToolbar editor={editor} taskList={taskList} />
             </BubbleMenu>
             <EditorContent editor={editor} className="flex-1 flex flex-col [&>.tiptap]:flex-1" />

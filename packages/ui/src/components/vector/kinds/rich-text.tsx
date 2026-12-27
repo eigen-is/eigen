@@ -30,7 +30,7 @@ import {
     Strikethrough,
     Underline,
 } from 'lucide-react';
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KindPanelSectionProps } from './index';
 
 type InPlaceEditorProps = {
@@ -44,6 +44,7 @@ type InPlaceEditorProps = {
 export function RichTextInPlaceEditor({ element, onChange, onExit }: InPlaceEditorProps) {
     const boxRef = useRef<HTMLDivElement>(null);
     const editorRef = useRef<Editor | null>(null);
+    const [toolbarParent] = useState(() => document.createElement('div'));
     const css = richTextCssText(element);
     // LightEditor reads `content` once, while the parent renders on every keystroke, so it is sanitized once. Any peer
     // may have written it, and a session would store it again as trusted markup.
@@ -52,6 +53,13 @@ export function RichTextInPlaceEditor({ element, onChange, onExit }: InPlaceEdit
     useLayoutEffect(() => {
         boxRef.current?.setAttribute('style', css);
     }, [css]);
+    // On the page, as the layer's scale and rotation would draw the toolbar small and turned. In a box of its own, as the
+    // toolbar stays while the focus is anywhere in its parent.
+    useLayoutEffect(() => {
+        toolbarParent.className = 'absolute top-0 left-0 z-50';
+        document.body.append(toolbarParent);
+        return () => toolbarParent.remove();
+    }, [toolbarParent]);
 
     return (
         <div
@@ -88,6 +96,7 @@ export function RichTextInPlaceEditor({ element, onChange, onExit }: InPlaceEdit
                 // measure one height.
                 className={`${RICH_TEXT_CLASS} break-words`}
                 containerClassName="relative flex flex-col w-full"
+                toolbarParent={toolbarParent}
                 onReady={({ editor }) => {
                     editorRef.current = editor;
                     editor.chain().focus('end').run();
