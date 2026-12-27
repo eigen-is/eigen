@@ -29,18 +29,17 @@ export function useResolveAttachments(
 
     return useCallback(
         async (drafts: readonly AttachmentDraft[]): Promise<ChatAttachment[]> => {
-            const resolve = async (draft: AttachmentDraft): Promise<ChatAttachment[]> => {
+            const resolve = async (draft: AttachmentDraft): Promise<ChatAttachment> => {
+                if (typeof draft === 'string' || 'driveType' in draft) return draft;
+                // The composer and the card form take a file only once the folder is known.
+                if (!mediaFolderId) throw new Error('A file needs a media folder');
                 if (draft instanceof File) {
-                    if (!mediaFolderId) return [];
-                    const uploaded = await uploadFile.mutateAsync({ parentId: mediaFolderId, file: draft });
-                    return [uploaded.name];
+                    return (await uploadFile.mutateAsync({ parentId: mediaFolderId, file: draft })).name;
                 }
-                if (typeof draft === 'string' || 'driveType' in draft) return [draft];
-                if (!mediaFolderId) return [];
                 const [copied] = await copyToMediaFolder({ paths: [draft], mediaFolderId });
-                return [copied.name];
+                return copied.name;
             };
-            return (await Promise.all(drafts.map(resolve))).flat();
+            return Promise.all(drafts.map(resolve));
         },
         [uploadFile.mutateAsync, copyToMediaFolder, mediaFolderId],
     );

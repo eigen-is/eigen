@@ -151,11 +151,8 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
         [messages, viewer],
     );
 
-    const mediaFolder = useMemo(
-        () => chatContents.find((item) => item.name === CONTAINER_MEDIA_FOLDER) ?? null,
-        [chatContents],
-    );
-    const resolveAttachments = useResolveAttachments(ownerId, mountId, mediaFolder?.id ?? null);
+    const mediaFolderId = chatContents.find((item) => item.name === CONTAINER_MEDIA_FOLDER)?.id ?? null;
+    const resolveAttachments = useResolveAttachments(ownerId, mountId, mediaFolderId);
 
     const addDriveAttachments = useCallback(
         (paths: readonly DrivePath[]) => setPendingDriveAttachments((prev) => withDrivePicks(prev, paths)),
@@ -269,9 +266,9 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
         roomMembers,
         readOnly,
         // Until the media folder is known, a staged file has nowhere to go.
-        disabled: sending || !mediaFolder,
+        disabled: sending || !mediaFolderId,
         viewer,
-        mediaFolderId: mediaFolder?.id ?? null,
+        mediaFolderId,
         handleSendMessage,
         handleEditMessage,
         handleDeleteMessage,
