@@ -71,9 +71,10 @@ const pressDelete = async () => {
     return dialog;
 };
 
-test('asks first', async () => {
+test('asks first, by the title of the comment', async () => {
     const dialog = await pressDelete();
     expect(dialog.title()).toBe('Delete comment');
+    expect(dialog.dialogs()[0]?.querySelector('p')?.textContent).toBe('Delete the comment A card and its replies?');
     expect(deleted).toEqual([]);
 });
 

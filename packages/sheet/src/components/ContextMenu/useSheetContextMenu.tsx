@@ -359,8 +359,8 @@ function TickBoxItem() {
 }
 
 // A dialog of the sheet's slot, which outlives the menu and hands the focus back to the grid as it closes.
-function DeleteCommentAsk({ onDelete }: { onDelete: () => void }) {
-    return <DeleteCommentDialog {...useDialogProps()} onConfirm={onDelete} />;
+function DeleteCommentAsk({ title, onDelete }: { title: string; onDelete: () => void }) {
+    return <DeleteCommentDialog {...useDialogProps()} title={title} onConfirm={onDelete} />;
 }
 
 function CommentItems({ part }: { part: 'rows' | 'delete' }) {
@@ -385,8 +385,15 @@ function CommentItems({ part }: { part: 'rows' | 'delete' }) {
             canWrite={allowEdit}
             onAddComment={onAddComment && (() => hooks.current.onAddComment?.(row, col))}
             onDelete={
-                onDeleteComment &&
-                ((cardId) => showDialog(<DeleteCommentAsk onDelete={() => hooks.current.onDeleteComment?.(cardId)} />))
+                onDeleteComment && item
+                    ? (cardId) =>
+                          showDialog(
+                              <DeleteCommentAsk
+                                  title={item.card.title}
+                                  onDelete={() => hooks.current.onDeleteComment?.(cardId)}
+                              />,
+                          )
+                    : undefined
             }
             part={part}
         />

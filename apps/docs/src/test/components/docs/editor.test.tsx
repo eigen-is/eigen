@@ -2081,7 +2081,9 @@ test("Delete comment on an image's menu asks first: Cancel keeps the comment, De
     };
 
     await deleteComment();
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Delete this comment and its replies?');
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+        'Delete the comment Check this and its replies?',
+    );
     expect(figure.getAttribute('commentCardId')).toBe('c1');
     await act(async () => button('Cancel')?.click());
     expect(document.querySelector('[role="dialog"]')).toBeNull();
