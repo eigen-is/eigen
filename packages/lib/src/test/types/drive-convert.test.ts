@@ -7,6 +7,7 @@ const MATCHES: [string, ConvertTarget, ImportFormat | undefined][] = [
     ['Report.ODT', 'eigendoc', 'odt'],
     ['Report.odt', 'eigensheets', undefined],
     ['Budget.XLSX', 'eigensheets', 'xlsx'],
+    ['Budget.ods', 'eigensheets', 'ods'],
     ['Pitch.v2.Pptx', 'eigenslides', 'pptx'],
     ['Report.docx', 'eigensheets', undefined],
     ['Report.docx.zip', 'eigendoc', undefined],
@@ -21,5 +22,7 @@ test.each(MATCHES)('%s as a source for %s is read as %p', (name, target, format)
 
 test('a refusal names the formats the document type reads', () => {
     expect(wrongFormatMessage('eigendoc', 'imported into')).toBe('Only .docx and .odt files can be imported into Docs');
-    expect(wrongFormatMessage('eigensheets', 'converted to')).toBe('Only .xlsx files can be converted to Sheets');
+    expect(wrongFormatMessage('eigensheets', 'converted to')).toBe(
+        'Only .xlsx and .ods files can be converted to Sheets',
+    );
 });

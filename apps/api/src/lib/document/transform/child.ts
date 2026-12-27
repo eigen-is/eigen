@@ -109,7 +109,8 @@ async function runImport(
     deadlineAt: number,
 ): Promise<DocumentTransformResponse> {
     switch (request.sourceFormat) {
-        case 'xlsx': {
+        case 'xlsx':
+        case 'ods': {
             const { importSheetsBook, insertSheetsBatch } = await import('../../import/sheets/transform');
             const { warnings, ...result } =
                 'workbook' in request

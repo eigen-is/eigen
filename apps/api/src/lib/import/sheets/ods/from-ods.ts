@@ -1,0 +1,136 @@
+// The ods reader's entry: a file's bytes to the content of its sheets. A formula is stored by its key, as the workbook
+// holds it, and one Eigen can't store leaves its cell the value the file saved. What this reader leaves out as yet is
+// listed in docs/EXPORT.md.
+
+import { FUNCTIONS, staysFixed } from '@workspace/formula';
+import type { SheetFinder } from '@workspace/formula/text';
+import { intersect, parseOpenFormula, storedKey } from '@workspace/formula/text';
+import { ODS_MIME } from '@workspace/lib/constants/mime';
+import type { SheetContent } from '@workspace/lib/sheets/ops';
+import { generateKeyBetween } from '@workspace/lib/vector';
+import { budget } from '../../../core/budget';
+import { ApiError } from '../../../core/errors';
+import type { XmlElement } from '../../../core/xml';
+import { optional } from '../../../core/xml-package';
+import { lossCounter } from '../../../document/transform/protocol';
+import { odfAttr, odfChild, odfChildren } from '../../../odf/odf';
+import { openPackage } from '../../../odf/package';
+import type { OdfStyles } from '../../../odf/styles';
+import { odfStyles } from '../../../odf/styles';
+import { MAX_FORMULA_LENGTH } from '../../../ooxml/spreadsheetml';
+import { IMPORT_MESSAGES, importError } from '../../messages';
+import { cellsAndBands } from '../bands';
+import { readBudget } from '../batches';
+import type { ReadOptions, ReadSheets } from '../book';
+import { identifySheets, outputBudget, requireSheets } from '../book';
+import { MAX_TEXT } from '../limits';
+import { rowLines } from '../rows';
+import { readGrid } from './cells';
+import { readContent } from './package';
+import { odsLooks } from './styles';
+import { readColumns, readRowDefaults, rowsOf } from './worksheet';
+
+// OpenFormula spells a reference and a newer function's name longer than Excel does, so its text may pass Excel's limit
+// where the formula doesn't. Its key is weighed after.
+const MAX_OPEN_FORMULA_LENGTH = 4 * MAX_FORMULA_LENGTH;
+
+// The size a cell without one of its own shows its text in.
+const NORMAL_SIZE_PT = 10;
+
+export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
+    try {
+        const { tooLarge, invalid } = IMPORT_MESSAGES.ods;
+        const pkg = openPackage(bytes, ODS_MIME, IMPORT_MESSAGES.ods);
+        const part = pkg.zip.read('content.xml');
+        if (!part) throw new ApiError(400, invalid);
+        const content = readContent(part, readBudget(tooLarge));
+        const { root } = content;
+        const body = root && odfChild(root, 'office:body');
+        const spreadsheet = body && odfChild(body, 'office:spreadsheet');
+        if (!root || !spreadsheet) throw new ApiError(400, invalid);
+        // A damaged styles part costs the looks, not the workbook.
+        const styles = odfStyles(
+            root,
+            optional(() => pkg.part('styles.xml')),
+        );
+        const losses = lossCounter();
+        const looks = odsLooks(styles, losses.lost);
+        const { charge, chargeValue } = outputBudget(tooLarge);
+        const spaces = budget(MAX_TEXT, tooLarge);
+        const tables = odfChildren(spreadsheet, 'table:table').filter((table) => !isOtherFile(table));
+        const { ids, names, findSheet } = identifySheets(
+            tables.map((table) => odfAttr(table, 'table:name') ?? ''),
+            options,
+            tooLarge,
+        );
+        const { stored, fixed } = formulaKeys(findSheet);
+        // Every sheet's formulas name their texts in this one list.
+        const texts = new Map<string, number>();
+        let order: string | null = null;
+        const sheets: SheetContent[] = [];
+        for (const [index, table] of tables.entries()) {
+            const id = ids[index];
+            const columns = readColumns(table, looks);
+            const grid = readGrid(rowsOf(table, content), {
+                styles,
+                looks,
+                columns: columns.looks,
+                charge,
+                chargeValue,
+                spaces,
+                stored,
+                fixed,
+                lost: losses.lost,
+            });
+            const { defaultRowHeight, rows } = readRowDefaults(grid.rows);
+            const fields = { defaultColWidth: columns.defaultColWidth, defaultRowHeight };
+            order = generateKeyBetween(order, null);
+            const merge = Object.fromEntries(grid.merges.map((rect) => [`${id}/${rect[0]}_${rect[1]}`, { rect }]));
+            sheets.push({
+                id,
+                fields: { name: names[index], order, ...(isHiddenSheet(table, styles) && { hide: 1 }), ...fields },
+                ...cellsAndBands(grid, columns.looks, looks.cell(undefined), charge, texts),
+                rows: rowLines(
+                    { ...grid, rows },
+                    { fields, columns: columns.columns, merges: grid.merges },
+                    NORMAL_SIZE_PT,
+                ),
+                columns: columns.columns,
+                records: grid.merges.length > 0 ? { merge } : {},
+            });
+        }
+        requireSheets(sheets, invalid);
+        return { sheets, formulas: [...texts.keys()], media: [], warnings: losses.warnings() };
+    } catch (error) {
+        throw importError(error, 'ods');
+    }
+}
+
+// The sheets of other files LibreOffice keeps a copy of, for the formulas that read them.
+function isOtherFile(table: XmlElement): boolean {
+    return /^'.*'#/s.test(odfAttr(table, 'table:name') ?? '');
+}
+
+function isHiddenSheet(table: XmlElement, styles: OdfStyles): boolean {
+    const chain = styles.chain('table', odfAttr(table, 'table:style-name'));
+    return chain.property('style:table-properties', 'table:display') === 'false';
+}
+
+function formulaKeys(findSheet: SheetFinder) {
+    // The stored keys whose cells keep the value they came with.
+    const fixedKeys = new Set<string>();
+    return {
+        stored: (formula: string, row: number, column: number, plain: boolean): string | undefined => {
+            if (formula.length > MAX_OPEN_FORMULA_LENGTH) return undefined;
+            const parsed = parseOpenFormula(formula, row, column, findSheet);
+            if ('reason' in parsed) return undefined;
+            const intersected = plain ? intersect(parsed, FUNCTIONS) : parsed;
+            const tree = 'reason' in intersected ? parsed : intersected;
+            const key = storedKey(tree);
+            if (typeof key !== 'string') return undefined;
+            if (staysFixed(tree, FUNCTIONS)) fixedKeys.add(key);
+            return key;
+        },
+        fixed: (key: string) => fixedKeys.has(key),
+    };
+}

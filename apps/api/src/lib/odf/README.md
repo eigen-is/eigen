@@ -149,6 +149,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 
 - `readText(paragraph, styles, spaces): TextPiece[]`: the paragraph as pieces in order: text with its look and link, a break, or an object such as a drawing, which each format reads its own way.
 - `readTextProperties(chain): ReadProperties`: what a chain says of a run's look.
+- `readTextColor(chain): string | undefined`: the color of a run as `#RRGGBB`, or none for the program's own text color.
 - `textXml(text, collapsing): string`, `textPropertiesXml(properties): string`, `fontFacesXml(fonts): string`.
 
 ### data-styles.ts

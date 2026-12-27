@@ -1,6 +1,7 @@
 // What a style says once its parents are counted. An element names one automatic or common style, a style names its
-// parent, and the nearest one that states a property decides it, or else the defaults of its family. Every OpenDocument reader resolves its looks here, one
-// resolver per part, since a header's automatic styles live beside it in styles.xml and the body's in content.xml.
+// parent, and the nearest one that states a property decides it, or else the defaults of its family. Every OpenDocument
+// reader resolves its looks here, one resolver per part, since a header's automatic styles live beside it in styles.xml
+// and the body's in content.xml.
 
 import type { XmlElement } from '../core/xml';
 import { xmlElements } from '../core/xml';

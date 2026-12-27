@@ -27,12 +27,14 @@ import { toTransferableMedia, toTransferableText } from '../../document/transfor
 import { DAY_MS, EXCEL_EPOCH_MS } from '../../ooxml/spreadsheetml';
 import { IMPORT_MESSAGES, TOO_MANY_CELLS, TOO_MUCH_TEXT } from '../messages';
 import type { ReadOptions, ReadSheets } from './book';
+import { readOds } from './ods/from-ods';
 import { readXlsx } from './xlsx/from-xlsx';
 
 type SheetsFormat = ImportFormat<'eigensheets'>;
 
 const READERS: Record<SheetsFormat, (bytes: Uint8Array, options: ReadOptions) => ReadSheets> = {
     xlsx: readXlsx,
+    ods: readOds,
 };
 
 // The content is not computed: the replacement computes what the job has time for, and only a formula this build

@@ -1,0 +1,109 @@
+import { describe, expect, test } from 'bun:test';
+import { xmlElements } from '../../../../lib/core/xml';
+import { BATCH_BYTES, MAX_ELEMENTS, readBudget } from '../../../../lib/import/sheets/batches';
+import { readContent } from '../../../../lib/import/sheets/ods/package';
+import { odfAttr, odfChild, odfChildren } from '../../../../lib/odf/odf';
+import { cell, contentXml, row, table } from '../../../fixtures/ods';
+import { present } from '../../../wait-test-helpers';
+
+const TOO_LARGE = 'This spreadsheet is too large to import';
+const named = (name: string) => `table:style-name="${name}"`;
+
+function contentOf(xml: string, budget = readBudget(TOO_LARGE)) {
+    const content = readContent(Buffer.from(xml), budget);
+    const body = odfChild(present(content.root, 'a root'), 'office:body');
+    const spreadsheet = body && odfChild(body, 'office:spreadsheet');
+    return { ...content, tables: spreadsheet ? odfChildren(spreadsheet, 'table:table') : [] };
+}
+
+// The style name of every row of every table's own children, a list per table.
+function rowNames(xml: string): (string | undefined)[][] {
+    const { tables, rowsAt } = contentOf(xml);
+    return tables.map((each) =>
+        xmlElements(each).flatMap((child) => [...rowsAt(child)].map((found) => odfAttr(found, 'table:style-name'))),
+    );
+}
+
+describe('rows cut out of the bytes', () => {
+    test.each([
+        ['rows side by side', row('', named('a')) + row('', named('b')), ['a', 'b']],
+        ['an empty row', `<table:table-row ${named('a')}/>${row('', named('b'))}`, ['a', 'b']],
+        ['a row after a column', `<table:table-column/>${row('', named('a'))}`, ['a']],
+        ['a comment that looks like a row', `<!-- <table:table-row> -->${row('', named('a'))}`, ['a']],
+        ['a comment between two rows', `${row('', named('a'))}<!-- > -->${row('', named('b'))}`, ['a', 'b']],
+        [
+            'CDATA that looks like the end of a row',
+            `${row(`<table:table-cell><text:p><![CDATA[</table:table-row><x>]]></text:p></table:table-cell>`, named('a'))}${row('', named('b'))}`,
+            ['a', 'b'],
+        ],
+        [
+            'an attribute that holds a tag’s end',
+            `<table:table-row table:x="/>" ${named('a')}>${cell()}</table:table-row>`,
+            ['a'],
+        ],
+        [
+            'a table in a cell',
+            `${row(`<table:table-cell>${table(row('', named('inside')), 'T')}</table:table-cell>`, named('a'))}${row('', named('b'))}`,
+            ['a', 'b'],
+        ],
+        ['an element whose name only starts alike', `<table:table-rowx/>${row('', named('a'))}`, ['a']],
+        ['an instruction', `<?a <table:table-row> ?>${row('', named('a'))}`, ['a']],
+        ['white space in a start tag', `<table:table-row\n ${named('a')}\n></table:table-row >`, ['a']],
+    ])('%s', (_name, rows, names) => {
+        expect(rowNames(contentXml(table(rows)))).toEqual([names]);
+    });
+
+    test('the prefix is the file’s own', () => {
+        const xml = contentXml(table(row('', named('a'))))
+            .replaceAll('table:', 't:')
+            .replace('xmlns:table', 'xmlns:t');
+        expect(rowNames(xml.replace('xmlns:t:', 'xmlns:table:'))).toEqual([['a']]);
+    });
+
+    test('a table that binds the prefix itself is still read', () => {
+        const ns = 'xmlns:t="urn:oasis:names:tc:opendocument:xmlns:table:1.0"';
+        const own = `<t:table ${ns}><t:table-row t:style-name="a"/></t:table>`;
+        expect(rowNames(contentXml(own))).toEqual([['a']]);
+        // A prefix bound on the table and used in a row that the root's prefix names.
+        const mixed = `<table:table xmlns:x="urn:x"><table:table-row ${named('b')}><x:y/></table:table-row></table:table>`;
+        expect(rowNames(contentXml(mixed))).toEqual([['b']]);
+    });
+
+    test('a mark a file writes itself gives no rows twice', () => {
+        const mark = '<rows xmlns="urn:eigen:cut-rows" run="0"/>';
+        expect(rowNames(contentXml(table(mark + row('', named('a')) + mark))).flat()).toHaveLength(1);
+    });
+
+    test('rows of several tables and batches stay in their table and in order', () => {
+        const wide = 'x'.repeat(BATCH_BYTES / 40);
+        const rows = (prefix: string, count: number) =>
+            Array.from({ length: count }, (_, index) => row(cell('', wide), named(`${prefix}${index}`))).join('');
+        const counts = [100, 1, 0, 45, 2];
+        const xml = contentXml(counts.map((count, index) => table(rows(`${index}-`, count))).join(''));
+        expect(rowNames(xml)).toEqual(
+            counts.map((count, index) => Array.from({ length: count }, (_, at) => `${index}-${at}`)),
+        );
+    });
+
+    test('many short runs share a batch', () => {
+        const count = 2000;
+        const xml = contentXml(Array.from({ length: count }, () => table(row(cell()))).join(''));
+        const budget = readBudget(TOO_LARGE);
+        // Room for each row's two elements, and a mark per run with one root for each batch: a batch per run would
+        // need a root for each.
+        budget.elements.charge(MAX_ELEMENTS - 2 * count - count - 2);
+        const { tables, rowsAt } = contentOf(xml, budget);
+        expect(tables.flatMap((each) => xmlElements(each).flatMap((child) => [...rowsAt(child)]))).toHaveLength(count);
+    });
+
+    test('a file of more elements than the budget is refused before they are parsed', () => {
+        const budget = readBudget(TOO_LARGE);
+        budget.elements.charge(MAX_ELEMENTS - 3);
+        expect(() => contentOf(contentXml(table(row(cell() + cell() + cell()))), budget)).toThrow(TOO_LARGE);
+    });
+
+    test('a row longer than a batch may be is refused', () => {
+        const long = table(row(cell('', 'x'.repeat(12 * BATCH_BYTES))));
+        expect(() => contentOf(contentXml(long))).toThrow(TOO_LARGE);
+    });
+});

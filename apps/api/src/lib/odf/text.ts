@@ -2,6 +2,7 @@
 // line breaks are elements, and a word's look is the span around it. readText gives a reader the paragraph as pieces
 // in order, each with the look its spans state and the link it is in. textXml and textPropertiesXml write the same.
 
+import { isHexColor } from '@workspace/lib/constants/colors';
 import type { EigenFont } from '@workspace/lib/constants/fonts';
 import { EIGEN_FONTS } from '@workspace/lib/constants/fonts';
 import { escapeXml, escapeXmlText } from '@workspace/lib/xml';
@@ -91,6 +92,14 @@ export function readTextProperties(chain: Pick<StyleChain, 'property'>): ReadPro
         ...(weight !== undefined && { bold: weight === 'bold' || Number(weight) >= 600 }),
         ...(slant !== undefined && { italic: slant === 'italic' || slant === 'oblique' }),
     };
+}
+
+// The color of text as a hex, or none for what a program draws in its own text color.
+export function readTextColor(chain: Pick<StyleChain, 'property'>): string | undefined {
+    const properties = 'style:text-properties';
+    const stated = chain.property(properties, 'style:use-window-font-color', 'fo:color');
+    const color = stated === 'false' ? chain.property(properties, 'fo:color') : stated;
+    return color && isHexColor(color, [6]) ? color.toUpperCase() : undefined;
 }
 
 // Text with its line breaks, tabs and spaces as elements. `collapsing` says that nothing but white space or an element

@@ -1,0 +1,163 @@
+import { describe, expect, test } from 'bun:test';
+import { ApiError } from '../../../../lib/core/errors';
+import { writeZip } from '../../../../lib/core/zip';
+import { MAX_CELLS } from '../../../../lib/import/sheets/limits';
+import { readOds } from '../../../../lib/import/sheets/ods/from-ods';
+import { importedBook } from '../../../fixtures/imported-sheets';
+import {
+    buildOds,
+    cell,
+    cellStyle,
+    contentXml,
+    filled,
+    float,
+    readParts,
+    row,
+    table,
+    words,
+} from '../../../fixtures/ods';
+import { buildDeclaredSizeBombZip } from '../../../fixtures/zip-bomb';
+
+const INVALID: [number, string] = [400, 'Not a valid ods file'];
+const TOO_LARGE: [number, string] = [413, 'This spreadsheet is too large to import'];
+const TOO_MANY: [number, string] = [413, 'Spreadsheet has too many cells'];
+const PASSWORD: [number, string] = [
+    400,
+    'This spreadsheet is password-protected. Remove the password in LibreOffice and import it again.',
+];
+
+function refusal(read: () => unknown): [number, string] {
+    try {
+        read();
+    } catch (error) {
+        if (error instanceof ApiError) return [error.status, error.message];
+        throw error;
+    }
+    throw new Error('expected a refusal');
+}
+
+const HUGE = '2000000000';
+const rowsRepeated = (count: number | string) => `table:number-rows-repeated="${count}"`;
+const columnsRepeated = (count: number | string) => `table:number-columns-repeated="${count}"`;
+const RED = filled('red', '#ff0000');
+
+// Each would cost gigabytes or minutes, were it made before it is counted.
+describe('a small file that asks for much is refused before it gets it', () => {
+    test.each([
+        ['cells', row(float(1, columnsRepeated(HUGE)), rowsRepeated(HUGE))],
+        ['a column of cells past the last row', row(float(1), rowsRepeated(HUGE)).repeat(5)],
+        ['cells, a few at a time', row(float(1, columnsRepeated(16_384)), rowsRepeated(100)).repeat(10)],
+        ['cells below the last row', row(cell(), rowsRepeated(HUGE)) + row(float(1))],
+        ['cells past the last column', row(cell(columnsRepeated(HUGE)) + float(1))],
+        ['a merge', row(cell(`table:number-rows-spanned="${HUGE}" table:number-columns-spanned="${HUGE}"`))],
+        [
+            'merges of repeated cells',
+            row(cell(`table:number-columns-spanned="2" ${columnsRepeated(16_384)}`), rowsRepeated(1000)),
+        ],
+        [
+            'array formulas that fill far',
+            row(
+                float(
+                    1,
+                    `table:formula="of:=1" table:number-matrix-columns-spanned="${HUGE}" table:number-matrix-rows-spanned="${HUGE}" ${columnsRepeated(1000)}`,
+                ),
+            ),
+        ],
+    ])('%s', (_name, rows) => {
+        expect(refusal(() => readParts({ body: table(rows) }))).toEqual(TOO_MANY);
+    });
+
+    test.each([
+        ['a text repeated', row(words('x'.repeat(30_000), columnsRepeated(16_384)))],
+        ['spaces by their count', row(cell('', `<text:s text:c="${HUGE}"/>`))],
+    ])('%s', (_name, rows) => {
+        expect(refusal(() => readParts({ body: table(rows) }))[0]).toBe(413);
+    });
+
+    test('more sheets than a workbook holds', () => {
+        expect(refusal(() => readParts({ body: table('').repeat(1001) }))).toEqual(TOO_LARGE);
+    });
+});
+
+describe('an empty repeat costs nothing', () => {
+    test.each([
+        ['rows without a cell', row('', rowsRepeated('1000000000'))],
+        ['rows of empty cells', row(cell(columnsRepeated(HUGE)), rowsRepeated(HUGE))],
+        ['styled cells', row(cell(`table:style-name="red" ${columnsRepeated(16_384)}`), rowsRepeated(1_048_576))],
+        [
+            'styled cells past the grid',
+            row(cell(`table:style-name="red" ${columnsRepeated(HUGE)}`), rowsRepeated(HUGE)),
+        ],
+    ])('%s', (_name, filler) => {
+        const [sheet] = readParts({ body: table(row(float(1)) + filler), automatic: RED }).sheets;
+        expect(sheet.cells).toHaveLength(1);
+        // Every column's band is written once: far under the cells the filler stands for.
+        expect(JSON.stringify(sheet).length).toBeLessThan(MAX_CELLS / 10);
+    });
+});
+
+describe('nesting', () => {
+    test('far too deep is refused, not a crash', () => {
+        const deep = '<text:span>'.repeat(200_000) + '</text:span>'.repeat(200_000);
+        expect(refusal(() => readParts({ body: table(row(cell('', deep))) }))[0]).toBeOneOf([400, 413]);
+        const groups = '<table:table-row-group>'.repeat(200_000) + '</table:table-row-group>'.repeat(200_000);
+        expect(refusal(() => readParts({ body: table(groups) }))[0]).toBeOneOf([400, 413]);
+    });
+
+    test('style parents in a ring end', () => {
+        const ring = Array.from({ length: 50 }, (_, index) =>
+            cellStyle(`s${index}`, '', `style:parent-style-name="s${(index + 1) % 50}"`),
+        ).join('');
+        const { sheets } = readParts({ body: table(row(float(1, 'table:style-name="s0"'))), common: ring });
+        expect(sheets[0].cells).toEqual([[0, 0, { v: 1 }]]);
+    });
+});
+
+describe('a file that is no spreadsheet', () => {
+    const manifest = (entry: string) => ({
+        name: 'META-INF/manifest.xml',
+        data: `<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0">${entry}</manifest:manifest>`,
+    });
+    test.each<[string, Uint8Array, [number, string]]>([
+        ['no zip', Buffer.from('Name,Age'), INVALID],
+        ['a zip of something else', writeZip([{ name: 'a.txt', data: 'a' }]), INVALID],
+        [
+            'a text document under the name',
+            buildOds({ mimetype: 'application/vnd.oasis.opendocument.text' }),
+            [400, 'This file is an OpenDocument text document, not an OpenDocument spreadsheet'],
+        ],
+        ['no sheet', buildOds({ body: '' }), INVALID],
+        ['cut off', buildOds({ content: contentXml(table(row(float(1)))).slice(0, -80) }), INVALID],
+        ['cut off in a row', buildOds({ content: contentXml(table(row(float(1)))).slice(0, -120) }), INVALID],
+        ['empty content', buildOds({ content: '' }), INVALID],
+        [
+            'a DOCTYPE',
+            buildOds({ content: `<!DOCTYPE a [<!ENTITY b "c">]>${contentXml(table(row(float(1)))).slice(38)}` }),
+            INVALID,
+        ],
+        [
+            'encrypted',
+            buildOds({
+                body: table(row(float(1))),
+                files: [
+                    manifest(
+                        '<manifest:file-entry manifest:full-path="content.xml"><manifest:encryption-data/></manifest:file-entry>',
+                    ),
+                ],
+            }),
+            PASSWORD,
+        ],
+        ['a zip bomb', buildDeclaredSizeBombZip('content.xml', 5_000_000_000), TOO_LARGE],
+    ])('%s', (_name, bytes, expected) => {
+        expect(refusal(() => importedBook(bytes, readOds))).toEqual(expected);
+    });
+
+    test('a damaged styles part costs the looks alone', () => {
+        const bytes = writeZip([
+            { name: 'mimetype', data: 'application/vnd.oasis.opendocument.spreadsheet', store: true },
+            { name: 'content.xml', data: contentXml(table(row(float(1)))) },
+            { name: 'styles.xml', data: '<broken' },
+        ]);
+        expect(importedBook(bytes, readOds).sheets[0].cells).toEqual([[0, 0, { v: 1 }]]);
+    });
+});

@@ -1836,7 +1836,7 @@ describe('document transform (input bound)', () => {
                 Infinity,
             ),
         );
-        expect(error).toMatchObject({ status: 400, message: 'Only .xlsx files can be converted to Sheets' });
+        expect(error).toMatchObject({ status: 400, message: 'Only .xlsx and .ods files can be converted to Sheets' });
     });
 });
 

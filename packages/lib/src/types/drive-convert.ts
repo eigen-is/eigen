@@ -10,7 +10,7 @@ import { EIGEN_DOC_TYPE_INFO } from './drive';
 // type of the document it makes. No two targets read one format. The file action offers a convert by the same extension
 // the route refuses on.
 export const CONVERT_SOURCES = {
-    eigensheets: { formats: ['xlsx'], type: 'sheets' },
+    eigensheets: { formats: ['xlsx', 'ods'], type: 'sheets' },
     eigendoc: { formats: ['docx', 'odt'], type: 'doc' },
     eigenslides: { formats: ['pptx'], type: 'slides' },
 } as const satisfies Record<string, { formats: readonly string[]; type: EigenDocType }>;

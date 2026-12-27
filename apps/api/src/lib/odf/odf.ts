@@ -8,6 +8,7 @@ import { xmlAttr, xmlChild, xmlChildren } from '../core/xml';
 const OASIS = 'urn:oasis:names:tc:opendocument:xmlns:';
 
 const NAMESPACES = {
+    calcext: 'urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0',
     config: `${OASIS}config:1.0`,
     dc: 'http://purl.org/dc/elements/1.1/',
     draw: `${OASIS}drawing:1.0`,

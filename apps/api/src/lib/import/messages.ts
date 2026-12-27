@@ -24,6 +24,12 @@ export const IMPORT_MESSAGES: Record<ImportFormat, { tooLarge: string; invalid: 
         invalid: 'Not a valid xlsx file',
         passwordProtected: 'This spreadsheet is password-protected. Remove the password in Excel and import it again.',
     },
+    ods: {
+        tooLarge: 'This spreadsheet is too large to import',
+        invalid: 'Not a valid ods file',
+        passwordProtected:
+            'This spreadsheet is password-protected. Remove the password in LibreOffice and import it again.',
+    },
     pptx: {
         tooLarge: 'This presentation is too large to import',
         invalid: 'Not a valid pptx file',

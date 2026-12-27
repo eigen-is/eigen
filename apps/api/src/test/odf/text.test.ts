@@ -4,7 +4,7 @@ import { parseXml } from '../../lib/core/xml';
 import { odfChild } from '../../lib/odf/odf';
 import { odfStyles } from '../../lib/odf/styles';
 import type { TextPiece } from '../../lib/odf/text';
-import { fontFacesXml, readText, textPropertiesXml, textXml } from '../../lib/odf/text';
+import { fontFacesXml, readText, readTextColor, textPropertiesXml, textXml } from '../../lib/odf/text';
 import { contentPart } from '../fixtures/odf';
 
 const textStyle = (name: string, attributes: string) =>
@@ -26,6 +26,17 @@ function pieces(inline: string, spaces = 1000): TextPiece[] {
     if (!root || !paragraph) throw new Error('no paragraph');
     return readText(paragraph, odfStyles(root, undefined), budget(spaces, 'Too much text'));
 }
+
+test.each([
+    ['fo:color="#1f4e79"', '#1F4E79'],
+    ['fo:color="#1f4e79" style:use-window-font-color="true"', undefined],
+    ['fo:color="#1f4e79" style:use-window-font-color="false"', '#1F4E79'],
+    ['fo:color="red;x:y"', undefined],
+    ['', undefined],
+])('the text color of %s', (attributes, color) => {
+    const root = parseXml(contentPart('', textStyle('T', attributes)));
+    expect(root && readTextColor(odfStyles(root, undefined).chain('text', 'T'))).toBe(color);
+});
 
 const plain = (inline: string) =>
     pieces(inline)
