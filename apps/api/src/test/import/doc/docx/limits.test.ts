@@ -8,6 +8,7 @@ import * as math from '@workspace/math';
 import { CHARS_PER_UNIT } from '../../../../lib/core/budget';
 import { ApiError } from '../../../../lib/core/errors';
 import * as xml from '../../../../lib/core/xml';
+import { MAX_PACKAGE_XML_BYTES, MAX_PACKAGE_XML_TAGS } from '../../../../lib/core/xml-package';
 import { MAX_DECOMPRESSED_BYTES, openZip, ZipReader } from '../../../../lib/core/zip';
 import { docSchema } from '../../../../lib/document/doc-schema';
 import { QUOTE_LOOK } from '../../../../lib/document/looks';
@@ -29,7 +30,6 @@ import { PICTURE_NOT_IMPORTED } from '../../../../lib/import/image-types';
 import { IMPORT_MESSAGES } from '../../../../lib/import/messages';
 import { C_NS, M_NS, parseOoxml } from '../../../../lib/ooxml/ooxml';
 import { CHART_NOT_IMPORTED, chartCost } from '../../../../lib/ooxml/ooxml-chart';
-import { MAX_PACKAGE_XML_BYTES, MAX_PACKAGE_XML_TAGS } from '../../../../lib/ooxml/opc';
 import * as wordml from '../../../../lib/ooxml/wordml';
 import { LIST_LEVELS } from '../../../../lib/ooxml/wordml';
 import {

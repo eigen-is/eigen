@@ -1,6 +1,6 @@
 # ooxml
 
-ooxml is the Office Open XML core that Eigen's docx, xlsx and pptx readers and writers run on. It opens a zip from an untrusted upload, reads it as an OPC package and parses its parts under one budget. It knows the vocabulary the three formats share: namespaces, markup compatibility, units, DrawingML colors and themes, and charts. It also writes: a zip that is the same bytes for the same input, a package with its content types and relationships, a plain theme and a chart part. Each format's own vocabulary has a module here too, so a format's reader and writer share one source of truth without importing each other. The zip code itself is in `../core/zip.ts`, as it serves more than Office files. The format readers and writers live outside this folder and build on it.
+ooxml is the Office Open XML core that Eigen's docx, xlsx and pptx readers and writers run on. It opens a zip from an untrusted upload, reads it as an OPC package and parses its parts under one budget. It knows the vocabulary the three formats share: namespaces, markup compatibility, units, DrawingML colors and themes, and charts. It also writes: a zip that is the same bytes for the same input, a package with its content types and relationships, a plain theme and a chart part. Each format's own vocabulary has a module here too, so a format's reader and writer share one source of truth without importing each other. The zip code itself is in `../core/zip.ts` and the parse budget in `../core/xml-package.ts`, as neither is about Office's own formats. The format readers and writers live outside this folder and build on it.
 
 ## What it reads and writes
 
@@ -16,12 +16,12 @@ ooxml is the Office Open XML core that Eigen's docx, xlsx and pptx readers and w
 
 Each module imports only from the layers before it, with one exception: `opc.ts` parses parts with `parseOoxml` and names them with the namespaces of `ooxml.ts`, which imports nothing else from this folder.
 
-1. `opc.ts`: entries as a package: content types, relationships, parts parsed once under a budget.
+1. `opc.ts`: a package's content types and relationships, on the parts `openXmlPackage` reads.
 2. `ooxml.ts`: the XML every format shares: namespaces, `parseOoxml`, markup compatibility, units, on/off values.
 3. `drawingml.ts`, and the format vocabularies `wordml.ts`, `spreadsheetml.ts` and `presentationml.ts`.
 4. `ooxml-chart.ts` reads a chart part, and `ooxml-chart-writer.ts` writes one.
 
-Three modules it builds on are in `../core`: `budget.ts` is the counter `opc.ts` charges, `zip.ts` turns bytes into entries and back, which this folder calls through `opc.ts`, and `parseXml` in `xml.ts` is the XML parser, which it calls through `parseOoxml`.
+Four modules it builds on are in `../core`: `xml-package.ts` opens a zip and parses each part once under a budget, which this folder calls through `opc.ts`, `budget.ts` is the counter that budget is kept in, `zip.ts` turns bytes into entries and back, and `parseXml` in `xml.ts` is the XML parser, which this folder calls through `parseOoxml`.
 
 ## Quick start
 
@@ -149,16 +149,22 @@ Signatures are as the code declares them. Types the signatures name but the modu
 - `writeZip(files: Iterable<ZipWriteEntry>): Uint8Array`: `ZipWriteEntry` is `{ name, data, store? }`, where `data` is bytes, a string, or a function yielding chunks.
 - `MAX_ZIP_ENTRIES`, `MAX_DECOMPRESSED_BYTES`: the reader's caps.
 
+### ../core/xml-package.ts
+
+- `openXmlPackage(bytes: Uint8Array, parse: (data: Uint8Array) => XmlElement | null, tooLarge: string): XmlPackage`: `parse` is the format's parser, such as `parseOoxml`, and `tooLarge` its words for a package past the budget.
+- `XmlPackage`: `zip`, `part(path)`, `readMedia(path)`.
+- `optional<T>(read: () => T): T | undefined`: a damaged part is `undefined`. The budget and an out-of-memory still throw.
+- `tagsIn(data: Uint8Array): number`: what a part charges against the tags.
+- `MAX_PACKAGE_XML_BYTES`, `MAX_PACKAGE_XML_TAGS`: the package's parse budget.
+
 ### opc.ts
 
 - `openPackage(bytes: Uint8Array, messages: PackageMessages): OoxmlPackage`: `messages` is `{ passwordProtected, tooLarge }`, the format's words for its two refusals.
-- `OoxmlPackage`: `zip`, `part(path)`, `relationships(partPath)` (`''` for the package's own), `contentTypeOf(path)`, `readMedia(path)`.
+- `OoxmlPackage`: an `XmlPackage` with `relationships(partPath)` (`''` for the package's own) and `contentTypeOf(path)`.
 - `Part`: `{ path, root, rels }`, a parsed part with its relationships. `Relationship`: `{ type, target, external? }`.
 - `relsPathOf(partPath: string): string`, `relationshipsOf(root: XmlElement | undefined, partPath: string): Map<string, Relationship>`.
 - `relOfType(rels: ReadonlyMap<string, Relationship>, type: string): string | undefined`, `relTarget(rels: ReadonlyMap<string, Relationship>, id: string | undefined, type: string): string | undefined`: a type is matched by its last segment.
-- `optional<T>(read: () => T): T | undefined`: a damaged part is `undefined`. The budget and an out-of-memory still throw.
-- `isEncryptedPackage(bytes: Uint8Array): boolean`, `tagsIn(data: Uint8Array): number`.
-- `MAX_PACKAGE_XML_BYTES`, `MAX_PACKAGE_XML_TAGS`: the package's parse budget.
+- `isEncryptedPackage(bytes: Uint8Array): boolean`.
 - `writePackage({ main, title, defaults, parts, files })`: `parts` are `PackagePart`s, `[path, xml, contentType?]`, with the XML whole or as chunks. `files` are written as given.
 - `relationshipsXml(relationships: Relationship[]): string`, `partRelationships(): PartRelationships`: `relate(type, target, external?)` returns the same `rId` for the same type and target.
 - `uriReference(href: string): string`: a relationship target with what a URI can't hold percent-encoded.

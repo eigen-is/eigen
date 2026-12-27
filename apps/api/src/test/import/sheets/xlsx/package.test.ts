@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { ApiError } from '../../../../lib/core/errors';
 import { XmlError, xmlAttr, xmlChild, xmlElements } from '../../../../lib/core/xml';
+import { MAX_PACKAGE_XML_BYTES, MAX_PACKAGE_XML_TAGS } from '../../../../lib/core/xml-package';
 import { writeZip, ZipError } from '../../../../lib/core/zip';
 import {
     BATCH_BYTES,
@@ -9,7 +10,6 @@ import {
     readInBatches,
     readXlsxPackage,
 } from '../../../../lib/import/sheets/xlsx/package';
-import { MAX_PACKAGE_XML_BYTES, MAX_PACKAGE_XML_TAGS } from '../../../../lib/ooxml/opc';
 import { OFFICE_COLORS, SML, sheetXml, xlsxFixture } from '../../../fixtures/xlsx';
 import { present } from '../../../wait-test-helpers';
 

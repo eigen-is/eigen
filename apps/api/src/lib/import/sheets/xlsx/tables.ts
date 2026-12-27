@@ -6,9 +6,9 @@
 import type { Table, TableFinder } from '@workspace/formula/text';
 import { parseA1Range } from '@workspace/formula/text';
 import { xmlAttr, xmlChild, xmlChildren } from '../../../core/xml';
+import { optional } from '../../../core/xml-package';
 import { SML_NS } from '../../../ooxml/ooxml';
 import type { OoxmlPackage, Relationship } from '../../../ooxml/opc';
-import { optional } from '../../../ooxml/opc';
 import { decodeEscapes } from '../../../ooxml/spreadsheetml';
 
 // Each sheet's id and the relationships of its part, which name its table parts. A damaged table part costs its

@@ -9,6 +9,7 @@ import { budget, CHARS_PER_UNIT } from '../../../core/budget';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
 import { hasXmlName, xmlAttr, xmlChild, xmlElements } from '../../../core/xml';
+import { optional } from '../../../core/xml-package';
 import type { ZipReader } from '../../../core/zip';
 import type { Lost } from '../../../document/transform/protocol';
 import {
@@ -24,7 +25,7 @@ import {
     W_NS,
 } from '../../../ooxml/ooxml';
 import type { OoxmlPackage, Part } from '../../../ooxml/opc';
-import { openPackage, optional, relOfType } from '../../../ooxml/opc';
+import { openPackage, relOfType } from '../../../ooxml/opc';
 import { WEB_VIEW } from '../../../ooxml/wordml';
 import { IMPORT_MESSAGES } from '../../messages';
 

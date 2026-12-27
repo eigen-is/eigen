@@ -451,6 +451,7 @@
     "src/test/notification/list.test.ts": 4439,
     "src/test/notification/notifications-identity-migration.test.ts": 144,
     "src/test/core/budget.test.ts": 47,
+    "src/test/core/xml-package.test.ts": 400,
     "src/test/ooxml/drawingml.test.ts": 551,
     "src/test/ooxml/ooxml-chart-writer.test.ts": 620,
     "src/test/ooxml/ooxml-chart.test.ts": 1310,

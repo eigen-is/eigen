@@ -6,12 +6,13 @@ import type { NewVectorElement } from '@workspace/lib/vector';
 import type { Budget } from '../../../core/budget';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
+import { optional } from '../../../core/xml-package';
 import type { CountedWarningCode } from '../../../document/transform/protocol';
 import { DIAGRAM_DATA_TYPE, DIAGRAM_DRAWING_TYPE, diagramDrawingId, THEME_TYPE } from '../../../ooxml/drawingml';
 import { A_NS, ASVG_NS, alternativeFor, P_NS, R_NS } from '../../../ooxml/ooxml';
 import { chartPart } from '../../../ooxml/ooxml-chart';
 import type { OoxmlPackage, Part } from '../../../ooxml/opc';
-import { openPackage, optional, relOfType, relTarget } from '../../../ooxml/opc';
+import { openPackage, relOfType, relTarget } from '../../../ooxml/opc';
 import {
     PML,
     PRESENTATION_TYPE,

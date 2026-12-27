@@ -7,16 +7,10 @@ import { budget } from '../../../core/budget';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
 import { hasXmlName, XmlError, xmlAttr, xmlChild, xmlChildren, xmlText } from '../../../core/xml';
+import { MAX_PACKAGE_XML_BYTES, MAX_PACKAGE_XML_TAGS, optional, tagsIn } from '../../../core/xml-package';
 import { A_NS, isOn, parseOoxml, R_NS, SML_NS } from '../../../ooxml/ooxml';
 import type { OoxmlPackage } from '../../../ooxml/opc';
-import {
-    MAX_PACKAGE_XML_BYTES,
-    MAX_PACKAGE_XML_TAGS,
-    openPackage,
-    optional,
-    relOfType,
-    tagsIn,
-} from '../../../ooxml/opc';
+import { openPackage, relOfType } from '../../../ooxml/opc';
 import { IMPORT_MESSAGES } from '../../messages';
 
 // A chart sheet is a sheet without a grid, holding its drawing's chart.

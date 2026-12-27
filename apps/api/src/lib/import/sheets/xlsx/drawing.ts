@@ -14,6 +14,7 @@ import type { ChartRecord, ImageRecord, SheetContent } from '@workspace/lib/shee
 import { generateKeyBetween, normalizeAngle } from '@workspace/lib/vector';
 import type { XmlElement } from '../../../core/xml';
 import { hasXmlName, xmlAttr, xmlChild, xmlTrimmedText } from '../../../core/xml';
+import { optional } from '../../../core/xml-package';
 import type { Lost } from '../../../document/transform/protocol';
 import type { Box, DrawingTheme } from '../../../ooxml/drawingml';
 import { anchoredBox, blipEmbeds, DEGREE, readCrop } from '../../../ooxml/drawingml';
@@ -33,7 +34,7 @@ import {
 import type { ChartPartRead } from '../../../ooxml/ooxml-chart';
 import { chartCost, chartPart, readChart, readChartPartLook } from '../../../ooxml/ooxml-chart';
 import type { OoxmlPackage, Relationship } from '../../../ooxml/opc';
-import { optional, relTarget } from '../../../ooxml/opc';
+import { relTarget } from '../../../ooxml/opc';
 import type { MediaPart } from '../../image-types';
 import { pictureMediaPart } from '../../image-types';
 

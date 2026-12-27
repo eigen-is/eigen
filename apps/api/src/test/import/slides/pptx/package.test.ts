@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { MAX_PACKAGE_XML_BYTES, MAX_PACKAGE_XML_TAGS } from '../../../../lib/core/xml-package';
 import { readPptx } from '../../../../lib/import/slides/pptx/from-pptx';
 import { readPptxPackage } from '../../../../lib/import/slides/pptx/package';
-import { MAX_PACKAGE_XML_BYTES, MAX_PACKAGE_XML_TAGS } from '../../../../lib/ooxml/opc';
 import {
     box,
     buildPptx,

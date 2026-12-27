@@ -36,6 +36,7 @@ Paths are under `apps/api/src/` unless they say otherwise.
 | **Errors** | `lib/core/errors.ts` | `throw new ApiError(status, message)` |
 | **Public routes** | `routes/public.ts` | `/p/*`, the deliberate unauthenticated surface; never add auth to one. `POST /p/users` and `GET /p/avatar/:id` answer a member's or a team's id with a name and a photo, never an address, and take no address |
 | **XML reads** | `lib/core/xml.ts` | `parseXml`, the one XML reader: refuses a DOCTYPE, matches by namespace, never prefix ([WEBDAV.md](WEBDAV.md)) |
+| **XML packages** | `lib/core/xml-package.ts` | `openXmlPackage`, a zip of XML parts, each parsed once under one budget ([DOCUMENT-TRANSFORMS.md](DOCUMENT-TRANSFORMS.md#a-packages-parts-have-a-parse-budget-before-the-memory-limit)) |
 | **OOXML** | `lib/ooxml/` | What the docx, xlsx and pptx readers and writers share, apart so `export/` and `import/` never import each other (`lib/ooxml/README.md`, [EXPORT.md](EXPORT.md)) |
 | **Window limiter** | `lib/core/window-limiter.ts` | An in-memory sliding window per key (protocol auth failures, demo entry, access-request and assignment mail, away replies) |
 | **SSE emission** | `lib/[domain]/sse-events.ts` | `home.broadcast(buildEvent(...))` ([SSE.md](SSE.md)) |

@@ -53,11 +53,12 @@ import {
     xmlText,
     xmlTrimmedText,
 } from '../core/xml';
+import { optional } from '../core/xml-package';
 import type { DrawingTheme } from './drawingml';
 import { DEFAULT_LINE_WIDTH_EMU, drawingColor, drawingLines, lineWidthEmu, readColorMap } from './drawingml';
 import { A_NS, alternativeFor, C_NS, C16_NS, isOn, isOnElement, ooxmlElements } from './ooxml';
 import type { OoxmlPackage, Relationship } from './opc';
-import { optional, relTarget } from './opc';
+import { relTarget } from './opc';
 import { DAYS_1904 } from './spreadsheetml';
 
 // Where a chart's data comes from: its caches, as in a docx or pptx, or the workbook's own sheets by id. A ref the

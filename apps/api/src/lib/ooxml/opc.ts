@@ -1,15 +1,16 @@
 // The Open Packaging Conventions every OOXML format shares, both ways. openPackage opens an uploaded package for a
-// reader: its content types, its parts, each parsed once under one budget for the whole package, and the
-// relationships a part names other parts by. writePackage writes a format's parts as a package, with the content
-// types, relationships and core properties every package carries.
+// reader: openXmlPackage's parts, each parsed once under its budget, and on them the content types and the
+// relationships a part names other parts by. writePackage writes a format's parts as a package, with the content types,
+// relationships and core properties every package carries.
 
 import { escapeXml } from '@workspace/lib/xml';
-import { budget } from '../core/budget';
 import { ApiError } from '../core/errors';
 import type { XmlElement } from '../core/xml';
-import { hasXmlName, XmlError, xmlElements } from '../core/xml';
-import type { ZipReader, ZipWriteEntry } from '../core/zip';
-import { openZip, writeZip, ZipError } from '../core/zip';
+import { hasXmlName, xmlElements } from '../core/xml';
+import type { XmlPackage } from '../core/xml-package';
+import { openXmlPackage } from '../core/xml-package';
+import type { ZipWriteEntry } from '../core/zip';
+import { writeZip } from '../core/zip';
 import { CONTENT_TYPES_NS, CORE_PROPERTIES_NS, DC_NS, PACKAGE_RELATIONSHIPS_NS, parseOoxml, R_NS } from './ooxml';
 
 // When read, an internal target is the part name it resolves to. When written, it is the target as the source part
@@ -21,62 +22,22 @@ export type Part = { path: string; root: XmlElement; rels: Map<string, Relations
 
 // A format reads its package only through relationships and [Content_Types].xml, so an entry neither names is never
 // read.
-export type OoxmlPackage = {
-    zip: ZipReader;
-    // Parsed once, so every reader of a part shares its tree, or the error it failed with. A missing part is undefined.
-    part(path: string): XmlElement | undefined;
+export type OoxmlPackage = XmlPackage & {
     // The package's own relationships are those of ''.
     relationships(partPath: string): Map<string, Relationship>;
     contentTypeOf(path: string): string | undefined;
-    // An image's bytes. A damaged entry is undefined, so it costs only its picture.
-    readMedia(path: string): Uint8Array | undefined;
 };
 
 // The format's words for an encrypted package, which name the application that removes the password, and for a
 // package past the budget.
 type PackageMessages = { passwordProtected: string; tooLarge: string };
 
-// The bytes of the parts a package parses whole, all together, [Content_Types].xml and the relationships parts
-// included. The limit is the same in every format. A parsed tree costs many times its text, and the transform
-// process's memory limit is the backstop past this budget. The most the corpora hold is 15.3 MB in a docx, 15.5 MB in
-// an xlsx and 8.0 MB in a pptx.
-export const MAX_PACKAGE_XML_BYTES = 32 * 1024 * 1024;
-
-// A tree costs memory per element too, so the parts' elements have a budget of their own: 16 MB of empty paragraphs
-// is 2.8 million elements and 3.5 GB. Tags are counted as the '<' in the bytes. The most the corpora hold is 611,000
-// tags in a docx.
-export const MAX_PACKAGE_XML_TAGS = 1_500_000;
-
-// Each part is charged before it is parsed: its declared size before it is inflated, and its tags before the parse.
-// A read never inflates past the declared size, so the charge holds. A part past the budget refuses the whole package.
 export function openPackage(bytes: Uint8Array, messages: PackageMessages): OoxmlPackage {
     if (isEncryptedPackage(bytes)) throw new ApiError(400, messages.passwordProtected);
-    const zip = openZip(bytes);
-    const parsedBytes = budget(MAX_PACKAGE_XML_BYTES, messages.tooLarge);
-    const parsedTags = budget(MAX_PACKAGE_XML_TAGS, messages.tooLarge);
-    const parsed = new Map<string, XmlElement | undefined>();
-    const failed = new Map<string, unknown>();
-    const part = (path: string): XmlElement | undefined => {
-        if (parsed.has(path)) return parsed.get(path);
-        if (failed.has(path)) throw failed.get(path);
-        try {
-            const size = zip.entry(path)?.size ?? 0;
-            if (!parsedBytes.affords(size)) throw new ApiError(413, messages.tooLarge);
-            const data = zip.read(path);
-            // A part whose bytes don't inflate spends nothing.
-            parsedBytes.charge(size);
-            parsedTags.charge(data ? tagsIn(data) : 0);
-            const root = (data && parseOoxml(data)) ?? undefined;
-            parsed.set(path, root);
-            return root;
-        } catch (error) {
-            failed.set(path, error);
-            throw error;
-        }
-    };
+    const pkg = openXmlPackage(bytes, parseOoxml, messages.tooLarge);
     const defaults = new Map<string, string>();
     const overrides = new Map<string, string>();
-    const types = part('[Content_Types].xml');
+    const types = pkg.part('[Content_Types].xml');
     for (const entry of types ? xmlElements(types) : []) {
         const contentType = (entry.attributes['ContentType'] ?? '').toLowerCase();
         if (hasXmlName(entry, CONTENT_TYPES_NS, 'Default'))
@@ -88,12 +49,10 @@ export function openPackage(bytes: Uint8Array, messages: PackageMessages): Ooxml
             );
     }
     return {
-        zip,
-        part,
-        relationships: (partPath) => relationshipsOf(part(relsPathOf(partPath)), partPath),
+        ...pkg,
+        relationships: (partPath) => relationshipsOf(pkg.part(relsPathOf(partPath)), partPath),
         contentTypeOf: (path) =>
             overrides.get(partNameKey(path)) ?? defaults.get(partNameKey(path.slice(path.lastIndexOf('.') + 1))),
-        readMedia: (path) => optional(() => zip.read(path)),
     };
 }
 
@@ -107,26 +66,6 @@ export function isEncryptedPackage(bytes: Uint8Array): boolean {
     return (
         OLE_SIGNATURE.every((byte, index) => bytes[index] === byte) && Buffer.from(bytes).includes(ENCRYPTED_PACKAGE)
     );
-}
-
-const LESS_THAN = 0x3c;
-
-// The tags in a part's bytes, counted as its '<' characters.
-export function tagsIn(data: Uint8Array): number {
-    let tags = 0;
-    for (let at = data.indexOf(LESS_THAN); at >= 0; at = data.indexOf(LESS_THAN, at + 1)) tags++;
-    return tags;
-}
-
-// Reads an optional part, its XML or its entry. A damaged one is undefined, so it costs what it adds rather than the
-// whole document. The budget's 413 and an out-of-memory still refuse the document.
-export function optional<T>(read: () => T): T | undefined {
-    try {
-        return read();
-    } catch (error) {
-        if (error instanceof XmlError || (error instanceof ZipError && error.status === 400)) return undefined;
-        throw error;
-    }
 }
 
 // The relationships part of a part. The package's own, for '', is _rels/.rels.
