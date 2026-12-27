@@ -99,7 +99,7 @@ export type CollabStateJob = { kind: 'collab-state'; documentType: DriveCollabTy
 
 // A conversion of uploaded bytes, which learns of its destination only what an insert fits into. There is one arm per
 // source format, so an impossible pairing, such as xlsx into an eigendoc, does not compile.
-type SheetsXlsxJob = {
+type SheetsFileJob = {
     kind: 'import';
     sourceFormat: 'xlsx';
     targetType: 'eigensheets';
@@ -107,9 +107,9 @@ type SheetsXlsxJob = {
     maxMediaBytes: number;
 };
 // A replacing Import… or a Convert carries the snapshot its book replaces, none in a new document.
-export type SheetsImportJob = SheetsXlsxJob & { current: string | undefined };
+export type SheetsImportJob = SheetsFileJob & { current: string | undefined };
 // An inserting Import… carries the open workbook it adds the file's tabs to, and gets back the batch that adds them.
-export type SheetsInsertJob = SheetsXlsxJob & { workbook: SheetsState };
+export type SheetsInsertJob = SheetsFileJob & { workbook: SheetsState };
 export type DocImportJob = {
     kind: 'import';
     sourceFormat: 'docx';

@@ -111,18 +111,18 @@ export async function convertToDocument(
     };
 
     if (targetType === 'eigensheets') {
-        const { snapshotJson, images, warnings } = await importXlsxSnapshot(buffer, undefined, priority);
+        const { snapshotJson, images, warnings } = await importSheetsSnapshot(buffer, undefined, priority);
         return create(images, warnings, (doc) => writeImportedBook(doc, snapshotJson, undefined));
     }
 
     if (targetType === 'eigenslides') {
         // No deck: the new one takes the slide size nearest the file's and the file's width, so a 4:3 file makes a 4:3
         // deck. A file with no slides makes a deck with none, which the Slides editor seeds as it does a new one.
-        const { update, images, warnings } = await importPptxUpdate(buffer, undefined, priority);
+        const { update, images, warnings } = await importSlidesUpdate(buffer, undefined, priority);
         return create(images, warnings, (doc) => replaceSlidesInYjs(doc, readSlidesUpdate(new Uint8Array(update))));
     }
 
-    const { update, page, style, images, warnings } = await importDocxUpdate(buffer, priority);
+    const { update, page, style, images, warnings } = await importDocUpdate(buffer, priority);
     return create(images, warnings, (doc) =>
         commitEigendocImport(doc, { update: new Uint8Array(update), page, style }),
     );
@@ -149,13 +149,13 @@ export async function importIntoDocument(
         documentTransformRunner.assertAdmissible(priority);
         assertWithinByteCap(buffer.byteLength, 'xlsx');
         if (mode === 'insert') {
-            const { batch, images, warnings } = await insertXlsxSheets(drive, path, buffer, priority, signal);
+            const { batch, images, warnings } = await insertSheets(drive, path, buffer, priority, signal);
             await commitImport(commit, images, false, (doc) => batchLog(doc).push([batch]));
             return lossSummary(warnings, 'import');
         }
         // The book is one generation past the one it replaces.
         const current = readSheetsSnapshotJson((await drive.getCollabDocument(path.mountId, path.id)).doc);
-        const { snapshotJson, images, warnings } = await importXlsxSnapshot(buffer, current, priority, signal);
+        const { snapshotJson, images, warnings } = await importSheetsSnapshot(buffer, current, priority, signal);
         await commitImport(commit, images, true, (doc) => {
             writeImportedBook(doc, snapshotJson, current);
             resetSheetsCompactionFailures(path);
@@ -168,7 +168,7 @@ export async function importIntoDocument(
         if (mode !== 'replace') throw new ApiError(400, 'A document import replaces the document');
         documentTransformRunner.assertAdmissible(priority);
         assertWithinByteCap(buffer.byteLength, 'docx');
-        const { update, page, style, images, warnings } = await importDocxUpdate(buffer, priority, signal);
+        const { update, page, style, images, warnings } = await importDocUpdate(buffer, priority, signal);
         await commitImport(commit, images, true, (doc) => {
             commitEigendocImport(doc, { update: new Uint8Array(update), page, style });
         });
@@ -182,7 +182,7 @@ export async function importIntoDocument(
         assertWithinByteCap(buffer.byteLength, 'pptx');
         const deck =
             mode === 'insert' ? readSlidePage((await drive.getCollabDocument(path.mountId, path.id)).doc) : undefined;
-        const { update, images, warnings } = await importPptxUpdate(buffer, deck, priority, signal);
+        const { update, images, warnings } = await importSlidesUpdate(buffer, deck, priority, signal);
         // A file with no slides has no pictures either, so nothing is saved or written.
         const scene = readSlidesUpdate(new Uint8Array(update));
         if (scene.frames.length === 0) return PRESENTATION_EMPTY;
@@ -212,7 +212,7 @@ async function commitImport(
 }
 
 // The transforms below run a job their caller admitted and found within the byte cap.
-function importXlsxSnapshot(
+function importSheetsSnapshot(
     buffer: Buffer,
     current: string | undefined,
     priority: TransformPriority,
@@ -236,7 +236,7 @@ function writeImportedBook(doc: Y.Doc, snapshot: string, base: string | undefine
 }
 
 // The transform loads the workbook, builds the tabs and lands them on it, so the load never holds the main thread.
-async function insertXlsxSheets(
+async function insertSheets(
     drive: DriveLike,
     path: DrivePath,
     buffer: Buffer,
@@ -252,7 +252,7 @@ async function insertXlsxSheets(
     );
 }
 
-function importDocxUpdate(buffer: Buffer, priority: TransformPriority, signal?: AbortSignal): Promise<DocImportResult> {
+function importDocUpdate(buffer: Buffer, priority: TransformPriority, signal?: AbortSignal): Promise<DocImportResult> {
     const job: DocImportJob = {
         kind: 'import',
         sourceFormat: 'docx',
@@ -263,7 +263,7 @@ function importDocxUpdate(buffer: Buffer, priority: TransformPriority, signal?: 
     return runImportToDocumentUpdate(job, toTransferableBuffer(buffer), { priority, signal });
 }
 
-function importPptxUpdate(
+function importSlidesUpdate(
     buffer: Buffer,
     deck: SlidesImportJob['deck'],
     priority: TransformPriority,
