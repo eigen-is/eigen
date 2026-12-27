@@ -1,6 +1,6 @@
 // The right-click rows of a link in the Docs body, which the editor's selection menu shows in MenuSections' groups: open,
-// copy, edit and remove, as the link card offers them. A right-click on a link opens the menu even with no
-// selection, which would otherwise leave the browser's own menu.
+// copy, edit and remove, as the link card offers them. A right-click on a link opens the menu even with no selection,
+// which would otherwise leave the browser's own menu.
 
 import type { Editor } from '@tiptap/react';
 import { copyToClipboard } from '@workspace/lib/clipboard';
