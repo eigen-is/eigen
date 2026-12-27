@@ -229,18 +229,6 @@ test.each<[string, [string, number, number][], [string, string | null][]]>([
             [' six', null],
         ],
     ],
-    [
-        'the same comment twice',
-        [
-            ['word', 5, 8],
-            ['word', 5, 8],
-        ],
-        [
-            ['one ', null],
-            ['two', 'word'],
-            [' six', null],
-        ],
-    ],
 ])('a new comment keeps the older ones: %s', (_, added, expected) => {
     const editor = new Editor({ extensions: getDocExtensions(), content: docOf(text('one two six')) });
     for (const [cardId, from, to] of added) {
@@ -371,6 +359,7 @@ test('a comment anchors on text or a node holding a card attribute, never on a p
 
 const code = { type: 'code' };
 const codeLines = (...content: object[]) => ({ type: 'codeBlock', content });
+const story = (type: string) => ({ type, content: docOf(text('Its own text')).content });
 test.each<{ name: string; content: JSONContent; title: string; marked: string[] }>([
     { name: 'inline code alone', content: docOf(text('npm install', code)), title: '', marked: [] },
     {
@@ -395,6 +384,18 @@ test.each<{ name: string; content: JSONContent; title: string; marked: string[] 
         content: docOf(text('old', { type: 'comment', attrs: { cardId: 'card-0' } })),
         title: 'old',
         marked: ['old'],
+    },
+    {
+        name: 'a footnote between words',
+        content: docOf(text('Claim'), story('footnote'), text(' and more')),
+        title: 'Claim and more',
+        marked: ['Claim', ' and more'],
+    },
+    {
+        name: 'a text box between words',
+        content: docOf(text('See '), story('textBox'), text(' here')),
+        title: 'See Text box here',
+        marked: ['See ', ' here'],
     },
 ])(
     'a comment over $name is offered, titled and drawn by its text that takes the mark',

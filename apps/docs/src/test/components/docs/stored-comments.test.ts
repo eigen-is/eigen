@@ -103,18 +103,21 @@ test.each<[string, { before: Edit; edit: Edit; from: string[][]; to: string[][] 
         { before: add('c2', 1, 10), edit: remove('c1'), from: OVERLAPPED, to: [['word here', 'c2']] },
     ],
     ['the delete of a second one over it', { before: add('c2', 1, 10), edit: remove('c2'), from: OVERLAPPED, to: OLD }],
-])('an old comment is on its words once after %s, its undo and its redo', (_, { before, edit, from, to }) => {
-    const { me, everywhere } = twoTabs();
-    before(me);
-    endStep(me);
-    expect(everywhere()).toEqual(from);
-    edit(me);
-    expect(everywhere()).toEqual(to);
-    me.commands.undo();
-    expect(everywhere()).toEqual(from);
-    me.commands.redo();
-    expect(everywhere()).toEqual(to);
-});
+])(
+    'an old comment: every tab and the server agree after %s, its undo and its redo',
+    (_, { before, edit, from, to }) => {
+        const { me, everywhere } = twoTabs();
+        before(me);
+        endStep(me);
+        expect(everywhere()).toEqual(from);
+        edit(me);
+        expect(everywhere()).toEqual(to);
+        me.commands.undo();
+        expect(everywhere()).toEqual(from);
+        me.commands.redo();
+        expect(everywhere()).toEqual(to);
+    },
+);
 
 test('two people take turns on an old comment, and each finds what the other left', () => {
     const { me, peer, everywhere } = twoTabs();
@@ -132,7 +135,7 @@ test.each<[string, Edit, Edit, string[][]]>([
     ['one types while the other adds a comment', type, add('c2', 1, 5), [['word', 'c1', 'c2'], [' heXre']]],
     ['each adds a comment', add('c2', 1, 5), add('c3', 1, 5), [['word', 'c1', 'c2', 'c3'], [' here']]],
     ['each deletes it', remove('c1'), remove('c1'), [['word here']]],
-])('an old comment is on its words once when %s at the same moment', (_, mine, theirs, expected) => {
+])('an old comment: every tab and the server agree when %s at the same moment', (_, mine, theirs, expected) => {
     const { me, peer, apart, everywhere } = twoTabs();
     apart(() => {
         mine(me);
@@ -155,7 +158,8 @@ test('one delete takes off an old comment that a crossing undo left under both k
     expect(everywhere()).toEqual([['word heXre']]);
 });
 
-// Accepted: the first edit writes today's key, which the other tab's delete doesn't know. After it a delete holds.
+// Accepted: the first edit writes today's key, which the other tab's delete doesn't know. Once a comment alone on its
+// words has that key, a delete holds.
 test('a delete that crosses the first edit of an old paragraph has to be done again, a later one holds', () => {
     const { me, peer, apart, everywhere } = twoTabs();
     const typeAndDelete = () =>

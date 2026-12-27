@@ -52,9 +52,10 @@ export function linkedDocs(deliver = (to: Y.Doc, update: Uint8Array) => Y.applyU
         online = false;
         edits();
         const [fromMine, fromTheirs] = [Y.encodeStateAsUpdate(mine), Y.encodeStateAsUpdate(theirs)];
+        // Yjs tidies formats after an update, in a change of its own that has to cross too.
+        online = true;
         Y.applyUpdate(theirs, fromMine, 'peer');
         Y.applyUpdate(mine, fromTheirs, 'peer');
-        online = true;
     };
     return { mine, theirs, apart };
 }

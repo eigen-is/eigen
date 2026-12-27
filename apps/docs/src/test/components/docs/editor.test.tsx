@@ -1906,7 +1906,7 @@ test('a link dialog over a footnote a peer deletes stays open and writes nothing
     expect(content()).toBe('<paragraph>Hello</paragraph>');
 });
 
-// A Mac's browser selects the word under the pointer itself, so a selection left alone is part of its menu.
+// The browser's menu acts on the selection, and a Mac's browser picks the pressed word itself, so ours leaves it alone.
 test.each([
     ["a viewer's right-click on a link", { canWrite: false, isMobile: false }, 'a', { from: 1, to: 1 }],
     ["a writer's right-click on plain text with only a caret", WRITER, 'p', { from: 1, to: 1 }],
@@ -2164,7 +2164,7 @@ test.each(COMMENTED_NODES)(
 test("a right-click on a commented equation in an open note offers its comment's rows, and no new comment", async () => {
     write('default', 'Hello');
     writeCard();
-    await render({ ...WRITER, chatFolderId: 'chats' });
+    await render({ ...WRITER, chatFolderId: 'chat' });
     const note = await noteView();
     const equation = {
         type: 'equation',
@@ -2172,6 +2172,8 @@ test("a right-click on a commented equation in an open note offers its comment's
     };
     await act(async () => void note?.editor?.commands.insertContent(equation));
     await rightClick(note?.querySelector('button[data-shown-comment-id="c1"]'));
+    // The page reads which comments are in use a moment after an edit, and until then this one reads as deleted.
+    await waitUntil(() => menuRows().includes('Edit comment'), 'the comment to count as in use');
     expect(menuRows()).toEqual([
         ...EQUATION_ROWS,
         '—',

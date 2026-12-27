@@ -324,8 +324,11 @@ function stripMark(doc: Y.Doc, cardId: string): void {
     for (const block of doc.getXmlFragment('default').toArray()) {
         if (!(block instanceof Y.XmlElement)) continue;
         for (const text of block.toArray()) {
-            if (text instanceof Y.XmlText && JSON.stringify(text.toDelta()).includes(cardId)) {
-                text.format(0, text.length, { comment: null });
+            if (!(text instanceof Y.XmlText)) continue;
+            for (const { attributes } of text.toDelta()) {
+                for (const [key, value] of Object.entries(attributes ?? {})) {
+                    if (JSON.stringify(value).includes(cardId)) text.format(0, text.length, { [key]: null });
+                }
             }
         }
     }
@@ -357,6 +360,7 @@ const DELETES: {
     remove: (doc: Y.Doc) => void;
 }[] = [
     { type: 'doc', build: buildDoc, gone: 'c-mark', live: 'c-figure', remove: (doc) => stripMark(doc, 'c-mark') },
+    { type: 'doc', build: buildDoc, gone: 'c-word', live: 'c-sentence', remove: (doc) => stripMark(doc, 'c-word') },
     { type: 'slides', build: buildCanvas, gone: 'c-anchored', live: 'c-document', remove: deleteFromCanvas },
     { type: 'vector', build: buildCanvas, gone: 'c-anchored', live: 'c-document', remove: deleteFromCanvas },
     {

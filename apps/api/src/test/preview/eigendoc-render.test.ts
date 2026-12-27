@@ -53,7 +53,7 @@ describe('renderEigendocPreviewBody', () => {
         doc.destroy();
     });
 
-    test('a commented text draws without its highlight, as the export does', () => {
+    test('a commented text draws without its comments, as the export does', () => {
         const body = previewOf({
             type: 'doc',
             content: [

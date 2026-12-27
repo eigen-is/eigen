@@ -172,6 +172,7 @@ test('the corner mark stays out of what the document writes and copies', async (
     const { dom } = view.serializeForClipboard(state.doc.slice(0));
     for (const html of [editor.getHTML(), dom.innerHTML]) {
         expect(html).not.toContain('<button');
+        expect(html).not.toContain('data-shown-comment-id');
         expect(html).toContain('data-comment-id="on-figure newer"');
     }
 });
