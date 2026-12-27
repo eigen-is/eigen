@@ -132,7 +132,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 - `openPackage(bytes, mimetype, { passwordProtected, tooLarge }): XmlPackage`: `mimetype` is the type the reader takes. A template of it is taken too.
 - `packagePath(href): string | undefined`: the file inside the package a link names.
 - `odfRoot(local, prefixes, xml): string`: a part's root element.
-- `writePackage({ mimetype, title, content, styles, settings, files }): Uint8Array`: `settings` are LibreOffice's own compatibility settings. Once a file states one, LibreOffice reads each it leaves out as its first versions behaved, so a writer states all it relies on.
+- `writePackage({ mimetype, title, content, styles, settings, files }): Uint8Array`: `content` is whole or a function that gives it in pieces. A file that is no picture states its own `type` for the manifest. `settings` are LibreOffice's own compatibility settings. Once a file states one, LibreOffice reads each it leaves out as its first versions behaved, so a writer states all it relies on.
 
 ### styles.ts
 

@@ -7,6 +7,7 @@ import { buildOdt, ODT_TYPE } from '../fixtures/odf';
 
 const MESSAGES = { passwordProtected: 'It has a password', tooLarge: 'It is too large' };
 const SPREADSHEET = 'application/vnd.oasis.opendocument.spreadsheet';
+const CHART = 'application/vnd.oasis.opendocument.chart';
 const NOT_A_TEXT = 'This file is an OpenDocument spreadsheet, not an OpenDocument text document';
 const typed = (type: string) => `<manifest:file-entry manifest:full-path="/" manifest:media-type="${type}"/>`;
 const ENCRYPTED =
@@ -79,10 +80,13 @@ test('a written file names its type first, lists its files and opens again', () 
     const bytes = writePackage({
         mimetype: ODT_TYPE,
         title: 'Q&A',
-        content: odfRoot('document-content', ['office'], '<office:body/>'),
+        content: () => [odfRoot('document-content', ['office'], '<office:body/>')],
         styles: odfRoot('document-styles', ['office'], ''),
         settings: { AddParaTableSpacing: false, PrinterIndependentLayout: 'high-resolution' },
-        files: [{ name: 'Pictures/a.png', data: new Uint8Array([1]), store: true }],
+        files: [
+            { name: 'Pictures/a.png', data: new Uint8Array([1]), store: true },
+            { name: 'Object 1/', data: '', type: CHART },
+        ],
     });
     // The type stands at a fixed offset, uncompressed, where file and mail programs look for it.
     expect(Buffer.from(bytes.subarray(30, 38 + ODT_TYPE.length)).toString('latin1')).toBe(`mimetype${ODT_TYPE}`);
@@ -90,6 +94,9 @@ test('a written file names its type first, lists its files and opens again', () 
     const text = (name: string) => new TextDecoder().decode(openZip(bytes).read(name));
     expect(text('META-INF/manifest.xml')).toContain(
         '<manifest:file-entry manifest:full-path="Pictures/a.png" manifest:media-type="image/png"/>',
+    );
+    expect(text('META-INF/manifest.xml')).toContain(
+        `<manifest:file-entry manifest:full-path="Object 1/" manifest:media-type="${CHART}"/>`,
     );
     expect(text('meta.xml')).toContain('<dc:title>Q&amp;A</dc:title>');
     expect(text('settings.xml')).toContain(

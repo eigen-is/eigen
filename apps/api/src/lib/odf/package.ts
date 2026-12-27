@@ -69,18 +69,22 @@ export function odfRoot(local: string, prefixes: readonly OdfPrefix[], xml: stri
     return `<office:${local}${namespaceDeclarations(prefixes)} office:version="${ODF_VERSION}">${xml}</office:${local}>`;
 }
 
+// A picture's type is known by its extension; any other file states its own.
+export type OdfPackageFile = ZipWriteEntry & { type?: string };
+
 export type OdfFile = {
     mimetype: string;
     title: string;
-    content: string;
+    // Whole, or in pieces for a document too large to hold.
+    content: ZipWriteEntry['data'];
     styles: string;
     // LibreOffice's compatibility settings by name, where its own default would draw the file another way.
     settings: Record<string, boolean | string>;
-    files: ZipWriteEntry[];
+    files: OdfPackageFile[];
 };
 
 export function writePackage({ mimetype, title, content, styles, settings, files }: OdfFile): Uint8Array {
-    const parts: [path: string, xml: string][] = [
+    const parts: [path: string, xml: ZipWriteEntry['data']][] = [
         ['content.xml', content],
         ['styles.xml', styles],
         ['meta.xml', metaXml(title)],
@@ -89,7 +93,10 @@ export function writePackage({ mimetype, title, content, styles, settings, files
     const listed = [
         ['/', mimetype],
         ...parts.map(([path]) => [path, 'text/xml']),
-        ...files.map(({ name }) => [name, IMAGE_MIME_BY_EXTENSION.get(name.slice(name.lastIndexOf('.') + 1)) ?? '']),
+        ...files.map(({ name, type }) => [
+            name,
+            type ?? IMAGE_MIME_BY_EXTENSION.get(name.slice(name.lastIndexOf('.') + 1)) ?? '',
+        ]),
     ];
     const entries = listed.map(([path = '', type = '']) => {
         const version = path === '/' ? ` manifest:version="${ODF_VERSION}"` : '';
@@ -101,10 +108,16 @@ export function writePackage({ mimetype, title, content, styles, settings, files
         { name: 'mimetype', data: mimetype, store: true },
         ...[...parts, ['META-INF/manifest.xml', manifest] as const].map(([name, xml]) => ({
             name,
-            data: `<?xml version="1.0" encoding="UTF-8"?>\n${xml}`,
+            data: () => withDeclaration(xml),
         })),
         ...files,
     ]);
+}
+
+function* withDeclaration(xml: ZipWriteEntry['data']): Generator<Uint8Array | string> {
+    yield '<?xml version="1.0" encoding="UTF-8"?>\n';
+    if (typeof xml === 'function') yield* xml();
+    else yield xml;
 }
 
 function metaXml(title: string): string {
