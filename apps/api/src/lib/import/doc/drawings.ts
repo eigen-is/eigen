@@ -58,7 +58,17 @@ import { descendants, extentOf, floatSide, loneGraphic, roundedInt, vmlPx, vmlSt
 import type { Reader, Scope } from './paragraphs';
 import { readBlocks } from './paragraphs';
 import type { RunContext } from './runs';
-import { loneTextBox, paintsBox, readTextBox, readVmlTextBox, textBoxScope, textBoxWidth } from './text-boxes';
+import {
+    loneTextBox,
+    paintsBox,
+    readTextBox,
+    readVmlTextBox,
+    shapeFill,
+    textBoxScope,
+    textBoxWidth,
+    vmlFill,
+    vmlPlacement,
+} from './text-boxes';
 
 // A chart with the part its look is read from at each drawing's size, or the lines one left out leaves in its place.
 // A band or a note keeps its title alone.
@@ -126,7 +136,7 @@ export function readDrawing(reader: Reader, drawing: XmlElement, context: RunCon
         // A shape's text boxes: the caption of a grouped picture, a picture with its caption, a text box of the body's
         // own, or text that follows.
         const shape = inBody && !context.scope.box ? loneTextBox(frame) : undefined;
-        const boxScope = shape ? textBoxScope(context.scope) : onShapeFill(context.scope);
+        const boxScope = shape ? textBoxScope(context.scope, shapeFill(reader, shape)) : onShapeFill(context.scope);
         const boxed = descendants(frame, W_NS, 'txbxContent').flatMap((box) =>
             readBlocks(reader, xmlElements(box), boxScope),
         );
@@ -222,11 +232,12 @@ export function readVml(reader: Reader, element: XmlElement, context: RunContext
         const boxes = descendants(shape, W_NS, 'txbxContent');
         const single = ['shape', 'rect', 'roundrect'].includes(shape.local);
         const inBody = single && context.scope.story === 'body' && !context.scope.box && boxes.length > 0;
-        const scope = inBody ? textBoxScope(context.scope) : onShapeFill(context.scope);
+        const layout = inBody ? vmlPlacement(shape, reader.columnPx, context.spaceBefore) : null;
+        const scope = inBody ? textBoxScope(context.scope, layout && vmlFill(shape)) : onShapeFill(context.scope);
         const items = boxes.flatMap((box) => readBlocks(reader, xmlElements(box), scope));
         if (single && context.scope.story === 'body' && context.scope.box && boxes.length > 0)
             reader.lost('text-simplified');
-        const box = inBody ? readVmlTextBox(reader, shape, reader.columnPx, context.spaceBefore, items) : null;
+        const box = layout && readVmlTextBox(reader, shape, layout, reader.columnPx, items);
         if (box) context.pieces.push({ kind: 'node', node: box });
         else for (const item of items) context.pending.push(item);
     }
@@ -422,7 +433,7 @@ function drawingLine(paragraph: XmlElement): JSONContent[] {
     return line;
 }
 
-// A shape's text sits on its fill, which the schema drops, and holds no table of contents node.
+// Text of a shape that is no box sits on a fill the schema drops, and holds no table of contents node.
 function onShapeFill(scope: Scope): Scope {
     return { ...scope, onFill: true, inShape: true };
 }

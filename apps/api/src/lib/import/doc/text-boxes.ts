@@ -29,6 +29,7 @@ import {
 import { A_NS, EMU_PER_PX, V_NS, W10_NS, WPS_NS } from '../../ooxml/ooxml';
 import type { Item } from './assemble';
 import { buildBlocks } from './assemble';
+import { hexColor, isFill } from './colors';
 import { descendants, extentOf, floatSide, loneGraphic, roundedInt, vmlPx, vmlStyle } from './package';
 import type { Reader, Scope } from './paragraphs';
 import { storyParagraphs } from './paragraphs';
@@ -47,8 +48,12 @@ const VML_TEXT_ANCHORS = new Map<string, BoxLook['verticalAlign']>([
 // The w10:wrap types that wrap the body's text on a side of the box.
 const VML_FLOATING_WRAPS = new Set(['square', 'tight', 'through']);
 
-// A box's paragraphs own no spacing, as a cell's don't, its text sits on its fill, and it holds no table of contents.
-export const textBoxScope = (scope: Scope): Scope => ({ ...scope, box: true, onFill: true, inShape: true });
+// A box's paragraphs own no spacing, as a cell's don't, and it holds no table of contents. Its text is colored on the
+// box's `fill`, or on the one around it.
+export function textBoxScope(scope: Scope, fill: string | null): Scope {
+    const behind = hexColor(fill ?? undefined) ?? scope.fill;
+    return { ...scope, box: true, fill: behind, onFill: !isFill(behind), inShape: true };
+}
 
 // The wps shape a drawing's graphic holds alone, when it holds text: a text box. A group, a canvas or a picture is no
 // box.
@@ -60,9 +65,7 @@ export function loneTextBox(frame: XmlElement): XmlElement | undefined {
 
 // Whether Word draws the shape, by its own fill or line or its style's: a box around a lone picture stays one if it does.
 export function paintsBox(reader: Reader, shape: XmlElement): boolean {
-    const spPr = xmlChild(shape, WPS_NS, 'spPr');
-    const style = xmlChild(shape, WPS_NS, 'style');
-    return shapeFill(reader, spPr, style) !== null || shapeOutline(reader, spPr, style) !== null;
+    return shapeFill(reader, shape) !== null || shapeOutline(reader, shape) !== null;
 }
 
 // A wps text box at its place and size: its width from the extent, capped at `room`, and its height a minimum, none for
@@ -76,7 +79,6 @@ export function readTextBox(
     items: Item[],
 ): JSONContent | null {
     const spPr = xmlChild(shape, WPS_NS, 'spPr');
-    const style = xmlChild(shape, WPS_NS, 'style');
     const bodyPr = xmlChild(shape, WPS_NS, 'bodyPr');
     const { cy } = extentOf(extent);
     const grows = !!bodyPr && xmlElements(bodyPr).some((child) => child.local === 'spAutoFit');
@@ -93,8 +95,8 @@ export function readTextBox(
     const look: BoxLook = {
         width: textBoxWidth(extent, room),
         height: grows || cy <= 0 ? null : cy / EMU_PER_PX,
-        fill: shapeFill(reader, spPr, style),
-        outline: shapeOutline(reader, spPr, style),
+        fill: shapeFill(reader, shape),
+        outline: shapeOutline(reader, shape),
         ...insets(bodyPr),
         verticalAlign: boxAlign(bodyPr && xmlAttr(bodyPr, '', 'anchor')),
         rounded: preset === 'roundRect',
@@ -109,46 +111,51 @@ export function textBoxWidth(extent: XmlElement | undefined, room: number): numb
     return readTextBoxSide(cx > 0 ? Math.min(room, cx / EMU_PER_PX) : null) ?? TEXT_BOX_DEFAULT_WIDTH;
 }
 
-// A VML shape holding a v:textbox outside a Fallback: its CSS style places and sizes it, its w10:wrap says how the text
-// wraps around it, and its fill and stroke paint it. Word's VML places from the column and the paragraph as `text`. One
-// it can't place, absolute in the flow of no paragraph, keeps its paragraphs after its anchor's, as before: null.
-// `spaceBefore` is the space Word draws above the paragraph, which a top counted from the paragraph includes.
-export function readVmlTextBox(
-    reader: Reader,
-    shape: XmlElement,
-    room: number,
-    spaceBefore: number,
-    items: Item[],
-): JSONContent | null {
-    const textbox = descendants(shape, V_NS, 'textbox')[0];
-    if (!textbox) return null;
+// Where a VML shape's style and w10:wrap place it: null for one placed from the page, not from `text`. A top counted from
+// the paragraph includes `spaceBefore`, the space Word draws above it.
+export function vmlPlacement(shape: XmlElement, room: number, spaceBefore: number): FigureFrameAttrs | null {
     const css = vmlStyle(shape);
     const px = (name: string) => vmlPx(css.get(name), 'px');
-    const absolute = css.get('position') === 'absolute';
     const relativeV = css.get('mso-position-vertical-relative') ?? 'text';
     const relativeH = css.get('mso-position-horizontal-relative') ?? 'text';
     const placed = relativeH === 'text' && (relativeV === 'text' || relativeV === 'line');
     const wrap = xmlChild(shape, W10_NS, 'wrap');
     const wrapType = wrap ? xmlAttr(wrap, '', 'type') : undefined;
     // A box the text wraps above and below sits in its own line, as one in the flow.
-    const inLine = !absolute || wrapType === 'topAndBottom';
-    const wrapped = VML_FLOATING_WRAPS.has(wrapType ?? '');
-    if (!inLine && !wrapped && !placed) return null;
-    const behind = Number(css.get('z-index') ?? 0) < 0;
-    const width = px('width');
-    const height = px('height');
+    if (css.get('position') !== 'absolute' || wrapType === 'topAndBottom') return {};
     const left = px('margin-left') ?? 0;
-    const side = floatSide(css.get('mso-position-horizontal'), left + (width ?? 0) / 2, room);
-    const layout: FigureFrameAttrs = inLine
-        ? {}
-        : wrapped
-          ? { layout: `wrap-${side}` }
-          : {
-                layout: behind ? 'behind' : 'front',
-                offsetX: left,
-                offsetY: (px('margin-top') ?? 0) - (relativeV === 'text' ? spaceBefore : 0),
-            };
+    if (VML_FLOATING_WRAPS.has(wrapType ?? ''))
+        return {
+            layout: `wrap-${floatSide(css.get('mso-position-horizontal'), left + (px('width') ?? 0) / 2, room)}`,
+        };
+    if (!placed) return null;
+    return {
+        layout: Number(css.get('z-index') ?? 0) < 0 ? 'behind' : 'front',
+        offsetX: left,
+        offsetY: (px('margin-top') ?? 0) - (relativeV === 'text' ? spaceBefore : 0),
+    };
+}
+
+// A VML shape's fill, white where it names none.
+export function vmlFill(shape: XmlElement): string | null {
     const filled = xmlAttr(shape, '', 'filled') !== 'f' && xmlAttr(shape, '', 'filled') !== 'false';
+    return filled ? vmlColor(xmlAttr(shape, '', 'fillcolor') ?? '#ffffff') : null;
+}
+
+// A VML shape holding a v:textbox outside a Fallback, at its vmlPlacement: its CSS style sizes it, and its fill and
+// stroke paint it.
+export function readVmlTextBox(
+    reader: Reader,
+    shape: XmlElement,
+    layout: FigureFrameAttrs,
+    room: number,
+    items: Item[],
+): JSONContent | null {
+    const textbox = descendants(shape, V_NS, 'textbox')[0];
+    if (!textbox) return null;
+    const css = vmlStyle(shape);
+    const width = vmlPx(css.get('width'), 'px');
+    const height = vmlPx(css.get('height'), 'px');
     const stroked = xmlAttr(shape, '', 'stroked') !== 'f' && xmlAttr(shape, '', 'stroked') !== 'false';
     const weight = vmlPx(xmlAttr(shape, '', 'strokeweight') ?? '0.75pt', 'emu') ?? 1;
     const strokeColor = vmlColor(xmlAttr(shape, '', 'strokecolor') ?? '#000000');
@@ -157,7 +164,7 @@ export function readVmlTextBox(
     const look: BoxLook = {
         width: width === null ? null : Math.min(room, width),
         height: [css, vmlStyle(textbox)].some((style) => style.get('mso-fit-shape-to-text') === 't') ? null : height,
-        fill: filled ? vmlColor(xmlAttr(shape, '', 'fillcolor') ?? '#ffffff') : null,
+        fill: vmlFill(shape),
         outline:
             stroked && strokeColor
                 ? borderValue({ width: fitBorderPx(weight), style: 'solid', color: strokeColor })
@@ -170,11 +177,11 @@ export function readVmlTextBox(
     return textBoxNode(reader, items, look, layout, false);
 }
 
-// A VML color as #rrggbb. Word writes a theme color with its slot after it, as in `#4f81bd [3204]`, which goes. A named
-// color, such as black, reads as none.
+// A VML color as #rrggbb, from a hex or a CSS name, without the theme slot Word writes after it, as in `black [3213]`.
+// Bun.color reads `transparent` as black.
 function vmlColor(value: string): string | null {
-    const [, color] = /^(\S*)(?:\s+\[\d+\])?$/.exec(value.trim()) ?? [];
-    return readHexColor(color);
+    const [, color = ''] = /^(#?\w+)(?:\s+\[\d+\])?$/.exec(value.trim().toLowerCase()) ?? [];
+    return color === 'transparent' ? null : readHexColor(Bun.color(color, 'hex'));
 }
 
 // The box's paragraphs, read as a note's: a list's, a heading's or a table's become paragraphs and a nested box or note
@@ -210,7 +217,9 @@ function textBoxNode(
 }
 
 // The shape's own fill, else its style's: a gradient's first stop, none for a:noFill.
-function shapeFill(reader: Reader, spPr: XmlElement | undefined, style: XmlElement | undefined): string | null {
+export function shapeFill(reader: Reader, shape: XmlElement): string | null {
+    const spPr = xmlChild(shape, WPS_NS, 'spPr');
+    const style = xmlChild(shape, WPS_NS, 'style');
     const own = spPr && xmlElements(spPr).find((child) => child.ns === A_NS && child.local.endsWith('Fill'));
     if (own?.local === 'noFill') return null;
     if (own?.local === 'gradFill') {
@@ -225,7 +234,9 @@ function shapeFill(reader: Reader, spPr: XmlElement | undefined, style: XmlEleme
 
 // The shape's own line, else its style's, as a border value. Its width goes through fitBorderPx, and its dash and its
 // compound line are read as the nearest border style.
-function shapeOutline(reader: Reader, spPr: XmlElement | undefined, style: XmlElement | undefined): string | null {
+function shapeOutline(reader: Reader, shape: XmlElement): string | null {
+    const spPr = xmlChild(shape, WPS_NS, 'spPr');
+    const style = xmlChild(shape, WPS_NS, 'style');
     const line = spPr && xmlChild(spPr, A_NS, 'ln');
     const ref = style && xmlChild(style, A_NS, 'lnRef');
     if (line && xmlChild(line, A_NS, 'noFill')) return null;

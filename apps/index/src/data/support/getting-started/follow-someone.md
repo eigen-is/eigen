@@ -42,6 +42,8 @@ Do something yourself: scroll, click, or type. You can also click **Stop** in th
 - **Stickies**: the board and every column scroll along. Cards that your filter hides are skipped. A card they open or close opens or closes for you too. When you stop following, an open card stays open so you can read on.
 - **Vector**: the whole part of the drawing they see.
 
-Apart from a card in Stickies, the side panels, menus, and dialogs they open don't open for you.
+In Docs, Sheets, Slides, and Vector, a comment or the list of comments they open or close opens or closes for you too. On a phone it stays closed, because it would cover the document. When you stop following, an open comment stays open so you can read on or reply.
+
+Other side panels, menus, and dialogs they open don't open for you.
 
 In Docs, Sheets, and Stickies, on a smaller screen than theirs, the view moves a bit further when that's needed to show their mouse or cursor.

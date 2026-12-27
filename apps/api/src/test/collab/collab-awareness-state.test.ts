@@ -176,6 +176,11 @@ describe('a state no editor sends is refused', () => {
         ['a user that is no object', 'doc', { user: 7 }],
         ['a name that is no text', 'sheets', { user: { ...ME, name: {} } }],
         ['a color that is no text', 'doc', { user: { ...ME, color: { toString: 1 } } }],
+        [
+            'a color with more style behind it',
+            'doc',
+            { user: { ...ME, color: '#123456; background: url(//evil.test)' } },
+        ],
         ['a doc cursor that is no object', 'doc', { user: ME, cursor: 7 }],
         ['a pointer in a doc', 'doc', { user: ME, cursor: { x: 1, y: 2 } }],
         ['a doc cursor without a head', 'doc', { user: ME, cursor: { anchor: IN_TEXT } }],

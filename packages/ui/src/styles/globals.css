@@ -690,24 +690,22 @@
 }
 
 @layer components {
-    /* Collaborator presence label (shared: docs Tiptap caret + sheets overlay).
-       Rendered from @workspace/ui presence-label; keep the two selectors here so both
-       editors read the same chip visual. */
+    /* A peer's caret in docs, from renderPresenceCaret. */
     .collaboration-cursor__caret {
         position: relative;
         border-left: 2px solid;
         border-right: none;
-        margin-left: -1px;
-        margin-right: -1px;
+        /* All of the width is taken back in front, or a caret after a full-width figure wraps onto a line of its own. */
+        margin-left: -2px;
         pointer-events: none;
         word-break: normal;
     }
 
-    /* Position-neutral chip look (shared everywhere the label renders: docs caret, sheet overlay,
-       vector CollabPointer). Placement is scoped to each context — the caret rule below, and the sheet
-       overlay's `.sheet-presence-selection` descendant rule — so the chip's look is one source while
-       each editor positions its own chip. */
-    .collaboration-cursor__label {
+    /* The look of a peer's name chip in every editor. Each places its own, such as the caret rule below. */
+    .collaboration-cursor__label,
+    .tiptap :is(hr, .page-break, nav).ProseMirror-yjs-selection::before,
+    .tiptap .ProseMirror-yjs-selection > .figure > div::before,
+    .tiptap .ProseMirror-yjs-selection > .equation[data-display]::before {
         font-size: 12px;
         font-weight: 600;
         font-style: normal;
@@ -823,9 +821,7 @@
        images and charts, all via ObjectTransform): the ring around the object and the square
        resize grips, one visual for every editor. A selected rule, page break or table of contents in docs takes the ring too. */
     .eigen-selection-ring,
-    .tiptap hr.ProseMirror-selectednode,
-    .tiptap .page-break.ProseMirror-selectednode,
-    .tiptap nav[data-type="table-of-contents"].ProseMirror-selectednode {
+    .tiptap :is(hr, .page-break, nav).ProseMirror-selectednode {
         outline: 1px solid var(--selection-handle);
         /* Excalidraw's breathing room: the ring floats off the object. */
         outline-offset: 4px;
@@ -840,6 +836,54 @@
        peer's color, from the inline --peer-color. It must stay after that rule, whose specificity is the same. */
     .eigen-selection-ring-peer {
         outline-color: var(--peer-color);
+    }
+
+    /* A peer's selection in docs, in the color presenceSelection gives it. A node that takes a ring as you select it takes
+       the peer's. Selected alone, it names them above it and hides their caret, which would move the text below. */
+    @media screen {
+        .tiptap .ProseMirror-yjs-selection {
+            --peer-tint: color-mix(in srgb, var(--peer-color) 44%, transparent);
+
+            &.ProseMirror-yjs-selectednode {
+                --peer-label: var(--peer-name);
+            }
+
+            &:is(hr, .page-break, nav, :has(> .figure, > .equation[data-display])) {
+                --peer-tint: transparent;
+
+                &.ProseMirror-yjs-selectednode + .collaboration-cursor__caret {
+                    display: none;
+                }
+            }
+
+            &:is(hr, .page-break, nav),
+            & > .figure > div,
+            & > .equation[data-display] {
+                position: relative;
+                overflow: visible;
+
+                /* As .eigen-selection-ring, which stays yours where you selected the node too. */
+                &:not(.eigen-selection-ring, .ProseMirror-selectednode) {
+                    outline: 1px solid var(--peer-color);
+                    outline-offset: 4px;
+                }
+
+                &::before {
+                    content: var(--peer-label, none);
+                    position: absolute;
+                    bottom: calc(100% + 4px);
+                    left: -5px;
+                    background-color: var(--peer-color);
+                }
+
+                /* A table cuts off what sticks out above its first row. */
+                tr:first-child &::before {
+                    top: -5px;
+                    bottom: auto;
+                    border-radius: 0 0 3px 0;
+                }
+            }
+        }
     }
 
     .eigen-selection-handle {
@@ -1007,9 +1051,7 @@
         }
 
         .eigen-selection-ring,
-        .tiptap hr.ProseMirror-selectednode,
-        .tiptap .page-break.ProseMirror-selectednode,
-        .tiptap nav[data-type="table-of-contents"].ProseMirror-selectednode,
+        .tiptap :is(hr, .page-break, nav).ProseMirror-selectednode,
         .eigen-search-ring,
         .eigen-search-ring-active {
             outline: none;
