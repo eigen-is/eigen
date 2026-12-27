@@ -204,7 +204,7 @@ describe('the format of an import', () => {
         const { id } = await seededDoc();
         const body = await importedDocx();
         const attempt = () => post(ctx.alice.user, id, 'import?mode=replace&format=xlsx', { body });
-        expect(await expectRefused(id, attempt, 400)).toBe('Only .docx files can be imported into Docs');
+        expect(await expectRefused(id, attempt, 400)).toBe('Only .docx and .odt files can be imported into Docs');
     });
 
     // `format` is no field of the body: the name in Drive decides, whatever the request claims.
@@ -232,7 +232,7 @@ describe('the format of an import', () => {
         const { id } = await seededDoc();
         const source = await upload(`pick-${crypto.randomUUID()}.xlsx`, await importedDocx());
         expect(await expectRefused(id, () => pick(id, source, 'docx'), 400)).toBe(
-            'Only .docx files can be imported into Docs',
+            'Only .docx and .odt files can be imported into Docs',
         );
     });
 });

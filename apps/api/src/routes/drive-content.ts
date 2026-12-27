@@ -66,7 +66,7 @@ type Flatten<T> = { [K in keyof T]: T[K] };
 // The upload's query, since its body is the file: how it comes in, and the format, as the bytes have no name.
 const documentUploadSchema = t.Object({
     ...documentImportSchema.properties,
-    format: t.Union([t.Literal('docx'), t.Literal('xlsx'), t.Literal('pptx')]),
+    format: t.Union([t.Literal('docx'), t.Literal('odt'), t.Literal('xlsx'), t.Literal('pptx')]),
 });
 const _documentUploadSchemaMatchesType: TypesEqual<
     Static<typeof documentUploadSchema>,

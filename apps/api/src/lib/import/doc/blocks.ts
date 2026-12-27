@@ -40,7 +40,7 @@ export const MAX_DOC_TEXT = 16_000_000;
 export const MAX_INLINE_NODES = 50_000;
 
 // A TableMap slot, a column of a row however spanned or padded, costs about 16 bytes, a unit 1.3 KB and more.
-const SLOTS_PER_UNIT = 64;
+export const SLOTS_PER_UNIT = 64;
 
 // The weight is every node and mark, and every table's area; the text every character, string attributes' included.
 export function sizeOf(nodes: JSONContent[]): { weight: number; text: number } {

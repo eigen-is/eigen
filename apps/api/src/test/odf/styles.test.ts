@@ -1,0 +1,92 @@
+import { describe, expect, test } from 'bun:test';
+import type { XmlElement } from '../../lib/core/xml';
+import { parseXml } from '../../lib/core/xml';
+import { stylePool } from '../../lib/odf/style-pool';
+import type { OdfStyles } from '../../lib/odf/styles';
+import { odfStyles } from '../../lib/odf/styles';
+import { contentPart, stylesPart } from '../fixtures/odf';
+
+function parsed(xml: string): XmlElement {
+    const root = parseXml(xml);
+    if (!root) throw new Error('no root');
+    return root;
+}
+
+const stylesOf = (automatic: string, common: string): OdfStyles =>
+    odfStyles(parsed(contentPart('', automatic)), parsed(stylesPart(common)));
+
+const style = (name: string, parent: string | undefined, properties = '', attributes = '') =>
+    `<style:style style:name="${name}" style:family="paragraph"${parent === undefined ? '' : ` style:parent-style-name="${parent}"`}${attributes}>${properties}</style:style>`;
+const weight = (value: string) => `<style:text-properties fo:font-weight="${value}"/>`;
+const weightOf = (styles: OdfStyles, name: string) =>
+    styles.chain('paragraph', name).property('style:text-properties', 'fo:font-weight');
+
+describe('a style and its parents', () => {
+    test('the nearest style that states a property decides it', () => {
+        const styles = stylesOf(
+            style('P1', 'Mid') + style('P2', 'Mid', weight('normal')),
+            style('Mid', 'Top') + style('Top', undefined, weight('bold')),
+        );
+        expect(weightOf(styles, 'P1')).toBe('bold');
+        expect(weightOf(styles, 'P2')).toBe('normal');
+    });
+
+    test('an automatic style wins over a common one of its name, and may have it as its parent', () => {
+        const styles = stylesOf(style('Same', 'Same'), style('Same', undefined, weight('bold')));
+        expect(styles.chain('paragraph', 'Same').styles.length).toBe(2);
+        expect(weightOf(styles, 'Same')).toBe('bold');
+    });
+
+    test('what the place itself states is told from what its named style does', () => {
+        const styles = stylesOf(
+            style('P1', 'Top') + style('P2', 'Top', weight('normal')),
+            style('Top', undefined, weight('bold')),
+        );
+        const direct = ['P1', 'P2', 'Top'].map((name) =>
+            styles.chain('paragraph', name).direct.property('style:text-properties', 'fo:font-weight'),
+        );
+        expect(direct).toEqual([undefined, 'normal', undefined]);
+    });
+
+    test('a style is known by its display name, or by what its name spells', () => {
+        const styles = stylesOf(
+            '',
+            style('Heading_20_1', undefined) + style('x', undefined, '', ' style:display-name="Kop 1"'),
+        );
+        const names = ['Heading_20_1', 'x'].map((name) => styles.chain('paragraph', name).styles[0]?.name);
+        expect(names).toEqual(['Heading 1', 'Kop 1']);
+    });
+
+    test('styles of another family are not found', () => {
+        expect(stylesOf(style('P1', undefined), '').chain('text', 'P1').styles).toEqual([]);
+    });
+
+    test('parents that loop end, and what they state still counts', () => {
+        const styles = stylesOf('', style('A', 'B') + style('B', 'A', weight('bold')));
+        expect(weightOf(styles, 'A')).toBe('bold');
+        expect(styles.chain('paragraph', 'A').property('style:text-properties', 'fo:color')).toBeUndefined();
+    });
+
+    test('a chain of 20,000 parents is cut', () => {
+        const chain = Array.from({ length: 20_000 }, (_, index) => style(`S${index}`, `S${index + 1}`)).join('');
+        expect(stylesOf('', chain).chain('paragraph', 'S0').styles.length).toBeLessThan(100);
+    });
+});
+
+test('a list level is found by its style and number', () => {
+    const list = '<text:list-style style:name="L1"><text:list-level-style-bullet text:level="2"/></text:list-style>';
+    const styles = stylesOf('', list);
+    expect(styles.listLevel('L1', 2)?.local).toBe('list-level-style-bullet');
+    expect(styles.listLevel('L1', 1)).toBeUndefined();
+    expect(styles.listLevel(undefined, 1)).toBeUndefined();
+});
+
+test('equal looks share one automatic style', () => {
+    const pool = stylePool();
+    const bold = (name: string) => `<bold name="${name}"/>`;
+    expect(pool.use('T', bold)).toBe('T1');
+    expect(pool.use('T', (name) => `<italic name="${name}"/>`)).toBe('T2');
+    expect(pool.use('P', (name) => `<left name="${name}"/>`)).toBe('P1');
+    expect(pool.use('T', bold)).toBe('T1');
+    expect(pool.xml()).toBe('<bold name="T1"/><italic name="T2"/><left name="P1"/>');
+});

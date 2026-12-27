@@ -15,9 +15,11 @@ import { toTransferableBuffer, toTransferableMedia } from '../../document/transf
 import { IMPORT_MESSAGES, importError } from '../messages';
 import type { ReadDoc, ReadOptions } from './blocks';
 import { readDocx } from './docx/from-docx';
+import { readOdt } from './odt/from-odt';
 
 const READERS: Record<ImportFormat<'eigendoc'>, (data: Buffer, options: ReadOptions) => ReadDoc> = {
     docx: readDocx,
+    odt: readOdt,
 };
 
 export function importToEigendocUpdate(

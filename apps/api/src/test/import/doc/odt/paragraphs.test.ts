@@ -1,0 +1,114 @@
+import { describe, expect, test } from 'bun:test';
+import { readParts, shapeOfParts } from '../../../fixtures/odf';
+
+const style = (name: string, attributes: string, properties = '') =>
+    `<style:style style:name="${name}" style:family="paragraph" ${attributes}>${properties}</style:style>`;
+const BOLD = '<style:text-properties fo:font-weight="bold"/>';
+const ITALIC = '<style:text-properties fo:font-style="italic"/>';
+const COMMON = [
+    style('Heading_20_1', 'style:display-name="Heading 1" style:default-outline-level="1"', BOLD),
+    style('Heading_20_6', 'style:display-name="Heading 6"', ITALIC),
+    style('Kop2', 'style:display-name="Kop 2" style:default-outline-level="2"'),
+    style('Quotations', '', ITALIC),
+    style('Quotations_20_2', ''),
+    style('Quotations_20_12', ''),
+    style('Strong', '', BOLD),
+].join('');
+const AUTOMATIC = [
+    style('P1', 'style:parent-style-name="Heading_20_1"'),
+    style('P2', 'style:parent-style-name="Heading_20_1" style:default-outline-level=""'),
+    style('P3', 'style:parent-style-name="Quotations"', BOLD),
+    style('P4', 'style:parent-style-name="Quotations"', ITALIC),
+    style('P5', '', '<style:text-properties text:display="none"/>'),
+    '<style:style style:name="B" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>',
+    '<style:style style:name="I" style:family="text"><style:text-properties fo:font-style="italic"/></style:style>',
+    '<style:style style:name="U" style:family="text"><style:text-properties fo:font-style="normal"/></style:style>',
+].join('');
+const p = (name: string, text: string) => `<text:p text:style-name="${name}">${text}</text:p>`;
+const h = (level: number, text: string) => `<text:h text:outline-level="${level}">${text}</text:h>`;
+const span = (name: string, text: string) => `<text:span text:style-name="${name}">${text}</text:span>`;
+const link = (href: string, text: string) => `<text:a xlink:href="${href}">${text}</text:a>`;
+
+describe('paragraphs and headings', () => {
+    test.each([
+        ['a heading takes its level, and one past the last is the last', h(2, 'a') + h(9, 'b'), 'h2[a] h6[b]'],
+        ['a paragraph in a heading style is one', p('P1', 'a') + p('Kop2', 'b'), 'h1[a] h2[b]'],
+        ['a style that takes the level back is none', p('P2', 'a'), 'p[b{a}]'],
+        ['an empty heading is an empty line', h(1, ' '), 'p[]'],
+        ['a hidden paragraph is left out', `${p('P5', 'a')}<text:p>b</text:p>`, 'p[b]'],
+        ['an empty body is one empty line', '', 'p[]'],
+        ['a break and a tab stay', '<text:p>a<text:line-break/>b<text:tab/>c</text:p>', 'p[a/b\tc]'],
+        ['a section is its blocks', `<text:section>${h(1, 'a')}<text:p>b</text:p></text:section>`, 'h1[a] p[b]'],
+        ['a hidden section is left out', '<text:section text:display="none"><text:p>a</text:p></text:section>', 'p[]'],
+        [
+            'a tracked deletion is left out',
+            '<text:tracked-changes><text:changed-region><text:deletion><text:p>gone</text:p></text:deletion></text:changed-region></text:tracked-changes><text:p>a</text:p>',
+            'p[a]',
+        ],
+    ])('%s', (_name, body, shape) => {
+        expect(shapeOfParts({ body, automatic: AUTOMATIC, common: COMMON })).toBe(shape);
+    });
+});
+
+describe('bold and italic', () => {
+    test.each([
+        ['a span marks its text', `<text:p>a${span('B', 'b')}${span('B', span('I', 'c'))}</text:p>`, 'p[ab{b}b{i{c}}]'],
+        ['neighbours in one look are one text', `<text:p>${span('B', 'a')}${span('B', 'b')}</text:p>`, 'p[b{ab}]'],
+        ['a named style gives its look to all its text', p('Strong', `a${span('I', 'b')}`), 'p[b{a}b{i{b}}]'],
+        ["a heading's style is its own look", p('Heading_20_1', `a${span('B', 'b')}`), 'h1[ab{b}]'],
+        ['upright text in a heading Eigen draws italic', p('Heading_20_6', `a${span('U', 'b')}`), 'h6[ai{b}]'],
+        ['a quote deeper than the doc nests one', p('Quotations_20_12', 'a'), `${'q['.repeat(8)}p[a]${']'.repeat(8)}`],
+        ["a quote's style is its own look", p('Quotations', `a${span('I', 'b')}`), 'q[p[ai{b}]]'],
+        ['what somebody gave a quote is not', p('P3', 'a') + p('P4', 'b'), 'q[p[b{a}] p[i{b}]]'],
+    ])('%s', (_name, body, shape) => {
+        expect(shapeOfParts({ body, automatic: AUTOMATIC, common: COMMON })).toBe(shape);
+    });
+});
+
+describe('links', () => {
+    test.each([
+        ['https://example.com/?a=1&amp;b=2', 'p[a(https://example.com/?a=1&b=2){x}]'],
+        ['mailto:a@example.com', 'p[a(mailto:a@example.com){x}]'],
+        ['https://eigen.test/drive/1', 'p[a(/drive/1){x}]'],
+        ['https://eigen.test//evil.example', 'p[a(https://eigen.test//evil.example){x}]'],
+        ['#Chapter 2|outline', 'p[x]'],
+        ['javascript:alert(1)', 'p[x]'],
+        [' java\nscript:alert(1)', 'p[x]'],
+        ['data:text/html,x', 'p[x]'],
+        ['', 'p[x]'],
+    ])('a link to %p', (href, shape) => {
+        expect(shapeOfParts({ body: `<text:p>${link(href, 'x')}</text:p>` })).toBe(shape);
+    });
+
+    test('a link keeps its title and the look inside it', () => {
+        const body = `<text:p><text:a xlink:href="https://eigen.is" office:title="Home">${span('B', 'x')}</text:a></text:p>`;
+        expect(shapeOfParts({ body, automatic: AUTOMATIC })).toBe('p[a(https://eigen.is|Home){b{x}}]');
+    });
+});
+
+describe('quotes', () => {
+    test('paragraphs of a quote style share one quote, and a deeper style nests', () => {
+        const body = [p('Quotations', 'a'), p('Quotations', 'b'), p('Quotations_20_2', 'c'), '<text:p>d</text:p>'];
+        expect(shapeOfParts({ body: body.join(''), common: COMMON })).toBe('q[p[a] p[b] q[p[c]]] p[d]');
+    });
+});
+
+describe('what Eigen reads in part keeps its text and is counted', () => {
+    test.each([
+        [
+            'a footnote',
+            '<text:p>a<text:note><text:note-citation>1</text:note-citation><text:note-body><text:p>b</text:p></text:note-body></text:note>c</text:p>',
+            'p[ac] p[b]',
+            'blocks-flattened',
+        ],
+        [
+            'a table of contents',
+            '<text:table-of-content><text:table-of-content-source/><text:index-body><text:index-title><text:p>Contents</text:p></text:index-title><text:p>One</text:p></text:index-body></text:table-of-content>',
+            'p[Contents] p[One]',
+            'blocks-flattened',
+        ],
+    ] as const)('%s', (_name, body, shape, code) => {
+        expect(shapeOfParts({ body })).toBe(shape);
+        expect(readParts({ body }).warnings).toEqual([{ code, count: 1 }]);
+    });
+});

@@ -631,7 +631,7 @@ describe('Sheets xlsx import/convert', () => {
             { method: 'POST' },
         );
         expect(res.status).toBe(400);
-        expect(await res.text()).toBe('Only .docx files can be converted to Docs');
+        expect(await res.text()).toBe('Only .docx and .odt files can be converted to Docs');
     });
 
     test('import rejects upload into non-sheets documents', async () => {

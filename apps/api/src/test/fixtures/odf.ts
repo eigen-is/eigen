@@ -1,0 +1,113 @@
+import type { JSONContent } from '@tiptap/core';
+import type { ZipWriteEntry } from '../../lib/core/zip';
+import { MAX_DECOMPRESSED_BYTES, writeZip } from '../../lib/core/zip';
+import type { ReadDoc } from '../../lib/import/doc/blocks';
+import { readOdt } from '../../lib/import/doc/odt/from-odt';
+import type { OdfPrefix } from '../../lib/odf/odf';
+import { namespaceDeclarations } from '../../lib/odf/odf';
+
+// OpenDocument files built part by part, as another program or a hostile hand would, not by Eigen's own writer.
+
+export const ODT_TYPE = 'application/vnd.oasis.opendocument.text';
+
+const PREFIXES: OdfPrefix[] = ['draw', 'fo', 'manifest', 'office', 'style', 'svg', 'table', 'text', 'xlink'];
+const XMLNS = namespaceDeclarations(PREFIXES);
+
+export type OdtParts = {
+    // What office:text holds.
+    body?: string;
+    // The automatic styles of content.xml.
+    automatic?: string;
+    // The common styles of styles.xml.
+    common?: string;
+    mimetype?: string | null;
+    // The file entries of the manifest; null leaves the manifest out.
+    manifest?: string | null;
+    files?: ZipWriteEntry[];
+};
+
+export function contentPart(body: string, automatic = ''): string {
+    return `<office:document-content${XMLNS}><office:automatic-styles>${automatic}</office:automatic-styles><office:body><office:text>${body}</office:text></office:body></office:document-content>`;
+}
+
+export function stylesPart(common: string): string {
+    return `<office:document-styles${XMLNS}><office:styles>${common}</office:styles></office:document-styles>`;
+}
+
+export function buildOdt({
+    body = '',
+    automatic,
+    common = '',
+    mimetype = ODT_TYPE,
+    manifest = '',
+    files = [],
+}: OdtParts): Buffer {
+    return Buffer.from(
+        writeZip([
+            ...(mimetype === null ? [] : [{ name: 'mimetype', data: mimetype, store: true }]),
+            { name: 'content.xml', data: contentPart(body, automatic) },
+            { name: 'styles.xml', data: stylesPart(common) },
+            ...(manifest === null
+                ? []
+                : [
+                      {
+                          name: 'META-INF/manifest.xml',
+                          data: `<manifest:manifest${XMLNS}>${manifest}</manifest:manifest>`,
+                      },
+                  ]),
+            ...files,
+        ]),
+    );
+}
+
+export function readParts(parts: OdtParts): ReadDoc {
+    return readOdt(buildOdt(parts), { publicOrigin: 'https://eigen.test', maxMediaBytes: MAX_DECOMPRESSED_BYTES });
+}
+
+// A doc as one line that shows its nesting, its marks and the attributes an odt carries, such as `p[a b{b}]`.
+export function shapeOf(node: JSONContent): string {
+    const inner = (node.content ?? [])
+        .map(shapeOf)
+        .join(node.type === 'paragraph' || node.type === 'heading' ? '' : ' ');
+    const attrs = node.attrs ?? {};
+    switch (node.type) {
+        case 'text':
+            return (node.marks ?? []).reduceRight(
+                (text, { type, attrs: mark }) =>
+                    `${type === 'link' ? `a(${[mark?.['href'], mark?.['title']].filter(Boolean).join('|')})` : type[0]}{${text}}`,
+                node.text ?? '',
+            );
+        case 'doc':
+            return inner;
+        case 'paragraph':
+            return `p[${inner}]`;
+        case 'heading':
+            return `h${attrs['level']}[${inner}]`;
+        case 'hardBreak':
+            return '/';
+        case 'blockquote':
+            return `q[${inner}]`;
+        case 'bulletList':
+            return `ul[${inner}]`;
+        case 'orderedList':
+            return `ol${attrs['start'] === 1 ? '' : attrs['start']}${attrs['type'] ?? ''}[${inner}]`;
+        case 'listItem':
+            return `li[${inner}]`;
+        case 'table':
+            return `table[${inner}]`;
+        case 'tableRow':
+            return `tr[${inner}]`;
+        case 'tableHeader':
+        case 'tableCell': {
+            const spans =
+                attrs['colspan'] === 1 && attrs['rowspan'] === 1 ? '' : `${attrs['colspan']}x${attrs['rowspan']}`;
+            return `${node.type === 'tableHeader' ? 'th' : 'td'}${spans}[${inner}]`;
+        }
+        case 'figure':
+            return `<${attrs['alignment']} ${attrs['width'] ?? '?'}x${attrs['height'] ?? '?'}${attrs['alt'] ? ` ${attrs['alt']}` : ''}>`;
+        default:
+            return `${node.type}[${inner}]`;
+    }
+}
+
+export const shapeOfParts = (parts: OdtParts): string => shapeOf(readParts(parts).doc.toJSON());

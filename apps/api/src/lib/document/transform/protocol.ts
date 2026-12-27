@@ -268,7 +268,7 @@ export type SheetsImportTransformResult = { snapshotJson: ArrayBuffer; images: T
 // An insert's one batch as its log entry's text in UTF-8 bytes, which the main thread pushes onto the log, and the
 // pictures its sheets name.
 export type SheetsInsertTransformResult = { batch: ArrayBuffer; images: TransformMedia[] };
-// A ready Yjs update plus the images extracted from the docx, its page and its Normal: the main thread
+// A ready Yjs update plus the images extracted from the file, its page and its Normal: the main thread
 // only commits the update, the page and the Normal and writes the media through Mount.
 export type DocImportTransformResult = {
     update: ArrayBuffer;

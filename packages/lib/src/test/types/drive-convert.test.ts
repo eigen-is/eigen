@@ -4,6 +4,8 @@ import { convertSourceFormat, isConvertSource, wrongFormatMessage } from '../../
 
 const MATCHES: [string, ConvertTarget, ImportFormat | undefined][] = [
     ['Report.docx', 'eigendoc', 'docx'],
+    ['Report.ODT', 'eigendoc', 'odt'],
+    ['Report.odt', 'eigensheets', undefined],
     ['Budget.XLSX', 'eigensheets', 'xlsx'],
     ['Pitch.v2.Pptx', 'eigenslides', 'pptx'],
     ['Report.docx', 'eigensheets', undefined],
@@ -18,6 +20,6 @@ test.each(MATCHES)('%s as a source for %s is read as %p', (name, target, format)
 });
 
 test('a refusal names the formats the document type reads', () => {
-    expect(wrongFormatMessage('eigendoc', 'imported into')).toBe('Only .docx files can be imported into Docs');
+    expect(wrongFormatMessage('eigendoc', 'imported into')).toBe('Only .docx and .odt files can be imported into Docs');
     expect(wrongFormatMessage('eigensheets', 'converted to')).toBe('Only .xlsx files can be converted to Sheets');
 });

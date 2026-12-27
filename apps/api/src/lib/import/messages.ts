@@ -13,6 +13,12 @@ export const IMPORT_MESSAGES: Record<ImportFormat, { tooLarge: string; invalid: 
         invalid: 'Not a valid docx file',
         passwordProtected: 'This document is password-protected. Remove the password in Word and import it again.',
     },
+    odt: {
+        tooLarge: 'This document is too large to import',
+        invalid: 'Not a valid odt file',
+        passwordProtected:
+            'This document is password-protected. Remove the password in LibreOffice and import it again.',
+    },
     xlsx: {
         tooLarge: 'This spreadsheet is too large to import',
         invalid: 'Not a valid xlsx file',

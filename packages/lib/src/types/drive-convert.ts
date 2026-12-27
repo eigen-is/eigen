@@ -11,7 +11,7 @@ import { EIGEN_DOC_TYPE_INFO } from './drive';
 // the route refuses on.
 export const CONVERT_SOURCES = {
     eigensheets: { formats: ['xlsx'], type: 'sheets' },
-    eigendoc: { formats: ['docx'], type: 'doc' },
+    eigendoc: { formats: ['docx', 'odt'], type: 'doc' },
     eigenslides: { formats: ['pptx'], type: 'slides' },
 } as const satisfies Record<string, { formats: readonly string[]; type: EigenDocType }>;
 export type ConvertTarget = keyof typeof CONVERT_SOURCES;

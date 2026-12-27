@@ -117,7 +117,8 @@ async function runImport(
                     : importXlsxBook(request.data, request, deadlineAt);
             return { ok: true, result, warnings };
         }
-        case 'docx': {
+        case 'docx':
+        case 'odt': {
             const { importToEigendocUpdate } = await import('../../import/doc/transform');
             const { warnings, ...result } = importToEigendocUpdate(request.data, request);
             return { ok: true, result, warnings };

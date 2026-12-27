@@ -1,0 +1,60 @@
+// The numbers an odt gives its lists: what a level of a list style draws before an item, and the count each list goes
+// on from. OpenDocument counts by the list style, so a list that says it continues picks up where the last one of its
+// style stopped, but for a level inside an item that came after it, which starts again.
+
+import type { XmlElement } from '../../../core/xml';
+import { NUMBER_FORMATS, odfAttr, odfChild, odfName, readCount, readLength } from '../../../odf/odf';
+
+// `type` is the doc's own for a numbered level, and undefined for a bullet. `text` is where its items' text starts, in
+// points, and 0 where the file doesn't say.
+export type ListLevel = { type: string | undefined; start: number; text: number };
+
+// A level with no number format draws nothing before its items, so they are no list. A level the file doesn't define
+// draws a bullet.
+export function readListLevel(level: XmlElement | undefined): ListLevel | undefined {
+    if (!level) return { type: undefined, start: 1, text: 0 };
+    const properties = odfChild(level, 'style:list-level-properties');
+    const label = properties && odfChild(properties, 'style:list-level-label-alignment');
+    const text = label
+        ? readLength(odfAttr(label, 'fo:margin-left'))
+        : (readLength(properties && odfAttr(properties, 'text:space-before')) ?? 0) +
+          (readLength(properties && odfAttr(properties, 'text:min-label-width')) ?? 0);
+    const bullet = { type: undefined, start: 1, text: text ?? 0 };
+    if (odfName(level) !== 'text:list-level-style-number') return bullet;
+    const format = odfAttr(level, 'style:num-format');
+    if (!format) return undefined;
+    return {
+        ...bullet,
+        // A format of another script, such as the Chinese one, draws as plain numbers.
+        type: NUMBER_FORMATS.has(format) ? format : '1',
+        start: readCount(odfAttr(level, 'text:start-value')),
+    };
+}
+
+export type ListCounts = {
+    // A list of the style starts at the level: from `start`, unless it goes on from the last one there.
+    open(style: string | undefined, level: number, start: number, continues: boolean): void;
+    // The number the next item there would take, and the item itself, which may state another.
+    expected(style: string | undefined, level: number): number;
+    add(style: string | undefined, level: number, value: number): void;
+};
+
+export function listCounts(): ListCounts {
+    // The last number per style and level, and how many items stood on the levels above it then.
+    const counts = new Map<string, { value: number; above: number }>();
+    const items: number[] = [];
+    const above = (level: number) => items.slice(0, level).reduce((sum, count) => sum + (count ?? 0), 0);
+    const keyOf = (style: string | undefined, level: number) => `${level} ${style}`;
+    return {
+        open: (style, level, start, continues) => {
+            const last = counts.get(keyOf(style, level));
+            if (!continues || last?.above !== above(level))
+                counts.set(keyOf(style, level), { value: start - 1, above: above(level) });
+        },
+        expected: (style, level) => (counts.get(keyOf(style, level))?.value ?? 0) + 1,
+        add: (style, level, value) => {
+            counts.set(keyOf(style, level), { value, above: above(level) });
+            items[level] = (items[level] ?? 0) + 1;
+        },
+    };
+}

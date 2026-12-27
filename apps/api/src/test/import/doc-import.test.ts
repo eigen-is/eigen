@@ -26,6 +26,7 @@ import {
     GOLDEN_DOCX_LINK,
     nodesOfType,
 } from '../fixtures/golden-docx';
+import { buildOdt, ODT_TYPE } from '../fixtures/odf';
 import { buildDeclaredSizeBombZip } from '../fixtures/zip-bomb';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
@@ -315,11 +316,11 @@ describe('Eigendoc docx import/convert', () => {
         expect(JSON.stringify(await readDocJson(docPath.id))).toContain('"href":"/doc/x?y#z"');
     });
 
-    test('convert rejects non-.docx files', async () => {
+    test('convert rejects a file no doc reads', async () => {
         const uploaded = await upload('not a document', 'notes.txt', 'text/plain');
         const res = await convertRequest(uploaded.id);
         expect(res.status).toBe(400);
-        expect(await res.text()).toBe('Only .docx files can be converted to Docs');
+        expect(await res.text()).toBe('Only .docx and .odt files can be converted to Docs');
     });
 
     test('convert of a garbage .docx returns 400 Not a valid docx file', async () => {
@@ -642,6 +643,53 @@ describe('docx import quota', () => {
         const home = await getHome(ctx.alice.user.id);
         const { mount } = await home.drive.resolveFile(mountId, rootId);
         expect(await mount.getChildByName(rootId, 'quota-convert.eigendoc')).toBeNull();
+    });
+});
+
+describe('an odt takes the path a docx takes', () => {
+    const importOdt = (pathId: string, body: ArrayBuffer) =>
+        authedRequest(
+            ctx.alice.user.sessionToken,
+            `/drive/${ctx.alice.user.id}/${mountId}/file/${pathId}/import?format=odt&mode=replace`,
+            { method: 'POST', body },
+        );
+    const png = { name: 'Pictures/a.png', data: Buffer.from(TEST_PNG_BYTES) };
+    const picture =
+        '<text:p><draw:frame svg:width="2cm" svg:height="2cm"><draw:image xlink:href="Pictures/a.png"/></draw:frame></text:p>';
+
+    test('an import replaces the document, and says what did not come over', async () => {
+        const docPath = await createDoc('odt-import-target');
+        const body = `<text:p>From the odt</text:p>${picture}${picture.replace('a.png', 'gone.png')}`;
+        const file = toTransferableBuffer(buildOdt({ body, files: [png] }));
+        const result = await assertJson<ImportResult>(await importOdt(docPath.id, file));
+        expect(result).toEqual({ success: true, summary: '1 picture was not imported.' });
+        const json = await readDocJson(docPath.id);
+        expect(nodeTypes(json)).toEqual(['paragraph', 'paragraph', 'paragraph']);
+        expect(await readDocMedia(docPath.id, await docImageName(docPath.id))).toEqual(Buffer.from(TEST_PNG_BYTES));
+    });
+
+    test.each([
+        [
+            'a spreadsheet by the name of one',
+            { mimetype: 'application/vnd.oasis.opendocument.spreadsheet' },
+            'This file is an OpenDocument spreadsheet, not an OpenDocument text document',
+        ],
+        [
+            'an encrypted one',
+            {
+                manifest:
+                    '<manifest:file-entry manifest:full-path="content.xml"><manifest:encryption-data/></manifest:file-entry>',
+            },
+            'This document is password-protected. Remove the password in LibreOffice and import it again.',
+        ],
+    ])('%s is refused by what it is, and no document is made', async (_name, parts, message) => {
+        const name = `refused-${crypto.randomUUID()}`;
+        const uploaded = await upload(toTransferableBuffer(buildOdt(parts)), `${name}.odt`, ODT_TYPE);
+        const res = await convertRequest(uploaded.id);
+        expect([res.status, await res.text()]).toEqual([400, message]);
+        const { mount } = await (await getHome(ctx.alice.user.id)).drive.resolveFile(mountId, uploaded.id);
+        const names = (await mount.listFolder(rootId)).map((child) => child.name);
+        expect(names.filter((other) => other.startsWith(name))).toEqual([`${name}.odt`]);
     });
 });
 
