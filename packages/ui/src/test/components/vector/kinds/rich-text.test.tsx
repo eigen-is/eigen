@@ -90,6 +90,7 @@ test('the toolbar is drawn outside the canvas, whose zoom would shrink it, and a
     const bold = button('Bold');
     if (!bold) throw new Error('the toolbar did not show');
     expect(canvas.contains(bold)).toBe(false);
+    await press(bold);
     await act(async () => {
         bold.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
         bold.click();
@@ -98,8 +99,13 @@ test('the toolbar is drawn outside the canvas, whose zoom would shrink it, and a
     expect(onCanvasPress).not.toHaveBeenCalled();
 });
 
-test('the toolbar goes when the focus leaves the text, such as to a field of the panel', async () => {
+test('the toolbar goes when the focus leaves the text, such as to a field of the panel, also after a press on it', async () => {
     await renderWithToolbar();
+    await act(async () => {
+        button('Bold')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+        button('Bold')?.click();
+    });
+    expect(button('Bold')).not.toBeNull();
     const field = document.body.appendChild(document.createElement('input'));
     await act(async () => field.focus());
     field.remove();
