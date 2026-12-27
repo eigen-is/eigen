@@ -10,6 +10,7 @@ The zip code, the XML parser and the parse budget are not OpenDocument's own, so
 |---|---|---|
 | Package | `mimetype`, `META-INF/manifest.xml`, any part by its path | `mimetype` first and stored, the manifest, `meta.xml`, `settings.xml`, and the `content.xml`, `styles.xml` and files it is given |
 | Styles | Automatic and common styles of any family through their parents to the family's defaults, list levels | Automatic styles, one per look |
+| Number formats | A data style and the styles its conditions pick, as one Excel code | A code, as a style per section |
 | Text | Spaces, tabs, breaks, spans, links, bold and italic | Spaces, tabs and breaks, a run's look, font faces |
 
 ## Layering
@@ -18,7 +19,7 @@ Each module imports only from the ones before it.
 
 1. `odf.ts`: namespaces, element and attribute names with their usual prefix, lengths, counts and style names.
 2. `package.ts` opens and writes a package, `styles.ts` resolves the styles of a part, and `style-pool.ts` collects the automatic styles a writer makes.
-3. `text.ts`: a paragraph's text and its look, both ways.
+3. `text.ts`: a paragraph's text and its look, both ways. `data-styles.ts`: number formats, both ways, on the tokens `@workspace/formula/format` gives.
 
 ## Quick start
 
@@ -137,7 +138,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 ### styles.ts
 
 - `odfStyles(part, stylesPart): OdfStyles`: the styles the part's elements name, its own automatic ones first.
-- `OdfStyles`: `chain(family, name): StyleChain` and `listLevel(name, level): XmlElement | undefined`.
+- `OdfStyles`: `chain(family, name): StyleChain`, `listLevel(name, level): XmlElement | undefined` and `dataStyle(name): XmlElement | undefined`, a number format's.
 - `StyleChain`: `styles`, a style and its parents, nearest first. `property(group, ...names)` is the first value one of them states, or else what `style:default-style` states for the family. A `text` chain skips those defaults, as a span takes the look of the text around it. `direct.property(…)` asks the automatic style alone.
 
 ### style-pool.ts
@@ -149,6 +150,11 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 - `readText(paragraph, styles, spaces): TextPiece[]`: the paragraph as pieces in order: text with its look and link, a break, or an object such as a drawing, which each format reads its own way.
 - `readTextProperties(chain): ReadProperties`: what a chain says of a run's look.
 - `textXml(text, collapsing): string`, `textPropertiesXml(properties): string`, `fontFacesXml(fonts): string`.
+
+### data-styles.ts
+
+- `dataStyle(code): ((name) => string) | undefined`: what `use('N', …)` of a style pool takes. None for a code OpenDocument can't say, such as native digits.
+- `numberFormatOf(style, named): string | undefined`: the code, `named` being `OdfStyles.dataStyle`. None for a style with a part no code has, such as a quarter. The caller checks the code's length and that numfmt can show it.
 
 ## Safety model for untrusted files
 

@@ -5,10 +5,12 @@
 // a document or a slide formats a tick as the sheet does.
 
 import type { FormatOptions } from 'numfmt';
-import { format, formatColor, getFormatInfo } from 'numfmt';
+import { format, formatColor, getFormatInfo, getLocale, listLocales } from 'numfmt';
 import type { FormulaError } from '../values/errors';
 
-export { isDateFormat } from 'numfmt';
+export type { Token as FormatToken } from 'numfmt';
+// tokenize throws on a format no reader can parse.
+export { isDateFormat, tokenize as formatTokens } from 'numfmt';
 
 type Shown = number | string | boolean | FormulaError | null | undefined;
 
@@ -99,6 +101,13 @@ export function formatKind(fa: string): 'date' | 'time' | 'percent' | 'amount' {
     const { type } = getFormatInfo(fa);
     if (type === 'datetime') return 'date';
     return type === 'date' || type === 'time' || type === 'percent' ? type : 'amount';
+}
+
+// The language of a format's locale, which the format gives as a tag, fr-FR, or as Windows' number for it, 40C. It names
+// a country only where the language is written more ways than one, such as de-CH.
+export function formatLanguage(locale: string): string | undefined {
+    const data = getLocale(/^[0-9A-F]+$/i.test(locale) ? Number.parseInt(locale, 16) : locale);
+    return data && listLocales().find((known) => getLocale(known) === data);
 }
 
 // What TEXT makes of a number or a text, and null where Excel answers #VALUE!: a format that does not parse, and a

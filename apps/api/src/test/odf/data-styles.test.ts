@@ -1,0 +1,159 @@
+import { describe, expect, test } from 'bun:test';
+import { numberDisplay } from '@workspace/formula/format';
+import { parseXml, xmlElements } from '../../lib/core/xml';
+import { dataStyle, numberFormatOf } from '../../lib/odf/data-styles';
+import { namespaceDeclarations, odfAttr } from '../../lib/odf/odf';
+import { present } from '../wait-test-helpers';
+
+// The code the last of the styles gives, with the others to pick from.
+function codeOf(styles: string): string | undefined {
+    const root = present(
+        parseXml(`<r${namespaceDeclarations(['fo', 'loext', 'number', 'style'])}>${styles}</r>`),
+        'xml',
+    );
+    const elements = xmlElements(root);
+    const byName = new Map(elements.map((element) => [odfAttr(element, 'style:name'), element]));
+    return numberFormatOf(present(elements.at(-1), 'a style'), (name) => byName.get(name));
+}
+
+const written = (code: string) => present(dataStyle(code), `a style for ${code}`)('N');
+const number = (attributes: string, content = '') =>
+    `<number:number-style style:name="N"><number:number ${attributes}/>${content}</number:number-style>`;
+
+describe('a code and its style', () => {
+    test.each([
+        'General',
+        '0',
+        '#',
+        '0.00',
+        '#,##0.00',
+        '0.0#',
+        '0.0?',
+        '??0',
+        '?,??0',
+        '00,000',
+        '0.00%',
+        '0 %',
+        '0.00E+00',
+        '##0.0E+0',
+        '# ?/?',
+        '# ??/16',
+        '0,,"M"',
+        '000-00-0000',
+        '$#,##0.00',
+        '0.00 €',
+        '[$€-de-DE] #,##0',
+        '[$USD] 0',
+        '"<&>"0',
+        '0.00;[Red]-0.00',
+        '#,##0;(#,##0);"nil"',
+        '0;;',
+        ';;;',
+        '0;-0;0;"t:"@',
+        '0;@',
+        '@',
+        '[>=100]0;0.0',
+        '[>=1000000]0.0,,"M";[>=1000]0.0,"K";0',
+        '[<100]0;0.0;@',
+        '_(* #,##0_);_(* (#,##0);_(* -??_);_(@_)',
+        'yyyy-MM-dd',
+        'd MMMM yy',
+        'dddd, MMM d',
+        'M/d/yyyy h:mm:ss.00 AM/PM',
+        '[$-fr-FR]d MMMM yyyy',
+        'mm:ss',
+        '[h]:mm:ss',
+        '[mm]:ss',
+        'd-M-yyyy;@',
+    ])('%s comes back as it was', (code) => {
+        expect(codeOf(written(code))).toBe(code);
+    });
+
+    test.each([
+        ['a month and a minute by their neighbors', 'mm/dd hh:mm', 'MM/dd hh:mm'],
+        ['Windows’ number for a language', '[$-40C]d', '[$-fr-FR]d'],
+        ['a condition a code has by itself', '[>0]0;[<0]-0;"x"', '0;-0;"x"'],
+        ['a year with an e', 'e', 'yyyy'],
+    ])('%s is known', (_name, code, back) => {
+        expect(codeOf(written(code))).toBe(back);
+    });
+
+    test('a value shows alike whatever the code spells differently', () => {
+        const codes = [
+            '"a"0\\x',
+            '-0',
+            '+0;-0;0',
+            '### ### ##0',
+            '.00',
+            '"nr. "0" of "0',
+            'yyyy"年"m"月"d"日"',
+            '0*-',
+            '0"%"',
+        ];
+        for (const code of codes)
+            for (const value of [45000.25, -3.375, 0, 'text'])
+                expect(numberDisplay(value, codeOf(written(code)))).toBe(numberDisplay(value, code));
+    });
+
+    test('each section is a style of its own, picked by a condition', () => {
+        expect(written('0;[Red]"<"0')).toBe(
+            '<number:number-style style:name="NP0"><number:number number:decimal-places="0" number:min-decimal-places="0" number:min-integer-digits="1"></number:number></number:number-style>' +
+                '<number:number-style style:name="N"><style:text-properties fo:color="#ff0000"/><number:text>&lt;</number:text><number:number number:decimal-places="0" number:min-decimal-places="0" number:min-integer-digits="1"></number:number><style:map style:condition="value()&gt;=0" style:apply-style-name="NP0"/></number:number-style>',
+        );
+    });
+
+    test.each(['[DBNum1]0', 'B1yyyy', '0;0;0;0;0', '@;0', '"open', '[Red', '0.0" "0', 'aaa'])(
+        'no style says %p, so there is none',
+        (code) => {
+            expect(dataStyle(code)).toBeUndefined();
+        },
+    );
+});
+
+describe('a style as other programs write it', () => {
+    test('a number with no decimals named is General', () => {
+        expect(codeOf(number('number:min-integer-digits="1"'))).toBe('General');
+    });
+
+    test('decimals that are left open need no least count', () => {
+        expect(codeOf(number('number:decimal-places="2" number:decimal-replacement=""'))).toBe('#.##');
+    });
+
+    test('the zero of an Excel accounting format is a dash, not a dash and two zeros', () => {
+        const dash =
+            '<number:text>-</number:text><number:number number:decimal-places="0" number:min-integer-digits="2"/>';
+        const part = (name: string, body: string) =>
+            `<number:number-style style:name="${name}">${body}</number:number-style>`;
+        const map = (condition: string, name: string) =>
+            `<style:map style:condition="value()${condition}" style:apply-style-name="${name}"/>`;
+        const styles = part('A', '<number:number number:decimal-places="0"/>') + part('B', dash);
+        expect(codeOf(`${styles}${part('N', dash + map('&gt;0', 'A') + map('&lt;0', 'B'))}`)).toBe('#;-00;-??');
+    });
+
+    test('a style that hides its number is no empty code', () => {
+        expect(codeOf('<number:number-style style:name="N"><number:text/></number:number-style>')).toBe('""');
+    });
+
+    test.each([
+        ['a quarter', '<number:date-style style:name="N"><number:quarter/></number:date-style>'],
+        [
+            'another calendar',
+            '<number:date-style style:name="N"><number:year number:calendar="hijri"/></number:date-style>',
+        ],
+        ['an element nobody knows', '<number:number-style style:name="N"><number:roman/></number:number-style>'],
+    ])('%s has no code', (_name, style) => {
+        expect(codeOf(style)).toBeUndefined();
+    });
+
+    test('a style that picks itself, or one that is not there, still ends', () => {
+        const map = (name: string) => `<style:map style:condition="value()&gt;=0" style:apply-style-name="${name}"/>`;
+        expect(codeOf(number('number:decimal-places="1"', map('N') + map('gone')))).toBe('#.0;#.0');
+    });
+
+    test('a count past any number makes no long code', () => {
+        const huge = number(
+            'number:decimal-places="999999999" number:min-integer-digits="999999999" number:grouping="true"',
+        );
+        expect(present(codeOf(huge), 'a code').length).toBeLessThan(300);
+    });
+});

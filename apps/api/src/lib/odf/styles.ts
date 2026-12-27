@@ -33,6 +33,8 @@ export type OdfStyles = {
     chain(family: string, name: string | undefined): StyleChain;
     // The definition of one level of a list style, counted from 1.
     listLevel(name: string | undefined, level: number): XmlElement | undefined;
+    // A number format's style, which is found by its name alone.
+    dataStyle(name: string | undefined): XmlElement | undefined;
 };
 
 export function odfStyles(part: XmlElement, stylesPart: XmlElement | undefined): OdfStyles {
@@ -41,12 +43,14 @@ export function odfStyles(part: XmlElement, stylesPart: XmlElement | undefined):
         return found ? xmlElements(found) : [];
     };
     const lists = new Map<string, Map<string, XmlElement>>();
+    const dataStyles = new Map<string, XmlElement>();
     const defaults = new Map<string, AskedStyle>();
     const byName = (elements: XmlElement[]) => {
         const styles = new Map<string, AskedStyle>();
         for (const element of elements) {
             const name = odfAttr(element, 'style:name') ?? '';
             if (odfName(element) === 'text:list-style' && !lists.has(name)) lists.set(name, levelsOf(element));
+            if (odfName(element)?.startsWith('number:') && !dataStyles.has(name)) dataStyles.set(name, element);
             const family = odfAttr(element, 'style:family') ?? '';
             const key = `${family} ${name}`;
             const style = {
@@ -83,6 +87,7 @@ export function odfStyles(part: XmlElement, stylesPart: XmlElement | undefined):
             return chain;
         },
         listLevel: (name, level) => lists.get(name ?? '')?.get(String(level)),
+        dataStyle: (name) => dataStyles.get(name ?? ''),
     };
 }
 

@@ -10,7 +10,7 @@ import { namespaceDeclarations } from '../../lib/odf/odf';
 
 export const ODT_TYPE = 'application/vnd.oasis.opendocument.text';
 
-const PREFIXES: OdfPrefix[] = ['draw', 'fo', 'manifest', 'office', 'style', 'svg', 'table', 'text', 'xlink'];
+const PREFIXES: OdfPrefix[] = ['draw', 'fo', 'manifest', 'number', 'office', 'style', 'svg', 'table', 'text', 'xlink'];
 const XMLNS = namespaceDeclarations(PREFIXES);
 
 export type OdtParts = {

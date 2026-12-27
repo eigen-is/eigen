@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { format, formatColor } from 'numfmt';
-import { formatKind, numberColor, numberDisplay, numberFormatError } from '../../format';
+import { formatKind, formatLanguage, numberColor, numberDisplay, numberFormatError } from '../../format';
 import { valueAsText } from '../../format/number-display';
 import { NA } from '../../values/errors';
 import { grouped, seeded, typedDecimal } from './typed-decimal';
@@ -338,4 +338,16 @@ describe("numfmt's options", () => {
         expect(format('0.00', 1.25)).toBe('1.25');
         expect(format('0.0', 1.25)).toBe('1.3');
     });
+});
+
+test.each([
+    ['40C', 'fr'],
+    ['409', 'en-US'],
+    ['de-CH', 'de-CH'],
+    ['fr-FR', 'fr'],
+    ['F800', undefined],
+    ['xx-YY', undefined],
+    ['', undefined],
+])('the locale %p of a format is the language %p', (locale, language) => {
+    expect(formatLanguage(locale)).toBe(language);
 });
