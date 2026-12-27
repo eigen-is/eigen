@@ -22,6 +22,7 @@ import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { ApiError } from '../core/errors';
 import type { Drive } from '../drive';
 import { broadcastToOwnerAndMembers, loadedReaders } from '../drive/sse-events';
+import { deleteForGood } from '../drive/trash';
 import type { Home } from '../home';
 import { pushToHomes } from '../home/home-relay';
 import type { Mount } from '../mount';
@@ -381,7 +382,7 @@ export class ChatRoom {
                 for (const { name } of unnamed) {
                     const media = await mount.getChildByName(mediaFolder.id, name);
                     // The lookup ignores case, so a name in another spelling finds a file the query did not ask about.
-                    if (media?.name === name) await mount.deletePath(media.id);
+                    if (media?.name === name) await deleteForGood(this.drive, mount, media);
                 }
             }
         }

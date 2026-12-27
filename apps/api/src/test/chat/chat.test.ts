@@ -6,6 +6,7 @@ import { chatActivityTag, chatMentionTag } from '@workspace/lib/notification/tag
 import type { ChatMessage, DrivePath } from '@workspace/lib/types';
 import { DRIVE_MIME_CHAT } from '@workspace/lib/types';
 import type { Notification } from '@workspace/lib/types/notification';
+import { SSEventType } from '@workspace/lib/types/sse';
 import { formatMention } from '@workspace/lib/validation';
 import { sql } from 'drizzle-orm';
 import { CHAT_ROOM_DB_CONFIG } from '../../lib/chat/db-config';
@@ -15,7 +16,7 @@ import { getHome } from '../../lib/home';
 import * as homeRelay from '../../lib/home/home-relay';
 import * as references from '../../lib/user/references';
 import { testRef } from '../reference-test-helpers';
-import type { TestContext, TestUser } from '../setup';
+import type { SSECollector, TestContext, TestUser } from '../setup';
 import {
     assertJson,
     authedRequest,
@@ -23,6 +24,7 @@ import {
     call,
     chatGet,
     chatPost,
+    collectSSE,
     createTestGuest,
     driveGet,
     drivePost,
@@ -392,6 +394,23 @@ describe('Chat', () => {
         });
     });
 
+    // The ids of the files an open tab heard were deleted from the chat, once it heard of `messages` deleted messages.
+    // A message's own event comes after those of its files.
+    async function filesDeletedWith(messages: number, sse: SSECollector, chatId: string, mediaFolderId: string) {
+        await eventually(
+            () =>
+                sse.events.filter(
+                    (event) => event.type === SSEventType.CHAT_MESSAGE_DELETED && event.chat.chatId === chatId,
+                ).length >= messages,
+            `${messages} deleted messages to be told`,
+        );
+        return sse.events.flatMap((event) =>
+            event.type === SSEventType.DRIVE_FILE_DELETED && event.path.parentId === mediaFolderId
+                ? [event.path.id]
+                : [],
+        );
+    }
+
     describe('Attachments', () => {
         const ref = () => ({
             type: 'reference' as const,
@@ -426,14 +445,17 @@ describe('Chat', () => {
 
         // Attachments are stored by file name (matching the client), so the message references
         // the media file by name — deleting the message must clean that file up.
-        test('deleting message also deletes attachment file', async () => {
-            const chatId = await newChat();
+        test('deleting message also deletes attachment file, and tells the members', async () => {
+            const chatId = await newChat([canWrite(ctx.bob.user)]);
             const mediaFolderId = await mediaFolderOf(chatId);
             const uploaded = await uploadTo(mediaFolderId, 'delete-me.txt', 'delete-me');
             const msg = await postOk(alice(), chatId, { content: 'Will be deleted', attachments: [uploaded.name] });
 
+            const sse = await collectSSE(ctx.bob.user.id);
             const deleteRes = await call(alice(), 'DELETE', messageUrl(chatId, msg.id));
             expect(await assertJson<{ success: boolean }>(deleteRes)).toEqual({ success: true });
+            expect(await filesDeletedWith(1, sse, chatId, mediaFolderId)).toEqual([uploaded.id]);
+            sse.stop();
 
             const mediaContents = await driveGet<DrivePath[]>(
                 ctx.alice.user.sessionToken,
@@ -468,8 +490,9 @@ describe('Chat', () => {
                 const res = await call(user, 'DELETE', messageUrl(chatId, messageId));
                 expect(await assertJson<{ success: boolean }>(res)).toEqual({ success: true });
             };
-            await uploadTo(mediaFolderId, 'contract.txt', 'contract');
-            await uploadTo(mediaFolderId, 'own.txt', 'own');
+            const contract = await uploadTo(mediaFolderId, 'contract.txt', 'contract');
+            const own = await uploadTo(mediaFolderId, 'own.txt', 'own');
+            const sse = await collectSSE(ctx.bob.user.id);
             const original = await postOk(alice(), chatId, { content: 'mine', attachments: ['contract.txt', ref()] });
 
             // A lookup by name ignores case, so another spelling finds the same file.
@@ -482,8 +505,13 @@ describe('Chat', () => {
             const last = await postOk(ctx.bob.user, chatId, { content: 'y', attachments: ['contract.txt', 'own.txt'] });
             await remove(alice(), original.id);
             expect((await names()).sort()).toEqual(['contract.txt', 'own.txt']);
+            expect(await filesDeletedWith(3, sse, chatId, mediaFolderId)).toEqual([]);
             await remove(ctx.bob.user, last.id);
             expect(await names()).toEqual([]);
+            expect((await filesDeletedWith(4, sse, chatId, mediaFolderId)).sort()).toEqual(
+                [contract.id, own.id].sort(),
+            );
+            sse.stop();
         });
 
         test('post message with reference attachment', async () => {
