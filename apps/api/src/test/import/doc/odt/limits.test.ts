@@ -102,6 +102,21 @@ describe('what many places name is worked out once', () => {
         ['the role of a style with a long name', inherited(`style:display-name="${'Ab'.repeat(125_000)}"`)],
         ['the level of a heading style', inherited(`style:default-outline-level="${'1'.repeat(250_000)}"`)],
         [
+            'the number of an item in a list of a long style name',
+            (style) => {
+                const [costly, plain] = ['L'.repeat(1_000_000), 'L'];
+                const items = '<text:list-item><text:p>a</text:p></text:list-item>'.repeat(6000);
+                const list = (name: string, inner: string) =>
+                    `<text:list text:style-name="${name}">${inner}</text:list>`;
+                return {
+                    body:
+                        style === 'Costly'
+                            ? list(costly, items) + list(plain, '')
+                            : list(costly, '') + list(plain, items),
+                };
+            },
+        ],
+        [
             'the crop of a picture style',
             (style) => ({
                 files: [{ name: 'a.png', data: 'png' }],

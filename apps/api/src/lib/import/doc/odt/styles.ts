@@ -55,8 +55,8 @@ function heldLevel(level: string): number | 'none' {
     return level === '' ? 'none' : Math.min(readCount(level), MAX_HEADING_LEVEL);
 }
 
-// What the nearest of the paragraph's styles that says it makes of it, 0 for not quoted. A heading element states its
-// own level.
+// How deep the paragraph is quoted, 0 for not at all, and the level of the heading it is. The nearest of its styles that
+// says so decides, but a heading element states its own level.
 export function paragraphRole(
     { roleOf }: Reader,
     element: XmlElement,

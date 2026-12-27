@@ -47,19 +47,21 @@ export type ListCounts = {
 
 export function listCounts(): ListCounts {
     // The last number per style and level, and how many items stood on the levels above it then.
-    const counts = new Map<string, { value: number; above: number }>();
+    const counts = new Map<string | undefined, { value: number; above: number }[]>();
     const items: number[] = [];
     const above = (level: number) => items.slice(0, level).reduce((sum, count) => sum + (count ?? 0), 0);
-    const keyOf = (style: string | undefined, level: number) => `${level} ${style}`;
+    const set = (style: string | undefined, level: number, value: number) => {
+        const levels = counts.get(style) ?? [];
+        levels[level] = { value, above: above(level) };
+        counts.set(style, levels);
+    };
     return {
         open: (style, level, start, continues) => {
-            const last = counts.get(keyOf(style, level));
-            if (!continues || last?.above !== above(level))
-                counts.set(keyOf(style, level), { value: start - 1, above: above(level) });
+            if (!continues || counts.get(style)?.[level]?.above !== above(level)) set(style, level, start - 1);
         },
-        expected: (style, level) => (counts.get(keyOf(style, level))?.value ?? 0) + 1,
+        expected: (style, level) => (counts.get(style)?.[level]?.value ?? 0) + 1,
         add: (style, level, value) => {
-            counts.set(keyOf(style, level), { value, above: above(level) });
+            set(style, level, value);
             items[level] = (items[level] ?? 0) + 1;
         },
     };
