@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2919 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2920 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1362,7 +1362,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1593)
+## Utilities & constants (1594)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2826,6 +2826,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `downloadChartImage` | `@workspace/ui/components/charts` | packages/ui/src/components/charts/download-chart-image.ts |
 | `NEWER_CHART_DATA_NOTICE` | `@workspace/ui/components/charts` | packages/ui/src/components/charts/chart-data-dialog.tsx |
 | `getSlashTargetQuery` | `@workspace/ui/components/chat` | packages/ui/src/components/chat/chat-utils.ts |
+| `isWhisper` | `@workspace/ui/components/chat` | packages/ui/src/components/chat/chat-utils.ts |
 | `takesPerson` | `@workspace/ui/components/chat` | packages/ui/src/components/chat/chat-utils.ts |
 | `FOLLOW_SEND_MS` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/use-follow.ts |
 | `peerStates` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/use-awareness-value.ts |

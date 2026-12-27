@@ -1,5 +1,5 @@
 // Reads what the chat composer holds to decide which people it suggests after a slash command, such as a room member
-// for /whisper or a contact for /invite, and which commands name someone in the chat.
+// for /whisper or a contact for /invite, which commands name someone in the chat, and whether the text is a whisper.
 
 import { getEmoteCommand, resolveEmoteKey } from '@workspace/lib/chat';
 
@@ -36,4 +36,10 @@ export function takesPerson(cmdWord: string): boolean {
     const emoteKey = resolveEmoteKey(cmdWord);
     const emote = emoteKey ? getEmoteCommand(emoteKey) : undefined;
     return !!(emote?.canTarget || emote?.requiresTarget);
+}
+
+// A /reply is a whisper too, to whoever whispered last.
+export function isWhisper(text: string): boolean {
+    const [command] = text.trim().toLowerCase().split(' ');
+    return command === '/reply' || (command.startsWith('/') && WHISPER_COMMANDS.has(command.slice(1)));
 }

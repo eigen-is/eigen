@@ -254,11 +254,11 @@ test('the room lists only people who can read it, so a share that only writes is
 test('a whisper or an emote goes out as the text the box wrote, its person a token', async () => {
     answerPostsWith(200);
     const { room, unmount } = await renderRoom();
-    await act(async () => room().handleSendMessage(`/whisper ${formatMention(BOB)} see you at noon`));
     await act(async () => room().handleSendMessage(`/wave ${formatMention(JAN)}`));
+    await act(async () => room().handleSendMessage(`/whisper ${formatMention(BOB)} see you at noon`));
     expect(bodies).toEqual([
-        { content: `/whisper ${formatMention(BOB)} see you at noon`, attachments: [toAttachmentReference(doc)] },
-        { content: `/wave ${formatMention(JAN)}` },
+        { content: `/wave ${formatMention(JAN)}`, attachments: [toAttachmentReference(doc)] },
+        { content: `/whisper ${formatMention(BOB)} see you at noon` },
     ]);
     await unmount();
 });

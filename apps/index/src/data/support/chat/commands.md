@@ -5,7 +5,7 @@ type: reference
 tags: [chat, commands, slash, emotes, whisper]
 related: [chat/get-started, chat/mentions, chat/send-messages]
 order: 120
-updated: 2026-12-14
+updated: 2026-12-27
 ---
 
 Type `/` in the message box and a list of commands appears. Use the arrow keys to browse it, then press Tab or Enter to complete the command. Send `/help` to see the full list in the room, visible only to you.
@@ -18,7 +18,7 @@ Type `/` in the message box and a list of commands appears. Use the arrow keys t
 | `/reply [message]` | Replies to the last whisper you received, without naming the person again. |
 | `/invite [email]` | Invites someone to the room by email address. They gain access straight away. |
 
-Whispers have a tinted background and an italic **whisper** label.
+Whispers have a tinted background and an italic **whisper** label. A whisper can't have files attached.
 
 After `/whisper `, a list of the people in the room appears. Pick one, and their name goes into the box. You can also type the full email address of someone in the room.
 

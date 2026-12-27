@@ -93,6 +93,10 @@ export class ChatRoom {
                     throw new ApiError(400, command.error);
             }
         }
+        // Every member can open the room's media folder, so a file would not stay between the two.
+        if (type === 'whisper' && attachments && attachments.length > 0) {
+            throw new ApiError(400, "A whisper can't carry files");
+        }
 
         // Each getEffectiveMembers walks the whole chain of ACLs and teams. So the members are read once
         // here, and the targets, the event, the comment index and the notifications below all use them.

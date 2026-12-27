@@ -68,6 +68,8 @@ Every search indexes the third-person sentence instead, through `searchableMessa
 
 On read, the server rewrites every whisper for the viewer: author and reader see the text, anyone else gets `[a few hushed words]` with the reader named by token and the attachments stripped. The browser of a non-participant never holds the text. A whisper also stays out of Drive's content index and the comment index (`SEARCHABLE_MESSAGES`, `lib/chat/schema.ts`) and out of the file history, and notifies only its recipient.
 
+A whisper carries no files: the server refuses one with 400, and the composer holds it back until the files are removed. An attachment lies in the room's `media/` folder, which every member can list and download, so hiding it in the message alone would not keep it private. The attachments of an older whisper are still masked in the message.
+
 ## A message notifies mentions, participants and watchers once each
 
 `ChatRoom.postMessage` resolves the room's effective members once and reuses them:
