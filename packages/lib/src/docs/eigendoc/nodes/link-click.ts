@@ -15,7 +15,6 @@ export type DocLink = { from: number; to: number; href: string };
 // and a click is the right-click.
 export const MOD_KEY = isMacOS() ? 'metaKey' : 'ctrlKey';
 
-// Whether the card shows.
 const linkCardKey = new PluginKey<boolean>('linkCard');
 
 // The whole link around a position. A link ends with its text, so a caret at its end is off the mark, and this counts
@@ -51,11 +50,11 @@ export function linkClick(): Plugin<boolean> {
         },
         props: {
             handleClick: (view, pos, event) => {
-                // A press on a node inside a link, such as an equation, is the node's.
-                const { target } = event;
-                const pressed = target instanceof Element ? target.closest('a, [contenteditable="false"]') : null;
-                const link = pressed?.matches('a') && linkAt(view.state, view.posAtDOM(pressed, 0));
-                if (!link || !view.editable || event.button !== 0) return false;
+                // ProseMirror also calls this for a right-click, which on a Mac is control and a click too.
+                if (!view.editable || event.button !== 0 || (event.ctrlKey && !event[MOD_KEY])) return false;
+                const pressed = event.target instanceof Element && event.target.closest('a');
+                const link = pressed && linkAt(view.state, view.posAtDOM(pressed, 0));
+                if (!link) return false;
                 if (event[MOD_KEY]) {
                     openLink(link.href);
                     return true;

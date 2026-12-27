@@ -11,6 +11,8 @@ import { nextTask, pressKeyAtFocus } from '../../pointer-press';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
+// A Mac, where control and a click is the right-click, on every machine the tests run on.
+Object.defineProperty(navigator, 'platform', { value: 'MacIntel' });
 
 const { act, createElement } = await import('react');
 const { MOD_KEY } = await import('@workspace/lib/docs/eigendoc');
@@ -83,7 +85,19 @@ test('Cmd or Ctrl and a click opens the link, with no card', async () => {
     const editor = await open();
     await clickLink(editor, ONE, { [MOD_KEY]: true });
     expect(opened.mock.calls).toEqual([[ONE, '_blank', 'noopener,noreferrer']]);
-    expect(card()).toBeNull();
+    expect(cardLabels()).toEqual([]);
+});
+
+test.each([
+    ['a right-click', { button: 2 }],
+    ['control and a click on a Mac, the right-click', { ctrlKey: true }],
+])('%s keeps the selection and shows no card', async (_, init) => {
+    const editor = await open();
+    await act(async () => void editor.commands.setTextSelection({ from: 2, to: 14 }));
+    await clickLink(editor, ONE, init);
+    expect([editor.state.selection.from, editor.state.selection.to]).toEqual([2, 14]);
+    expect(cardLabels()).toEqual([]);
+    expect(opened).not.toHaveBeenCalled();
 });
 
 test('Open link opens the link in a new tab and closes the card', async () => {
