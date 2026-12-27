@@ -86,7 +86,7 @@ Accepted: in some edits the caret or the selection still ends up at other text, 
 - Many edits of a peer who was offline arrive as one update, and the caret can end up at other text.
 - Selected cells stay selected whatever a peer writes in them, so the next key clears that too.
 
-Only `dist/y-tiptap.js` is patched, the ES module that the app, the API and the soak test load; nothing of ours loads `y-tiptap.cjs`. The guard test and the upgrade rule are in [CONTRIBUTING.md](CONTRIBUTING.md#dependency-patches).
+Only `dist/y-tiptap.js` is patched, the ES module that the app, the API and the soak test load; nothing of ours loads `y-tiptap.cjs`. The patch also marks a text box or a page break that a peer selected ([§ A peer's selected image](#a-peers-selected-image-gets-their-ring-and-name-and-the-text-stays-in-place)). The guard tests and the upgrade rule are in [CONTRIBUTING.md](CONTRIBUTING.md#dependency-patches).
 
 ## What a plugin adds to a peer's edit is stored once someone does something
 
@@ -270,6 +270,16 @@ The band editors build the schema without `BAND_EXCLUDED_NODES`: the page break,
 ## Everyone's carets are drawn again only when a caret changed
 
 y-tiptap draws every peer's caret again at each message about who is in the document, whatever the message says. One redraw goes through every block, and the page has five editors with a caret plugin, the body's and the four bands'. The same messages carry the view and the mouse of someone who is followed, up to thirty a second. In a doc of 3,000 paragraphs, on a processor core slowed down four times, drawing the carets for each of those took 46% of the core, also for someone who follows nobody. So `caretPresence` (`caret-presence.ts`) stands between the live connection and the caret extension, and passes a message on only when it changes a caret, a name or a color, or when someone comes or goes. This tab's own caret counts too: a structural edit hides the peers' carets, and the move of its own caret after it is what draws them again.
+
+## A peer's selected image gets their ring and name, and the text stays in place
+
+A peer's caret is an element in the text. It takes no width, or it would wrap after a full-width image onto a line of its own, but between two blocks it always makes a line, which moves the text below. After a selected image it would also stand at the far end of the line, away from the image. So a node that takes a ring when you select it, such as an image, a chart, a text box, a displayed equation or a page break, takes the same ring in the peer's color, with their name above it, and their caret is hidden. An atom within a line, such as an inline equation or a footnote's number, keeps the tint and the caret of selected text. In a selection of text, an image has the ring without a name, as the name stands at the caret.
+
+`presenceSelection` (`@workspace/ui/components/collab`) puts the color and the name on the selected text or node as custom properties, and `globals.css` draws all of it, so no node view knows about peers. The name is a peer's own choice and a pseudo-element draws it, so it goes through `CSS.escape`.
+
+y-tiptap draws a peer's selection as an inline decoration, which ProseMirror leaves off a node with content, such as a text box, and off a node between the paragraphs. So the patch gives one selected atom a node decoration, with a class of its own, and puts that peer's caret before any other there. The caret right after a ring is then the one of the person it names, and that one is hidden. When two people select one image, the ring and the name are the first one's, and the second has a caret after the image. Your own ring stays over a peer's.
+
+Accepted: a selection of text that runs over a text box, a page break, a rule or a table of contents shows no mark on it, as only a node selected alone gets the decoration. Two people who select the same page break, rule or table of contents still move the text below by one line. When one person selects an image beside text and another selects text that runs over it, the ring and the name are the second one's and the first shows nowhere. Reopen if people meet one of these.
 
 ## An editor's first update shows y-tiptap what its root holds
 

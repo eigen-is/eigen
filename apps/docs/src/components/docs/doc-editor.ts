@@ -31,7 +31,7 @@ import {
 } from '@workspace/lib/docs/eigendoc';
 import { isPendingMediaName, useZombieMediaSweep } from '@workspace/lib/drive';
 import { useIsCoarsePointer } from '@workspace/lib/media';
-import { renderPresenceCaret } from '@workspace/ui/components/collab';
+import { presenceSelection, renderPresenceCaret } from '@workspace/ui/components/collab';
 import { common, createLowlight } from 'lowlight';
 import { useLayoutEffect, useRef } from 'react';
 import type { WebsocketProvider } from 'y-websocket';
@@ -248,8 +248,8 @@ export function docEditorOptions({
                           provider: caretPresence(caret.provider),
                           // userId is what the server's awareness gate checks; without it every frame is dropped
                           user: caret.user,
-                          render: (user: Record<string, string>) =>
-                              renderPresenceCaret({ name: user.name, color: user.color }),
+                          render: renderPresenceCaret,
+                          selectionRender: presenceSelection,
                       }),
                   ]
                 : []),

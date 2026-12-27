@@ -1,5 +1,5 @@
 diff --git a/dist/y-tiptap.js b/dist/y-tiptap.js
-index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..fc5abfbf24c38cc48fbae7d3d8dbb14d08c70218 100644
+index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..83b1166d9d025ed0fa9433f4f1b78c8eb39d7e55 100644
 --- a/dist/y-tiptap.js
 +++ b/dist/y-tiptap.js
 @@ -170,6 +170,7 @@ const ySyncPlugin = (yXmlFragment, {
@@ -378,3 +378,35 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..fc5abfbf24c38cc48fbae7d3d8dbb14d
        // now iterate until we found type
        while (n !== null) {
          const contentType = /** @type {Y.ContentType} */ (n.content).type;
+@@ -2640,19 +2677,23 @@ const createDecorations = (
+         const maxsize = math.max(state.doc.content.size - 1, 0);
+         anchor = math.min(anchor, maxsize);
+         head = math.min(head, maxsize);
++        const from = math.min(anchor, head);
++        const to = math.max(anchor, head);
++        // Patched (Eigen, patches/): one selected node is marked as a node, as an inline decoration skips a text box, a footnote and
++        // a page break. Its caret comes before others there. Of two people who select one node, the first one's style wins.
++        const node = state.doc.nodeAt(from);
++        const selected = node?.isAtom && !node.isText && node.nodeSize === head - anchor;
++        const attrs = createSelection(user, clientId);
+         decorations.push(
+           Decoration.widget(head, () => createCursor(user, clientId), {
+             key: clientId + '',
+-            side: 10
++            side: selected ? 9 : 10
+           })
+         );
+-        const from = math.min(anchor, head);
+-        const to = math.max(anchor, head);
+-        decorations.push(
+-          Decoration.inline(from, to, createSelection(user, clientId), {
+-            inclusiveEnd: true,
+-            inclusiveStart: false
+-          })
++        decorations.unshift(
++          selected
++            ? Decoration.node(from, to, { ...attrs, class: `${attrs.class} ProseMirror-yjs-selectednode` })
++            : Decoration.inline(from, to, attrs, { inclusiveEnd: true, inclusiveStart: false })
+         );
+       }
+     }
