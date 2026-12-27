@@ -39,6 +39,7 @@ import {
     CommentHoverCard,
     CommentLifecycleDialogs,
     CommentLifecycleMenuItems,
+    CommentMenuItems,
     CommentsColumn,
     threadBlockTopPx,
     useCommentsColumn,
@@ -703,12 +704,9 @@ const TiptapEditor = ({
     // the card under the pointer. The card's Delete goes last, with the menu's own.
     const commentRows = (item: DocMenuItem, anchors: boolean) => (
         <>
-            <CommentLifecycleMenuItems
-                lifecycle={lifecycle}
+            <CommentMenuItems
                 item={null}
-                canWrite={canWrite}
-                onAddComment={item.editor === editor && anchors ? handleAddComment : undefined}
-                part="rows"
+                onAddComment={canWrite && item.editor === editor && anchors ? handleAddComment : undefined}
             />
             <CommentLifecycleMenuItems lifecycle={lifecycle} item={item.comment} canWrite={canWrite} part="rows" />
         </>

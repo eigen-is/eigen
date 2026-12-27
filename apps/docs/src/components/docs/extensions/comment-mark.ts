@@ -51,7 +51,7 @@ declare module '@tiptap/core' {
 
 const decorationKey = new PluginKey<DecorationSet>('commentDecorations');
 
-// Names the one card a place shows. The marks' own `data-comment-id` names every card on it, a resolved one too.
+// Names the one card a place shows. The `data-comment-id` of its marks names every card there, a resolved one too.
 export const SHOWN_CARD_ATTRIBUTE = 'data-shown-comment-id';
 
 export const ADD_COMMENT_HOTKEY = 'Mod+Alt+M' satisfies HotkeyChord;
@@ -67,19 +67,6 @@ export function nodeCommentCardIds(node: Node): string[] {
         .filter(({ type }) => type.name === CommentMarkSchema.name)
         .flatMap(({ attrs }) => readCommentCardIds(attrs[COMMENT_MARK_CARD_ATTRIBUTE]))
         .toSorted();
-}
-
-// Of the unresolved comments on a place, the one on the least text, so a word's comment stays in reach inside its
-// sentence's. A tie shows the first in the list: on a node the older, on text the lower id.
-function shownCardId(
-    ids: readonly string[],
-    sizes: ReadonlyMap<string, number>,
-    resolvedIds: ReadonlySet<string>,
-): string | undefined {
-    return ids
-        .filter((id) => !resolvedIds.has(id))
-        .toSorted((a, b) => (sizes.get(a) ?? 0) - (sizes.get(b) ?? 0))
-        .at(0);
 }
 
 // The card a node's corner mark shows, and its color.
@@ -214,7 +201,12 @@ function buildDecorations(doc: Node, { resolvedIds, colorMap, openId }: CommentC
         const end = pos + node.nodeSize;
         const open = openId !== null && ids.includes(openId);
         const figure = isFigureFrameNode(node.type.name);
-        const cardId = shownCardId(ids, sizes, resolvedIds);
+        // The unresolved comment on the least text, so a word's stays in reach inside its sentence's. A tie shows the
+        // first in the list: on a node the older, on text the lower id.
+        const cardId = ids
+            .filter((id) => !resolvedIds.has(id))
+            .toSorted((a, b) => (sizes.get(a) ?? 0) - (sizes.get(b) ?? 0))
+            .at(0);
         // The node view of a node that holds its cards, such as an image's or a text box's, paints the corner mark from
         // this spec, resolved or not, like a commented canvas element.
         if (anchorsByAttribute(node)) {
