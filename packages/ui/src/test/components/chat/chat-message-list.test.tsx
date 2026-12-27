@@ -5,19 +5,22 @@
 // change, and Esc, or leaving it unchanged, cancels.
 // Each author shows by reference, as the lookup answers for them, and only the viewer's own messages offer Edit and
 // Delete: an old message under the viewer's address is not theirs to change.
+// The newest message stays in view as the list changes size, such as beside a column that opens.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { ChatMessage } from '@workspace/lib/types/chat';
 import type { Contact } from '@workspace/lib/types/contact';
 import type { Person } from '@workspace/lib/types/public';
 import { formatMention } from '@workspace/lib/validation';
+import type { ComponentProps } from 'react';
 import { messageBox, pressInBox, shownText, typeInBox } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
 import { expectKeyboardReveal } from '../../hover-reveal';
 import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
-installHappyDom();
+const resizeCallbacks: (() => void)[] = [];
+installHappyDom({ onResizeObserver: (callback) => resizeCallbacks.push(callback) });
 
 const ME = testRef('me000000000000000000000000000000');
 const ANNA = testRef('anna0000000000000000000000000000');
@@ -486,4 +489,81 @@ test('an older page loads behind a late loader, keeps the reader where they were
     expect(scroller.scrollTop).toBe(1050);
     await act(async () => scroller.dispatchEvent(new Event('scroll')));
     expect(asked.count).toBe(1);
+});
+
+// happy-dom lays nothing out, so a test sets the list's box and the height of its messages, and tells the list that the
+// box changed, as a browser does.
+async function mountInBox(props: Partial<ComponentProps<typeof ChatMessageList>> = {}) {
+    resizeCallbacks.length = 0;
+    const { container } = await renderInDocument(
+        createElement(
+            PreviewContext.Provider,
+            { value: NO_PREVIEW },
+            createElement(ChatMessageList, {
+                messages: [MINE],
+                isLoading: false,
+                viewer: ME,
+                roomMembers: [],
+                ...props,
+            }),
+        ),
+    );
+    const list = container.querySelector<HTMLElement>('.overflow-y-auto');
+    if (!list) throw new Error('no scroller');
+    const box = { clientWidth: 0, clientHeight: 0, scrollHeight: 0 };
+    Object.defineProperties(list, {
+        clientWidth: { get: () => box.clientWidth },
+        clientHeight: { get: () => box.clientHeight },
+        scrollHeight: { get: () => box.scrollHeight },
+    });
+    const scrollTo = (top: number) =>
+        act(async () => {
+            list.scrollTop = top;
+            list.dispatchEvent(new Event('scroll'));
+        });
+    const observe = () =>
+        act(async () => {
+            for (const callback of resizeCallbacks) callback();
+        });
+    Object.assign(box, WIDE);
+    await observe();
+    return { list, box, scrollTo, observe };
+}
+const WIDE = { clientWidth: 700, clientHeight: 500, scrollHeight: 2000 };
+const NARROW = { clientWidth: 300, clientHeight: 500, scrollHeight: 4000 };
+const HIDDEN = { clientWidth: 0, clientHeight: 0, scrollHeight: 0 };
+
+// Firefox and Safari keep a message in place as the text above it wraps, and scroll the list before it hears that its
+// box changed.
+test('a reader at the newest message stays there as the list gets narrower', async () => {
+    const { list, box, scrollTo, observe } = await mountInBox();
+    await scrollTo(1500);
+    Object.assign(box, NARROW);
+    await scrollTo(2600);
+    await observe();
+    expect(list.scrollTop).toBe(4000);
+});
+
+test('a reader further up stays where they are as the list changes size or is hidden for a while', async () => {
+    const { list, box, scrollTo, observe } = await mountInBox();
+    await scrollTo(700);
+    Object.assign(box, NARROW);
+    await observe();
+    expect(list.scrollTop).toBe(700);
+
+    Object.assign(box, HIDDEN);
+    await scrollTo(0);
+    await observe();
+    await scrollTo(0);
+    list.scrollTop = 700;
+    Object.assign(box, NARROW);
+    await observe();
+    expect(list.scrollTop).toBe(700);
+});
+
+test('a list that opens on a card stays at its top as it changes size', async () => {
+    const { list, box, observe } = await mountInBox({ lead: 'The card' });
+    Object.assign(box, NARROW);
+    await observe();
+    expect(list.scrollTop).toBe(0);
 });

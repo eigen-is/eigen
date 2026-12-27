@@ -1,9 +1,9 @@
 // A chat's messages, oldest at the top: each with its author, shown by reference, its time and its attachments, and,
 // for the one being edited, the message box in its place. A message's own actions, such as Edit and Delete on the
 // viewer's own messages, sit in a bar shown on hover and in the menu a right-click or a long press opens. The list
-// scrolls to a new message at the end, asks for older ones near the top and keeps the reader's place as they land. Its
-// caller, such as the chat page or a comment thread, passes the messages and handlers, and may put content above them,
-// such as a comment's card.
+// scrolls to a new message at the end, keeps the newest in view as its box changes size, asks for older ones near the
+// top and keeps the reader's place as they land. Its caller, such as the chat page or a comment thread, passes the
+// messages and handlers, and may put content above them, such as a comment's card.
 
 import { formatDateTime } from '@workspace/lib/date';
 import { useAttachmentSubjects } from '@workspace/lib/drive';
@@ -155,12 +155,30 @@ export function ChatMessageList({
         }
     }, [messages, viewer, scrollToBottom]);
 
+    // A reader at the newest message stays there as the box changes size, such as beside a column that opens. A list
+    // hidden on a phone has no box.
+    const boxRef = useRef({ width: 0, height: 0 });
+    useEffect(() => {
+        const container = scrollRef.current;
+        if (!container) return;
+        const observer = new ResizeObserver(() => {
+            if (container.clientHeight === 0) return;
+            boxRef.current = { width: container.clientWidth, height: container.clientHeight };
+            if (wasNearBottomRef.current && !opensAtTop) container.scrollTop = container.scrollHeight;
+        });
+        observer.observe(container);
+        return () => observer.disconnect();
+    }, [opensAtTop]);
+
     const onLoadMoreRef = useRef(onLoadMore);
     onLoadMoreRef.current = onLoadMore;
 
     const handleScroll = useCallback(() => {
         const container = scrollRef.current;
         if (!container) return;
+        // The browser scrolls a box that changes size before the observer hears of it, and that is not the reader.
+        const box = boxRef.current;
+        if (container.clientWidth !== box.width || container.clientHeight !== box.height) return;
         wasNearBottomRef.current = container.scrollHeight - container.scrollTop - container.clientHeight < 100;
         if (!onLoadMoreRef.current || !hasOlderMessages || isFetchingOlderMessages) return;
         if (container.scrollTop < 200) {
