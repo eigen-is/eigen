@@ -28,15 +28,11 @@ import type { OoxmlPackage, Part } from '../../../ooxml/opc';
 import { openPackage, relOfType } from '../../../ooxml/opc';
 import { WEB_VIEW } from '../../../ooxml/wordml';
 import { IMPORT_MESSAGES } from '../../messages';
+import { MAX_DOC_WEIGHT } from '../blocks';
 
 // A piece past a run's first is a node no tag counts, about 600 bytes held before the output is weighed; the corpus's
 // most is 1,055.
 export const MAX_DOCX_PIECES = 75_000;
-
-// Each node and mark the reader emits is a Yjs item: 1.3 to 2.4 KB of peak memory through the transform per unit of
-// weight, 3.8 KB for a cell's 63 column widths. At this budget the heaviest file met peaks near 1 GB, and the corpus's
-// heaviest weighs 57,688.
-export const MAX_DOCX_WEIGHT = 150_000;
 
 // readChart builds every point a cache declares before the spec's cap refuses them, a few tags each up to 68,000 slots,
 // so a file of many small chart parts is bounded by their cost (chartCost) together. The corpus's most is 1,740.
@@ -133,7 +129,7 @@ export function readDocxPackage(bytes: Uint8Array, lost: Lost): DocxPackage {
         part: (path) => optional(() => pkg.part(path)),
         readMedia: pkg.readMedia,
         pieces: budget(MAX_DOCX_PIECES, tooLarge),
-        mathml: budget(MAX_DOCX_WEIGHT * CHARS_PER_UNIT, tooLarge),
+        mathml: budget(MAX_DOC_WEIGHT * CHARS_PER_UNIT, tooLarge),
         charts: budget(MAX_DOCX_CHART_WORK, tooLarge),
     };
 }

@@ -50,6 +50,7 @@ import {
 } from '../../../ooxml/wordml';
 import type { MediaFiles } from '../../media';
 import { IMPORT_MESSAGES } from '../../messages';
+import { MAX_INLINE_NODES } from '../blocks';
 import { isFill, isLightNeutral, markColor } from '../colors';
 import type { Item, ParagraphItem } from './assemble';
 import { buildBlocks, isFigureOnly, isWhitespace, paraOf, placeAnchors } from './assemble';
@@ -70,9 +71,6 @@ import { readTable } from './tables';
 // The elements that only wrap content, such as a content control's or a tracked insertion's: their children are read
 // in their place.
 export const WRAPPERS = new Set(['customXml', 'ins', 'moveTo', 'smartTag']);
-
-// y-tiptap spreads a paragraph's children into one call, which overflows near 500,000; the corpus's most is 274.
-export const MAX_INLINE_NODES = 50_000;
 
 export type Reader = {
     pkg: DocxPackage;
