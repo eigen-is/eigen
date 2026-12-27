@@ -3,7 +3,6 @@
 // calls it and sorts the pieces into blocks.
 
 import type { JSONContent } from '@tiptap/core';
-import { isAllowedUri } from '@tiptap/extension-link';
 import { readFontSize } from '@workspace/lib/constants/fonts';
 import type { Caps, PageNumberKind } from '@workspace/lib/docs/eigendoc';
 import { newStoryId, PAGE_NUMBER_KINDS } from '@workspace/lib/docs/eigendoc';
@@ -21,6 +20,8 @@ import {
     tocFieldPageNumbers,
 } from '../../../ooxml/wordml';
 import { isDark, isFill, isLight, isLightNeutral, markColor } from '../colors';
+import type { Link } from '../links';
+import { linkTo } from '../links';
 import type { Item, ParagraphItem } from './assemble';
 import { readDrawing, readVml } from './drawings';
 import { byFace, fontMark, isMonospaceFont, symbolOf } from './fonts';
@@ -46,9 +47,6 @@ export type Piece =
     | { kind: 'clear' }
     | { kind: 'checkbox'; checked: boolean }
     | { kind: 'hr' };
-
-// A link to a bookmark has no href, as Eigen holds no bookmarks.
-type Link = { href?: string; title: string | null };
 
 // Each open field carries what the fields around it say too, so the innermost answers alone: whether any is still in
 // its code, the link its result shows, and whether it is a table of contents.
@@ -333,21 +331,7 @@ function linkOf(reader: Reader, element: XmlElement, scope: Scope): Link | undef
     const rel = id ? scope.part.rels.get(id) : undefined;
     const base = rel?.external ? rel.target : '';
     if (!base && anchor) return { title: null };
-    return linkTo(reader, anchor ? `${base}#${anchor}` : base, w(element, 'tooltip'));
-}
-
-// The writer made links into this instance absolute; they come back root-relative.
-function linkTo(reader: Reader, href: string, tooltip: string | undefined): Link | undefined {
-    const trimmed = href.trim();
-    if (!trimmed || !isAllowedUri(trimmed)) return undefined;
-    return { href: rootRelativeHref(trimmed, reader.publicOrigin), title: tooltip || null };
-}
-
-// The writer's absoluteHref inverted: a link into this instance comes back root-relative, never as `//host`, which leaves it.
-function rootRelativeHref(href: string, publicOrigin: string | undefined): string {
-    if (!publicOrigin || !href.startsWith(publicOrigin)) return href;
-    const path = href.slice(publicOrigin.length);
-    return /^\/(?![/\\])/.test(path) ? path : href;
+    return linkTo(anchor ? `${base}#${anchor}` : base, w(element, 'tooltip'), reader.publicOrigin);
 }
 
 // HYPERLINK "target" [\l "anchor"] [\o "tooltip"], read quote by quote: a regex retries each start of a long run.
@@ -375,7 +359,7 @@ function hyperlinkField(reader: Reader, code: string): Link | undefined {
     }
     if (!quoted) target = args.trim().split(/\s+/)[0] ?? '';
     if (!target && anchor) return { title: null };
-    return linkTo(reader, anchor ? `${target}#${anchor}` : target, tooltip);
+    return linkTo(anchor ? `${target}#${anchor}` : target, tooltip, reader.publicOrigin);
 }
 
 // An equation's text is set off from the text beside it by a space where none is, as inlineText sets off an equation.
