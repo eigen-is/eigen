@@ -48,8 +48,27 @@ export function cellKey(r: number, c: number): number {
     return r * REFERENCE_COLUMN_COUNT + c;
 }
 
-// What the span holding `index` carries, among ascending spans that never overlap; undefined between them.
-export function spanAt<T>(spans: readonly [Span, T][], index: number): T | undefined {
+// The merges of a sheet, each charged its cells before they are walked. One that crosses another is left out.
+export function mergeList(charge: (cells: number, text: number) => void): { merges: Rect[]; add(rect: Rect): void } {
+    const merges: Rect[] = [];
+    const covered = new Set<number>();
+    return {
+        merges,
+        add: (rect) => {
+            const [top, left, bottom, right] = rect;
+            charge((bottom - top + 1) * (right - left + 1), 0);
+            const keys: number[] = [];
+            for (let row = top; row <= bottom; row++)
+                for (let column = left; column <= right; column++) keys.push(cellKey(row, column));
+            if (keys.some((key) => covered.has(key))) return;
+            for (const key of keys) covered.add(key);
+            merges.push(rect);
+        },
+    };
+}
+
+// The first of ascending spans that never overlap to end at `index` or past it, by its place in the list.
+export function firstReaching(spans: readonly [Span, unknown][], index: number): number {
     let low = 0;
     let high = spans.length;
     while (low < high) {
@@ -57,7 +76,13 @@ export function spanAt<T>(spans: readonly [Span, T][], index: number): T | undef
         if (spans[middle][0][1] < index) low = middle + 1;
         else high = middle;
     }
-    return low < spans.length && spans[low][0][0] <= index ? spans[low][1] : undefined;
+    return low;
+}
+
+// What the span holding `index` carries; undefined between them.
+export function spanAt<T>(spans: readonly [Span, T][], index: number): T | undefined {
+    const at = firstReaching(spans, index);
+    return at < spans.length && spans[at][0][0] <= index ? spans[at][1] : undefined;
 }
 
 // Whether a look shows on a cell with nothing in it: a fill, a font color or a border.

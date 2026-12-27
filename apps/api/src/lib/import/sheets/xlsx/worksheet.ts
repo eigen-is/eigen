@@ -25,7 +25,7 @@ import {
     MAX_ROW_HEIGHT_PT,
 } from '../../../ooxml/spreadsheetml';
 import type { GridFrame, Look } from '../grid';
-import { cellKey } from '../grid';
+import { cellKey, mergeList } from '../grid';
 import type { ThemePalette } from './styles';
 import { resolveColor } from './styles';
 
@@ -156,20 +156,11 @@ function columnPx(width: number, sheetWidth: number, { google, digitWidth }: Wor
 // as Excel repairs it.
 function readMerges(rest: XmlElement, context: WorksheetContext): Rect[] {
     const mergeCells = xmlChild(rest, SML_NS, 'mergeCells');
-    const merges: Rect[] = [];
-    const covered = new Set<number>();
+    const { merges, add } = mergeList(context.charge);
     for (const mergeCell of mergeCells ? xmlChildren(mergeCells, SML_NS, 'mergeCell') : []) {
         const range = parseA1Range(xmlAttr(mergeCell, '', 'ref') ?? '');
         if (!range || range.sheet !== undefined) continue;
-        const { row: top, column: left } = range.start;
-        const { row: bottom, column: right } = range.end;
-        context.charge((bottom - top + 1) * (right - left + 1), 0);
-        const keys: number[] = [];
-        for (let row = top; row <= bottom; row++)
-            for (let column = left; column <= right; column++) keys.push(cellKey(row, column));
-        if (keys.some((key) => covered.has(key))) continue;
-        for (const key of keys) covered.add(key);
-        merges.push([top, left, bottom, right]);
+        add([range.start.row, range.start.column, range.end.row, range.end.column]);
     }
     return merges;
 }
