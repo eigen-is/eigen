@@ -1,7 +1,9 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { ApiError } from '../../../../lib/core/errors';
 import { writeZip } from '../../../../lib/core/zip';
+import * as blocks from '../../../../lib/import/doc/blocks';
 import { readOdt } from '../../../../lib/import/doc/odt/from-odt';
+import * as tableGrid from '../../../../lib/import/doc/table-grid';
 import type { OdtParts } from '../../../fixtures/odf';
 import { buildOdt, contentPart, ODT_TYPE, readParts, shapeOfParts } from '../../../fixtures/odf';
 
@@ -18,28 +20,52 @@ function refusal(read: () => unknown): [number, string] {
     throw new Error('expected a refusal');
 }
 
+const readBytes = (bytes: Uint8Array) =>
+    readOdt(Buffer.from(bytes), { publicOrigin: undefined, maxMediaBytes: 1_000_000 });
 const refusalOf = (parts: OdtParts) => refusal(() => readParts(parts));
 const HUGE = '2000000000';
 const cell = '<table:table-cell><text:p>a</text:p></table:table-cell>';
 const row = (attributes = '', cells = cell) => `<table:table-row ${attributes}>${cells}</table:table-row>`;
 const table = (rows: string, columns = '') => `<table:table>${columns}${rows}</table:table>`;
 
-// Each would cost gigabytes or minutes, were it made before it is counted.
+// Refused by the charge for what repeats, so before the doc's own weight is ever counted.
 describe('a small file that asks for much is refused before it gets it', () => {
+    afterEach(() => mock.restore());
+
+    const columns = (count: number | string) => `<table:table-column table:number-columns-repeated="${count}"/>`;
+    const repeatedRow = (count: number | string, cells = cell) => row(`table:number-rows-repeated="${count}"`, cells);
+    const repeatedCell = (count: number | string) =>
+        `<table:table-cell table:number-columns-repeated="${count}"><text:p>a</text:p></table:table-cell>`;
+
     test.each([
         ['spaces', `<text:p><text:s text:c="${HUGE}"/></text:p>`],
         ['spaces, a few at a time', `<text:p>${'<text:s text:c="1000000"/>'.repeat(20)}</text:p>`],
-        ['columns', table(row(), `<table:table-column table:number-columns-repeated="${HUGE}"/>`)],
-        ['more columns than any table has', table(row(), '<table:table-column table:number-columns-repeated="1001"/>')],
-        ['cells', table(row('', `<table:table-cell table:number-columns-repeated="${HUGE}"/>`))],
-        ['rows', table(row(`table:number-rows-repeated="${HUGE}"`))],
-        ['rows, a few at a time', table(row('table:number-rows-repeated="9000"').repeat(20))],
+        ['columns', table(row(), columns(HUGE))],
+        ['columns, a table at a time', table('', columns(1000)).repeat(151)],
+        ['cells', table(row('', repeatedCell(HUGE)))],
+        ['cells, a row at a time', table(row('', repeatedCell(1000)).repeat(60))],
+        ['rows', table(repeatedRow(40_000))],
+        ['rows that hold no cell', table(repeatedRow(200_000, ''))],
+        ['rows that hold no cell, a table at a time', table(repeatedRow(1000, '')).repeat(151)],
+        ['wide rows of one cell each', table(repeatedRow(20_000), columns(1000))],
+    ])('%s', (_name, body) => {
+        const weighed = spyOn(blocks, 'weighBlocks');
+        expect(refusalOf({ body })).toEqual(TOO_LARGE);
+        expect(weighed).not.toHaveBeenCalled();
+    });
+
+    test('a table past a thousand columns, before their widths are fitted', () => {
+        const fitted = spyOn(tableGrid, 'fittedColumns');
+        expect(refusalOf({ body: table(row(), columns(1001)) })).toEqual(TOO_LARGE);
+        expect(fitted).not.toHaveBeenCalled();
+    });
+
+    test.each([
+        ['a row past a thousand cells', table(row('', repeatedCell(1001)))],
+        ['a paragraph of more nodes than the editor opens', `<text:p>${'<text:line-break/>'.repeat(50_001)}</text:p>`],
         [
-            'wide rows of one cell each',
-            table(
-                row('table:number-rows-repeated="20000"'),
-                '<table:table-column table:number-columns-repeated="1000"/>',
-            ),
+            'a long link that every word spells out',
+            `<text:p><text:a xlink:href="https://eigen.is/${'a'.repeat(200_000)}">${'a<text:line-break/>'.repeat(400)}</text:a></text:p>`,
         ],
     ])('%s', (_name, body) => {
         expect(refusalOf({ body })).toEqual(TOO_LARGE);
@@ -100,8 +126,6 @@ describe('files that are no odt', () => {
             [400, 'This document is password-protected. Remove the password in LibreOffice and import it again.'],
         ],
     ])('%s', (_name, bytes, expected) => {
-        expect(refusal(() => readOdt(Buffer.from(bytes), { publicOrigin: undefined, maxMediaBytes: 1000 }))).toEqual(
-            expected,
-        );
+        expect(refusal(() => readBytes(bytes))).toEqual(expected);
     });
 });

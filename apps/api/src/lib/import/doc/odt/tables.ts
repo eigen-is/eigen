@@ -38,7 +38,7 @@ export function readTable(reader: Reader, table: XmlElement, scope: Scope): JSON
     const widths = columns.flatMap((column) => {
         const style = reader.styles.chain('table-column', odfAttr(column, 'table:style-name'));
         const width = readLength(style.property('style:table-column-properties', 'style:column-width')) ?? 0;
-        return repeated(reader, column, 'table:number-columns-repeated', ptToPx(width), 1);
+        return repeated(reader, column, 'table:number-columns-repeated', ptToPx(width), 0);
     });
     if (widths.length > MAX_COLUMNS) throw new ApiError(413, IMPORT_MESSAGES.odt.tooLarge);
     const columnPx = fittedColumns(widths, scope.room ?? reader.columnPx);
@@ -53,16 +53,17 @@ export function readTable(reader: Reader, table: XmlElement, scope: Scope): JSON
     return placed(read, columnPx, width);
 }
 
-// The value as often as the element says it repeats, each repeat charged at `weight` before it is made.
+// The value as often as the element says it repeats. Each repeat is charged before it is made: one for itself, however
+// empty, and the weight of what it holds.
 function repeated<T>(
     reader: Reader,
     element: XmlElement,
     name: 'table:number-columns-repeated' | 'table:number-rows-repeated',
     value: T,
-    weight: number,
+    held: number,
 ): T[] {
     const count = readCount(odfAttr(element, name));
-    reader.repeats.charge((count - 1) * weight);
+    reader.repeats.charge((count - 1) * (1 + held));
     return Array<T>(count).fill(value);
 }
 
@@ -108,7 +109,7 @@ function readRow(reader: Reader, row: XmlElement, header: boolean, columnPx: num
                   content,
               };
         const name = 'table:number-columns-repeated';
-        for (const each of repeated(reader, element, name, cell, 1 + sizeOf(content).weight)) cells.push(each);
+        for (const each of repeated(reader, element, name, cell, sizeOf(content).weight)) cells.push(each);
     }
     return cells;
 }
