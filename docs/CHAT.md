@@ -122,6 +122,10 @@ An attachment is a file name in the room's `media/` folder, or a reference to a 
 
 A chip opens the file's actions from the shared chip menu ([PREVIEWS.md § One hook wires every attachment chip to the menu](PREVIEWS.md#one-hook-wires-every-attachment-chip-to-the-menu)), and **Save attachments** copies the files into Drive server-side through `SaveToDrivePicker`, with **Download instead** as the escape hatch.
 
+The room's **Attachments** toggle (`?view=attachments`) lays `ChatAttachments` over the messages: the `media/` folder in Drive's own `DriveList`. The list draws rows of its own through `ownActions`, as Trash does, and no Drive action runner, whose Watch, rename, trash and text-editor links are wrong for a file inside a document. The messages and the composer stay mounted under it and turn `invisible`: an unmount would lose the draft and the staged files, and `display: none` the scroll place.
+
+The list is the folder, not the messages. So a file picked from Drive but never sent is in it, while an attached Eigen document, which is only a reference, is not, and a file shows its stored name, such as `image (2).png`, where a chip shows the name it came with.
+
 ## The new-chat wizard opens an existing chat before it creates one
 
 `ChatCreateWizard` (`packages/ui/src/components/chat/chat-create-wizard.tsx`) is a two-step dialog. Step 1 picks people or a team. If a chat with exactly that membership exists, the primary button opens it and **Create new chat** moves on. Step 2 confirms the name and the location. The chat sidebar's **New chat** button, the chat app's empty state and the contacts menu open it. Guests never see it (`useIsGuest`): they can't share, so it could never succeed, and the create route rejects them too (`requireNonGuest`).

@@ -1,10 +1,12 @@
 // One chat room: its messages and the composer, the toolbar that shares and renames the room, and the dialog
-// that deletes a message. The user's permissions on the room decide what they can do. Each room gets its own mount, so
-// nothing waiting to be sent follows the user to the next one.
+// that deletes a message. A toggle in the toolbar, which the URL names, lays the files posted in the room over the
+// messages. The user's permissions on the room decide what they can do. Each room gets its own mount, so nothing
+// waiting to be sent follows the user to the next one.
 
 import { createFileRoute } from '@tanstack/react-router';
 import { useChatEditing, useChatRoom } from '@workspace/lib/chat';
 import { useCanWriteFolder, useCheckPermissions } from '@workspace/lib/drive';
+import { useIsMobile } from '@workspace/lib/media';
 import { DRIVE_ROOT_ALIAS } from '@workspace/lib/types/drive';
 import { parseOwnerId, parseReference } from '@workspace/lib/types/owner';
 import type { ChatMessageInputHandle } from '@workspace/ui/components/chat';
@@ -12,15 +14,28 @@ import { ChatMessageInput, ChatMessageList } from '@workspace/ui/components/chat
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { DrivePickerWithUpload } from '@workspace/ui/components/drive';
 import { DriveAccessDialog } from '@workspace/ui/components/drive/drive-access-dialog';
+import { DriveViewControls } from '@workspace/ui/components/drive/drive-list';
 import { DriveRenameItem } from '@workspace/ui/components/drive/drive-rename-item';
 import { DriveShareSummary } from '@workspace/ui/components/drive/drive-share-summary';
 import { Column, ColumnLayout, LoadingState, RequestAccessView } from '@workspace/ui/components/layout/app';
-import { CenteredToolbar, DocumentShareCluster, ToolbarTitle } from '@workspace/ui/components/layout/toolbar';
+import {
+    CenteredToolbar,
+    DocumentShareCluster,
+    ToolbarTitle,
+    TooltipButton,
+} from '@workspace/ui/components/layout/toolbar';
 import { UserAvatar } from '@workspace/ui/components/user';
+import { useDetailHistory } from '@workspace/ui/hooks/use-detail-history';
+import { cn } from '@workspace/ui/lib/utils';
+import { Files } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { ChatAttachments } from '../components/chat/chat-attachments';
 
 export const Route = createFileRoute('/_auth/$ownerId/$mountId/$chatId')({
     component: ChatView,
+    validateSearch: (search: Record<string, unknown>): { view?: 'attachments' } => ({
+        view: search.view === 'attachments' ? search.view : undefined,
+    }),
 });
 
 function ChatView() {
@@ -30,6 +45,9 @@ function ChatView() {
 
 function ChatRoomView() {
     const { ownerId, mountId, chatId } = Route.useParams();
+    const { view } = Route.useSearch();
+    const navigate = Route.useNavigate();
+    const isMobile = useIsMobile();
     const chat = useChatRoom(ownerId, mountId, chatId);
     const editing = useChatEditing(chat);
 
@@ -41,6 +59,10 @@ function ChatRoomView() {
     const [renameDialogOpen, setRenameDialogOpen] = useState(false);
     const [filePickerOpen, setFilePickerOpen] = useState(false);
     const chatInputRef = useRef<ChatMessageInputHandle>(null);
+
+    const attachments = useDetailHistory<'attachments'>(view !== undefined, (next, { replace, state }) =>
+        navigate({ search: (prev) => ({ ...prev, view: next }), replace, state }),
+    );
 
     if (permLoading) return <LoadingState />;
     if (!permissions?.canRead) {
@@ -66,12 +88,23 @@ function ChatRoomView() {
             center={chat.chatPath && <ToolbarTitle>{chat.chatName}</ToolbarTitle>}
             right={
                 <div className="flex items-center gap-1">
-                    <DocumentShareCluster
-                        canWrite={permissions.canWrite}
-                        onAccessDialogOpen={() => setAccessDialogOpen(true)}
-                        onRename={canRename ? () => setRenameDialogOpen(true) : undefined}
-                        watchTarget={{ ownerId, mountId, pathId: chatId }}
+                    {view && <DriveViewControls />}
+                    <TooltipButton
+                        icon={Files}
+                        tooltipText="Attachments"
+                        active={view !== undefined}
+                        aria-pressed={view !== undefined}
+                        onClick={() => (view ? attachments.close() : attachments.open('attachments'))}
                     />
+                    {/* On a phone both fold into a ⋮, and one bar has one. */}
+                    {!(view && isMobile) && (
+                        <DocumentShareCluster
+                            canWrite={permissions.canWrite}
+                            onAccessDialogOpen={() => setAccessDialogOpen(true)}
+                            onRename={canRename ? () => setRenameDialogOpen(true) : undefined}
+                            watchTarget={{ ownerId, mountId, pathId: chatId }}
+                        />
+                    )}
                 </div>
             }
         />
@@ -80,39 +113,52 @@ function ChatRoomView() {
     return (
         <>
             <ColumnLayout>
-                <Column id="messages" width="flex" onBack="sidebar" toolbar={toolbar}>
-                    <div className="flex flex-col h-full bg-background">
-                        <ChatMessageList
-                            messages={chat.messages}
-                            isLoading={chat.isLoading}
-                            viewer={chat.viewer}
-                            ownerId={ownerId}
-                            mountId={mountId}
-                            mediaFolderId={chat.mediaFolderId}
-                            hasOlderMessages={chat.hasOlderMessages}
-                            isFetchingOlderMessages={chat.isFetchingOlderMessages}
-                            onLoadMore={chat.fetchOlderMessages}
-                            onEditMessage={editing.setEditingMessageId}
-                            onDeleteMessage={editing.setDeleteTarget}
-                            editingMessageId={editing.editingMessageId}
-                            onSaveEdit={editing.handleSaveEdit}
-                            onCancelEdit={editing.endEditing}
-                            roomMembers={chat.roomMembers}
-                        />
-                        <ChatMessageInput
-                            ref={chatInputRef}
-                            onSend={chat.handleSendMessage}
-                            disabled={chat.disabled}
-                            readOnly={chat.readOnly}
-                            placeholder={`Message ${chat.chatName}`}
-                            roomMembers={chat.roomMembers}
-                            viewer={chat.viewer}
-                            focusTrigger={editing.focusTrigger}
-                            onKeyDown={editing.onKeyDown}
-                            onAttachClick={() => setFilePickerOpen(true)}
-                            driveAttachments={chat.driveAttachments}
-                            onRemoveDriveAttachment={chat.removeDriveAttachment}
-                        />
+                <Column id="messages" width="flex" onBack={view ? attachments.close : 'sidebar'} toolbar={toolbar}>
+                    <div className="relative h-full">
+                        {/* Under the files the messages keep their size, so their scroll place holds, and the composer
+                            keeps what waits to be sent. */}
+                        <div className={cn('flex flex-col h-full bg-background', view && 'invisible')}>
+                            <ChatMessageList
+                                messages={chat.messages}
+                                isLoading={chat.isLoading}
+                                viewer={chat.viewer}
+                                ownerId={ownerId}
+                                mountId={mountId}
+                                mediaFolderId={chat.mediaFolderId}
+                                hasOlderMessages={chat.hasOlderMessages}
+                                isFetchingOlderMessages={chat.isFetchingOlderMessages}
+                                onLoadMore={chat.fetchOlderMessages}
+                                onEditMessage={editing.setEditingMessageId}
+                                onDeleteMessage={editing.setDeleteTarget}
+                                editingMessageId={editing.editingMessageId}
+                                onSaveEdit={editing.handleSaveEdit}
+                                onCancelEdit={editing.endEditing}
+                                roomMembers={chat.roomMembers}
+                            />
+                            <ChatMessageInput
+                                ref={chatInputRef}
+                                onSend={chat.handleSendMessage}
+                                disabled={chat.disabled}
+                                readOnly={chat.readOnly}
+                                placeholder={`Message ${chat.chatName}`}
+                                roomMembers={chat.roomMembers}
+                                viewer={chat.viewer}
+                                focusTrigger={editing.focusTrigger}
+                                onKeyDown={editing.onKeyDown}
+                                onAttachClick={() => setFilePickerOpen(true)}
+                                driveAttachments={chat.driveAttachments}
+                                onRemoveDriveAttachment={chat.removeDriveAttachment}
+                            />
+                        </div>
+                        {view && (
+                            <div className="absolute inset-0 bg-background">
+                                <ChatAttachments
+                                    ownerId={ownerId}
+                                    mountId={mountId}
+                                    mediaFolderId={chat.mediaFolderId}
+                                />
+                            </div>
+                        )}
                     </div>
                 </Column>
             </ColumnLayout>

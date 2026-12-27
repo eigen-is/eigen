@@ -6,7 +6,7 @@ category: Files
 tags: [chat, files, attachments, drive, sharing]
 related: [chat/get-started, chat/send-messages, drive/get-started]
 order: 50
-updated: 2026-12-13
+updated: 2026-12-27
 ---
 
 Attach files to a chat message from Drive or from your computer. The people in the room can preview them, download them, or save them to their own Drive.
@@ -31,6 +31,12 @@ A document, spreadsheet, presentation, or other Eigen file you attach from Drive
 ## Open a received attachment
 
 Click a chip to open a preview of the file. Right-click a chip for an uploaded file for more, such as **Download**, **Save to Drive…**, or converting an Excel, Word, or PowerPoint file.
+
+## See all files in a chat
+
+Click the **Attachments** icon at the top right of a chat to see every file posted in it. Click a file to preview it, or right-click it to download it or save it to Drive. Click the icon again to go back to the messages.
+
+Eigen documents are shared as links, so you find those in the messages and not in this list.
 
 ## Save received attachments to Drive
 
