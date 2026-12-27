@@ -139,16 +139,12 @@ export function CardDetail({
     const attachmentNames = card.attachments?.filter((name): name is string => typeof name === 'string') ?? [];
 
     const handleEditSave = async (patch: CardFormPatch, drafts?: AttachmentDraft[], assignee?: Reference | null) => {
+        // First, since a failed copy or upload ends the Save, and then nobody is assigned either.
+        const attachments = drafts && (await resolveAttachments(drafts));
         // The same Save may rename the card. The new title goes along, so the activity row and the title cache don't
         // record the old name.
         if (assignee !== undefined) onAssign?.(chatName, assignee, patch.title ?? card.title);
-        if (!onUpdate) return;
-        if (drafts === undefined) {
-            await onUpdate(patch);
-            return;
-        }
-        const attachments = await resolveAttachments(drafts);
-        await onUpdate({ ...patch, attachments });
+        await onUpdate?.(attachments ? { ...patch, attachments } : patch);
     };
 
     // The assignee sits in the meta row: a picker when the user may reassign, else a plain chip. A read-only card with

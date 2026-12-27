@@ -2,21 +2,40 @@
 // its actions, its body, and the edit form only while the host edits. The host's Edit action opens the form and the
 // form's Cancel closes it, through the host's own editing state. With no card open it hands null, so a frame that
 // stays, such as a column over its list, keeps its place. The thread hears from the comment's index row whether it has
-// replies, and without a row it has none.
+// replies, and without a row it has none. A Save whose attachments fail to land assigns nobody.
 import { afterAll, expect, mock, test } from 'bun:test';
 import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { CommentCard } from '@workspace/lib/types/comments';
+import type { Reference } from '@workspace/lib/types/owner';
 import type { ReactNode } from 'react';
 import type { CardDetailParts } from '../../../components/cards/card-detail';
 import { installHappyDom } from '../../happy-dom';
+import { pressTrigger } from '../../pointer-press';
+import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
 
 const { act, createElement, useState } = await import('react');
-const realAuth = await import('@workspace/lib/auth');
+const realAuth = { ...(await import('@workspace/lib/auth')) };
+const realChat = { ...(await import('@workspace/lib/chat')) };
+const realDrive = { ...(await import('@workspace/lib/drive')) };
 const realThread = { ...(await import('../../../components/comments/comment-thread')) };
-mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => ({ user: null }), useIsGuest: () => false }));
+// Who is signed in: nobody, unless a test says so.
+const signedIn: { me?: Reference } = {};
+mock.module('@workspace/lib/auth', () => ({
+    ...realAuth,
+    useAuth: () => ({ user: null }),
+    useIsGuest: () => false,
+    useMyReference: () => signedIn.me,
+}));
+// The copy or upload of a staged file, as the test has it end.
+const landing = { resolve: async (): Promise<string[]> => ['roof.png'] };
+mock.module('@workspace/lib/chat', () => ({ ...realChat, useResolveAttachments: () => () => landing.resolve() }));
+mock.module('@workspace/lib/drive', () => ({
+    ...realDrive,
+    useMediaResolver: () => ({ ...realDrive.useMediaResolver(), mediaFolderId: 'media-1' }),
+}));
 // The thread's chat room fetches, so it shows only the card above it, and whether it was told of replies.
 mock.module('../../../components/comments/comment-thread', () => ({
     CommentThread: ({ lead, hasReplies }: { lead: ReactNode; hasReplies: boolean }) =>
@@ -24,6 +43,8 @@ mock.module('../../../components/comments/comment-thread', () => ({
 }));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
+    mock.module('@workspace/lib/chat', () => realChat);
+    mock.module('@workspace/lib/drive', () => realDrive);
     mock.module('../../../components/comments/comment-thread', () => realThread);
 });
 
@@ -53,6 +74,8 @@ const row: CommentEntry = {
 
 // The parts as the host last got them.
 let parts: CardDetailParts | null | undefined;
+// What the host was asked to write, in order.
+const writes: string[] = [];
 
 // A host with no dialog: it lays the parts out in plain sections.
 function Host({ deleted = false, open = true, entry }: { deleted?: boolean; open?: boolean; entry?: CommentEntry }) {
@@ -69,7 +92,11 @@ function Host({ deleted = false, open = true, entry }: { deleted?: boolean; open
             deleted,
             isEditing: editing,
             onEditingChange: setEditing,
-            onUpdate: () => {},
+            members: [],
+            onAssign: (_chatName, assignee) => writes.push(`assign ${assignee}`),
+            onUpdate: ({ attachments }) => {
+                writes.push(`save ${attachments}`);
+            },
             children: (handed: CardDetailParts | null) => {
                 parts = handed;
                 if (!handed) return createElement('main', null, 'Frame');
@@ -82,7 +109,14 @@ function Host({ deleted = false, open = true, entry }: { deleted?: boolean; open
                         createElement(
                             'section',
                             { 'data-part': 'edit' },
-                            handed.editForm({ pending: false, run: async () => undefined, onChangedChange: () => {} }),
+                            handed.editForm({
+                                pending: false,
+                                run: async (action) => {
+                                    await Promise.resolve(action()).catch(() => writes.push('failed'));
+                                    return undefined;
+                                },
+                                onChangedChange: () => {},
+                            }),
                         ),
                 );
             },
@@ -116,6 +150,32 @@ test("the Edit action brings the edit form and the form's Cancel takes it away",
     expect(part('edit')?.querySelector('form')).not.toBeNull();
     await click('Cancel');
     expect([part('edit'), parts?.editForm]).toEqual([null, null]);
+    await unmount();
+});
+
+test.each([
+    { files: 'land', resolve: async () => ['roof.png'], expected: ['assign null', 'save roof.png'] },
+    { files: 'fail to land', resolve: () => Promise.reject(new Error('no copy')), expected: ['failed'] },
+])('a Save with a new assignee and files that $files writes both or neither', async ({ resolve, expected }) => {
+    signedIn.me = testRef('me'.padEnd(32, '0'));
+    landing.resolve = resolve;
+    writes.length = 0;
+    const { unmount } = await renderInDocument(createElement(Host, { entry: { ...row, assignee: signedIn.me } }));
+    await click('Edit');
+    const form = part('edit')?.querySelector('form');
+    const label = [...(form?.querySelectorAll('label') ?? [])].find((entry) => entry.textContent === 'Assignee');
+    const assignee = label?.nextElementSibling;
+    if (!form || !(assignee instanceof HTMLElement)) throw new Error('no edit form with an assignee');
+    await pressTrigger(assignee, 'touch');
+    await click('Unassigned');
+    const clipboardData = { files: [new File(['pixels'], 'roof.png', { type: 'image/png' })], types: ['Files'] };
+    await act(async () => {
+        const paste = new Event('paste', { bubbles: true, cancelable: true });
+        form.firstElementChild?.dispatchEvent(Object.assign(paste, { clipboardData }));
+    });
+    await click('Save');
+    expect(writes).toEqual([...expected]);
+    signedIn.me = undefined;
     await unmount();
 });
 
