@@ -15,6 +15,7 @@ import { writeMathml } from '@workspace/math';
 import { CommentIndicator } from '@workspace/ui/components/comments';
 import { cn } from '@workspace/ui/lib/utils';
 import { useLayoutEffect, useMemo, useRef } from 'react';
+import { cornerMarkOf, SHOWN_CARD_ATTRIBUTE } from './comment-mark';
 import { dragOutOfParagraph, RERENDER_ON_DECORATIONS } from './figure-frame';
 
 const SLOT = '\u2B1A';
@@ -75,14 +76,19 @@ export type EquationOptions = {
     onOpenComment: (cardId: string) => void;
     // False on a phone, which has no Equation panel to open: Enter there splits the paragraph, as on a figure.
     onEdit: () => boolean;
-    // A right-click on the equation in `editor`, the body's, a band's or a note's.
-    onContextMenu: (editor: Editor, node: PMNode, pos: number, event: React.MouseEvent) => void;
+    // A right-click on the equation in `editor`, the body's, a band's or a note's, with the card its corner mark shows.
+    onContextMenu: (
+        editor: Editor,
+        node: PMNode,
+        pos: number,
+        event: React.MouseEvent,
+        cardId: string | undefined,
+    ) => void;
 };
 
 function EquationView({ editor, node, getPos, selected, extension, decorations }: NodeViewProps) {
     const { onOpenComment, onContextMenu }: EquationOptions = extension.options;
-    const commentCardId: string | null = node.attrs.commentCardId;
-    const commentColor: string | undefined = decorations.find((d) => 'commentColor' in d.spec)?.spec.commentColor;
+    const { cardId, color } = cornerMarkOf(decorations);
     const { mathml, display } = node.attrs;
     // Read once per stored string: the view re-renders on every decoration change.
     const equation = useMemo(() => readEquation({ mathml, display }), [mathml, display]);
@@ -97,11 +103,11 @@ function EquationView({ editor, node, getPos, selected, extension, decorations }
             data-drag-handle=""
             draggable={editor.isEditable}
             // Room for the corner mark beside the glyphs, which it would cover.
-            style={commentCardId ? { paddingRight: CELL_INDICATOR_SIZE } : undefined}
+            style={cardId ? { paddingRight: CELL_INDICATOR_SIZE } : undefined}
             // ProseMirror never sees a node view's right-click (stopEvent), so the equation asks here, as a figure does.
             onContextMenu={(e: React.MouseEvent) => {
                 const pos = getPos();
-                if (pos !== undefined) onContextMenu(editor, node, pos, e);
+                if (pos !== undefined) onContextMenu(editor, node, pos, e, cardId);
             }}
         >
             {equation.row.length === 0 ? (
@@ -111,16 +117,16 @@ function EquationView({ editor, node, getPos, selected, extension, decorations }
             )}
             {/* As the figure's corner mark: a button, so ProseMirror leaves its press alone, and a prevented press
                 keeps focus in the editor. */}
-            {commentCardId && (
+            {cardId && (
                 <button
                     type="button"
                     className="absolute top-0 right-0"
                     onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => onOpenComment(commentCardId)}
+                    onClick={() => onOpenComment(cardId)}
                     aria-label="Open comment"
-                    data-comment-id={commentCardId}
+                    {...{ [SHOWN_CARD_ATTRIBUTE]: cardId }}
                 >
-                    <CommentIndicator color={commentColor} className="pointer-events-none block" />
+                    <CommentIndicator color={color} className="pointer-events-none block" />
                 </button>
             )}
         </NodeViewWrapper>

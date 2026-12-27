@@ -41,8 +41,8 @@ const CONTENT = [
         content: [
             { type: 'text', text: 'noted', marks: [{ type: 'comment', attrs: { cardId: 'on-text' } }] },
             { type: 'text', text: ' plain' },
-            { type: 'figure', attrs: { src: 'data:image/png;base64,', width: 200, commentCardId: 'on-figure' } },
-            { type: 'equation', attrs: { mathml: writeMathml(readLatex('x')), commentCardId: 'on-equation' } },
+            { type: 'figure', attrs: { src: 'data:image/png;base64,', width: 200, commentCardId: 'on-figure newer' } },
+            { type: 'equation', attrs: { mathml: writeMathml(readLatex('x')), commentCardId: 'on-equation newer' } },
         ],
     },
 ];
@@ -60,7 +60,7 @@ async function mount() {
     const rendered = await renderInDocument(
         createElement(
             'div',
-            { onMouseOver: (event: React.MouseEvent) => reportCommentHover(editor, hover, event) },
+            { onMouseOver: (event: React.MouseEvent) => reportCommentHover(hover, event) },
             createElement(EditorContent, { editor }),
         ),
     );
@@ -86,7 +86,7 @@ const EQUATION_MARK = '.equation button[aria-label="Open comment"]';
 test('the live mark on text draws its card in the attribute, and a hover over it names that card', async () => {
     const { element } = await mount();
     const span = element('.comment-highlight');
-    expect(span.getAttribute('data-comment-id')).toBe('on-text');
+    expect(span.getAttribute('data-shown-comment-id')).toBe('on-text');
     await moveOver(span);
     expect(report.mock.calls[0]?.[0]?.cardId).toBe('on-text');
 });
@@ -102,7 +102,7 @@ test('a resolved highlight is gone, so a hover over its text reads as left', asy
     await act(async () =>
         updateCommentDecorations(editor, { resolvedIds: new Set(['on-text']), colorMap: new Map(), openId: null }),
     );
-    await moveOver(element('.comment-highlight'));
+    await moveOver(element('[data-comment-id="on-text"]'));
     expect(report.mock.calls.at(-1)?.[0]).toBeNull();
 });
 
@@ -112,7 +112,7 @@ test.each([
 ])('the corner mark of %s names its card through its node view, and has no native tooltip', async (_, mark, id) => {
     const { element } = await mount();
     const button = element(mark);
-    expect(button.getAttribute('data-comment-id')).toBe(id);
+    expect(button.getAttribute('data-shown-comment-id')).toBe(id);
     expect(button.hasAttribute('title')).toBe(false);
     await moveOver(button);
     expect(report.mock.calls[0]?.[0]?.cardId).toBe(id);
@@ -121,14 +121,21 @@ test.each([
 test.each([
     ['a figure', FIGURE_MARK, 'on-figure'],
     ['an equation', EQUATION_MARK, 'on-equation'],
-])('the corner mark of %s still names its card once it is resolved, as it still draws', async (_, mark, id) => {
-    const { editor, element } = await mount();
-    await act(async () =>
-        updateCommentDecorations(editor, { resolvedIds: new Set([id]), colorMap: new Map(), openId: null }),
-    );
-    await moveOver(element(mark));
-    expect(report.mock.calls[0]?.[0]?.cardId).toBe(id);
-});
+])(
+    'the corner mark of %s still names its oldest card once all are resolved, as it still draws',
+    async (_, mark, id) => {
+        const { editor, element } = await mount();
+        await act(async () =>
+            updateCommentDecorations(editor, {
+                resolvedIds: new Set([id, 'newer']),
+                colorMap: new Map(),
+                openId: null,
+            }),
+        );
+        await moveOver(element(mark));
+        expect(report.mock.calls[0]?.[0]?.cardId).toBe(id);
+    },
+);
 
 test.each([
     ['a figure', '.figure'],
@@ -165,6 +172,7 @@ test('the corner mark stays out of what the document writes and copies', async (
     const { dom } = view.serializeForClipboard(state.doc.slice(0));
     for (const html of [editor.getHTML(), dom.innerHTML]) {
         expect(html).not.toContain('<button');
-        expect(html).toContain('data-comment-id="on-figure"');
+        expect(html).not.toContain('data-shown-comment-id');
+        expect(html).toContain('data-comment-id="on-figure newer"');
     }
 });

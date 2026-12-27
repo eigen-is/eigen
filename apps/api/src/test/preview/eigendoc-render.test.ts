@@ -53,18 +53,27 @@ describe('renderEigendocPreviewBody', () => {
         doc.destroy();
     });
 
-    test('a commented text draws without its highlight, as the export does', () => {
+    test('a commented text draws without its comments, as the export does', () => {
         const body = previewOf({
             type: 'doc',
             content: [
                 {
                     type: 'paragraph',
-                    content: [{ type: 'text', text: 'Noted', marks: [{ type: 'comment', attrs: { cardId: 'c1' } }] }],
+                    content: [
+                        {
+                            type: 'text',
+                            text: 'Noted',
+                            marks: [
+                                { type: 'comment', attrs: { cardId: 'c1' } },
+                                { type: 'comment', attrs: { cardId: 'c2' } },
+                            ],
+                        },
+                    ],
                 },
             ],
         });
         expect(body).toContain('Noted');
-        expect(body).not.toContain('comment-highlight');
+        expect(body).not.toContain('data-comment-id');
     });
 
     test("a figure's prepared media URL reaches the viewer", () => {

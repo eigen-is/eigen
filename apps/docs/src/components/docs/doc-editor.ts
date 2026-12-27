@@ -270,8 +270,8 @@ export function docEditorOptions({
                         editor()?.commands[event.inputType === 'historyUndo' ? 'undo' : 'redo']();
                     return true;
                 },
-                // An editor prop, so it runs ahead of every plugin's: the table menu takes in the comment mark's rows
-                // and the selection's Add comment, which would otherwise open their own menus over a cell.
+                // An editor prop, so it runs ahead of every plugin's: the comment mark's would otherwise open the text
+                // menu over a cell, whose table menu has the comment rows too.
                 contextmenu: (view, event) => {
                     const target = editor();
                     const pos = cellPosAt(view, event);

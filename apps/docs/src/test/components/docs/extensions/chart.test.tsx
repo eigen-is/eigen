@@ -11,7 +11,7 @@ const { Editor, EditorContent } = await import('@tiptap/react');
 const { getDocExtensions } = await import('@workspace/lib/docs/eigendoc');
 const { Chart } = await import('../../../../components/docs/extensions/chart');
 const { PositionedFigures } = await import('../../../../components/docs/extensions/positioned-figure');
-const { CommentMark, commentAnchorText, nodeCommentCardId, updateCommentDecorations } = await import(
+const { CommentMark, commentAnchorText, nodeCommentCardIds, updateCommentDecorations } = await import(
     '../../../../components/docs/extensions/comment-mark'
 );
 const { sampleChartParts } = await import('../../../fixtures/chart-parts');
@@ -150,7 +150,7 @@ test('a chart holds its comment card as an attribute, and a comment on it alone 
     const { editor, box } = await mount({ attrs: { commentCardId: 'card-1' } });
     const node = editor.state.doc.nodeAt(2);
     if (!node) throw new Error('no chart');
-    expect(nodeCommentCardId(node)).toBe('card-1');
+    expect(nodeCommentCardIds(node)).toEqual(['card-1']);
     expect(commentAnchorText(editor.state.doc, 2, 3)).toBe('Chart');
     expect(box.querySelector('button[aria-label="Open comment"]')).not.toBeNull();
 });

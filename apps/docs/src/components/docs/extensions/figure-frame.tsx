@@ -35,6 +35,7 @@ import { cn } from '@workspace/ui/lib/utils';
 import type React from 'react';
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { cornerMarkOf, SHOWN_CARD_ATTRIBUTE } from './comment-mark';
 import type { PaperRoom } from './positioned-figure';
 import { roomOnPaper } from './positioned-figure';
 import { pageScale, pageWidths, textColumnWidth } from './text-column';
@@ -136,8 +137,9 @@ export const RERENDER_ON_DECORATIONS: Partial<ReactNodeViewRendererOptions> = {
 };
 
 export type FigureFrameOptions = {
-    // The host decides whether a menu opens, so a figure with no rows keeps the browser's own.
-    onContextMenu: (node: PMNode, pos: number, event: React.MouseEvent) => void;
+    // The host decides whether a menu opens, so a figure with no rows keeps the browser's own. `cardId` is the card its
+    // corner mark shows.
+    onContextMenu: (node: PMNode, pos: number, event: React.MouseEvent, cardId: string | undefined) => void;
     onOpenComment: (cardId: string) => void;
 };
 
@@ -360,8 +362,7 @@ export function FigureFrame({
     children,
 }: FigureFrameProps) {
     const { onContextMenu, onOpenComment }: FigureFrameOptions = extension.options;
-    const commentCardId: string | null = node.attrs.commentCardId;
-    const commentColor: string | undefined = decorations.find((d) => 'commentColor' in d.spec)?.spec.commentColor;
+    const { cardId, color } = cornerMarkOf(decorations);
     const caption = node.attrs.caption || '';
     const isEditable = editor.isEditable;
     const frame = readFigureFrameAttrs(node.attrs);
@@ -408,16 +409,16 @@ export function FigureFrame({
     const transform = cropChrome ? cropChrome(screenDeltaToScene) : grips;
     // After the transform, whose top-right grip would cover it. A button, so ProseMirror selects no node, and a
     // prevented press keeps the focus in the editor and starts no drag.
-    const comment = commentCardId && !cropChrome && (
+    const comment = cardId && !cropChrome && (
         <button
             type="button"
             className="absolute top-0 right-0"
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() => onOpenComment(commentCardId)}
+            onClick={() => onOpenComment(cardId)}
             aria-label="Open comment"
-            data-comment-id={commentCardId}
+            {...{ [SHOWN_CARD_ATTRIBUTE]: cardId }}
         >
-            <CommentIndicator color={commentColor} className="block" />
+            <CommentIndicator color={color} className="block" />
         </button>
     );
 
@@ -439,7 +440,7 @@ export function FigureFrame({
     // ProseMirror never sees a node view's right-click (stopEvent), so the figure asks here.
     const openMenu = (e: React.MouseEvent) => {
         const pos = getPos();
-        if (pos !== undefined) onContextMenu(node, pos, e);
+        if (pos !== undefined) onContextMenu(node, pos, e, cardId);
     };
 
     return (

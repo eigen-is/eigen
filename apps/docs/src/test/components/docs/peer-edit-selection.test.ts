@@ -8,7 +8,6 @@ import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
 installHappyDom();
 
-const Y = await import('yjs');
 const { TextSelection } = await import('@tiptap/pm/state');
 const { ySyncPluginKey, yUndoPluginKey } = await import('@tiptap/y-tiptap');
 const { createDocUndoManager } = await import('../../../components/docs/page-setup');
@@ -18,26 +17,14 @@ type TestEditor = ReturnType<typeof mountDocEditor>;
 
 afterEach(destroyDocEditors);
 
-const mount = (doc: InstanceType<typeof Y.Doc>) =>
+const mount = (doc: Parameters<typeof mountDocEditor>[0]) =>
     mountDocEditor(doc, { undoManager: createDocUndoManager(doc), cardIds: () => new Set() });
 
-// Both tabs hear each other at once, but for the edits made inside `apart`, which cross as one update each.
 function twoTabs(...content: JSONContent[]) {
-    let online = true;
-    const { mine, theirs } = linkedDocs((to, update) => {
-        if (online) Y.applyUpdate(to, update, 'peer');
-    });
+    const { mine, theirs, apart } = linkedDocs();
     const me = mount(mine);
     const peer = mount(theirs);
     me.commands.setContent({ type: 'doc', content });
-    const apart = (edits: () => void) => {
-        online = false;
-        edits();
-        const [fromMe, fromPeer] = [Y.encodeStateAsUpdate(mine), Y.encodeStateAsUpdate(theirs)];
-        Y.applyUpdate(theirs, fromMe, 'peer');
-        Y.applyUpdate(mine, fromPeer, 'peer');
-        online = true;
-    };
     return { me, peer, apart };
 }
 
@@ -492,6 +479,19 @@ test.each<Case>([
     type(me, 'NEW');
     expect(textOf(me)).toEqual([...expected, 'End']);
     expect(textOf(peer)).toEqual([...expected, 'End']);
+});
+
+// Two comments on the same words are two marks of one name. Compared by name alone, the peer's unchanged text would be
+// written again, as a copy without what this tab types meanwhile.
+test("a peer's Enter before a line with overlapping comments keeps what this tab types in it meanwhile", () => {
+    const marks = ['c1', 'c2'].map((cardId) => ({ type: 'comment', attrs: { cardId } }));
+    const { me, peer, apart } = twoTabs(paragraph({ ...text('Mine'), marks }, ' and theirs'));
+    apart(() => {
+        insert(0, 8, ' not')(me);
+        enter(0, 0)(peer);
+    });
+    expect(textOf(me)).toEqual(['', 'Mine and not theirs']);
+    expect(textOf(peer)).toEqual(textOf(me));
 });
 
 // A selection of cells in two tables can't be made. An error there would lose the peer's edit, as this tab's next key
