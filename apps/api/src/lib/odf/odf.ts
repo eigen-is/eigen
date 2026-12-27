@@ -85,10 +85,10 @@ export function readCount(value: string | undefined): number {
     return value !== undefined && /^\d+$/.test(value) ? Math.max(1, Number(value)) : 1;
 }
 
-// A style's name is an XML name, so any other character of the name people see is written as its code between
-// underscores, such as Heading_20_1 for Heading 1.
+// A style's name is an XML name, so a character of the name people see that has no place in one is written as its code
+// between underscores, such as Heading_20_1 for Heading 1. No XML name starts with a digit, a dash or a dot.
 export function styleNameOf(displayName: string): string {
-    return displayName.replace(/[^A-Za-z0-9.-]/g, (character) => `_${character.charCodeAt(0).toString(16)}_`);
+    return displayName.replace(/^[0-9.-]|[^A-Za-z0-9.-]/g, (character) => `_${character.charCodeAt(0).toString(16)}_`);
 }
 
 // The name people see, off a style that gives no display name.

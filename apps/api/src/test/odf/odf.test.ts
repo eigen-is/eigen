@@ -51,7 +51,8 @@ test.each([
 
 test('a style name keeps what an XML name cannot hold', () => {
     expect(styleNameOf('Heading 1')).toBe('Heading_20_1');
-    for (const name of ['Heading 1', 'Kop_met_streep', 'Überschrift 2', 'a/b']) {
+    expect(['1st', '-x', '.5'].map(styleNameOf)).toEqual(['_31_st', '_2d_x', '_2e_5']);
+    for (const name of ['1st', 'Heading 1', 'Kop_met_streep', 'Überschrift 2', 'a/b']) {
         expect(displayNameOf(styleNameOf(name))).toBe(name);
     }
 });
