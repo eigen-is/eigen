@@ -67,6 +67,7 @@ describe('a small file that asks for much is refused before it gets it', () => {
     test.each([
         ['a row past a thousand cells', table(row('', repeatedCell(1001)))],
         ['a paragraph of more nodes than the editor opens', `<text:p>${'<text:line-break/>'.repeat(50_001)}</text:p>`],
+        ['more paragraphs than a doc may hold', '<text:p>a</text:p>'.repeat(75_001)],
         [
             'a long link that every word spells out',
             `<text:p><text:a xlink:href="https://eigen.is/${'a'.repeat(200_000)}">${'a<text:line-break/>'.repeat(400)}</text:a></text:p>`,

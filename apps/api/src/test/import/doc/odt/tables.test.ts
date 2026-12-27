@@ -132,6 +132,18 @@ describe('widths', () => {
     });
 });
 
+test('a table in a cell fits the room the cell has', () => {
+    const inner = table(column('Wide') + row(cell('a')));
+    const outer = table(
+        column('Inch', 'table:number-columns-repeated="2"') +
+            row(`<table:table-cell ${spans(2, 1)}>${inner}</table:table-cell>${COVERED}`),
+    );
+    const [holder] = cellsOf(outer);
+    const nested = holder?.content?.[0]?.content?.[0]?.content?.[0];
+    // Two columns of 96 px, less the 12 px a cell keeps free on each side.
+    expect(nested?.attrs?.['colwidth']).toEqual([168]);
+});
+
 test('a long table that merges is split where the editor would open it slowly', () => {
     const rows = Array.from({ length: MAX_MERGED_ROWS + 2 }, (_, index) =>
         row(index === MAX_MERGED_ROWS - 1 ? cell('a', spans(1, 3)) : index > MAX_MERGED_ROWS - 1 ? COVERED : cell('b')),

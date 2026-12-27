@@ -11,6 +11,8 @@ const COMMON = [
     style('Kop2', 'style:display-name="Kop 2" style:default-outline-level="2"'),
     style('Quotations', '', ITALIC),
     style('Quotations_20_2', ''),
+    style('Citaat', ''),
+    style('Intensives_20_Zitat', ''),
     style('Quotations_20_12', ''),
     style('Strong', '', BOLD),
 ].join('');
@@ -21,6 +23,9 @@ const AUTOMATIC = [
     style('P4', 'style:parent-style-name="Quotations"', ITALIC),
     style('P5', '', '<style:text-properties text:display="none"/>'),
     '<style:style style:name="B" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>',
+    '<style:style style:name="W500" style:family="text"><style:text-properties fo:font-weight="500"/></style:style>',
+    '<style:style style:name="W600" style:family="text"><style:text-properties fo:font-weight="600"/></style:style>',
+    '<style:style style:name="Slanted" style:family="text"><style:text-properties fo:font-style="oblique"/></style:style>',
     '<style:style style:name="I" style:family="text"><style:text-properties fo:font-style="italic"/></style:style>',
     '<style:style style:name="U" style:family="text"><style:text-properties fo:font-style="normal"/></style:style>',
 ].join('');
@@ -53,6 +58,8 @@ describe('paragraphs and headings', () => {
 describe('bold and italic', () => {
     test.each([
         ['a span marks its text', `<text:p>a${span('B', 'b')}${span('B', span('I', 'c'))}</text:p>`, 'p[ab{b}b{i{c}}]'],
+        ['a weight from semibold up is bold', `<text:p>${span('W500', 'a')}${span('W600', 'b')}</text:p>`, 'p[ab{b}]'],
+        ['an oblique face is italic', `<text:p>${span('Slanted', 'a')}</text:p>`, 'p[i{a}]'],
         ['neighbours in one look are one text', `<text:p>${span('B', 'a')}${span('B', 'b')}</text:p>`, 'p[b{ab}]'],
         ['a named style gives its look to all its text', p('Strong', `a${span('I', 'b')}`), 'p[b{a}b{i{b}}]'],
         ["a heading's style is its own look", p('Heading_20_1', `a${span('B', 'b')}`), 'h1[ab{b}]'],
@@ -87,6 +94,11 @@ describe('links', () => {
 });
 
 describe('quotes', () => {
+    test("Word's two quote styles are quotes in the language Word ran in", () => {
+        const body = p('Citaat', 'a') + p('Intensives_20_Zitat', 'b');
+        expect(shapeOfParts({ body, common: COMMON })).toBe('q[p[a] p[b]]');
+    });
+
     test('paragraphs of a quote style share one quote, and a deeper style nests', () => {
         const body = [p('Quotations', 'a'), p('Quotations', 'b'), p('Quotations_20_2', 'c'), '<text:p>d</text:p>'];
         expect(shapeOfParts({ body: body.join(''), common: COMMON })).toBe('q[p[a] p[b] q[p[c]]] p[d]');

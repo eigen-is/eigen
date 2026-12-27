@@ -59,6 +59,10 @@ test.each<[string, JSONContent[]]>([
     ['characters XML spells its own way', [p('a < b && c > "d" ]]>')]],
     ['lists in lists', [ul(li(p('a'), ul(li(p('b'), ol({ start: 1 }, li(p('c')))))), li(p('d')))]],
     [
+        'numbered lists that store no type, whose depth decides it',
+        [ol({}, li(p('a'), ol({}, li(p('b'), ol({}, li(p('c')))))))],
+    ],
+    [
         'numbers from another start and in another format',
         [ol({ start: 4 }, li(p('a')), li(p('b'), ol({ start: 0, type: 'I' }, li(p('c')))))],
     ],

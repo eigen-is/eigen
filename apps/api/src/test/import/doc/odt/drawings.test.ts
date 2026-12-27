@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { markedJpeg } from '../../../fixtures/marked-jpeg';
 import type { OdtParts } from '../../../fixtures/odf';
 import { readParts, shapeOf } from '../../../fixtures/odf';
 
@@ -55,6 +56,15 @@ describe('pictures', () => {
     test('of several formats the first one Eigen keeps is taken', () => {
         const { media } = read(p(frame(image('Pictures/x.svm') + image('Pictures/b.svg') + image('Pictures/a.png'))));
         expect(media.map(({ contentType }) => contentType)).toEqual(['image/svg+xml']);
+    });
+
+    test('a photo keeps the mark that turns it a quarter, as a doc has no such turn', () => {
+        const photo = (mark: number) => {
+            const file = { name: 'Pictures/photo.jpg', data: markedJpeg(mark) };
+            return read(p(frame(image(file.name))), { files: [file] }).media.map(({ data }) => data);
+        };
+        expect(photo(6)).toEqual([markedJpeg(6)]);
+        expect(photo(3)).toEqual([markedJpeg(1)]);
     });
 
     test('one part shown twice is stored once', () => {
