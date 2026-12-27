@@ -2094,6 +2094,24 @@ test("Delete comment on an image's menu asks first: Cancel keeps the comment, De
     await waitUntil(() => !figure.getAttribute('commentCardId'), 'the comment to go');
 });
 
+test('a delete from a changed edit form closes the thread without a question about the changes', async () => {
+    writeCard();
+    write('default', 'Hello', { comment: { cardId: 'c1' } });
+    await render({ ...WRITER, chatFolderId: 'chat', chat: 'thread-1.eigenchat' });
+    await waitUntil(() => threadText().includes('Check this'), 'the thread');
+    await act(async () => columnButton('Edit')?.click());
+    await type('Title', 'Check that');
+    await act(async () => button('Delete')?.click());
+    await submitDialog('Delete');
+    let asked = false;
+    await waitUntil(() => {
+        asked ||= document.body.textContent?.includes('Discard changes?') ?? false;
+        return chatParam() === null;
+    }, 'the thread to close');
+    expect(asked).toBe(false);
+    expect(panelParam()).toBe('comments');
+});
+
 const COMMENT_ROWS = [
     'View comment',
     'Edit comment',
