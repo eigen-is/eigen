@@ -36,6 +36,8 @@ type ChatMessageInputProps = {
     // On, the box takes the focus as it opens. Off, it does so only after the user's own send or edit, such as in a
     // comment thread a link opened beside a document.
     autoFocus?: boolean;
+    // Hears whether the box holds something unsent, and false as it goes.
+    onDraftChange?: (hasDraft: boolean) => void;
 };
 
 export const ChatMessageInput = forwardRef<ChatMessageInputHandle, ChatMessageInputProps>(function ChatMessageInput(
@@ -52,6 +54,7 @@ export const ChatMessageInput = forwardRef<ChatMessageInputHandle, ChatMessageIn
         driveAttachments,
         onRemoveDriveAttachment,
         autoFocus = true,
+        onDraftChange,
     },
     ref,
 ) {
@@ -63,7 +66,14 @@ export const ChatMessageInput = forwardRef<ChatMessageInputHandle, ChatMessageIn
 
     useImperativeHandle(ref, () => ({ addFiles: stageFiles }), [stageFiles]);
 
-    const canSend = (content.trim() !== '' || files.length > 0 || driveAttachments.length > 0) && !disabled;
+    const hasDraft = content.trim() !== '' || files.length > 0 || driveAttachments.length > 0;
+    const canSend = hasDraft && !disabled;
+
+    useEffect(() => {
+        if (!hasDraft || !onDraftChange) return;
+        onDraftChange(true);
+        return () => onDraftChange(false);
+    }, [hasDraft, onDraftChange]);
 
     // Only when the trigger changes: never on a peer's message or as the window comes back.
     const shownTrigger = useRef(focusTrigger);

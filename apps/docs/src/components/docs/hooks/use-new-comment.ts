@@ -26,8 +26,7 @@ export function useNewComment(editor: Editor, createCard: ReturnType<typeof useC
         quote,
         start: () => {
             const { from, to } = editor.state.selection;
-            const text = commentAnchorText(editor.state.doc, from, to);
-            if (text.trim()) setQuote(text);
+            setQuote(commentAnchorText(editor.state.doc, from, to));
         },
         close: () => setQuote(null),
         save: async (patch, attachments, assignee) => {

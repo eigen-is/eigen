@@ -71,6 +71,8 @@ export type CardDetailProps = {
     onDelete?: (cardId: string) => void;
     // Whether the thread's reply box takes the focus as it shows.
     autoFocus?: boolean;
+    // Hears whether the reply box holds an unsent reply.
+    onDraftChange?: (hasDraft: boolean) => void;
     // A click on the card's block brings its anchor into view again.
     onReveal?: () => void;
     // The frame, given null while no card is open, so a frame that stays, such as a column over its list, keeps its
@@ -95,6 +97,7 @@ export function CardDetail({
     onAssign,
     onDelete,
     autoFocus,
+    onDraftChange,
     onReveal,
     children,
 }: CardDetailProps) {
@@ -275,6 +278,7 @@ export function CardDetail({
                 hasReplies={!!entry?.messageCount}
                 lead={content}
                 autoFocus={autoFocus}
+                onDraftChange={onDraftChange}
             />
         ),
         editForm,

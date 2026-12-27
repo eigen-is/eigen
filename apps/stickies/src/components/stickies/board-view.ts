@@ -1,8 +1,7 @@
-// What following someone on a board means: the column in the middle of their screen is in the middle of yours, every
-// column, also one off your screen, has the same card at its top, and the card they open opens for you. A smaller screen
-// moves a little further, to keep the thing they moved last in view. Their mouse is a spot on a card or on a column. All
-// of it is read from the board as it is laid out now. The board's Follow hook hands `view` to useFollow and the two
-// others to the arrow.
+// What following someone on a board means: the column in the middle of their screen is in the middle of yours, and every
+// column, also one off your screen, has the same card at its top. A smaller screen moves a little further, to keep the
+// thing they moved last in view. Their mouse is a spot on a card or on a column. All of it is read from the board as it
+// is laid out now. The board's Follow hook hands `view` to useFollow and the two others to the arrow.
 
 import { isRecord, readNumberIn } from '@workspace/lib/guards';
 import type { CommentCard } from '@workspace/lib/types/comments';
@@ -20,8 +19,6 @@ type BoardView = {
     column: string;
     // For each column that isn't at its top, the first card in view and the part of it that is scrolled away.
     columns: Record<string, { card: string; part: number }>;
-    // The card whose dialog is open.
-    card?: string;
     // What a smaller screen keeps in view, while it shows on theirs. A follower reads where it is from the same presence
     // state as `kept`, so a mouse that moves is one message and not a second one for the view.
     keep?: LastMoved;
@@ -37,10 +34,6 @@ type BoardViewArgs = {
     columnCards: Record<string, readonly CommentCard[]>;
     // This tab's own presence state, for its mouse and the card it works on.
     myState: () => Record<string, unknown> | null | undefined;
-    // The card that is open here, or that Follow asked for, since the page takes a few frames to open or close one.
-    cardRef: RefObject<string | undefined>;
-    canOpenCard: (cardId: string) => boolean;
-    setOpenCardId: (cardId: string | null) => void;
 };
 
 type ColumnNow = {
@@ -65,9 +58,6 @@ export function boardView({
     board,
     columnCards,
     myState,
-    cardRef,
-    canOpenCard,
-    setOpenCardId,
 }: BoardViewArgs): FollowViewWithMouse<BoardView, Spot> {
     // Null while the board has no size, such as under a phone's activity column.
     const live = () => {
@@ -183,13 +173,11 @@ export function boardView({
                 if (room < 0) break;
                 columns[id] = first;
             }
-            return { column: middle.id, columns, card: cardRef.current, ...(shows(now, moved) && { keep: moved }) };
+            return { column: middle.id, columns, ...(shows(now, moved) && { keep: moved }) };
         },
         parse: (state) => {
             const { view } = state;
             if (!isRecord(view) || typeof view.column !== 'string' || !isRecord(view.columns)) return null;
-            const { card } = view;
-            if (card !== undefined && typeof card !== 'string') return null;
             const columns: BoardView['columns'] = {};
             for (const [id, entry] of Object.entries(view.columns)) {
                 const part = isRecord(entry) ? readNumberIn(entry.part, -FAR, FAR) : null;
@@ -197,9 +185,9 @@ export function boardView({
                 columns[id] = { card: entry.card, part };
             }
             const kept = view.keep === 'mouse' || view.keep === 'cursor' ? readSpot(state, view.keep) : null;
-            return { column: view.column, columns, card, kept };
+            return { column: view.column, columns, kept };
         },
-        resolve: ({ column: middleId, columns: scrolled, card, kept }) => {
+        resolve: ({ column: middleId, columns: scrolled, kept }) => {
             const now = live();
             if (!now) return null;
             const { scroller, row, columns } = now;
@@ -225,23 +213,16 @@ export function boardView({
                 }
                 at[columnKey(column.id)] = clamp(scroll, 0, list.scrollHeight - list.clientHeight);
             }
-            return { page: card === undefined || canOpenCard(card) ? card : cardRef.current, at };
+            return { at };
         },
         current: () => {
             const now = live();
             const tops = now?.columns.map(({ id, list }) => [columnKey(id), list.scrollTop]) ?? [];
-            const at = now ? { board: now.scroller.scrollLeft, ...Object.fromEntries(tops) } : {};
-            return { page: cardRef.current, at };
+            return { at: now ? { board: now.scroller.scrollLeft, ...Object.fromEntries(tops) } : {} };
         },
-        show: ({ page, at }) => {
+        show: ({ at }) => {
             const now = live();
             if (!now) return true;
-            const shown = cardRef.current;
-            if (page !== shown) {
-                cardRef.current = page;
-                // The page closes a deleted card itself, and a second close would go back past the board.
-                if (page !== undefined || (shown !== undefined && canOpenCard(shown))) setOpenCardId(page ?? null);
-            }
             if (at.board !== undefined) now.scroller.scrollLeft = at.board;
             for (const { id, list } of now.columns) {
                 const scroll = at[columnKey(id)];

@@ -19,3 +19,4 @@ export { MemberAvatar } from './member-avatar';
 export { MemberCommandList } from './member-command-list';
 export { type CommentLifecycleBundle, useCommentHost } from './use-comment-host';
 export { type CommentsColumnState, useCommentsColumn } from './use-comments-column';
+export { useFollowComments } from './use-follow-comments';

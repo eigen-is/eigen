@@ -91,6 +91,7 @@ export function VectorEditor({
         mediaFolderId,
         chatFolderId,
         doc,
+        follow,
         onReveal: revealElement,
     });
     const addComment = canWrite && chatFolderId ? comments.addCommentTo : undefined;
