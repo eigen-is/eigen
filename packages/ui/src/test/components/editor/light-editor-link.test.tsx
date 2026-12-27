@@ -195,3 +195,12 @@ test('a read-only editor shows no card and leaves the click to the browser', asy
     expect(card()).toBeNull();
     expect(opened).not.toHaveBeenCalled();
 });
+
+test('the text taking the focus back drops the address, so the next selection is not offered it', async () => {
+    const editor = await open();
+    await clickLink(editor, ONE);
+    await pressCard('Edit link');
+    expect(linkField()?.value).toBe(ONE);
+    await act(async () => editor.view.focus());
+    expect(linkField()).toBeNull();
+});

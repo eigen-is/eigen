@@ -36,11 +36,17 @@ export function LightEditorToolbar({ editor, taskList }: { editor: Editor; taskL
     });
 
     // The field widens the toolbar past where its menu was placed, and in a dialog that scrolls, focusing the field
-    // would scroll the dialog sideways to show it. So the menu places itself again and the focus does not scroll.
+    // would scroll the dialog sideways to show it. So the menu places itself again and the focus does not scroll. The
+    // address is for the selection the field opened on, so the field closes once the text has the focus again.
     useEffect(() => {
         if (!showLinkInput) return;
         linkField.current?.focus({ preventScroll: true });
         editor.view.dispatch(editor.state.tr.setMeta(LIGHT_EDITOR_BUBBLE_MENU, 'updatePosition'));
+        const close = () => setLinkUrl(null);
+        editor.on('focus', close);
+        return () => {
+            editor.off('focus', close);
+        };
     }, [editor, showLinkInput]);
 
     // Enter sets the typed link, Escape drops it; either way the field closes empty and the editor has the focus. An
