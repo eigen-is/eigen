@@ -2,7 +2,8 @@
 // from Drive, and useResolveAttachments turns everything staged into attachments that can be stored, as the message is
 // sent or the card saved. Doing it then and not at pick time means a file the user removes again never reaches the
 // others. A file from the device is uploaded into the container's media folder. A file from Drive is copied there too,
-// because every collaborator of the container must be able to read it.
+// because every collaborator of the container must be able to read it. A chat hears of each file that lands, so it can
+// take them back when its message fails.
 
 import { useCallback } from 'react';
 import type { AttachmentDraft, ChatAttachment } from '../../../types/chat';
@@ -23,23 +24,27 @@ export function useResolveAttachments(
     ownerId: string,
     mountId: string,
     mediaFolderId: string | null,
-): (drafts: readonly AttachmentDraft[]) => Promise<ChatAttachment[]> {
+): (drafts: readonly AttachmentDraft[], onLanded?: (file: DrivePath) => void) => Promise<ChatAttachment[]> {
     const uploadFile = useUploadFile(ownerId, mountId);
     const { mutateAsync: copyToMediaFolder } = useCopyToMediaFolder(ownerId, mountId);
 
     return useCallback(
-        async (drafts: readonly AttachmentDraft[]): Promise<ChatAttachment[]> => {
+        async (drafts: readonly AttachmentDraft[], onLanded?: (file: DrivePath) => void): Promise<ChatAttachment[]> => {
             const resolve = async (draft: AttachmentDraft): Promise<ChatAttachment> => {
                 if (typeof draft === 'string' || 'driveType' in draft) return draft;
                 // The composer and the card form take a file only once the folder is known.
                 if (!mediaFolderId) throw new Error('A file needs a media folder');
-                if (draft instanceof File) {
-                    return (await uploadFile.mutateAsync({ parentId: mediaFolderId, file: draft })).name;
-                }
-                const [copied] = await copyToMediaFolder({ paths: [draft], mediaFolderId });
-                return copied.name;
+                const [landed] =
+                    draft instanceof File
+                        ? [await uploadFile.mutateAsync({ parentId: mediaFolderId, file: draft })]
+                        : await copyToMediaFolder({ paths: [draft], mediaFolderId });
+                onLanded?.(landed);
+                return landed.name;
             };
-            return Promise.all(drafts.map(resolve));
+            const resolving = drafts.map(resolve);
+            // A failure waits for the rest, so the caller has heard of every file that landed.
+            await Promise.allSettled(resolving);
+            return Promise.all(resolving);
         },
         [uploadFile.mutateAsync, copyToMediaFolder, mediaFolderId],
     );

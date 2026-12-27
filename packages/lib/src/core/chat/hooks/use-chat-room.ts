@@ -1,8 +1,8 @@
 // Everything a chat room view needs, in one hook: the messages in order, the members, the attachments waiting to be
 // sent, the search for the message a file came with, and the send handler, which also runs slash commands such as /help
-// or /invite. Such a command leaves the attachments waiting. A whisper or an emote goes out as the box wrote it, its
-// person a mention token, and the server parses it. A chat file and a comment thread on a document both render through
-// it. Its state belongs to one room, so the component that calls it is keyed by the chat's id.
+// or /invite. Such a command leaves the attachments waiting, and a send that fails takes its files back out of the
+// chat. A whisper or an emote goes out as the box wrote it, its person a mention token, and the server parses it. A chat
+// file and a comment thread on a document both render through it, each keyed by the chat's id, as its state is one room's.
 
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -13,6 +13,7 @@ import type { DrivePath } from '../../../types/drive';
 import { stripEigenExtension } from '../../../types/drive';
 import { readerRefs } from '../../../types/drive-access';
 import type { Reference } from '../../../types/owner';
+import { driveApi } from '../../api';
 import { onMutationError } from '../../api-error';
 import { useAuth, useMyReference } from '../../auth';
 import { useCheckPermissions, useEffectiveMembers, useFolderContent, usePathInfo } from '../../drive';
@@ -218,14 +219,22 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
 
             setPendingDriveAttachments([]);
             setSending(true);
+            const landed: string[] = [];
             try {
-                const attachments = await resolveAttachments([...pendingDriveAttachments, ...(files ?? [])]);
+                const attachments = await resolveAttachments([...pendingDriveAttachments, ...(files ?? [])], (file) =>
+                    landed.push(file.id),
+                );
                 await postMessage.mutateAsync({
                     ...message,
                     attachments: attachments.length > 0 ? attachments : undefined,
                 });
                 return true;
             } catch (error) {
+                // A document keeps the files of its threads. In a chat of its own the server refuses a file that a stored
+                // message names after all, which the sender need not hear.
+                if (landed.length > 0 && !containerPathId) {
+                    await driveApi({ ownerId })({ mountId }).path.delete.post({ ids: landed });
+                }
                 setPendingDriveAttachments((next) => [...pendingDriveAttachments, ...next]);
                 throw error;
             } finally {
@@ -233,6 +242,9 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
             }
         },
         [
+            ownerId,
+            mountId,
+            containerPathId,
             resolveAttachments,
             pendingDriveAttachments,
             postMessage.mutateAsync,

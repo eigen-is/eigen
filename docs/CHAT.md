@@ -132,7 +132,15 @@ The room's **Attachments** toggle (`?view=attachments`) opens a detail column be
 
 **Show in chat**, in the menu of one file, scrolls the messages to the one the file came with and flashes it. `findMessageOf` in `useChatRoom` looks for the newest message, not deleted, that names the file, first in the loaded pages and then page by page backwards until it is found. It stops when the user leaves the room or asks for another file, and a page that fails to load ends it with that error. It reads to the oldest message rather than stop at the file's date, because a copied chat has files younger than its messages. `ChatMessageList` does the scrolling through its `messageToShow` prop: the message waits there until its row is drawn and the list has a box, since on a phone the column closes first.
 
-The list is the folder, not the messages. So a file whose message then failed to post is in it, as is an older one that was picked from Drive and never sent, while an attached Eigen document, which is only a reference, is not, and a file shows its stored name, such as `image (2).png`, where a chip shows the name it came with. **Show in chat** on a file no message names, or one that only a whisper hidden from the viewer names, says "No message in this chat has this file."
+The list is the folder, not the messages. So a file no message names is in it, such as one whose clean-up after a failed send didn't get through or an older one that was picked from Drive and never sent, while an attached Eigen document, which is only a reference, is not, and a file shows its stored name, such as `image (2).png`, where a chip shows the name it came with. **Show in chat** on a file no message names, or one that only a whisper hidden from the viewer names, says "No message in this chat has this file."
+
+### A send that fails takes its files back
+
+The files land before the message is posted. When one of them fails, or the post does, `handleSendMessage` in `useChatRoom` deletes the files this send put in the chat, through Drive's own delete route, and the draft and the picks wait again as before. It first waits until every upload and copy has ended, so one that lands late goes too. The delete is silent: the sender has already heard why the send failed, and when the server did store the message it refuses the delete, which is right. Closing the tab halfway, or losing the answer of an upload that did land, still leaves a file.
+
+The server allows that delete to anyone who may write in the chat, for a file directly in the `media/` of a chat on its own that no live message names (`Drive.deletePath`, `ChatRoom.namesFile`). It asks with the query a message's delete uses, by the exact name, and the file goes for good, not to the trash. A file a live message names stays a 423, as does everything else in the chat and every file of a comment thread, which is a part of its document ([STORAGE.md](STORAGE.md#a-person-only-adds-new-files-and-threads-inside-a-document)). So a comment thread's composer sends no delete. No screen offers the delete by hand.
+
+Accepted: someone else who may write can delete a file whose message is not posted yet, and a message posted in the same instant can name a file that just went. The sender still has the original.
 
 ## The new-chat wizard opens an existing chat before it creates one
 

@@ -27,6 +27,7 @@ import {
     collectSSE,
     createTestGuest,
     driveGet,
+    driveGetList,
     drivePost,
     drivePut,
     driveTrash,
@@ -512,6 +513,67 @@ describe('Chat', () => {
                 [contract.id, own.id].sort(),
             );
             sse.stop();
+        });
+
+        // The browser takes back the files of a send that failed, through the same delete as any other path.
+        describe('a file in media/ that a person deletes', () => {
+            const INSIDE = 'Cannot change the inside of a document';
+            const trash = async (user: TestUser, ids: string[]) =>
+                bulkFailures(await driveTrash(user.sessionToken, alice().id, aliceMountId, ids));
+            const idsIn = async (list: string) =>
+                (await driveGetList(alice().sessionToken, alice().id, aliceMountId, list)).map((item) => item.id);
+
+            test('goes for good, by any writer, when no live message names it', async () => {
+                const chatId = await newChat([canWrite(ctx.bob.user)]);
+                const mediaFolderId = await mediaFolderOf(chatId);
+                const unsent = await uploadTo(mediaFolderId, 'unsent.txt', 'unsent');
+                const respelled = await uploadTo(mediaFolderId, 'respelled.txt', 'respelled');
+                const kept = await uploadTo(mediaFolderId, 'kept.txt', 'kept');
+                await postOk(alice(), chatId, { content: 'x', attachments: ['kept.txt', 'RESPELLED.TXT'] });
+
+                const sse = await collectSSE(alice().id);
+                expect(await trash(ctx.bob.user, [unsent.id, respelled.id, kept.id])).toEqual([INSIDE]);
+                expect(await idsIn(`folder/${mediaFolderId}`)).toEqual([kept.id]);
+                expect(await idsIn('trash')).not.toContain(unsent.id);
+                for (const { id } of [unsent, respelled]) {
+                    await sse.next((event) => event.type === SSEventType.DRIVE_FILE_DELETED && event.path.id === id);
+                }
+                sse.stop();
+            });
+
+            test('stays while a live message names it, and may go once only a deleted one does', async () => {
+                const chatId = await newChat();
+                const mediaFolderId = await mediaFolderOf(chatId);
+                const file = await uploadTo(mediaFolderId, 'named.txt', 'named');
+                const msg = await postOk(alice(), chatId, { content: 'x', attachments: ['named.txt'] });
+                expect(await trash(alice(), [file.id])).toEqual([INSIDE]);
+                expect(await idsIn(`folder/${mediaFolderId}`)).toEqual([file.id]);
+
+                await call(alice(), 'DELETE', messageUrl(chatId, msg.id));
+                // Deleting the message took the file along, so another under its name is one only that message names.
+                const again = await uploadTo(mediaFolderId, 'named.txt', 'again');
+                expect(again.name).toBe('named.txt');
+                expect(await trash(alice(), [again.id])).toEqual([]);
+                expect(await idsIn(`folder/${mediaFolderId}`)).toEqual([]);
+            });
+
+            test('stays when a reader or a stranger asks', async () => {
+                const chatId = await newChat([{ id: ctx.bob.user.email, read: true, write: false }]);
+                const mediaFolderId = await mediaFolderOf(chatId);
+                const file = await uploadTo(mediaFolderId, 'unsent.txt', 'unsent');
+                for (const user of [ctx.bob.user, await createTestGuest('Unsent Stranger')]) {
+                    expect(await trash(user, [file.id])).toEqual(['No write permission']);
+                }
+                expect(await idsIn(`folder/${mediaFolderId}`)).toEqual([file.id]);
+            });
+
+            test('is the only part of the chat that goes', async () => {
+                const chatId = await newChat();
+                const before = await idsIn(`folder/${chatId}`);
+                expect(before).toHaveLength(2);
+                expect(await trash(alice(), before)).toEqual([INSIDE, INSIDE]);
+                expect(await idsIn(`folder/${chatId}`)).toEqual(before);
+            });
         });
 
         test('post message with reference attachment', async () => {

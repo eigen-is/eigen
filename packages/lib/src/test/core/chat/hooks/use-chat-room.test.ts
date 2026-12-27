@@ -1,5 +1,6 @@
 // A send clears the drive attachments waiting beside the composer at once. Pinned here: a post that fails puts them
-// back and still rejects, so the composer restores its own text, and a post that succeeds leaves them gone. A local
+// back and still rejects, so the composer restores its own text, and a post that succeeds leaves them gone. A send that
+// fails also deletes, without a word, the files it put in the room, however late one of them landed. A local
 // command, such as /help, posts and uploads nothing, leaves them waiting and tells the composer to keep its files. A
 // file picked from Drive is copied into the room only by the send, so one removed again never gets there. The
 // composer can't send until the room's media folder is known, so no staged file is ever skipped. A whisper or an emote
@@ -46,6 +47,7 @@ afterEach(() => {
     globalThis.fetch = realFetch;
     toasts.length = 0;
     posts.length = 0;
+    heldUploads.clear();
     bodies.length = 0;
 });
 
@@ -101,6 +103,8 @@ const doc = path({ id: 'doc-1', name: 'Plan.eigendoc', type: 'doc', mimeType: DR
 
 // A staged file goes up by XHR, which the fetch stub never sees, so its upload is a post answered the same way.
 let uploadAnswer = { status: 0, body: '' };
+// An upload the test answers itself, by its file's name.
+const heldUploads = new Map<string, Promise<typeof uploadAnswer>>();
 class AnsweredUpload {
     public withCredentials = false;
     public status = 0;
@@ -115,10 +119,12 @@ class AnsweredUpload {
         this.url = url;
     }
 
-    public send() {
+    public async send(form: FormData) {
         posts.push(this.url);
-        this.status = uploadAnswer.status;
-        this.responseText = uploadAnswer.body;
+        const file = form.get('file');
+        const answer = (file instanceof File && (await heldUploads.get(file.name))) || uploadAnswer;
+        this.status = answer.status;
+        this.responseText = answer.body;
         this.onload?.();
     }
 
@@ -146,14 +152,14 @@ function answerPostsWith(status: number, body: unknown = { id: 'message-1' }) {
     );
 }
 
-async function renderRoom() {
+async function renderRoom(containerPathId?: string) {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     queryClient.setQueryData(driveKeys.folder('owner-1', 'm1', 'chat-1'), [media]);
     queryClient.setQueryData(driveKeys.effectiveMembers('owner-1', 'm1', 'chat-1'), MEMBERS);
     for (const member of MEMBERS) queryClient.setQueryData(publicUserKeys.person(member.ref, true), LOOKUP[member.ref]);
     const seen: { room?: ReturnType<typeof useChatRoom> } = {};
     const { unmount } = await renderHook(() => {
-        seen.room = useChatRoom('owner-1', 'm1', 'chat-1');
+        seen.room = useChatRoom('owner-1', 'm1', 'chat-1', containerPathId);
         return null;
     }, queryClient);
     const room = () => {
@@ -164,10 +170,10 @@ async function renderRoom() {
     return { room, unmount };
 }
 
-async function sendRejects(room: ReturnType<typeof useChatRoom>): Promise<boolean> {
+async function sendRejects(room: ReturnType<typeof useChatRoom>, files?: readonly File[]): Promise<boolean> {
     let rejected = false;
     await act(async () => {
-        await room.handleSendMessage('hello').catch(() => {
+        await room.handleSendMessage('hello', files).catch(() => {
             rejected = true;
         });
     });
@@ -290,6 +296,97 @@ test('a picked file that fails to copy stops the message and waits again', async
     expect(room().disabled).toBe(false);
     expect(toasts).toHaveLength(1);
     await unmount();
+});
+
+// The files a send puts in the chat: photo.png is uploaded as up-1, slow.png as up-2, and report.pdf copied as copy-1.
+const landing = (name: string, id: string) => ({ status: 200, body: JSON.stringify([{ ...media, id, name }]) });
+const slow = new File(['x'], 'slow.png', { type: 'image/png' });
+const REFUSED = { status: 200, body: { failed: [{ id: 'up-1', message: 'Cannot change the inside of a document' }] } };
+
+// Answers a copy and a post with the status given, and collects the ids each delete asks for.
+function answerSend(post: number, remove: { status: number; body: unknown } | 'unreachable' = REFUSED, copy = 200) {
+    heldUploads.set('photo.png', Promise.resolve(landing('photo.png', 'up-1')));
+    const deleted: unknown[] = [];
+    globalThis.fetch = Object.assign(
+        async (input: RequestInfo | URL, init?: RequestInit) => {
+            const url = input instanceof Request ? input.url : String(input);
+            if (url.endsWith('/path/delete')) {
+                deleted.push(JSON.parse(String(init?.body)));
+                if (remove === 'unreachable') throw new TypeError('Failed to fetch');
+                return Response.json(remove.body, { status: remove.status });
+            }
+            if (url.endsWith('/path/copy')) {
+                return Response.json({ copies: [{ ...report, id: 'copy-1' }], failed: [] }, { status: copy });
+            }
+            return Response.json({ id: 'message-1' }, { status: init?.method === 'POST' ? post : 503 });
+        },
+        { preconnect: realFetch.preconnect },
+    );
+    return deleted;
+}
+
+test.each<[string, { status: number; body: unknown } | 'unreachable']>([
+    ['done', { status: 200, body: { failed: [] } }],
+    ['refused', REFUSED],
+    ['failed', { status: 503, body: {} }],
+    ['unreachable', 'unreachable'],
+])(
+    'a post that fails deletes the files it put in the chat, and only the post is told: delete %s',
+    async (_, remove) => {
+        const deleted = answerSend(503, remove);
+        const { room, unmount } = await renderRoom();
+        await act(async () => room().addDriveAttachments([report]));
+        expect(await sendRejects(room(), staged)).toBe(true);
+        expect(deleted.length).toBe(1);
+        expect(deleted).toEqual([{ ids: expect.arrayContaining(['up-1', 'copy-1']) }]);
+        expect(room().driveAttachments).toEqual([toAttachmentReference(doc), report]);
+        expect(room().disabled).toBe(false);
+        expect(toasts).toEqual(['Service unavailable (503)']);
+        await unmount();
+    },
+);
+
+test('a file that fails to land deletes the others, one that lands after the failure too', async () => {
+    const deleted = answerSend(200, REFUSED, 503);
+    const { promise, resolve } = Promise.withResolvers<typeof uploadAnswer>();
+    heldUploads.set('slow.png', promise);
+    const { room, unmount } = await renderRoom();
+    await act(async () => room().addDriveAttachments([report]));
+    const sent: { rejected?: boolean } = {};
+    await act(async () => {
+        room()
+            .handleSendMessage('hello', [...staged, slow])
+            .catch(() => {
+                sent.rejected = true;
+            });
+    });
+    await waitUntil(() => toasts.length > 0, 'the copy to fail');
+    expect(deleted).toEqual([]);
+
+    await act(async () => resolve(landing('slow.png', 'up-2')));
+    await waitUntil(() => sent.rejected === true, 'the send to fail');
+    expect(deleted).toEqual([{ ids: ['up-1', 'up-2'] }]);
+    expect(toasts).toHaveLength(1);
+    await unmount();
+});
+
+test('a send that succeeds deletes nothing', async () => {
+    const deleted = answerSend(200);
+    const { room, unmount } = await renderRoom();
+    await act(async () => room().handleSendMessage('hello', staged));
+    expect(deleted).toEqual([]);
+    await unmount();
+});
+
+test('a post that fails asks for no delete when it brought no file, or in the thread of a document', async () => {
+    const deleted = answerSend(503);
+    const chat = await renderRoom();
+    expect(await sendRejects(chat.room())).toBe(true);
+    await chat.unmount();
+    const thread = await renderRoom('doc-1');
+    expect(await sendRejects(thread.room(), staged)).toBe(true);
+    expect(deleted).toEqual([]);
+    await thread.unmount();
 });
 
 test('the composer is disabled until the media folder is known', async () => {
