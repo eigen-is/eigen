@@ -334,9 +334,11 @@ export const SheetOverlay: React.FC = () => {
                     onContextMenu={cellAreaContextMenu}
                     onScroll={onCellAreaScroll}
                     {...cellAreaLongPress}
-                    // A press on an image or a chart is its own, and a long press there opens the object's menu.
+                    // A press on an image, a chart or an open text is its own: a long press there must not take the cell
+                    // under it.
                     onPointerDown={(event) => {
-                        if (!(event.target instanceof Element && event.target.closest('[data-floating-id]'))) {
+                        const own = '[data-floating-id], .sheet-input-box';
+                        if (!(event.target instanceof Element && event.target.closest(own))) {
                             cellAreaLongPress.onPointerDown(event);
                         }
                     }}
