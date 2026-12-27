@@ -824,7 +824,7 @@ describe('VML', () => {
     });
 });
 
-// A shape's text sits on its fill, which the schema drops, so light text there takes the body color.
+// Light text in a shape with no fill of its own, or a white one, takes the body color, or it would vanish.
 describe('text boxes', () => {
     const box = (text: string, color: string) =>
         `<w:txbxContent><w:p><w:r><w:rPr><w:color w:val="${color}"/></w:rPr><w:t>${text}</w:t></w:r></w:p></w:txbxContent>`;
@@ -1169,18 +1169,56 @@ describe('text boxes as boxes', () => {
         expect(boxes[0]?.attrs).toMatchObject({ paddingX: null, paddingY: null });
     });
 
-    // Word writes a theme color with its slot after it. A named color, such as black, has no reader yet, so it reads as
-    // none, slot or not.
-    test("a VML box reads a color past Word's theme slot", async () => {
+    // Word writes a theme color with its slot after it, as a hex or as a CSS color name.
+    test("a VML box reads hex and named colors past Word's theme slot, and transparent and system colors as none", async () => {
         const colored = (fill: string, stroke: string) =>
             vmlBox(PLACED)
                 .replace('fillcolor="#ffeeaa"', `fillcolor="${fill}"`)
                 .replace('strokecolor="#0000ff"', `strokecolor="${stroke}"`);
-        const boxes = await vmlBoxesOf(colored('#4f81bd [3204]', '#1f497d [3215]'), colored('#4f81bd', 'black [3213]'));
+        const boxes = await vmlBoxesOf(
+            colored('#4f81bd [3204]', '#1f497d [3215]'),
+            colored('white', 'black [3213]'),
+            colored('Black', 'transparent'),
+            colored('windowText', 'none'),
+            colored('#0c9', 'rgb(1,2,3)'),
+        );
         expect(boxes.map((box) => [box.attrs?.['fill'], box.attrs?.['outline']])).toEqual([
             ['#4f81bd', '2px solid #1f497d'],
-            ['#4f81bd', null],
+            ['#ffffff', '2px solid #000000'],
+            ['#000000', null],
+            [null, null],
+            ['#00cc99', null],
         ]);
+    });
+
+    // As a table cell's does: white on the box's dark fill, which the box stores.
+    test("a box's text reads its color on the box's own fill, in both formats", async () => {
+        const run = (color: string, value: string) =>
+            `<w:p><w:r><w:rPr>${color}</w:rPr><w:t>${value}</w:t></w:r></w:p>`;
+        const content = `${run('<w:color w:val="FFFFFF"/>', 'White')}${run('', 'Automatic')}`;
+        const vml = (fill: string, style = PLACED) =>
+            paragraph(
+                vmlBox(style).replace('fillcolor="#ffeeaa"', `fillcolor="${fill}"`).replace(text('Legacy'), content),
+            );
+        const drawn = (fill: string) =>
+            anchored({ content, spPr: `<a:solidFill><a:srgbClr val="${fill}"/></a:solidFill>` });
+        const colorsOf = async (body: string) =>
+            marksOfType((await boxesOf(body)).json, 'textStyle').map((mark) => [mark.text, mark.attrs['color']]);
+        const onDark = [
+            ['White', '#ffffff'],
+            ['Automatic', '#ffffff'],
+        ];
+        expect(await colorsOf(vml('black [3213]'))).toEqual(onDark);
+        expect(await colorsOf(drawn('1F497D'))).toEqual(onDark);
+        expect(await colorsOf(vml('white'))).toEqual([]);
+        // A white box in a dark cell shows its own white, not the cell's fill.
+        const inCell = (box: string) =>
+            `<w:tbl><w:tr><w:tc><w:tcPr><w:shd w:val="clear" w:fill="000000"/></w:tcPr>${box}</w:tc></w:tr></w:tbl>`;
+        expect(await colorsOf(inCell(vml('white')))).toEqual([]);
+        expect(await colorsOf(inCell(vml('white').replace('fillcolor', 'filled="f" fillcolor')))).toEqual(onDark);
+        // One the page can't place leaves its text on the paper.
+        const unplaced = PLACED.replaceAll('relative:text', 'relative:page');
+        expect(await colorsOf(vml('black', unplaced))).toEqual([]);
     });
 
     // As VML reads a length with no unit: px in the CSS style, as a browser reads one, and EMU in an attribute.
