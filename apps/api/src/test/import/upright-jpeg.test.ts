@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import sharp from 'sharp';
-import { uprightJpeg } from '../../lib/import/upright-jpeg';
+import { LAST_MARK, uprightJpeg } from '../../lib/import/upright-jpeg';
 import { exifSegment, jpegOf, markedJpeg, segment } from '../fixtures/marked-jpeg';
 
 const XMP = segment(0xe1, [...Buffer.from('http://ns.adobe.com/xap/1.0/\0<x/>', 'latin1')]);
@@ -10,19 +10,19 @@ describe('a photo whose EXIF turns it', () => {
         for (const littleEndian of [false, true]) {
             const photo = markedJpeg(mark, { littleEndian });
             const before = Buffer.from(photo);
-            expect(uprightJpeg(photo, 8)).toEqual(markedJpeg(1, { littleEndian }));
+            expect(uprightJpeg(photo, LAST_MARK.quarterTurn)).toEqual(markedJpeg(1, { littleEndian }));
             expect(photo).toEqual(before);
         }
     });
 
     test('a mark past the last one to clear stays', () => {
-        expect(uprightJpeg(markedJpeg(4), 4)).toEqual(markedJpeg(1));
+        expect(uprightJpeg(markedJpeg(4), LAST_MARK.halfTurn)).toEqual(markedJpeg(1));
         const quarter = markedJpeg(5);
-        expect(uprightJpeg(quarter, 4)).toBe(quarter);
+        expect(uprightJpeg(quarter, LAST_MARK.halfTurn)).toBe(quarter);
     });
 
     test('the EXIF is found behind another APP1 segment', () => {
-        expect(uprightJpeg(jpegOf(XMP, exifSegment(6)), 8)).toEqual(jpegOf(XMP, exifSegment(1)));
+        expect(uprightJpeg(jpegOf(XMP, exifSegment(6)), LAST_MARK.quarterTurn)).toEqual(jpegOf(XMP, exifSegment(1)));
     });
 
     test('a real photo decodes to the pixels it stores', async () => {
@@ -34,7 +34,7 @@ describe('a photo whose EXIF turns it', () => {
         const drawn = (jpeg: Buffer) => sharp(jpeg).rotate().raw().toBuffer({ resolveWithObject: true });
         const stored = await sharp(photo).raw().toBuffer();
         expect((await drawn(photo)).info).toMatchObject({ width: 2, height: 3 });
-        const upright = await drawn(uprightJpeg(photo, 8));
+        const upright = await drawn(uprightJpeg(photo, LAST_MARK.quarterTurn));
         expect(upright.info).toMatchObject({ width: 3, height: 2 });
         expect(upright.data).toEqual(stored);
     });
@@ -60,7 +60,7 @@ describe('a photo that stays as it is', () => {
         ['that is no JPEG', Buffer.from('GIF89a')],
         ['with no bytes', Buffer.alloc(0)],
     ])('one %s', (_, photo) => {
-        expect(uprightJpeg(photo, 8)).toBe(photo);
+        expect(uprightJpeg(photo, LAST_MARK.quarterTurn)).toBe(photo);
     });
 
     test('one cut off anywhere before the end of its EXIF', () => {
@@ -68,14 +68,16 @@ describe('a photo that stays as it is', () => {
         const end = photo.indexOf(Buffer.from([0xff, 0xdb]));
         for (let length = 0; length < end; length++) {
             const cut = photo.subarray(0, length);
-            expect(uprightJpeg(cut, 8)).toBe(cut);
+            expect(uprightJpeg(cut, LAST_MARK.quarterTurn)).toBe(cut);
         }
-        expect(uprightJpeg(photo.subarray(0, end), 8)).toEqual(markedJpeg(1).subarray(0, end));
+        expect(uprightJpeg(photo.subarray(0, end), LAST_MARK.quarterTurn)).toEqual(markedJpeg(1).subarray(0, end));
     });
 
     test('an IFD that counts more entries than its block holds is read to the end of the block', () => {
-        expect(uprightJpeg(markedJpeg(6, { count: 65_535 }), 8)).toEqual(markedJpeg(1, { count: 65_535 }));
+        expect(uprightJpeg(markedJpeg(6, { count: 65_535 }), LAST_MARK.quarterTurn)).toEqual(
+            markedJpeg(1, { count: 65_535 }),
+        );
         const markless = markedJpeg(6, { count: 65_535, type: 4 });
-        expect(uprightJpeg(markless, 8)).toBe(markless);
+        expect(uprightJpeg(markless, LAST_MARK.quarterTurn)).toBe(markless);
     });
 });

@@ -27,6 +27,7 @@ import { legalSheetNames, MAX_FORMULA_LENGTH } from '../../../ooxml/spreadsheetm
 import type { ImportedMedia } from '../../media';
 import { importMedia } from '../../media';
 import { IMPORT_MESSAGES, importError, TOO_MANY_CELLS, TOO_MUCH_TEXT } from '../../messages';
+import { LAST_MARK } from '../../upright-jpeg';
 import { MAX_CELLS, MAX_INLINED_TEXT, MAX_TEXT } from '../limits';
 import { rowLines } from '../rows';
 import type { Grid, GridCell } from './cells';
@@ -192,7 +193,7 @@ export function readXlsx(
         }
         // An import replaces the document's sheets: none read is a file it can't read, never an empty spreadsheet.
         if (sheets.length === 0) throw new ApiError(400, IMPORT_MESSAGES.xlsx.invalid);
-        const files = importMedia('xlsx', book.pkg.readMedia, options.maxMediaBytes);
+        const files = importMedia('xlsx', book.pkg.readMedia, options.maxMediaBytes, LAST_MARK.quarterTurn);
         placeDrawings(drawings, {
             pkg: book.pkg,
             theme: drawingTheme(book.theme),

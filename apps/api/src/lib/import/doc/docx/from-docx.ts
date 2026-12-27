@@ -13,6 +13,7 @@ import { lossCounter } from '../../../document/transform/protocol';
 import type { ImportedMedia } from '../../media';
 import { importMedia } from '../../media';
 import { IMPORT_MESSAGES, importError } from '../../messages';
+import { LAST_MARK } from '../../upright-jpeg';
 import type { ReadDoc, ReadOptions } from '../blocks';
 import { asParagraphs, checkedDoc, shownMedia, weighBlocks } from '../blocks';
 import { readDocxPackage } from './package';
@@ -22,7 +23,7 @@ export function readDocx(buffer: Buffer, options: ReadOptions): ReadDoc {
     try {
         const losses = lossCounter();
         const pkg = readDocxPackage(buffer, losses.lost);
-        const files = importMedia('docx', pkg.readMedia, options.maxMediaBytes);
+        const files = importMedia('docx', pkg.readMedia, options.maxMediaBytes, LAST_MARK.halfTurn);
         const reader = createReader(pkg, files, losses.lost, options.publicOrigin);
         const content = readDocument(reader);
         // A band's schema holds none of BAND_EXCLUDED_NODES: each keeps its text.
