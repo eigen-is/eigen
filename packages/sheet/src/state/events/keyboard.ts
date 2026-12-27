@@ -365,6 +365,8 @@ export function handleGlobalKeyDown(
         if (ctx.editingCellPosition.length === 0 && !ctx.cellSelectMoving && !ctx.cellSelectExtending) {
             const [direction, step] = arrowStep(key);
             moveHighlightCell(ctx, direction, step);
+            // A viewer's editor takes no text, so the browser would scroll the grid as well.
+            e.preventDefault();
         }
     } else if (typesIntoEditor(e)) {
         const last = ctx.selections?.at(-1);

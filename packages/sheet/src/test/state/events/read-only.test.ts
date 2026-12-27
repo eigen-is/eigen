@@ -65,9 +65,10 @@ describe('a read-only grid', () => {
         expect(input.innerHTML).toBe('');
     });
 
-    test('the menu key is left to the browser, which opens the menu', () => {
+    test('an arrow moves the cell and does not scroll the page too', () => {
         const { ctx, input } = grid(false);
-        expect(press(ctx, input, 'ContextMenu', { keyCode: 93 })).toBe(false);
+        expect(press(ctx, input, 'ArrowDown', { keyCode: 40 })).toBe(true);
+        expect(focus(ctx)).toEqual([2, 1]);
     });
 
     test('every opener of the in-cell editor is refused', () => {
