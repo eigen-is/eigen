@@ -4,13 +4,13 @@
 // or by a collaborator. Typing in a paragraph moves the headings but keeps their levels and texts, so it draws nothing.
 
 import type { Editor } from '@tiptap/core';
-import { isMacOS } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state';
 import type { EditorView, NodeView } from '@tiptap/pm/view';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { OutlineEntry } from '@workspace/lib/docs/eigendoc';
 import {
+    MOD_KEY,
     readOutline,
     readTocLevelStyle,
     readTocLevels,
@@ -36,10 +36,6 @@ const NO_ENTRIES: readonly OutlineEntry[] = [];
 
 // The weight a bold mark draws at in the editor.
 const BOLD_WEIGHT = 'var(--font-weight-bold)';
-
-// The key a click holds to act on a node rather than on the text, as ProseMirror reads it. On a Mac, control and a click
-// is the right-click.
-const MOD_KEY = isMacOS() ? 'metaKey' : 'ctrlKey';
 
 // The entries, and a decoration on each table of contents carrying them, which makes ProseMirror draw it again when they
 // change. Only a doc that holds one reads its outline, and entries equal to the last ones keep their array, so no node

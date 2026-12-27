@@ -1,21 +1,20 @@
 // The right-click rows of a link in the Docs body, which the editor's selection menu shows in MenuSections' groups: open,
-// copy, edit and remove, as the sheet's link card offers them. A right-click on a link opens the menu even with no
-// selection, which would otherwise leave the browser's own menu.
+// copy, edit and remove, as the link card offers them. A right-click on a link opens the menu even with no selection,
+// which would otherwise leave the browser's own menu.
 
 import type { Editor } from '@tiptap/react';
 import { copyToClipboard } from '@workspace/lib/clipboard';
-import { webLinkHref } from '@workspace/lib/validation';
+import type { DocLink } from '@workspace/lib/docs/eigendoc';
+import { linkAt, linkHref, openLink } from '@workspace/lib/docs/eigendoc';
 import type { MenuSectionsProps } from '@workspace/ui/components/context-menu';
 import { DropdownMenuItem } from '@workspace/ui/components/dropdown-menu';
 import { Copy, ExternalLink, Pencil, Unlink } from 'lucide-react';
-import type { DocLink } from './link-at';
-import { linkAt } from './link-at';
 
 // The pressed link's address. A selection that holds the pointer (`held`) and the link stays. Else the caret goes inside
 // the link, as one at its start would leave it when a peer types there.
 export function selectPressedLink(editor: Editor, event: MouseEvent, held: boolean): string | null {
     const anchor = event.target instanceof Element && event.target.closest('a');
-    const link = anchor && linkAt(editor, editor.view.posAtDOM(anchor, 0));
+    const link = anchor && linkAt(editor.state, editor.view.posAtDOM(anchor, 0));
     if (!link) return null;
     if (!held || editor.state.selection.empty || selectedLink(editor, link.href)?.from !== link.from) {
         editor.commands.setTextSelection(link.from + 1);
@@ -26,9 +25,9 @@ export function selectPressedLink(editor: Editor, event: MouseEvent, held: boole
 // The link to `href` the caret is on, or the first one in a wider selection.
 function selectedLink(editor: Editor, href: string): DocLink | null {
     const { from, to } = editor.state.selection;
-    let link = linkAt(editor, from);
+    let link = linkAt(editor.state, from);
     editor.state.doc.nodesBetween(from, to, (node, pos) => {
-        if (link?.href !== href && node.isText) link = linkAt(editor, pos);
+        if (link?.href !== href && node.isText) link = linkAt(editor.state, pos);
     });
     return link?.href === href ? link : null;
 }
@@ -36,7 +35,6 @@ function selectedLink(editor: Editor, href: string): DocLink | null {
 // The menu opens with the pressed link in the selection, which stays on it through a peer's edit, so a row looks there
 // when it is picked. Edit link puts the caret inside the link, where the dialog finds it.
 export function linkMenuSections(editor: Editor, href: string, onEdit: () => void): MenuSectionsProps {
-    const opens = webLinkHref(href);
     const edit = () => {
         const link = selectedLink(editor, href);
         if (!link) return;
@@ -48,8 +46,8 @@ export function linkMenuSections(editor: Editor, href: string, onEdit: () => voi
         if (link) editor.chain().focus().setTextSelection(link).unsetLink().run();
     };
     return {
-        open: opens && (
-            <DropdownMenuItem onClick={() => window.open(opens, '_blank', 'noopener,noreferrer')}>
+        open: linkHref(href) && (
+            <DropdownMenuItem onClick={() => openLink(href)}>
                 <ExternalLink className="h-4 w-4" /> Open link
             </DropdownMenuItem>
         ),

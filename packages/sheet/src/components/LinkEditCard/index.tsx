@@ -3,10 +3,8 @@
 // and the card's pencil set ctx.linkCard editing, and the card then opens the link dialog in its own place.
 
 import { copyToClipboard } from '@workspace/lib/clipboard';
-import { Popover, PopoverContent } from '@workspace/ui/components/popover';
+import { LinkCard } from '@workspace/ui/components/link-card';
 import { useHoverCardHold } from '@workspace/ui/hooks/use-hover-card-hold';
-import type { LucideIcon } from 'lucide-react';
-import { Copy, Pencil, Unlink } from 'lucide-react';
 import type React from 'react';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
@@ -60,65 +58,43 @@ export function LinkEditCard(card: LinkCardProps) {
     // The card keeps a drag's moves from reaching the document, so it stays away during one.
     if (isEditing || pickingRange || dragging || !link) return null;
 
-    const toolbarButton = (Icon: LucideIcon, label: string, onClick: () => void) => (
-        <button type="button" aria-label={label} className="p-1.5 cursor-pointer hover:bg-accent" onClick={onClick}>
-            <Icon className="size-4" aria-hidden="true" />
-        </button>
-    );
-
     return (
-        // Radix places the card again only for a new anchor element, so each cell gets its own.
-        <Popover key={`${r}_${c}`} open onOpenChange={closeCard}>
-            <CellAnchor ref={setAnchor} {...position} />
-            <PopoverContent
-                ref={cardRef}
-                {...STOP_GRID_EVENTS}
-                // Radix's role="dialog" reads as a modal to useDialogOpen, which turns off the find bar's keys.
-                role="toolbar"
-                side="bottom"
-                align="start"
-                sideOffset={CLEAR_OF_FILL_HANDLE}
-                collisionBoundary={refs.cellArea.current}
-                hideWhenDetached
-                className="flex w-auto flex-row items-center overflow-hidden py-0.5 pl-4 pr-2 text-sm"
-                onOpenAutoFocus={(event) => event.preventDefault()}
-                onCloseAutoFocus={(event) => event.preventDefault()}
-                // The grid's own hover and press handling decides when the card goes.
-                onInteractOutside={(event) => event.preventDefault()}
-                // Radix hears Escape on the document's capture phase, so the key closes the card and stops there.
-                onEscapeKeyDown={(event) => event.stopPropagation()}
-            >
-                <button
-                    type="button"
-                    className="mr-1.5 cursor-pointer whitespace-nowrap hover:text-primary"
-                    onClick={() =>
-                        setContext((draftCtx, apply) => {
-                            const { linkCard } = draftCtx;
-                            if (linkCard) goToLink(draftCtx, apply, linkCard.r, linkCard.c);
-                        })
-                    }
-                >
-                    {link.type === 'webpage' ? 'Open link' : `Go to ${linkText(book, link)}`}
-                </button>
-                {allowEdit && (
-                    <>
-                        <div className="w-px h-4 mx-1.5 bg-border shrink-0" />
-                        {link.type === 'webpage' &&
-                            toolbarButton(Copy, 'Copy link', () => {
-                                copyToClipboard(link.address, 'Link copied to clipboard');
-                                closeCard();
-                            })}
-                        {toolbarButton(Pencil, 'Edit link', () =>
-                            setContext((draftCtx) => {
-                                const { linkCard, allowEdit } = draftCtx;
-                                if (linkCard && allowEdit) showLinkCard(draftCtx, linkCard.r, linkCard.c, true);
-                            }),
-                        )}
-                        <div className="w-px h-4 mx-1.5 bg-border shrink-0" />
-                        {toolbarButton(Unlink, 'Remove link', () => setContext(removeLink))}
-                    </>
-                )}
-            </PopoverContent>
-        </Popover>
+        <LinkCard
+            // Radix places the card again only for a new anchor element, so each cell gets its own.
+            key={`${r}_${c}`}
+            anchor={<CellAnchor ref={setAnchor} {...position} />}
+            ref={cardRef}
+            {...STOP_GRID_EVENTS}
+            sideOffset={CLEAR_OF_FILL_HANDLE}
+            collisionBoundary={refs.cellArea.current}
+            onClose={closeCard}
+            open={{
+                label: link.type === 'webpage' ? 'Open link' : `Go to ${linkText(book, link)}`,
+                onOpen: () =>
+                    setContext((draftCtx, apply) => {
+                        const { linkCard } = draftCtx;
+                        if (linkCard) goToLink(draftCtx, apply, linkCard.r, linkCard.c);
+                    }),
+            }}
+            edit={
+                allowEdit
+                    ? {
+                          onCopy:
+                              link.type === 'webpage'
+                                  ? () => {
+                                        copyToClipboard(link.address, 'Link copied to clipboard');
+                                        closeCard();
+                                    }
+                                  : undefined,
+                          onEdit: () =>
+                              setContext((draftCtx) => {
+                                  const { linkCard, allowEdit } = draftCtx;
+                                  if (linkCard && allowEdit) showLinkCard(draftCtx, linkCard.r, linkCard.c, true);
+                              }),
+                          onRemove: () => setContext(removeLink),
+                      }
+                    : undefined
+            }
+        />
     );
 }
