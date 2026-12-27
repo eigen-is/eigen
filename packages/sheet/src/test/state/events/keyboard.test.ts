@@ -3,7 +3,7 @@ import type { Op } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import type { Context } from '../../../state/context';
-import { handleGlobalKeyDown, typesIntoEditor } from '../../../state/events/keyboard';
+import { handleGlobalKeyDown } from '../../../state/events/keyboard';
 import type { Cell, DataValidationRule } from '../../../state/types';
 import type { SheetsContext } from '../factories/context';
 import { contextFactory, loaded, selectionFactory } from '../factories/context';
@@ -35,6 +35,7 @@ type KeyOptions = {
     mod?: boolean;
     shiftKey?: boolean;
     code?: string;
+    keyCode?: number;
     cellInput?: HTMLDivElement;
     target?: EventTarget;
     apply?: (ops: Op[]) => boolean;
@@ -43,7 +44,7 @@ type KeyOptions = {
 function keyDown(
     ctx: Context,
     key: string,
-    { altKey, ctrlKey, mod, shiftKey, code, cellInput, target, apply = () => true }: KeyOptions = {},
+    { altKey, ctrlKey, mod, shiftKey, code, keyCode, cellInput, target, apply = () => true }: KeyOptions = {},
 ) {
     let prevented = false;
     const input = cellInput ?? (win.document.createElement('div') as unknown as HTMLDivElement);
@@ -51,7 +52,7 @@ function keyDown(
         target: target ?? input,
         key,
         code: code ?? (/^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : key),
-        keyCode: key === 'ArrowDown' ? 40 : 70,
+        keyCode: keyCode ?? (key === 'ArrowDown' ? 40 : 70),
         altKey: altKey ?? false,
         ctrlKey: (ctrlKey ?? false) || (mod === true && !isMac),
         metaKey: mod === true && isMac,
@@ -570,24 +571,32 @@ describe('handleGlobalKeyDown — letter shortcuts', () => {
     });
 });
 
-describe('typesIntoEditor', () => {
-    const typed = (keyCode: number, modifiers: { ctrlKey?: boolean; altKey?: boolean; metaKey?: boolean } = {}) =>
-        typesIntoEditor({ keyCode, ctrlKey: false, altKey: false, metaKey: false, ...modifiers } as KeyboardEvent);
-
-    test('a letter, Backspace, Space and Delete type', () => {
-        for (const keyCode of [65, 8, 32, 46]) expect(typed(keyCode)).toBe(true);
+describe('handleGlobalKeyDown — a key on a closed cell', () => {
+    test.each([
+        ['a space', ' ', { keyCode: 32 }],
+        ['a digit of the numpad', '7', { keyCode: 103 }],
+        ['a letter the browser gives no code', 'é', { keyCode: 0 }],
+        ['a € typed with AltGr', '€', { keyCode: 69 }],
+        ['a dead key', 'Dead', { keyCode: 222 }],
+    ])('%s opens it', (_, key, init) => {
+        const ctx = listContext(null);
+        keyDown(ctx, key, init);
+        expect(ctx.editingCellPosition).toEqual([1, 1]);
     });
 
-    test('a function key, a system key, NumLock and an arrow do not', () => {
-        for (const keyCode of [112, 123, 13, 27, 144, 108, 37]) expect(typed(keyCode)).toBe(false);
-    });
-
-    test('of the modified letters only a paste types', () => {
-        expect(typed(86, { ctrlKey: true })).toBe(true);
-        expect(typed(65, { ctrlKey: true })).toBe(false);
-        expect(typed(65, { altKey: true })).toBe(false);
-        // Safari's plain paste, ⌥⇧⌘V.
-        expect(typed(86, { metaKey: true, altKey: true })).toBe(true);
-        expect(typed(8, { altKey: true })).toBe(true);
+    test.each([
+        ['the menu key', 'ContextMenu', { keyCode: 93 }],
+        ['Scroll Lock', 'ScrollLock', { keyCode: 145 }],
+        ['Num Lock', 'NumLock', { keyCode: 144 }],
+        ['F13', 'F13', { keyCode: 124 }],
+        ['a volume key', 'AudioVolumeUp', { keyCode: 175 }],
+        ['a browser key', 'BrowserBack', { keyCode: 166 }],
+        ['AltGr alone', 'AltGraph', { keyCode: 225 }],
+        ['a key the browser does not know', 'Unidentified', { keyCode: 0 }],
+        ['a letter held with Alt', 'f', { altKey: true }],
+    ])("%s types nothing, so it opens nothing and stays the browser's", (_, key, init) => {
+        const ctx = listContext(null);
+        expect(keyDown(ctx, key, init)).toBe(false);
+        expect(ctx.editingCellPosition).toEqual([]);
     });
 });

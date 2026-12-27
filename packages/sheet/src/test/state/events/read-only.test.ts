@@ -65,6 +65,11 @@ describe('a read-only grid', () => {
         expect(input.innerHTML).toBe('');
     });
 
+    test('the menu key is left to the browser, which opens the menu', () => {
+        const { ctx, input } = grid(false);
+        expect(press(ctx, input, 'ContextMenu', { keyCode: 93 })).toBe(false);
+    });
+
     test('every opener of the in-cell editor is refused', () => {
         const { ctx, input } = grid(false);
         openCellEditor(ctx, 1, 1, { caret: 'end' });
