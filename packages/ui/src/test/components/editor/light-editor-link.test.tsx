@@ -18,6 +18,7 @@ const { Dialog, DialogContent, DialogTitle } = await import('../../../components
 const { LightEditor } = await import('../../../components/editor/light-editor');
 
 const ONE = 'https://eigen.is/one';
+const { LIGHT_EDITOR_BUBBLE_MENU: MENU } = await import('../../../components/editor/light-editor-toolbar');
 const TWO = 'https://eigen.is/two';
 const CONTENT = `<p>see <a href="${ONE}">the <strong>first</strong></a> and <a href="${TWO}">second</a></p>`;
 
@@ -208,5 +209,15 @@ test('the text taking the focus back drops the address, so the next selection is
     await pressCard('Edit link');
     expect(linkField()?.value).toBe(ONE);
     await act(async () => editor.view.focus());
-    expect(linkField()).toBeNull();
+    expect(linkField()?.value).toBeUndefined();
+});
+
+test('a second press on Link keeps the address typed so far', async () => {
+    const editor = await open();
+    await act(async () => void editor.chain().setTextSelection({ from: 1, to: 4 }).setMeta(MENU, 'show').run());
+    const pressLink = () => act(async () => document.querySelector<HTMLElement>('button[aria-label="Link"]')?.click());
+    await pressLink();
+    await type('Link URL', 'eigen.is/new');
+    await pressLink();
+    expect(linkField()?.value).toBe('eigen.is/new');
 });

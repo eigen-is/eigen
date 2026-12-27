@@ -1,6 +1,6 @@
 // The row of formatting buttons that floats over a LightEditor's selection: bold, italic, lists, quote and a link. The
-// link button opens a small URL field, and so does the pencil of the link card, which this draws for the caret. Enter
-// there sets the link without submitting a form the editor sits in, and Escape drops what was typed without closing a
+// link button and the pencil of the link card, which is drawn here too, open a small URL field. Enter there sets a link a
+// browser can open, without submitting a form the editor sits in, and Escape drops what was typed without closing a
 // dialog around it; both give the focus back to the editor.
 
 import type { Editor } from '@tiptap/react';
@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from 'react';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
 import { EditorLinkCard } from './editor-link-card';
 
-// The key of the bubble menu the toolbar sits in, so the toolbar can ask the menu to place itself again.
+// The key of the bubble menu the toolbar sits in, so the toolbar can ask the menu to show or to place itself again.
 export const LIGHT_EDITOR_BUBBLE_MENU = 'lightEditorBubbleMenu';
 
 // Whether the editor has checklists is passed in: one that React shows late is destroyed by then, and has no schema.
@@ -128,7 +128,7 @@ export function LightEditorToolbar({ editor, taskList }: { editor: Editor; taskL
                     if (active.link) {
                         editor.chain().focus().unsetLink().run();
                     } else {
-                        setLinkUrl('');
+                        setLinkUrl(linkUrl ?? '');
                     }
                 }}
                 tooltipText="Link"
@@ -138,16 +138,22 @@ export function LightEditorToolbar({ editor, taskList }: { editor: Editor; taskL
                     ref={linkField}
                     type="url"
                     aria-label="Link URL"
-                    // Escape closes this field only, not a dialog or a slide's text session the editor sits in.
+                    // Radix hears Escape on the document first, so this keeps a dialog around the editor open.
                     data-owns-escape
                     placeholder="https://..."
                     className="ml-1 px-2 py-1 text-xs border rounded bg-background w-40 max-sm:grow"
                     value={linkUrl}
                     onChange={(e) => setLinkUrl(e.target.value)}
                     onKeyDown={(e) => {
-                        if (e.key === 'Enter') e.preventDefault();
-                        if (e.key === 'Escape') e.stopPropagation();
-                        if (e.key === 'Enter' || e.key === 'Escape') closeLinkField(e.key === 'Enter' ? linkUrl : '');
+                        if (e.key === 'Enter') {
+                            e.preventDefault();
+                            closeLinkField(linkUrl);
+                        }
+                        if (e.key === 'Escape') {
+                            // It would end a slide's text session.
+                            e.stopPropagation();
+                            closeLinkField('');
+                        }
                     }}
                 />
             )}
