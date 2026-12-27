@@ -1,13 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { MAX_PATH_BYTES, MAX_PATH_COMMANDS, parsePathCommands } from '@workspace/lib/vector';
+import { MAX_PATH_BYTES, parsePathCommands } from '@workspace/lib/vector';
 import type { XmlElement } from '../../../../lib/core/xml';
-import type { GeometryPath } from '../../../../lib/import/slides/pptx/custom-geometry';
-import {
-    closedPath,
-    customGeometry,
-    MAX_GEOMETRY_NODES,
-    MAX_SHAPE_PATHS,
-} from '../../../../lib/import/slides/pptx/custom-geometry';
+import type { GeometryPath } from '../../../../lib/import/slides/geometry';
+import { customGeometry, MAX_GEOMETRY_NODES } from '../../../../lib/import/slides/pptx/custom-geometry';
 import { MAX_GUIDES } from '../../../../lib/import/slides/pptx/guides';
 import { affords, withWorkBudget } from '../../../../lib/import/slides/pptx/lookup';
 import { presetGeometry } from '../../../../lib/import/slides/pptx/preset-geometry';
@@ -298,88 +293,6 @@ describe('fill and stroke', () => {
         ]);
     });
 
-    test("filled paths painting alike whose boxes overlap stay apart, as the export's a:path fills even-odd", () => {
-        const rect = (x0: number, y0: number, x1: number, y1: number) =>
-            path(moveTo(x0, y0) + lnTo(x1, y0) + lnTo(x1, y1) + lnTo(x0, y1) + CLOSE);
-        // A wall, two bricks on it sharing an edge, and a third brick over the first: each joins the last alike
-        // geometry it overlaps nothing of, so the order they draw in holds.
-        const wall = rect(0, 0, 100, 100);
-        const bricks = rect(10, 10, 30, 30) + rect(30, 10, 50, 30) + rect(20, 20, 40, 40);
-        expect(geometry(wall + bricks)?.map((found) => found.path)).toEqual([
-            'M 0 0 L 1 0 L 1 1 L 0 1 Z',
-            'M 0.1 0.1 L 0.3 0.1 L 0.3 0.3 L 0.1 0.3 Z M 0.3 0.1 L 0.5 0.1 L 0.5 0.3 L 0.3 0.3 Z',
-            'M 0.2 0.2 L 0.4 0.2 L 0.4 0.4 L 0.2 0.4 Z',
-        ]);
-        // Lines fill nothing, so overlapping they concatenate.
-        const crossing = path(moveTo(0, 0) + lnTo(100, 100), 'w="100" h="100" fill="none"');
-        expect(geometry(crossing + crossing.replace('x="0"', 'x="100"'))).toHaveLength(1);
-        // Past MAX_SHAPE_PATHS geometries, alike paths concatenate overlapping or not, and a path painting a new way
-        // leaves the shape undrawn.
-        const stacked = geometry(wall.repeat(MAX_SHAPE_PATHS + 5));
-        expect(stacked).toHaveLength(MAX_SHAPE_PATHS);
-        expect(stacked?.at(-1)?.path.split('M')).toHaveLength(7);
-        expect(geometry(crossing + wall.repeat(MAX_SHAPE_PATHS + 5))).toHaveLength(MAX_SHAPE_PATHS);
-        expect(geometry(wall.repeat(MAX_SHAPE_PATHS) + crossing)).toBeUndefined();
-    });
-
-    test('the filled geometries come first, the lines after: LibreOffice and Apache POI stroke over every fill', () => {
-        const lines = path(moveTo(50, 0) + lnTo(50, 100), 'w="100" h="100" fill="none"');
-        const square = path(SQUARE, 'w="100" h="100" stroke="0"');
-        expect(geometry(lines + square)?.map(({ filled, stroked }) => [filled, stroked])).toEqual([
-            [true, false],
-            [false, true],
-        ]);
-    });
-
-    test('a filled path winding the other way is reversed, so each outermost contour winds clockwise', () => {
-        const backwards =
-            moveTo(25, 25) +
-            `<a:cubicBezTo>${pt(25, 50)}${pt(25, 60)}${pt(25, 75)}</a:cubicBezTo>` +
-            lnTo(75, 75) +
-            lnTo(75, 25) +
-            CLOSE;
-        expect(pathOf(path(backwards))).toBe('M 0.75 0.25 L 0.75 0.75 L 0.25 0.75 C 0.25 0.6 0.25 0.5 0.25 0.25 Z');
-        expect(pathOf(path(backwards, 'w="100" h="100" fill="none"'))).toBe(
-            'M 0.25 0.25 C 0.25 0.5 0.25 0.6 0.25 0.75 L 0.75 0.75 L 0.75 0.25 Z',
-        );
-    });
-
-    test('a geometry is closed only when every subpath ends in close; an open one still fills, each subpath closed', () => {
-        const open = only(path(SQUARE + moveTo(0, 0) + lnTo(50, 50)));
-        expect(open).toMatchObject({ closed: false, filled: true });
-        expect(only(path(SQUARE + moveTo(0, 0) + lnTo(50, 50) + CLOSE))).toMatchObject({ closed: true });
-        expect(closedPath(open?.path ?? '')).toBe('M 0 0 L 1 0 L 1 1 L 0 1 Z M 0 0 L 0.5 0.5 Z');
-        expect(closedPath('M 0 0 L 1 1 M 0.5 0 L 0 0.5 Z')).toBe('M 0 0 L 1 1 Z M 0.5 0 L 0 0.5 Z');
-    });
-
-    test("a contour inside another of its path winds the other way, a hole, and one inside that the first's way", () => {
-        const square = (from: number, to: number, clockwise = true) =>
-            clockwise
-                ? moveTo(from, from) + lnTo(to, from) + lnTo(to, to) + lnTo(from, to) + CLOSE
-                : moveTo(from, from) + lnTo(from, to) + lnTo(to, to) + lnTo(to, from) + CLOSE;
-        expect(pathOf(path(square(0, 100) + square(20, 80) + square(40, 60)))).toBe(
-            'M 0 0 L 1 0 L 1 1 L 0 1 Z M 0.2 0.8 L 0.8 0.8 L 0.8 0.2 L 0.2 0.2 Z M 0.4 0.4 L 0.6 0.4 L 0.6 0.6 L 0.4 0.6 Z',
-        );
-        // Wound the other way round, each comes out the same way: only how deep it lies counts.
-        expect(pathOf(path(square(0, 100, false) + square(20, 80, false) + square(40, 60, false)))).toBe(
-            'M 1 0 L 1 1 L 0 1 L 0 0 Z M 0.2 0.2 L 0.2 0.8 L 0.8 0.8 L 0.8 0.2 Z M 0.6 0.4 L 0.6 0.6 L 0.4 0.6 L 0.4 0.4 Z',
-        );
-        // Side by side, both are outermost; a contour sharing its first corner with the one around it is still in it.
-        expect(pathOf(path(square(0, 40, false) + square(60, 100)))).toBe(
-            'M 0.4 0 L 0.4 0.4 L 0 0.4 L 0 0 Z M 0.6 0.6 L 1 0.6 L 1 1 L 0.6 1 Z',
-        );
-        expect(pathOf(path(square(0, 100) + moveTo(0, 0) + lnTo(50, 0) + lnTo(50, 50) + CLOSE))).toBe(
-            'M 0 0 L 1 0 L 1 1 L 0 1 Z M 0.5 0.5 L 0.5 0 L 0 0 Z',
-        );
-        // A path that only strokes keeps its contours as drawn; another path's contours are not this one's holes.
-        const lines = path(square(0, 100) + square(20, 80), 'w="100" h="100" fill="none"');
-        expect(pathOf(lines)).toBe('M 0 0 L 1 0 L 1 1 L 0 1 Z M 0.2 0.2 L 0.8 0.2 L 0.8 0.8 L 0.2 0.8 Z');
-        expect(geometry(path(square(0, 100)) + path(square(20, 80)))?.map((found) => found.path)).toEqual([
-            'M 0 0 L 1 0 L 1 1 L 0 1 Z',
-            'M 0.2 0.2 L 0.8 0.2 L 0.8 0.8 L 0.2 0.8 Z',
-        ]);
-    });
-
     test('a thin ring is a hole in its disc: each contour is probed on its curve, against the curves of the others', () => {
         // 4% inside the disc, its first curve's middle at 22.5°, where an octagon of ends and middles lies 7.6% inside.
         const ring = path(circle(50_000, 0) + circle(48_000, -22.5), 'w="100000" h="100000"');
@@ -393,17 +306,6 @@ describe('fill and stroke', () => {
             const [donut] = presetGeometry('donut', avLst, 1000, 1000, false) ?? [];
             expect(windings(donut?.path)).toEqual([1, -1]);
         }
-    });
-
-    test('a filled path of more subpaths than can fit is undrawn before their nesting is worked out', () => {
-        const triangles = (count: number) => path((moveTo(0, 0) + lnTo(1, 0) + lnTo(0, 1) + CLOSE).repeat(count));
-        expect(geometry(triangles(MAX_PATH_COMMANDS / 4))).toHaveLength(1);
-        const many = MAX_PATH_COMMANDS / 2 + 1;
-        withWorkBudget(100_000, () => {
-            expect(geometry(triangles(many))).toBeUndefined();
-            // Its nodes, never the square of its subpaths.
-            expect(affords(100_000 - 10 * many)).toBe(true);
-        });
     });
 
     test('a custGeom with no pathLst, no path, or only empty ones draws nothing', () => {
@@ -449,83 +351,12 @@ describe('caps', () => {
         expect(geometry(path('').repeat(MAX_GEOMETRY_NODES + 1))).toBeUndefined();
     });
 
-    test("charge the read's work budget each curve an arc draws and each point a simplifying pass scans", () => {
+    test("charge the read's work budget each curve an arc draws, and each pass that simplifies it", () => {
         const circles = (count: number) => path(moveTo(100, 50) + arcTo(50, 50, 0, 360).repeat(count));
         const charged = (paths: string) => 100_000 - leftAfter(100_000, () => geometry(paths));
         // 4 curves an arc; 200 arcs' 800 curves are past MAX_PATH_COMMANDS, scanned by each of 3 passes that can't fit them.
         expect(charged(circles(10))).toBeGreaterThanOrEqual(40);
         expect(charged(circles(200))).toBeGreaterThanOrEqual(200 * 4 * 4);
-        let zigzag = moveTo(0, 0);
-        for (let i = 1; i <= 1000; i++) zigzag += lnTo(i / 10, i % 2 === 0 ? 0 : 0.01);
-        // Its 2,000 nodes, a pass over its 1,000 segments, and that pass's scans of the points between the ends it keeps.
-        expect(charged(path(zigzag))).toBeGreaterThanOrEqual(4000);
-    });
-
-    test('a path past MAX_PATH_COMMANDS drops points on the line between their neighbors and tiny steps', () => {
-        let body = moveTo(0, 0);
-        for (let i = 1; i <= 1000; i++) body += lnTo(i / 10, i % 2 === 0 ? 0 : 0.01);
-        body += lnTo(100, 100) + CLOSE;
-        expect(pathOf(path(body))).toBe('M 0 0 L 1 0 L 1 1 Z');
-    });
-
-    test('past the cap, the least tolerance that fits is taken', () => {
-        // 600 points wobbling by `amplitude` of the box, the last 100 by `tail`.
-        const wobbly = (amplitude: number, tail = amplitude) => {
-            let body = moveTo(0, 0);
-            for (let i = 1; i <= 600; i++) body += lnTo(i / 6, i % 2 === 0 ? 0 : (i > 500 ? tail : amplitude) * 100);
-            return pathOf(path(body, 'w="100" h="100" fill="none"'));
-        };
-        // A wobble of 0.0015 goes at the second, one of 0.003 at the third.
-        expect(wobbly(0.0015)).toBe('M 0 0 L 1 0');
-        expect(wobbly(0.003)).toBe('M 0 0 L 1 0');
-        // The first drops the 0.0005 wobble and fits, so the 0.0015 one stays.
-        expect(wobbly(0.0005, 0.0015)?.split('L').length).toBeGreaterThan(90);
-    });
-
-    test("past the cap, a closed subpath's last line back to its start goes", () => {
-        let body = '';
-        for (let i = 0; i < 100; i++)
-            body += moveTo(i, 0) + lnTo(i + 0.5, 0) + lnTo(i + 0.5, 50) + lnTo(i, 50) + lnTo(i, 0) + CLOSE;
-        const found = pathOf(path(body));
-        expect(found?.startsWith('M 0 0 L 0.005 0 L 0.005 0.5 L 0 0.5 Z M 0.01 0 L')).toBe(true);
-        expect(found?.split('Z').length).toBe(101);
-    });
-
-    test('a flat curve past the cap becomes a line, a curved one stays', () => {
-        let body = moveTo(0, 0);
-        for (let i = 1; i <= 600; i++) body += `<a:quadBezTo>${pt(i / 6 - 0.05, 0.001)}${pt(i / 6, 0)}</a:quadBezTo>`;
-        body += `<a:cubicBezTo>${pt(100, 50)}${pt(50, 100)}${pt(0, 100)}</a:cubicBezTo>`;
-        expect(pathOf(path(body))).toBe('M 0 0 L 1 0 C 1 0.5 0.5 1 0 1');
-    });
-
-    test('a path that stays past the caps once simplified is undrawn', () => {
-        let zigzag = moveTo(0, 0);
-        for (let i = 1; i <= MAX_PATH_COMMANDS; i++) zigzag += lnTo(i / 10, i % 2 === 0 ? 0 : 100);
-        expect(geometry(path(zigzag, 'w="100" h="100"'))).toBeUndefined();
-        const within = moveTo(0, 0) + lnTo(0, 100).repeat(MAX_PATH_COMMANDS - 1);
-        expect(only(path(within, 'w="100" h="100" fill="none"'))?.path.split('L').length).toBe(MAX_PATH_COMMANDS);
-        // A filled one keeps room to close each subpath it leaves open.
-        expect(only(path(within))?.path).toBe('M 0 0 L 0 1');
-        const closing = moveTo(0, 0) + lnTo(0, 100).repeat(MAX_PATH_COMMANDS - 2);
-        expect(
-            closedPath(only(path(closing))?.path ?? '')
-                .split(' ')
-                .filter((token) => /[MLZ]/.test(token)),
-        ).toHaveLength(MAX_PATH_COMMANDS);
-    });
-
-    test('a path of fewer commands but past MAX_PATH_BYTES is undrawn', () => {
-        const waves = (count: number) => {
-            let body = moveTo(0, 0);
-            for (let i = 0; i < count; i++) {
-                const x = i * 0.24;
-                body += `<a:cubicBezTo>${pt(x + 0.0812, 98.7654)}${pt(x + 0.1623, 1.2345)}${pt(x + 0.24, 50.5555)}</a:cubicBezTo>`;
-            }
-            return geometry(path(body));
-        };
-        expect(waves(300)?.[0].path.length).toBeLessThan(MAX_PATH_BYTES);
-        // 401 commands, under MAX_PATH_COMMANDS: only the bytes refuse it.
-        expect(waves(400)).toBeUndefined();
     });
 
     test('a mirrored path is mirrored before the caps measure it, so the path that fits is the one stored', () => {
@@ -547,29 +378,19 @@ describe('caps', () => {
         });
         const nesting = path(rings.join(''), 'w="1000" h="1000"');
         expect(leftAfter(120_000, () => expect(geometry(nesting)).toBeUndefined())).toBeGreaterThan(30_000);
-        // 500 curves in one filled subpath, whose chords the budget can't cover.
-        let waves = moveTo(0, 50);
-        for (let i = 0; i < 500; i++)
-            waves += `<a:cubicBezTo>${pt(i / 5, 0)}${pt(i / 5, 100)}${pt((i + 1) / 5, 50)}</a:cubicBezTo>`;
-        expect(leftAfter(8000, () => expect(geometry(path(waves))).toBeUndefined())).toBeGreaterThan(5000);
         // 1000 arcs, whose curves the budget can't cover.
         const turns = path(moveTo(100, 50) + arcTo(50, 50, 0, 360).repeat(1000));
         expect(leftAfter(3000, () => expect(geometry(turns)).toBeUndefined())).toBeGreaterThan(1500);
-        // A zigzag past MAX_PATH_COMMANDS, whose simplifying pass the budget can't cover.
-        let zigzag = moveTo(0, 0);
-        for (let i = 1; i <= 1000; i++) zigzag += lnTo(i / 10, i % 2 === 0 ? 0 : 100);
-        const unfilled = path(zigzag, 'w="100" h="100" fill="none"');
-        expect(leftAfter(5000, () => expect(geometry(unfilled)).toBeUndefined())).toBeGreaterThan(2000);
     });
 
-    test("charges a filled path's box tests against the alike geometry it may join, and lines none", () => {
-        const charged = (paths: string) => 100_000 - leftAfter(100_000, () => geometry(paths));
-        // Each line's path node, its 2 commands and their 2 points.
-        const line = path(moveTo(0, 0) + lnTo(10, 10), 'w="100" h="100" fill="none"');
-        expect(charged(line.repeat(250))).toBe(250 * 5);
-        // The second triangle's box against the first's, besides each one's 8 nodes and 3-point outline.
-        const triangle = path(moveTo(0, 0) + lnTo(10, 0) + lnTo(10, 10) + CLOSE);
-        expect(charged(triangle + triangle.replaceAll('"0"', '"20"').replaceAll('"10"', '"30"'))).toBe(2 * (8 + 3) + 1);
+    test("a path's arcs are spent once the path before it is charged, so not past one the budget can't cover", () => {
+        // 500 curves, whose chords the budget can't cover, then 100 arcs: only the nodes of both are charged.
+        let waves = moveTo(0, 50);
+        for (let i = 0; i < 500; i++)
+            waves += `<a:cubicBezTo>${pt(i / 5, 0)}${pt(i / 5, 100)}${pt((i + 1) / 5, 50)}</a:cubicBezTo>`;
+        const arcs = moveTo(100, 50) + arcTo(50, 50, 0, 10).repeat(100);
+        const left = leftAfter(8000, () => expect(geometry(path(waves) + path(arcs))).toBeUndefined());
+        expect(left).toBe(8000 - (1 + 501 + 1501) - (1 + 101 + 1));
     });
 
     test("charges the read's work budget for its guides, commands and outline, and is undrawn where it can't cover them", () => {

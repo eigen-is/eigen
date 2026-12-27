@@ -7,7 +7,7 @@ import type { Corners } from '@workspace/lib/vector';
 import type { XmlElement } from '../../../core/xml';
 import { parseXml, xmlElements } from '../../../core/xml';
 import { A_NS } from '../../../ooxml/ooxml';
-import type { GeometryPath } from './custom-geometry';
+import type { GeometryPath } from '../geometry';
 import { customGeometry } from './custom-geometry';
 import type { GuideList } from './guides';
 import { guideListOf } from './guides';

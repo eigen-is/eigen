@@ -363,6 +363,7 @@
     "src/test/import/sheets/xlsx/worksheet.test.ts": 171,
     "src/test/import/slides-import.test.ts": 14702,
     "src/test/import/slides/pptx/chart.test.ts": 5676,
+    "src/test/import/slides/geometry.test.ts": 200,
     "src/test/import/slides/pptx/custom-geometry.test.ts": 500,
     "src/test/import/slides/pptx/from-pptx.test.ts": 5767,
     "src/test/import/slides/pptx/guides.test.ts": 105,
