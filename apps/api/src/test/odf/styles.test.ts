@@ -62,6 +62,19 @@ describe('a style and its parents', () => {
         expect(stylesOf(style('P1', undefined), '').chain('text', 'P1').styles).toEqual([]);
     });
 
+    test('the defaults of the family come last, also for a name no style has', () => {
+        const defaults = (family: string) =>
+            `<style:default-style style:family="${family}">${weight('bold')}</style:default-style>`;
+        const styles = stylesOf(
+            style('P1', 'Top') + style('P2', 'Top', weight('normal')),
+            defaults('paragraph') + defaults('text') + style('Top', undefined),
+        );
+        expect(['P1', 'P2', 'gone'].map((name) => weightOf(styles, name))).toEqual(['bold', 'normal', 'bold']);
+        expect(styles.chain('paragraph', 'P1').styles.length).toBe(2);
+        // A span's look is what the paragraph around it says, which the defaults of text would undo.
+        expect(styles.chain('text', 'gone').property('style:text-properties', 'fo:font-weight')).toBeUndefined();
+    });
+
     test('parents that loop end, and what they state still counts', () => {
         const styles = stylesOf('', style('A', 'B') + style('B', 'A', weight('bold')));
         expect(weightOf(styles, 'A')).toBe('bold');

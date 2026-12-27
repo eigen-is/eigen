@@ -1,5 +1,5 @@
 // What a style says once its parents are counted. An element names one automatic or common style, a style names its
-// parent, and the nearest one that states a property decides it. Every OpenDocument reader resolves its looks here, one
+// parent, and the nearest one that states a property decides it, or else the defaults of its family. Every OpenDocument reader resolves its looks here, one
 // resolver per part, since a header's automatic styles live beside it in styles.xml and the body's in content.xml.
 
 import type { XmlElement } from '../core/xml';
@@ -21,8 +21,9 @@ type Lookup = {
     property(group: OdfName, ...names: OdfName[]): string | undefined;
 };
 
-// A style and its parents, nearest first. A name no style has is an empty chain.
+// A style, its parents and the defaults of its family, nearest first. A name no style has gives the defaults alone.
 export type StyleChain = Lookup & {
+    // The style and its parents, without the defaults, which have no name.
     styles: readonly OdfStyle[];
     // What the automatic style alone states: the look somebody gave this one place, past the style they chose by name.
     direct: Lookup;
@@ -40,18 +41,21 @@ export function odfStyles(part: XmlElement, stylesPart: XmlElement | undefined):
         return found ? xmlElements(found) : [];
     };
     const lists = new Map<string, Map<string, XmlElement>>();
+    const defaults = new Map<string, AskedStyle>();
     const byName = (elements: XmlElement[]) => {
         const styles = new Map<string, AskedStyle>();
         for (const element of elements) {
             const name = odfAttr(element, 'style:name') ?? '';
             if (odfName(element) === 'text:list-style' && !lists.has(name)) lists.set(name, levelsOf(element));
-            const key = `${odfAttr(element, 'style:family')} ${name}`;
-            if (odfName(element) === 'style:style' && !styles.has(key))
-                styles.set(key, {
-                    name: odfAttr(element, 'style:display-name') ?? displayNameOf(name),
-                    element,
-                    stated: new Map(),
-                });
+            const family = odfAttr(element, 'style:family') ?? '';
+            const key = `${family} ${name}`;
+            const style = {
+                name: odfAttr(element, 'style:display-name') ?? displayNameOf(name),
+                element,
+                stated: new Map(),
+            };
+            if (odfName(element) === 'style:style' && !styles.has(key)) styles.set(key, style);
+            if (odfName(element) === 'style:default-style' && !defaults.has(family)) defaults.set(family, style);
         }
         return styles;
     };
@@ -72,7 +76,9 @@ export function odfStyles(part: XmlElement, stylesPart: XmlElement | undefined):
                 styles.push(next);
                 next = common.get(`${family} ${odfAttr(next.element, 'style:parent-style-name')}`);
             }
-            const chain = { ...lookup(styles), styles, direct: lookup(own ? [own] : []) };
+            // A span takes what it leaves unsaid from the text around it, never from defaults of its own.
+            const last = family === 'text' ? undefined : defaults.get(family);
+            const chain = { ...lookup(last ? [...styles, last] : styles), styles, direct: lookup(own ? [own] : []) };
             chains.set(key, chain);
             return chain;
         },

@@ -9,7 +9,7 @@ The zip code, the XML parser and the parse budget are not OpenDocument's own, so
 | | Reads | Writes |
 |---|---|---|
 | Package | `mimetype`, `META-INF/manifest.xml`, any part by its path | `mimetype` first and stored, the manifest, `meta.xml`, `settings.xml`, and the `content.xml`, `styles.xml` and files it is given |
-| Styles | Automatic and common styles of any family through their parents, list levels | Automatic styles, one per look |
+| Styles | Automatic and common styles of any family through their parents to the family's defaults, list levels | Automatic styles, one per look |
 | Text | Spaces, tabs, breaks, spans, links, bold and italic | Spaces, tabs and breaks, a run's look, font faces |
 
 ## Layering
@@ -138,7 +138,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 
 - `odfStyles(part, stylesPart): OdfStyles`: the styles the part's elements name, its own automatic ones first.
 - `OdfStyles`: `chain(family, name): StyleChain` and `listLevel(name, level): XmlElement | undefined`.
-- `StyleChain`: `styles`, a style and its parents, nearest first. `property(group, ...names)` is the first value one of them states. `direct.property(…)` asks the automatic style alone.
+- `StyleChain`: `styles`, a style and its parents, nearest first. `property(group, ...names)` is the first value one of them states, or else what `style:default-style` states for the family. A `text` chain skips those defaults, as a span takes the look of the text around it. `direct.property(…)` asks the automatic style alone.
 
 ### style-pool.ts
 
@@ -161,7 +161,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 ## What it does not do
 
 - It reads no encrypted file, no flat XML file (`.fodt`) and no macros.
-- It doesn't read a style's defaults (`style:default-style`), a conditional style or a style's percentage lengths.
+- It doesn't read a conditional style or a style's percentage lengths.
 - It reads of a run's look only bold and italic.
 - It holds no page layouts, header or footer styles, drawings, charts or formulas.
 
