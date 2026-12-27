@@ -11,13 +11,14 @@ import { Copy, ExternalLink, Pencil, Unlink } from 'lucide-react';
 import type { DocLink } from './link-at';
 import { linkAt } from './link-at';
 
-// The address of the link under the pointer, with the selection put on that link. A wider selection the menu's rows find
-// it in stays. A caret goes inside the link, as one at its start would leave it when a peer types there.
-export function selectPressedLink(editor: Editor, event: MouseEvent): string | null {
+// The address of the link under the pointer, with the selection put on that link. One that holds the pointer, `held`,
+// stays if the menu's rows find the link in it. A caret goes inside the link, as one at its start would leave it when a
+// peer types there.
+export function selectPressedLink(editor: Editor, event: MouseEvent, held: boolean): string | null {
     const anchor = event.target instanceof Element && event.target.closest('a');
     const link = anchor && linkAt(editor, editor.view.posAtDOM(anchor, 0));
     if (!link) return null;
-    if (editor.state.selection.empty || selectedLink(editor, link.href)?.from !== link.from) {
+    if (!held || editor.state.selection.empty || selectedLink(editor, link.href)?.from !== link.from) {
         editor.commands.setTextSelection(link.from + 1);
     }
     return link.href;

@@ -125,6 +125,10 @@ type TableMenuItem = DocMenuItem & { cells: ReturnType<typeof selectCellCommands
 type EquationMenuItem = DocMenuItem & { display: boolean };
 type TextMenuItem = DocMenuItem & { linkHref: string | null };
 
+// A right-click inside the selection keeps it, so its menu acts on all of it; elsewhere the caret goes to the pointer.
+const isInSelection = ({ ranges }: Selection, pos: number) =>
+    ranges.some(({ $from, $to }) => $from.pos <= pos && pos <= $to.pos);
+
 // Room an outline jump leaves above its heading, in screen pixels.
 const JUMP_MARGIN = 24;
 // A page-less doc's Full text width leaves this much beside the column, past the scroll box's own gutter, as Google's.
@@ -537,13 +541,16 @@ const TiptapEditor = ({
 
     const commentContextMenu = useContextMenu<CommentContextMenuItem>();
     const selectionContextMenu = useContextMenu<TextMenuItem>();
-    // A right-click on a comment's text, or a writer's on a link or on text a comment can anchor to; anywhere else the
-    // browser's own menu shows.
+    // A right-click on a comment's text, or a writer's on a link or on selected text a comment can anchor to; anywhere
+    // else the browser's own menu shows, with the selection it made.
     selectionContextMenuRef.current = (event) => {
-        const linkHref = canWrite ? selectPressedLink(editor, event) : null;
+        const pos = editor.view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
+        const held = pos !== undefined && isInSelection(editor.state.selection, pos);
+        const linkHref = canWrite ? selectPressedLink(editor, event, held) : null;
         const comment = commentMenuItem(shownCardIdAt(event.target));
-        const canAdd = canWrite && !!handleAddComment && canAnchorComment(editor.state);
+        const canAdd = held && canWrite && !!handleAddComment && canAnchorComment(editor.state);
         if (!linkHref && !comment && !canAdd) return false;
+        if (canWrite && !linkHref && !held && pos !== undefined) editor.commands.setTextSelection(pos);
         selectionContextMenu.openAt({ editor, linkHref, comment }, event.clientX, event.clientY);
         return true;
     };
@@ -575,9 +582,8 @@ const TiptapEditor = ({
     const tableContextMenu = useContextMenu<TableMenuItem>();
     tableContextMenuRef.current = (target, pos, event) => {
         if (!target.isEditable) return false;
-        // A right-click inside the selection keeps it, so a cell selection merges; elsewhere the caret goes there.
         const { state } = target;
-        if (!state.selection.ranges.some(({ $from, $to }) => $from.pos <= pos && pos <= $to.pos)) {
+        if (!isInSelection(state.selection, pos)) {
             target.view.dispatch(state.tr.setSelection(Selection.near(state.doc.resolve(pos))));
         }
         const cells = { ...selectCellCommands(target, true), cellBackground: cellBackground(target.state) };

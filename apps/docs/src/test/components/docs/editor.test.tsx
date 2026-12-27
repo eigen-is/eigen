@@ -1743,6 +1743,10 @@ const marked = (name: 'comment' | 'link') => {
 const MORE: [string, string] = ['more', 'https://eigen.is/more'];
 const select = (selection: number | { from: number; to: number }) =>
     act(async () => void bodyEditor().commands.setTextSelection(selection));
+const selected = () => {
+    const { from, to } = bodyEditor().state.selection;
+    return { from, to };
+};
 const WORDS = { from: 10, to: 18 };
 const dialogTitle = () => document.querySelector('[role="dialog"] h2')?.textContent;
 const submitDialog = (label: string) =>
@@ -1902,15 +1906,18 @@ test('a link dialog over a footnote a peer deletes stays open and writes nothing
     expect(content()).toBe('<paragraph>Hello</paragraph>');
 });
 
+// A Mac's browser selects the word under the pointer itself, so a selection left alone is part of its menu.
 test.each([
-    ["a viewer's right-click on a link", { canWrite: false, isMobile: false }, 'a'],
-    ["a writer's right-click on plain text with only a caret", WRITER, 'p'],
-])('%s leaves the browser its own menu', async (_, who, selector) => {
+    ["a viewer's right-click on a link", { canWrite: false, isMobile: false }, 'a', { from: 1, to: 1 }],
+    ["a writer's right-click on plain text with only a caret", WRITER, 'p', { from: 1, to: 1 }],
+    ["a writer's right-click on plain text outside the selection", WRITER, 'p', { from: 5, to: 13 }],
+])('%s leaves the browser its own menu, and the selection as it is', async (_, who, selector, selection) => {
     await render({ ...who, chatFolderId: 'chats' });
-    await linkedBody(1);
+    await linkedBody(selection);
     const event = await rightClick(bodyView()?.querySelector(selector), selector === 'p' ? 2 : undefined);
-    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(menuRows()).toEqual([]);
     expect(event.defaultPrevented).toBe(false);
+    expect(selected()).toEqual(selection);
 });
 
 // A chart's look is attributes of its node beside the spec's parts; its labels draw in the look's color. No size draws
@@ -2085,31 +2092,56 @@ test("Delete comment on an image's menu asks first: Cancel keeps the comment, De
     await waitUntil(() => !figure.getAttribute('commentCardId'), 'the comment to go');
 });
 
-// Text or an image that has a comment takes another, so its menu has Add comment beside that comment's rows.
-test("a right-click on commented text offers Add comment beside the comment's rows, and a viewer its View", async () => {
-    write('default', 'Hello', { comment: { cardId: 'c1' } });
+const COMMENT_ROWS = [
+    'View comment',
+    'Edit comment',
+    'Comment color',
+    'Assign to',
+    'Resolve comment',
+    '—',
+    'Delete comment',
+];
+
+// "Intro", then "Hello", which the card is on.
+async function commentedBody(canWrite: boolean, attributes: Record<string, unknown> = {}) {
+    write('default', 'Intro');
+    write('default', 'Hello', { comment: { cardId: 'c1' }, ...attributes });
     writeCard();
-    const rowsAfterRightClick = async () => {
-        await act(async () => void bodyEditor().commands.selectAll());
-        const span = bodyView()?.querySelector('.comment-highlight');
-        if (!span) throw new Error('no highlight');
-        await act(async () => span.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
-        return menuRows();
-    };
-    await render({ canWrite: false, isMobile: false, chatFolderId: 'chats' });
-    expect(await rowsAfterRightClick()).toEqual(['View comment']);
-    await unmount();
-    await render({ ...WRITER, chatFolderId: 'chats' });
-    expect(await rowsAfterRightClick()).toEqual([
-        'Add comment',
-        'View comment',
-        'Edit comment',
-        'Comment color',
-        'Assign to',
-        'Resolve comment',
-        '—',
-        'Delete comment',
-    ]);
+    await render({ canWrite, isMobile: false, chatFolderId: 'chat' });
+}
+const highlight = () => bodyView()?.querySelector('.comment-highlight');
+
+test("a viewer's right-click on commented text offers View comment", async () => {
+    await commentedBody(false);
+    await rightClick(highlight());
+    expect(menuRows()).toEqual(['View comment']);
+});
+
+test("a right-click inside a selection on commented text offers Add comment beside the comment's rows, on that selection", async () => {
+    await commentedBody(true);
+    await select({ from: 9, to: 12 });
+    await rightClick(highlight(), 10);
+    expect(menuRows()).toEqual(['Add comment', ...COMMENT_ROWS]);
+    await pick('Add comment');
+    await submitDialog('Add comment');
+    await waitUntil(() => marked('comment').length === 3, 'the new comment');
+    expect(marked('comment').map(([text]) => text)).toEqual(['H', 'ell', 'o']);
+});
+
+test('a right-click on commented text outside the selection moves the caret there, so no comment lands on the old words', async () => {
+    await commentedBody(true);
+    await select({ from: 1, to: 6 });
+    await rightClick(highlight(), 10);
+    expect(menuRows()).toEqual(COMMENT_ROWS);
+    expect(selected()).toEqual({ from: 10, to: 10 });
+});
+
+// The selection is on the link too, but not on the words pressed.
+test("a right-click on a link in commented text offers the link's rows and the comment's", async () => {
+    await commentedBody(true, { link: { href: 'https://eigen.is' } });
+    await select({ from: 8, to: 10 });
+    await rightClick(highlight(), 12);
+    expect(menuRows()).toEqual([...LINK_ROWS, '—', ...COMMENT_ROWS]);
 });
 
 test.each(COMMENTED_NODES)(
