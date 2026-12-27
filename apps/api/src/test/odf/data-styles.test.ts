@@ -130,6 +130,12 @@ describe('a style as other programs write it', () => {
         expect(codeOf(`${styles}${part('N', dash + map('&gt;0', 'A') + map('&lt;0', 'B'))}`)).toBe('#;-00;-??');
     });
 
+    test('a currency that names the language of the format names it once', () => {
+        const euro = (language: string) =>
+            `<number:currency-style style:name="N" number:language="nl" number:country="NL"><number:currency-symbol ${language}>€</number:currency-symbol><number:text> </number:text><number:number number:decimal-places="2" number:min-decimal-places="2" number:min-integer-digits="1"/></number:currency-style>`;
+        expect(codeOf(euro('number:language="nl" number:country="NL"'))).toBe('[$€-nl-NL] 0.00');
+    });
+
     test('a style that hides its number is no empty code', () => {
         expect(codeOf('<number:number-style style:name="N"><number:text/></number:number-style>')).toBe('""');
     });

@@ -316,7 +316,7 @@ function sectionCode(style: XmlElement, isZero: boolean): string | undefined {
     const properties = odfChild(style, 'style:text-properties');
     const color = COLOR_NAMES.get(properties && odfAttr(properties, 'fo:color')?.toLowerCase());
     const locale = localeOf(style);
-    let code = `${color ? `[${color}]` : ''}${locale && locale !== 'en-US' ? `[$-${locale}]` : ''}`;
+    let code = '';
     let isElapsed = odfAttr(style, 'number:truncate-on-overflow') === 'false';
     for (const part of xmlElements(style)) {
         const name = odfName(part);
@@ -334,6 +334,9 @@ function sectionCode(style: XmlElement, isZero: boolean): string | undefined {
             isElapsed &&= !isCounted;
         }
     }
+    // A currency's own language already says how its number shows.
+    const isLocal = locale !== undefined && locale !== 'en-US' && !/\[\$[^\]]+-/.test(code);
+    code = `${color ? `[${color}]` : ''}${isLocal ? `[$-${locale}]` : ''}${code}`;
     // Excel writes the zero of its accounting formats, "-"??, as two digits that always show.
     return isZero ? code.replace(/-(00+)(?![.0#?])/, (_, zeros: string) => `-${'?'.repeat(zeros.length)}`) : code;
 }
