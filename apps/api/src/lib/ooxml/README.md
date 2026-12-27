@@ -16,12 +16,12 @@ ooxml is the Office Open XML core that Eigen's docx, xlsx and pptx readers and w
 
 Each module imports only from the layers before it, with one exception: `opc.ts` parses parts with `parseOoxml` and names them with the namespaces of `ooxml.ts`, which imports nothing else from this folder.
 
-1. `opc.ts`: entries as a package: content types, relationships, parts parsed once under a budget. `budget.ts` is the counter it charges.
+1. `opc.ts`: entries as a package: content types, relationships, parts parsed once under a budget.
 2. `ooxml.ts`: the XML every format shares: namespaces, `parseOoxml`, markup compatibility, units, on/off values.
 3. `drawingml.ts`, and the format vocabularies `wordml.ts`, `spreadsheetml.ts` and `presentationml.ts`.
 4. `ooxml-chart.ts` reads a chart part, and `ooxml-chart-writer.ts` writes one.
 
-Two modules it builds on are in `../core`: `zip.ts` turns bytes into entries and back, which this folder calls through `opc.ts`, and `parseXml` in `xml.ts` is the XML parser, which it calls through `parseOoxml`.
+Three modules it builds on are in `../core`: `budget.ts` is the counter `opc.ts` charges, `zip.ts` turns bytes into entries and back, which this folder calls through `opc.ts`, and `parseXml` in `xml.ts` is the XML parser, which it calls through `parseOoxml`.
 
 ## Quick start
 
@@ -162,10 +162,6 @@ Signatures are as the code declares them. Types the signatures name but the modu
 - `writePackage({ main, title, defaults, parts, files })`: `parts` are `PackagePart`s, `[path, xml, contentType?]`, with the XML whole or as chunks. `files` are written as given.
 - `relationshipsXml(relationships: Relationship[]): string`, `partRelationships(): PartRelationships`: `relate(type, target, external?)` returns the same `rId` for the same type and target.
 - `uriReference(href: string): string`: a relationship target with what a URI can't hold percent-encoded.
-
-### budget.ts
-
-- `budget(limit: number, tooLarge: string): Budget`: `charge(units)` throws a 413 past the limit, and for NaN, an infinity or a negative amount. `affords(units)` asks without charging. `spend(units)` charges only when what is left covers it.
 
 ### ooxml.ts
 

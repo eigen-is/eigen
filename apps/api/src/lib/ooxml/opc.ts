@@ -4,12 +4,12 @@
 // types, relationships and core properties every package carries.
 
 import { escapeXml } from '@workspace/lib/xml';
+import { budget } from '../core/budget';
 import { ApiError } from '../core/errors';
 import type { XmlElement } from '../core/xml';
 import { hasXmlName, XmlError, xmlElements } from '../core/xml';
 import type { ZipReader, ZipWriteEntry } from '../core/zip';
 import { openZip, writeZip, ZipError } from '../core/zip';
-import { budget } from './budget';
 import { CONTENT_TYPES_NS, CORE_PROPERTIES_NS, DC_NS, PACKAGE_RELATIONSHIPS_NS, parseOoxml, R_NS } from './ooxml';
 
 // When read, an internal target is the part name it resolves to. When written, it is the target as the source part
