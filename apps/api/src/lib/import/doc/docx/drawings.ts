@@ -6,7 +6,6 @@ import type { JSONContent } from '@tiptap/core';
 import { CHART_DEFAULT_SIZE, CHART_MAX_SIDE, newChartSpecParts } from '@workspace/lib/charts';
 import type { FigureAttrs, FigureFrameAttrs } from '@workspace/lib/docs/eigendoc';
 import {
-    fitFrame,
     heightAtWidth,
     isFigureFrameNode,
     MAX_PAPER_PX,
@@ -46,6 +45,7 @@ import {
 } from '../../../ooxml/ooxml-chart';
 import { EMU_PER_TWIP, FLOATING_WRAPS } from '../../../ooxml/wordml';
 import { declaredImageType, IMAGE_TYPES, mediaPart, PICTURE_NOT_IMPORTED } from '../../media';
+import { pictureSize, UNSIZED } from '../figures';
 import type { Item, ParagraphItem } from './assemble';
 import { inlineText, isCaptionLike, isFigureOnly, paraOf } from './assemble';
 import { descendants, extentOf, floatSide, loneGraphic, roundedInt, vmlPx, vmlStyle, wordAlternative } from './package';
@@ -108,7 +108,7 @@ export function readDrawing(reader: Reader, drawing: XmlElement, context: RunCon
                 continue;
             }
             const { cx, cy } = drawnExtent(ext, scale);
-            const size = cx ? pictureSize(cx / EMU_PER_PX, cy ? cy / EMU_PER_PX : null, room) : NO_SIZE;
+            const size = cx ? pictureSize(cx / EMU_PER_PX, cy ? cy / EMU_PER_PX : null, room) : UNSIZED;
             figures.push({
                 type: 'figure',
                 attrs: { mediaName: name, alt, ...size, ...cropAndFlips(reader, picture, size), ...layout },
@@ -219,7 +219,7 @@ export function readVml(reader: Reader, element: XmlElement, context: RunContext
                 return px !== null && px > 0 ? px : null;
             };
             const width = side('width');
-            const size = width ? pictureSize(width, side('height'), reader.columnPx) : NO_SIZE;
+            const size = width ? pictureSize(width, side('height'), reader.columnPx) : UNSIZED;
             context.pieces.push({ kind: 'node', node: { type: 'figure', attrs: { mediaName: name, alt, ...size } } });
         }
         // A shape that holds text in the body is a text box where its style places it; elsewhere its text follows.
@@ -270,16 +270,6 @@ function partPath(id: string | undefined, scope: Scope): string | undefined {
     return rel && !rel.external ? rel.target : undefined;
 }
 
-// A picture's size in px off the extent Word drew it at, stretched or not, fitted to `columnPx` and the largest paper in
-// its own shape.
-function pictureSize(width: number, height: number | null, columnPx: number): Pick<FigureAttrs, 'width' | 'height'> {
-    const fitted = fitFrame({ width, height: height ?? 1 }, columnPx);
-    return {
-        width: Math.min(columnPx, Math.max(1, Math.round(fitted.width))),
-        height: height ? Math.max(1, Math.round(fitted.height)) : null,
-    };
-}
-
 // A picture's own crop and flips; its groups' flips are not read. Half a turn is both flips, and LibreOffice saves a
 // vertical flip as a horizontal one and half a turn. A crop needs both sides of its frame, so one on a picture without
 // them is counted as dropped, as one that leaves nothing is.
@@ -299,8 +289,6 @@ function cropAndFlips(
     const flipped = (name: string) => (isOn(attribute(name)) === true) !== halfTurn || null;
     return { crop: drawn, flipH: flipped('flipH'), flipV: flipped('flipV') };
 }
-
-const NO_SIZE: Pick<FigureAttrs, 'width' | 'height'> = { width: null, height: null };
 
 const NOT_IMPORTED: DocxChart = { title: '', dropped: [CHART_NOT_IMPORTED] };
 
