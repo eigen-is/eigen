@@ -63,8 +63,7 @@ export function linkClick(): Plugin<boolean> {
                 const caret = linkAt(view.state, pos)?.from === link.from ? pos : link.to - 1;
                 // The browser may tell ProseMirror of the caret only after this click.
                 const { tr } = view.state;
-                tr.setSelection(TextSelection.create(tr.doc, caret)).setMeta('pointer', true);
-                view.dispatch(tr.setMeta(linkCardKey, true));
+                view.dispatch(tr.setSelection(TextSelection.create(tr.doc, caret)).setMeta(linkCardKey, true));
                 return true;
             },
         },
@@ -77,7 +76,7 @@ export function closeLinkCard(view: EditorView): void {
 
 // The element the card hangs from, the link's own, or null while no card shows. An edit or a peer's caret in the link
 // draws a new one, so it is read again after each transaction.
-export function linkCardAnchor(state: EditorState, view: EditorView): Element | null {
-    const link = linkCardKey.getState(state) ? linkAt(state, state.selection.from) : null;
+export function linkCardAnchor(view: EditorView): Element | null {
+    const link = linkCardKey.getState(view.state) ? linkAt(view.state, view.state.selection.from) : null;
     return (link && view.nodeDOM(link.from)?.parentElement?.closest('a')) ?? null;
 }

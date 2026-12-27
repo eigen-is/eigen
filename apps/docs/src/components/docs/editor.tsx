@@ -968,7 +968,9 @@ const TiptapEditor = ({
                                                     own div, where a React event from a figure's mark never reaches it. */}
                                                 <div
                                                     className="contents"
-                                                    onMouseOver={(e) => reportCommentHover(editor, commentHover, e)}
+                                                    onMouseOver={(e) =>
+                                                        reportCommentHover(activeEditor, commentHover, e)
+                                                    }
                                                     onMouseLeave={() => commentHover.report(null)}
                                                     onMouseDown={() => commentHover.report(null)}
                                                 >

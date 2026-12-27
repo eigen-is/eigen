@@ -89,12 +89,12 @@ const shownAnchorAt = (target: EventTarget | null): Element | null =>
 export const shownCardIdAt = (target: EventTarget | null): string | null =>
     shownAnchorAt(target)?.getAttribute(SHOWN_CARD_ATTRIBUTE) ?? null;
 
-// From a React handler, as node views stop ProseMirror's events. Nothing while the link card shows, which the comment's
-// would cover.
+// From a React handler, as node views stop ProseMirror's events. No comment card opens while the link card of `editor`
+// shows, which it would cover.
 export function reportCommentHover(editor: Editor, { report }: CommentHover, event: React.MouseEvent): void {
     const anchor = shownAnchorAt(event.target);
     const cardId = anchor?.getAttribute(SHOWN_CARD_ATTRIBUTE);
-    const shows = event.buttons === 0 && !linkCardAnchor(editor.state, editor.view);
+    const shows = event.buttons === 0 && !linkCardAnchor(editor.view);
     report(anchor && cardId && shows ? { cardId, rect: lineUnderPointer(anchor, event) } : null);
 }
 

@@ -150,7 +150,7 @@ test("another tab's edits around a link leave its card, which goes with the link
     const { a, b } = twoTabs(body);
     const href = 'https://eigen.is';
     a.commands.insertContent([{ type: 'text', text: 'docs', marks: [{ type: 'link', attrs: { href } }] }]);
-    const cardOn = () => linkCardAnchor(a.state, a.view)?.textContent;
+    const cardOn = () => linkCardAnchor(a.view)?.textContent;
     await clickLink(a, href);
     expect(cardOn()).toBe('docs');
     b.commands.insertContentAt(1, 'See the ');

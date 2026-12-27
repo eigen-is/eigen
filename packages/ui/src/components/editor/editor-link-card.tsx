@@ -15,8 +15,8 @@ type EditorLinkCardProps = { editor: Editor; onEdit: (link: DocLink) => void };
 export function EditorLinkCard({ editor, onEdit }: EditorLinkCardProps) {
     const anchor = useEditorState({
         editor,
-        // Not the snapshot's editor, which is the one before until a switched-in editor's first transaction.
-        selector: () => linkCardAnchor(editor.state, editor.view),
+        // The snapshot's editor stays the last one until a new editor's first transaction, so this reads the prop.
+        selector: () => linkCardAnchor(editor.view),
         equalityFn: Object.is,
     });
     if (!anchor) return null;
