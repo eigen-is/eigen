@@ -65,12 +65,13 @@ function isSameAuthorAndClose(prev: ChatMessage, curr: ChatMessage): boolean {
     return curr.createdAt.getTime() - prev.createdAt.getTime() < 5 * 60 * 1000;
 }
 
-// The reader is at the newest message, or on the row at the top of the view, scrolled that many pixels into it. Null
-// while the lead is at the top, where nothing moves them.
-type Place = 'newest' | { row: HTMLElement; into: number } | null;
+// The reader is near the newest message, that many pixels above the end, or on the row at the top of the view, scrolled
+// that many pixels into it. Null while the lead is at the top, where nothing moves them.
+type Place = { toEnd: number } | { row: HTMLElement; into: number } | null;
 
 function measurePlace(container: HTMLElement): Place {
-    if (container.scrollHeight - container.scrollTop - container.clientHeight < 100) return 'newest';
+    const toEnd = container.scrollHeight - container.clientHeight - container.scrollTop;
+    if (toEnd < 100) return { toEnd };
     // Below 0 while Safari bounces at the top.
     const top = Math.max(0, container.scrollTop);
     const rows = [...container.querySelectorAll<HTMLElement>('[data-message-id]')];
@@ -132,7 +133,7 @@ export function ChatMessageList({
         [openPicker, subjectsOf],
     );
 
-    const placeRef = useRef<Place>(lead === undefined ? 'newest' : null);
+    const placeRef = useRef<Place>(lead === undefined ? { toEnd: 0 } : null);
     const boxRef = useRef({ width: 0, height: 0 });
     const shownRef = useRef<ChatMessageListProps['messageToShow']>(null);
     // Scrolls to the message asked for once its row is here, else back to the reader's place. It runs as the messages or
@@ -157,8 +158,9 @@ export function ChatMessageList({
             return;
         }
         const place = placeRef.current;
-        if (place === 'newest') container.scrollTop = container.scrollHeight;
-        else if (place?.row.isConnected) container.scrollTop = place.row.offsetTop + place.into;
+        if (!place) return;
+        if ('toEnd' in place) container.scrollTop = container.scrollHeight - container.clientHeight - place.toEnd;
+        else if (place.row.isConnected) container.scrollTop = place.row.offsetTop + place.into;
     }, [messageToShow]);
 
     const newestIdRef = useRef('');
@@ -166,7 +168,8 @@ export function ChatMessageList({
         const newest = messages.at(-1);
         const isNew = newestIdRef.current !== '' && newest?.id !== newestIdRef.current;
         newestIdRef.current = newest?.id ?? '';
-        if (isNew && newest?.author === viewer) placeRef.current = 'newest';
+        const follows = newest?.author === viewer || (placeRef.current && 'toEnd' in placeRef.current);
+        if (isNew && follows) placeRef.current = { toEnd: 0 };
         settle();
     }, [messages, viewer, settle]);
 

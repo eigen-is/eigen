@@ -539,13 +539,21 @@ test("a new message scrolls down a reader at the newest one, and one further up 
     };
     await scrollTo(1500);
     await add('anna-1', ANNA, 2400);
-    expect(list.scrollTop).toBe(2400);
+    expect(list.scrollTop).toBe(1900);
 
     await scrollTo(700);
     await add('anna-2', ANNA, 2800);
     expect(list.scrollTop).toBe(700);
     await add('mine', ME, 3200);
-    expect(list.scrollTop).toBe(3200);
+    expect(list.scrollTop).toBe(2700);
+});
+
+test('an edit or a fresh read moves nobody, not even a reader a little above the newest message', async () => {
+    const messages = saysMany(0, 20);
+    const { list, scrollTo, setProps } = await mountInBox({ messages });
+    await scrollTo(1440);
+    await setProps({ messages: messages.map((message) => ({ ...message })) });
+    expect(list.scrollTop).toBe(1440);
 });
 
 test('a reply to a thread whose reader is at its top leaves them there', async () => {
@@ -562,7 +570,7 @@ test('a reader at the newest message stays there as the list gets narrower', asy
     Object.assign(box, NARROW);
     await scrollTo(2600);
     await observe();
-    expect(list.scrollTop).toBe(4000);
+    expect(list.scrollTop).toBe(3500);
 });
 
 test('a reader further up stays where they are as the list changes size or is hidden for a while', async () => {
