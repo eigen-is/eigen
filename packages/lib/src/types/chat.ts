@@ -23,6 +23,10 @@ export type ChatMessageType = 'message' | 'emote' | 'whisper' | 'system';
 
 export type ChatAttachment = string | AttachmentReference;
 
+// An attachment a composer or a card form holds before it is sent or saved: one that is settled already, a file picked
+// from Drive, or a file from the device. useResolveAttachments turns each into a ChatAttachment.
+export type AttachmentDraft = ChatAttachment | DrivePath | File;
+
 export function isAttachmentReference(a: ChatAttachment): a is AttachmentReference {
     return typeof a === 'object' && a.type === 'reference';
 }

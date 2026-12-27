@@ -4,22 +4,21 @@
 // container must be able to read it, as in chat. A container, such as a document, stays a reference.
 
 import { useCallback } from 'react';
-import type { ChatAttachment } from '../../../types/chat';
-import type { CardAttachmentDraft } from '../../../types/comments';
+import type { AttachmentDraft, ChatAttachment } from '../../../types/chat';
 import { isContainerType } from '../../../types/drive';
 import { toAttachmentReference } from '../../../types/drive-reference';
 import { useCopyToMediaFolder, useUploadFile } from '../../drive';
 
-export function useResolveCardAttachments(
+export function useResolveAttachments(
     ownerId: string,
     mountId: string,
     mediaFolderId: string | null,
-): (drafts: readonly CardAttachmentDraft[]) => Promise<ChatAttachment[]> {
+): (drafts: readonly AttachmentDraft[]) => Promise<ChatAttachment[]> {
     const uploadFile = useUploadFile(ownerId, mountId);
     const { mutateAsync: copyToMediaFolder } = useCopyToMediaFolder(ownerId, mountId);
 
     return useCallback(
-        async (drafts: readonly CardAttachmentDraft[]): Promise<ChatAttachment[]> => {
+        async (drafts: readonly AttachmentDraft[]): Promise<ChatAttachment[]> => {
             const resolved: ChatAttachment[] = [];
             for (const draft of drafts) {
                 if (draft instanceof File) {

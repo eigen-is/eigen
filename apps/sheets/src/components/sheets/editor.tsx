@@ -11,8 +11,9 @@ import { useCopyToMediaFolder, useMediaResolver, useUploadFile } from '@workspac
 import { useDocCommentSearchHalf } from '@workspace/lib/search';
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
 import { columnIndexToLabel, isMediaName } from '@workspace/lib/sheets';
+import type { AttachmentDraft } from '@workspace/lib/types/chat';
 import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
-import type { CardAttachmentDraft, CardFormPatch } from '@workspace/lib/types/comments';
+import type { CardFormPatch } from '@workspace/lib/types/comments';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isImageMime } from '@workspace/lib/types/file-kinds';
 import type { Reference } from '@workspace/lib/types/owner';
@@ -277,7 +278,7 @@ export function SheetEditor({
     );
 
     const handleSaveNew = useCallback(
-        async (patch: CardFormPatch, attachments?: CardAttachmentDraft[], assignee?: Reference | null) => {
+        async (patch: CardFormPatch, attachments?: AttachmentDraft[], assignee?: Reference | null) => {
             if (!addTargetCell || !workbookRef.current) return false;
             const cell = addTargetCell;
             const card = await createCard({ title: addInitialTitle, ...patch, attachments, assignee }, ({ id }) => {
