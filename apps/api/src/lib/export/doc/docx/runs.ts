@@ -10,7 +10,7 @@ import { escapeXml, escapeXmlText, stripNonXmlChars } from '@workspace/lib/xml';
 import { writeOmml } from '@workspace/math';
 import { cssColorToHex, isTransparentCssColor } from '../../../document/colors';
 import { readStoredEquation } from '../../../document/equation';
-import { cssPt, halfPoints, SMALL_LOOK, twips } from '../../../document/looks';
+import { cssPt, halfPoints, QUOTE_LOOK, SMALL_LOOK, twips } from '../../../document/looks';
 import { proseValue } from '../../../document/prose-css';
 import { uriReference } from '../../../ooxml/opc';
 import type { StyleId } from '../../../ooxml/wordml';
@@ -92,7 +92,7 @@ export const INLINES = new Map<
         'footnote',
         (node, _linked, context, style) => {
             const id = context.pkg.footnotes.push(node);
-            const props: RunProps = { style: 'FootnoteReference' };
+            const props = withQuoteLook({ style: 'FootnoteReference' }, context, style);
             useFace(context.pkg, props, style);
             return `<w:r><w:rPr>${rPrXml(props)}</w:rPr><w:footnoteReference w:id="${id}"/></w:r>`;
         },
@@ -136,10 +136,21 @@ function runXml(
     context: Context,
     style: StyleId | undefined,
 ): string {
-    const props = runProps(node.marks ?? [], linked, context);
+    const props = withQuoteLook(runProps(node.marks ?? [], linked, context), context, style);
     useFace(context.pkg, props, style);
     const rPr = rPrXml(props);
     return `<w:r>${rPr && `<w:rPr>${rPr}</w:rPr>`}${content}</w:r>`;
+}
+
+// In a quote, a run in a paragraph of another style takes the quote's italic and color directly, as its paragraph takes
+// the bar, where neither its marks nor its styles set their own.
+export function withQuoteLook(props: RunProps, { pkg, quotes }: Context, style: StyleId | undefined): RunProps {
+    if (quotes === 0 || style === 'Quote') return props;
+    const paragraph = style && pkg.styles.get(style)?.rPr;
+    const character = props.style && pkg.styles.get(props.style)?.rPr;
+    const italic = (QUOTE_LOOK.italic && !paragraph?.italic) || undefined;
+    const color = paragraph?.color || character?.color ? undefined : QUOTE_LOOK.color;
+    return { ...props, italic: props.italic ?? italic, color: props.color ?? color };
 }
 
 // Runs that share a link share one w:hyperlink.
