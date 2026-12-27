@@ -1238,7 +1238,7 @@ test.each([
     expect(body.state.doc.childCount).toBe(phone ? 2 : 1);
 });
 
-// TipTap applies fresh options as an update of the view, which writes what a plugin repaired after a peer's edit.
+// TipTap applies fresh options as an update of the view, which asks every plugin for its decorations again.
 test('a render of the page applies no options to the mounted editor', async () => {
     await render(WRITER);
     const setOptions = spyOn(bodyEditor(), 'setOptions');

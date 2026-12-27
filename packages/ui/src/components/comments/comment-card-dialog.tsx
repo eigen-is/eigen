@@ -53,5 +53,6 @@ export function lifecycleCardDetailProps(
         onResolve: (chatName, next, title) => resolveComment.mutate({ chatName, status: next, title }),
         onAssign: (chatName, assignee, title) => assignComment.mutate({ chatName, assignee, title }),
         onDelete: lifecycle.requestDelete,
+        onDraftChange: lifecycle.setHasDraft,
     };
 }

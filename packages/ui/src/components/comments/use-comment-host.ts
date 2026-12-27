@@ -26,12 +26,19 @@ export type CommentLifecycleBundle = ReturnType<typeof useCommentLifecycle> & {
     openCardForEdit: (cardId: string) => void;
     openCardEditing: boolean;
     setOpenCardEditing: (editing: boolean) => void;
+    setHasDraft: (hasDraft: boolean) => void;
 };
+
+type Opener = 'click' | 'follow';
 
 export type CommentHost = {
     lifecycle: CommentLifecycleBundle;
-    // Whether the open thread was opened here, rather than by a link or a reload.
-    clicked: boolean;
+    // What opened the open thread: a click here or the person you follow. Undefined for a link or a reload.
+    openedBy: Opener | undefined;
+    // Whether the open thread holds an unsent reply, which is lost as the thread closes.
+    hasDraft: boolean;
+    // Opens a thread the person you follow opened, if this document has a comment for it.
+    openFollowed: (chatName: string) => void;
     showList: (panel: DocumentPanel) => void;
     close: () => void;
 };
@@ -49,20 +56,23 @@ export function useCommentHost({ listPanel, ...lifecycleArgs }: CommentHostArgs)
     );
     const lifecycle = useCommentLifecycle({ ...lifecycleArgs, chat });
     const { cards, allComments, openCard, chatMissing } = lifecycle;
-    const [clickedChat, setClickedChat] = useState<string | null>(null);
-    // A click marks its thread until the thread closes, so forward to it again is a landing.
+    const [opened, setOpened] = useState<{ chat: string; by: Opener } | null>(null);
+    // A thread keeps what opened it until it closes, so forward to it again is a landing.
     const [shownChat, setShownChat] = useState(chat);
     if (chat !== shownChat) {
         setShownChat(chat);
-        if (!chat) setClickedChat(null);
+        if (!chat) setOpened(null);
     }
     // Edit mode is pinned to a card id, so Edit can name a card before the URL opens it.
     const [editCardId, setEditCardId] = useState<string | null>(null);
+    const [hasDraft, setHasDraft] = useState(false);
 
-    const openThread = (chatName: string) => {
-        setClickedChat(chatName);
+    const openThread = (chatName: string, by: Opener = 'click') => {
+        setOpened({ chat: chatName, by });
         history.open({ panel, chat: chatName });
     };
+    // The server's row of a comment, which outlives its card.
+    const hasRow = (chatName: string) => allComments.some((entry) => entry.chatName === chatName);
     const closeThread = () => (listPanel ? history.open({ panel: listPanel }) : history.close());
     const openCardNow = (cardId: string | null) => {
         if (!cardId) closeThread();
@@ -102,7 +112,7 @@ export function useCommentHost({ listPanel, ...lifecycleArgs }: CommentHostArgs)
             openChat: (chatName, openCardById = setOpenCardId) => {
                 const cardId = findCardIdByChatName(cards, chatName);
                 if (cardId) openCardById(cardId);
-                else if (allComments.some((e) => e.chatName === chatName)) openThread(chatName);
+                else if (hasRow(chatName)) openThread(chatName);
             },
             openCardForEdit: (cardId) => {
                 setEditCardId(cardId);
@@ -110,8 +120,13 @@ export function useCommentHost({ listPanel, ...lifecycleArgs }: CommentHostArgs)
             },
             openCardEditing: !!openCardId && openCardId === editCardId,
             setOpenCardEditing: (editing) => setEditCardId(editing ? openCardId : null),
+            setHasDraft,
         },
-        clicked: !!chat && chat === clickedChat,
+        hasDraft,
+        openedBy: chat && chat === opened?.chat ? opened.by : undefined,
+        openFollowed: (chatName) => {
+            if (findCardIdByChatName(cards, chatName) || hasRow(chatName)) openThread(chatName, 'follow');
+        },
         showList: (next) => history.open({ panel: next }),
         close: history.close,
     };

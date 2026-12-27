@@ -482,6 +482,8 @@ const TiptapEditor = ({
         doc: yDoc,
         activeCardIds: activeComments.ids,
         ready: activeComments.ready,
+        provider,
+        follow,
         // A list row, an activity row and a landing select the comment's anchor in the body, and scroll it level with
         // the comment's block in the thread beside it, whose top is the scroller's.
         reveal: (cardId, growPx) => {
