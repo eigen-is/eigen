@@ -8,6 +8,7 @@ import type { Param } from '../eval/signature';
 import { ANYWHERE, PART, Prepare, Read, slotOf } from '../eval/signature';
 import {
     EXCEL_ARRAY_FUNCTIONS,
+    EXCEL_BARE_FUNCTIONS,
     EXCEL_FUTURE_FUNCTIONS,
     EXCEL_WORKSHEET_FUNCTIONS,
     FUTURE_PREFIX,
@@ -297,7 +298,7 @@ function spellOut(
     let name = text;
     if (own !== undefined) name = PARAMETER + own;
     else if (EXCEL_WORKSHEET_FUNCTIONS.has(text)) name = WORKSHEET_PREFIX + text;
-    else if (EXCEL_FUTURE_FUNCTIONS.has(text)) name = FUTURE_PREFIX + text;
+    else if (EXCEL_FUTURE_FUNCTIONS.has(text) && !EXCEL_BARE_FUNCTIONS.has(text)) name = FUTURE_PREFIX + text;
     // A foreign function's marks go lower case, as a file stores them, the name after them as it is.
     else if (text.charCodeAt(0) === UNDERSCORE) name = text.replace(FOREIGN, (prefix) => prefix.toLowerCase());
     return next === null && name === text ? node : remade(node, next ?? children, name);
