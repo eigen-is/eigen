@@ -5,26 +5,25 @@
 import type { LucideIcon } from 'lucide-react';
 import { Copy, Pencil, Unlink } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
-import { cn } from '../lib/utils';
 import { Popover, PopoverContent } from './popover';
 
-type LinkCardProps = Omit<ComponentProps<typeof PopoverContent>, 'children'> & {
+type LinkCardProps = Omit<ComponentProps<typeof PopoverContent>, 'children' | 'className'> & {
     // A PopoverAnchor, or an element around one.
     anchor: ReactNode;
     // Missing for an address no browser opens.
     open?: { label: string; onOpen: () => void };
-    // Missing for someone who can't edit. Only an address can be copied, which a link to a cell range has none of.
+    // Missing for someone who can't edit. A link to a cell range has no address to copy.
     edit?: { onCopy?: () => void; onEdit: () => void; onRemove: () => void };
     // Escape was pressed.
     onClose: () => void;
 };
 
-export function LinkCard({ anchor, open, edit, onClose, className, ...content }: LinkCardProps) {
+export function LinkCard({ anchor, open, edit, onClose, ...content }: LinkCardProps) {
     const toolbarButton = (Icon: LucideIcon, label: string, onClick: () => void) => (
         <button
             type="button"
             aria-label={label}
-            className="p-1.5 pointer-coarse:p-2.5 cursor-pointer hover:bg-accent"
+            className="shrink-0 p-1.5 pointer-coarse:p-2.5 cursor-pointer hover:bg-accent"
             onClick={onClick}
         >
             <Icon className="size-4" aria-hidden="true" />
@@ -39,12 +38,10 @@ export function LinkCard({ anchor, open, edit, onClose, className, ...content }:
                 // Radix's role="dialog" reads as a modal to useDialogOpen, which turns off the find bar's keys.
                 role="toolbar"
                 aria-label="Link"
-                side="bottom"
                 align="start"
                 hideWhenDetached
-                className={cn('flex w-auto flex-row items-center overflow-hidden py-0.5 px-2 text-sm', className)}
+                className="flex w-auto max-w-(--radix-popover-content-available-width) flex-row items-center overflow-hidden py-0.5 px-2 text-sm"
                 onOpenAutoFocus={(event) => event.preventDefault()}
-                onCloseAutoFocus={(event) => event.preventDefault()}
                 // The host's own press handling decides when the card goes.
                 onInteractOutside={(event) => event.preventDefault()}
                 // Radix hears Escape on the document's capture phase, so the key closes the card and stops there.
@@ -54,7 +51,7 @@ export function LinkCard({ anchor, open, edit, onClose, className, ...content }:
                 {open && (
                     <button
                         type="button"
-                        className="ml-2 mr-1.5 self-stretch cursor-pointer whitespace-nowrap hover:text-primary"
+                        className="ml-2 mr-1.5 self-stretch cursor-pointer truncate hover:text-primary"
                         onClick={open.onOpen}
                     >
                         {open.label}

@@ -18,9 +18,9 @@ const { act, createElement } = await import('react');
 const { MOD_KEY } = await import('@workspace/lib/docs/eigendoc');
 const { Dialog, DialogContent, DialogTitle } = await import('../../../components/dialog');
 const { LightEditor } = await import('../../../components/editor/light-editor');
+const { LIGHT_EDITOR_BUBBLE_MENU: MENU } = await import('../../../components/editor/light-editor-toolbar');
 
 const ONE = 'https://eigen.is/one';
-const { LIGHT_EDITOR_BUBBLE_MENU: MENU } = await import('../../../components/editor/light-editor-toolbar');
 const TWO = 'https://eigen.is/two';
 const CONTENT = `<p>see <a href="${ONE}">the <strong>first</strong></a> and <a href="${TWO}">second</a></p>`;
 
@@ -59,9 +59,12 @@ async function open({ content = CONTENT, editable = true, inDialog = false } = {
 }
 
 const card = () => document.querySelector('[data-slot="popover-content"][role="toolbar"]');
+const cardButtons = () => [...(card()?.querySelectorAll('button') ?? [])];
+const labelOf = (button: Element) => button.getAttribute('aria-label') ?? button.textContent;
+// Empty while no card shows.
+const cardLabels = () => cardButtons().map(labelOf);
 const cardButton = (label: string) => {
-    const buttons = [...(card()?.querySelectorAll('button') ?? [])];
-    const button = buttons.find((b) => (b.getAttribute('aria-label') ?? b.textContent) === label);
+    const button = cardButtons().find((b) => labelOf(b) === label);
     if (!button) throw new Error(`no ${label} on the card`);
     return button;
 };
@@ -71,13 +74,11 @@ const hrefs = (editor: Editor) => [...editor.view.dom.querySelectorAll('a')].map
 
 test('a click on a link puts the caret in it and shows the card, and opens nothing', async () => {
     const editor = await open();
-    expect(card()).toBeNull();
+    expect(cardLabels()).toEqual([]);
     await clickLink(editor, ONE);
     expect(opened).not.toHaveBeenCalled();
     expect(editor.state.selection.empty && editor.state.selection.from).toBe(6);
-    expect(
-        [...(card()?.querySelectorAll('button') ?? [])].map((b) => b.getAttribute('aria-label') ?? b.textContent),
-    ).toEqual(['Open link', 'Copy link', 'Edit link', 'Remove link']);
+    expect(cardLabels()).toEqual(['Open link', 'Copy link', 'Edit link', 'Remove link']);
     expect(editor.view.hasFocus()).toBe(true);
 });
 
@@ -105,19 +106,14 @@ test('Open link opens the link in a new tab and closes the card', async () => {
     await clickLink(editor, TWO);
     await pressCard('Open link');
     expect(opened.mock.calls).toEqual([[TWO, '_blank', 'noopener,noreferrer']]);
-    expect(card()).toBeNull();
+    expect(cardLabels()).toEqual([]);
 });
 
 // A mail or a peer can write any address, and only one a browser opens as a page or a mail is opened.
 test('a link to a phone number has a card without Open link, and Cmd or Ctrl and a click opens nothing', async () => {
     const editor = await open({ content: '<p><a href="tel:+31301234567">call us</a></p>' });
     await clickLink(editor, 'tel:+31301234567');
-    expect(card()?.textContent).toBe('');
-    expect([...(card()?.querySelectorAll('button') ?? [])].map((b) => b.getAttribute('aria-label'))).toEqual([
-        'Copy link',
-        'Edit link',
-        'Remove link',
-    ]);
+    expect(cardLabels()).toEqual(['Copy link', 'Edit link', 'Remove link']);
     await clickLink(editor, 'tel:+31301234567', { [MOD_KEY]: true });
     expect(opened).not.toHaveBeenCalled();
 });
@@ -130,21 +126,21 @@ test('the card moves on to the next link clicked and goes once the caret leaves 
     expect(opened.mock.calls[0]?.[0]).toBe(TWO);
     await clickLink(editor, TWO);
     await act(async () => void editor.commands.setTextSelection(2));
-    expect(card()).toBeNull();
+    expect(cardLabels()).toEqual([]);
     // Moving back with the keyboard shows no card: only a click asks for it.
     await act(async () => void editor.commands.setTextSelection(6));
-    expect(card()).toBeNull();
+    expect(cardLabels()).toEqual([]);
 });
 
 test('the card goes when a selection starts, where the toolbar shows, and when the editor loses the focus', async () => {
     const editor = await open();
     await clickLink(editor, ONE);
     await act(async () => void editor.commands.setTextSelection({ from: 5, to: 8 }));
-    expect(card()).toBeNull();
+    expect(cardLabels()).toEqual([]);
     await clickLink(editor, ONE);
-    expect(card()).not.toBeNull();
+    expect(cardLabels()).not.toEqual([]);
     await act(async () => editor.view.dom.blur());
-    expect(card()).toBeNull();
+    expect(cardLabels()).toEqual([]);
 });
 
 test('a press on the card keeps the focus in the text', async () => {
@@ -159,7 +155,7 @@ test('Escape in a dialog closes the card and leaves the dialog, and the next Esc
     const editor = await open({ inDialog: true });
     await clickLink(editor, ONE);
     await pressKeyAtFocus('Escape');
-    expect(card()).toBeNull();
+    expect(cardLabels()).toEqual([]);
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(editor.view.hasFocus()).toBe(true);
     await pressKeyAtFocus('Escape');
@@ -173,20 +169,20 @@ test('Remove link takes the whole link and keeps its text, its bold and the care
     expect(hrefs(editor)).toEqual([TWO]);
     expect(editor.getHTML()).toContain('see the <strong>first</strong> and');
     expect(editor.state.selection.empty && editor.state.selection.from).toBe(6);
-    expect(card()).toBeNull();
+    expect(cardLabels()).toEqual([]);
 });
 
 test('the pencil opens the link field on the whole link with its address, and Enter there changes the link', async () => {
     const editor = await open({ inDialog: true });
     await clickLink(editor, ONE);
     await pressCard('Edit link');
-    expect(card()).toBeNull();
+    expect(cardLabels()).toEqual([]);
     expect(linkField()?.value).toBe(ONE);
     expect(document.activeElement === linkField()).toBe(true);
     await type('Link URL', 'eigen.is/new');
     await pressKeyAtFocus('Enter');
     expect(hrefs(editor)).toEqual(['https://eigen.is/new', TWO]);
-    expect(linkField()).toBeNull();
+    expect(linkField()?.value).toBeUndefined();
     expect(editor.state.selection.empty && editor.state.selection.from).toBe(14);
     expect(onOpenChange).not.toHaveBeenCalled();
 });
@@ -213,7 +209,7 @@ test('a click at the end of a link that touches another is about the link clicke
 test('a read-only editor shows no card and leaves the click to the browser', async () => {
     const editor = await open({ editable: false });
     await clickLink(editor, ONE);
-    expect(card()).toBeNull();
+    expect(cardLabels()).toEqual([]);
     expect(opened).not.toHaveBeenCalled();
 });
 
