@@ -125,7 +125,7 @@ function ChatRoomView() {
             width="detail"
             rightSlot
             title="Attachments"
-            actions={<DriveViewControls />}
+            actions={<DriveViewControls narrow />}
             onClose={attachments.close}
             fill
         >

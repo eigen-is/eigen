@@ -390,6 +390,8 @@ test('the toggle opens the files beside the messages in the order Drive sorts th
     expect(columnBar()).toBe('Attachments');
     expect(fileNames()).toEqual(['attic.png', 'beach.png']);
     expect(document.querySelector('[role="grid"]')?.textContent).not.toContain('Owner');
+    // The column is too narrow for a date column to sort by, so its menu sorts, in the list too.
+    expect(document.querySelectorAll('[data-slot="detail-column"] button[aria-label="View options"]').length).toBe(1);
     expect(messagesHidden()).toBe(false);
 
     await clickButton('Attachments');

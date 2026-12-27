@@ -88,13 +88,13 @@ function SortMenuItems({ sort, dateLabel }: DriveViewControlsProps) {
 }
 
 // The sort menu and the list or grid switch. The layout always follows the shared view preference, and the
-// sort does unless the listing keeps its own.
-export function DriveViewControls({ sort, dateLabel }: DriveViewControlsProps) {
+// sort does unless the listing keeps its own. On a phone, or in a column as narrow as one, both fold into a ⋮.
+export function DriveViewControls({ sort, dateLabel, narrow }: DriveViewControlsProps & { narrow?: boolean }) {
     const isMobile = useIsMobile();
     const { mode, setMode } = useDriveViewPreferences();
     const { key: sortKey } = useDriveSort(sort);
 
-    if (isMobile) {
+    if (isMobile || narrow) {
         return (
             <DropdownMenu>
                 <KebabTrigger title="View options" />
