@@ -92,6 +92,26 @@ describe('a style and its parents', () => {
         expect(search).toHaveBeenCalledTimes(1);
     });
 
+    test('the parents of a parent many styles share are walked once', () => {
+        const deep = Array.from({ length: 50 }, (_, index) => style(`S${index}`, `S${index + 1}`)).join('');
+        const common = parsed(stylesPart(deep + style('S50', undefined, weight('bold'))));
+        const parents = xmlElements(present(xmlElements(common)[0], 'the styles'));
+        const searches = parents.map((parent) => spyOn(parent.children, 'find'));
+        const names = Array.from({ length: 1000 }, (_, index) => `P${index}`);
+        const styles = odfStyles(parsed(contentPart('', names.map((name) => style(name, 'S0')).join(''))), common);
+        expect(new Set(names.map((name) => weightOf(styles, name)))).toEqual(new Set(['bold']));
+        expect(searches.map((search) => search.mock.calls.length)).toEqual(parents.map(() => 1));
+    });
+
+    test('a style in a loop answers the same whichever is asked first', () => {
+        const loop = style('A', 'B') + style('B', 'C', weight('bold')) + style('C', 'A', weight('normal'));
+        for (const order of ['ABC', 'BCA', 'CAB']) {
+            const styles = stylesOf('', loop);
+            const weights = new Map([...order].map((name) => [name, weightOf(styles, name)]));
+            expect(['A', 'B', 'C'].map((name) => weights.get(name))).toEqual(['bold', 'bold', 'normal']);
+        }
+    });
+
     test('a chain of 20,000 parents is cut', () => {
         const chain = Array.from({ length: 20_000 }, (_, index) => style(`S${index}`, `S${index + 1}`)).join('');
         expect(stylesOf('', chain).chain('paragraph', 'S0').styles.length).toBeLessThan(100);
