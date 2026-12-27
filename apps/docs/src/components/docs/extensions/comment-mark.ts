@@ -128,9 +128,8 @@ function lineUnderPointer(anchor: Element, { clientX, clientY }: React.MouseEven
     return line ?? anchor.getBoundingClientRect();
 }
 
-// A node that holds a card attribute and is selected alone takes the new card there. Any other selection takes it as the
-// comment mark on its text. Either joins the cards already there. False, with nothing written, when the selection holds
-// nothing to anchor on.
+// A node that holds a card attribute and is selected alone takes the new card there, any other selection as the comment
+// mark on its text. False, with nothing written, when the selection holds nothing to anchor on.
 export function addCommentAnchor(editor: Editor, cardId: string): false | undefined {
     if (!canAnchorComment(editor.state)) return false;
     const { doc, selection, tr } = editor.state;
@@ -235,9 +234,8 @@ function buildDecorations(doc: Node, { resolvedIds, colorMap, openId }: CommentC
             const attrs = open && figure ? { class: 'eigen-search-ring-active' } : {};
             decorations.push(Decoration.node(pos, end, attrs, { cardId: markId, color: colorMap.get(markId) }));
         }
-        if (figure) continue;
         // Resolved text has no highlight, so the open mark is all that shows where its comment sits.
-        if (!open && !cardId) continue;
+        if (figure || (!open && !cardId)) continue;
         const color = open || !cardId ? undefined : colorMap.get(cardId);
         const target = node.isText ? cardId : undefined;
         decorations.push(

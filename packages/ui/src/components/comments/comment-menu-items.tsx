@@ -1,5 +1,5 @@
 // The rows of a comment's or a board card's menu: view, edit, color, assign, resolve or reopen, and delete, or Add
-// when nothing has a comment yet. A card's own menu draws them alone; a host's menu, such as a cell's, draws them in
+// alone without a comment. A card's own menu draws them alone; a host's menu, such as a cell's, draws them in
 // its groups.
 
 import { useMyReference } from '@workspace/lib/auth';

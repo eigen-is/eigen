@@ -1,4 +1,4 @@
-// A comment's right-click menu, such as a mark's in docs or a card's on a board: the shared comment rows at the
+// A comment's right-click menu, such as a row's in the comments column or a card's on a board: the shared comment rows at the
 // pointer, bound to the comment lifecycle bundle. CommentLifecycleDialogs mounts it beside the delete confirm.
 
 import type { useContextMenu } from '../context-menu';

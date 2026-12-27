@@ -2022,17 +2022,34 @@ const threadLayer = () => document.querySelector('[data-slot="detail-column"] .a
 const threadText = () => threadLayer()?.textContent ?? '';
 const panelParam = () => new URLSearchParams(routerHistory.location.search).get('panel');
 
-test.each([
+// An equation in a paragraph of its own, at the start of the body.
+function writeEquation() {
+    const paragraph = new Y.XmlElement('paragraph');
+    const equation = new Y.XmlElement('equation');
+    equation.setAttribute('mathml', '<math xmlns="http://www.w3.org/1998/Math/MathML"><mi>x</mi></math>');
+    paragraph.insert(0, [equation]);
+    doc.getXmlFragment('default').insert(0, [paragraph]);
+}
+
+const COMMENTED_NODES: [string, () => void][] = [
     ['an image', writeFigure],
     ['a chart', writeChart],
     ['a text box', writeTextBox],
-])('the comment mark on %s opens its thread in the comments column', async (_, writeNode) => {
+    ['an equation', writeEquation],
+];
+
+function writeCommentedNode(writeNode: () => void) {
     writeNode();
     const paragraph = doc.getXmlFragment('default').get(0);
     const node = paragraph instanceof Y.XmlElement ? paragraph.get(0) : null;
     if (!(node instanceof Y.XmlElement)) throw new Error('no node');
     node.setAttribute('commentCardId', 'c1');
     writeCard();
+    return node;
+}
+
+test.each(COMMENTED_NODES)('the comment mark on %s opens its thread in the comments column', async (_, writeNode) => {
+    writeCommentedNode(writeNode);
     await render({ ...WRITER, chatFolderId: 'chat' });
     const mark = bodyView()?.querySelector<HTMLElement>('button[aria-label="Open comment"]');
     if (!mark) throw new Error('no comment mark');
@@ -2045,12 +2062,7 @@ test.each([
 
 // The image's menu asks before it deletes a comment, as a card's own menu does.
 test("Delete comment on an image's menu asks first: Cancel keeps the comment, Delete takes it off", async () => {
-    writeFigure();
-    const paragraph = doc.getXmlFragment('default').get(0);
-    const figure = paragraph instanceof Y.XmlElement ? paragraph.get(0) : null;
-    if (!(figure instanceof Y.XmlElement)) throw new Error('no figure');
-    figure.setAttribute('commentCardId', 'c1');
-    writeCard();
+    const figure = writeCommentedNode(writeFigure);
     await render(WRITER);
     const deleteComment = async () => {
         await act(async () =>
@@ -2099,31 +2111,6 @@ test("a right-click on commented text offers Add comment beside the comment's ro
         'Delete comment',
     ]);
 });
-
-// An equation in a paragraph of its own, at the start of the body.
-function writeEquation() {
-    const paragraph = new Y.XmlElement('paragraph');
-    const equation = new Y.XmlElement('equation');
-    equation.setAttribute('mathml', '<math xmlns="http://www.w3.org/1998/Math/MathML"><mi>x</mi></math>');
-    paragraph.insert(0, [equation]);
-    doc.getXmlFragment('default').insert(0, [paragraph]);
-}
-
-const COMMENTED_NODES: [string, () => void][] = [
-    ['an image', writeFigure],
-    ['a chart', writeChart],
-    ['a text box', writeTextBox],
-    ['an equation', writeEquation],
-];
-
-function writeCommentedNode(writeNode: () => void) {
-    writeNode();
-    const paragraph = doc.getXmlFragment('default').get(0);
-    const node = paragraph instanceof Y.XmlElement ? paragraph.get(0) : null;
-    if (!(node instanceof Y.XmlElement)) throw new Error('no node');
-    node.setAttribute('commentCardId', 'c1');
-    writeCard();
-}
 
 test.each(COMMENTED_NODES)(
     'a right-click on %s with a comment offers another beside its rows',
