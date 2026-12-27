@@ -43,7 +43,6 @@ An agent can't do this; it needs a person with Excel or Google Sheets. It's a do
 
 Verified, user-visible, bounded.
 
-- [ ] **Deleting the open comment from the cell's menu leaves its thread open** (S): It then reads "This comment was deleted", where every other delete closes the thread. Seen in a test with a mocked grid, not in a browser. The menu mounts a `DeleteCommentDialog` of its own (`useSheetContextMenu.tsx`); asking through the bundle's `requestDelete` closes it and saves the second dialog, but the focus has to go back to the grid (`useCellEditorRefocus`).
 - [ ] **On touch, the first tap in a cell's long-press menu does nothing**: the press leaves `useLongPress` waiting to swallow one click, and the menu is mounted inside the cell area that waits (`cellMenuAnchor` in `components/SheetOverlay/index.tsx`), so that click is the first tap on a row; the second works. The row and column headers mount theirs beside the pressed element, where a first tap works: do the same. Seen with synthetic touch in headless Chrome, not on a phone. **S**
 
 - [ ] **A plain number typed into a percent cell is not a percent**: in a cell formatted as a percent, a typed `7` is held as 7 and shows as 700%, where Google Sheets shows 7.00% and Excel 7%. `formatAfter` (`engine/format.ts`) keeps the percent format, and the typing writer (`typedValue` in `state/writers/typing.ts`) would divide the plain number by 100. **S**

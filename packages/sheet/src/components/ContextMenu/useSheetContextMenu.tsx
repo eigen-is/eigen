@@ -386,11 +386,11 @@ function CommentItems({ part }: { part: 'rows' | 'delete' }) {
             onAddComment={onAddComment && (() => hooks.current.onAddComment?.(row, col))}
             onDelete={
                 onDeleteComment && item
-                    ? (cardId) =>
+                    ? () =>
                           showDialog(
                               <DeleteCommentAsk
                                   title={item.card.title}
-                                  onDelete={() => hooks.current.onDeleteComment?.(cardId)}
+                                  onDelete={() => hooks.current.onDeleteComment?.(item.card)}
                               />,
                           )
                     : undefined
