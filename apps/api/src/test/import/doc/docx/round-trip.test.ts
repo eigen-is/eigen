@@ -788,6 +788,52 @@ describe("a heading's italic", () => {
     });
 });
 
+// The writer gives each run of a block that isn't in the Quote style the quote's italic and color, and the reader takes
+// them off again.
+describe('a block in a quote that keeps its own style', () => {
+    const red = { type: 'textStyle', attrs: { color: '#ff0000' } };
+    const inline = [
+        { type: 'text', text: 'Plain ' },
+        { type: 'text', text: 'red', marks: [red] },
+        { type: 'text', text: ' bold', marks: [{ type: 'bold' }] },
+    ];
+    const upright = { type: 'text', text: 'upright', marks: [{ type: 'italic' }] };
+    const headingOf = (level: number, ...content: JSONContent[]) => ({ type: 'heading', attrs: { level }, content });
+    test.each<[string, JSONContent]>([
+        ...[1, 2, 3, 4, 5, 6].map((level): [string, JSONContent] => [`Heading ${level}`, headingOf(level, ...inline)]),
+        ['Heading 6 with an italic mark', headingOf(6, ...inline, upright)],
+        ['the title', { type: 'title', content: inline }],
+        ['the subtitle', { type: 'subtitle', content: inline }],
+        ['a heading in a list item', bullets([p('One'), headingOf(2, ...inline)])],
+        ['a heading with a page number', headingOf(2, ...inline, { type: 'pageNumber' })],
+        [
+            'tasks',
+            {
+                type: 'taskList',
+                content: [true, false].map((checked) => ({
+                    type: 'taskItem',
+                    attrs: { checked },
+                    content: [{ type: 'paragraph', content: inline }],
+                })),
+            },
+        ],
+        ['code', code('const a = 1; // one')],
+    ])('%s comes back', async (_name, block) => {
+        const { source, json } = await roundTrip([quote(p('Said'), block, p('Done'))]);
+        expect(stored(json)).toEqual(stored(expected(source, json)));
+    });
+
+    test.each(['block', 'wrap-left'])(
+        "a %s figure's caption comes back, with no look of the quote's",
+        async (layout) => {
+            const chart = { type: 'chart', attrs: { ...sampleChartParts('column'), layout, caption: 'Figure 1' } };
+            const { json } = await roundTrip([quote(p('Said'), { type: 'paragraph', content: [chart] }, p('Done'))]);
+            expect(nodesOfType(json, 'chart').map((node) => node.attrs?.['caption'])).toEqual(['Figure 1']);
+            expect([...marksOfType(json, 'italic'), ...marksOfType(json, 'textStyle')]).toEqual([]);
+        },
+    );
+});
+
 // Google Docs drops every custom style, so the code block's language and the mark of a header cell beside a body cell,
 // which comes back a body cell in the header's grey; a page break in a table cell; a link's title.
 // It keeps one placeholder for the export's media, so names don't say which image is which. The recording predates

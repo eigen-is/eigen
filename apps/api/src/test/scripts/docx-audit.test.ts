@@ -638,6 +638,33 @@ describe('both sides', () => {
         expect(marked(written)).toEqual(marked(held));
         expect(written.headings).toEqual(held.headings);
     });
+
+    test("the quote's look on a block that keeps its style in a quote is no mark, a color of the user's is", () => {
+        const content = [
+            { type: 'text', text: 'Plain ' },
+            { type: 'text', text: 'red', marks: [{ type: 'textStyle', attrs: { color: '#ff0000' } }] },
+        ];
+        const done = { type: 'taskItem', attrs: { checked: true }, content: [{ type: 'paragraph', content }] };
+        const json: JSONContent = {
+            type: 'doc',
+            content: [
+                {
+                    type: 'blockquote',
+                    content: [
+                        ...[1, 5, 6].map((level) => ({ type: 'heading', attrs: { level }, content })),
+                        { type: 'title', content },
+                        { type: 'taskList', content: [done] },
+                    ],
+                },
+            ],
+        };
+        const docx = writeDocx(
+            { json, bands: {}, page: DEFAULT_PAGE_SETUP, style: DEFAULT_NORMAL_STYLE },
+            { title: 'Quote', media: [], lost: () => {} },
+        );
+        const { marks } = auditSource(docx);
+        expect([marks.get('italic') ?? [], marks.get('color')]).toEqual([[], Array(5).fill('red')]);
+    });
 });
 
 describe('comparing', () => {
