@@ -1,11 +1,15 @@
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
+import { costRatio } from '@workspace/lib/test/cost-ratio';
+import { countCalls } from '@workspace/lib/test/count-calls';
 import { ApiError } from '../../../../lib/core/errors';
 import { writeZip } from '../../../../lib/core/zip';
 import * as blocks from '../../../../lib/import/doc/blocks';
+import * as links from '../../../../lib/import/doc/links';
 import { readOdt } from '../../../../lib/import/doc/odt/from-odt';
 import * as tableGrid from '../../../../lib/import/doc/table-grid';
 import type { OdtParts } from '../../../fixtures/odf';
 import { buildOdt, contentPart, ODT_TYPE, readParts, shapeOfParts } from '../../../fixtures/odf';
+import { countXmlScans } from '../../../fixtures/xml-scans';
 
 const TOO_LARGE: [number, string] = [413, 'This document is too large to import'];
 const INVALID: [number, string] = [400, 'Not a valid odt file'];
@@ -75,6 +79,59 @@ describe('a small file that asks for much is refused before it gets it', () => {
         const wide = `<table:table-cell table:number-columns-spanned="${HUGE}" table:number-rows-spanned="${HUGE}"><text:p>a</text:p></table:table-cell>`;
         const shape = shapeOfParts({ body: table(row('', wide) + row('', cell + cell)) });
         expect(shape).toBe('table[tr[td2x1[p[a] p[a] p[a]]]]');
+    });
+});
+
+// Each file names one costly thing from many places. Working it out at each of them would take minutes.
+describe('what many places name is worked out once', () => {
+    const paragraph = (name: string, parent: string, attributes = '') =>
+        `<style:style style:name="${name}" style:family="paragraph" style:parent-style-name="${parent}" ${attributes}/>`;
+    const each = (count: number, write: (index: number) => string) =>
+        Array.from({ length: count }, (_, i) => write(i)).join('');
+    // Every paragraph has a style of its own, whose parent is the costly one or a plain one.
+    const inherited = (attributes: string) => (parent: string) => ({
+        common: paragraph('Costly', '', attributes) + paragraph('Plain', ''),
+        automatic: each(6000, (index) => paragraph(`P${index}`, parent)),
+        body: each(6000, (index) => `<text:p text:style-name="P${index}">a</text:p>`),
+    });
+    const graphic = (name: string, clip: string) =>
+        `<style:style style:name="${name}" style:family="graphic"><style:graphic-properties fo:clip="${clip}"/></style:style>`;
+
+    test.each<[string, (style: string) => OdtParts]>([
+        ['the role of a style with a long name', inherited(`style:display-name="${'Ab'.repeat(125_000)}"`)],
+        ['the level of a heading style', inherited(`style:default-outline-level="${'1'.repeat(250_000)}"`)],
+        [
+            'the crop of a picture style',
+            (style) => ({
+                files: [{ name: 'a.png', data: 'png' }],
+                automatic: graphic('Costly', '0'.repeat(4_000_000)) + graphic('Plain', '0'),
+                body: `<draw:frame draw:style-name="${style}"><draw:image xlink:href="a.png"/></draw:frame>`.repeat(
+                    3000,
+                ),
+            }),
+        ],
+    ])('%s', async (_name, partsOf) => {
+        const [costly, plain] = [buildOdt(partsOf('Costly')), buildOdt(partsOf('Plain'))];
+        const ratio = await costRatio({ run: () => readBytes(costly) }, { run: () => readBytes(plain) });
+        expect(ratio).toBeLessThan(5);
+    });
+
+    test('a level of a list style', async () => {
+        const level = `<text:list-level-style-number text:level="1" style:num-format="1">${'<style:x/>'.repeat(2000)}</text:list-level-style-number>`;
+        const lists =
+            '<text:list text:style-name="L"><text:list-item><text:p>a</text:p></text:list-item></text:list>'.repeat(
+                500,
+            );
+        const file = buildOdt({ automatic: `<text:list-style style:name="L">${level}</text:list-style>`, body: lists });
+        expect(await countCalls(50_000, countXmlScans, () => readBytes(file))).toBeGreaterThan(2000);
+    });
+
+    test('the address of a link', () => {
+        const linked = spyOn(links, 'linkTo');
+        const body = `<text:p><text:a xlink:href="https://eigen.is">${'a<text:line-break/>'.repeat(50)}</text:a></text:p>`;
+        expect(shapeOfParts({ body })).toStartWith('p[a(https://eigen.is){a}/');
+        expect(linked).toHaveBeenCalledTimes(1);
+        linked.mockRestore();
     });
 });
 

@@ -16,8 +16,9 @@ import { importMedia } from '../../media';
 import { IMPORT_MESSAGES, importError } from '../../messages';
 import type { ReadDoc, ReadOptions } from '../blocks';
 import { checkedDoc, MAX_DOC_TEXT, MAX_DOC_WEIGHT, shownMedia, weighBlocks } from '../blocks';
-import { listCounts } from './numbering';
+import { listCounts, readListLevel } from './numbering';
 import { readFlow } from './paragraphs';
+import { oncePer, styleRole } from './styles';
 
 export function readOdt(buffer: Buffer, options: ReadOptions): ReadDoc {
     try {
@@ -38,6 +39,8 @@ export function readOdt(buffer: Buffer, options: ReadOptions): ReadDoc {
                 ),
                 files,
                 counts: listCounts(),
+                roleOf: oncePer(styleRole),
+                listLevel: oncePer(readListLevel),
                 columnPx: Math.floor(pageColumnWidth(pagePx(DEFAULT_PAGE_SETUP))),
                 spaces: budget(MAX_DOC_TEXT, messages.tooLarge),
                 repeats: budget(MAX_DOC_WEIGHT, messages.tooLarge),
