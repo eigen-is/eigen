@@ -3,10 +3,9 @@
 // paragraph writes its runs through runsXml. Any complex field is built here too, such as a table of contents.
 
 import type { JSONContent } from '@tiptap/core';
-import { isAllowedUri } from '@tiptap/extension-link';
 import { EIGEN_FONT_NAMES, getFontName, readFontSize } from '@workspace/lib/constants/fonts';
 import { readPageNumberKind } from '@workspace/lib/docs/eigendoc';
-import { escapeXml, escapeXmlText, stripNonXmlChars } from '@workspace/lib/xml';
+import { escapeXml, escapeXmlText } from '@workspace/lib/xml';
 import { writeOmml } from '@workspace/math';
 import { cssColorToHex, isTransparentCssColor } from '../../../document/colors';
 import { readStoredEquation } from '../../../document/equation';
@@ -15,7 +14,7 @@ import { proseValue } from '../../../document/prose-css';
 import { uriReference } from '../../../ooxml/opc';
 import type { StyleId } from '../../../ooxml/wordml';
 import { DEFAULT_HIGHLIGHT, PAGE_NUMBER_FIELDS } from '../../../ooxml/wordml';
-import { absoluteHref } from '../render';
+import { exportedLink } from '../links';
 import { useFace } from './fonts';
 import type { Context } from './package';
 
@@ -144,19 +143,19 @@ function runXml(
 
 // Runs that share a link share one w:hyperlink.
 export function runsXml(nodes: JSONContent[], context: Context, style: StyleId | undefined): string {
-    const links = nodes.map((node) => hyperlinkOf(node, context.pkg.publicOrigin));
+    const links = nodes.map((node) => exportedLink(node, context.pkg.publicOrigin));
     let xml = '';
     for (let i = 0; i < nodes.length; ) {
         const link = links[i];
         let runs = '';
         do runs += INLINES.get(nodes[i].type ?? '')?.(nodes[i], link !== undefined, context, style) ?? '';
-        while (++i < nodes.length && links[i]?.target === link?.target && links[i]?.tooltip === link?.tooltip);
+        while (++i < nodes.length && links[i]?.href === link?.href && links[i]?.title === link?.title);
         if (!link) {
             xml += runs;
             continue;
         }
-        const id = context.pkg.partRels.relate('hyperlink', link.target, true);
-        const tooltip = link.tooltip ? ` w:tooltip="${escapeXml(link.tooltip)}"` : '';
+        const id = context.pkg.partRels.relate('hyperlink', uriReference(link.href), true);
+        const tooltip = link.title ? ` w:tooltip="${escapeXml(link.title)}"` : '';
         xml += `<w:hyperlink r:id="${id}"${tooltip} w:history="1">${runs}</w:hyperlink>`;
     }
     return xml;
@@ -240,18 +239,4 @@ function runProps(marks: NonNullable<JSONContent['marks']>, linked: boolean, con
 
 function colorOf(value: unknown): string | undefined {
     return typeof value === 'string' ? cssColorToHex(value) : undefined;
-}
-
-type Hyperlink = { target: string; tooltip: string | undefined };
-
-function hyperlinkOf(node: JSONContent, publicOrigin: string | undefined): Hyperlink | undefined {
-    const attrs = node.marks?.find((mark) => mark.type === 'link')?.attrs;
-    const href = attrs?.['href'];
-    if (typeof href !== 'string') return undefined;
-    // Gated after the strip, or a character XML can't hold could hide a scheme; trimmed as a URL parser trims.
-    const kept = stripNonXmlChars(href).replace(/^[\t\n\r ]+|[\t\n\r ]+$/g, '');
-    if (!kept || !isAllowedUri(kept)) return undefined;
-    const target = uriReference(absoluteHref(kept, publicOrigin));
-    const title = attrs?.['title'];
-    return { target, tooltip: typeof title === 'string' && title ? title : undefined };
 }
