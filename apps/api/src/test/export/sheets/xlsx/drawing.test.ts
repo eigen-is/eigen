@@ -19,7 +19,7 @@ import { toTransferableBuffer, toTransferableText } from '../../../../lib/docume
 import type { OfficeImages, OfficeMedia } from '../../../../lib/export/export-image';
 import { officeImages } from '../../../../lib/export/export-image';
 import { drawingOf } from '../../../../lib/export/sheets/xlsx/drawing';
-import { readXlsx } from '../../../../lib/import/sheets/from-xlsx';
+import { readXlsx } from '../../../../lib/import/sheets/xlsx/from-xlsx';
 import { A_NS, EMU_PER_PX, parseOoxml, XDR_NS } from '../../../../lib/ooxml/ooxml';
 import { CHART_CONTENT_TYPE } from '../../../../lib/ooxml/ooxml-chart';
 import type { PackagePart } from '../../../../lib/ooxml/opc';

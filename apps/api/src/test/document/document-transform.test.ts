@@ -52,7 +52,7 @@ import * as exportMedia from '../../lib/export/media';
 import { collectExportMedia } from '../../lib/export/media';
 import { renderEigensheetsExport } from '../../lib/export/sheets/transform';
 import { getHome } from '../../lib/home/get-home';
-import { docxToPmJson } from '../../lib/import/doc/from-docx';
+import { docxToPmJson } from '../../lib/import/doc/docx/from-docx';
 import type { ImportedMedia } from '../../lib/import/image-types';
 import { convertToDocument, importIntoDocument } from '../../lib/import/import-document';
 import { IMPORT_MESSAGES } from '../../lib/import/messages';

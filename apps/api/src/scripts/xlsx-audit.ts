@@ -29,7 +29,7 @@ import { lossCounter } from '../lib/document/transform/protocol';
 import { TRANSFORM_LIMITS } from '../lib/document/transform/runner';
 import { sheetNames } from '../lib/export/sheets/xlsx/package';
 import type { writeXlsx } from '../lib/export/sheets/xlsx/to-xlsx';
-import type { readXlsx } from '../lib/import/sheets/from-xlsx';
+import type { readXlsx } from '../lib/import/sheets/xlsx/from-xlsx';
 import { CONTENT_TYPES_NS, PACKAGE_RELATIONSHIPS_NS, R_NS, SML_NS } from '../lib/ooxml/ooxml';
 import { uriReference } from '../lib/ooxml/opc';
 import { MAX_FORMULA_STRING_LENGTH, MAX_PROMPT_LENGTH, SPREADSHEETML } from '../lib/ooxml/spreadsheetml';
@@ -476,7 +476,7 @@ export function xlsxPackage(
 // Imported before the file, so the modules an importer loads on first use don't count as the file's time.
 const WARM_UP = xlsxPackage([{ name: 'S', body: '<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>' }]);
 
-const DEFAULT_IMPORTER = path.join(import.meta.dir, '../lib/import/sheets/from-xlsx.ts');
+const DEFAULT_IMPORTER = path.join(import.meta.dir, '../lib/import/sheets/xlsx/from-xlsx.ts');
 const DEFAULT_TIMEOUT_MS = TRANSFORM_LIMITS.import.deadlineMs;
 const OUTCOMES: Outcome[] = ['ok', 'refused', 'crash', 'timeout', 'memory'];
 
@@ -1407,7 +1407,7 @@ async function xlsxRoundtripChild(
     file: string,
     options: { writer: string; reports: string; dump?: string },
 ): Promise<void> {
-    const { readXlsx } = await import('../lib/import/sheets/from-xlsx');
+    const { readXlsx } = await import('../lib/import/sheets/xlsx/from-xlsx');
     const { importXlsxBook } = await import('../lib/import/sheets/transform');
     const { engineBook, loadBook } = await import('@workspace/sheet/engine');
     const module: unknown = await import(options.writer);

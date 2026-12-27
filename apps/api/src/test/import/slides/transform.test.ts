@@ -13,7 +13,7 @@ import { insertSlidesIntoYjs, readSlidesUpdate, replaceSlidesInYjs } from '../..
 import type { SlidesImportJob } from '../../../lib/document/transform/protocol';
 import { toTransferableBuffer } from '../../../lib/document/transform/protocol';
 import { runImportToSlidesUpdate } from '../../../lib/document/transform/run-transform';
-import { presetGeometry } from '../../../lib/import/slides/preset-geometry';
+import { presetGeometry } from '../../../lib/import/slides/pptx/preset-geometry';
 import { importPptxToSlidesUpdate } from '../../../lib/import/slides/transform';
 import { box, buildPptx, cxn, graphicFrame, PIXEL_PNG, PX, para, pic, rel, solid, sp, xfrm } from '../../fixtures/pptx';
 import { rejectionOf } from '../../rejection-test-helpers';
