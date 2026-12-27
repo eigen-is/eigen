@@ -39,7 +39,7 @@ function CellMenu() {
     const { refs } = useContext(WorkbookContext);
     refs.hooks.current = {
         commentLifecycle: lifecycle as never,
-        onDeleteComment: (cardId: string) => deleted.push(cardId),
+        onDeleteComment: (card) => deleted.push(card.id),
         getCommentInfo: () => ({ card: { id: 'card', title: 'A card' }, entry: undefined }) as never,
     };
     const menu = useSheetContextMenu('cell');
@@ -87,10 +87,11 @@ test('Cancel keeps the comment and hands the focus to the grid', async () => {
     expect(document.activeElement?.id).toBe('sheet-rich-text-editor');
 });
 
-test('Delete deletes the card it asked about', async () => {
+test('Delete deletes the card it asked about and hands the focus to the grid', async () => {
     const dialog = await pressDelete();
     await dialog.click('Delete');
     await settle();
     expect(deleted).toEqual(['card']);
     expect(dialog.dialogs()).toEqual([]);
+    expect(document.activeElement?.id).toBe('sheet-rich-text-editor');
 });
