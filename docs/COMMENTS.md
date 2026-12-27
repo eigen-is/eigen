@@ -31,7 +31,7 @@ Each fact lives where its writer is. Text, color and creator change in the edito
 
 | App | Anchor |
 |---|---|
-| Docs | The `comment` mark on text (`cardId`, `data-comment-id` in HTML); an image's, a chart's, a text box's or an equation's `commentCardId` attribute |
+| Docs | A `comment` mark on text for each card (`cardId`, `data-comment-id` in HTML); an image's, a chart's, a text box's or an equation's `commentCardId` attribute, which lists its cards ([DOCS.md](DOCS.md#overlapping-comments-are-a-mark-each-on-text-and-a-list-on-an-image)) |
 | Sheets | A `comment` record of the sheet, keyed by the card id, with its row and column |
 | Stickies | The card id in a column's `taskIds` |
 | Slides, vector | `VectorElementBase.commentCardIds`, a JSON id string, because every stored canvas field is a scalar ([CANVAS.md](CANVAS.md#every-stored-field-is-a-scalar)) |
@@ -42,11 +42,11 @@ Accepted: a chat can outlive a card that never landed. The chat exists before th
 
 A docs image, chart, text box or equation anchors through an attribute, not the mark, because the Yjs binding keeps a mark only on text ([DOCS.md](DOCS.md#a-comment-anchors-on-text-as-a-mark-and-on-a-figure-a-chart-or-an-equation-as-an-attribute)).
 
-A cut image keeps its card, because the cut serializes the figure's `data-comment-id` like the mark and the card stays in the document's `comments` map. A paste keeps only the anchors that map holds: `cleanPastedHTML` (`apps/docs/src/components/docs/paste.ts`) strips every other `data-comment-id`, so content copied from another document arrives without anchors to cards this one lacks. A docs-to-docs paste of an image goes through the copy's HTML too, so in its own document a copied image keeps its card like copied text does. Pasted into a slide or a sheet, it arrives as an image item, which carries no card. A canvas paste clears `commentCardIds`, so a canvas copy starts without comments.
+A cut image keeps its card, because the cut serializes the figure's `data-comment-id` like the mark and the card stays in the document's `comments` map. A paste keeps only the anchors that map holds: `cleanPastedHTML` (`apps/docs/src/components/docs/paste.ts`) strips every other id from `data-comment-id`, so content copied from another document arrives without anchors to cards this one lacks. A docs-to-docs paste of an image goes through the copy's HTML too, so in its own document a copied image keeps its card like copied text does. Pasted into a slide or a sheet, it arrives as an image item, which carries no card. A canvas paste clears `commentCardIds`, so a canvas copy starts without comments.
 
 ## A docs image opens its own menu and paints its own mark
 
-ProseMirror never sees a right-click inside a node view, so the figure's node view hands it to the `Figure` extension's `onContextMenu`. The editor node-selects the figure and opens the image menu (**Download original image**, then the card's rows or **Add comment**) only when a row will render; otherwise the browser's menu shows. A commented figure or equation paints the canvas' `CommentIndicator` in its top-right corner, in the color a node decoration carries, resolved cards included, and only that mark opens the card: a click on the atom itself selects it. The node view re-renders on every update, because TipTap skips a decoration-only change and the color arrives as one. A chart's node view draws in the same frame (`FigureFrame`), so a chart does all of this too, with Download image in place of the original ([EXPORT.md](EXPORT.md#a-drawing-downloads-its-own-svg-and-prints-as-layers)). A table cell's and an equation's menus draw a card's rows the same way ([DOCS.md](DOCS.md#a-table-cell-and-an-equation-have-right-click-menus-of-their-own)).
+ProseMirror never sees a right-click inside a node view, so the figure's node view hands it to the `Figure` extension's `onContextMenu`. The editor node-selects the figure and opens the image menu (**Download original image**, then **Add comment** and the rows of the card its mark shows) only when a row will render; otherwise the browser's menu shows. A commented figure or equation paints the canvas' `CommentIndicator` in its top-right corner, in the color a node decoration carries, resolved cards included, and only that mark opens the card: a click on the atom itself selects it. The node view re-renders on every update, because TipTap skips a decoration-only change and the color arrives as one. A chart's node view draws in the same frame (`FigureFrame`), so a chart does all of this too, with Download image in place of the original ([EXPORT.md](EXPORT.md#a-drawing-downloads-its-own-svg-and-prints-as-layers)). A table cell's and an equation's menus draw a card's rows the same way ([DOCS.md](DOCS.md#a-table-cell-and-an-equation-have-right-click-menus-of-their-own)).
 
 ## A delete strips the anchor and keeps the card
 
@@ -187,7 +187,7 @@ Resting a mouse on a comment shows its card beside it, after a 300 ms pause that
 
 | App | What shows a card | Where the card opens |
 |---|---|---|
-| Docs | Highlighted text, unless the [link card](DOCS.md#a-click-on-a-link-shows-its-card-and-a-mod-click-opens-it) shows, and the corner mark of an image, a chart, a text box or an equation | Under it |
+| Docs | Highlighted text, unless the [link card](DOCS.md#a-click-on-a-link-shows-its-card-and-a-mod-click-opens-it) shows, and the corner mark of an image, a chart, a text box or an equation, with the card that place shows | Under it |
 | Sheets | The whole cell, with its first card, unless the cell's link card is open, which the comment card would cover | Right of it |
 | Slides, vector | An element's corner mark, with its first card | Right of it |
 

@@ -73,8 +73,7 @@ export function buildDoc(): Y.Doc {
         type: 'doc',
         content: [
             paragraph(
-                { type: 'text', text: 'Marked', marks: [{ type: 'comment', attrs: { cardId: 'c-mark' } }] },
-                figure('body.png', 'c-figure'),
+                figure('body.png', 'c-figure c-second'),
                 { type: 'chart', attrs: { commentCardId: 'c-chart' } },
                 {
                     type: 'equation',
@@ -82,17 +81,31 @@ export function buildDoc(): Y.Doc {
                 },
             ),
             paragraph({
+                type: 'text',
+                text: 'Two overlap',
+                marks: [
+                    { type: 'comment', attrs: { cardId: 'c-word' } },
+                    { type: 'comment', attrs: { cardId: 'c-sentence' } },
+                ],
+            }),
+            paragraph({
                 type: 'textBox',
                 attrs: { commentCardId: 'c-box' },
                 content: [paragraph({ type: 'text', text: 'In a box' })],
             }),
         ],
     });
+    // Text commented on before comments could overlap: its mark has the plain key, where today's has a hash.
+    const line = new Y.XmlElement('paragraph');
+    const text = new Y.XmlText();
+    line.insert(0, [text]);
+    doc.getXmlFragment('default').push([line]);
+    text.insert(0, 'Marked', { comment: { cardId: 'c-mark' } });
     seedBand(doc, 'header', paragraph(figure('header.png')));
     // A first-page band prints only while page 1 differs, but turning that back on shows it again.
     seedBand(doc, 'footerFirst', paragraph(figure('first-footer.png', 'c-band')));
     addCard(doc, 'comments', 'c-mark', { chatName: 'thread-mark', attachments: ['card.pdf', DRIVE_DOCUMENT] });
-    for (const id of ['c-figure', 'c-chart', 'c-equation', 'c-box', 'c-band']) {
+    for (const id of ['c-figure', 'c-second', 'c-chart', 'c-equation', 'c-word', 'c-sentence', 'c-box', 'c-band']) {
         addCard(doc, 'comments', id, { chatName: `thread-${id}` });
     }
     addCard(doc, 'comments', 'c-loose', { chatName: 'thread-loose', attachments: ['loose.pdf'] });

@@ -15,6 +15,7 @@ const { Editor, EditorContent } = await import('@tiptap/react');
 const { yUndoPluginKey } = await import('@tiptap/y-tiptap');
 const { docEditorOptions } = await import('../../../../components/docs/doc-editor');
 const { createDocUndoManager } = await import('../../../../components/docs/page-setup');
+const { CommentMark } = await import('../../../../components/docs/extensions/comment-mark');
 const { TextBoxContext } = await import('../../../../components/docs/extensions/text-box');
 const { useOpenStory } = await import('../../../../components/docs/hooks/use-open-story');
 const { drawsStory } = await import('../../../../components/docs/extensions/story');
@@ -54,6 +55,7 @@ function mount(
             caret: null,
             coarsePointer: false,
             textBox: { onOpen },
+            extensions: 'body' in target ? [] : [CommentMark],
             media: () => media,
             editor: () => editor,
         }),

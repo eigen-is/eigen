@@ -1744,6 +1744,10 @@ const marked = (name: 'comment' | 'link') => {
 const MORE: [string, string] = ['more', 'https://eigen.is/more'];
 const select = (selection: number | { from: number; to: number }) =>
     act(async () => void bodyEditor().commands.setTextSelection(selection));
+const selected = () => {
+    const { from, to } = bodyEditor().state.selection;
+    return { from, to };
+};
 const WORDS = { from: 10, to: 18 };
 const dialogTitle = () => document.querySelector('[role="dialog"] h2')?.textContent;
 const submitDialog = (label: string) =>
@@ -1903,15 +1907,18 @@ test('a link dialog over a footnote a peer deletes stays open and writes nothing
     expect(content()).toBe('<paragraph>Hello</paragraph>');
 });
 
+// The browser's menu acts on the selection, and a Mac's browser picks the pressed word itself, so ours leaves it alone.
 test.each([
-    ["a viewer's right-click on a link", { canWrite: false, isMobile: false }, 'a'],
-    ["a writer's right-click on plain text with only a caret", WRITER, 'p'],
-])('%s leaves the browser its own menu', async (_, who, selector) => {
+    ["a viewer's right-click on a link", { canWrite: false, isMobile: false }, 'a', { from: 1, to: 1 }],
+    ["a writer's right-click on plain text with only a caret", WRITER, 'p', { from: 1, to: 1 }],
+    ["a writer's right-click on plain text outside the selection", WRITER, 'p', { from: 5, to: 13 }],
+])('%s leaves the browser its own menu, and the selection as it is', async (_, who, selector, selection) => {
     await render({ ...who, chatFolderId: 'chats' });
-    await linkedBody(1);
+    await linkedBody(selection);
     const event = await rightClick(bodyView()?.querySelector(selector), selector === 'p' ? 2 : undefined);
-    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(menuRows()).toEqual([]);
     expect(event.defaultPrevented).toBe(false);
+    expect(selected()).toEqual(selection);
 });
 
 // A chart's look is attributes of its node beside the spec's parts; its labels draw in the look's color. No size draws
@@ -2023,17 +2030,34 @@ const threadLayer = () => document.querySelector('[data-slot="detail-column"] .a
 const threadText = () => threadLayer()?.textContent ?? '';
 const panelParam = () => new URLSearchParams(routerHistory.location.search).get('panel');
 
-test.each([
+// An equation in a paragraph of its own, at the start of the body.
+function writeEquation() {
+    const paragraph = new Y.XmlElement('paragraph');
+    const equation = new Y.XmlElement('equation');
+    equation.setAttribute('mathml', '<math xmlns="http://www.w3.org/1998/Math/MathML"><mi>x</mi></math>');
+    paragraph.insert(0, [equation]);
+    doc.getXmlFragment('default').insert(0, [paragraph]);
+}
+
+const COMMENTED_NODES: [string, () => void][] = [
     ['an image', writeFigure],
     ['a chart', writeChart],
     ['a text box', writeTextBox],
-])('the comment mark on %s opens its thread in the comments column', async (_, writeNode) => {
+    ['an equation', writeEquation],
+];
+
+function writeCommentedNode(writeNode: () => void) {
     writeNode();
     const paragraph = doc.getXmlFragment('default').get(0);
     const node = paragraph instanceof Y.XmlElement ? paragraph.get(0) : null;
     if (!(node instanceof Y.XmlElement)) throw new Error('no node');
     node.setAttribute('commentCardId', 'c1');
     writeCard();
+    return node;
+}
+
+test.each(COMMENTED_NODES)('the comment mark on %s opens its thread in the comments column', async (_, writeNode) => {
+    writeCommentedNode(writeNode);
     await render({ ...WRITER, chatFolderId: 'chat' });
     const mark = bodyView()?.querySelector<HTMLElement>('button[aria-label="Open comment"]');
     if (!mark) throw new Error('no comment mark');
@@ -2046,12 +2070,7 @@ test.each([
 
 // The image's menu asks before it deletes a comment, as a card's own menu does.
 test("Delete comment on an image's menu asks first: Cancel keeps the comment, Delete takes it off", async () => {
-    writeFigure();
-    const paragraph = doc.getXmlFragment('default').get(0);
-    const figure = paragraph instanceof Y.XmlElement ? paragraph.get(0) : null;
-    if (!(figure instanceof Y.XmlElement)) throw new Error('no figure');
-    figure.setAttribute('commentCardId', 'c1');
-    writeCard();
+    const figure = writeCommentedNode(writeFigure);
     await render(WRITER);
     const deleteComment = async () => {
         await act(async () =>
@@ -2074,14 +2093,105 @@ test("Delete comment on an image's menu asks first: Cancel keeps the comment, De
     await waitUntil(() => !figure.getAttribute('commentCardId'), 'the comment to go');
 });
 
-// An equation in a paragraph of its own, at the start of the body.
-function writeEquation() {
-    const paragraph = new Y.XmlElement('paragraph');
-    const equation = new Y.XmlElement('equation');
-    equation.setAttribute('mathml', '<math xmlns="http://www.w3.org/1998/Math/MathML"><mi>x</mi></math>');
-    paragraph.insert(0, [equation]);
-    doc.getXmlFragment('default').insert(0, [paragraph]);
+const COMMENT_ROWS = [
+    'View comment',
+    'Edit comment',
+    'Comment color',
+    'Assign to',
+    'Resolve comment',
+    '—',
+    'Delete comment',
+];
+
+// "Intro", then "Hello", which the card is on.
+async function commentedBody(canWrite: boolean, attributes: Record<string, unknown> = {}) {
+    write('default', 'Intro');
+    write('default', 'Hello', { comment: { cardId: 'c1' }, ...attributes });
+    writeCard();
+    await render({ canWrite, isMobile: false, chatFolderId: 'chat' });
 }
+const highlight = () => bodyView()?.querySelector('.comment-highlight');
+
+test("a viewer's right-click on commented text offers View comment", async () => {
+    await commentedBody(false);
+    await rightClick(highlight());
+    expect(menuRows()).toEqual(['View comment']);
+});
+
+test("a viewer's right-click on a commented image offers no new comment", async () => {
+    writeCommentedNode(writeFigure);
+    await render({ canWrite: false, isMobile: false, chatFolderId: 'chat' });
+    await rightClick(bodyView()?.querySelector('.figure'));
+    expect(menuRows()).toContain('View comment');
+    expect(menuRows()).not.toContain('Add comment');
+});
+
+test("a right-click inside a selection on commented text offers Add comment beside the comment's rows, on that selection", async () => {
+    await commentedBody(true);
+    await select({ from: 9, to: 12 });
+    await rightClick(highlight(), 10);
+    expect(menuRows()).toEqual(['Add comment', ...COMMENT_ROWS]);
+    await pick('Add comment');
+    await submitDialog('Add comment');
+    await waitUntil(() => marked('comment').length === 3, 'the new comment');
+    expect(marked('comment').map(([text]) => text)).toEqual(['H', 'ell', 'o']);
+});
+
+test('a right-click on commented text outside the selection moves the caret there, so no comment lands on the old words', async () => {
+    await commentedBody(true);
+    await select({ from: 1, to: 6 });
+    await rightClick(highlight(), 10);
+    expect(menuRows()).toEqual(COMMENT_ROWS);
+    expect(selected()).toEqual({ from: 10, to: 10 });
+});
+
+// The selection is on the link too, but not on the words pressed.
+test("a right-click on a link in commented text offers the link's rows and the comment's", async () => {
+    await commentedBody(true, { link: { href: 'https://eigen.is' } });
+    await select({ from: 8, to: 10 });
+    await rightClick(highlight(), 12);
+    expect(menuRows()).toEqual([...LINK_ROWS, '—', ...COMMENT_ROWS]);
+});
+
+test.each(COMMENTED_NODES)(
+    'a right-click on %s with a comment offers another beside its rows',
+    async (_, writeNode) => {
+        writeCommentedNode(writeNode);
+        await render({ ...WRITER, chatFolderId: 'chats' });
+        const mark = bodyView()?.querySelector('button[data-shown-comment-id="c1"]');
+        await rightClick(mark);
+        const rows = menuRows();
+        expect(rows.slice(rows.indexOf('Add comment'), rows.indexOf('View comment') + 1)).toEqual([
+            'Add comment',
+            'View comment',
+        ]);
+        expect(rows).toContain('Delete comment');
+    },
+);
+
+// An open note's editor draws the body's comment marks.
+test("a right-click on a commented equation in an open note offers its comment's rows, and no new comment", async () => {
+    write('default', 'Hello');
+    writeCard();
+    await render({ ...WRITER, chatFolderId: 'chat' });
+    const note = await noteView();
+    const equation = {
+        type: 'equation',
+        attrs: { mathml: '<math xmlns="http://www.w3.org/1998/Math/MathML"><mi>x</mi></math>', commentCardId: 'c1' },
+    };
+    await act(async () => void note?.editor?.commands.insertContent(equation));
+    await rightClick(note?.querySelector('button[data-shown-comment-id="c1"]'));
+    // The page reads which comments are in use a moment after an edit, and until then this one reads as deleted.
+    await waitUntil(() => menuRows().includes('Edit comment'), 'the comment to count as in use');
+    expect(menuRows()).toEqual([
+        ...EQUATION_ROWS,
+        '—',
+        ...COMMENT_ROWS.slice(0, 5),
+        '—',
+        'Delete equation',
+        'Delete comment',
+    ]);
+});
 
 // A comment's hover card, over the body only: the highlighted text and each node's corner mark show the card after a
 // pause, leaving the body hides it, and a click on it opens the card as a click on the text does.
@@ -2107,24 +2217,17 @@ test('a hover over commented text shows its card, and leaving the body hides it'
     await waitUntil(() => !hoverCardShown(), 'the hover card to close');
 });
 
-test.each([
-    ['an image', writeFigure],
-    ['a chart', writeChart],
-    ['a text box', writeTextBox],
-    ['an equation', writeEquation],
-])('a hover over the comment mark on %s shows its card, through its node view', async (_, writeNode) => {
-    writeNode();
-    const paragraph = doc.getXmlFragment('default').get(0);
-    const node = paragraph instanceof Y.XmlElement ? paragraph.get(0) : null;
-    if (!(node instanceof Y.XmlElement)) throw new Error('no node');
-    node.setAttribute('commentCardId', 'c1');
-    writeCard();
-    await render(WRITER);
-    const mark = bodyView()?.querySelector('button[data-comment-id="c1"]');
-    if (!mark) throw new Error('no comment mark');
-    await moveOver(mark);
-    await waitUntil(() => hoverCardShown() === true, 'the hover card');
-});
+test.each(COMMENTED_NODES)(
+    'a hover over the comment mark on %s shows its card, through its node view',
+    async (_, writeNode) => {
+        writeCommentedNode(writeNode);
+        await render(WRITER);
+        const mark = bodyView()?.querySelector('button[data-shown-comment-id="c1"]');
+        if (!mark) throw new Error('no comment mark');
+        await moveOver(mark);
+        await waitUntil(() => hoverCardShown() === true, 'the hover card');
+    },
+);
 
 test('a press within the pause shows no card, as for a drag-select that starts on the text', async () => {
     write('default', 'Hello', { comment: { cardId: 'c1' } });
@@ -2165,8 +2268,8 @@ test('a resolved comment shows no card from its text, while a corner mark still 
     await render(WRITER);
     await waitUntil(() => bodyEditor().storage.comment.resolvedIds.has('c1'), 'the resolved card');
 
-    const span = bodyView()?.querySelector('.comment-highlight');
-    const mark = bodyView()?.querySelector('button[data-comment-id="c1"]');
+    const span = bodyView()?.querySelector('[data-comment-id]');
+    const mark = bodyView()?.querySelector('button[data-shown-comment-id="c1"]');
     if (!span || !mark) throw new Error('no anchors');
     await moveOver(span);
     await pastOpenDelay();
@@ -2180,7 +2283,7 @@ test('a mark in a band shows no card, as only the body reports a hover', async (
     write('header', 'Hello', { comment: { cardId: 'c1' } });
     writeCard();
     await render(WRITER);
-    const span = bandView('header')?.querySelector('.comment-highlight');
+    const span = bandView('header')?.querySelector('[data-comment-id]');
     if (!span) throw new Error('no highlight');
     await moveOver(span);
     await pastOpenDelay();
@@ -2443,10 +2546,10 @@ const pressEscapeOnPage = () =>
 
 // A click on a comment's highlighted text, as ProseMirror hands it to the comment mark after the browser placed the
 // caret.
-async function clickCommentText() {
-    const span = bodyView()?.querySelector('.comment-highlight');
+async function clickCommentText(init: MouseEventInit = {}) {
+    const span = highlight();
     if (!span) throw new Error('no highlight');
-    const click = new MouseEvent('click', { bubbles: true });
+    const click = new MouseEvent('click', { bubbles: true, ...init });
     span.dispatchEvent(click);
     const { view } = bodyEditor();
     await act(async () => void view.someProp('handleClick', (handle) => handle(view, 9, click)));
@@ -2540,6 +2643,18 @@ test("a click on a comment's text opens its thread and leaves the caret; a list 
     await act(async () => listRow()?.click());
     await waitUntil(() => chatParam() === 'thread-1.eigenchat', 'the thread from the list');
     expect(bodyEditor().state.selection.from).toBe(8);
+});
+
+// ProseMirror calls its click handlers for any button.
+test.each([
+    ['a right-click', { button: 2 }],
+    ["a Mac's Ctrl+click", { ctrlKey: true }],
+])("%s on a comment's text opens no thread, where a plain click does", async (_, init) => {
+    await commentedBody(true);
+    await clickCommentText(init);
+    expect(chatParam()).toBeNull();
+    await clickCommentText();
+    await waitUntil(() => chatParam() === 'thread-1.eigenchat', 'the thread');
 });
 
 // The row's press takes the focus off the page, so a reveal that focused the editor would take it back from the box.

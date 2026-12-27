@@ -147,7 +147,7 @@ test('bold, a colour and a comment across a reference leave the note as it was',
     editor.commands.selectAll();
     editor.commands.toggleBold();
     editor.commands.setColor('#ff0000');
-    editor.commands.setComment('c1');
+    editor.commands.setMark('comment', { cardId: 'c1' });
     expect(noteJSON(editor)).toEqual(before);
     const firstText = editor.state.doc.firstChild?.firstChild;
     expect(firstText?.marks.map((mark) => mark.type.name).sort()).toEqual(['bold', 'comment', 'textStyle']);

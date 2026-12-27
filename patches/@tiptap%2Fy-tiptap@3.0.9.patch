@@ -1,5 +1,5 @@
 diff --git a/dist/y-tiptap.js b/dist/y-tiptap.js
-index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..83b1166d9d025ed0fa9433f4f1b78c8eb39d7e55 100644
+index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..caced0c4b884335a8907c85a7daa4ee4ae53748c 100644
 --- a/dist/y-tiptap.js
 +++ b/dist/y-tiptap.js
 @@ -170,6 +170,7 @@ const ySyncPlugin = (yXmlFragment, {
@@ -368,7 +368,27 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..83b1166d9d025ed0fa9433f4f1b78c8e
      return node
    } catch (e) {
      // an error occured while creating the node. This is probably a result of a concurrent action.
-@@ -1982,7 +2018,8 @@ const relativePositionToAbsolutePosition = (y, documentType, relPos, mapping) =>
+@@ -1128,17 +1164,8 @@ const equalYTextPText = (ytext, ptexts) => {
+       object.keys(d.attributes || {}).length === ptexts[i].marks.length &&
+       object.every(d.attributes, (attr, /** @type {string} */ yattrname) => {
+         const markname = yattr2markname(yattrname);
+-        const pmarks = ptexts[i].marks;
+-
+-        const pmark = pmarks.find(/** @param {any} mark */ mark => mark.type.name === markname);
+-
+-        // Ensure the pmark is present in the ptexts before checking equality. When replacing a mark with another mark
+-        // the pmark will be missing from the ptexts and the equalAttrs will throw an error.
+-        if (!pmark) {
+-          return false
+-        }
+-
+-        return equalAttrs(attr, pmarks.find(/** @param {any} mark */ mark => mark.type.name === markname)?.attrs)
++        // Patched (Eigen, patches/): overlapping comments share a name, so a mark is found by its value too.
++        return ptexts[i].marks.some((mark) => mark.type.name === markname && equalAttrs(attr, mark.attrs))
+       })
+     )
+ };
+@@ -1982,7 +2009,8 @@ const relativePositionToAbsolutePosition = (y, documentType, relPos, mapping) =>
      // @ts-ignore
      if (parent._item === null || !parent._item.deleted) {
        pos += 1; // the start tag
@@ -378,7 +398,7 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..83b1166d9d025ed0fa9433f4f1b78c8e
        // now iterate until we found type
        while (n !== null) {
          const contentType = /** @type {Y.ContentType} */ (n.content).type;
-@@ -2640,19 +2677,23 @@ const createDecorations = (
+@@ -2640,19 +2668,23 @@ const createDecorations = (
          const maxsize = math.max(state.doc.content.size - 1, 0);
          anchor = math.min(anchor, maxsize);
          head = math.min(head, maxsize);

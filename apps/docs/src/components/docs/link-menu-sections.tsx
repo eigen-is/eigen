@@ -11,13 +11,13 @@ import type { MenuSectionsProps } from '@workspace/ui/components/context-menu';
 import { DropdownMenuItem } from '@workspace/ui/components/dropdown-menu';
 import { Copy, ExternalLink, Pencil, Unlink } from 'lucide-react';
 
-// The address of the link under the pointer, with the selection put on that link. A wider selection the menu's rows find
-// it in stays. A caret goes inside the link, as one at its start would leave it when a peer types there.
-export function selectPressedLink(editor: Editor, event: MouseEvent): string | null {
+// The pressed link's address. A selection that holds the pointer (`held`) and the link stays. Else the caret goes inside
+// the link, as one at its start would leave it when a peer types there.
+export function selectPressedLink(editor: Editor, event: MouseEvent, held: boolean): string | null {
     const anchor = event.target instanceof Element && event.target.closest('a');
     const link = anchor && linkAt(editor.state, editor.view.posAtDOM(anchor, 0));
     if (!link) return null;
-    if (editor.state.selection.empty || selectedLink(editor, link.href)?.from !== link.from) {
+    if (!held || editor.state.selection.empty || selectedLink(editor, link.href)?.from !== link.from) {
         editor.commands.setTextSelection(link.from + 1);
     }
     return link.href;

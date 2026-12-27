@@ -4,7 +4,6 @@
 // toolbar and menus, the outline, the selection's properties panel or the comments column in its place, and search,
 // all through the body's, a band's or an open story's editor, whichever holds the selection.
 
-import type { Node } from '@tiptap/pm/model';
 import { Selection } from '@tiptap/pm/state';
 import type { Editor } from '@tiptap/react';
 import { EditorContent } from '@tiptap/react';
@@ -78,11 +77,10 @@ import { EquationPropertiesPanel } from './equation-properties-panel';
 import {
     CommentMark,
     canAnchorComment,
-    commentCardIdAt,
-    nodeCommentCardId,
     removeCommentAnchors,
     reportCommentHover,
     selectCommentAnchor,
+    shownCardIdAt,
     updateCommentDecorations,
 } from './extensions/comment-mark';
 import type { EquationOptions } from './extensions/equation';
@@ -120,11 +118,16 @@ import { TableOfContentsPropertiesPanel } from './table-of-contents-properties-p
 import { TablePropertiesPanel } from './table-properties-panel';
 import { TextBoxPropertiesPanel } from './text-box-properties-panel';
 
-// What a cell's, an equation's or an image's right-click menu is about: the editor it is in and the comment card under
-// the pointer.
-type NodeMenuItem = { editor: Editor; comment: CommentContextMenuItem | null };
-type TableMenuItem = NodeMenuItem & { cells: ReturnType<typeof selectCellCommands> & { cellBackground: string } };
-type EquationMenuItem = NodeMenuItem & { display: boolean };
+// What a right-click menu in the doc is about, such as a cell's, an image's or a text's: the editor it is in and the
+// comment card under the pointer.
+type DocMenuItem = { editor: Editor; comment: CommentContextMenuItem | null };
+type TableMenuItem = DocMenuItem & { cells: ReturnType<typeof selectCellCommands> & { cellBackground: string } };
+type EquationMenuItem = DocMenuItem & { display: boolean };
+type TextMenuItem = DocMenuItem & { linkHref: string | null };
+
+// A right-click inside the selection keeps it, so its menu acts on all of it; elsewhere the caret goes to the pointer.
+const isInSelection = ({ ranges }: Selection, pos: number) =>
+    ranges.some(({ $from, $to }) => $from.pos <= pos && pos <= $to.pos);
 
 // Room an outline jump leaves above its heading, in screen pixels.
 const JUMP_MARGIN = 24;
@@ -239,11 +242,9 @@ const TiptapEditor = ({
     const cardsRef = useRef<Readonly<Record<string, CommentCard>>>({});
     // The extensions keep the closures they were created with, so the figure, table, equation and table of contents
     // menus read this render's state here.
-    const figureContextMenuRef = useRef<(node: Node, pos: number, event: React.MouseEvent) => void>(() => {});
+    const figureContextMenuRef = useRef<FigureFrameOptions['onContextMenu']>(() => {});
     const tableContextMenuRef = useRef<(editor: Editor, pos: number, event: MouseEvent) => boolean>(() => false);
-    const equationContextMenuRef = useRef<(editor: Editor, node: Node, pos: number, event: React.MouseEvent) => void>(
-        () => {},
-    );
+    const equationContextMenuRef = useRef<EquationOptions['onContextMenu']>(() => {});
     const tableOfContentsContextMenuRef = useRef<(editor: Editor, pos: number, event: MouseEvent) => void>(() => {});
     const selectionContextMenuRef = useRef<(event: MouseEvent) => boolean>(() => false);
     const editEquationRef = useRef((): boolean => false);
@@ -264,7 +265,7 @@ const TiptapEditor = ({
     // Only the text column has to stay clear of the panel; the page's right margin may tuck under it.
     const textColumnRight = page.width - page.margin.right;
 
-    const commentMenuItem = (cardId: string | null): CommentContextMenuItem | null => {
+    const commentMenuItem = (cardId: string | null | undefined): CommentContextMenuItem | null => {
         const card = cardId ? cardsRef.current[cardId] : undefined;
         if (!card) return null;
         const entry = allCommentsRef.current.find((c) => c.chatName === card.chatName);
@@ -331,11 +332,7 @@ const TiptapEditor = ({
             SearchHighlight,
             CommentMark.configure({
                 onCommentClick: openComment,
-                onCommentContextMenu: (cardId, event) => {
-                    const item = commentMenuItem(cardId);
-                    if (item) commentContextMenu.openAt(item, event.clientX, event.clientY);
-                },
-                onSelectionContextMenu: (event) => selectionContextMenuRef.current(event),
+                onContextMenu: (event) => selectionContextMenuRef.current(event),
                 onAddComment: () => handleAddCommentRef.current?.(),
                 onToggleComments: () => toggleCommentsRef.current(),
             }),
@@ -541,13 +538,18 @@ const TiptapEditor = ({
     cardsRef.current = cards;
 
     const commentContextMenu = useContextMenu<CommentContextMenuItem>();
-    const selectionContextMenu = useContextMenu<{ linkHref: string | null; comment: boolean }>();
-    // A writer's right-click on a link, or on text a comment can anchor to; anywhere else the browser's own menu shows.
+    const selectionContextMenu = useContextMenu<TextMenuItem>();
+    // A right-click on a comment's text, or a writer's on a link or on selected text a comment can anchor to; anywhere
+    // else the browser's own menu shows, with the selection it made.
     selectionContextMenuRef.current = (event) => {
-        const linkHref = canWrite ? selectPressedLink(editor, event) : null;
-        const comment = handleAddCommentRef.current != null && canAnchorComment(editor.state);
-        if (!linkHref && !comment) return false;
-        selectionContextMenu.openAt({ linkHref, comment }, event.clientX, event.clientY);
+        const pos = editor.view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
+        const held = pos !== undefined && isInSelection(editor.state.selection, pos);
+        const linkHref = canWrite ? selectPressedLink(editor, event, held) : null;
+        const comment = commentMenuItem(shownCardIdAt(event.target));
+        const canAdd = held && canWrite && !!handleAddComment && canAnchorComment(editor.state);
+        if (!linkHref && !comment && !canAdd) return false;
+        if (canWrite && !linkHref && !held && pos !== undefined) editor.commands.setTextSelection(pos);
+        selectionContextMenu.openAt({ editor, linkHref, comment }, event.clientX, event.clientY);
         return true;
     };
     const selectionItem = selectionContextMenu.item;
@@ -559,10 +561,10 @@ const TiptapEditor = ({
         comment: CommentContextMenuItem | null;
     }>();
     // Opens only when a row will render; otherwise the browser's own menu shows.
-    figureContextMenuRef.current = (node, pos, event) => {
+    figureContextMenuRef.current = (node, pos, event, cardId) => {
         const imagePath = media.resolveMediaPath(node.attrs.mediaName ?? '');
         const chart = node.type.name === 'chart' ? chartClipboardItem(node) : null;
-        const comment = commentMenuItem(nodeCommentCardId(node));
+        const comment = commentMenuItem(cardId);
         if (!canWrite && !imagePath && !chart && !comment) return;
         // Selected first, so Add comment anchors to it.
         editor.commands.setNodeSelection(pos);
@@ -578,22 +580,21 @@ const TiptapEditor = ({
     const tableContextMenu = useContextMenu<TableMenuItem>();
     tableContextMenuRef.current = (target, pos, event) => {
         if (!target.isEditable) return false;
-        // A right-click inside the selection keeps it, so a cell selection merges; elsewhere the caret goes there.
         const { state } = target;
-        if (!state.selection.ranges.some(({ $from, $to }) => $from.pos <= pos && pos <= $to.pos)) {
+        if (!isInSelection(state.selection, pos)) {
             target.view.dispatch(state.tr.setSelection(Selection.near(state.doc.resolve(pos))));
         }
         const cells = { ...selectCellCommands(target, true), cellBackground: cellBackground(target.state) };
-        const comment = commentMenuItem(commentCardIdAt(event.target));
+        const comment = commentMenuItem(shownCardIdAt(event.target));
         tableContextMenu.openAt({ editor: target, cells, comment }, event.clientX, event.clientY);
         return true;
     };
     const equationContextMenu = useContextMenu<EquationMenuItem>();
-    equationContextMenuRef.current = (target, node, pos, event) => {
+    equationContextMenuRef.current = (target, node, pos, event, cardId) => {
         if (!target.isEditable) return;
         // Selected as a click selects it, which opens its panel.
         target.chain().setNodeSelection(pos).setMeta('pointer', true).run();
-        const comment = commentMenuItem(nodeCommentCardId(node));
+        const comment = commentMenuItem(cardId);
         equationContextMenu.handleContextMenu(event, { editor: target, display: node.attrs.display === true, comment });
     };
     // Edit equation opens the panel once the menu has closed, or the menu would hand the focus back from its field.
@@ -700,18 +701,18 @@ const TiptapEditor = ({
         />
     );
 
-    // A node's comment rows: the card's under the pointer, else Add comment where one anchors, which is in the body
-    // only. The card's Delete goes last, with the node's own.
-    const commentRows = (item: NodeMenuItem, anchors: boolean) => (
-        <CommentLifecycleMenuItems
-            lifecycle={lifecycle}
-            item={item.comment}
-            canWrite={canWrite}
-            onAddComment={item.editor === editor && anchors ? handleAddComment : undefined}
-            part="rows"
-        />
+    // The comment rows of a menu in the doc: Add comment where one anchors, which is in the body only, then the rows of
+    // the card under the pointer. The card's Delete goes last, with the menu's own.
+    const commentRows = (item: DocMenuItem, anchors: boolean) => (
+        <>
+            <CommentMenuItems
+                item={null}
+                onAddComment={canWrite && item.editor === editor && anchors ? handleAddComment : undefined}
+            />
+            <CommentLifecycleMenuItems lifecycle={lifecycle} item={item.comment} canWrite={canWrite} part="rows" />
+        </>
     );
-    const commentDelete = (item: NodeMenuItem) => (
+    const commentDelete = (item: DocMenuItem) => (
         <CommentLifecycleMenuItems
             lifecycle={lifecycle}
             item={item.comment}
@@ -1213,17 +1214,8 @@ const TiptapEditor = ({
                     <MenuSections
                         {...(selectionItem.linkHref &&
                             linkMenuSections(editor, selectionItem.linkHref, openLinkDialog))}
-                        collaborate={
-                            selectionItem.comment && (
-                                <CommentMenuItems
-                                    item={null}
-                                    onAddComment={() => {
-                                        handleAddCommentRef.current?.();
-                                        selectionContextMenu.close();
-                                    }}
-                                />
-                            )
-                        }
+                        collaborate={commentRows(selectionItem, canAnchorComment(editor.state))}
+                        destructive={commentDelete(selectionItem)}
                     />
                 )}
             </ContextMenuAnchor>
