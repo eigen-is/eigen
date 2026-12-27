@@ -10,7 +10,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import type { FileSubject } from '@workspace/lib/types/file-subject';
 import { DriveList } from '@workspace/ui/components/drive/drive-list';
 import { useFileActionRunner } from '@workspace/ui/components/file-actions';
-import { LoadingState } from '@workspace/ui/components/layout/app';
+import { EmptyState, LoadingState } from '@workspace/ui/components/layout/app';
 import { usePreview } from '@workspace/ui/components/preview-provider';
 import { Download, Eye, FolderDown, MessageSquare } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -80,6 +80,7 @@ export function ChatAttachments({ ownerId, mountId, mediaFolderId, onShowInChat 
 
     // A query still waiting for the folder's id is pending and not loading.
     if (isPending) return <LoadingState />;
+    if (files?.length === 0) return <EmptyState message="No files yet" />;
 
     return (
         <>
