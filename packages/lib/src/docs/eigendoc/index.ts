@@ -21,7 +21,6 @@ export {
     COMMENT_CARD_ATTRIBUTE,
     COMMENT_MARK_CARD_ATTRIBUTE,
     CommentMarkSchema,
-    isCommentCardId,
     readCommentCardIds,
     writeCommentCardIds,
 } from './nodes/comment-mark';

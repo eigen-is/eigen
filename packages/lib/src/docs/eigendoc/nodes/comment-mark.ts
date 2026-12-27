@@ -11,8 +11,6 @@ export const COMMENT_MARK_CARD_ATTRIBUTE = 'cardId';
 export const COMMENT_CARD_ATTRIBUTE = 'commentCardId';
 
 // A peer can store any value in a mark or in a node's attribute.
-export const isCommentCardId = (value: unknown): value is string => typeof value === 'string' && value !== '';
-
 export function readCommentCardIds(value: unknown): string[] {
     return typeof value === 'string' ? [...new Set(value.split(' ').filter(Boolean))] : [];
 }

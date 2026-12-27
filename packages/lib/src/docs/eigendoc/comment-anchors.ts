@@ -7,7 +7,6 @@ import {
     COMMENT_CARD_ATTRIBUTE,
     COMMENT_MARK_CARD_ATTRIBUTE,
     CommentMarkSchema,
-    isCommentCardId,
     readCommentCardIds,
 } from './nodes/comment-mark';
 
@@ -18,11 +17,11 @@ export function commentCardIdsIn(tree: unknown): Set<string> {
     while (stack.length > 0) {
         const value = stack.pop();
         if (!value || typeof value !== 'object') continue;
-        const markCardId =
+        const markCardIds =
             isRecord(value) && value['type'] === CommentMarkSchema.name && isRecord(value['attrs'])
                 ? value['attrs'][COMMENT_MARK_CARD_ATTRIBUTE]
                 : undefined;
-        if (isCommentCardId(markCardId)) ids.add(markCardId);
+        for (const id of readCommentCardIds(markCardIds)) ids.add(id);
         for (const [key, child] of Object.entries(value)) {
             if (key === COMMENT_CARD_ATTRIBUTE) for (const id of readCommentCardIds(child)) ids.add(id);
             else stack.push(child);

@@ -6,7 +6,7 @@
 
 import type { HotkeyChord } from '@tanstack/react-hotkeys';
 import type { Editor } from '@tiptap/core';
-import type { Mark, Node } from '@tiptap/pm/model';
+import type { Node } from '@tiptap/pm/model';
 import type { EditorState } from '@tiptap/pm/state';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
@@ -16,7 +16,6 @@ import {
     COMMENT_CARD_ATTRIBUTE,
     COMMENT_MARK_CARD_ATTRIBUTE,
     CommentMarkSchema,
-    isCommentCardId,
     isFigureFrameNode,
     isStoryNode,
     PAGE_NUMBER_TEXT,
@@ -53,7 +52,7 @@ declare module '@tiptap/core' {
 const decorationKey = new PluginKey<DecorationSet>('commentDecorations');
 
 // Names the one card a place shows. The marks' own `data-comment-id` names every card on it, a resolved one too.
-const SHOWN_CARD_ATTRIBUTE = 'data-shown-comment-id';
+export const SHOWN_CARD_ATTRIBUTE = 'data-shown-comment-id';
 
 export const ADD_COMMENT_HOTKEY = 'Mod+Alt+M' satisfies HotkeyChord;
 
@@ -66,13 +65,9 @@ export function nodeCommentCardIds(node: Node): string[] {
     if (anchorsByAttribute(node)) return readCommentCardIds(node.attrs[COMMENT_CARD_ATTRIBUTE]);
     return node.marks
         .filter(({ type }) => type.name === CommentMarkSchema.name)
-        .map(({ attrs }) => attrs[COMMENT_MARK_CARD_ATTRIBUTE])
-        .filter(isCommentCardId)
+        .flatMap(({ attrs }) => readCommentCardIds(attrs[COMMENT_MARK_CARD_ATTRIBUTE]))
         .toSorted();
 }
-
-const commentMarkOf = ({ type }: Node, cardId: string): Mark =>
-    type.schema.marks[CommentMarkSchema.name].create({ [COMMENT_MARK_CARD_ATTRIBUTE]: cardId });
 
 // Of the unresolved comments on a place, the one on the least text, so a word's comment stays in reach inside its
 // sentence's. A tie shows the first in the list: on a node the older, on text the lower id.
@@ -109,7 +104,7 @@ export const shownCardIdAt = (target: EventTarget | null): string | null =>
 // From a React handler, as node views stop ProseMirror's events.
 export function reportCommentHover({ report }: CommentHover, event: React.MouseEvent): void {
     const anchor = shownAnchorAt(event.target);
-    const cardId = shownCardIdAt(event.target);
+    const cardId = anchor?.getAttribute(SHOWN_CARD_ATTRIBUTE);
     report(anchor && cardId && event.buttons === 0 ? { cardId, rect: lineUnderPointer(anchor, event) } : null);
 }
 
@@ -133,10 +128,9 @@ export function addCommentAnchor(editor: Editor, cardId: string): false | undefi
         editor.view.dispatch(tr.setNodeAttribute(from, COMMENT_CARD_ATTRIBUTE, writeCommentCardIds(ids)));
         return;
     }
+    const mark = editor.schema.marks[CommentMarkSchema.name].create({ [COMMENT_MARK_CARD_ATTRIBUTE]: cardId });
     doc.nodesBetween(from, to, (child, pos, parent) => {
-        if (takesComment(child, parent)) {
-            tr.addMark(Math.max(from, pos), Math.min(to, pos + child.nodeSize), commentMarkOf(child, cardId));
-        }
+        if (takesComment(child, parent)) tr.addMark(Math.max(from, pos), Math.min(to, pos + child.nodeSize), mark);
         return !isStoryNode(child.type.name);
     });
     editor.view.dispatch(tr);
@@ -172,8 +166,9 @@ export function removeCommentAnchors(editor: Editor, cardId: string): void {
             continue;
         }
         // A text can hold the same mark twice, under an older document's Yjs key and today's. Each step takes off one.
-        const mark = commentMarkOf(node, cardId);
-        for (const held of node.marks) if (held.eq(mark)) tr.removeMark(pos, end, held);
+        for (const mark of node.marks) {
+            if (mark.attrs[COMMENT_MARK_CARD_ATTRIBUTE] === cardId) tr.removeMark(pos, end, mark);
+        }
     }
     editor.view.dispatch(tr);
 }

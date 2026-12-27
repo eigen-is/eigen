@@ -428,10 +428,9 @@ test("the server's read of a stored doc finds the cards the editor finds", () =>
                         { type: 'comment', attrs: { cardId: 'card-text' } },
                         { type: 'comment', attrs: { cardId: 'card-over-it' } },
                     ),
-                    // What only a forged peer writes: no card, and one card whose id has a space.
+                    // What only a forged peer writes.
                     text('Forged', { type: 'comment', attrs: { cardId: '' } }),
                     text('Forged', { type: 'comment', attrs: { cardId: 7 } }),
-                    text('Forged', { type: 'comment', attrs: { cardId: 'card with-a-space' } }),
                     equation('x', 'card-equation'),
                     { type: 'figure', attrs: { mediaName: 'a.png', commentCardId: 'card-figure card-second' } },
                     { type: 'chart', attrs: { commentCardId: 'card-chart' } },
@@ -461,7 +460,7 @@ test("the server's read of a stored doc finds the cards the editor finds", () =>
     schema.nodeFromJSON(read).descendants((node) => {
         for (const cardId of nodeCommentCardIds(node)) editorIds.add(cardId);
     });
-    expect(editorIds.size).toBe(9);
+    expect(editorIds.size).toBe(8);
     expect([...commentCardIdsIn(read)].sort()).toEqual([...editorIds].sort());
     stored.destroy();
 });

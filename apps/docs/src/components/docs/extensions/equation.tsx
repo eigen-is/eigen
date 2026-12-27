@@ -15,7 +15,7 @@ import { writeMathml } from '@workspace/math';
 import { CommentIndicator } from '@workspace/ui/components/comments';
 import { cn } from '@workspace/ui/lib/utils';
 import { useLayoutEffect, useMemo, useRef } from 'react';
-import { cornerMarkOf } from './comment-mark';
+import { cornerMarkOf, SHOWN_CARD_ATTRIBUTE } from './comment-mark';
 import { dragOutOfParagraph, RERENDER_ON_DECORATIONS } from './figure-frame';
 
 const SLOT = '\u2B1A';
@@ -124,7 +124,7 @@ function EquationView({ editor, node, getPos, selected, extension, decorations }
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => onOpenComment(cardId)}
                     aria-label="Open comment"
-                    data-shown-comment-id={cardId}
+                    {...{ [SHOWN_CARD_ATTRIBUTE]: cardId }}
                 >
                     <CommentIndicator color={color} className="pointer-events-none block" />
                 </button>

@@ -1,6 +1,6 @@
-// The rows of a comment's or a board card's menu: view, edit, color, assign, resolve or reopen, and delete, or Add
-// alone without a comment. A card's own menu draws them alone; a host's menu, such as a cell's, draws them in
-// its groups.
+// The rows of a comment's or a board card's menu: view, edit, color, assign, resolve or reopen, and delete. Where there
+// is no comment it draws only the Add row. A card's own menu draws the rows alone; a host's menu, such as a cell's,
+// draws them in its groups.
 
 import { useMyReference } from '@workspace/lib/auth';
 import { EIGEN_STICKIES_COLORS, softMark } from '@workspace/lib/constants/colors';

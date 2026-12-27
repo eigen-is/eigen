@@ -35,7 +35,7 @@ import { cn } from '@workspace/ui/lib/utils';
 import type React from 'react';
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { cornerMarkOf } from './comment-mark';
+import { cornerMarkOf, SHOWN_CARD_ATTRIBUTE } from './comment-mark';
 import type { PaperRoom } from './positioned-figure';
 import { roomOnPaper } from './positioned-figure';
 import { pageScale, pageWidths, textColumnWidth } from './text-column';
@@ -416,7 +416,7 @@ export function FigureFrame({
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onOpenComment(cardId)}
             aria-label="Open comment"
-            data-shown-comment-id={cardId}
+            {...{ [SHOWN_CARD_ATTRIBUTE]: cardId }}
         >
             <CommentIndicator color={color} className="block" />
         </button>

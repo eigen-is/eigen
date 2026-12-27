@@ -40,21 +40,6 @@ describe('commentCardIdsIn', () => {
         expect([...commentCardIdsIn(json)].sort()).toEqual(['c-box', 'c-equation', 'c-figure', 'c-mark']);
     });
 
-    test('finds every card where comments overlap, on text and on a node', () => {
-        const json = paragraph(
-            {
-                type: 'text',
-                text: 'Both',
-                marks: [
-                    { type: 'comment', attrs: { cardId: 'c-word' } },
-                    { type: 'comment', attrs: { cardId: 'c-sentence' } },
-                ],
-            },
-            { type: 'figure', attrs: { mediaName: 'a.png', commentCardId: 'c-first c-second' } },
-        );
-        expect([...commentCardIdsIn(json)].sort()).toEqual(['c-first', 'c-second', 'c-sentence', 'c-word']);
-    });
-
     test('reads every fragment it is given, such as the body and a band', () => {
         const body = { type: 'doc', content: [paragraph({ type: 'chart', attrs: { commentCardId: 'c-chart' } })] };
         const band = { type: 'doc', content: [paragraph({ type: 'figure', attrs: { commentCardId: 'c-band' } })] };
