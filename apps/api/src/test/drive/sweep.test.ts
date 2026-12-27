@@ -42,7 +42,11 @@ beforeAll(async () => {
 
 const paragraph = (...content: object[]) => ({ type: 'paragraph', content });
 const figure = (mediaName: string) => ({ type: 'figure', attrs: { mediaName } });
-const marked = (cardId: string) => ({ type: 'text', text: 'Marked', marks: [{ type: 'comment', attrs: { cardId } }] });
+const marked = (...cardIds: string[]) => ({
+    type: 'text',
+    text: 'Marked',
+    marks: cardIds.map((cardId) => ({ type: 'comment', attrs: { cardId } })),
+});
 const svgDrawing = (...names: string[]) =>
     `<svg xmlns="http://www.w3.org/2000/svg">${names.map((name) => `<image href="${eigenMediaHref(name)}"/>`).join('')}</svg>`;
 
@@ -218,7 +222,7 @@ describe('the sweep', () => {
     });
 
     test('both threads of comments on the same words stay, and a copy of the document has them', async () => {
-        const { path, collab } = await openDoc(mount, M, 'ThreadOverlap', [paragraph(marked('c-word c-sentence'))]);
+        const { path, collab } = await openDoc(mount, M, 'ThreadOverlap', [paragraph(marked('c-word', 'c-sentence'))]);
         const word = await addThread(mount, M, path.id);
         const sentence = await addThread(mount, M, path.id);
         await addThread(mount, M, path.id);

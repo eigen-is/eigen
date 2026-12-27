@@ -60,7 +60,14 @@ describe('renderEigendocPreviewBody', () => {
                 {
                     type: 'paragraph',
                     content: [
-                        { type: 'text', text: 'Noted', marks: [{ type: 'comment', attrs: { cardId: 'c1 c2' } }] },
+                        {
+                            type: 'text',
+                            text: 'Noted',
+                            marks: [
+                                { type: 'comment', attrs: { cardId: 'c1' } },
+                                { type: 'comment', attrs: { cardId: 'c2' } },
+                            ],
+                        },
                     ],
                 },
             ],

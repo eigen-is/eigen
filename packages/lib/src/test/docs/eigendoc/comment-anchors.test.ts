@@ -3,7 +3,7 @@ import { commentCardIdsIn, readCommentCardIds, writeCommentCardIds } from '../..
 
 const paragraph = (...content: object[]) => ({ type: 'paragraph', content });
 
-// One comment is stored as its bare id, as every document from before comments could overlap holds it.
+// One comment on a node is stored as its bare id, as every document from before comments could overlap holds it.
 test.each<[string, unknown, string[], string | null]>([
     ['one comment', 'card-1', ['card-1'], 'card-1'],
     ['two that overlap', 'card-1 card-2', ['card-1', 'card-2'], 'card-1 card-2'],
@@ -12,7 +12,7 @@ test.each<[string, unknown, string[], string | null]>([
     ['spaces alone', '  ', [], null],
     ['stray spaces and an id twice', ' card-1  card-2 card-1 ', ['card-1', 'card-2'], 'card-1 card-2'],
     ['a value that is no text', { id: 'card-1' }, [], null],
-])('the cards an anchor holds, read and written again: %s', (_, stored, ids, written) => {
+])('the cards a node holds, read and written again: %s', (_, stored, ids, written) => {
     expect(readCommentCardIds(stored)).toEqual(ids);
     expect(writeCommentCardIds(readCommentCardIds(stored))).toBe(written);
 });
@@ -42,7 +42,14 @@ describe('commentCardIdsIn', () => {
 
     test('finds every card where comments overlap, on text and on a node', () => {
         const json = paragraph(
-            { type: 'text', text: 'Both', marks: [{ type: 'comment', attrs: { cardId: 'c-word c-sentence' } }] },
+            {
+                type: 'text',
+                text: 'Both',
+                marks: [
+                    { type: 'comment', attrs: { cardId: 'c-word' } },
+                    { type: 'comment', attrs: { cardId: 'c-sentence' } },
+                ],
+            },
             { type: 'figure', attrs: { mediaName: 'a.png', commentCardId: 'c-first c-second' } },
         );
         expect([...commentCardIdsIn(json)].sort()).toEqual(['c-first', 'c-second', 'c-sentence', 'c-word']);

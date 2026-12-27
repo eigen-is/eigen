@@ -1,13 +1,13 @@
 // The Docs comment anchor: the mark a card holds on a run of text, and the attribute it holds on a node the Yjs binding
-// keeps no mark on, such as an image or a text box. Comments may overlap, so either holds the ids of all its cards. It
-// adds, finds, selects and removes a card's anchors, quotes the anchored text for the card, and decides which one card a
-// place shows. Decorations, which the editor component updates, paint that card until it is resolved and name it to a
-// click, a hover and a node view's corner mark. The open comment wears the find bar's current-match mark instead.
+// keeps no mark on, such as an image or a text box. Comments may overlap, so a place can hold several cards. It adds,
+// finds, selects and removes a card's anchors, quotes the anchored text for the card, and decides which one card a place
+// shows. Decorations, which the editor component updates, paint that card until it is resolved and name it to a click, a
+// hover and a node view's corner mark. The open comment wears the find bar's current-match mark instead.
 
 import type { HotkeyChord } from '@tanstack/react-hotkeys';
 import type { Editor } from '@tiptap/core';
-import type { Node } from '@tiptap/pm/model';
-import type { EditorState, Transaction } from '@tiptap/pm/state';
+import type { Mark, Node } from '@tiptap/pm/model';
+import type { EditorState } from '@tiptap/pm/state';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { softFill } from '@workspace/lib/constants/colors';
@@ -16,6 +16,7 @@ import {
     COMMENT_CARD_ATTRIBUTE,
     COMMENT_MARK_CARD_ATTRIBUTE,
     CommentMarkSchema,
+    isCommentCardId,
     isFigureFrameNode,
     isStoryNode,
     PAGE_NUMBER_TEXT,
@@ -51,8 +52,7 @@ declare module '@tiptap/core' {
 
 const decorationKey = new PluginKey<DecorationSet>('commentDecorations');
 
-// Names the one card a place shows. Not the mark's own `data-comment-id`: ProseMirror reads typed text back from the
-// page, where a second span with that attribute would put its one card in place of the mark's list.
+// Names the one card a place shows. The marks' own `data-comment-id` names every card on it, a resolved one too.
 const SHOWN_CARD_ATTRIBUTE = 'data-shown-comment-id';
 
 export const ADD_COMMENT_HOTKEY = 'Mod+Alt+M' satisfies HotkeyChord;
@@ -61,22 +61,21 @@ export const ADD_COMMENT_HOTKEY = 'Mod+Alt+M' satisfies HotkeyChord;
 // the Yjs binding persists a mark only on text.
 const anchorsByAttribute = (node: Node): boolean => node.type.spec.attrs?.[COMMENT_CARD_ATTRIBUTE] !== undefined;
 
+// Yjs gives a text's marks in an order that can differ between two tabs, so its cards are sorted by id.
 export function nodeCommentCardIds(node: Node): string[] {
     if (anchorsByAttribute(node)) return readCommentCardIds(node.attrs[COMMENT_CARD_ATTRIBUTE]);
-    const mark = node.marks.find((m) => m.type.name === CommentMarkSchema.name);
-    return readCommentCardIds(mark?.attrs[COMMENT_MARK_CARD_ATTRIBUTE]);
+    return node.marks
+        .filter(({ type }) => type.name === CommentMarkSchema.name)
+        .map(({ attrs }) => attrs[COMMENT_MARK_CARD_ATTRIBUTE])
+        .filter(isCommentCardId)
+        .toSorted();
 }
 
-function setCommentCardIds(tr: Transaction, node: Node, from: number, to: number, ids: readonly string[]): void {
-    const value = writeCommentCardIds(ids);
-    const mark = tr.doc.type.schema.marks[CommentMarkSchema.name];
-    if (anchorsByAttribute(node)) tr.setNodeAttribute(from, COMMENT_CARD_ATTRIBUTE, value);
-    else if (value) tr.addMark(from, to, mark.create({ [COMMENT_MARK_CARD_ATTRIBUTE]: value }));
-    else tr.removeMark(from, to, mark);
-}
+const commentMarkOf = ({ type }: Node, cardId: string): Mark =>
+    type.schema.marks[CommentMarkSchema.name].create({ [COMMENT_MARK_CARD_ATTRIBUTE]: cardId });
 
 // Of the unresolved comments on a place, the one on the least text, so a word's comment stays in reach inside its
-// sentence's. Two on the same text show the older.
+// sentence's. A tie shows the first in the list: on a node the older, on text the lower id.
 function shownCardId(
     ids: readonly string[],
     sizes: ReadonlyMap<string, number>,
@@ -136,14 +135,13 @@ export function addCommentAnchor(editor: Editor, cardId: string): false | undefi
     const { from, to } = selection;
     const node = doc.nodeAt(from);
     if (node && anchorsByAttribute(node) && to === from + node.nodeSize) {
-        setCommentCardIds(tr, node, from, to, [...nodeCommentCardIds(node), cardId]);
-        editor.view.dispatch(tr);
+        const ids = [...nodeCommentCardIds(node), cardId];
+        editor.view.dispatch(tr.setNodeAttribute(from, COMMENT_CARD_ATTRIBUTE, writeCommentCardIds(ids)));
         return;
     }
     doc.nodesBetween(from, to, (child, pos, parent) => {
         if (takesComment(child, parent)) {
-            const end = Math.min(to, pos + child.nodeSize);
-            setCommentCardIds(tr, child, Math.max(from, pos), end, [...nodeCommentCardIds(child), cardId]);
+            tr.addMark(Math.max(from, pos), Math.min(to, pos + child.nodeSize), commentMarkOf(child, cardId));
         }
         return !isStoryNode(child.type.name);
     });
@@ -151,15 +149,10 @@ export function addCommentAnchor(editor: Editor, cardId: string): false | undefi
     editor.commands.focus();
 }
 
-// Whether a node's text takes the comment mark: code takes no mark, in a line or as a block. A mark type excludes itself,
-// but this one holds a list, so an older comment there is no refusal.
+// Whether a node's text takes the comment mark: code takes no mark, in a line or as a block.
 function takesComment({ isText, type, marks }: Node, parent: Node | null): boolean {
     const comment = type.schema.marks[CommentMarkSchema.name];
-    return (
-        isText &&
-        !!parent?.type.allowsMarkType(comment) &&
-        !marks.some((mark) => mark.type !== comment && mark.type.excludes(comment))
-    );
+    return isText && !!parent?.type.allowsMarkType(comment) && !marks.some((mark) => mark.type.excludes(comment));
 }
 
 // Whether addCommentAnchor would anchor a card on the selection. AtomMarks strips the mark from any other atom, and a
@@ -179,8 +172,14 @@ export function canAnchorComment({ doc, selection: { from, to, empty } }: Editor
 export function removeCommentAnchors(editor: Editor, cardId: string): void {
     const { doc, tr } = editor.state;
     for (const { node, pos, end } of findCommentAnchors(doc, cardId)) {
-        const others = nodeCommentCardIds(node).filter((id) => id !== cardId);
-        setCommentCardIds(tr, node, pos, end, others);
+        if (anchorsByAttribute(node)) {
+            const others = nodeCommentCardIds(node).filter((id) => id !== cardId);
+            tr.setNodeAttribute(pos, COMMENT_CARD_ATTRIBUTE, writeCommentCardIds(others));
+            continue;
+        }
+        // A text can hold the same mark twice, under an older document's Yjs key and today's. Each step takes off one.
+        const mark = commentMarkOf(node, cardId);
+        for (const held of node.marks) if (held.eq(mark)) tr.removeMark(pos, end, held);
     }
     editor.view.dispatch(tr);
 }

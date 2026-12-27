@@ -1,5 +1,4 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { commentCardIdsIn } from '@workspace/lib/docs/eigendoc';
 import { batchLog, readSheetsSnapshotJson, writeBookSnapshot } from '@workspace/lib/sheets';
 import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { CellRun } from '@workspace/lib/sheets/ops';
@@ -16,7 +15,6 @@ import * as Y from 'yjs';
 import { workbookOf } from '../../../../../packages/sheet/src/test/book';
 import { COLLAB_DB_CONFIG } from '../../lib/collab/db-config';
 import { docSnapshots } from '../../lib/collab/schema';
-import { docFragments } from '../../lib/document/references';
 import type { Drive } from '../../lib/drive/drive';
 import { getHome } from '../../lib/home/get-home';
 import type { Mount } from '../../lib/mount/mount';
@@ -412,29 +410,6 @@ describe('a document with an unreadable blob in its data.db', () => {
         } finally {
             errors.mockRestore();
         }
-    });
-});
-
-// A comment on a word inside a commented sentence, whose text holds both cards.
-describe('a docs comment that overlaps another, deleted after a version', () => {
-    test('comes back beside the other when the version is restored', async () => {
-        const path = await drive.create(M, rootId, 'Overlap', 'doc', owner);
-        const { doc } = await drive.getCollabDocument(M, path.id);
-        const text = new Y.XmlText();
-        const paragraph = new Y.XmlElement('paragraph');
-        doc.transact(() => {
-            paragraph.insert(0, [text]);
-            doc.getXmlFragment('default').insert(0, [paragraph]);
-            text.insert(0, 'word', { comment: { cardId: 'c-word c-sentence' } });
-        });
-        const saved = await drive.saveVersion(M, path.id);
-        text.format(0, 4, { comment: { cardId: 'c-sentence' } });
-        const anchored = () => [...commentCardIdsIn(docFragments(doc))];
-        expect(anchored()).toEqual(['c-sentence']);
-
-        await drive.restoreContainer(M, path.id, saved.name, owner);
-        expect(anchored()).toEqual(['c-word', 'c-sentence']);
-        await drive.closeCollabDocument(M, path.id, { skipFinalSnapshot: true });
     });
 });
 

@@ -34,13 +34,13 @@ const equation = (latex?: string, commentCardId: string | null = null) => ({
 const text = (t: string, ...marks: object[]) => ({ type: 'text', text: t, ...(marks.length > 0 ? { marks } : {}) });
 const docOf = (...content: object[]) => ({ type: 'doc', content: [{ type: 'paragraph', content }] });
 
-// Each inline node as its name or text, its card by attribute and its card by mark.
+// Each inline node as its name or text, its cards by attribute and its cards by mark.
 function anchors(doc: Node): [string, string | null, string | null][] {
     const result: [string, string | null, string | null][] = [];
     doc.descendants((node) => {
         if (!node.isInline) return;
-        const mark = node.marks.find((m) => m.type.name === 'comment');
-        result.push([node.text ?? node.type.name, node.attrs.commentCardId ?? null, mark?.attrs.cardId ?? null]);
+        const marks = node.marks.filter((m) => m.type.name === 'comment').map((m) => m.attrs.cardId);
+        result.push([node.text ?? node.type.name, node.attrs.commentCardId ?? null, marks.join(' + ') || null]);
     });
     return result;
 }
@@ -190,7 +190,7 @@ test.each<[string, [string, number, number][], [string, string | null][]]>([
         ],
         [
             ['one ', 'all'],
-            ['two', 'word all'],
+            ['two', 'word + all'],
             [' six', 'all'],
         ],
     ],
@@ -202,7 +202,7 @@ test.each<[string, [string, number, number][], [string, string | null][]]>([
         ],
         [
             ['one ', 'all'],
-            ['two', 'all word'],
+            ['two', 'all + word'],
             [' six', 'all'],
         ],
     ],
@@ -214,7 +214,7 @@ test.each<[string, [string, number, number][], [string, string | null][]]>([
         ],
         [
             ['one ', 'left'],
-            ['two', 'left right'],
+            ['two', 'left + right'],
             [' six', 'right'],
         ],
     ],
@@ -226,7 +226,7 @@ test.each<[string, [string, number, number][], [string, string | null][]]>([
         ],
         [
             ['one ', null],
-            ['two', 'first second'],
+            ['two', 'first + second'],
             [' six', null],
         ],
     ],
@@ -283,7 +283,7 @@ test.each<[string, string[], string | null, string[]]>([
         extensions: [...getDocExtensions({ exclude: ['comment'] }), CommentMark],
         content: docOf(
             text('one ', comment('all')),
-            text('two', comment('all word')),
+            text('two', comment('all'), comment('word')),
             text(' six', comment('all')),
             equation('x', 'all'),
         ),
@@ -305,7 +305,11 @@ test("a deleted card leaves no anchor: its text's mark, its figure's and its equ
         extensions: getDocExtensions(),
         content: docOf(
             text('a', { type: 'comment', attrs: { cardId: 'card-1' } }),
-            text('b', { type: 'comment', attrs: { cardId: 'card-1 card-2' } }),
+            text(
+                'b',
+                { type: 'comment', attrs: { cardId: 'card-1' } },
+                { type: 'comment', attrs: { cardId: 'card-2' } },
+            ),
             { type: 'figure', attrs: { mediaName: 'a.png', commentCardId: 'card-1' } },
             equation('x', 'card-1'),
             equation('y', 'card-2'),
@@ -415,14 +419,22 @@ test.each<{ name: string; content: JSONContent; title: string; marked: string[] 
 
 // The server reads the stored Yjs as JSON, with no editor, to keep the threads a doc still uses. A card the editor finds
 // that the server's read missed would lose its thread.
-test("the server's read of a stored doc finds every card the editor finds", () => {
+test("the server's read of a stored doc finds the cards the editor finds", () => {
     const json = {
         type: 'doc',
         content: [
             {
                 type: 'paragraph',
                 content: [
-                    text('Marked', { type: 'comment', attrs: { cardId: 'card-text card-over-it' } }),
+                    text(
+                        'Marked',
+                        { type: 'comment', attrs: { cardId: 'card-text' } },
+                        { type: 'comment', attrs: { cardId: 'card-over-it' } },
+                    ),
+                    // What only a forged peer writes: no card, and one card whose id has a space.
+                    text('Forged', { type: 'comment', attrs: { cardId: '' } }),
+                    text('Forged', { type: 'comment', attrs: { cardId: 7 } }),
+                    text('Forged', { type: 'comment', attrs: { cardId: 'card with-a-space' } }),
                     equation('x', 'card-equation'),
                     { type: 'figure', attrs: { mediaName: 'a.png', commentCardId: 'card-figure card-second' } },
                     { type: 'chart', attrs: { commentCardId: 'card-chart' } },
@@ -452,8 +464,7 @@ test("the server's read of a stored doc finds every card the editor finds", () =
     schema.nodeFromJSON(read).descendants((node) => {
         for (const cardId of nodeCommentCardIds(node)) editorIds.add(cardId);
     });
-    expect(editorIds.size).toBe(8);
-    const serverIds = commentCardIdsIn(read);
-    expect([...editorIds].filter((id) => !serverIds.has(id))).toEqual([]);
+    expect(editorIds.size).toBe(9);
+    expect([...commentCardIdsIn(read)].sort()).toEqual([...editorIds].sort());
     stored.destroy();
 });
