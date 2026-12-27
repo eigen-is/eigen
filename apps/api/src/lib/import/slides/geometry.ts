@@ -3,7 +3,14 @@
 // alike, and simplifies a path past the canvas's caps. A deck's reader hands it the subpaths of its format's own
 // geometry, such as a pptx's custGeom.
 
-import { clamp, MAX_PATH_BYTES, MAX_PATH_COMMANDS } from '@workspace/lib/vector';
+import {
+    clamp,
+    MAX_PATH_BYTES,
+    MAX_PATH_COMMANDS,
+    PATH_COORD_MAX,
+    PATH_COORD_MIN,
+    round4,
+} from '@workspace/lib/vector';
 import type { Budget } from '../../core/budget';
 
 // A subpath is a move and a segment at least, so a filled path of more can never fit: its nesting is never worked out.
@@ -27,14 +34,15 @@ const SIMPLIFY_TOLERANCES = [0.001, 0.002, 0.004];
 // Each split halves a run at best; past this depth a run keeps its points, so a pass costs 16 scans of them at most.
 const MAX_SIMPLIFY_DEPTH = 16;
 
-// `filled` follows the path's fill flag: PowerPoint fills an unclosed subpath as if closed, as SVG does, so the element
+// `filled` holds for an open path too: PowerPoint fills an unclosed subpath as if closed, as SVG does, so the element
 // writer fills closedPath(path) and strokes the path as drawn; a filled path leaves room for those closes. `shade` draws
 // the shape's fill shaded: blended toward white by a positive fraction, toward black by a negative one.
 export type GeometryPath = { path: string; closed: boolean; filled: boolean; stroked: boolean; shade?: number };
 
 export type Point = { x: number; y: number };
 export type Segment = { op: 'L' | 'C' | 'Q'; points: Point[] };
-// In the shape's unit box, with a segment at least.
+// In the shape's unit box, with a segment at least. A reader takes every coordinate through inBox, so it is finite, in
+// the range the canvas keeps and at 4 decimals: the canvas refuses a path with a NaN, and longer numbers fill its cap.
 export type Subpath = { start: Point; segments: Segment[]; closed: boolean };
 
 // How a path paints: its fill, its line or both.
@@ -97,6 +105,12 @@ export function closedPath(path: string): string {
         .split(/ (?=M)/)
         .map((subpath) => (subpath.endsWith('Z') ? subpath : `${subpath} Z`))
         .join(' ');
+}
+
+// A box of no extent puts every point at its edge; NaN, from infinities canceling, at 0.
+export function inBox(value: number, extent: number): number {
+    const unit = extent > 0 ? value / extent : 0;
+    return Number.isNaN(unit) ? 0 : round4(clamp(unit, PATH_COORD_MIN, PATH_COORD_MAX));
 }
 
 // PowerPoint fills each path on its own and LibreOffice even-odd, while the canvas fills nonzero: each subpath winds by

@@ -2,13 +2,13 @@
 // unit box, which geometriesOf turns into the paths a canvas stores. A custGeom comes through it, and so does every
 // preset the preset reader expands.
 
-import { clamp, PATH_COORD_MAX, PATH_COORD_MIN, round4 } from '@workspace/lib/vector';
+import { clamp, round4 } from '@workspace/lib/vector';
 import type { XmlElement } from '../../../core/xml';
 import { xmlAttr, xmlElements } from '../../../core/xml';
 import { DEGREE } from '../../../ooxml/drawingml';
 import { A_NS, emu, isOn } from '../../../ooxml/ooxml';
 import type { DrawnPath, GeometryPath, Point, Segment, Subpath } from '../geometry';
-import { geometriesOf } from '../geometry';
+import { geometriesOf, inBox } from '../geometry';
 import type { GuideList, Guides } from './guides';
 import { evaluateGuides, guideListOf, guideValue, RADIANS_PER_UNIT } from './guides';
 import { affords, charge, childOf, spend } from './lookup';
@@ -125,12 +125,6 @@ function subpathsOf(path: XmlElement, guides: Guides, { width, height, mirrored 
         }
     }
     return subpaths.filter((subpath) => subpath.segments.length > 0);
-}
-
-// A box of no extent puts every point at its edge; NaN, from infinities canceling, at 0.
-function inBox(value: number, extent: number): number {
-    const unit = extent > 0 ? value / extent : 0;
-    return Number.isNaN(unit) ? 0 : round4(clamp(unit, PATH_COORD_MIN, PATH_COORD_MAX));
 }
 
 // arcTo's angles are on the ellipse as drawn, so each maps to the parametric angle that reaches it, keeping its turns. A
