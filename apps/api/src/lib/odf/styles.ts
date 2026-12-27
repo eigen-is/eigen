@@ -13,6 +13,9 @@ const MAX_CHAIN = 32;
 // A style under the name people see, such as Heading 1.
 export type OdfStyle = { name: string; element: XmlElement };
 
+// A style and each property it was asked for, which is looked up once however many styles have it as their parent.
+type AskedStyle = OdfStyle & { stated: Map<string, string | undefined> };
+
 type Lookup = {
     // The first value a style states, nearest first, under any of the names, in a group such as style:text-properties.
     property(group: OdfName, ...names: OdfName[]): string | undefined;
@@ -38,13 +41,17 @@ export function odfStyles(part: XmlElement, stylesPart: XmlElement | undefined):
     };
     const lists = new Map<string, Map<string, XmlElement>>();
     const byName = (elements: XmlElement[]) => {
-        const styles = new Map<string, OdfStyle>();
+        const styles = new Map<string, AskedStyle>();
         for (const element of elements) {
             const name = odfAttr(element, 'style:name') ?? '';
             if (odfName(element) === 'text:list-style' && !lists.has(name)) lists.set(name, levelsOf(element));
             const key = `${odfAttr(element, 'style:family')} ${name}`;
             if (odfName(element) === 'style:style' && !styles.has(key))
-                styles.set(key, { name: odfAttr(element, 'style:display-name') ?? displayNameOf(name), element });
+                styles.set(key, {
+                    name: odfAttr(element, 'style:display-name') ?? displayNameOf(name),
+                    element,
+                    stated: new Map(),
+                });
         }
         return styles;
     };
@@ -58,7 +65,7 @@ export function odfStyles(part: XmlElement, stylesPart: XmlElement | undefined):
             const key = `${family} ${name}`;
             const known = chains.get(key);
             if (known) return known;
-            const styles: OdfStyle[] = [];
+            const styles: AskedStyle[] = [];
             const own = automatic.get(key);
             let next = own ?? common.get(key);
             while (next && styles.length < MAX_CHAIN) {
@@ -77,25 +84,24 @@ function levelsOf(listStyle: XmlElement): Map<string, XmlElement> {
     return new Map(xmlElements(listStyle).map((level) => [odfAttr(level, 'text:level') ?? '', level]));
 }
 
-// Each property is looked up once, since a file can name one long chain from every word it holds.
-function lookup(styles: OdfStyle[]): Lookup {
-    const answers = new Map<string, string | undefined>();
+function lookup(styles: AskedStyle[]): Lookup {
     return {
         property: (group, ...names) => {
-            const key = `${group} ${names.join(' ')}`;
-            if (!answers.has(key)) answers.set(key, statedBy(styles, group, names));
-            return answers.get(key);
+            for (const style of styles)
+                for (const name of names) {
+                    const value = statedBy(style, group, name);
+                    if (value !== undefined) return value;
+                }
+            return undefined;
         },
     };
 }
 
-function statedBy(styles: OdfStyle[], group: OdfName, names: OdfName[]): string | undefined {
-    for (const { element } of styles) {
+function statedBy({ element, stated }: AskedStyle, group: OdfName, name: OdfName): string | undefined {
+    const key = `${group} ${name}`;
+    if (!stated.has(key)) {
         const properties = odfChild(element, group);
-        for (const name of names) {
-            const value = properties && odfAttr(properties, name);
-            if (value !== undefined) return value;
-        }
+        stated.set(key, properties && odfAttr(properties, name));
     }
-    return undefined;
+    return stated.get(key);
 }

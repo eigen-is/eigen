@@ -156,7 +156,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 - The manifest is read for encryption before any content is parsed.
 - `packagePath` returns nothing for a link that leaves the package, so nothing is ever fetched and no path climbs out.
 - A `text:s` is charged to the caller's budget before its spaces are made.
-- A style chain stops after 32 parents, and its answers are cached, so a loop costs little and reads as what the styles in it say.
+- A style chain stops after 32 parents, and each style is searched for a property once, however many styles have it as their parent. So a loop, or one huge parent under thousands of styles, costs little, and a loop reads as what the styles in it say.
 
 ## What it does not do
 

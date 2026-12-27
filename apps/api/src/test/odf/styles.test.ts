@@ -1,10 +1,11 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import type { XmlElement } from '../../lib/core/xml';
-import { parseXml } from '../../lib/core/xml';
+import { parseXml, xmlElements } from '../../lib/core/xml';
 import { stylePool } from '../../lib/odf/style-pool';
 import type { OdfStyles } from '../../lib/odf/styles';
 import { odfStyles } from '../../lib/odf/styles';
 import { contentPart, stylesPart } from '../fixtures/odf';
+import { present } from '../wait-test-helpers';
 
 function parsed(xml: string): XmlElement {
     const root = parseXml(xml);
@@ -65,6 +66,17 @@ describe('a style and its parents', () => {
         const styles = stylesOf('', style('A', 'B') + style('B', 'A', weight('bold')));
         expect(weightOf(styles, 'A')).toBe('bold');
         expect(styles.chain('paragraph', 'A').property('style:text-properties', 'fo:color')).toBeUndefined();
+    });
+
+    test('a parent many styles share is searched once for each property', () => {
+        const names = Array.from({ length: 1000 }, (_, index) => `P${index}`);
+        const content = parsed(contentPart('', names.map((name) => style(name, 'Top')).join('')));
+        const common = parsed(stylesPart(style('Top', undefined, weight('bold'))));
+        const top = present(xmlElements(present(xmlElements(common)[0], 'the styles'))[0], 'the parent');
+        const search = spyOn(top.children, 'find');
+        const styles = odfStyles(content, common);
+        expect(new Set(names.map((name) => weightOf(styles, name)))).toEqual(new Set(['bold']));
+        expect(search).toHaveBeenCalledTimes(1);
     });
 
     test('a chain of 20,000 parents is cut', () => {
