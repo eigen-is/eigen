@@ -1,9 +1,7 @@
-// A chat's messages, oldest at the top: each with its author, shown by reference, its time and its attachments, and,
-// for the one being edited, the message box in its place. A message's own actions, such as Edit and Delete on the
-// viewer's own messages, sit in a bar shown on hover and in the menu a right-click or a long press opens. The list
-// scrolls to a new message at the end, keeps the newest in view as its box changes size, asks for older ones near the
-// top and keeps the reader's place as they land. Its caller, such as the chat page or a comment thread, passes the
-// messages and handlers, may put content above them, such as a comment's card, and may ask for one message to be shown.
+// A chat's messages, oldest at the top, each with its author, time and attachments, and a hover bar and a menu for its
+// own actions, such as Edit, which puts the message box in its place. The list keeps the reader at the newest message or
+// at the one they are reading as messages come and its box changes, and asks for older ones near the top. The chat page
+// and a comment's thread draw it; a caller may put content above the messages, or ask for one message to be shown.
 
 import { formatDateTime } from '@workspace/lib/date';
 import { useAttachmentSubjects } from '@workspace/lib/drive';
@@ -14,7 +12,7 @@ import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference } from '@workspace/lib/types/owner';
 import { UserNameCard } from '@workspace/ui/components/user/user-name-card';
 import { Check, Download, Pencil, Trash2, X } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { ReactNode, UIEvent } from 'react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../../lib/utils';
 import { AttachmentChip } from '../attachment/attachment-chip';
@@ -41,8 +39,7 @@ type ChatMessageListProps = {
     mountId?: string;
     mediaFolderId?: string | null;
     className?: string;
-    // Scrolls with the messages, above them. A list with a lead opens at the top, on the lead, not at the newest
-    // message.
+    // Scrolls with the messages, above them. A list with a lead opens at the top, not at the newest message.
     lead?: ReactNode;
     emptyMessage?: string;
     hasOlderMessages?: boolean;
@@ -68,8 +65,17 @@ function isSameAuthorAndClose(prev: ChatMessage, curr: ChatMessage): boolean {
     return curr.createdAt.getTime() - prev.createdAt.getTime() < 5 * 60 * 1000;
 }
 
-function isNearBottom(container: HTMLElement): boolean {
-    return container.scrollHeight - container.scrollTop - container.clientHeight < 100;
+// The reader is at the newest message, or on the row at the top of the view, scrolled that many pixels into it. Null
+// while the lead is at the top, where nothing moves them.
+type Place = 'newest' | { row: HTMLElement; into: number } | null;
+
+function measurePlace(container: HTMLElement): Place {
+    if (container.scrollHeight - container.scrollTop - container.clientHeight < 100) return 'newest';
+    // Below 0 while Safari bounces at the top.
+    const top = Math.max(0, container.scrollTop);
+    const rows = [...container.querySelectorAll<HTMLElement>('[data-message-id]')];
+    const row = rows.findLast(({ offsetTop }) => offsetTop <= top);
+    return row ? { row, into: top - row.offsetTop } : null;
 }
 
 export function ChatMessageList({
@@ -94,12 +100,8 @@ export function ChatMessageList({
     roomMembers,
 }: ChatMessageListProps) {
     const scrollRef = useRef<HTMLDivElement>(null);
-    const lastMessageIdRef = useRef('');
-    const isInitialLoadRef = useRef(true);
     const { subjectOf, subjectsOf } = useAttachmentSubjects(ownerId ?? '', mountId ?? '', mediaFolderId ?? '');
 
-    // A right-click or a long press opens one shared menu. It holds the message's own actions, such as Edit and
-    // Delete, and the file actions of the attachment chip under the pointer.
     const toMenuTarget = useCallback(
         (chipKey: string | null, message: ChatMessage): ChatMenuTarget => ({ message, attachment: subjectOf(chipKey) }),
         [subjectOf],
@@ -111,7 +113,6 @@ export function ChatMessageList({
     // The chip's siblings are its own message's attachments, so a quick look from here keeps Save all.
     const runner = useFileActionRunner(menuTarget?.attachment ?? null, menuSubjects);
 
-    // The hover bar and the menu both ask this for a message's actions, so they always offer the same ones.
     const getMessageActions = useCallback(
         (message: ChatMessage): MessageActions => {
             const isOwn = message.author === viewer;
@@ -131,124 +132,69 @@ export function ChatMessageList({
         [openPicker, subjectsOf],
     );
 
-    const scrollToBottom = useCallback(() => {
-        requestAnimationFrame(() => {
-            const container = scrollRef.current;
-            if (container) container.scrollTop = container.scrollHeight;
-        });
-    }, []);
-
-    const opensAtTop = lead !== undefined;
-    useEffect(() => {
-        if (messages.length > 0 && isInitialLoadRef.current) {
-            isInitialLoadRef.current = false;
-            if (!opensAtTop) scrollToBottom();
-        }
-    }, [messages.length, opensAtTop, scrollToBottom]);
-
-    // A new message at the end scrolls the list down when the user sent it or was near the bottom. The scroll handler
-    // measures that, because here the distance would include the new message, and a tall one would never scroll.
-    const wasNearBottomRef = useRef(true);
-    useEffect(() => {
-        const lastMessage = messages[messages.length - 1];
-        const lastId = lastMessage?.id ?? '';
-        const prevLastId = lastMessageIdRef.current;
-        lastMessageIdRef.current = lastId;
-
-        if (!prevLastId || lastId === prevLastId) return;
-
-        if (lastMessage?.author === viewer || wasNearBottomRef.current) {
-            scrollToBottom();
-        }
-    }, [messages, viewer, scrollToBottom]);
-
-    // The message to show waits here for its row, and on a phone for the column that hides the list to close.
-    const waitingToShowRef = useRef<string | null>(null);
-    useEffect(() => {
-        waitingToShowRef.current = messageToShow?.id ?? null;
-    }, [messageToShow]);
-    const showWaiting = useCallback(() => {
-        const container = scrollRef.current;
-        const id = waitingToShowRef.current;
-        const row = id && container?.querySelector(`[data-message-id="${id}"]`);
-        if (!container || !row || container.clientHeight === 0) return;
-        waitingToShowRef.current = null;
-        row.scrollIntoView({ block: 'center' });
-        wasNearBottomRef.current = isNearBottom(container);
-        // Measuring between the two makes the browser start the animation again.
-        row.classList.remove('eigen-row-flash');
-        row.getBoundingClientRect();
-        row.classList.add('eigen-row-flash');
-        row.addEventListener('animationend', () => row.classList.remove('eigen-row-flash'), { once: true });
-    }, []);
-    // In a frame of its own, after the one a scroll to the newest message asked for in the same render.
-    useEffect(() => {
-        if (messageToShow && messages.length > 0) requestAnimationFrame(showWaiting);
-    }, [messageToShow, messages, showWaiting]);
-
-    // A reader at the newest message stays there as the box changes size, such as beside a column that opens. A list
-    // hidden on a phone has no box.
+    const placeRef = useRef<Place>(lead === undefined ? 'newest' : null);
     const boxRef = useRef({ width: 0, height: 0 });
+    const shownRef = useRef<ChatMessageListProps['messageToShow']>(null);
+    // Scrolls to the message asked for once its row is here, else back to the reader's place. It runs as the messages or
+    // the box change, and a list hidden on a phone has no box, so that one settles as it comes back.
+    const settle = useCallback(() => {
+        const container = scrollRef.current;
+        if (!container || container.clientHeight === 0) return;
+        boxRef.current = { width: container.clientWidth, height: container.clientHeight };
+        const asked =
+            messageToShow &&
+            messageToShow !== shownRef.current &&
+            container.querySelector(`[data-message-id="${messageToShow.id}"]`);
+        if (asked) {
+            shownRef.current = messageToShow;
+            asked.scrollIntoView({ block: 'center' });
+            placeRef.current = measurePlace(container);
+            // Measuring between the two makes the browser start the animation again.
+            asked.classList.remove('eigen-row-flash');
+            asked.getBoundingClientRect();
+            asked.classList.add('eigen-row-flash');
+            asked.addEventListener('animationend', () => asked.classList.remove('eigen-row-flash'), { once: true });
+            return;
+        }
+        const place = placeRef.current;
+        if (place === 'newest') container.scrollTop = container.scrollHeight;
+        else if (place?.row.isConnected) container.scrollTop = place.row.offsetTop + place.into;
+    }, [messageToShow]);
+
+    const newestIdRef = useRef('');
+    useLayoutEffect(() => {
+        const newest = messages.at(-1);
+        const isNew = newestIdRef.current !== '' && newest?.id !== newestIdRef.current;
+        newestIdRef.current = newest?.id ?? '';
+        if (isNew && newest?.author === viewer) placeRef.current = 'newest';
+        settle();
+    }, [messages, viewer, settle]);
+
     useEffect(() => {
         const container = scrollRef.current;
         if (!container) return;
-        const observer = new ResizeObserver(() => {
-            if (container.clientHeight === 0) return;
-            boxRef.current = { width: container.clientWidth, height: container.clientHeight };
-            showWaiting();
-            if (wasNearBottomRef.current && !opensAtTop) container.scrollTop = container.scrollHeight;
-        });
+        const observer = new ResizeObserver(settle);
         observer.observe(container);
         return () => observer.disconnect();
-    }, [opensAtTop, showWaiting]);
+    }, [settle]);
 
-    const onLoadMoreRef = useRef(onLoadMore);
-    onLoadMoreRef.current = onLoadMore;
-
-    const handleScroll = useCallback(() => {
-        const container = scrollRef.current;
-        if (!container) return;
-        // The browser scrolls a box that changes size before the observer hears of it, and that is not the reader.
+    const handleScroll = (event: UIEvent<HTMLDivElement>) => {
+        const container = event.currentTarget;
+        // The browser scrolls a box that changes size before the observer runs, and that is not the reader.
         const box = boxRef.current;
         if (container.clientWidth !== box.width || container.clientHeight !== box.height) return;
-        wasNearBottomRef.current = isNearBottom(container);
-        if (!onLoadMoreRef.current || !hasOlderMessages || isFetchingOlderMessages) return;
-        if (container.scrollTop < 200) {
-            onLoadMoreRef.current();
-        }
-    }, [hasOlderMessages, isFetchingOlderMessages]);
+        placeRef.current = measurePlace(container);
+        if (container.scrollTop < 200 && hasOlderMessages && !isFetchingOlderMessages) onLoadMore?.();
+    };
 
-    // The render that brings an older page measures the scroller before React changes the DOM, so the layout effect
-    // can keep the message being read in place by adding what grew above it.
-    const oldestId = messages[0]?.id;
-    const beforeOlderRef = useRef({ oldestId, scrollTop: 0, scrollHeight: 0 });
-    if (beforeOlderRef.current.oldestId !== oldestId) {
-        const container = scrollRef.current;
-        beforeOlderRef.current = {
-            oldestId: beforeOlderRef.current.oldestId,
-            scrollTop: container?.scrollTop ?? 0,
-            scrollHeight: container?.scrollHeight ?? 0,
-        };
-    }
-    useLayoutEffect(() => {
-        const before = beforeOlderRef.current;
-        beforeOlderRef.current = { ...before, oldestId };
-        const container = scrollRef.current;
-        if (!container || before.oldestId === oldestId || !messages.some((m) => m.id === before.oldestId)) return;
-        container.scrollTop = before.scrollTop + container.scrollHeight - before.scrollHeight;
-    }, [oldestId, messages]);
-
-    useEffect(() => {
-        const container = scrollRef.current;
-        if (!container) return;
-        container.addEventListener('scroll', handleScroll, { passive: true });
-        return () => container.removeEventListener('scroll', handleScroll);
-    }, [handleScroll]);
-
-    // The scroller is drawn while loading too, so the scroll listener finds it on mount.
+    // The scroller is drawn while loading too, so the observer finds it on mount.
     if (isLoading || messages.length === 0) {
         return (
-            <div ref={scrollRef} className={cn('flex flex-col flex-1 overflow-y-auto relative', className)}>
+            <div
+                ref={scrollRef}
+                onScroll={handleScroll}
+                className={cn('flex flex-col flex-1 overflow-y-auto relative', className)}
+            >
                 {lead}
                 {isLoading ? (
                     <LoadingState />
@@ -269,7 +215,7 @@ export function ChatMessageList({
     const menuActions = menuMessage ? getMessageActions(menuMessage) : null;
 
     return (
-        <div ref={scrollRef} className={cn('flex-1 overflow-y-auto relative', className)}>
+        <div ref={scrollRef} onScroll={handleScroll} className={cn('flex-1 overflow-y-auto relative', className)}>
             {lead}
             {isFetchingOlderMessages && (
                 <div className="eigen-late sticky top-0 z-10 flex justify-center py-3">
@@ -378,8 +324,6 @@ type MessageRowProps = Pick<
     editBox: ReactNode;
 };
 
-// The React Compiler skips the list, which reads refs in render. As a component of its own a row is compiled, so it
-// draws again only when its own props change.
 function MessageRow({
     message,
     grouped,

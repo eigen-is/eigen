@@ -96,9 +96,13 @@ A post, edit or delete sends a `chat:` event to the home that owns the room and 
 
 ## Messages page backwards from the newest
 
-`useMessages` loads 50 messages per page, newest page first, with the oldest loaded message's id as the `before` cursor (the server pages on `(createdAt, rowid)`, because `createdAt` is whole seconds), and `useChatRoom` reverses the pages into reading order. The list asks for more when you scroll near the top. An older page lands above the message you are reading, and the list keeps that message in place by adding what grew above it to the scroll position: at the very top a browser keeps no place of its own, so the list would stay at the top and ask for every older page in turn. It scrolls to a new message only when you were already near the bottom, so reading history is never interrupted.
+`useMessages` loads 50 messages per page, newest page first, with the oldest loaded message's id as the `before` cursor (the server pages on `(createdAt, rowid)`, because `createdAt` is whole seconds), and `useChatRoom` reverses the pages into reading order. The list asks for more when you scroll near the top.
 
-A reader at the newest message also stays there when the list's box changes size: a column opens beside it, a file is staged, the message box grows, or a phone comes back from the column. A `ResizeObserver` scrolls the list down then. Near the bottom is measured as the reader scrolls, and only while the box has the size the observer last saw: Firefox and Safari keep a message in place as the text above it wraps, and their scroll event comes before the observer, when the new distance would read as a reader further up. A list with a `lead`, such as a comment thread, opens at its top and is left alone.
+The list has one rule for scrolling, `settle` in `ChatMessageList`: go to the message asked for once its row is there, else back to the reader's place. The place is the newest message, or the row at the top of the view and how far the reader had scrolled into it. It is measured as the reader scrolls. `settle` runs when the messages change and when the list's box does: a column opens beside it, a file is staged, the message box grows, or a phone comes back from the column. So a new message scrolls the list only for a reader near the bottom, or when it is their own, and an older page lands above the message being read without moving it. At the very top a browser keeps no place of its own, so without this the list would stay there and ask for every older page in turn. A list hidden on a phone has no box to scroll, so it settles when it is shown again, however many pages landed meanwhile.
+
+A list with a `lead`, such as a comment thread, opens at its top. While the lead is at the top of the view the reader has no place, so a reply moves nothing.
+
+A scroll counts as the reader's only while the box has the size the observer last saw. Browsers keep a message in place as the text above it wraps, and that scroll event can come before the observer: without the check, a reader at the newest message ends up above it as a column opens, in Chromium and in Firefox.
 
 ## A new message reads only what came after
 
