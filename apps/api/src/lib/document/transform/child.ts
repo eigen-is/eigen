@@ -110,11 +110,11 @@ async function runImport(
 ): Promise<DocumentTransformResponse> {
     switch (request.sourceFormat) {
         case 'xlsx': {
-            const { importXlsxBook, insertXlsxBatch } = await import('../../import/sheets/transform');
+            const { importSheetsBook, insertSheetsBatch } = await import('../../import/sheets/transform');
             const { warnings, ...result } =
                 'workbook' in request
-                    ? insertXlsxBatch(request.data, request)
-                    : importXlsxBook(request.data, request, deadlineAt);
+                    ? insertSheetsBatch(request.data, request)
+                    : importSheetsBook(request.data, request, deadlineAt);
             return { ok: true, result, warnings };
         }
         case 'docx':

@@ -9,7 +9,7 @@ import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import type { CellLink } from '@workspace/lib/sheets';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import { MAX_LINE_SIZE } from '@workspace/lib/sheets/limits';
-import type { LineAttrs, Rect, SheetFields, Span } from '@workspace/lib/sheets/ops';
+import type { Rect } from '@workspace/lib/sheets/ops';
 import { unquoteSheetName } from '@workspace/sheet/engine/a1-notation';
 import type { XmlElement } from '../../../core/xml';
 import { xmlAttr, xmlChild, xmlChildren } from '../../../core/xml';
@@ -24,8 +24,9 @@ import {
     googleColumnWidthToPx,
     MAX_ROW_HEIGHT_PT,
 } from '../../../ooxml/spreadsheetml';
-import { cellKey } from './cells';
-import type { Look, ThemePalette } from './styles';
+import type { GridFrame, Look } from '../grid';
+import { cellKey } from '../grid';
+import type { ThemePalette } from './styles';
 import { resolveColor } from './styles';
 
 type WorksheetContext = {
@@ -50,13 +51,7 @@ type WorksheetContext = {
     charge(cells: number, text: number): void;
 };
 
-export type Worksheet = {
-    fields: Omit<SheetFields, 'name' | 'order' | 'hide'> & { defaultColWidth: number; defaultRowHeight: number };
-    // Ascending, each column once.
-    columns: [Span, LineAttrs][];
-    // The looks of the columns that name a style, ascending, each column once.
-    looks: [Span, Look][];
-    merges: Rect[];
+export type Worksheet = GridFrame & {
     filter?: Rect;
     // By cellKey, already charged.
     links: Map<number, CellLink>;

@@ -56,7 +56,7 @@ import { docxToPmJson } from '../../lib/import/doc/docx/from-docx';
 import { convertToDocument, importIntoDocument } from '../../lib/import/import-document';
 import type { ImportedMedia } from '../../lib/import/media';
 import { IMPORT_MESSAGES } from '../../lib/import/messages';
-import { importXlsxBook } from '../../lib/import/sheets/transform';
+import { importSheetsBook } from '../../lib/import/sheets/transform';
 import type { Mount } from '../../lib/mount';
 import { renderEigendocPreviewBody } from '../../lib/preview/eigendoc-render';
 import { renderEigensheetsPreviewBody } from '../../lib/preview/eigensheets-render';
@@ -742,7 +742,7 @@ describe('document transform (xlsx import)', () => {
         // The same pure pipeline the Worker dispatches to, run on this thread. The clock is each import's own.
         const direct = decodeBook(
             new TextDecoder().decode(
-                importXlsxBook(await buildImportFixture(), XLSX_JOB, Date.now() + 60_000).snapshotJson,
+                importSheetsBook(await buildImportFixture(), XLSX_JOB, Date.now() + 60_000).snapshotJson,
             ),
         );
         expect(worker && { ...worker, now: 0, seed: 0 }).toEqual(direct && { ...direct, now: 0, seed: 0 });

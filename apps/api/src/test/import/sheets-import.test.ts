@@ -25,7 +25,7 @@ import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home/get-home';
 import { convertToDocument, importIntoDocument } from '../../lib/import/import-document';
 import { TOO_MANY_CELLS } from '../../lib/import/messages';
-import { importXlsxBook } from '../../lib/import/sheets/transform';
+import { importSheetsBook } from '../../lib/import/sheets/transform';
 import { readLooks } from '../../lib/import/sheets/xlsx/styles';
 import { parseOoxml } from '../../lib/ooxml/ooxml';
 import { getUserById } from '../../lib/user';
@@ -151,7 +151,7 @@ function parseXlsx(xlsx: ArrayBuffer | Uint8Array): ListedSheet[] {
         current: undefined,
     } as const;
     const book = present(
-        decodeBook(new TextDecoder().decode(importXlsxBook(data, job, Date.now() + 60_000).snapshotJson)),
+        decodeBook(new TextDecoder().decode(importSheetsBook(data, job, Date.now() + 60_000).snapshotJson)),
         'a book',
     );
     return listedBook(book).sheets;

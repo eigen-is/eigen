@@ -9,7 +9,7 @@ import { workbookOf } from '../../../../../../packages/sheet/src/test/book';
 import { ZipReader } from '../../../lib/core/zip';
 import type { SheetsImportJob, SheetsInsertJob } from '../../../lib/document/transform/protocol';
 import { toTransferableBuffer } from '../../../lib/document/transform/protocol';
-import { importXlsxBook, insertXlsxBatch } from '../../../lib/import/sheets/transform';
+import { importSheetsBook, insertSheetsBatch } from '../../../lib/import/sheets/transform';
 import { lookAt } from '../../fixtures/imported-sheets';
 import { PIXEL_PNG } from '../../fixtures/pptx';
 import { build, stored } from '../../fixtures/raw-zip';
@@ -53,7 +53,7 @@ describe('a throw reading the xlsx', () => {
         });
         const warn = spyOn(console, 'warn').mockImplementation(() => {});
         try {
-            expect(thrownBy(() => importXlsxBook(xlsx, JOB, later()))).toMatchObject(refusal);
+            expect(thrownBy(() => importSheetsBook(xlsx, JOB, later()))).toMatchObject(refusal);
         } finally {
             read.mockRestore();
             warn.mockRestore();
@@ -66,7 +66,7 @@ describe('a throw reading the xlsx', () => {
             throw outOfMemory;
         });
         try {
-            expect(thrownBy(() => importXlsxBook(xlsx, JOB, later()))).toBe(outOfMemory);
+            expect(thrownBy(() => importSheetsBook(xlsx, JOB, later()))).toBe(outOfMemory);
         } finally {
             read.mockRestore();
         }
@@ -78,7 +78,7 @@ describe('a replacing import', () => {
         const xlsx = file(
             '<row r="1"><c r="A1" t="inlineStr"><is><r><rPr><b/></rPr><t>Rich</t></r><r><t> text</t></r></is></c><c r="B1" t="str"><f>A1&amp;"!"</f><v>stale</v></c></row>',
         );
-        const book = bookOf(importXlsxBook(xlsx, JOB, later()).snapshotJson);
+        const book = bookOf(importSheetsBook(xlsx, JOB, later()).snapshotJson);
         expect(book?.computed).toBe(true);
         expect(book?.sheets[0].cells).toEqual([
             [0, 0, { s: [{ v: 'Rich', bl: 1 }, { v: ' text' }] }],
@@ -89,7 +89,7 @@ describe('a replacing import', () => {
     // Every batch written on the book it replaces is of the old generation, so every reader skips it.
     test('is one generation past the book it replaces, or the first in a new document', () => {
         const generation = (current: string | undefined) =>
-            bookOf(importXlsxBook(file(rowsXml([['A1', 1]])), { ...JOB, current }, later()).snapshotJson)?.g;
+            bookOf(importSheetsBook(file(rowsXml([['A1', 1]])), { ...JOB, current }, later()).snapshotJson)?.g;
         expect(generation(undefined)).toBe(1);
         expect(generation(encodeBook({ ...workbookOf({ id: 'old' }).content(), g: 4 }))).toBe(5);
         // A snapshot no book loads from is replaced as none.
@@ -101,9 +101,9 @@ describe('a replacing import', () => {
         const far = (columns: string[]) =>
             file(rowsXml(columns.map((column): [string, number] => [`${column}1000000`, 1])));
         expect(
-            bookOf(importXlsxBook(far(['A', 'B', 'C', 'D']), JOB, later()).snapshotJson)?.sheets[0].cells,
+            bookOf(importSheetsBook(far(['A', 'B', 'C', 'D']), JOB, later()).snapshotJson)?.sheets[0].cells,
         ).toHaveLength(4);
-        expect(thrownBy(() => importXlsxBook(far(['A', 'B', 'C', 'D', 'E']), JOB, later()))).toMatchObject({
+        expect(thrownBy(() => importSheetsBook(far(['A', 'B', 'C', 'D', 'E']), JOB, later()))).toMatchObject({
             status: 413,
             message: 'Spreadsheet has too many cells',
         });
@@ -128,7 +128,7 @@ describe('a replacing import', () => {
                 ],
             }),
         );
-        const [sheet] = bookOf(importXlsxBook(xlsx, JOB, later()).snapshotJson)?.sheets ?? [];
+        const [sheet] = bookOf(importSheetsBook(xlsx, JOB, later()).snapshotJson)?.sheets ?? [];
         expect([lookAt(sheet, 'A1048576').bg, lookAt(sheet, 'XFD1').bg, lookAt(sheet, 'B2').bg]).toEqual([
             '#FF0000',
             '#FF0000',
@@ -161,7 +161,7 @@ describe('a replacing import', () => {
                 ],
             }),
         );
-        const [sheet] = bookOf(importXlsxBook(xlsx, JOB, later()).snapshotJson)?.sheets ?? [];
+        const [sheet] = bookOf(importSheetsBook(xlsx, JOB, later()).snapshotJson)?.sheets ?? [];
         expect(sheet.columns).toEqual([[[2, 3], { size: 63, hidden: 1 }]]);
         expect(sheet.rows).toEqual([[[1, 1], { hidden: 1 }]]);
         expect(lookAt(sheet, 'A1').bdl).toEqual({ style: 1, color: '#FF0000' });
@@ -194,7 +194,7 @@ describe('a replacing import', () => {
         const xlsx = exportXlsx(engineBook(workbookOf({ name: 'Pictures', records: { image: { photo: image } } })), {
             media,
         });
-        const { snapshotJson, images } = importXlsxBook(toTransferableBuffer(xlsx), JOB, later());
+        const { snapshotJson, images } = importSheetsBook(toTransferableBuffer(xlsx), JOB, later());
         const names = Object.values(bookOf(snapshotJson)?.sheets[0].records.image ?? {}).map(
             (record) => record.mediaName,
         );
@@ -212,7 +212,7 @@ describe('an inserting import', () => {
     });
     const insert = (data: ArrayBuffer, workbook: SheetsInsertJob['workbook']) => {
         return present(
-            readBatch(new TextDecoder().decode(insertXlsxBatch(data, { ...JOB, workbook }).batch)),
+            readBatch(new TextDecoder().decode(insertSheetsBatch(data, { ...JOB, workbook }).batch)),
             'the batch',
         );
     };
@@ -285,7 +285,7 @@ describe('an inserting import', () => {
 
     test('a workbook that does not load takes no tabs', () => {
         const workbook = { snapshot: '{', entries: [] };
-        expect(thrownBy(() => insertXlsxBatch(file(rowsXml([['A1', 1]])), { ...JOB, workbook }))).toMatchObject({
+        expect(thrownBy(() => insertSheetsBatch(file(rowsXml([['A1', 1]])), { ...JOB, workbook }))).toMatchObject({
             status: 409,
         });
     });

@@ -7,7 +7,7 @@ import { workbookOf } from '../../../../../../../packages/sheet/src/test/book';
 import { ApiError } from '../../../../lib/core/errors';
 import type { SheetsImportJob } from '../../../../lib/document/transform/protocol';
 import { toTransferableBuffer } from '../../../../lib/document/transform/protocol';
-import { importXlsxBook, insertXlsxBatch } from '../../../../lib/import/sheets/transform';
+import { importSheetsBook, insertSheetsBatch } from '../../../../lib/import/sheets/transform';
 import { styleSheet, xlsxFixture } from '../../../fixtures/xlsx';
 import { runSlow } from '../../../test-env';
 
@@ -164,7 +164,7 @@ describe('the import of forged xlsx bytes', () => {
             let refused = 0;
             for (let seed = first; seed <= last; seed += 1) {
                 const bytes = toTransferableBuffer(file(random(seed)));
-                const replaced = settled(() => importXlsxBook(bytes, JOB, Date.now() + 60_000));
+                const replaced = settled(() => importSheetsBook(bytes, JOB, Date.now() + 60_000));
                 if (replaced instanceof ApiError) refused += 1;
                 else {
                     const text = new TextDecoder().decode(replaced.snapshotJson);
@@ -172,7 +172,7 @@ describe('the import of forged xlsx bytes', () => {
                     expect(typeof loadBook(text, [])).not.toBe('string');
                     loaded += 1;
                 }
-                const inserted = settled(() => insertXlsxBatch(bytes, { ...JOB, workbook }));
+                const inserted = settled(() => insertSheetsBatch(bytes, { ...JOB, workbook }));
                 if (inserted instanceof ApiError) continue;
                 const batch = readBatch(new TextDecoder().decode(inserted.batch));
                 expect(batch).not.toBeNull();

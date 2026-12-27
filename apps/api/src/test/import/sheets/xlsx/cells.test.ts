@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { parseStored, printA1, storedText } from '@workspace/formula/text';
 import type { CellLink } from '@workspace/lib/sheets';
+import { REFERENCE_COLUMN_COUNT } from '@workspace/lib/sheets';
 import type { Span } from '@workspace/lib/sheets/ops';
-import { cellKey, readGrid } from '../../../../lib/import/sheets/xlsx/cells';
+import { cellKey } from '../../../../lib/import/sheets/grid';
+import { readGrid } from '../../../../lib/import/sheets/xlsx/cells';
 import { readBudget, readInBatches } from '../../../../lib/import/sheets/xlsx/package';
 import { readSharedStrings } from '../../../../lib/import/sheets/xlsx/strings';
 import { readLooks } from '../../../../lib/import/sheets/xlsx/styles';
@@ -246,7 +248,9 @@ describe('a look', () => {
         expect([look('A1'), look('B1'), look('B2'), look('C2'), look('D2')]).toEqual([{}, {}, {}, undefined, {}]);
         // A link the grid holds no cell for wears what its place does.
         expect([look('F1'), look('B5')]).toEqual([{ bl: 1, bg: '#FFFF00' }, { bdb: { style: 1, color: '#000000' } }]);
-        expect([...grid.looks].map(([row, { attrs }]) => [row, attrs])).toEqual([[0, { bl: 1, bg: '#FFFF00' }]]);
+        expect(grid.looks.map(({ look: { attrs }, ...span }) => ({ ...span, attrs }))).toEqual([
+            { rows: [0, 0], columns: [0, REFERENCE_COLUMN_COUNT - 1], attrs: { bl: 1, bg: '#FFFF00' } },
+        ]);
     });
 
     test("a cell wears its format's keys; an aligned number keeps its alignment; format 0 is none", () => {
@@ -291,20 +295,19 @@ describe('the grid', () => {
         const { grid } = read(
             '<row r="1" ht="30" customHeight="1"><c r="A1"><v>1</v></c></row><row r="2" ht="15"/><row r="3" hidden="1" ht="0"/><row r="4" hidden="true" ht="abc"><c r="A4"><v>1</v></c></row><row r="5" ht="0" customHeight="1"/><row r="6" ht="0.05" customHeight="1"/>',
         );
-        expect([...grid.heights]).toEqual([
-            [0, 30],
-            [1, 15],
+        expect(grid.rows).toEqual([
+            [[0, 0], { height: 30, custom: true }],
+            [[1, 1], { height: 15 }],
+            [[2, 2], { hidden: true }],
+            [[3, 3], { hidden: true }],
+            [[4, 4], { hidden: true }],
+            [[5, 5], { hidden: true }],
         ]);
-        expect([...grid.custom]).toEqual([0]);
-        expect([...grid.hidden]).toEqual([2, 3, 4, 5]);
     });
 
     test('no row is taller than a person may set, whatever height a file names', () => {
         const { grid } = read('<row r="1" ht="1e400" customHeight="1"/><row r="2" ht="500"/>');
-        expect([...grid.heights]).toEqual([
-            [0, MAX_ROW_HEIGHT_PT],
-            [1, MAX_ROW_HEIGHT_PT],
-        ]);
+        expect(grid.rows.map(([, { height }]) => height)).toEqual([MAX_ROW_HEIGHT_PT, MAX_ROW_HEIGHT_PT]);
     });
 
     test('a row or column past the grid has too many cells; a reference that is none is no valid file', () => {

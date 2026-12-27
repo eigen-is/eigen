@@ -31,7 +31,7 @@ import { xmlAttr, xmlChild, xmlChildren, xmlText } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
 import { isOn, SML_NS, X14_NS, XM_NS } from '../../../ooxml/ooxml';
 import { DAYS_1904, DUPLICATE_RULE, NUMERIC, TOP10_CONDITION } from '../../../ooxml/spreadsheetml';
-import { cellKey } from './cells';
+import { cellKey } from '../grid';
 import type { ThemePalette } from './styles';
 import { dxfLook, resolveColor } from './styles';
 

@@ -5,7 +5,7 @@ import { MAX_CONDITIONAL_FORMATS, MAX_RULE_RANGES, MAX_VALIDATIONS, REFERENCE_RO
 import { MAX_HELP_TEXT, MAX_LIST_OPTIONS } from '@workspace/lib/sheets/limits';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import type { CountedWarningCode } from '../../../../lib/document/transform/protocol';
-import { cellKey } from '../../../../lib/import/sheets/xlsx/cells';
+import { cellKey } from '../../../../lib/import/sheets/grid';
 import { readRules } from '../../../../lib/import/sheets/xlsx/rules';
 import { readDxfs } from '../../../../lib/import/sheets/xlsx/styles';
 import { parseOoxml } from '../../../../lib/ooxml/ooxml';

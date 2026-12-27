@@ -23,16 +23,13 @@ import {
     NUMBER_FORMAT_LITERAL,
 } from '../../../ooxml/spreadsheetml';
 import { IMPORT_MESSAGES } from '../../messages';
+import type { Look } from '../grid';
 
 export type ThemePalette = readonly string[];
 
-export type Look = {
-    // What every cell of the format wears, its number format in `fa` with month and minute in the Google convention.
-    attrs: CellAttrs;
+export type XlsxLook = Look & {
     // Its font's, which a rich string's plain text takes.
     font: RunStyle;
-    // Whether its number format shows a date; one numfmt can't parse shows General, so it shows none.
-    isDate: boolean;
 };
 
 const HORIZONTAL_MAP = new Map<string, 0 | 1 | 2>([
@@ -58,7 +55,7 @@ const BORDER_STYLE_MAP = new Map<string, number>(
     Object.entries(BORDER_STYLES).map(([ord, { name }]) => [name, Number(ord)]),
 );
 
-export const NO_LOOK: Look = { attrs: {}, font: {}, isDate: false };
+export const NO_LOOK: XlsxLook = { attrs: {}, font: {}, isDate: false };
 
 // The color the editor draws a cell's text in when its look names none.
 const PLAIN_TEXT_COLOR = '#000000';
@@ -67,7 +64,7 @@ const PLAIN_TEXT_COLOR = '#000000';
 // character, so cell formats that name more are refused.
 const MAX_NUMBER_FORMATS = 1000;
 
-export function readLooks(styleSheet: XmlElement | undefined, palette: ThemePalette): Look[] {
+export function readLooks(styleSheet: XmlElement | undefined, palette: ThemePalette): XlsxLook[] {
     const list = (group: string, item: string) => {
         const parent = styleSheet && xmlChild(styleSheet, SML_NS, group);
         return parent ? xmlChildren(parent, SML_NS, item) : [];
@@ -99,7 +96,7 @@ export function readLooks(styleSheet: XmlElement | undefined, palette: ThemePale
         resolved.set(id, format);
         return format;
     };
-    return list('cellXfs', 'xf').map((xf, index): Look => {
+    return list('cellXfs', 'xf').map((xf, index): XlsxLook => {
         // An id that is no number reads as NaN, which indexes nothing.
         const id = (name: string) => Number(xmlAttr(xf, '', name));
         const alignment = xmlChild(xf, SML_NS, 'alignment');
