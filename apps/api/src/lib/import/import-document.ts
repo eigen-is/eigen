@@ -5,15 +5,9 @@
 
 import { batchLog, readSheetsSnapshotJson, writeBookSnapshot } from '@workspace/lib/sheets';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import {
-    DRIVE_MIME_DOC,
-    DRIVE_MIME_SHEETS,
-    DRIVE_MIME_SLIDES,
-    EIGEN_DOC_TYPE_INFO,
-    isCollabType,
-} from '@workspace/lib/types/drive';
+import { DRIVE_MIME_DOC, DRIVE_MIME_SHEETS, DRIVE_MIME_SLIDES, isCollabType } from '@workspace/lib/types/drive';
 import type { ConvertResult, ConvertTarget, DocumentImportOptions } from '@workspace/lib/types/drive-convert';
-import { CONVERT_SOURCES, isConvertSource } from '@workspace/lib/types/drive-convert';
+import { CONVERT_SOURCES, convertSourceFormat, wrongFormatMessage } from '@workspace/lib/types/drive-convert';
 import { readSlidePage } from '@workspace/lib/vector';
 import type * as Y from 'yjs';
 import { enforceMountQuota } from '../config/enforcement';
@@ -64,10 +58,8 @@ export async function convertToDocument(
     const { parentId } = sourcePath;
     if (!parentId) throw new ApiError(400, 'Cannot convert a root file');
 
-    const { format, type } = CONVERT_SOURCES[targetType];
-    if (!isConvertSource(sourcePath.name, targetType)) {
-        throw new ApiError(400, `Only .${format} files can be converted to ${EIGEN_DOC_TYPE_INFO[type].labelPlural}`);
-    }
+    const format = convertSourceFormat(sourcePath.name, targetType);
+    if (!format) throw new ApiError(400, wrongFormatMessage(targetType, 'converted to'));
     // The create checks write too, but only after the transform: a reader would pay for one to get a 403. The new
     // document lands in the folder, so the folder's access decides the lane too.
     const { canWrite, priority } = await drive.readerAccess(sourcePath.mountId, parentId, user);
@@ -96,7 +88,7 @@ export async function convertToDocument(
         // Refused before the create, so a file whose pictures can't fit makes no document. saveImportedImages charges
         // again.
         await enforceMountQuota(sourcePath.ownerId, sourcePath.mountId, imagesSize(images));
-        const path = await drive.create(sourcePath.mountId, parentId, name, type, user);
+        const path = await drive.create(sourcePath.mountId, parentId, name, CONVERT_SOURCES[targetType].type, user);
         try {
             await saveImportedImages(drive, path, images, user);
             write((await drive.getCollabDocument(path.mountId, path.id)).doc);

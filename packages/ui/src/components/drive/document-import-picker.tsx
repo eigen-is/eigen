@@ -56,7 +56,6 @@ export function DocumentImportPicker({ path, open, onOpenChange, target, afterFr
     const importFromDriveMutation = useImportFromDrive(path.ownerId, path.mountId);
     const choice = useDialogValue<ImportSource>();
     const source = choice.value;
-    const { format } = CONVERT_SOURCES[target];
     const { title, running } = IMPORT_TITLES[target];
 
     const runImport = async (from: ImportSource, mode: ImportMode) => {
@@ -81,7 +80,7 @@ export function DocumentImportPicker({ path, open, onOpenChange, target, afterFr
                 onOpenChange={onOpenChange}
                 title={title}
                 submitLabel="Select"
-                accept={`.${format}`}
+                accept={CONVERT_SOURCES[target].formats.map((format) => `.${format}`).join(',')}
                 canPick={(item) => isConvertSource(item.name, target)}
                 onDeviceFile={(file) => choice.openDialog({ name: file.name, file })}
                 onDrivePick={(drive) => choice.openDialog({ name: drive.name, drive })}

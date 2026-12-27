@@ -1,0 +1,23 @@
+import { expect, test } from 'bun:test';
+import type { ConvertTarget, ImportFormat } from '../../types/drive-convert';
+import { convertSourceFormat, isConvertSource, wrongFormatMessage } from '../../types/drive-convert';
+
+const MATCHES: [string, ConvertTarget, ImportFormat | undefined][] = [
+    ['Report.docx', 'eigendoc', 'docx'],
+    ['Budget.XLSX', 'eigensheets', 'xlsx'],
+    ['Pitch.v2.Pptx', 'eigenslides', 'pptx'],
+    ['Report.docx', 'eigensheets', undefined],
+    ['Report.docx.zip', 'eigendoc', undefined],
+    ['Pitch.pptm', 'eigenslides', undefined],
+    ['reportdocx', 'eigendoc', undefined],
+];
+
+test.each(MATCHES)('%s as a source for %s is read as %p', (name, target, format) => {
+    expect(convertSourceFormat(name, target)).toBe(format);
+    expect(isConvertSource(name, target)).toBe(format !== undefined);
+});
+
+test('a refusal names the formats the document type reads', () => {
+    expect(wrongFormatMessage('eigendoc', 'imported into')).toBe('Only .docx files can be imported into Docs');
+    expect(wrongFormatMessage('eigensheets', 'converted to')).toBe('Only .xlsx files can be converted to Sheets');
+});

@@ -4,22 +4,37 @@
 // that call those routes.
 
 import type { DrivePath, EigenDocType, ExportFormat } from './drive';
+import { EIGEN_DOC_TYPE_INFO } from './drive';
 
-// What the convert route turns an office file into: the one format each target reads, by its extension alone, and the
-// type of the document it makes. The file action offers a convert by the same extension the route refuses on.
+// What the convert route turns an office file into: the formats each target reads, by a file's extension alone, and the
+// type of the document it makes. No two targets read one format. The file action offers a convert by the same extension
+// the route refuses on.
 export const CONVERT_SOURCES = {
-    eigensheets: { format: 'xlsx', type: 'sheets' },
-    eigendoc: { format: 'docx', type: 'doc' },
-    eigenslides: { format: 'pptx', type: 'slides' },
-} as const satisfies Record<string, { format: string; type: EigenDocType }>;
+    eigensheets: { formats: ['xlsx'], type: 'sheets' },
+    eigendoc: { formats: ['docx'], type: 'doc' },
+    eigenslides: { formats: ['pptx'], type: 'slides' },
+} as const satisfies Record<string, { formats: readonly string[]; type: EigenDocType }>;
 export type ConvertTarget = keyof typeof CONVERT_SOURCES;
+export type ImportFormat<T extends ConvertTarget = ConvertTarget> = (typeof CONVERT_SOURCES)[T]['formats'][number];
 
 export function isConvertTarget(t: string): t is ConvertTarget {
     return Object.hasOwn(CONVERT_SOURCES, t);
 }
 
+// The one of the target's formats the file's name ends in.
+export function convertSourceFormat(name: string, target: ConvertTarget): ImportFormat | undefined {
+    const lowerName = name.toLowerCase();
+    return CONVERT_SOURCES[target].formats.find((format) => lowerName.endsWith(`.${format}`));
+}
+
 export function isConvertSource(name: string, target: ConvertTarget): boolean {
-    return name.toLowerCase().endsWith(`.${CONVERT_SOURCES[target].format}`);
+    return convertSourceFormat(name, target) !== undefined;
+}
+
+export function wrongFormatMessage(target: ConvertTarget, action: 'converted to' | 'imported into'): string {
+    const { formats, type } = CONVERT_SOURCES[target];
+    const extensions = formats.map((format) => `.${format}`).join(' and ');
+    return `Only ${extensions} files can be ${action} ${EIGEN_DOC_TYPE_INFO[type].labelPlural}`;
 }
 
 // What an import answers: `summary` says what the file held that did not come over, or null when all of it did.
