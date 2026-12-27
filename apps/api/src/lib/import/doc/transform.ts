@@ -43,8 +43,9 @@ export function importDocxToEigendocUpdate(
 // fixTables' transaction keeps a copy of the table per repair, so a table's repairs are bounded before they run.
 export const MAX_TABLE_REPAIRS = 10_000_000;
 
-// The doc or band as its editor leaves it on open, or the first open writes an edit nobody made, twice when two open it
-// together: prosemirror-tables repairs a table the reader got wrong, and TrailingNode ends the doc in a paragraph.
+// The doc or band as its editor shows it on open, or the first click or edit in it also writes a change nobody made,
+// twice when two people do so together: prosemirror-tables repairs a table the reader got wrong, and TrailingNode ends
+// the doc in a paragraph.
 export function asOpened(doc: Node): Node {
     eachTable(doc, (table, repairs) => {
         if (repairs * table.childCount > MAX_TABLE_REPAIRS) throw new ApiError(413, IMPORT_MESSAGES.docx.tooLarge);

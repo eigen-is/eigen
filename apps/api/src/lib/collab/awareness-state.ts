@@ -3,6 +3,7 @@
 // in a doc an error there loses edits. CollabDocument asks it for each state in an awareness frame. A field an editor
 // starts to read without a check of its own gets its rule here, under the document types that publish it.
 
+import { isHexColor } from '@workspace/lib/constants/colors';
 import { isRecord } from '@workspace/lib/guards';
 import type { DrivePathType } from '@workspace/lib/types/drive';
 import { DRIVE_TYPE_DOC, DRIVE_TYPE_SLIDES, DRIVE_TYPE_STICKIES, DRIVE_TYPE_VECTOR } from '@workspace/lib/types/drive';
@@ -28,11 +29,14 @@ export function isAwarenessState(state: unknown, type: DrivePathType, userId: st
     }
 }
 
-// A tab may publish its own user only. The display name is its choice.
+// A tab may publish its own user only. The display name is its choice. The others put the color in a style as it is.
 function isIdentityOf(user: unknown, userId: string): boolean {
     if (!isRecord(user) || user['userId'] !== userId) return false;
     const { name, color } = user;
-    return (name == null || typeof name === 'string') && (color == null || typeof color === 'string');
+    return (
+        (name == null || typeof name === 'string') &&
+        (color == null || (typeof color === 'string' && isHexColor(color, [6])))
+    );
 }
 
 function isTextCursor(cursor: unknown): boolean {
