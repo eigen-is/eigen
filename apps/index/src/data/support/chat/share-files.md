@@ -34,7 +34,7 @@ Click a chip to open a preview of the file. Right-click a chip for an uploaded f
 
 ## See all files in a chat
 
-Click the **Attachments** icon at the top right of a chat to see every file posted in it. Click a file to preview it, or right-click it to download it or save it to Drive. Click the icon again to go back to the messages.
+Click the **Attachments** icon at the top right of a chat to open a list of every file posted in it, beside the messages. Click a file to preview it, or right-click it to download it or save it to Drive. Click the icon again to close the list.
 
 Eigen documents are shared as links, so you find those in the messages and not in this list.
 

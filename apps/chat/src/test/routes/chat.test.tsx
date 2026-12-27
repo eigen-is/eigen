@@ -1,8 +1,9 @@
 // Chat's list is its sidebar: personal chats first, team chats under their own heading, an unread chat
 // marked. The index opens the first chat, or offers to create one when there is none. A chat the viewer
 // can't read asks for access, and one they can shows its messages and sends what they type. What waits to be sent
-// belongs to one room, so neither a draft nor an attachment follows the user to the next. A toggle in the room's bar,
-// which the URL names, lays the files posted in the room over its messages, and what waits to be sent stays.
+// belongs to one room, so neither a draft nor an attachment follows the user to the next. A toggle in the room's bar
+// opens a column with the files posted in the room, which the URL names: beside the messages, or over them on a phone.
+// What waits to be sent stays.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { ChatMessage } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -19,6 +20,7 @@ import { renderInDocument } from '@workspace/ui/test/render-in-document';
 // A desktop window, where the sidebar shows its labels.
 const window = installHappyDom();
 const DESKTOP = { width: 1440, height: 900 };
+const PHONE = { width: 390, height: 844 };
 window.happyDOM.setViewport(DESKTOP);
 // happy-dom lays nothing out, so a file list's virtualizer would see a scroller 0 px tall and draw no row. The window
 // is this file's own, so the stub goes with it.
@@ -359,14 +361,22 @@ const openFileMenu = (name: string) =>
     );
 // The name the open preview or dialog carries in its title.
 const dialogTitle = () => document.querySelector('[role="dialog"] h2')?.textContent;
-// The messages stay in the page under the files, where nothing shows them or lets Tab reach them.
 const messagesHidden = () => {
     const box = document.querySelector('[aria-label="Message General"]');
     if (!box) throw new Error('the message box is gone');
-    return box.closest('.invisible') !== null;
+    return box.closest('.hidden') !== null;
 };
+// The words in the bar of the open column: its title on a desktop, its back on a phone.
+const columnBar = () => document.querySelector('[data-slot="detail-column"] .app-toolbar')?.textContent;
+const goBackFromColumn = () =>
+    act(async () => {
+        const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-slot="detail-column"] button')];
+        const back = buttons.find((button) => button.textContent === 'Attachments');
+        if (!back) throw new Error('the column has no back');
+        back.click();
+    });
 
-test('the toggle shows the files of the room in the order Drive sorts them, and back shows the messages', async () => {
+test('the toggle opens the files beside the messages in the order Drive sorts them, and closes them', async () => {
     const page = await open(ROOM);
     expect(toggle()?.getAttribute('aria-pressed')).toBe('false');
     expect(fileNames()).toEqual([]);
@@ -374,32 +384,36 @@ test('the toggle shows the files of the room in the order Drive sorts them, and 
     await clickButton('Attachments');
     expect(page.search()).toEqual({ view: 'attachments' });
     expect(toggle()?.getAttribute('aria-pressed')).toBe('true');
+    expect(columnBar()).toBe('Attachments');
     expect(fileNames()).toEqual(['attic.png', 'beach.png']);
     expect(document.querySelector('[role="grid"]')?.textContent).not.toContain('Owner');
-    expect(messagesHidden()).toBe(true);
+    expect(messagesHidden()).toBe(false);
 
     await clickButton('Attachments');
     expect(page.search()).toEqual({});
     expect(fileNames()).toEqual([]);
-    expect(messagesHidden()).toBe(false);
 });
 
 test('a link opens a room on its files, and closing them leaves its messages', async () => {
     const page = await open(`${ROOM}?view=attachments`);
     expect(fileNames()).toEqual(['attic.png', 'beach.png']);
-    await clickButton('Attachments');
+    await clickButton('Close');
     expect(page.path()).toBe(ROOM);
+    expect(page.search()).toEqual({});
     expect(fileNames()).toEqual([]);
-    expect(messagesHidden()).toBe(false);
 });
 
 test('a view the room does not know opens its messages', async () => {
     await open(`${ROOM}?view=members`);
     expect(toggle()?.getAttribute('aria-pressed')).toBe('false');
-    expect(messagesHidden()).toBe(false);
+    expect(columnBar()).toBeUndefined();
 });
 
-test('a draft and the files staged with it survive a look at the attachments', async () => {
+test.each([
+    { screen: 'a desktop', viewport: DESKTOP, close: () => clickButton('Attachments') },
+    { screen: 'a phone', viewport: PHONE, close: goBackFromColumn },
+])('on $screen a draft and the files staged with it survive a look at the attachments', async ({ viewport, close }) => {
+    window.happyDOM.setViewport(viewport);
     const page = await open(ROOM);
     const box = await messageInput();
     await typeInBox(box, 'Half a thought');
@@ -411,7 +425,8 @@ test('a draft and the files staged with it survive a look at the attachments', a
     expect(page.text()).toContain('staged.png');
 
     await clickButton('Attachments');
-    await clickButton('Attachments');
+    await close();
+    expect(fileNames()).toEqual([]);
     expect(shownText(await messageInput())).toBe('Half a thought');
     expect(page.text()).toContain('staged.png');
 });
@@ -471,18 +486,18 @@ test('a switch to another room opens on its messages', async () => {
     await page.goToRoom('c2');
     expect(page.search()).toEqual({});
     expect(fileNames()).toEqual([]);
-    expect(messagesHidden()).toBe(false);
 });
 
-test('on a phone the files take the place of the share menu in the bar, and its back closes them', async () => {
-    window.happyDOM.setViewport({ width: 390, height: 844 });
+test('on a phone the files take the whole screen, and the back in their bar shows the messages again', async () => {
+    window.happyDOM.setViewport(PHONE);
     await open(ROOM);
-    const kebabs = () => document.querySelectorAll('.app-main .app-toolbar .lucide-ellipsis-vertical').length;
-    const hasViewOptions = () => document.querySelector('button[aria-label="View options"]') !== null;
-    expect([kebabs(), hasViewOptions()]).toEqual([1, false]);
     await clickButton('Attachments');
-    expect([kebabs(), hasViewOptions()]).toEqual([1, true]);
-    await clickButton('Back');
+    expect(fileNames()).toEqual(['attic.png', 'beach.png']);
+    expect(messagesHidden()).toBe(true);
+    expect(columnBar()).toBe('Attachments');
+    expect(document.querySelectorAll('[data-slot="detail-column"] button[aria-label="View options"]').length).toBe(1);
+
+    await goBackFromColumn();
     expect(fileNames()).toEqual([]);
-    expect([kebabs(), hasViewOptions()]).toEqual([1, false]);
+    expect(messagesHidden()).toBe(false);
 });
