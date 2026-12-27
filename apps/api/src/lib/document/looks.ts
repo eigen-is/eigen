@@ -293,17 +293,22 @@ export const LINK_LOOK = {
 };
 
 // eigen-prose.css numbers a list that stores no type by the numbered lists it sits in: `ol`, then Docs' `ol ol` and on.
-const UNTYPED_LIST_FORMATS = Array.from({ length: LIST_LEVELS }, (_, depth) => {
+const UNTYPED_LIST_TYPES = Array.from({ length: LIST_LEVELS }, (_, depth) => {
     const nested = Array(depth + 1)
         .fill('ol')
         .join(' ');
     const style = proseValue(depth === 0 ? '.eigen-prose ol' : `.${DOC_PROSE_CLASS} ${nested}`, 'list-style-type');
-    const format = LIST_FORMATS.get(listTypeOfStyle(style) ?? '');
-    if (!format) throw new Error(`eigen-prose.css numbers a list in ${style}, which Word has no format for`);
-    return format;
+    const type = listTypeOfStyle(style);
+    if (!type) throw new Error(`eigen-prose.css numbers a list in ${style}, which no list type draws`);
+    return type;
 });
 
-// The numFmt an untyped list draws in, `numbered` lists deep; past Word's levels as its last.
+// The type an untyped list draws as, `numbered` lists deep; past Word's levels as its last.
+export function untypedListType(numbered: number): string {
+    return UNTYPED_LIST_TYPES[Math.min(numbered, LIST_LEVELS - 1)] ?? '1';
+}
+
+// That type as Word's numFmt.
 export function untypedListFormat(numbered: number): string {
-    return UNTYPED_LIST_FORMATS[Math.min(numbered, LIST_LEVELS - 1)] ?? 'decimal';
+    return LIST_FORMATS.get(untypedListType(numbered)) ?? 'decimal';
 }
