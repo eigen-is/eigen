@@ -15,7 +15,7 @@ export async function readImportSourceBytes(
     user: User,
     source: DriveImportSource,
     opts: { accepts: (mimeType: string, name: string) => boolean; rejection: string; maxBytes: number },
-): Promise<Uint8Array> {
+): Promise<{ name: string; bytes: Uint8Array }> {
     const drive = await getSharedDrive(source.sourceOwnerId, user);
     const path = await drive.getPath(source.sourceMountId, source.sourcePathId);
     if (!path) throw new ApiError(404, 'Source file not found');
@@ -27,6 +27,7 @@ export async function readImportSourceBytes(
     return await drive.withHomeHeld(async () => {
         const file = await drive.downloadFile(source.sourceMountId, source.sourcePathId);
         if (!file) throw new ApiError(404, 'Source file not found');
-        return new Uint8Array(await readStorageFile(file, { maxBytes: opts.maxBytes }));
+        const bytes = new Uint8Array(await readStorageFile(file, { maxBytes: opts.maxBytes }));
+        return { name: path.name, bytes };
     });
 }

@@ -17,7 +17,7 @@ import {
     DRIVE_TYPE_VECTOR,
     isFolderType,
 } from '../types/drive';
-import type { DocumentImportOptions } from '../types/drive-convert';
+import type { DocumentUploadOptions } from '../types/drive-convert';
 import { isImageMime } from '../types/file-kinds';
 import { parseJsonReply } from './revive-timestamp';
 
@@ -209,9 +209,9 @@ export const getDriveImportUrl = (
     ownerId: string,
     mountId: string,
     pathId: string,
-    { mode, afterFrameId }: DocumentImportOptions,
+    { mode, format, afterFrameId }: DocumentUploadOptions,
 ) => {
-    const query = new URLSearchParams({ mode });
+    const query = new URLSearchParams({ mode, format });
     if (afterFrameId) query.set('afterFrameId', afterFrameId);
     return `${API_HOST}/drive/${ownerId}/${mountId}/file/${pathId}/import?${query}`;
 };

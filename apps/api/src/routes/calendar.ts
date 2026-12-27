@@ -434,7 +434,7 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
             // The same idle-timeout exemption as the raw import route: silent until the last event lands.
             server?.timeout(request, 0);
             return await calendar.home.withHomeHeld(async () => {
-                const bytes = await readImportSourceBytes(user, body, {
+                const { bytes } = await readImportSourceBytes(user, body, {
                     accepts: isIcsFile,
                     rejection: NOT_A_CALENDAR_FILE,
                     maxBytes: ICS_MAX_BYTES,

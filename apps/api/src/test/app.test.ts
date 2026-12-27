@@ -183,7 +183,7 @@ describe('The size of a body', () => {
 
     test.each([
         ['POST', '/drive/owner/default/file/folder'],
-        ['POST', '/drive/owner/default/file/document/import?mode=insert'],
+        ['POST', '/drive/owner/default/file/document/import?format=docx&mode=insert'],
         ['POST', '/mail/owner/message/draft/attachment'],
         ['POST', '/admin/backup/artifacts?name=a'],
         ['PUT', '/webdav/owner/default/big.json'],

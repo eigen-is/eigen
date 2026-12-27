@@ -123,7 +123,7 @@ function convertRequest(pathId: string): Promise<Response> {
 function importRequest(pathId: string, body: ArrayBuffer, query = 'mode=insert'): Promise<Response> {
     return authedRequest(
         ctx.alice.user.sessionToken,
-        `/drive/${ctx.alice.user.id}/${mountId}/file/${pathId}/import?${query}`,
+        `/drive/${ctx.alice.user.id}/${mountId}/file/${pathId}/import?format=pptx&${query}`,
         { method: 'POST', body },
     );
 }
@@ -481,7 +481,7 @@ describe('Import… into a deck', () => {
             return response;
         });
         try {
-            expect(await importIntoDocument(drive, path, Buffer.from(PPTX), INSERT, alice, 'foreground')).toBe(
+            expect(await importIntoDocument(drive, path, Buffer.from(PPTX), 'pptx', INSERT, alice, 'foreground')).toBe(
                 '1 table was not imported.',
             );
         } finally {
@@ -514,7 +514,9 @@ describe('Import… into a deck', () => {
         const before = await readDeck(deck.id);
         try {
             expect(
-                await rejectionOf(importIntoDocument(bobDrive, path, Buffer.from(PPTX), INSERT, bob, 'foreground')),
+                await rejectionOf(
+                    importIntoDocument(bobDrive, path, Buffer.from(PPTX), 'pptx', INSERT, bob, 'foreground'),
+                ),
             ).toEqual(new ApiError(403, 'No write permission'));
         } finally {
             createSpy.mockRestore();
@@ -543,7 +545,7 @@ describe('Import… into a deck', () => {
         try {
             expect(
                 await rejectionOf(
-                    importIntoDocument(bobDrive, path, Buffer.from(TEXT_PPTX), INSERT, bob, 'foreground'),
+                    importIntoDocument(bobDrive, path, Buffer.from(TEXT_PPTX), 'pptx', INSERT, bob, 'foreground'),
                 ),
             ).toEqual(new ApiError(403, 'No write permission'));
         } finally {

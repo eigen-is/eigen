@@ -257,7 +257,7 @@ export const contactsRouter = new Elysia({ name: 'contacts' })
             // The same idle-timeout exemption as the raw import route: silent until the last card lands.
             server?.timeout(request, 0);
             return await contacts.home.withHomeHeld(async () => {
-                const bytes = await readImportSourceBytes(user, body, {
+                const { bytes } = await readImportSourceBytes(user, body, {
                     accepts: isVCardFile,
                     rejection: NOT_A_VCARD_FILE,
                     maxBytes: VCARD_MAX_BYTES,

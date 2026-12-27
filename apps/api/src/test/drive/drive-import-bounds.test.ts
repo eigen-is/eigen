@@ -29,7 +29,7 @@ beforeAll(async () => {
 function importRequest(body: BodyInit, headers: Record<string, string> = {}): Promise<Response> {
     return authedRequest(
         ctx.alice.user.sessionToken,
-        `/drive/${ctx.alice.user.id}/${mountId}/file/${targetId}/import?mode=replace`,
+        `/drive/${ctx.alice.user.id}/${mountId}/file/${targetId}/import?format=docx&mode=replace`,
         {
             method: 'POST',
             headers,

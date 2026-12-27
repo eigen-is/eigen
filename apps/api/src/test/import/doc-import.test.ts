@@ -96,7 +96,7 @@ function convertRequest(pathId: string, targetType = 'eigendoc'): Promise<Respon
 function importRequest(pathId: string, body: ArrayBuffer, mode = 'replace'): Promise<Response> {
     return authedRequest(
         ctx.alice.user.sessionToken,
-        `/drive/${ctx.alice.user.id}/${mountId}/file/${pathId}/import?mode=${mode}`,
+        `/drive/${ctx.alice.user.id}/${mountId}/file/${pathId}/import?format=docx&mode=${mode}`,
         { method: 'POST', body },
     );
 }
@@ -272,7 +272,7 @@ describe('Eigendoc docx import/convert', () => {
         const altBytes = new Uint8Array([...TEST_PNG_BYTES, 0]);
         const res = await authedRequest(
             ctx.bob.user.sessionToken,
-            `/drive/${ctx.alice.user.id}/${mountId}/file/${docPath.id}/import?mode=replace`,
+            `/drive/${ctx.alice.user.id}/${mountId}/file/${docPath.id}/import?format=docx&mode=replace`,
             { method: 'POST', body: await buildGoldenDocx(altBytes) },
         );
         expect((await assertJson<{ success: boolean }>(res)).success).toBe(true);
@@ -370,9 +370,9 @@ describe('Eigendoc docx import/convert', () => {
 
         const before = await readDocJson(docPath.id);
         const buffer = Buffer.from(await buildGoldenDocx(TEST_PNG_BYTES));
-        expect(await rejectionOf(importIntoDocument(bobDrive, path, buffer, REPLACE, bob, 'foreground'))).toEqual(
-            new ApiError(403, 'No write permission'),
-        );
+        expect(
+            await rejectionOf(importIntoDocument(bobDrive, path, buffer, 'docx', REPLACE, bob, 'foreground')),
+        ).toEqual(new ApiError(403, 'No write permission'));
         expect(await readDocJson(docPath.id)).toEqual(before);
     });
 
@@ -392,7 +392,16 @@ describe('Eigendoc docx import/convert', () => {
         try {
             expect(
                 await rejectionOf(
-                    importIntoDocument(home.drive, path, buffer, REPLACE, home.user, 'foreground', controller.signal),
+                    importIntoDocument(
+                        home.drive,
+                        path,
+                        buffer,
+                        'docx',
+                        REPLACE,
+                        home.user,
+                        'foreground',
+                        controller.signal,
+                    ),
                 ),
             ).toMatchObject({ name: 'AbortError' });
         } finally {
@@ -431,9 +440,9 @@ describe('Eigendoc docx import/convert', () => {
         const before = await readDocJson(docPath.id);
         const buffer = Buffer.from(await buildGoldenDocx(TEST_PNG_BYTES));
         try {
-            expect(await rejectionOf(importIntoDocument(bobDrive, path, buffer, REPLACE, bob, 'foreground'))).toEqual(
-                new ApiError(403, 'No write permission'),
-            );
+            expect(
+                await rejectionOf(importIntoDocument(bobDrive, path, buffer, 'docx', REPLACE, bob, 'foreground')),
+            ).toEqual(new ApiError(403, 'No write permission'));
         } finally {
             saveSpy.mockRestore();
         }
@@ -491,7 +500,7 @@ describe('docx import and convert priority', () => {
         const run = spyOn(documentTransformRunner, 'run');
         try {
             for (const [i, [who, token, expected]] of readers().entries()) {
-                const url = `/drive/${ctx.alice.user.id}/${mountId}/file/${docs[i].id}/import?mode=replace`;
+                const url = `/drive/${ctx.alice.user.id}/${mountId}/file/${docs[i].id}/import?format=docx&mode=replace`;
                 const seen = await importPriorities(run, () => authedRequest(token, url, { method: 'POST', body }));
                 expect([who, seen]).toEqual([who, [200, [expected]]]);
             }
@@ -611,7 +620,7 @@ describe('docx import quota', () => {
             try {
                 const res = await authedRequest(
                     ctx.bob.user.sessionToken,
-                    `/drive/${ctx.alice.user.id}/${mountId}/file/${docPath.id}/import?mode=replace`,
+                    `/drive/${ctx.alice.user.id}/${mountId}/file/${docPath.id}/import?format=docx&mode=replace`,
                     { method: 'POST', body: docx },
                 );
                 expect([res.status, await res.text()]).toEqual([507, 'Not enough storage left']);

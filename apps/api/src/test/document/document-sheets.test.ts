@@ -53,7 +53,7 @@ describe('document/sheets', () => {
         const home = await getHome(ctx.alice.user.id);
         const { mount, path } = await home.drive.resolveFile(mountId, sheetsPath.id);
         const before = (Date.now() - Date.UTC(1899, 11, 30)) / 86_400_000;
-        await importIntoDocument(home.drive, path, buffer, { mode: 'replace' }, home.user, 'foreground');
+        await importIntoDocument(home.drive, path, buffer, 'xlsx', { mode: 'replace' }, home.user, 'foreground');
 
         const book = decodeBook(readSheetsSnapshotJson(await readPersistedDoc(mount, path)) ?? '');
         expect(book?.computed).toBe(true);

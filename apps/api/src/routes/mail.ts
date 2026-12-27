@@ -427,7 +427,7 @@ export const mailRouter = new Elysia({ name: 'mail' })
             // The same idle-timeout exemption as the raw import route: silent until the message is indexed.
             server?.timeout(request, 0);
             return await mail.home.withHomeHeld(async () => {
-                const bytes = await readImportSourceBytes(user, body, {
+                const { bytes } = await readImportSourceBytes(user, body, {
                     accepts: isEmlFile,
                     rejection: NOT_AN_EMAIL_FILE,
                     maxBytes: EML_MAX_BYTES,

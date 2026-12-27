@@ -586,10 +586,10 @@ async function buildImportFixture(): Promise<ArrayBuffer> {
     );
 }
 
-async function importRequest(pathId: string, body: ArrayBuffer): Promise<Response> {
+async function importRequest(pathId: string, body: ArrayBuffer, format: string): Promise<Response> {
     return authedRequest(
         ctx.alice.user.sessionToken,
-        `/drive/${ctx.alice.user.id}/${mountId}/file/${pathId}/import?mode=replace`,
+        `/drive/${ctx.alice.user.id}/${mountId}/file/${pathId}/import?format=${format}&mode=replace`,
         {
             method: 'POST',
             body,
@@ -659,7 +659,7 @@ async function expectFailedImportLeavesTargetUntouched(
         `folder/${folderId}/create/${fixture.createType}`,
         { fileName: `${fixture.extension}-import-${code}-target` },
     );
-    expect((await importRequest(target.id, await fixture.build())).status).toBe(200);
+    expect((await importRequest(target.id, await fixture.build(), fixture.extension)).status).toBe(200);
     const before = await fixture.readState(target.id);
     fixture.expectSeeded(before);
 
@@ -669,7 +669,7 @@ async function expectFailedImportLeavesTargetUntouched(
     }));
     const errorSpy = spyOn(console, 'error').mockImplementation(() => {});
     try {
-        const res = await importRequest(target.id, await fixture.build());
+        const res = await importRequest(target.id, await fixture.build(), fixture.extension);
         expect(res.status).toBe(status);
         expect(await res.text()).toBe(message);
         expect(await fixture.readState(target.id)).toEqual(before);
@@ -764,7 +764,7 @@ describe('document transform (xlsx import)', () => {
             `folder/${folderId}/create/sheets`,
             { fileName: 'import-snapshot-v3' },
         );
-        expect((await importRequest(target.id, await buildImportFixture())).status).toBe(200);
+        expect((await importRequest(target.id, await buildImportFixture(), 'xlsx')).status).toBe(200);
 
         const snapshot = await XLSX_FIXTURE.readState(target.id);
         expect(typeof snapshot === 'string' && snapshot.startsWith('{"f":"eigensheets/4"')).toBe(true);
@@ -1771,30 +1771,34 @@ const UNOPENED_DRIVE = {
 
 describe('document transform (input bound)', () => {
     test.each([
-        [DRIVE_TYPE_SHEETS, DRIVE_MIME_SHEETS, IMPORT_MESSAGES.xlsx.tooLarge],
-        [DRIVE_TYPE_DOC, DRIVE_MIME_DOC, IMPORT_MESSAGES.docx.tooLarge],
-        [DRIVE_TYPE_SLIDES, DRIVE_MIME_SLIDES, IMPORT_MESSAGES.pptx.tooLarge],
-    ])('an import past the byte cap into a %s is 413 and never runs', async (type, mimeType, message) => {
-        const runSpy = spyOn(documentTransformRunner, 'run');
-        try {
-            const upload = Buffer.allocUnsafe(MAX_DECOMPRESSED_BYTES + 1);
-            const path = { id: 'too-large', type, mimeType } as DrivePath;
-            const error = await rejectionOf(
-                importIntoDocument(
-                    UNOPENED_DRIVE,
-                    path,
-                    upload,
-                    { mode: 'replace' },
-                    {} as unknown as User,
-                    'foreground',
-                ),
-            );
-            expect(error).toMatchObject({ status: 413, message });
-            expect(runSpy.mock.calls.filter(([request]) => request.kind === 'import')).toHaveLength(0);
-        } finally {
-            runSpy.mockRestore();
-        }
-    });
+        [DRIVE_TYPE_SHEETS, DRIVE_MIME_SHEETS, 'xlsx', IMPORT_MESSAGES.xlsx.tooLarge],
+        [DRIVE_TYPE_DOC, DRIVE_MIME_DOC, 'docx', IMPORT_MESSAGES.docx.tooLarge],
+        [DRIVE_TYPE_SLIDES, DRIVE_MIME_SLIDES, 'pptx', IMPORT_MESSAGES.pptx.tooLarge],
+    ] as const)(
+        'an import past the byte cap into a %s is 413 and never runs',
+        async (type, mimeType, format, message) => {
+            const runSpy = spyOn(documentTransformRunner, 'run');
+            try {
+                const upload = Buffer.allocUnsafe(MAX_DECOMPRESSED_BYTES + 1);
+                const path = { id: 'too-large', type, mimeType } as DrivePath;
+                const error = await rejectionOf(
+                    importIntoDocument(
+                        UNOPENED_DRIVE,
+                        path,
+                        upload,
+                        format,
+                        { mode: 'replace' },
+                        {} as unknown as User,
+                        'foreground',
+                    ),
+                );
+                expect(error).toMatchObject({ status: 413, message });
+                expect(runSpy.mock.calls.filter(([request]) => request.kind === 'import')).toHaveLength(0);
+            } finally {
+                runSpy.mockRestore();
+            }
+        },
+    );
 
     test.each([
         ['eigensheets', 'large.xlsx', IMPORT_MESSAGES.xlsx.tooLarge],
@@ -1895,11 +1899,11 @@ describe('document transform (admission)', () => {
         });
         const user = {} as unknown as User;
 
-        for (const target of [
-            { type: DRIVE_TYPE_SHEETS, mimeType: DRIVE_MIME_SHEETS },
-            { type: DRIVE_TYPE_DOC, mimeType: DRIVE_MIME_DOC },
-            { type: DRIVE_TYPE_SLIDES, mimeType: DRIVE_MIME_SLIDES },
-        ]) {
+        for (const { format, ...target } of [
+            { type: DRIVE_TYPE_SHEETS, mimeType: DRIVE_MIME_SHEETS, format: 'xlsx' },
+            { type: DRIVE_TYPE_DOC, mimeType: DRIVE_MIME_DOC, format: 'docx' },
+            { type: DRIVE_TYPE_SLIDES, mimeType: DRIVE_MIME_SLIDES, format: 'pptx' },
+        ] as const) {
             const refuse = refuseAdmissionOnce();
             try {
                 expect(
@@ -1908,6 +1912,7 @@ describe('document transform (admission)', () => {
                             UNOPENED_DRIVE,
                             { id: 'refused', ...target } as DrivePath,
                             upload,
+                            format,
                             { mode: 'replace' },
                             user,
                             'foreground',

@@ -1,11 +1,11 @@
 // Imports a file into an open document, such as a .docx into a doc or an .xlsx into a sheet, from the user's
-// computer or from Drive. The server writes it into the document, which saves a version first, so a success
-// refreshes the document's row and its version list.
+// computer or from Drive. The server writes it into the document and saves a version before a replace, so a
+// success refreshes the document's row and its version list.
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { getDriveImportFromDriveUrl, getDriveImportUrl } from '@workspace/lib/api';
-import type { DocumentImportOptions, ImportResult } from '@workspace/lib/types/drive-convert';
-import { LOSS_TOAST_MS } from '@workspace/lib/types/drive-convert';
+import type { ConvertTarget, DocumentImportOptions, ImportResult } from '@workspace/lib/types/drive-convert';
+import { convertSourceFormat, LOSS_TOAST_MS, wrongFormatMessage } from '@workspace/lib/types/drive-convert';
 import { toast } from 'sonner';
 import { appErrorFrom, onMutationError } from '../../api-error';
 import { invalidateVersions } from '../../versioning/hooks/keys';
@@ -32,13 +32,18 @@ export function useImportDocument(ownerId: string, mountId: string) {
         mutationFn: async ({
             pathId,
             file,
+            target,
             options,
         }: {
             pathId: string;
             file: File;
+            target: ConvertTarget;
             options: DocumentImportOptions;
         }) => {
-            const url = getDriveImportUrl(ownerId, mountId, pathId, options);
+            const format = convertSourceFormat(file.name, target);
+            // A file chooser's filter is only a hint, so any file can come back from it.
+            if (!format) throw new Error(wrongFormatMessage(target, 'imported into'));
+            const url = getDriveImportUrl(ownerId, mountId, pathId, { ...options, format });
             return importResultOf(await fetch(url, { method: 'POST', body: file, credentials: 'include' }));
         },
         onSuccess: (data, variables) => {

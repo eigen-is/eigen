@@ -5,6 +5,7 @@
 
 import type { NormalStyle, PageSetup } from '@workspace/lib/docs/eigendoc';
 import type { DriveCollabType, ImageDimensions } from '@workspace/lib/types/drive';
+import type { ImportFormat } from '@workspace/lib/types/drive-convert';
 import type { TextPreviewResult } from '@workspace/lib/types/preview';
 import type { SlidePage } from '@workspace/lib/vector';
 import type { YjsStatePayload } from '../../collab/yjs-loader';
@@ -98,10 +99,10 @@ export type ExtractTextJob = {
 export type CollabStateJob = { kind: 'collab-state'; documentType: DriveCollabType };
 
 // A conversion of uploaded bytes, which learns of its destination only what an insert fits into. There is one arm per
-// source format, so an impossible pairing, such as xlsx into an eigendoc, does not compile.
+// document type, so an impossible pairing, such as xlsx into an eigendoc, does not compile.
 type SheetsFileJob = {
     kind: 'import';
-    sourceFormat: 'xlsx';
+    sourceFormat: ImportFormat<'eigensheets'>;
     targetType: 'eigensheets';
     // The upload cap, which bounds the pictures' inflated bytes too; the transform reads no config.
     maxMediaBytes: number;
@@ -112,7 +113,7 @@ export type SheetsImportJob = SheetsFileJob & { current: string | undefined };
 export type SheetsInsertJob = SheetsFileJob & { workbook: SheetsState };
 export type DocImportJob = {
     kind: 'import';
-    sourceFormat: 'docx';
+    sourceFormat: ImportFormat<'eigendoc'>;
     targetType: 'eigendoc';
     // Links into this instance come back root-relative with it; the transform reads no config.
     publicOrigin: string | undefined;
@@ -120,7 +121,7 @@ export type DocImportJob = {
 };
 export type SlidesImportJob = {
     kind: 'import';
-    sourceFormat: 'pptx';
+    sourceFormat: ImportFormat<'eigenslides'>;
     targetType: 'eigenslides';
     // The open deck's page, which an inserting Import… fits a file of another size into, letterboxed. A Convert and a
     // replace pass none: the deck takes the slide size nearest the file's, and the file's width.

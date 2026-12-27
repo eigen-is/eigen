@@ -61,7 +61,7 @@ export function DocumentImportPicker({ path, open, onOpenChange, target, afterFr
     const runImport = async (from: ImportSource, mode: ImportMode) => {
         const options = { mode, afterFrameId };
         if ('file' in from) {
-            await importMutation.mutateAsync({ pathId: path.id, file: from.file, options });
+            await importMutation.mutateAsync({ pathId: path.id, file: from.file, target, options });
         } else {
             await importFromDriveMutation.mutateAsync({
                 pathId: path.id,

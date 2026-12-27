@@ -22,6 +22,7 @@ async function importFrom(
     source: 'device' | 'drive',
     result: ImportResult | { summary: unknown } | { message: string },
     status = 200,
+    fileName = 'a.pptx',
 ): Promise<{ toasts: string[]; invalidated: readonly unknown[][] }> {
     const { act } = await import('react');
     const { useImportDocument, useImportFromDrive } = await import('../../../../core/drive/hooks/use-import-document');
@@ -36,7 +37,12 @@ async function importFrom(
         // A failed mutation has toasted its error by the time it rejects, which is what a test reads.
         const done =
             source === 'device'
-                ? latest.device.mutateAsync({ pathId: 'deck', file: new File(['x'], 'a.pptx'), options: INSERT })
+                ? latest.device.mutateAsync({
+                      pathId: 'deck',
+                      file: new File(['x'], fileName),
+                      target: 'eigenslides',
+                      options: INSERT,
+                  })
                 : latest.drive.mutateAsync({
                       pathId: 'deck',
                       sourceOwnerId: OWNER,
@@ -83,10 +89,10 @@ test.each(['device', 'drive'] as const)("a refused import from the %s toasts the
 });
 
 describe('the import mode', () => {
-    test('rides in the query of an upload, whose body is the file', async () => {
+    test('rides in the query of an upload with the format its file name ends in, since the body is the file', async () => {
         fetchCalls.length = 0;
-        await importFrom('device', { success: true, summary: null });
-        expect(fetchCalls[0]?.url).toEndWith('/file/deck/import?mode=insert&afterFrameId=fr+1');
+        await importFrom('device', { success: true, summary: null }, 200, 'Review.PPTX');
+        expect(fetchCalls[0]?.url).toEndWith('/file/deck/import?mode=insert&format=pptx&afterFrameId=fr+1');
     });
 
     test('rides in the body of a Drive pick, beside its source', async () => {
@@ -100,6 +106,15 @@ describe('the import mode', () => {
             afterFrameId: 'fr 1',
         });
     });
+});
+
+// A file chooser can be told to show every file, so the picker's filter doesn't hold a wrong one back.
+test('a file from the device no format of the document matches is refused without a request', async () => {
+    fetchCalls.length = 0;
+    toasts.length = 0;
+    const { toasts: shown } = await importFrom('device', { success: true, summary: null }, 200, 'notes.txt');
+    expect(shown).toEqual(['error: Only .pptx files can be imported into Slides']);
+    expect(fetchCalls).toEqual([]);
 });
 
 describe('an import', () => {

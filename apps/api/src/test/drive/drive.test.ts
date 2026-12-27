@@ -885,7 +885,7 @@ describe('Drive', () => {
 
             const res = await authedRequest(
                 ctx.bob.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/file/${doc.id}/import?mode=replace`,
+                `/drive/${ctx.alice.user.id}/${aliceMountId}/file/${doc.id}/import?format=docx&mode=replace`,
                 { method: 'POST', body: 'imported over a read-only document' },
             );
 

@@ -56,6 +56,8 @@ export const LOSS_TOAST_MS = 10_000;
 // after saving a version. A doc is only ever replaced: the file's page setup and headers can't sit beside the doc's.
 export type ImportMode = 'insert' | 'replace';
 export type DocumentImportOptions = { mode: ImportMode; afterFrameId?: string };
+// An upload is bytes without a name, so it says its format. A Drive pick's is read from the name the server holds.
+export type DocumentUploadOptions = DocumentImportOptions & { format: ImportFormat };
 
 export const EXPORT_FORMAT_LABELS: Record<ExportFormat, string> = {
     docx: 'Microsoft Word (.docx)',
