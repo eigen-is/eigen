@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import type { Run } from '@workspace/lib/sheets/ops';
 import type { CountedWarningCode } from '../../../../lib/document/transform/protocol';
 import { sharedStringTable } from '../../../../lib/export/sheets/xlsx/strings';
-import { readBudget } from '../../../../lib/import/sheets/package';
-import { readSharedStrings } from '../../../../lib/import/sheets/strings';
+import { readBudget } from '../../../../lib/import/sheets/xlsx/package';
+import { readSharedStrings } from '../../../../lib/import/sheets/xlsx/strings';
 
 function tableOf() {
     const lost: CountedWarningCode[] = [];

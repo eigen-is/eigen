@@ -28,12 +28,12 @@ import { readStoredEquation } from '../lib/document/equation';
 import { nodeLook, ownTextLook } from '../lib/document/looks';
 import { lossCounter } from '../lib/document/transform/protocol';
 import type { writeDocx } from '../lib/export/doc/docx/to-docx';
-import type { Fonts, Script } from '../lib/import/doc/docx-fonts';
-import { FONT_SLOTS, fontMark, readFontTable, readTheme } from '../lib/import/doc/docx-fonts';
-import type { docxToPmJson } from '../lib/import/doc/from-docx';
-import { descendants } from '../lib/import/doc/package';
-import { isBodySizedRun } from '../lib/import/doc/paragraphs';
-import { CODE_CHARACTER_STYLES, CODE_PARAGRAPH_STYLES } from '../lib/import/doc/styles';
+import type { Fonts, Script } from '../lib/import/doc/docx/fonts';
+import { FONT_SLOTS, fontMark, readFontTable, readTheme } from '../lib/import/doc/docx/fonts';
+import type { docxToPmJson } from '../lib/import/doc/docx/from-docx';
+import { descendants } from '../lib/import/doc/docx/package';
+import { isBodySizedRun } from '../lib/import/doc/docx/paragraphs';
+import { CODE_CHARACTER_STYLES, CODE_PARAGRAPH_STYLES } from '../lib/import/doc/docx/styles';
 import {
     A_NS,
     C_NS,
@@ -1690,7 +1690,7 @@ export function compareRuns(outA: string, outB: string): string {
     ].join('\n');
 }
 
-const DEFAULT_IMPORTER = path.join(import.meta.dir, '../lib/import/doc/from-docx.ts');
+const DEFAULT_IMPORTER = path.join(import.meta.dir, '../lib/import/doc/docx/from-docx.ts');
 const DEFAULT_TIMEOUT_MS = 60_000;
 const LOAD_TIMEOUT_MS = 60_000;
 
@@ -2299,7 +2299,7 @@ async function docxRoundtripChild(
     file: string,
     options: { writer: string; reports: string; dump?: string },
 ): Promise<void> {
-    const { docxToPmJson: read } = await import('../lib/import/doc/from-docx');
+    const { docxToPmJson: read } = await import('../lib/import/doc/docx/from-docx');
     const { pastedFigureMedia } = await import('../lib/export/doc/pasted-media');
     const module: unknown = await import(options.writer);
     const write = typeof module === 'object' && module !== null && 'writeDocx' in module && module.writeDocx;

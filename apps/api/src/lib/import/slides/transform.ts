@@ -13,8 +13,8 @@ import * as Y from 'yjs';
 import type { SlidesImportJob, SlidesImportTransformResult, TransformWarning } from '../../document/transform/protocol';
 import { toTransferableBuffer, toTransferableMedia } from '../../document/transform/protocol';
 import { importError } from '../messages';
-import { readPptx } from './from-pptx';
-import { PPTX_STYLE } from './shapes';
+import { readPptx } from './pptx/from-pptx';
+import { PPTX_STYLE } from './pptx/shapes';
 
 export function importPptxToSlidesUpdate(
     data: ArrayBuffer,

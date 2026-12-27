@@ -30,7 +30,7 @@ import { MAX_BAND_BLOCKS, MAX_BAND_TEXT, MAX_PAGE_NOTES, renderEigendocExport } 
 import * as mathSvg from '../../lib/export/math-svg';
 import { sanitizeExportHtml } from '../../lib/export/sanitize';
 import renderScript from '../../lib/export/weasyprint-render.py' with { type: 'file' };
-import { docxToPmJson } from '../../lib/import/doc/from-docx';
+import { docxToPmJson } from '../../lib/import/doc/docx/from-docx';
 import { EMU_PER_POINT, EMU_PER_PX } from '../../lib/ooxml/ooxml';
 import { renderEigendocPreviewBody } from '../../lib/preview/eigendoc-render';
 import * as thumbnailTimeout from '../../lib/shared/thumbnail-timeout';

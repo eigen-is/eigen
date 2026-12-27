@@ -4,7 +4,7 @@ import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import { openZip } from '../../../../lib/core/zip';
 import type { CountedWarningCode } from '../../../../lib/document/transform/protocol';
 import { styleRegistry } from '../../../../lib/export/sheets/xlsx/styles';
-import { defaultFontDigitWidth, readLooks } from '../../../../lib/import/sheets/styles';
+import { defaultFontDigitWidth, readLooks } from '../../../../lib/import/sheets/xlsx/styles';
 import { parseOoxml } from '../../../../lib/ooxml/ooxml';
 import { bookOf } from '../../../fixtures/sheets-book';
 import { exportXlsx } from '../../../fixtures/xlsx';

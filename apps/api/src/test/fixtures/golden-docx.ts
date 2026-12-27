@@ -1,7 +1,7 @@
 import type { JSONContent } from '@tiptap/core';
 import { writeZip } from '../../lib/core/zip';
 import { toTransferableBuffer } from '../../lib/document/transform/protocol';
-import { docxToPmJson } from '../../lib/import/doc/from-docx';
+import { docxToPmJson } from '../../lib/import/doc/docx/from-docx';
 import { C_NS } from '../../lib/ooxml/ooxml';
 import { CHART_CONTENT_TYPE } from '../../lib/ooxml/ooxml-chart';
 
