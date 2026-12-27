@@ -51,7 +51,6 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Fixed
 
-- **Years and months in a Sheets filter** — Enter and Space fold and unfold them, and a screen reader says whether one is open. Single days are no longer Tab stops
 - **Comments that overlap in Docs** — text or an image with a comment can take another, where the new one silently removed the older. Right-click the selected text or the image for **Add comment**. A resolved comment on text opens from the comments column, no longer with a click
 - **Right-clicking commented text in Docs** — a link inside it shows the link's rows too, where only the comment's showed. **Add comment** shows only on the words you selected, where it could land on an older selection elsewhere
 - **Going back to another text file in Drive** — with the editor open, the browser's Back and Forward could leave one file's text under another file's name, and a save could overwrite that file. It no longer happens
@@ -77,6 +76,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Selecting rows and columns in Sheets** — Shift-click a row or column header to select everything up to it as whole rows or columns, and keep dragging from there
 - **Dragging cells in Sheets** — a click on the small square at a selection's corner no longer fills the cells beside it. With several ranges selected you drag the last one, where a drag of another moved the wrong cells
 - **Date rules in Sheets** — a conditional format with **Date is** colors the cells that hold that date. It never colored anything before
+- **Years and months in a Sheets filter** — Enter and Space fold and unfold them, and a screen reader says whether one is open. Thanks to [Jay](https://github.com/jay23606)
 - **Unusual file names in Drive** — a quick preview of a PDF, video or sound file with # or ? in its name opens, and a file such as `say "hi".txt` keeps its quotes when you upload it
 - **People in a document after a short lost connection** — the cursors of others come back as soon as your connection does. They could stay away for up to 18 seconds
 - **Wide tables in Docs** — a table wider than the page scrolls sideways with the mouse, a trackpad or a finger. Its last columns were cut off
