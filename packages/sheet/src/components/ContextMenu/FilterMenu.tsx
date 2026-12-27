@@ -73,14 +73,21 @@ const DateSelectTreeItem: React.FC<{
                     onExpand(item.key, !expand);
                     setExpand(!expand);
                 }}
-                tabIndex={0}
             >
+                {/* The arrow is the keyboard stop that folds the row: its click bubbles up to the row's onClick. */}
                 {hasChildren ? (
-                    expand ? (
-                        <ChevronDown className="size-3.5 shrink-0" aria-hidden="true" />
-                    ) : (
-                        <ChevronRight className="size-3.5 shrink-0" aria-hidden="true" />
-                    )
+                    <button
+                        type="button"
+                        aria-label={`Toggle ${item.text}`}
+                        aria-expanded={expand}
+                        className="flex shrink-0 rounded-sm outline-hidden focus-visible:ring-1 focus-visible:ring-ring"
+                    >
+                        {expand ? (
+                            <ChevronDown className="size-3.5" aria-hidden="true" />
+                        ) : (
+                            <ChevronRight className="size-3.5" aria-hidden="true" />
+                        )}
+                    </button>
                 ) : (
                     <span className="w-3.5 shrink-0" />
                 )}

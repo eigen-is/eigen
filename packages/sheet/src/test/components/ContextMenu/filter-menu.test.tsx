@@ -171,3 +171,22 @@ test.each([
     );
     expect(Object.fromEntries(shown)).toEqual(boxes);
 });
+
+test('a year folds and unfolds from its toggle button, which says whether it is open', async () => {
+    await openFilterMenu({
+        cells: { A1: 'Day', A2: 'pear', A3: 45_000 },
+        looks: [['A3', { fa: 'yyyy-mm-dd' }]],
+        records: { filter: { f: { rect: [0, 0, 2, 0] } } },
+    });
+    const toggle = (name: string) =>
+        document.querySelector<HTMLButtonElement>(`[data-slot="popover-content"] button[aria-label="Toggle ${name}"]`);
+    const menuText = () => document.querySelector('[data-slot="popover-content"]')?.textContent ?? '';
+    expect(toggle('2023')?.getAttribute('aria-expanded')).toBe('true');
+    expect(menuText()).toContain('March');
+    await act(async () => toggle('2023')?.click());
+    expect(toggle('2023')?.getAttribute('aria-expanded')).toBe('false');
+    expect(menuText()).not.toContain('March');
+    await act(async () => toggle('2023')?.click());
+    expect(toggle('2023')?.getAttribute('aria-expanded')).toBe('true');
+    expect(menuText()).toContain('March');
+});
