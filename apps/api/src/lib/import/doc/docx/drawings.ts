@@ -15,16 +15,10 @@ import {
     readFrameSide,
 } from '@workspace/lib/docs/eigendoc';
 import { normalizeAngle } from '@workspace/lib/vector';
+import { IMAGE_MIME_BY_EXTENSION } from '../../../core/image-types';
 import type { XmlElement } from '../../../core/xml';
 import { hasXmlName, xmlAttr, xmlChild, xmlChildren, xmlElements, xmlText } from '../../../core/xml';
-import {
-    blipEmbeds,
-    DEGREE,
-    diagramDrawingId,
-    diagramTextBodies,
-    IMAGE_MIME_BY_EXTENSION,
-    readCrop,
-} from '../../../ooxml/drawingml';
+import { blipEmbeds, DEGREE, diagramDrawingId, diagramTextBodies, readCrop } from '../../../ooxml/drawingml';
 import {
     A_NS,
     C_NS,

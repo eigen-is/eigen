@@ -185,7 +185,7 @@ Signatures are as the code declares them. Types the signatures name but the modu
 - `drawingColor(fill: XmlElement | undefined, theme: DrawingTheme): string | undefined`: `#rrggbb`, or `#rrggbbaa` when not opaque. `isColorChoice(element)`: whether an element is one of the color elements it reads.
 - `percent(value)`, `DEGREE`, `HUNDRED_PERCENT`, `drawingAngle(degrees)`, `drawingShare(value)`.
 - `colorXml(color, opacity = 1)`, `solidFillXml(color, opacity = 1)`, `themeXml(font)`, `THEME_TYPE`.
-- `blipXml(rId, svgRId, effects = '')`, `blipEmbeds(blip)`, `IMAGE_EXTENSION_BY_MIME`, `MIME_ALIASES`.
+- `blipXml(rId, svgRId, effects = '')`, `blipEmbeds(blip)`.
 - `readCrop(srcRect): string | null`: a picture's `a:srcRect` as the text a picture stores, `''` for none and `null` for one that can't be stored. `cropXml(crop)` writes one, and `insetAttributes(insets)` the sides a crop and a fill rectangle share.
 - `xfrmAttributes({ angle, flipH, flipV })`: the `rot`, `flipH` and `flipV` of an `a:xfrm`, each left out where it is off.
 - `ALGN_BY_ALIGN`, `ALIGN_BY_ALGN`, `ANCHOR_BY_ALIGN`, `ALIGN_BY_ANCHOR`, `LINE_END_BY_ARROWHEAD`, `ARROWHEAD_BY_LINE_END`, `PRESET_DASH_BY_STYLE` for a canvas stroke and `BORDER_DASH_BY_STYLE` for a CSS border, `strokeStyleOf(dash)`.

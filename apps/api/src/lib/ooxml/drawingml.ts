@@ -328,29 +328,6 @@ export function themeXml(font: string): string {
 
 // ── Pictures ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-// The image types a picture part is read or written as, each with its part's extension. WMF and EMF are among them,
-// though no browser or sharp draws them, so a docx import keeps such a figure, with its alt text, as a broken image.
-export const IMAGE_EXTENSION_BY_MIME = new Map([
-    ['image/png', 'png'],
-    ['image/jpeg', 'jpeg'],
-    ['image/gif', 'gif'],
-    ['image/webp', 'webp'],
-    ['image/svg+xml', 'svg'],
-    ['image/tiff', 'tiff'],
-    ['image/bmp', 'bmp'],
-    ['image/x-wmf', 'wmf'],
-    ['image/x-emf', 'emf'],
-]);
-
-// image/jpg is a common misspelling of a part's declared type.
-export const MIME_ALIASES = new Map([['image/jpg', 'image/jpeg']]);
-
-// The type of an image part by its extension, for a part the package gives no type, `jpg` included.
-export const IMAGE_MIME_BY_EXTENSION = new Map([
-    ...[...IMAGE_EXTENSION_BY_MIME].map(([mime, extension]): [string, string] => [extension, mime]),
-    ['jpg', 'image/jpeg'],
-]);
-
 // A picture's blip: its raster, and for an SVG the SVG's own part as the svgBlip extension, which Word, PowerPoint and
 // LibreOffice draw instead. Effects go first, as CT_Blip puts them before its extensions.
 export function blipXml(rId: string, svgRId: string | undefined, effects = ''): string {
