@@ -94,6 +94,10 @@ When one person adds a table column while another adds a row, the merged table h
 
 Until then every tab shows the same square table and Yjs holds the uneven one. The next edit, click or move of the caret in the body stores the missing cells too. A move of the caret counts because a selection is held by the Yjs items of its cells: with a selected cell that Yjs lacks, a peer's next letter would move the selection to other cells, and Delete would clear those.
 
+**The missing cells go first, in a write of their own that undo skips** (`addToHistory: false`), and then the edit. In one undo step with a letter, ⌘Z of that letter also deleted the new cell with what a colleague had typed in it. The write runs only while such a change waits, and it takes in what any plugin added to a peer's edit, such as the empty last paragraph.
+
+Accepted: when you added a column while the other person added a row, and you undo the column after the cell where the two meet was stored, an empty column stays, as that cell is no part of your step and may hold their words. A redo after you moved the caret then puts your column beside the empty one. Reopen if people meet it.
+
 Accepted: an export or a preview made before that reads the uneven table. When the missing cell belongs at the start of a row, that row's text stands one column to the left there. Reopen if people meet it.
 
 Two people who both go on right after such a crossing still store a cell each, and the table can grow ([DOCS-TODO.md](DOCS-TODO.md#bugs-and-small-fixes)).

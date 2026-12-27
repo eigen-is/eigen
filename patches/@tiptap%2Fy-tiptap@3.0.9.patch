@@ -1,5 +1,5 @@
 diff --git a/dist/y-tiptap.js b/dist/y-tiptap.js
-index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..95d48b7478352402c03945eae7dd9ba6c2321190 100644
+index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..fc5abfbf24c38cc48fbae7d3d8dbb14d08c70218 100644
 --- a/dist/y-tiptap.js
 +++ b/dist/y-tiptap.js
 @@ -170,6 +170,7 @@ const ySyncPlugin = (yXmlFragment, {
@@ -40,7 +40,22 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..95d48b7478352402c03945eae7dd9ba6
                if (
                  pluginState.addToHistory === false &&
                  !pluginState.isChangeOrigin
-@@ -283,53 +291,83 @@ const ySyncPlugin = (yXmlFragment, {
+@@ -266,6 +274,14 @@ const ySyncPlugin = (yXmlFragment, {
+                 }
+               }
+               binding.mux(() => {
++                // Patched (Eigen, patches/): the plugin's change goes first, in a write of its own that undo skips. In one undo step
++                // with this person's letter, ⌘Z also took the added cell and what a peer had typed in it.
++                if (plugin.getState(prev).unwritten.length > 0) {
++                  pluginState.doc.transact((tr) => {
++                    tr.meta.set('addToHistory', false);
++                    updateYFragment(pluginState.doc, binding.type, prev.doc, binding);
++                  }, ySyncPluginKey);
++                }
+                 /** @type {Y.Doc} */ (pluginState.doc).transact((tr) => {
+                   tr.meta.set('addToHistory', pluginState.addToHistory);
+                   binding._prosemirrorChanged(view.state.doc);
+@@ -283,53 +299,83 @@ const ySyncPlugin = (yXmlFragment, {
    return plugin
  };
  
@@ -162,7 +177,7 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..95d48b7478352402c03945eae7dd9ba6
      } else if (relSel.type === 'nodeRange') {
        const anchor = relativePositionToAbsolutePosition(
          binding.doc,
-@@ -348,54 +386,18 @@ const restoreRelativeSelection = (tr, relSel, binding, oldDoc) => {
+@@ -348,54 +394,18 @@ const restoreRelativeSelection = (tr, relSel, binding, oldDoc) => {
          tr.setSelection(selection);
        }
      } else {
@@ -225,7 +240,7 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..95d48b7478352402c03945eae7dd9ba6
  /**
   * Safely reconstructs a NodeRangeSelection from resolved absolute positions.
   *
-@@ -439,22 +441,34 @@ const createSafeNodeRangeSelection = (tr, anchor, head, depth) => {
+@@ -439,22 +449,34 @@ const createSafeNodeRangeSelection = (tr, anchor, head, depth) => {
   */
  const getRelativeSelection = (pmbinding, state) => {
    const type = /** @type {any} */ (state.selection).jsonID;
@@ -272,7 +287,7 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..95d48b7478352402c03945eae7dd9ba6
    }
  };
  
-@@ -779,9 +793,11 @@ class ProsemirrorBinding {
+@@ -779,9 +801,11 @@ class ProsemirrorBinding {
        );
        transaction.changed.forEach(delType);
        transaction.changedParentTypes.forEach(delType);
@@ -287,7 +302,7 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..95d48b7478352402c03945eae7dd9ba6
        const fragmentContent = this.type.toArray().map((t) =>
          createNodeIfNotExists(
            /** @type {Y.XmlElement | Y.XmlHook} */ (t),
-@@ -789,14 +805,16 @@ class ProsemirrorBinding {
+@@ -789,14 +813,16 @@ class ProsemirrorBinding {
            this
          )
        ).filter((n) => n !== null);
@@ -306,7 +321,7 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..95d48b7478352402c03945eae7dd9ba6
        tr = tr.setMeta(ySyncPluginKey, { isChangeOrigin: true, isUndoRedoOperation: transaction.origin instanceof Y.UndoManager });
        if (
          this.beforeTransactionSelection !== null && this._isLocalCursorInView()
-@@ -804,6 +822,9 @@ class ProsemirrorBinding {
+@@ -804,6 +830,9 @@ class ProsemirrorBinding {
          tr.scrollIntoView();
        }
        this.prosemirrorView.dispatch(tr);
@@ -316,7 +331,7 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..95d48b7478352402c03945eae7dd9ba6
      });
    }
  
-@@ -813,6 +834,8 @@ class ProsemirrorBinding {
+@@ -813,6 +842,8 @@ class ProsemirrorBinding {
    _prosemirrorChanged (doc) {
      this.doc.transact(() => {
        updateYFragment(this.doc, this.type, doc, this);
@@ -325,7 +340,7 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..95d48b7478352402c03945eae7dd9ba6
        this.beforeTransactionSelection = getRelativeSelection(
          this,
          this.prosemirrorView.state
-@@ -841,6 +864,10 @@ class ProsemirrorBinding {
+@@ -841,6 +872,10 @@ class ProsemirrorBinding {
    }
  }
  
@@ -336,7 +351,7 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..95d48b7478352402c03945eae7dd9ba6
  /**
   * @private
   * @param {Y.XmlElement | Y.XmlHook} el
-@@ -860,7 +887,7 @@ const createNodeIfNotExists = (
+@@ -860,7 +895,7 @@ const createNodeIfNotExists = (
    computeYChange
  ) => {
    const node = /** @type {PModel.Node} */ (meta.mapping.get(el));
@@ -345,7 +360,7 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..95d48b7478352402c03945eae7dd9ba6
      if (el instanceof Y.XmlElement) {
        return createNodeFromYElement(
          el,
-@@ -965,6 +992,7 @@ const createNodeFromYElement = (
+@@ -965,6 +1000,7 @@ const createNodeFromYElement = (
      }
      const node = schema.node(el.nodeName, attrs, children);
      meta.mapping.set(el, node);
@@ -353,7 +368,7 @@ index c6fdfa42dc346d31a3b4af91e0b3993ac3735a09..95d48b7478352402c03945eae7dd9ba6
      return node
    } catch (e) {
      // an error occured while creating the node. This is probably a result of a concurrent action.
-@@ -1982,7 +2010,8 @@ const relativePositionToAbsolutePosition = (y, documentType, relPos, mapping) =>
+@@ -1982,7 +2018,8 @@ const relativePositionToAbsolutePosition = (y, documentType, relPos, mapping) =>
      // @ts-ignore
      if (parent._item === null || !parent._item.deleted) {
        pos += 1; // the start tag

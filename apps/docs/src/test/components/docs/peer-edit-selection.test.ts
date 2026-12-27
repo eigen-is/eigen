@@ -568,6 +568,46 @@ test('only the selected cells of a table that crossing edits left ragged are cle
     expect(textOf(peer)).toEqual(textOf(me));
 });
 
+// The cell that squares the table is nobody's edit. In an undo step, it would go with what a peer typed there.
+test("an undo leaves the cell that squared a table that crossing edits left ragged, with a peer's words in it", () => {
+    const { me, peer, apart } = twoTabs(table(['a', 'b'], ['c', 'd']), paragraph('Mine'));
+    const undoManager = yUndoPluginKey.getState(me.state)?.undoManager;
+    apart(() => {
+        caret(0, 0)(me);
+        me.commands.addRowAfter();
+        caret(0, 0)(peer);
+        peer.commands.addColumnAfter();
+    });
+    undoManager.stopCapturing();
+    type(me, 'x');
+    insert(5, 0, 'Theirs')(peer);
+    const typed = ['xa', '', 'b', '', '', 'Theirs', 'c', '', 'd', 'Mine'];
+    expect(textOf(me)).toEqual(typed);
+    me.commands.undo();
+    expect(textOf(me)).toEqual(['a', ...typed.slice(1)]);
+    expect(textOf(peer)).toEqual(textOf(me));
+    me.commands.redo();
+    expect(textOf(me)).toEqual(typed);
+    expect(textOf(peer)).toEqual(typed);
+});
+
+test('a move of the caret that stores the cell of a squared table keeps the redo', () => {
+    const { me, peer, apart } = twoTabs(table(['a', 'b'], ['c', 'd']), paragraph('Mine'));
+    apart(() => {
+        caret(0, 0)(me);
+        me.commands.addRowAfter();
+        yUndoPluginKey.getState(me.state)?.undoManager.stopCapturing();
+        insert(6, 0, 'x')(me);
+        me.commands.undo();
+        caret(0, 0)(peer);
+        peer.commands.addColumnAfter();
+    });
+    caret(9, 3)(me);
+    me.commands.redo();
+    expect(textOf(me)).toEqual(['a', '', 'b', '', '', '', 'c', '', 'd', 'xMine']);
+    expect(textOf(peer)).toEqual(textOf(me));
+});
+
 test('a format picked at the caret holds until the next letter while a peer types', () => {
     const { me, peer } = twoTabs(paragraph('Mine '), paragraph('Theirs'));
     caret(0, 5)(me);
