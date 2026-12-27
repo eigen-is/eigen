@@ -45,7 +45,7 @@ Open the thread, type in the **Reply...** box at the bottom, and press Enter. To
 
 ## Resolve a comment
 
-When a discussion is done, right-click the comment and choose **Resolve comment**, or open the thread and click the checkmark icon at the top of the column. Its highlight goes, and from then on you open it from the comments column.
+When a discussion is done, right-click the comment and choose **Resolve comment**, or open the thread and click the checkmark icon at the top of the column. On text, its highlight goes, and from then on you open it from the comments column. An image keeps its triangle.
 
 To see resolved comments, switch the filter to **Resolved** or **All**. To reopen one, right-click it in the list and choose **Reopen comment**.
 
