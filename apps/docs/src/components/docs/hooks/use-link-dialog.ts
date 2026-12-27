@@ -1,11 +1,12 @@
-// The link dialog's state and what its Apply writes, for the editor component, which opens it from the toolbar, Insert
-// and a link's right-click menu. The dialog is always about the selection, which stays on its text through a peer's
-// edit, so Apply writes where the selection is by then, and refuses when its text or its link is gone.
+// The link dialog's state and what its Apply writes, for the editor component, which opens it from the toolbar, Insert,
+// the link card and a link's right-click menu. The dialog is always about the selection, which stays on its text through
+// a peer's edit, so Apply writes where the selection is by then, and refuses when its text or its link is gone.
 
 import type { Editor } from '@tiptap/react';
+import type { DocLink } from '@workspace/lib/docs/eigendoc';
+import { linkAt } from '@workspace/lib/docs/eigendoc';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { linkDialogTarget } from '../link-at';
 import type { LinkDialogProps } from '../link-dialog';
 
 // What the dialog opened on, with no positions, as a peer's edit moves them.
@@ -48,4 +49,14 @@ export function useLinkDialog(activeEditor: Editor): LinkDialogState {
     };
     const onOpenChange = (next: boolean) => setOpened({ ...opened, open: next });
     return { openLinkDialog, linkDialog: { href, atCaret, text, open, onOpenChange, onApply } };
+}
+
+// The whole link the selection lies in, so the dialog edits all of it, else the selection itself, its href empty when
+// it holds no link.
+export function linkDialogTarget(editor: Editor): DocLink {
+    const { from, to } = editor.state.selection;
+    const link = linkAt(editor.state, from);
+    if (link && link.to >= to) return link;
+    const { href = '' } = editor.getAttributes('link');
+    return { from, to, href };
 }

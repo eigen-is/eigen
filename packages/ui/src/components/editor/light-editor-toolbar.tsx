@@ -1,21 +1,25 @@
 // The row of formatting buttons that floats over a LightEditor's selection: bold, italic, lists, quote and a link. The
-// link button opens a small URL field. Enter there sets the link without submitting a form the editor sits in, and
-// Escape drops what was typed without closing a dialog around it; both give the focus back to the editor.
+// link button and the pencil of the link card, which is drawn here too, open a small URL field. Enter there sets a link a
+// browser can open, without submitting a form the editor sits in, and Escape drops what was typed without closing a
+// dialog around it; both give the focus back to the editor.
 
 import type { Editor } from '@tiptap/react';
 import { useEditorState } from '@tiptap/react';
+import type { DocLink } from '@workspace/lib/docs/eigendoc';
 import { webLinkHref } from '@workspace/lib/validation';
 import { Bold, Italic, Link, List, ListChecks, ListOrdered, Quote } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
+import { EditorLinkCard } from './editor-link-card';
 
-// The key of the bubble menu the toolbar sits in, so the toolbar can ask the menu to place itself again.
+// The key of the bubble menu the toolbar sits in, so the toolbar can ask the menu to show or to place itself again.
 export const LIGHT_EDITOR_BUBBLE_MENU = 'lightEditorBubbleMenu';
 
 // Whether the editor has checklists is passed in: one that React shows late is destroyed by then, and has no schema.
 export function LightEditorToolbar({ editor, taskList }: { editor: Editor; taskList: boolean }) {
-    const [linkUrl, setLinkUrl] = useState('');
-    const [showLinkInput, setShowLinkInput] = useState(false);
+    // What the URL field holds, or null while it is closed.
+    const [linkUrl, setLinkUrl] = useState<string | null>(null);
+    const showLinkInput = linkUrl !== null;
     const linkField = useRef<HTMLInputElement>(null);
     // The editor re-renders nothing on a new selection, so the toolbar follows what it shows.
     const active = useEditorState({
@@ -31,28 +35,40 @@ export function LightEditorToolbar({ editor, taskList }: { editor: Editor; taskL
         }),
     });
 
-    // The field widens the toolbar past where its menu was placed, and in a dialog that scrolls, focusing the field
-    // would scroll the dialog sideways to show it. So the menu places itself again and the focus does not scroll.
+    // The field widens the toolbar past where its menu was placed, and focusing it there could scroll a dialog sideways.
     useEffect(() => {
         if (!showLinkInput) return;
         linkField.current?.focus({ preventScroll: true });
         editor.view.dispatch(editor.state.tr.setMeta(LIGHT_EDITOR_BUBBLE_MENU, 'updatePosition'));
+        // The address is for the selection the field opened on, not for the next one.
+        const close = () => setLinkUrl(null);
+        editor.on('focus', close);
+        return () => {
+            editor.off('focus', close);
+        };
     }, [editor, showLinkInput]);
 
-    // Enter sets the typed link, Escape drops it; either way the field closes empty and the editor has the focus. An
-    // address no browser opens stays in the field.
-    const closeLinkField = (set: boolean) => {
-        const href = set ? webLinkHref(linkUrl) : null;
-        if (set && linkUrl.trim() && !href) return;
+    // An address no browser opens stays in the field.
+    const closeLinkField = (typed: string) => {
+        const href = webLinkHref(typed);
+        if (typed.trim() && !href) return;
         const chain = editor.chain().focus();
         if (href) chain.setLink({ href });
+        // The next key would replace a link left selected.
+        if (href || active.link) chain.setTextSelection(editor.state.selection.to);
         chain.run();
-        setShowLinkInput(false);
-        setLinkUrl('');
+        setLinkUrl(null);
+    };
+
+    // The menu waits a quarter second to show a new selection, and its field can't take the focus before that.
+    const editLink = ({ from, to, href }: DocLink) => {
+        editor.chain().setTextSelection({ from, to }).setMeta(LIGHT_EDITOR_BUBBLE_MENU, 'show').run();
+        setLinkUrl(href);
     };
 
     return (
-        <div className="flex items-center gap-0.5 p-1 rounded-md border bg-popover text-popover-foreground shadow-md">
+        <div className="flex items-center gap-0.5 p-1 rounded-md border bg-popover text-popover-foreground shadow-md max-sm:max-w-72 max-sm:flex-wrap">
+            <EditorLinkCard editor={editor} onEdit={editLink} />
             <TooltipButton
                 icon={Bold}
                 active={active.bold}
@@ -112,7 +128,7 @@ export function LightEditorToolbar({ editor, taskList }: { editor: Editor; taskL
                     if (active.link) {
                         editor.chain().focus().unsetLink().run();
                     } else {
-                        setShowLinkInput(true);
+                        setLinkUrl(linkUrl ?? '');
                     }
                 }}
                 tooltipText="Link"
@@ -122,15 +138,22 @@ export function LightEditorToolbar({ editor, taskList }: { editor: Editor; taskL
                     ref={linkField}
                     type="url"
                     aria-label="Link URL"
-                    // Escape closes this field only, not a dialog the editor sits in.
+                    // Radix hears Escape on the document first, so this keeps a dialog around the editor open.
                     data-owns-escape
                     placeholder="https://..."
-                    className="ml-1 px-2 py-1 text-xs border rounded bg-background w-40"
+                    className="ml-1 px-2 py-1 text-xs border rounded bg-background w-40 max-sm:grow"
                     value={linkUrl}
                     onChange={(e) => setLinkUrl(e.target.value)}
                     onKeyDown={(e) => {
-                        if (e.key === 'Enter') e.preventDefault();
-                        if (e.key === 'Enter' || e.key === 'Escape') closeLinkField(e.key === 'Enter');
+                        if (e.key === 'Enter') {
+                            e.preventDefault();
+                            closeLinkField(linkUrl);
+                        }
+                        if (e.key === 'Escape') {
+                            // It would end a slide's text session.
+                            e.stopPropagation();
+                            closeLinkField('');
+                        }
                     }}
                 />
             )}

@@ -18,6 +18,7 @@ import {
     CommentMarkSchema,
     isFigureFrameNode,
     isStoryNode,
+    linkCardAnchor,
     PAGE_NUMBER_TEXT,
     readCommentCardIds,
     readEquation,
@@ -88,11 +89,13 @@ const shownAnchorAt = (target: EventTarget | null): Element | null =>
 export const shownCardIdAt = (target: EventTarget | null): string | null =>
     shownAnchorAt(target)?.getAttribute(SHOWN_CARD_ATTRIBUTE) ?? null;
 
-// From a React handler, as node views stop ProseMirror's events.
-export function reportCommentHover({ report }: CommentHover, event: React.MouseEvent): void {
+// From a React handler, as node views stop ProseMirror's events. No comment card opens while the link card of `editor`
+// shows, which it would cover.
+export function reportCommentHover(editor: Editor, { report }: CommentHover, event: React.MouseEvent): void {
     const anchor = shownAnchorAt(event.target);
     const cardId = anchor?.getAttribute(SHOWN_CARD_ATTRIBUTE);
-    report(anchor && cardId && event.buttons === 0 ? { cardId, rect: lineUnderPointer(anchor, event) } : null);
+    const shows = event.buttons === 0 && !linkCardAnchor(editor.view);
+    report(anchor && cardId && shows ? { cardId, rect: lineUnderPointer(anchor, event) } : null);
 }
 
 // One rect per line of a wrapped span, so the card opens by the line the pointer is on.
