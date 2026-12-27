@@ -20,7 +20,7 @@ Leave a note on text or an image in a document. Each comment has its own thread,
 
 The text is highlighted in the comment's color, so you see at a glance which passages have comments.
 
-Text that has a comment can take another, such as one on a word in a commented sentence. Click the word to open its comment, and the rest of the sentence to open the other.
+Text that has a comment can take another, such as one on a word in a commented sentence. Select the text, right-click the selection and choose **Add comment** again. Click the word to open its comment, and the rest of the sentence to open the other. Where two comments cover the same words, a click opens one of them, and you open the other from the comments column.
 
 To comment on an image, right-click it and choose **Add comment**. A commented image shows a small triangle in the comment's color in its top-right corner. Click the triangle to open the comment. With more than one open comment on an image, the triangle opens the oldest, and the comments column lists them all.
 
@@ -45,7 +45,7 @@ Open the thread, type in the **Reply...** box at the bottom, and press Enter. To
 
 ## Resolve a comment
 
-When a discussion is done, right-click the comment and choose **Resolve comment**, or open the thread and click the checkmark icon at the top of the column. Its text loses the highlight, and you open the comment from the comments column.
+When a discussion is done, right-click the comment and choose **Resolve comment**, or open the thread and click the checkmark icon at the top of the column. Its highlight goes, and from then on you open it from the comments column.
 
 To see resolved comments, switch the filter to **Resolved** or **All**. To reopen one, right-click it in the list and choose **Reopen comment**.
 
