@@ -7,7 +7,7 @@
 import type { Editor } from '@tiptap/react';
 import type { ActiveComments } from '@workspace/lib/types/comments';
 import { useEffect, useState } from 'react';
-import { nodeCommentCardId } from '../extensions/comment-mark';
+import { nodeCommentCardIds } from '../extensions/comment-mark';
 
 type BodyComments = ActiveComments & { ready: boolean };
 
@@ -25,8 +25,7 @@ export function useActiveComments(editor: Editor): BodyComments {
             timer = setTimeout(() => {
                 const ids = new Set<string>();
                 editor.state.doc.descendants((node) => {
-                    const cardId = nodeCommentCardId(node);
-                    if (cardId) ids.add(cardId);
+                    for (const cardId of nodeCommentCardIds(node)) ids.add(cardId);
                 });
                 // The pane lists the cards in this order, so a moved comment counts as a change.
                 const order = [...ids].join();

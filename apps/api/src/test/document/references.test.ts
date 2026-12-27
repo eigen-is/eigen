@@ -40,6 +40,9 @@ describe('documentReferences', () => {
                 'thread-c-chart',
                 'thread-c-equation',
                 'thread-c-figure',
+                'thread-c-second',
+                'thread-c-sentence',
+                'thread-c-word',
                 'thread-mark',
             ],
         });

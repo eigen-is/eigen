@@ -60,7 +60,7 @@ async function mount() {
     const rendered = await renderInDocument(
         createElement(
             'div',
-            { onMouseOver: (event: React.MouseEvent) => reportCommentHover(editor, hover, event) },
+            { onMouseOver: (event: React.MouseEvent) => reportCommentHover(hover, event) },
             createElement(EditorContent, { editor }),
         ),
     );
@@ -86,7 +86,7 @@ const EQUATION_MARK = '.equation button[aria-label="Open comment"]';
 test('the live mark on text draws its card in the attribute, and a hover over it names that card', async () => {
     const { element } = await mount();
     const span = element('.comment-highlight');
-    expect(span.getAttribute('data-comment-id')).toBe('on-text');
+    expect(span.getAttribute('data-shown-comment-id')).toBe('on-text');
     await moveOver(span);
     expect(report.mock.calls[0]?.[0]?.cardId).toBe('on-text');
 });
@@ -102,7 +102,7 @@ test('a resolved highlight is gone, so a hover over its text reads as left', asy
     await act(async () =>
         updateCommentDecorations(editor, { resolvedIds: new Set(['on-text']), colorMap: new Map(), openId: null }),
     );
-    await moveOver(element('.comment-highlight'));
+    await moveOver(element('[data-comment-id="on-text"]'));
     expect(report.mock.calls.at(-1)?.[0]).toBeNull();
 });
 
@@ -112,7 +112,7 @@ test.each([
 ])('the corner mark of %s names its card through its node view, and has no native tooltip', async (_, mark, id) => {
     const { element } = await mount();
     const button = element(mark);
-    expect(button.getAttribute('data-comment-id')).toBe(id);
+    expect(button.getAttribute('data-shown-comment-id')).toBe(id);
     expect(button.hasAttribute('title')).toBe(false);
     await moveOver(button);
     expect(report.mock.calls[0]?.[0]?.cardId).toBe(id);

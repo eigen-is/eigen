@@ -40,7 +40,6 @@ import {
     CommentHoverCard,
     CommentLifecycleDialogs,
     CommentLifecycleMenuItems,
-    CommentMenuItems,
     CommentsColumn,
     threadBlockTopPx,
     useCommentsColumn,
@@ -77,11 +76,11 @@ import { EquationPropertiesPanel } from './equation-properties-panel';
 import {
     CommentMark,
     canAnchorComment,
-    commentCardIdAt,
-    nodeCommentCardId,
+    nodeShownCardId,
     removeCommentAnchors,
     reportCommentHover,
     selectCommentAnchor,
+    shownCardIdAt,
     updateCommentDecorations,
 } from './extensions/comment-mark';
 import type { EquationOptions } from './extensions/equation';
@@ -119,11 +118,12 @@ import { TableOfContentsPropertiesPanel } from './table-of-contents-properties-p
 import { TablePropertiesPanel } from './table-properties-panel';
 import { TextBoxPropertiesPanel } from './text-box-properties-panel';
 
-// What a cell's, an equation's or an image's right-click menu is about: the editor it is in and the comment card under
-// the pointer.
-type NodeMenuItem = { editor: Editor; comment: CommentContextMenuItem | null };
-type TableMenuItem = NodeMenuItem & { cells: ReturnType<typeof selectCellCommands> & { cellBackground: string } };
-type EquationMenuItem = NodeMenuItem & { display: boolean };
+// What a right-click menu in the doc is about, such as a cell's, an image's or a text's: the editor it is in and the
+// comment card under the pointer.
+type DocMenuItem = { editor: Editor; comment: CommentContextMenuItem | null };
+type TableMenuItem = DocMenuItem & { cells: ReturnType<typeof selectCellCommands> & { cellBackground: string } };
+type EquationMenuItem = DocMenuItem & { display: boolean };
+type TextMenuItem = DocMenuItem & { linkHref: string | null };
 
 // Room an outline jump leaves above its heading, in screen pixels.
 const JUMP_MARGIN = 24;
@@ -330,11 +330,7 @@ const TiptapEditor = ({
             SearchHighlight,
             CommentMark.configure({
                 onCommentClick: openComment,
-                onCommentContextMenu: (cardId, event) => {
-                    const item = commentMenuItem(cardId);
-                    if (item) commentContextMenu.openAt(item, event.clientX, event.clientY);
-                },
-                onSelectionContextMenu: (event) => selectionContextMenuRef.current(event),
+                onContextMenu: (event) => selectionContextMenuRef.current(event),
                 onAddComment: () => handleAddCommentRef.current?.(),
                 onToggleComments: () => toggleCommentsRef.current(),
             }),
@@ -538,13 +534,15 @@ const TiptapEditor = ({
     cardsRef.current = cards;
 
     const commentContextMenu = useContextMenu<CommentContextMenuItem>();
-    const selectionContextMenu = useContextMenu<{ linkHref: string | null; comment: boolean }>();
-    // A writer's right-click on a link, or on text a comment can anchor to; anywhere else the browser's own menu shows.
+    const selectionContextMenu = useContextMenu<TextMenuItem>();
+    // A right-click on a comment's text, or a writer's on a link or on text a comment can anchor to; anywhere else the
+    // browser's own menu shows.
     selectionContextMenuRef.current = (event) => {
         const linkHref = canWrite ? selectPressedLink(editor, event) : null;
-        const comment = handleAddCommentRef.current != null && canAnchorComment(editor.state);
-        if (!linkHref && !comment) return false;
-        selectionContextMenu.openAt({ linkHref, comment }, event.clientX, event.clientY);
+        const comment = commentMenuItem(shownCardIdAt(event.target));
+        const canAdd = canWrite && !!handleAddComment && canAnchorComment(editor.state);
+        if (!linkHref && !comment && !canAdd) return false;
+        selectionContextMenu.openAt({ editor, linkHref, comment }, event.clientX, event.clientY);
         return true;
     };
     const selectionItem = selectionContextMenu.item;
@@ -559,7 +557,7 @@ const TiptapEditor = ({
     figureContextMenuRef.current = (node, pos, event) => {
         const imagePath = media.resolveMediaPath(node.attrs.mediaName ?? '');
         const chart = node.type.name === 'chart' ? chartClipboardItem(node) : null;
-        const comment = commentMenuItem(nodeCommentCardId(node));
+        const comment = commentMenuItem(nodeShownCardId(editor, pos));
         if (!canWrite && !imagePath && !chart && !comment) return;
         // Selected first, so Add comment anchors to it.
         editor.commands.setNodeSelection(pos);
@@ -581,7 +579,7 @@ const TiptapEditor = ({
             target.view.dispatch(state.tr.setSelection(Selection.near(state.doc.resolve(pos))));
         }
         const cells = { ...selectCellCommands(target, true), cellBackground: cellBackground(target.state) };
-        const comment = commentMenuItem(commentCardIdAt(event.target));
+        const comment = commentMenuItem(shownCardIdAt(event.target));
         tableContextMenu.openAt({ editor: target, cells, comment }, event.clientX, event.clientY);
         return true;
     };
@@ -590,7 +588,7 @@ const TiptapEditor = ({
         if (!target.isEditable) return;
         // Selected as a click selects it, which opens its panel.
         target.chain().setNodeSelection(pos).setMeta('pointer', true).run();
-        const comment = commentMenuItem(nodeCommentCardId(node));
+        const comment = commentMenuItem(nodeShownCardId(target, pos));
         equationContextMenu.handleContextMenu(event, { editor: target, display: node.attrs.display === true, comment });
     };
     // Edit equation opens the panel once the menu has closed, or the menu would hand the focus back from its field.
@@ -697,18 +695,21 @@ const TiptapEditor = ({
         />
     );
 
-    // A node's comment rows: the card's under the pointer, else Add comment where one anchors, which is in the body
-    // only. The card's Delete goes last, with the node's own.
-    const commentRows = (item: NodeMenuItem, anchors: boolean) => (
-        <CommentLifecycleMenuItems
-            lifecycle={lifecycle}
-            item={item.comment}
-            canWrite={canWrite}
-            onAddComment={item.editor === editor && anchors ? handleAddComment : undefined}
-            part="rows"
-        />
+    // The comment rows of a menu in the doc: Add comment where one anchors, which is in the body only, then the rows of
+    // the card under the pointer. The card's Delete goes last, with the menu's own.
+    const commentRows = (item: DocMenuItem, anchors: boolean) => (
+        <>
+            <CommentLifecycleMenuItems
+                lifecycle={lifecycle}
+                item={null}
+                canWrite={canWrite}
+                onAddComment={item.editor === editor && anchors ? handleAddComment : undefined}
+                part="rows"
+            />
+            <CommentLifecycleMenuItems lifecycle={lifecycle} item={item.comment} canWrite={canWrite} part="rows" />
+        </>
     );
-    const commentDelete = (item: NodeMenuItem) => (
+    const commentDelete = (item: DocMenuItem) => (
         <CommentLifecycleMenuItems
             lifecycle={lifecycle}
             item={item.comment}
@@ -964,7 +965,7 @@ const TiptapEditor = ({
                                                     own div, where a React event from a figure's mark never reaches it. */}
                                                 <div
                                                     className="contents"
-                                                    onMouseOver={(e) => reportCommentHover(editor, commentHover, e)}
+                                                    onMouseOver={(e) => reportCommentHover(commentHover, e)}
                                                     onMouseLeave={() => commentHover.report(null)}
                                                     onMouseDown={() => commentHover.report(null)}
                                                 >
@@ -1210,17 +1211,8 @@ const TiptapEditor = ({
                     <MenuSections
                         {...(selectionItem.linkHref &&
                             linkMenuSections(editor, selectionItem.linkHref, openLinkDialog))}
-                        collaborate={
-                            selectionItem.comment && (
-                                <CommentMenuItems
-                                    item={null}
-                                    onAddComment={() => {
-                                        handleAddCommentRef.current?.();
-                                        selectionContextMenu.close();
-                                    }}
-                                />
-                            )
-                        }
+                        collaborate={commentRows(selectionItem, canAnchorComment(editor.state))}
+                        destructive={commentDelete(selectionItem)}
                     />
                 )}
             </ContextMenuAnchor>

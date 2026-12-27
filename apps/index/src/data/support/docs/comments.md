@@ -6,7 +6,7 @@ category: Collaboration
 tags: [docs, comments, collaboration, review]
 related: [docs/share-a-document, docs/create-and-edit]
 order: 80
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 Leave a note on text or an image in a document. Each comment has its own thread, so people can reply, discuss, and resolve it without touching the document itself. Anyone who can edit the document can add comments.
@@ -19,6 +19,8 @@ Leave a note on text or an image in a document. Each comment has its own thread,
 4. Click **Add comment**.
 
 The text is highlighted in the comment's color, so you see at a glance which passages have comments.
+
+Text that has a comment can take another, such as one on a word in a commented sentence. Click the word to open its comment, and the rest of the sentence to open the other.
 
 To comment on an image, right-click it and choose **Add comment**. A commented image shows a small triangle in the comment's color in its top-right corner. Click the triangle to open the comment.
 

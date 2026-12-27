@@ -1233,7 +1233,7 @@ describe('docx writer — marks', () => {
     });
 
     test('a comment mark adds nothing yet, and its text stays', async () => {
-        const body = await bodyOf(doc(p(text('noted', { type: 'comment', attrs: { cardId: 'card-1' } }))));
+        const body = await bodyOf(doc(p(text('noted', { type: 'comment', attrs: { cardId: 'card-1 card-2' } }))));
         expect(texts(body)).toBe('noted');
         expect(await runProps({ type: 'comment', attrs: { cardId: 'card-1' } })).toEqual([]);
     });

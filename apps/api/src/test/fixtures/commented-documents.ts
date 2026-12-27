@@ -74,13 +74,18 @@ export function buildDoc(): Y.Doc {
         content: [
             paragraph(
                 { type: 'text', text: 'Marked', marks: [{ type: 'comment', attrs: { cardId: 'c-mark' } }] },
-                figure('body.png', 'c-figure'),
+                figure('body.png', 'c-figure c-second'),
                 { type: 'chart', attrs: { commentCardId: 'c-chart' } },
                 {
                     type: 'equation',
                     attrs: { mathml: writeMathml([{ kind: 'identifier', text: 'x' }]), commentCardId: 'c-equation' },
                 },
             ),
+            paragraph({
+                type: 'text',
+                text: 'Two overlap',
+                marks: [{ type: 'comment', attrs: { cardId: 'c-word c-sentence' } }],
+            }),
             paragraph({
                 type: 'textBox',
                 attrs: { commentCardId: 'c-box' },
@@ -92,7 +97,7 @@ export function buildDoc(): Y.Doc {
     // A first-page band prints only while page 1 differs, but turning that back on shows it again.
     seedBand(doc, 'footerFirst', paragraph(figure('first-footer.png', 'c-band')));
     addCard(doc, 'comments', 'c-mark', { chatName: 'thread-mark', attachments: ['card.pdf', DRIVE_DOCUMENT] });
-    for (const id of ['c-figure', 'c-chart', 'c-equation', 'c-box', 'c-band']) {
+    for (const id of ['c-figure', 'c-second', 'c-chart', 'c-equation', 'c-word', 'c-sentence', 'c-box', 'c-band']) {
         addCard(doc, 'comments', id, { chatName: `thread-${id}` });
     }
     addCard(doc, 'comments', 'c-loose', { chatName: 'thread-loose', attachments: ['loose.pdf'] });

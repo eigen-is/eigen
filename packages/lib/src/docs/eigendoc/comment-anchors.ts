@@ -3,7 +3,12 @@
 // as an image, a text box or an equation, as an attribute. The editor asks the same of its own nodes.
 
 import { isRecord } from '../../core/guards';
-import { COMMENT_CARD_ATTRIBUTE, COMMENT_MARK_CARD_ATTRIBUTE, CommentMarkSchema } from './nodes/comment-mark';
+import {
+    COMMENT_CARD_ATTRIBUTE,
+    COMMENT_MARK_CARD_ATTRIBUTE,
+    CommentMarkSchema,
+    readCommentCardIds,
+} from './nodes/comment-mark';
 
 // It walks the whole tree, so it finds the cards of any fragment it is given, a band's included.
 export function commentCardIdsIn(tree: unknown): Set<string> {
@@ -12,13 +17,13 @@ export function commentCardIdsIn(tree: unknown): Set<string> {
     while (stack.length > 0) {
         const value = stack.pop();
         if (!value || typeof value !== 'object') continue;
-        const markCardId =
+        const markCardIds =
             isRecord(value) && value['type'] === CommentMarkSchema.name && isRecord(value['attrs'])
                 ? value['attrs'][COMMENT_MARK_CARD_ATTRIBUTE]
                 : undefined;
-        if (typeof markCardId === 'string' && markCardId) ids.add(markCardId);
+        for (const id of readCommentCardIds(markCardIds)) ids.add(id);
         for (const [key, child] of Object.entries(value)) {
-            if (key === COMMENT_CARD_ATTRIBUTE && typeof child === 'string' && child) ids.add(child);
+            if (key === COMMENT_CARD_ATTRIBUTE) for (const id of readCommentCardIds(child)) ids.add(id);
             else stack.push(child);
         }
     }

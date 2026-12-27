@@ -59,12 +59,14 @@ describe('renderEigendocPreviewBody', () => {
             content: [
                 {
                     type: 'paragraph',
-                    content: [{ type: 'text', text: 'Noted', marks: [{ type: 'comment', attrs: { cardId: 'c1' } }] }],
+                    content: [
+                        { type: 'text', text: 'Noted', marks: [{ type: 'comment', attrs: { cardId: 'c1 c2' } }] },
+                    ],
                 },
             ],
         });
         expect(body).toContain('Noted');
-        expect(body).not.toContain('comment-highlight');
+        expect(body).not.toContain('data-comment-id');
     });
 
     test("a figure's prepared media URL reaches the viewer", () => {

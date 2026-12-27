@@ -495,14 +495,15 @@ describe('doc export — losses', () => {
             content: [
                 {
                     type: 'paragraph',
-                    content: [{ type: 'text', text: 'Noted', marks: [{ type: 'comment', attrs: { cardId: 'c1' } }] }],
+                    content: [
+                        { type: 'text', text: 'Noted', marks: [{ type: 'comment', attrs: { cardId: 'c1 c2' } }] },
+                    ],
                 },
             ],
         });
         const { data } = await renderEigendocExport(doc, format, 'Report.eigendoc', async () => [], undefined);
         const body = new TextDecoder().decode(data).split('<body>')[1] ?? '';
         expect(body).toContain('Noted');
-        expect(body).not.toContain('comment-highlight');
         expect(body).not.toContain('data-comment-id');
     });
 });

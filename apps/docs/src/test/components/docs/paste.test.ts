@@ -252,11 +252,12 @@ test('a pasted chart wider than the column shrinks to it, keeping its shape', ()
 // A cut keeps its comment because the card stays in the document's map; another document's card is not there.
 test('paste keeps the comment anchors this document has cards for and strips the rest', () => {
     const html =
-        '<p><span data-comment-id="here">a</span><span data-comment-id="elsewhere">b</span></p>' +
+        '<p><span data-comment-id="here">a</span><span data-comment-id="elsewhere">b</span>' +
+        '<span data-comment-id="elsewhere here too">c</span></p>' +
         '<p><span class="figure" data-comment-id="here"><img data-media-name="a.png"></span>' +
         '<span class="figure" data-comment-id="elsewhere"><img data-media-name="b.png"></span></p>';
     const anchors: unknown[][] = [];
-    createDocument(cleanPastedHTML(html, PAGE, new Set(['here']), DOCUMENT_FONT), schema).descendants((node) => {
+    createDocument(cleanPastedHTML(html, PAGE, new Set(['here', 'too']), DOCUMENT_FONT), schema).descendants((node) => {
         const mark = node.marks.find((m) => m.type.name === 'comment');
         if (node.isLeaf)
             anchors.push([node.text ?? node.attrs.mediaName, node.attrs.commentCardId, mark?.attrs.cardId]);
@@ -264,6 +265,7 @@ test('paste keeps the comment anchors this document has cards for and strips the
     expect(anchors).toEqual([
         ['a', undefined, 'here'],
         ['b', undefined, undefined],
+        ['c', undefined, 'here too'],
         ['a.png', 'here', undefined],
         ['b.png', null, undefined],
     ]);

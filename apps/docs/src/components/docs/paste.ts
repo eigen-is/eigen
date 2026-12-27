@@ -19,8 +19,10 @@ import {
     newStoryId,
     POSITIONED_SELECTOR,
     pageColumnWidth,
+    readCommentCardIds,
     TEXT_BOX_SELECTOR,
     unwrapRenderedMath,
+    writeCommentCardIds,
 } from '@workspace/lib/docs/eigendoc';
 
 // A positioned image, chart or text box keeps to the paper instead of the column. Its paragraph's place isn't known
@@ -41,7 +43,10 @@ export function cleanPastedHTML(
     if (!footnotes) for (const note of doc.querySelectorAll(FOOTNOTE_SELECTOR)) note.remove();
 
     for (const el of doc.querySelectorAll('[data-comment-id]')) {
-        if (!cardIds.has(el.getAttribute('data-comment-id') ?? '')) el.removeAttribute('data-comment-id');
+        const kept = readCommentCardIds(el.getAttribute('data-comment-id')).filter((id) => cardIds.has(id));
+        const value = writeCommentCardIds(kept);
+        if (value) el.setAttribute('data-comment-id', value);
+        else el.removeAttribute('data-comment-id');
     }
 
     // A text's look is its nearest font-style; document order visits a parent before its children.

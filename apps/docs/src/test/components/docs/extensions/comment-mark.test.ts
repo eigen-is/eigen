@@ -14,9 +14,11 @@ import {
     CommentMark,
     canAnchorComment,
     commentAnchorText,
-    nodeCommentCardId,
+    nodeCommentCardIds,
+    nodeShownCardId,
     removeCommentAnchors,
     selectCommentAnchor,
+    shownCardIdAt,
     updateCommentDecorations,
 } from '../../../../components/docs/extensions/comment-mark';
 
@@ -49,7 +51,7 @@ test('a comment on an equation anchors by its attribute and quotes its linear fo
         docOf({ type: 'equation', attrs: { mathml: writeMathml(readLatex(typed), typed), commentCardId: 'card-1' } }),
     );
     const node = doc.firstChild?.firstChild;
-    expect(node && nodeCommentCardId(node)).toBe('card-1');
+    expect(node && nodeCommentCardIds(node)).toEqual(['card-1']);
     expect(commentAnchorText(doc, 0, doc.content.size)).toBe('x/2');
     const bare = schema.nodeFromJSON(docOf({ type: 'equation', attrs: { mathml: '' } }));
     expect(commentAnchorText(bare, 0, bare.content.size)).toBe('Equation');
@@ -121,9 +123,9 @@ test("the open comment's text wears the open mark in place of its color, resolve
             (el) => `${el.textContent}:${el.className}`,
         );
     updateCommentDecorations(editor, { resolvedIds: new Set(['card-1']), colorMap, openId: 'card-1' });
-    expect(marked()).toEqual(['a:comment-open', 'b:comment-colored']);
+    expect(marked()).toEqual(['a:comment-open', 'b:comment-highlight comment-colored']);
     updateCommentDecorations(editor, { resolvedIds: new Set(['card-1']), colorMap, openId: null });
-    expect(marked()).toEqual(['b:comment-colored']);
+    expect(marked()).toEqual(['b:comment-highlight comment-colored']);
     editor.destroy();
 });
 
@@ -178,11 +180,132 @@ test('a new card on text and an equation marks the text alone', () => {
     editor.destroy();
 });
 
+// Each comment in turn over part of "one two six", as [card, from, to].
+test.each<[string, [string, number, number][], [string, string | null][]]>([
+    [
+        'a sentence over a commented word',
+        [
+            ['word', 5, 8],
+            ['all', 1, 12],
+        ],
+        [
+            ['one ', 'all'],
+            ['two', 'word all'],
+            [' six', 'all'],
+        ],
+    ],
+    [
+        'a word in a commented sentence',
+        [
+            ['all', 1, 12],
+            ['word', 5, 8],
+        ],
+        [
+            ['one ', 'all'],
+            ['two', 'all word'],
+            [' six', 'all'],
+        ],
+    ],
+    [
+        'part of a commented text',
+        [
+            ['left', 1, 8],
+            ['right', 5, 12],
+        ],
+        [
+            ['one ', 'left'],
+            ['two', 'left right'],
+            [' six', 'right'],
+        ],
+    ],
+    [
+        'the same words',
+        [
+            ['first', 5, 8],
+            ['second', 5, 8],
+        ],
+        [
+            ['one ', null],
+            ['two', 'first second'],
+            [' six', null],
+        ],
+    ],
+    [
+        'the same comment twice',
+        [
+            ['word', 5, 8],
+            ['word', 5, 8],
+        ],
+        [
+            ['one ', null],
+            ['two', 'word'],
+            [' six', null],
+        ],
+    ],
+])('a new comment keeps the older ones: %s', (_, added, expected) => {
+    const editor = new Editor({ extensions: getDocExtensions(), content: docOf(text('one two six')) });
+    for (const [cardId, from, to] of added) {
+        editor.commands.setTextSelection({ from, to });
+        addCommentAnchor(editor, cardId);
+    }
+    expect(anchors(editor.state.doc).map(([words, , cards]) => [words, cards])).toEqual(expected);
+    editor.destroy();
+});
+
+test('a new comment on a commented equation keeps the older one, and deleting one leaves the other', () => {
+    const editor = new Editor({ extensions: getDocExtensions(), content: docOf(text('a'), equation('x', 'first')) });
+    editor.commands.setNodeSelection(2);
+    addCommentAnchor(editor, 'second');
+    const onEquation = () => anchors(editor.state.doc)[1][1];
+    expect(onEquation()).toBe('first second');
+    removeCommentAnchors(editor, 'first');
+    expect(onEquation()).toBe('second');
+    removeCommentAnchors(editor, 'second');
+    expect(onEquation()).toBeNull();
+    editor.destroy();
+});
+
+// A place shows one card: the unresolved one on the least text, else none on text, and a node's oldest.
+test.each<[string, string[], string | null, string[]]>([
+    ['none resolved', [], null, ['one =all', 'two=word', ' six=all', 'x=all']],
+    ["the word's resolved", ['word'], null, ['one =all', 'two=all', ' six=all', 'x=all']],
+    ['both resolved', ['word', 'all'], null, ['x=all']],
+    [
+        "the sentence's open, a click on the word still opens the word's",
+        [],
+        'all',
+        ['one =all', 'two=word', ' six=all', 'x=all'],
+    ],
+])('overlapping comments show one card a place: %s', async (_, resolved, openId, expected) => {
+    const comment = (cardId: string) => ({ type: 'comment', attrs: { cardId } });
+    const editor = new Editor({
+        element: document.body.appendChild(document.createElement('div')),
+        extensions: [...getDocExtensions({ exclude: ['comment'] }), CommentMark],
+        content: docOf(
+            text('one ', comment('all')),
+            text('two', comment('all word')),
+            text(' six', comment('all')),
+            equation('x', 'all'),
+        ),
+    });
+    updateCommentDecorations(editor, { resolvedIds: new Set(resolved), colorMap: new Map(), openId });
+    const shown: string[] = [];
+    editor.state.doc.descendants((node, pos) => {
+        if (node.type.name === 'equation') shown.push(`x=${nodeShownCardId(editor, pos)}`);
+        if (!node.isText) return;
+        const cardId = shownCardIdAt(editor.view.domAtPos(pos + 1).node.parentElement);
+        if (cardId) shown.push(`${node.text}=${cardId}`);
+    });
+    expect(shown).toEqual(expected);
+    editor.destroy();
+});
+
 test("a deleted card leaves no anchor: its text's mark, its figure's and its equation's attribute", () => {
     const editor = new Editor({
         extensions: getDocExtensions(),
         content: docOf(
             text('a', { type: 'comment', attrs: { cardId: 'card-1' } }),
+            text('b', { type: 'comment', attrs: { cardId: 'card-1 card-2' } }),
             { type: 'figure', attrs: { mediaName: 'a.png', commentCardId: 'card-1' } },
             equation('x', 'card-1'),
             equation('y', 'card-2'),
@@ -191,6 +314,7 @@ test("a deleted card leaves no anchor: its text's mark, its figure's and its equ
     removeCommentAnchors(editor, 'card-1');
     expect(anchors(editor.state.doc)).toEqual([
         ['a', null, null],
+        ['b', null, 'card-2'],
         ['figure', null, null],
         ['equation', null, null],
         ['equation', 'card-2', null],
@@ -216,7 +340,7 @@ test('a page number anchors no card by attribute, and a card on one selected alo
         content: docOf(text('a '), { type: 'pageNumber', attrs: { kind: 'page' } }),
     });
     const node = editor.state.doc.nodeAt(3);
-    expect(node && nodeCommentCardId(node)).toBeNull();
+    expect(node && nodeCommentCardIds(node)).toEqual([]);
     editor.commands.setNodeSelection(3);
     expect(addCommentAnchor(editor, 'card-1')).toBe(false);
     expect(anchors(editor.state.doc)).toEqual([
@@ -282,9 +406,9 @@ test.each<{ name: string; content: JSONContent; title: string; marked: string[] 
         expect(canAnchorComment(editor.state)).toBe(marked.length > 0);
         expect(commentAnchorText(editor.state.doc, 0, editor.state.doc.content.size)).toBe(title);
         expect(addCommentAnchor(editor, 'card-1')).toBe(marked.length > 0 ? undefined : false);
-        expect(anchors(editor.state.doc).flatMap(([words, , card]) => (card === 'card-1' ? [words] : []))).toEqual(
-            marked,
-        );
+        expect(
+            anchors(editor.state.doc).flatMap(([words, , cards]) => (cards?.includes('card-1') ? [words] : [])),
+        ).toEqual(marked);
         editor.destroy();
     },
 );
@@ -298,9 +422,9 @@ test("the server's read of a stored doc finds every card the editor finds", () =
             {
                 type: 'paragraph',
                 content: [
-                    text('Marked', { type: 'comment', attrs: { cardId: 'card-text' } }),
+                    text('Marked', { type: 'comment', attrs: { cardId: 'card-text card-over-it' } }),
                     equation('x', 'card-equation'),
-                    { type: 'figure', attrs: { mediaName: 'a.png', commentCardId: 'card-figure' } },
+                    { type: 'figure', attrs: { mediaName: 'a.png', commentCardId: 'card-figure card-second' } },
                     { type: 'chart', attrs: { commentCardId: 'card-chart' } },
                 ],
             },
@@ -326,10 +450,9 @@ test("the server's read of a stored doc finds every card the editor finds", () =
 
     const editorIds = new Set<string>();
     schema.nodeFromJSON(read).descendants((node) => {
-        const cardId = nodeCommentCardId(node);
-        if (cardId) editorIds.add(cardId);
+        for (const cardId of nodeCommentCardIds(node)) editorIds.add(cardId);
     });
-    expect(editorIds.size).toBe(6);
+    expect(editorIds.size).toBe(8);
     const serverIds = commentCardIdsIn(read);
     expect([...editorIds].filter((id) => !serverIds.has(id))).toEqual([]);
     stored.destroy();

@@ -35,6 +35,7 @@ import { cn } from '@workspace/ui/lib/utils';
 import type React from 'react';
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { cornerMarkOf } from './comment-mark';
 import type { PaperRoom } from './positioned-figure';
 import { roomOnPaper } from './positioned-figure';
 import { pageScale, pageWidths, textColumnWidth } from './text-column';
@@ -360,8 +361,7 @@ export function FigureFrame({
     children,
 }: FigureFrameProps) {
     const { onContextMenu, onOpenComment }: FigureFrameOptions = extension.options;
-    const commentCardId: string | null = node.attrs.commentCardId;
-    const commentColor: string | undefined = decorations.find((d) => 'commentColor' in d.spec)?.spec.commentColor;
+    const { cardId, color } = cornerMarkOf(decorations);
     const caption = node.attrs.caption || '';
     const isEditable = editor.isEditable;
     const frame = readFigureFrameAttrs(node.attrs);
@@ -408,16 +408,16 @@ export function FigureFrame({
     const transform = cropChrome ? cropChrome(screenDeltaToScene) : grips;
     // After the transform, whose top-right grip would cover it. A button, so ProseMirror selects no node, and a
     // prevented press keeps the focus in the editor and starts no drag.
-    const comment = commentCardId && !cropChrome && (
+    const comment = cardId && !cropChrome && (
         <button
             type="button"
             className="absolute top-0 right-0"
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() => onOpenComment(commentCardId)}
+            onClick={() => onOpenComment(cardId)}
             aria-label="Open comment"
-            data-comment-id={commentCardId}
+            data-shown-comment-id={cardId}
         >
-            <CommentIndicator color={commentColor} className="block" />
+            <CommentIndicator color={color} className="block" />
         </button>
     );
 

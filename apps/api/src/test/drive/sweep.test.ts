@@ -217,6 +217,24 @@ describe('the sweep', () => {
         expect(hits.map((hit) => hit.id)).toEqual([kept.name]);
     });
 
+    test('both threads of comments on the same words stay, and a copy of the document has them', async () => {
+        const { path, collab } = await openDoc(mount, M, 'ThreadOverlap', [paragraph(marked('c-word c-sentence'))]);
+        const word = await addThread(mount, M, path.id);
+        const sentence = await addThread(mount, M, path.id);
+        await addThread(mount, M, path.id);
+        addCard(collab.doc, 'c-word', { chatName: word.name });
+        addCard(collab.doc, 'c-sentence', { chatName: sentence.name });
+        const both = [word.name, sentence.name].sort();
+
+        const copied = (await drive.copyPaths(M, [path.id], { drive, mountId: M, parentId: rootId }, home.user))
+            .copies[0];
+        expect(await threadNames(mount, copied.id)).toEqual(both);
+
+        await close(M, path);
+        await sweepDocument(drive, mount, path, SWEEP_GRACE_MS);
+        expect(await threadNames(mount, path.id)).toEqual(both);
+    });
+
     test('a thread written in during the grace stays, by its creation or its last reply', async () => {
         const { path } = await openDoc(mount, M, 'ThreadYoung', [paragraph()]);
         const young = await addThread(mount, M, path.id, { ageHours: 71 });

@@ -1,13 +1,13 @@
 // The Docs comment anchor: the mark a card holds on a run of text, and the attribute it holds on a node the Yjs binding
-// keeps no mark on, such as an image or a text box. It adds, finds, selects and removes a card's anchors, quotes the
-// anchored text for the card, tells the hover card which anchor the pointer is on, and paints each card's color, until
-// it is resolved, as decorations, which the editor component updates and a figure's node view draws as its corner
-// mark. The anchor of the comment whose thread is open wears the find bar's current-match mark instead.
+// keeps no mark on, such as an image or a text box. Comments may overlap, so either holds the ids of all its cards. It
+// adds, finds, selects and removes a card's anchors, quotes the anchored text for the card, and decides which one card a
+// place shows. Decorations, which the editor component updates, paint that card until it is resolved and name it to a
+// click, a hover and a node view's corner mark. The open comment wears the find bar's current-match mark instead.
 
 import type { HotkeyChord } from '@tanstack/react-hotkeys';
 import type { Editor } from '@tiptap/core';
 import type { Node } from '@tiptap/pm/model';
-import type { EditorState } from '@tiptap/pm/state';
+import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { softFill } from '@workspace/lib/constants/colors';
@@ -19,18 +19,20 @@ import {
     isFigureFrameNode,
     isStoryNode,
     PAGE_NUMBER_TEXT,
+    readCommentCardIds,
     readEquation,
+    writeCommentCardIds,
 } from '@workspace/lib/docs/eigendoc';
 import type { CommentHover } from '@workspace/lib/types/comments';
 import { truncateText } from '@workspace/lib/validation';
+import { cn } from '@workspace/ui/lib/utils';
 import type React from 'react';
 import { proseMirrorKey } from './prosemirror-key';
 
 type CommentMarkOptions = {
     onCommentClick?: (cardId: string) => void;
-    onCommentContextMenu?: (cardId: string, event: MouseEvent) => void;
-    // A right-click off a card's anchor. True when it opened a menu; false leaves the browser's own.
-    onSelectionContextMenu?: (event: MouseEvent) => boolean;
+    // True when it opened a menu; false leaves the browser's own.
+    onContextMenu?: (event: MouseEvent) => boolean;
     onAddComment?: () => void;
     onToggleComments?: () => void;
 };
@@ -47,44 +49,75 @@ declare module '@tiptap/core' {
     }
 }
 
-const decorationKey = new PluginKey('commentDecorations');
+const decorationKey = new PluginKey<DecorationSet>('commentDecorations');
+
+// Names the one card a place shows. Not the mark's own `data-comment-id`: ProseMirror reads typed text back from the
+// page, where a second span with that attribute would put its one card in place of the mark's list.
+const SHOWN_CARD_ATTRIBUTE = 'data-shown-comment-id';
 
 export const ADD_COMMENT_HOTKEY = 'Mod+Alt+M' satisfies HotkeyChord;
 
-// A node whose schema gives it the card attribute, such as an image, a text box or an equation, holds its card there:
+// A node whose schema gives it the card attribute, such as an image, a text box or an equation, holds its cards there:
 // the Yjs binding persists a mark only on text.
 const anchorsByAttribute = (node: Node): boolean => node.type.spec.attrs?.[COMMENT_CARD_ATTRIBUTE] !== undefined;
 
-export function nodeCommentCardId(node: Node): string | null {
-    if (anchorsByAttribute(node)) return node.attrs[COMMENT_CARD_ATTRIBUTE];
-    return node.marks.find((m) => m.type.name === CommentMarkSchema.name)?.attrs[COMMENT_MARK_CARD_ATTRIBUTE] ?? null;
+export function nodeCommentCardIds(node: Node): string[] {
+    if (anchorsByAttribute(node)) return readCommentCardIds(node.attrs[COMMENT_CARD_ATTRIBUTE]);
+    const mark = node.marks.find((m) => m.type.name === CommentMarkSchema.name);
+    return readCommentCardIds(mark?.attrs[COMMENT_MARK_CARD_ATTRIBUTE]);
+}
+
+function setCommentCardIds(tr: Transaction, node: Node, from: number, to: number, ids: readonly string[]): void {
+    const value = writeCommentCardIds(ids);
+    const mark = tr.doc.type.schema.marks[CommentMarkSchema.name];
+    if (anchorsByAttribute(node)) tr.setNodeAttribute(from, COMMENT_CARD_ATTRIBUTE, value);
+    else if (value) tr.addMark(from, to, mark.create({ [COMMENT_MARK_CARD_ATTRIBUTE]: value }));
+    else tr.removeMark(from, to, mark);
+}
+
+// Of the unresolved comments on a place, the one on the least text, so a word's comment stays in reach inside its
+// sentence's. Two on the same text show the older.
+function shownCardId(
+    ids: readonly string[],
+    sizes: ReadonlyMap<string, number>,
+    resolvedIds: ReadonlySet<string>,
+): string | undefined {
+    return ids
+        .filter((id) => !resolvedIds.has(id))
+        .toSorted((a, b) => (sizes.get(a) ?? 0) - (sizes.get(b) ?? 0))
+        .at(0);
+}
+
+// The card a node's corner mark shows, and its color.
+export const cornerMarkOf = (decorations: readonly Decoration[]): { cardId?: string; color?: string } =>
+    decorations.find(({ spec }) => 'cardId' in spec)?.spec ?? {};
+
+// The card the corner mark of the node at `pos` shows. An open story draws the body's marks and has none of its own.
+export function nodeShownCardId(editor: Editor, pos: number): string | null {
+    const on = decorationKey.getState(editor.state)?.find(pos, pos) ?? [];
+    return cornerMarkOf(on.filter(({ from }) => from === pos)).cardId ?? null;
 }
 
 function findCommentAnchors(doc: Node, cardId: string): { node: Node; pos: number; end: number }[] {
     const anchors: { node: Node; pos: number; end: number }[] = [];
     doc.descendants((node, pos) => {
-        if (nodeCommentCardId(node) === cardId) anchors.push({ node, pos, end: pos + node.nodeSize });
+        if (nodeCommentCardIds(node).includes(cardId)) anchors.push({ node, pos, end: pos + node.nodeSize });
     });
     return anchors;
 }
 
-// The card of the comment highlight an event lands on, as text draws it.
-export function commentCardIdAt(target: EventTarget | null): string | null {
-    if (!(target instanceof Element)) return null;
-    return target.closest('.comment-highlight')?.getAttribute('data-comment-id') || null;
-}
+const shownAnchorAt = (target: EventTarget | null): Element | null =>
+    target instanceof Element ? target.closest(`[${SHOWN_CARD_ATTRIBUTE}]`) : null;
 
-// From a React handler, as node views stop ProseMirror's events: unlike commentCardIdAt it also finds a corner mark.
-export function reportCommentHover(editor: Editor, { report }: CommentHover, event: React.MouseEvent): void {
-    const anchor = event.target instanceof Element ? event.target.closest('[data-comment-id]') : null;
-    const cardId = anchor?.getAttribute('data-comment-id');
-    if (!anchor || !cardId || event.buttons !== 0) {
-        report(null);
-        return;
-    }
-    const highlightGone =
-        anchor.classList.contains('comment-highlight') && editor.storage.comment.resolvedIds.has(cardId);
-    report(highlightGone ? null : { cardId, rect: lineUnderPointer(anchor, event) });
+// The card an event lands on, as text or a corner mark shows it.
+export const shownCardIdAt = (target: EventTarget | null): string | null =>
+    shownAnchorAt(target)?.getAttribute(SHOWN_CARD_ATTRIBUTE) ?? null;
+
+// From a React handler, as node views stop ProseMirror's events.
+export function reportCommentHover({ report }: CommentHover, event: React.MouseEvent): void {
+    const anchor = shownAnchorAt(event.target);
+    const cardId = shownCardIdAt(event.target);
+    report(anchor && cardId && event.buttons === 0 ? { cardId, rect: lineUnderPointer(anchor, event) } : null);
 }
 
 // One rect per line of a wrapped span, so the card opens by the line the pointer is on.
@@ -96,21 +129,31 @@ function lineUnderPointer(anchor: Element, { clientX, clientY }: React.MouseEven
 }
 
 // A node that holds a card attribute and is selected alone takes the new card there. Any other selection takes it as the
-// comment mark on its text. False, with nothing written, when the selection holds nothing to anchor on.
+// comment mark on its text. Either joins the cards already there. False, with nothing written, when the selection holds
+// nothing to anchor on.
 export function addCommentAnchor(editor: Editor, cardId: string): false | undefined {
     if (!canAnchorComment(editor.state)) return false;
     const { doc, selection, tr } = editor.state;
     const { from, to } = selection;
     const node = doc.nodeAt(from);
     if (node && anchorsByAttribute(node) && to === from + node.nodeSize) {
-        editor.view.dispatch(tr.setNodeAttribute(from, COMMENT_CARD_ATTRIBUTE, cardId));
+        setCommentCardIds(tr, node, from, to, [...nodeCommentCardIds(node), cardId]);
+        editor.view.dispatch(tr);
         return;
     }
-    editor.chain().focus().setTextSelection({ from, to }).setComment(cardId).run();
+    doc.nodesBetween(from, to, (child, pos, parent) => {
+        if (takesComment(child, parent)) {
+            const end = Math.min(to, pos + child.nodeSize);
+            setCommentCardIds(tr, child, Math.max(from, pos), end, [...nodeCommentCardIds(child), cardId]);
+        }
+        return !isStoryNode(child.type.name);
+    });
+    editor.view.dispatch(tr);
+    editor.commands.focus();
 }
 
 // Whether a node's text takes the comment mark: code takes no mark, in a line or as a block. A mark type excludes itself,
-// so an older comment there is no refusal, and the new one replaces it.
+// but this one holds a list, so an older comment there is no refusal.
 function takesComment({ isText, type, marks }: Node, parent: Node | null): boolean {
     const comment = type.schema.marks[CommentMarkSchema.name];
     return (
@@ -135,11 +178,10 @@ export function canAnchorComment({ doc, selection: { from, to, empty } }: Editor
 }
 
 export function removeCommentAnchors(editor: Editor, cardId: string): void {
-    const { tr } = editor.state;
-    const commentType = editor.state.schema.marks[CommentMarkSchema.name];
-    for (const { node, pos, end } of findCommentAnchors(editor.state.doc, cardId)) {
-        if (anchorsByAttribute(node)) tr.setNodeAttribute(pos, COMMENT_CARD_ATTRIBUTE, null);
-        else tr.removeMark(pos, end, commentType);
+    const { doc, tr } = editor.state;
+    for (const { node, pos, end } of findCommentAnchors(doc, cardId)) {
+        const others = nodeCommentCardIds(node).filter((id) => id !== cardId);
+        setCommentCardIds(tr, node, pos, end, others);
     }
     editor.view.dispatch(tr);
 }
@@ -172,35 +214,41 @@ export function commentAnchorText(doc: Node, from: number, to: number): string {
     return truncateText(text.replace(/\s+/g, ' ').trim(), 100);
 }
 
-function buildDecorations(state: EditorState, colors: CommentColors): DecorationSet {
-    const decorations: Decoration[] = [];
-    state.doc.descendants((node, pos) => {
-        const cardId = nodeCommentCardId(node);
-        if (cardId) {
-            const end = pos + node.nodeSize;
-            const color = colors.colorMap.get(cardId);
-            const open = cardId === colors.openId;
-            const figure = isFigureFrameNode(node.type.name);
-            // The node view of a node that holds its card, such as an image's or a text box's, paints the corner mark
-            // from this spec, resolved or not, like a commented canvas element.
-            if (anchorsByAttribute(node)) {
-                const attrs = open && figure ? { class: 'eigen-search-ring-active' } : {};
-                decorations.push(Decoration.node(pos, end, attrs, { commentColor: color }));
-            }
-            // Resolved text has no highlight, so the open mark is all that shows where its comment sits.
-            if (open && !figure) {
-                decorations.push(Decoration.inline(pos, end, { class: 'comment-open' }));
-            } else if (!figure && !colors.resolvedIds.has(cardId) && color) {
-                decorations.push(
-                    Decoration.inline(pos, end, {
-                        class: 'comment-colored',
-                        style: `background-color:${softFill(color)}`,
-                    }),
-                );
-            }
-        }
+function buildDecorations(doc: Node, { resolvedIds, colorMap, openId }: CommentColors): DecorationSet {
+    const sizes = new Map<string, number>();
+    const anchors: { node: Node; pos: number; ids: string[] }[] = [];
+    doc.descendants((node, pos) => {
+        const ids = nodeCommentCardIds(node);
+        if (ids.length > 0) anchors.push({ node, pos, ids });
+        for (const id of ids) sizes.set(id, (sizes.get(id) ?? 0) + node.nodeSize);
     });
-    return DecorationSet.create(state.doc, decorations);
+    const decorations: Decoration[] = [];
+    for (const { node, pos, ids } of anchors) {
+        const end = pos + node.nodeSize;
+        const open = openId !== null && ids.includes(openId);
+        const figure = isFigureFrameNode(node.type.name);
+        const cardId = shownCardId(ids, sizes, resolvedIds);
+        // The node view of a node that holds its cards, such as an image's or a text box's, paints the corner mark from
+        // this spec, resolved or not, like a commented canvas element.
+        if (anchorsByAttribute(node)) {
+            const markId = cardId ?? ids[0];
+            const attrs = open && figure ? { class: 'eigen-search-ring-active' } : {};
+            decorations.push(Decoration.node(pos, end, attrs, { cardId: markId, color: colorMap.get(markId) }));
+        }
+        if (figure) continue;
+        // Resolved text has no highlight, so the open mark is all that shows where its comment sits.
+        if (!open && !cardId) continue;
+        const color = open || !cardId ? undefined : colorMap.get(cardId);
+        const target = node.isText ? cardId : undefined;
+        decorations.push(
+            Decoration.inline(pos, end, {
+                class: cn(target && 'comment-highlight', open && 'comment-open', color && 'comment-colored'),
+                style: color && `background-color:${softFill(color)}`,
+                [SHOWN_CARD_ATTRIBUTE]: target,
+            }),
+        );
+    }
+    return DecorationSet.create(doc, decorations);
 }
 
 export const CommentMark = CommentMarkSchema.extend<CommentMarkOptions, CommentColors>({
@@ -229,7 +277,7 @@ export const CommentMark = CommentMarkSchema.extend<CommentMarkOptions, CommentC
     },
 
     addProseMirrorPlugins() {
-        const { onCommentClick, onCommentContextMenu, onSelectionContextMenu } = this.options;
+        const { onCommentClick, onContextMenu } = this.options;
         const { storage } = this;
 
         return [
@@ -238,7 +286,7 @@ export const CommentMark = CommentMarkSchema.extend<CommentMarkOptions, CommentC
                 props: {
                     handleClick: onCommentClick
                         ? (_view, _pos, event) => {
-                              const cardId = commentCardIdAt(event.target);
+                              const cardId = shownCardIdAt(event.target);
                               if (cardId) {
                                   onCommentClick(cardId);
                                   return true;
@@ -248,30 +296,22 @@ export const CommentMark = CommentMarkSchema.extend<CommentMarkOptions, CommentC
                         : undefined,
                     handleDOMEvents: {
                         contextmenu: (_view, event) => {
-                            const cardId = commentCardIdAt(event.target);
-                            if (cardId && onCommentContextMenu) {
-                                event.preventDefault();
-                                onCommentContextMenu(cardId, event);
-                                return true;
-                            }
-                            if (onSelectionContextMenu?.(event)) {
-                                event.preventDefault();
-                                return true;
-                            }
-                            return false;
+                            if (!onContextMenu?.(event)) return false;
+                            event.preventDefault();
+                            return true;
                         },
                     },
                 },
             }),
-            new Plugin({
+            new Plugin<DecorationSet>({
                 key: decorationKey,
                 state: {
-                    init: (_, state) => buildDecorations(state, storage),
+                    init: (_, state) => buildDecorations(state.doc, storage),
                     apply: (tr, old, _oldState, newState) => {
                         if (tr.docChanged || tr.getMeta(decorationKey)) {
-                            return buildDecorations(newState, storage);
+                            return buildDecorations(newState.doc, storage);
                         }
-                        return old.map(tr.mapping, tr.doc);
+                        return old;
                     },
                 },
                 props: {
