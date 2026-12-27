@@ -1,6 +1,6 @@
 // The files posted in a chat room, drawn with Drive's own list in the viewer's Drive sort. The room's page shows
 // it in its attachments column. A click opens the preview, and a row offers what a file inside a document allows, such as
-// a download or a copy to Drive. The rows are the list's own and not Drive's, whose rename or move to trash the server
+// a download, a copy to Drive or a jump to its message. The rows are the list's own and not Drive's, whose rename or move to trash the server
 // refuses here.
 
 import { downloadDriveFile } from '@workspace/lib/download';
@@ -17,7 +17,7 @@ import { DriveList } from '@workspace/ui/components/drive/drive-list';
 import { useFileActionRunner } from '@workspace/ui/components/file-actions';
 import { LoadingState } from '@workspace/ui/components/layout/app';
 import { usePreview } from '@workspace/ui/components/preview-provider';
-import { Download, Eye, FolderDown } from 'lucide-react';
+import { Download, Eye, FolderDown, MessageSquare } from 'lucide-react';
 import { useMemo } from 'react';
 
 type ChatAttachmentsProps = {
@@ -25,9 +25,10 @@ type ChatAttachmentsProps = {
     mountId: string;
     // Null until the room's contents have loaded.
     mediaFolderId: string | null;
+    onShowInChat: (file: DrivePath) => void;
 };
 
-export function ChatAttachments({ ownerId, mountId, mediaFolderId }: ChatAttachmentsProps) {
+export function ChatAttachments({ ownerId, mountId, mediaFolderId, onShowInChat }: ChatAttachmentsProps) {
     const { data: files, isPending, error } = useFolderContent(ownerId, mountId, mediaFolderId ?? '');
     const { subjectsOf } = useAttachmentSubjects(ownerId, mountId, mediaFolderId);
     const { openPreview } = usePreview();
@@ -72,6 +73,10 @@ export function ChatAttachments({ ownerId, mountId, mediaFolderId }: ChatAttachm
             {
                 action: { id: 'quick-look', label: 'Quick preview', icon: Eye, group: 'open' },
                 run: () => preview(items[0]),
+            },
+            {
+                action: { id: 'show-in-chat', label: 'Show in chat', icon: MessageSquare, group: 'open' },
+                run: () => onShowInChat(items[0]),
             },
             ...rows,
         ];

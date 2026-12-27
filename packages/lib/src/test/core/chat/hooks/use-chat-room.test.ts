@@ -3,9 +3,11 @@
 // command, such as /help, posts and uploads nothing, leaves them waiting and tells the composer to keep its files. A
 // file picked from Drive is copied into the room only by the send, so one removed again never gets there. The
 // composer can't send until the room's media folder is known, so no staged file is ever skipped. A whisper or an emote
-// goes out as the text the box wrote, its person a mention token, for the server to parse.
+// goes out as the text the box wrote, its person a mention token, for the server to parse. The message a file came with
+// is looked for page by page, and a search nobody waits for any more stops and stays silent.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
+import type { ChatMessage } from '../../../../types/chat';
 import type { DrivePath } from '../../../../types/drive';
 import { DRIVE_MIME_DOC } from '../../../../types/drive';
 import type { EffectiveMember } from '../../../../types/drive-access';
@@ -16,6 +18,7 @@ import type { Person } from '../../../../types/public';
 import { formatMention } from '../../../../validation';
 import { installHappyDom } from '../../../happy-dom';
 import { renderHook } from '../../../render-hook';
+import { waitUntil } from '../../../wait-until';
 
 installHappyDom();
 
@@ -25,13 +28,15 @@ mock.module('../../../../core/auth/auth-context', () => ({
 }));
 const realSonnerModule = { ...(await import('sonner')) };
 const toasts: string[] = [];
-mock.module('sonner', () => ({ toast: { error: (message: string) => toasts.push(message) } }));
+const toast = (message: string) => toasts.push(message);
+mock.module('sonner', () => ({ toast: Object.assign(toast, { error: toast }) }));
 afterAll(() => {
     mock.module('../../../../core/auth/auth-context', () => realAuthContextModule);
     mock.module('sonner', () => realSonnerModule);
 });
 
 const { act } = await import('react');
+const { chatKeys, MESSAGE_PAGE_SIZE } = await import('../../../../core/chat/hooks/keys');
 const { driveKeys } = await import('../../../../core/drive/hooks/keys');
 const { publicUserKeys } = await import('../../../../core/public/hooks/keys');
 const { useChatRoom } = await import('../../../../core/chat/hooks/use-chat-room');
@@ -314,5 +319,147 @@ test('a whisper or an emote goes out as the text the box wrote, its person a tok
         { content: `/wave ${formatMention(JAN)}`, attachments: [toAttachmentReference(doc)] },
         { content: `/whisper ${formatMention(BOB)} see you at noon` },
     ]);
+    await unmount();
+});
+
+const posted = (id: string, over: Partial<ChatMessage> = {}): ChatMessage => ({
+    id,
+    author: BOB,
+    type: 'message',
+    content: id,
+    attachments: null,
+    whisperTo: null,
+    replyTo: null,
+    editedAt: null,
+    deletedAt: null,
+    createdAt: new Date(0),
+    ...over,
+});
+// A full page, so there may be an older one. Its oldest message is the cursor to the next.
+const page = (name: string, ...last: ChatMessage[]): ChatMessage[] => [
+    ...Array.from({ length: MESSAGE_PAGE_SIZE - last.length }, (_, i) => posted(`${name}-${i}`)),
+    ...last,
+];
+const NOT_FOUND = 'No message in this chat has this file.';
+
+// A room whose newest page is loaded, or still being read when none is given. Each page is answered, or refused with a status, as the test says.
+async function renderPagedRoom(newest?: ChatMessage[]) {
+    const asked: { before: string | null; answer: (body: ChatMessage[], status?: number) => Promise<void> }[] = [];
+    globalThis.fetch = Object.assign(
+        (input: RequestInfo | URL) => {
+            const url = new URL(input instanceof Request ? input.url : String(input));
+            if (!url.pathname.endsWith('/messages')) return Promise.resolve(Response.json([], { status: 503 }));
+            const { promise, resolve } = Promise.withResolvers<Response>();
+            const answer = (body: ChatMessage[], status = 200) =>
+                act(async () => resolve(Response.json(body, { status })));
+            asked.push({ before: url.searchParams.get('before'), answer });
+            return promise;
+        },
+        { preconnect: realFetch.preconnect },
+    );
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    if (newest) {
+        queryClient.setQueryData(chatKeys.messages('owner-1', 'm1', 'chat-1'), {
+            pages: [newest],
+            pageParams: [undefined],
+        });
+    }
+    const seen: { room?: ReturnType<typeof useChatRoom> } = {};
+    const { unmount } = await renderHook(() => {
+        seen.room = useChatRoom('owner-1', 'm1', 'chat-1');
+        return null;
+    }, queryClient);
+    const find = async (fileName: string) => {
+        const found: { id?: string | null } = {};
+        await act(async () => {
+            seen.room?.findMessageOf(fileName).then((id) => {
+                found.id = id;
+            });
+        });
+        return found;
+    };
+    return { asked, find, unmount };
+}
+
+test('the message of a file is the newest that names it and is not deleted, without a read when it is at hand', async () => {
+    const { asked, find, unmount } = await renderPagedRoom(
+        page(
+            'new',
+            posted('older', { attachments: ['plan.pdf'] }),
+            posted('newer', { attachments: ['photo.png', 'plan.pdf'] }),
+            posted('gone', { attachments: ['plan.pdf'], deletedAt: new Date(0) }),
+        ),
+    );
+    expect(await find('plan.pdf')).toEqual({ id: 'newer' });
+    expect(asked).toHaveLength(0);
+    await unmount();
+});
+
+test('the message of an older file is looked for page by page, and no further than its own', async () => {
+    const { asked, find, unmount } = await renderPagedRoom(page('new'));
+    const found = await find('plan.pdf');
+    await asked[0].answer(page('mid'));
+    await waitUntil(() => asked.length === 2, 'the read of the oldest page');
+    await asked[1].answer(page('old', posted('hit', { attachments: ['plan.pdf'] })));
+    await waitUntil(() => found.id !== undefined, 'the search to end');
+    expect(asked.map(({ before }) => before)).toEqual(['new-0', 'mid-0']);
+    expect(found).toEqual({ id: 'hit' });
+    expect(toasts).toEqual([]);
+    await unmount();
+});
+
+test('a file no message names says so once every page is read', async () => {
+    const { asked, find, unmount } = await renderPagedRoom(page('new'));
+    const found = await find('plan.pdf');
+    expect(toasts).toEqual([]);
+    await asked[0].answer([posted('first')]);
+    await waitUntil(() => found.id !== undefined, 'the search to end');
+    expect(found).toEqual({ id: null });
+    expect(toasts).toEqual([NOT_FOUND]);
+    await unmount();
+});
+
+test('a search in a room that still loads waits for its messages', async () => {
+    const { asked, find, unmount } = await renderPagedRoom();
+    const found = await find('plan.pdf');
+    await asked[0].answer([posted('hit', { attachments: ['plan.pdf'] })]);
+    await waitUntil(() => found.id !== undefined, 'the search to end');
+    expect(found).toEqual({ id: 'hit' });
+    expect(asked).toHaveLength(1);
+    expect(toasts).toEqual([]);
+    await unmount();
+});
+
+test('a page that fails to load stops the search and says why, once', async () => {
+    const { asked, find, unmount } = await renderPagedRoom(page('new'));
+    const found = await find('plan.pdf');
+    await asked[0].answer([], 503);
+    await waitUntil(() => found.id !== undefined, 'the search to end');
+    expect(found).toEqual({ id: null });
+    expect(asked).toHaveLength(1);
+    expect(toasts).toEqual(['Service unavailable (503)']);
+    await unmount();
+});
+
+test('a search stops, silently, when the user leaves the room', async () => {
+    const { asked, find, unmount } = await renderPagedRoom(page('new'));
+    const found = await find('plan.pdf');
+    await unmount();
+    await asked[0].answer(page('mid', posted('hit', { attachments: ['plan.pdf'] })));
+    await waitUntil(() => found.id !== undefined, 'the search to end');
+    expect(found).toEqual({ id: null });
+    expect(asked).toHaveLength(1);
+    expect(toasts).toEqual([]);
+});
+
+test('a search stops, silently, when the user asks for another file', async () => {
+    const { asked, find, unmount } = await renderPagedRoom(page('new'));
+    const first = await find('plan.pdf');
+    const second = await find('photo.png');
+    await asked[0].answer(page('mid', posted('hit', { attachments: ['plan.pdf', 'photo.png'] })));
+    await waitUntil(() => first.id !== undefined && second.id !== undefined, 'both searches to end');
+    expect([first, second]).toEqual([{ id: null }, { id: 'hit' }]);
+    expect(asked).toHaveLength(1);
+    expect(toasts).toEqual([]);
     await unmount();
 });

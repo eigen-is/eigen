@@ -617,6 +617,11 @@
         animation: eigen-search-flash 0.8s ease-out;
     }
 
+    /* A row as wide as its list, such as a chat message, where a ring would be cut off at the sides. */
+    .eigen-row-flash {
+        animation: eigen-search-flash 1.1s ease-out;
+    }
+
     @keyframes eigen-search-flash {
         from {
             background-color: color-mix(in oklab, var(--warning) 45%, var(--background));

@@ -6,6 +6,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useChatEditing, useChatRoom } from '@workspace/lib/chat';
 import { useCanWriteFolder, useCheckPermissions } from '@workspace/lib/drive';
+import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_ROOT_ALIAS } from '@workspace/lib/types/drive';
 import { parseOwnerId, parseReference } from '@workspace/lib/types/owner';
 import type { ChatMessageInputHandle } from '@workspace/ui/components/chat';
@@ -64,11 +65,18 @@ function ChatRoomView() {
     const [accessDialogOpen, setAccessDialogOpen] = useState(false);
     const [renameDialogOpen, setRenameDialogOpen] = useState(false);
     const [filePickerOpen, setFilePickerOpen] = useState(false);
+    const [messageToShow, setMessageToShow] = useState<{ id: string } | null>(null);
     const chatInputRef = useRef<ChatMessageInputHandle>(null);
 
     const attachments = useDetailHistory<'attachments'>(view !== undefined, (next, { replace, state }) =>
         navigate({ search: (prev) => ({ ...prev, view: next }), replace, state }),
     );
+
+    const showInChat = async (file: DrivePath) => {
+        if (isMobile) attachments.close();
+        const id = await chat.findMessageOf(file.name);
+        if (id) setMessageToShow({ id });
+    };
 
     if (permLoading) return <LoadingState />;
     if (!permissions?.canRead) {
@@ -121,7 +129,12 @@ function ChatRoomView() {
             onClose={attachments.close}
             fill
         >
-            <ChatAttachments ownerId={ownerId} mountId={mountId} mediaFolderId={chat.mediaFolderId} />
+            <ChatAttachments
+                ownerId={ownerId}
+                mountId={mountId}
+                mediaFolderId={chat.mediaFolderId}
+                onShowInChat={showInChat}
+            />
         </DetailColumn>
     ) : null;
 
@@ -142,6 +155,7 @@ function ChatRoomView() {
                                     hasOlderMessages={chat.hasOlderMessages}
                                     isFetchingOlderMessages={chat.isFetchingOlderMessages}
                                     onLoadMore={chat.fetchOlderMessages}
+                                    messageToShow={messageToShow}
                                     onEditMessage={editing.setEditingMessageId}
                                     onDeleteMessage={editing.setDeleteTarget}
                                     editingMessageId={editing.editingMessageId}

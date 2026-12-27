@@ -5,7 +5,8 @@
 // change, and Esc, or leaving it unchanged, cancels.
 // Each author shows by reference, as the lookup answers for them, and only the viewer's own messages offer Edit and
 // Delete: an old message under the viewer's address is not theirs to change.
-// The newest message stays in view as the list changes size, such as beside a column that opens.
+// The newest message stays in view as the list changes size, such as beside a column that opens. A message the page asks
+// for, such as the one a file came with, scrolls to the middle and flashes.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { ChatMessage } from '@workspace/lib/types/chat';
@@ -493,20 +494,22 @@ test('an older page loads behind a late loader, keeps the reader where they were
 
 // happy-dom lays nothing out, so a test sets the list's box and the height of its messages, and tells the list that the
 // box changed, as a browser does.
-async function mountInBox(props: Partial<ComponentProps<typeof ChatMessageList>> = {}) {
+async function mountInBox(first: Partial<ComponentProps<typeof ChatMessageList>> = {}) {
     resizeCallbacks.length = 0;
+    const page = { set: (_props: Partial<ComponentProps<typeof ChatMessageList>>) => {} };
+    function Host() {
+        const [props, setProps] = useState(first);
+        page.set = (next) => setProps((prev) => ({ ...prev, ...next }));
+        return createElement(ChatMessageList, {
+            messages: [MINE],
+            isLoading: false,
+            viewer: ME,
+            roomMembers: [],
+            ...props,
+        });
+    }
     const { container } = await renderInDocument(
-        createElement(
-            PreviewContext.Provider,
-            { value: NO_PREVIEW },
-            createElement(ChatMessageList, {
-                messages: [MINE],
-                isLoading: false,
-                viewer: ME,
-                roomMembers: [],
-                ...props,
-            }),
-        ),
+        createElement(PreviewContext.Provider, { value: NO_PREVIEW }, createElement(Host)),
     );
     const list = container.querySelector<HTMLElement>('.overflow-y-auto');
     if (!list) throw new Error('no scroller');
@@ -527,7 +530,8 @@ async function mountInBox(props: Partial<ComponentProps<typeof ChatMessageList>>
         });
     Object.assign(box, WIDE);
     await observe();
-    return { list, box, scrollTo, observe };
+    const setProps = (props: Parameters<typeof page.set>[0]) => act(async () => page.set(props));
+    return { list, box, scrollTo, observe, setProps };
 }
 const WIDE = { clientWidth: 700, clientHeight: 500, scrollHeight: 2000 };
 const NARROW = { clientWidth: 300, clientHeight: 500, scrollHeight: 4000 };
@@ -566,4 +570,80 @@ test('a list that opens on a card stays at its top as it changes size', async ()
     Object.assign(box, NARROW);
     await observe();
     expect(list.scrollTop).toBe(0);
+});
+
+// Records which message is scrolled to and where it lands. happy-dom has no layout, so the scroll puts the list at 900.
+function watchReveals() {
+    const revealed: string[] = [];
+    spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element, options) {
+        const block = typeof options === 'object' ? options.block : undefined;
+        revealed.push(`${this.textContent?.match(/from [\w-]+/)?.[0]} at the ${block}`);
+        const list = this.closest('.overflow-y-auto');
+        if (list) list.scrollTop = 900;
+    });
+    return revealed;
+}
+const flashing = (list: HTMLElement) => [...list.querySelectorAll('.eigen-row-flash')].map((row) => row.textContent);
+const says = (id: string, minutes: number, over: Partial<ChatMessage> = {}): ChatMessage => ({
+    ...MINE,
+    id,
+    content: `from ${id}`,
+    createdAt: new Date(Date.UTC(2026, 10, 2, 9, minutes)),
+    ...over,
+});
+
+test.each([
+    { kind: 'a message in a group', over: {} },
+    { kind: 'an emote', over: { type: 'emote' as const } },
+    { kind: 'a whisper', over: { type: 'whisper' as const } },
+])('$kind the page asks for is scrolled to the middle and flashes, and so again when asked again', async ({ over }) => {
+    const revealed = watchReveals();
+    const { list, setProps } = await mountInBox({ messages: [says('first', 0), says('second', 1, over)] });
+    await setProps({ messageToShow: { id: 'second' } });
+    expect(revealed).toEqual(['from second at the center']);
+    expect(flashing(list)).toHaveLength(1);
+    expect(flashing(list)[0]).toContain('from second');
+
+    await act(async () => list.querySelector('.eigen-row-flash')?.dispatchEvent(new Event('animationend')));
+    expect(flashing(list)).toEqual([]);
+    await setProps({ messageToShow: { id: 'second' } });
+    expect(revealed).toHaveLength(2);
+    expect(flashing(list)).toHaveLength(1);
+});
+
+test('a message asked for before its page is drawn shows as it lands, over the scroll to the newest', async () => {
+    const revealed = watchReveals();
+    const { list, setProps } = await mountInBox({ messages: [], isLoading: true });
+    await setProps({ messageToShow: { id: 'second' } });
+    expect(revealed).toEqual([]);
+
+    // A browser runs these frames after the render, in the order they were asked for.
+    const frames: FrameRequestCallback[] = [];
+    const inline = globalThis.requestAnimationFrame;
+    globalThis.requestAnimationFrame = (callback) => frames.push(callback);
+    await setProps({ messages: [says('first', 0), says('second', 1), says('third', 2)], isLoading: false });
+    globalThis.requestAnimationFrame = inline;
+    await act(async () => {
+        for (const frame of frames) frame(0);
+    });
+    expect(revealed).toEqual(['from second at the center']);
+    expect(list.scrollTop).toBe(900);
+
+    // An older page that lands later doesn't scroll to it again.
+    await setProps({ messages: [says('zeroth', 0), says('first', 0), says('second', 1), says('third', 2)] });
+    expect(revealed).toHaveLength(1);
+});
+
+test('a message asked for while a column hides the list on a phone shows once the list is back', async () => {
+    const revealed = watchReveals();
+    const { list, box, observe, setProps } = await mountInBox({ messages: [says('first', 0), says('second', 1)] });
+    Object.assign(box, HIDDEN);
+    await observe();
+    await setProps({ messageToShow: { id: 'first' } });
+    expect(revealed).toEqual([]);
+
+    Object.assign(box, WIDE);
+    await observe();
+    expect(revealed).toEqual(['from first at the center']);
+    expect(list.scrollTop).toBe(900);
 });

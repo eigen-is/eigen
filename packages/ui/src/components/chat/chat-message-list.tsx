@@ -3,7 +3,7 @@
 // viewer's own messages, sit in a bar shown on hover and in the menu a right-click or a long press opens. The list
 // scrolls to a new message at the end, keeps the newest in view as its box changes size, asks for older ones near the
 // top and keeps the reader's place as they land. Its caller, such as the chat page or a comment thread, passes the
-// messages and handlers, and may put content above them, such as a comment's card.
+// messages and handlers, may put content above them, such as a comment's card, and may ask for one message to be shown.
 
 import { formatDateTime } from '@workspace/lib/date';
 import { useAttachmentSubjects } from '@workspace/lib/drive';
@@ -48,6 +48,8 @@ type ChatMessageListProps = {
     hasOlderMessages?: boolean;
     isFetchingOlderMessages?: boolean;
     onLoadMore?: () => void;
+    // Scrolled to the middle and flashed once. A new object asks again, also for the same message.
+    messageToShow?: { id: string } | null;
     onEditMessage?: (messageId: string) => void;
     onDeleteMessage?: (message: ChatMessage) => void;
     editingMessageId?: string | null;
@@ -66,6 +68,10 @@ function isSameAuthorAndClose(prev: ChatMessage, curr: ChatMessage): boolean {
     return curr.createdAt.getTime() - prev.createdAt.getTime() < 5 * 60 * 1000;
 }
 
+function isNearBottom(container: HTMLElement): boolean {
+    return container.scrollHeight - container.scrollTop - container.clientHeight < 100;
+}
+
 export function ChatMessageList({
     messages,
     isLoading,
@@ -79,6 +85,7 @@ export function ChatMessageList({
     hasOlderMessages,
     isFetchingOlderMessages,
     onLoadMore,
+    messageToShow,
     onEditMessage,
     onDeleteMessage,
     editingMessageId,
@@ -155,6 +162,30 @@ export function ChatMessageList({
         }
     }, [messages, viewer, scrollToBottom]);
 
+    // The message to show waits here for its row, and on a phone for the column that hides the list to close.
+    const waitingToShowRef = useRef<string | null>(null);
+    useEffect(() => {
+        waitingToShowRef.current = messageToShow?.id ?? null;
+    }, [messageToShow]);
+    const showWaiting = useCallback(() => {
+        const container = scrollRef.current;
+        const id = waitingToShowRef.current;
+        const row = id && container?.querySelector(`[data-message-id="${id}"]`);
+        if (!container || !row || container.clientHeight === 0) return;
+        waitingToShowRef.current = null;
+        row.scrollIntoView({ block: 'center' });
+        wasNearBottomRef.current = isNearBottom(container);
+        // Measuring between the two makes the browser start the animation again.
+        row.classList.remove('eigen-row-flash');
+        row.getBoundingClientRect();
+        row.classList.add('eigen-row-flash');
+        row.addEventListener('animationend', () => row.classList.remove('eigen-row-flash'), { once: true });
+    }, []);
+    // In a frame of its own, after the one a scroll to the newest message asked for in the same render.
+    useEffect(() => {
+        if (messageToShow && messages.length > 0) requestAnimationFrame(showWaiting);
+    }, [messageToShow, messages, showWaiting]);
+
     // A reader at the newest message stays there as the box changes size, such as beside a column that opens. A list
     // hidden on a phone has no box.
     const boxRef = useRef({ width: 0, height: 0 });
@@ -164,11 +195,12 @@ export function ChatMessageList({
         const observer = new ResizeObserver(() => {
             if (container.clientHeight === 0) return;
             boxRef.current = { width: container.clientWidth, height: container.clientHeight };
+            showWaiting();
             if (wasNearBottomRef.current && !opensAtTop) container.scrollTop = container.scrollHeight;
         });
         observer.observe(container);
         return () => observer.disconnect();
-    }, [opensAtTop]);
+    }, [opensAtTop, showWaiting]);
 
     const onLoadMoreRef = useRef(onLoadMore);
     onLoadMoreRef.current = onLoadMore;
@@ -179,7 +211,7 @@ export function ChatMessageList({
         // The browser scrolls a box that changes size before the observer hears of it, and that is not the reader.
         const box = boxRef.current;
         if (container.clientWidth !== box.width || container.clientHeight !== box.height) return;
-        wasNearBottomRef.current = container.scrollHeight - container.scrollTop - container.clientHeight < 100;
+        wasNearBottomRef.current = isNearBottom(container);
         if (!onLoadMoreRef.current || !hasOlderMessages || isFetchingOlderMessages) return;
         if (container.scrollTop < 200) {
             onLoadMoreRef.current();
@@ -247,32 +279,33 @@ export function ChatMessageList({
             {shownMessages.map((message, i) => {
                 const prev = i > 0 ? shownMessages[i - 1] : null;
                 return (
-                    <MessageRow
-                        key={message.id}
-                        message={message}
-                        grouped={!!prev && prev.type !== 'system' && isSameAuthorAndClose(prev, message)}
-                        ownerId={ownerId}
-                        mountId={mountId}
-                        mediaFolderId={mediaFolderId}
-                        bindMenu={bind}
-                        getMessageActions={getMessageActions}
-                        onSaveAttachments={saveAttachments}
-                        onEditMessage={onEditMessage}
-                        onDeleteMessage={onDeleteMessage}
-                        editBox={
-                            editingMessageId === message.id &&
-                            onSaveEdit &&
-                            onCancelEdit && (
-                                <MessageEdit
-                                    message={message}
-                                    roomMembers={roomMembers}
-                                    viewer={viewer}
-                                    onSave={(content) => onSaveEdit(message.id, content)}
-                                    onCancel={onCancelEdit}
-                                />
-                            )
-                        }
-                    />
+                    <div key={message.id} data-message-id={message.id}>
+                        <MessageRow
+                            message={message}
+                            grouped={!!prev && prev.type !== 'system' && isSameAuthorAndClose(prev, message)}
+                            ownerId={ownerId}
+                            mountId={mountId}
+                            mediaFolderId={mediaFolderId}
+                            bindMenu={bind}
+                            getMessageActions={getMessageActions}
+                            onSaveAttachments={saveAttachments}
+                            onEditMessage={onEditMessage}
+                            onDeleteMessage={onDeleteMessage}
+                            editBox={
+                                editingMessageId === message.id &&
+                                onSaveEdit &&
+                                onCancelEdit && (
+                                    <MessageEdit
+                                        message={message}
+                                        roomMembers={roomMembers}
+                                        viewer={viewer}
+                                        onSave={(content) => onSaveEdit(message.id, content)}
+                                        onCancel={onCancelEdit}
+                                    />
+                                )
+                            }
+                        />
+                    </div>
                 );
             })}
             <div className="h-3" />

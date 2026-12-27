@@ -3,7 +3,7 @@
 // can't read asks for access, and one they can shows its messages and sends what they type. What waits to be sent
 // belongs to one room, so neither a draft nor an attachment follows the user to the next. A toggle in the room's bar
 // opens a column with the files posted in the room, which the URL names: beside the messages, or over them on a phone.
-// What waits to be sent stays.
+// What waits to be sent stays. A file there leads to its message.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { ChatMessage } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -61,6 +61,8 @@ const message = (id: string, content: string): ChatMessage => ({
     createdAt: new Date('2026-10-27T09:00:00Z'),
 });
 const sent: string[] = [];
+// The message each file came with, as the hook finds it, and null for a file no message has.
+const messageOf: Record<string, string | null> = { 'attic.png': 'm1', 'beach.png': null };
 const room = {
     messages: [message('m1', 'Morning all'), message('m2', 'Lunch at noon?')],
     isLoading: false,
@@ -83,6 +85,7 @@ const room = {
     driveAttachments: [],
     addDriveAttachments: () => {},
     removeDriveAttachment: () => {},
+    findMessageOf: async (fileName: string) => messageOf[fileName],
 };
 
 // The files in the room's media folder, as its Drive listing answers them.
@@ -463,9 +466,31 @@ test.each([{ way: 'a click' }, { way: 'Enter', key: 'Enter' }, { way: 'Space', k
 test('a file offers a preview, a download and a copy to Drive, and nothing that changes it', async () => {
     await open(`${ROOM}?view=attachments`);
     await openFileMenu('beach.png');
-    expect(menuRows()).toEqual(['Quick preview', '—', 'Download', 'Save to Drive…']);
+    expect(menuRows()).toEqual(['Quick preview', 'Show in chat', '—', 'Download', 'Save to Drive…']);
     await clickRow('Save to Drive…');
     expect(dialogTitle()).toBe('Save to Drive');
+});
+
+const flashing = () => [...document.querySelectorAll('.eigen-row-flash')].map((row) => row.textContent);
+
+test.each([
+    { screen: 'a desktop, beside the files', viewport: DESKTOP, filesAfter: ['attic.png', 'beach.png'] },
+    { screen: 'a phone, whose files close', viewport: PHONE, filesAfter: [] },
+])('Show in chat shows the message a file came with on $screen', async ({ viewport, filesAfter }) => {
+    window.happyDOM.setViewport(viewport);
+    await open(ROOM);
+    await clickButton('Attachments');
+    await openFileMenu('beach.png');
+    await clickRow('Show in chat');
+    expect(flashing()).toEqual([]);
+    if (viewport === PHONE) await clickButton('Attachments');
+
+    await openFileMenu('attic.png');
+    await clickRow('Show in chat');
+    expect(flashing()).toHaveLength(1);
+    expect(flashing()[0]).toContain('Morning all');
+    expect(fileNames()).toEqual([...filesAfter]);
+    expect(messagesHidden()).toBe(false);
 });
 
 test('several files are saved or downloaded together, and have no preview', async () => {

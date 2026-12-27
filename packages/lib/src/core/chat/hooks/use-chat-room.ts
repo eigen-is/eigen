@@ -1,11 +1,12 @@
 // Everything a chat room view needs, in one hook: the messages in order, the members, the attachments waiting to be
-// sent, and the send handler, which also runs slash commands such as /help or /invite. Such a command leaves the
-// attachments waiting. A whisper or an emote goes out as the box wrote it, its person a mention token, and the server
-// parses it. A chat file and a comment thread on a document both render through it. Its state belongs to one room, so
-// the component that calls it is keyed by the chat's id.
+// sent, the search for the message a file came with, and the send handler, which also runs slash commands such as /help
+// or /invite. Such a command leaves the attachments waiting. A whisper or an emote goes out as the box wrote it, its
+// person a mention token, and the server parses it. A chat file and a comment thread on a document both render through
+// it. Its state belongs to one room, so the component that calls it is keyed by the chat's id.
 
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { CONTAINER_MEDIA_FOLDER } from '../../../constants/container';
 import type { AttachmentDraft, ChatMessage, RoomMember } from '../../../types/chat';
 import type { DrivePath } from '../../../types/drive';
@@ -13,6 +14,7 @@ import { isContainerType, stripEigenExtension } from '../../../types/drive';
 import { readerRefs } from '../../../types/drive-access';
 import { toAttachmentReference } from '../../../types/drive-reference';
 import type { Reference } from '../../../types/owner';
+import { onMutationError } from '../../api-error';
 import { useAuth, useMyReference } from '../../auth';
 import { useCheckPermissions, useEffectiveMembers, useFolderContent, usePathInfo } from '../../drive';
 import { usePeople } from '../../public';
@@ -37,6 +39,8 @@ export type ChatRoomState = {
     hasOlderMessages: boolean;
     isFetchingOlderMessages: boolean;
     fetchOlderMessages: UseInfiniteQueryResult<InfiniteData<ChatMessage[]>>['fetchNextPage'];
+    // The newest message that carries a file of the room's media folder. Null when none does, or the search was dropped.
+    findMessageOf: (fileName: string) => Promise<string | null>;
     driveAttachments: readonly AttachmentDraft[];
     addDriveAttachments: (paths: readonly DrivePath[]) => void;
     removeDriveAttachment: (attachment: AttachmentDraft) => void;
@@ -54,6 +58,39 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
         const pages = messagesQuery.data?.pages ?? [];
         return [...pages].reverse().flat();
     }, [messagesQuery.data]);
+
+    // The search that runs, so an older one, or one whose room the user left, stops.
+    const searchRef = useRef<symbol | null>(null);
+    useEffect(
+        () => () => {
+            searchRef.current = null;
+        },
+        [],
+    );
+    const findMessageOf = async (fileName: string): Promise<string | null> => {
+        const search = Symbol(fileName);
+        searchRef.current = search;
+        let { data, hasNextPage } = messagesQuery;
+        while (true) {
+            for (const page of data?.pages ?? []) {
+                const newest = page.findLast((msg) => !msg.deletedAt && msg.attachments?.includes(fileName));
+                if (newest) return newest.id;
+            }
+            if (data && !hasNextPage) {
+                toast('No message in this chat has this file.');
+                return null;
+            }
+            // Joins a read that already runs, such as the room's first, rather than cancel it.
+            const read = await messagesQuery.fetchNextPage({ cancelRefetch: false });
+            if (searchRef.current !== search) return null;
+            if (read.isError) {
+                onMutationError(read.error);
+                return null;
+            }
+            ({ data, hasNextPage } = read);
+        }
+    };
+
     const postMessage = usePostMessage(ownerId, mountId, chatId);
     const { data: chatPath } = usePathInfo(ownerId, mountId, chatId);
     const inviteToChat = useInviteToChat(ownerId, mountId, chatId);
@@ -243,6 +280,7 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
         hasOlderMessages: messagesQuery.hasNextPage,
         isFetchingOlderMessages: messagesQuery.isFetchingNextPage,
         fetchOlderMessages: messagesQuery.fetchNextPage,
+        findMessageOf,
         driveAttachments: pendingDriveAttachments,
         addDriveAttachments,
         removeDriveAttachment,
