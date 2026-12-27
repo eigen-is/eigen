@@ -90,6 +90,7 @@ export function ChatAttachments({ ownerId, mountId, mediaFolderId, onShowInChat 
                 mountId={mountId}
                 hideShared
                 viewSetting="chatFilesView"
+                reclaimFocus={false}
                 activeRowId={activeId}
                 onRowSelect={(file) => setActiveId(file.id)}
                 onRowActivate={preview}

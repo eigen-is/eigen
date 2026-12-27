@@ -69,6 +69,7 @@ export type DriveViewProps = {
     onSelectionChange?: (items: readonly DrivePath[]) => void;
     // The rows of a listing with actions of its own, such as Trash, which its rows' menu draws instead.
     ownActions?: (items: readonly DrivePath[]) => PaletteSelectionAction[];
+    reclaimFocus?: boolean;
 };
 
 export type DriveTableProps = DriveViewProps & {
@@ -134,6 +135,7 @@ export function DriveTable({
     selection,
     onSelectionChange,
     ownActions,
+    reclaimFocus,
     sort,
     viewSetting,
 }: DriveTableProps) {
@@ -165,6 +167,7 @@ export function DriveTable({
         onSelectionChange,
         actions,
         hasMenu: !hideActions,
+        reclaimFocus,
     });
 
     // One long-press for the whole list: each row binds it to its item, and a disabled row doesn't.

@@ -3,7 +3,7 @@
 // can't read asks for access, and one they can shows its messages and sends what they type. What waits to be sent
 // belongs to one room, so neither a draft nor an attachment follows the user to the next. A toggle in the room's bar
 // opens a column with the files posted in the room, which the URL names: beside the messages, or over them on a phone.
-// What waits to be sent stays. A file there leads to its message.
+// What waits to be sent stays, and the files never take the keyboard by themselves. A file there leads to its message.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { ChatMessage } from '@workspace/lib/types/chat';
@@ -13,7 +13,7 @@ import { drivePath } from '@workspace/ui/test/drive-path';
 import { messageBox, pressInBox, shownText, typeInBox } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { clickRow, menuRows } from '@workspace/ui/test/menu-rows';
-import { pressKeyAtFocus, pressTrigger } from '@workspace/ui/test/pointer-press';
+import { nextTask, pressKeyAtFocus, pressTrigger } from '@workspace/ui/test/pointer-press';
 import { testRef } from '@workspace/ui/test/reference';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -472,6 +472,17 @@ test.each([{ way: 'a second click' }, { way: 'Enter', key: 'Enter' }, { way: 'Sp
         expect(dialogTitle()).toBe('attic.png');
     },
 );
+
+test('beside the open files the message box keeps the keyboard, and a click in the messages does not hand it to them', async () => {
+    await open(`${ROOM}?view=attachments`);
+    const box = await messageInput();
+    await typeInBox(box, 'Half a thought');
+    expect(document.activeElement === box.view.dom).toBe(true);
+    // What a click on something that takes no focus does. A list that takes the focus back does so a task later.
+    await act(async () => box.view.dom.blur());
+    await nextTask();
+    expect(document.activeElement === document.body).toBe(true);
+});
 
 test('a file offers a preview, a download and a copy to Drive, and nothing that changes it', async () => {
     await open(`${ROOM}?view=attachments`);

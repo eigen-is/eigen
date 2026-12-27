@@ -255,6 +255,8 @@ type DriveListProps = CreateCallbacks & {
     ownActions?: (items: readonly DrivePath[]) => PaletteSelectionAction[];
     sort?: DriveSortControl;
     viewSetting?: DriveViewSetting;
+    // Off where another part of the page owns typing, such as a chat beside its files.
+    reclaimFocus?: boolean;
 };
 
 export function DriveList({
@@ -280,6 +282,7 @@ export function DriveList({
     ownActions,
     sort,
     viewSetting,
+    reclaimFocus,
 }: DriveListProps) {
     const { data: breadcrumbPaths = [] } = useBreadcrumb(ownerId, mountId, pathId);
     const { mode } = useDriveViewPreferences(viewSetting);
@@ -319,6 +322,7 @@ export function DriveList({
         ownActions,
         onQuickLook,
         unreadPathIds,
+        reclaimFocus,
     };
 
     // The empty listing's hint names a drop only where a drop uploads, and the New button only where
