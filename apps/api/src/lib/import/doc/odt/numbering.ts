@@ -3,7 +3,7 @@
 // style stopped, but for a level inside an item that came after it, which starts again.
 
 import type { XmlElement } from '../../../core/xml';
-import { NUMBER_FORMATS, odfAttr, odfChild, odfName, readCount, readLength } from '../../../odf/odf';
+import { NUMBER_FORMATS, odfAttr, odfChild, odfName, readLength } from '../../../odf/odf';
 
 // `type` is the doc's own for a numbered level, and undefined for a bullet. `text` is where its items' text starts, in
 // points, and 0 where the file doesn't say.
@@ -27,8 +27,14 @@ export function readListLevel(level: XmlElement | undefined): ListLevel | undefi
         ...bullet,
         // A format of another script, such as the Chinese one, draws as plain numbers.
         type: NUMBER_FORMATS.has(format) ? format : '1',
-        start: readCount(odfAttr(level, 'text:start-value')),
+        start: startOf(level) ?? 1,
     };
+}
+
+// The number a level or an item states. A larger one than Word counts to would make no list the editor could number.
+export function startOf(element: XmlElement): number | undefined {
+    const value = odfAttr(element, 'text:start-value');
+    return value !== undefined && /^\d{1,5}$/.test(value) ? Number(value) : undefined;
 }
 
 export type ListCounts = {

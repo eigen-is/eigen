@@ -13,6 +13,8 @@ const AUTOMATIC = [
     listStyle('Digits', numbers(1, '1') + numbers(2, 'a') + numbers(3, 'i')),
     listStyle('Roman', numbers(1, 'I', 'text:start-value="4"') + numbers(2, '1')),
     listStyle('None', numbers(1, '')),
+    listStyle('Zero', numbers(1, '1', 'text:start-value="0"')),
+    listStyle('Hostile', numbers(1, '1', 'text:start-value="100000000000000000000"')),
     listStyle('Odd', numbers(1, '一, 二, 三, ...')),
     '<style:style style:name="Quoted" style:family="paragraph" style:parent-style-name="Quotations"/>',
     '<style:style style:name="At1" style:family="table"><style:table-properties fo:margin-left="1cm"/></style:style>',
@@ -106,6 +108,8 @@ describe('numbers', () => {
             list('Digits', item(p('a'), 'text:start-value="99999999999"') + item(p('b'), 'text:start-value="-4"')),
             'ol[li[p[a]] li[p[b]]]',
         ],
+        ['a style may start at zero', list('Zero', item(p('a'))), 'ol0[li[p[a]]]'],
+        ['a hostile start of a style is none', list('Hostile', item(p('a'))), 'ol[li[p[a]]]'],
     ])('%s', (_name, body, expected) => {
         expect(shape(body)).toBe(expected);
     });

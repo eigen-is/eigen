@@ -18,6 +18,7 @@ import type { Block } from './assemble';
 import { assembleBlocks, placeTable, quoteBlock } from './assemble';
 import { readDrawing } from './drawings';
 import type { ListCounts, ListLevel } from './numbering';
+import { startOf } from './numbering';
 import { readInlines } from './runs';
 import type { StyleRole } from './styles';
 import { paragraphRole, textLook } from './styles';
@@ -181,10 +182,4 @@ function readList(reader: Reader, element: XmlElement, into: Block[], scope: Sco
         }
         list.items.push(blocks);
     }
-}
-
-// The number the item states. A larger one than Word counts to would make no list the editor could number.
-function startOf(item: XmlElement): number | undefined {
-    const value = odfAttr(item, 'text:start-value');
-    return value !== undefined && /^\d{1,5}$/.test(value) ? Number(value) : undefined;
 }
