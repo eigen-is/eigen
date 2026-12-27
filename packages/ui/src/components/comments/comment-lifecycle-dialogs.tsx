@@ -25,7 +25,7 @@ export function CommentLifecycleDialogs({
     onDelete,
     noun = 'comment',
 }: CommentLifecycleDialogsProps) {
-    const { deleteDialog, requestDelete, openCard, setOpenCardId } = lifecycle;
+    const { deleteDialog, requestDelete, closeDeleted } = lifecycle;
     const deleting = deleteDialog.value;
 
     return (
@@ -46,8 +46,8 @@ export function CommentLifecycleDialogs({
                     noun={noun}
                     onConfirm={() => {
                         onDelete(deleting.id);
-                        // A host that keeps a deleted card would otherwise show it open in its deleted state.
-                        if (deleting.id === openCard?.id) setOpenCardId(null);
+                        // Else a host that keeps a deleted card, or its row, would show it open in its deleted state.
+                        closeDeleted(deleting.chatName);
                     }}
                 />
             )}

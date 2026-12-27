@@ -28,6 +28,8 @@ export type CommentLifecycleBundle = ReturnType<typeof useCommentLifecycle> & {
     openCardEditing: boolean;
     setOpenCardEditing: (editing: boolean) => void;
     setHasDraft: (hasDraft: boolean) => void;
+    // Closes a comment's thread, if it is open, after you deleted the comment.
+    closeDeleted: (chatName: string) => void;
     // Asks before the card goes, in the dialog CommentLifecycleDialogs mounts.
     requestDelete: (cardId: string) => void;
     deleteDialog: ReturnType<typeof useDialogValue<CommentCard>>;
@@ -61,10 +63,11 @@ export function useCommentHost({ listPanel, ...lifecycleArgs }: CommentHostArgs)
     const lifecycle = useCommentLifecycle({ ...lifecycleArgs, chat });
     const { cards, allComments, openCard, chatMissing } = lifecycle;
     const [opened, setOpened] = useState<{ chat: string; by: Opener } | null>(null);
-    // A thread keeps what opened it until it closes, so forward to it again is a landing.
-    const [shownChat, setShownChat] = useState(chat);
-    if (chat !== shownChat) {
-        setShownChat(chat);
+    // The thread the URL shows, and whether you deleted its comment here.
+    const [shown, setShown] = useState({ chat, deleted: false });
+    if (chat !== shown.chat) {
+        setShown({ chat, deleted: false });
+        // A thread keeps what opened it until it closes, so forward to it again is a landing.
         if (!chat) setOpened(null);
     }
     // Edit mode is pinned to a card id, so Edit can name a card before the URL opens it.
@@ -87,11 +90,13 @@ export function useCommentHost({ listPanel, ...lifecycleArgs }: CommentHostArgs)
     openCardRef.current = openCardNow;
     const setOpenCardId = useCallback((cardId: string | null) => openCardRef.current(cardId), []);
 
-    // A chat that names nothing closes as its thread would, so back never lands on it.
-    const closeMissing = useEffectEvent(closeThread);
+    // A thread closes once its chat names nothing or you deleted its comment, so back never lands on it. Your delete can
+    // be both, and a back lands later, so a second close would go back twice and leave the page.
+    const gone = chatMissing || shown.deleted;
+    const closeGone = useEffectEvent(closeThread);
     useEffect(() => {
-        if (chatMissing) closeMissing();
-    }, [chatMissing]);
+        if (gone) closeGone();
+    }, [gone]);
 
     // A card id names only a card, so it waits for the cards alone.
     const resolveCard = useEffectEvent((cardId: string) =>
@@ -126,6 +131,8 @@ export function useCommentHost({ listPanel, ...lifecycleArgs }: CommentHostArgs)
             openCardEditing: !!openCardId && openCardId === editCardId,
             setOpenCardEditing: (editing) => setEditCardId(editing ? openCardId : null),
             setHasDraft,
+            closeDeleted: (chatName) =>
+                setShown((prev) => (prev.chat === chatName ? { chat: chatName, deleted: true } : prev)),
             requestDelete: (cardId) => deleteDialog.openDialog(cards[cardId]),
             deleteDialog,
         },
