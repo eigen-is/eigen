@@ -85,7 +85,7 @@ Verified, bounded, cheap to fix on the next touch.
 
 - **Prosemirror-tables' `findWidth` is quadratic in rows once a table has a rowspan** (S): `findWidth`, under every `TableMap`, rescans every earlier row after a rowspan: 49,000 one-cell rows took 27 s in `asOpened`, and the editor pays it on every rebuild. The docx reader splits a merged table every `MAX_MERGED_ROWS` (2,000) rows (`import/doc/tables.ts`), but a table grown in the editor is unbounded. Filed upstream as [prosemirror-tables#347](https://github.com/ProseMirror/prosemirror-tables/issues/347); the split stays until a release fixes it.
 
-- **A link's right-click rows miss two places** (S): A right-click on a link opens its Open, Copy, Edit and Remove rows only in body text (`selectPressedLink`, `apps/docs/src/components/docs/link-menu-sections.tsx`). In a table cell the table menu wins, and in a header, footer or open note the browser's menu shows. Spread `linkMenuSections` into the table menu, and wire the bands' and the story's editors.
+- **A link's right-click rows miss two places** (S): A right-click on a link opens its Open, Copy, Edit and Remove rows only in body text (`selectPressedLink`, `apps/docs/src/components/docs/link-menu-sections.tsx`). In a table cell the table menu wins, and in a header, footer or open note the browser's menu shows. A click there does show the link card, with the same four. Spread `linkMenuSections` into the table menu, and wire the bands' and the story's editors.
 
 ## After 1.0
 

@@ -43,7 +43,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Currency as text in formulas** — a formula such as `=A1*2` counts a text such as £5 or 5 €, where it gave `#VALUE!`
 - **Typing over a number format in Sheets** — another kind of number brings its own format: 7 typed over a date shows 7, and $5 over euros shows dollars
 - **Number rules in Sheets** — a **Decimal number** rule in data validation becomes a **Number** rule, which accepts whole numbers too, as Excel's does
-- **Clicking a link while you write** — in a document, a mail, a card, a comment or a text on a slide, a click on a link shows a small card to open, copy, change or remove it, as in Sheets. Ctrl+click (Mac: ⌘-click) opens it at once
+- **Clicking a link while you write** — in a document, mail, card, comment or slide text, a click on a link shows a small card to open, copy, change or remove it. Ctrl+click (Mac: ⌘-click) opens it at once
 - **Search in Mail and ⌘K** — when more emails match than fit, you see the newest ones. Add `before:` with a date for older ones. A search for mail or files starts at the second letter
 - **Softer colors** — Stickies cards, comments, calendar events and drop-down pills share one soft tint per color, and the pickers for text, fill and border colors have a soft row and a dull row
 - **Other browsers and 2FA** — turning on two-factor authentication signs your account out in every other browser. Mail and calendar apps stay connected. Thanks to [Tobias Sattler](https://github.com/seitsu)
