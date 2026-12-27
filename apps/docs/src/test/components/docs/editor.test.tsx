@@ -2117,6 +2117,14 @@ test("a viewer's right-click on commented text offers View comment", async () =>
     expect(menuRows()).toEqual(['View comment']);
 });
 
+test("a viewer's right-click on a commented image offers no new comment", async () => {
+    writeCommentedNode(writeFigure);
+    await render({ canWrite: false, isMobile: false, chatFolderId: 'chat' });
+    await rightClick(bodyView()?.querySelector('.figure'));
+    expect(menuRows()).toContain('View comment');
+    expect(menuRows()).not.toContain('Add comment');
+});
+
 test("a right-click inside a selection on commented text offers Add comment beside the comment's rows, on that selection", async () => {
     await commentedBody(true);
     await select({ from: 9, to: 12 });
