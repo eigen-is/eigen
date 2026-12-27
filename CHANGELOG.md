@@ -76,7 +76,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Files opened by a link in Drive** — when a folder's link also opens the files in it, their **Share** dialog says so, where it said **Restricted**. **Shared by me** also lists what you shared only with a link
 - **Sharing in a file's activity** — a line shows who opened or closed a link, set its expiry date, gave someone another role or changed **Editors can share**. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Finding a file by its name** — in ⌘K, the file with exactly the name you type comes before newer files that only mention the word
-- **Pop-ups in chat** — a new message in the chat or comment thread you are looking at no longer raises a pop-up
+- **Pop-ups in chat** — a new message in the chat or comment thread you are looking at no longer raises a pop-up. A message that arrives while the tab is in the background stays unread until you come back to it. Thanks to [Prowin7](https://github.com/Prowin7)
 - **Invitations to people outside Eigen** — a long guest list no longer loses emails at a mail server that takes only so many at once. Moving a series no longer drops someone invited to only some of its dates
 - **Repeating events in Calendar** — a link to a daily event in the afternoon opens the right day, not the day before. An invitation to a series with fifty or more deleted dates no longer shows them again
 - **Huge invitations in Calendar** — an invitation with thousands of guests or dates no longer freezes Calendar. It lists at most 500 guests, and a view shows at most 500 dates of one event
