@@ -185,8 +185,8 @@ async function buildRfc822(mail: {
         .build();
 }
 
-// Anchors a card the way the editor's setComment command does. It wraps the first occurrence of the anchor phrase
-// in a `comment` mark that carries the card id, and changes the JSON in place.
+// Puts a `comment` mark with the card's id on the anchor phrase's first occurrence, in place, and says whether it found
+// the phrase.
 function injectCommentMark(json: JSONContent, anchor: string, cardId: string): boolean {
     if (!json.content) return false;
     for (let i = 0; i < json.content.length; i++) {

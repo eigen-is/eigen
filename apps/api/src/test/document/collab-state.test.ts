@@ -25,7 +25,7 @@ const KINDS: Kind[] = [
     {
         type: 'doc',
         build: buildDoc,
-        shown: ['c-band', 'c-box', 'c-chart', 'c-equation', 'c-figure', 'c-mark'],
+        shown: ['c-band', 'c-box', 'c-chart', 'c-equation', 'c-figure', 'c-mark', 'c-second', 'c-sentence', 'c-word'],
         hidden: 'c-loose',
     },
     {

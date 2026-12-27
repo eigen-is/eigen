@@ -121,7 +121,7 @@ export function figureFrameAttributes() {
             default: null,
             parseHTML: (element: HTMLElement) => element.querySelector('figcaption, .figcaption')?.textContent || null,
         },
-        // The comment card, an attribute: the Yjs binding persists a mark, such as the comment mark, only on text.
+        // The ids of its comment cards, a list in one attribute: the Yjs binding persists a mark only on text.
         commentCardId: {
             default: null,
             parseHTML: (element: HTMLElement) => element.getAttribute('data-comment-id'),
