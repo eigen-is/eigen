@@ -35,13 +35,12 @@ export function LightEditorToolbar({ editor, taskList }: { editor: Editor; taskL
         }),
     });
 
-    // The field widens the toolbar past where its menu was placed, and in a dialog that scrolls, focusing the field
-    // would scroll the dialog sideways to show it. So the menu places itself again and the focus does not scroll. The
-    // address is for the selection the field opened on, so the field closes once the text has the focus again.
+    // The field widens the toolbar past where its menu was placed, and focusing it there could scroll a dialog sideways.
     useEffect(() => {
         if (!showLinkInput) return;
         linkField.current?.focus({ preventScroll: true });
         editor.view.dispatch(editor.state.tr.setMeta(LIGHT_EDITOR_BUBBLE_MENU, 'updatePosition'));
+        // The address is for the selection the field opened on, not for the next one.
         const close = () => setLinkUrl(null);
         editor.on('focus', close);
         return () => {
@@ -49,13 +48,14 @@ export function LightEditorToolbar({ editor, taskList }: { editor: Editor; taskL
         };
     }, [editor, showLinkInput]);
 
-    // Enter sets the typed link, Escape drops it; either way the field closes empty and the editor has the focus. An
-    // address no browser opens stays in the field.
-    const closeLinkField = (set: boolean) => {
-        const href = set && linkUrl ? webLinkHref(linkUrl) : null;
-        if (set && linkUrl?.trim() && !href) return;
+    // An address no browser opens stays in the field.
+    const closeLinkField = (typed: string) => {
+        const href = webLinkHref(typed);
+        if (typed.trim() && !href) return;
         const chain = editor.chain().focus();
         if (href) chain.setLink({ href });
+        // The next key would replace a link left selected.
+        if (href || active.link) chain.setTextSelection(editor.state.selection.to);
         chain.run();
         setLinkUrl(null);
     };
@@ -67,7 +67,7 @@ export function LightEditorToolbar({ editor, taskList }: { editor: Editor; taskL
     };
 
     return (
-        <div className="flex items-center gap-0.5 p-1 rounded-md border bg-popover text-popover-foreground shadow-md">
+        <div className="flex items-center gap-0.5 p-1 rounded-md border bg-popover text-popover-foreground shadow-md max-sm:max-w-72 max-sm:flex-wrap">
             <EditorLinkCard editor={editor} onEdit={editLink} />
             <TooltipButton
                 icon={Bold}
@@ -141,12 +141,12 @@ export function LightEditorToolbar({ editor, taskList }: { editor: Editor; taskL
                     // Escape closes this field only, not a dialog the editor sits in.
                     data-owns-escape
                     placeholder="https://..."
-                    className="ml-1 px-2 py-1 text-xs border rounded bg-background w-40"
+                    className="ml-1 px-2 py-1 text-xs border rounded bg-background w-40 max-sm:grow"
                     value={linkUrl}
                     onChange={(e) => setLinkUrl(e.target.value)}
                     onKeyDown={(e) => {
                         if (e.key === 'Enter') e.preventDefault();
-                        if (e.key === 'Enter' || e.key === 'Escape') closeLinkField(e.key === 'Enter');
+                        if (e.key === 'Enter' || e.key === 'Escape') closeLinkField(e.key === 'Enter' ? linkUrl : '');
                     }}
                 />
             )}

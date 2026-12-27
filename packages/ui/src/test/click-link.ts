@@ -1,8 +1,8 @@
 // Clicks a link in a TipTap editor as ProseMirror hands the mouse's release to its plugins. happy-dom lays nothing out, so
-// the position under the pointer, the link's second letter, is given.
+// the position under the pointer is given, as a number of letters into the link.
 import type { Editor } from '@tiptap/core';
 
-export async function clickLink(editor: Editor, href: string, init: MouseEventInit = {}): Promise<void> {
+export async function clickLink(editor: Editor, href: string, init: MouseEventInit = {}, letters = 1): Promise<void> {
     const { act } = await import('react');
     const { view } = editor;
     const link = view.dom.querySelector(`a[href="${href}"]`);
@@ -10,6 +10,7 @@ export async function clickLink(editor: Editor, href: string, init: MouseEventIn
     const release = new MouseEvent('mouseup', { bubbles: true, ...init });
     link.dispatchEvent(release);
     await act(
-        async () => void view.someProp('handleClick', (handle) => handle(view, view.posAtDOM(link, 0) + 1, release)),
+        async () =>
+            void view.someProp('handleClick', (handle) => handle(view, view.posAtDOM(link, 0) + letters, release)),
     );
 }

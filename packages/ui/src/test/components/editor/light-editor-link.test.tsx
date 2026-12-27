@@ -7,7 +7,7 @@ import type { Editor } from '@tiptap/react';
 import { clickLink } from '../../click-link';
 import { type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
-import { nextTask } from '../../pointer-press';
+import { nextTask, pressKeyAtFocus } from '../../pointer-press';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
@@ -22,7 +22,6 @@ const TWO = 'https://eigen.is/two';
 const CONTENT = `<p>see <a href="${ONE}">the <strong>first</strong></a> and <a href="${TWO}">second</a></p>`;
 
 const onOpenChange = mock((_open: boolean) => {});
-const onSubmit = mock(() => {});
 let opened = spyOn(window, 'open');
 let unmount = async () => {};
 beforeEach(() => {
@@ -32,7 +31,6 @@ afterEach(async () => {
     await unmount();
     opened.mockRestore();
     onOpenChange.mockClear();
-    onSubmit.mockClear();
 });
 
 async function open({ content = CONTENT, editable = true, inDialog = false } = {}): Promise<Editor> {
@@ -40,7 +38,7 @@ async function open({ content = CONTENT, editable = true, inDialog = false } = {
     const onReady = ({ editor }: { editor: Editor }) => {
         ready = editor;
     };
-    const field = createElement('form', { onSubmit }, createElement(LightEditor, { content, editable, onReady }));
+    const field = createElement(LightEditor, { content, editable, onReady });
     ({ unmount } = await renderInDocument(
         inDialog
             ? createElement(
@@ -66,10 +64,6 @@ const cardButton = (label: string) => {
 };
 const pressCard = (label: string) => act(async () => cardButton(label).click());
 const linkField = () => document.querySelector<HTMLInputElement>('input[aria-label="Link URL"]');
-const keydown = (key: string) =>
-    act(async () => {
-        document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
-    });
 const hrefs = (editor: Editor) => [...editor.view.dom.querySelectorAll('a')].map((a) => a.getAttribute('href'));
 
 test('a click on a link puts the caret in it and shows the card, and opens nothing', async () => {
@@ -104,7 +98,11 @@ test('a link to a phone number has a card without Open link, and Cmd or Ctrl and
     const editor = await open({ content: '<p><a href="tel:+31301234567">call us</a></p>' });
     await clickLink(editor, 'tel:+31301234567');
     expect(card()?.textContent).toBe('');
-    expect(cardButton('Edit link')).not.toBeNull();
+    expect([...(card()?.querySelectorAll('button') ?? [])].map((b) => b.getAttribute('aria-label'))).toEqual([
+        'Copy link',
+        'Edit link',
+        'Remove link',
+    ]);
     await clickLink(editor, 'tel:+31301234567', { [MOD_KEY]: true });
     expect(opened).not.toHaveBeenCalled();
 });
@@ -145,11 +143,11 @@ test('a press on the card keeps the focus in the text', async () => {
 test('Escape in a dialog closes the card and leaves the dialog, and the next Escape closes the dialog', async () => {
     const editor = await open({ inDialog: true });
     await clickLink(editor, ONE);
-    await keydown('Escape');
+    await pressKeyAtFocus('Escape');
     expect(card()).toBeNull();
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(editor.view.hasFocus()).toBe(true);
-    await keydown('Escape');
+    await pressKeyAtFocus('Escape');
     expect(onOpenChange).toHaveBeenCalledWith(false);
 });
 
@@ -171,22 +169,30 @@ test('the pencil opens the link field on the whole link with its address, and En
     expect(linkField()?.value).toBe(ONE);
     expect(document.activeElement === linkField()).toBe(true);
     await type('Link URL', 'eigen.is/new');
-    await keydown('Enter');
+    await pressKeyAtFocus('Enter');
     expect(hrefs(editor)).toEqual(['https://eigen.is/new', TWO]);
     expect(linkField()).toBeNull();
-    expect(onSubmit).not.toHaveBeenCalled();
+    expect(editor.state.selection.empty && editor.state.selection.from).toBe(14);
     expect(onOpenChange).not.toHaveBeenCalled();
 });
 
-test('Escape in the pencil link field leaves the link and the dialog as they were', async () => {
-    const editor = await open({ inDialog: true });
+test('Escape in the pencil link field leaves the link as it was, and the caret after it', async () => {
+    const editor = await open();
     await clickLink(editor, ONE);
     await pressCard('Edit link');
     await type('Link URL', 'eigen.is/new');
-    await keydown('Escape');
+    await pressKeyAtFocus('Escape');
     expect(hrefs(editor)).toEqual([ONE, TWO]);
-    expect(linkField()).toBeNull();
-    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(editor.state.selection.empty && editor.state.selection.from).toBe(14);
+});
+
+test('a click at the end of a link that touches another is about the link clicked', async () => {
+    const editor = await open({ content: `<p><a href="${ONE}">[1]</a><a href="${TWO}">[2]</a></p>` });
+    await clickLink(editor, ONE, { [MOD_KEY]: true }, 3);
+    expect(opened.mock.calls).toEqual([[ONE, '_blank', 'noopener,noreferrer']]);
+    await clickLink(editor, ONE, {}, 3);
+    await pressCard('Remove link');
+    expect(hrefs(editor)).toEqual([TWO]);
 });
 
 test('a read-only editor shows no card and leaves the click to the browser', async () => {

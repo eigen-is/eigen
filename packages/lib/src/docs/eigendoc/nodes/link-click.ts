@@ -48,15 +48,17 @@ export function linkClick(): Plugin<boolean> {
                 // A press on a node inside a link, such as an equation, is the node's.
                 const { target } = event;
                 const pressed = target instanceof Element ? target.closest('a, [contenteditable="false"]') : null;
-                const link = pressed?.matches('a') && linkAt(view.state, pos);
+                const link = pressed?.matches('a') && linkAt(view.state, view.posAtDOM(pressed, 0));
                 if (!link || !view.editable || event.button !== 0) return false;
                 if (event[MOD_KEY]) {
                     openLink(link.href);
                     return true;
                 }
+                // Between two links that touch, a caret is on the second.
+                const caret = linkAt(view.state, pos)?.from === link.from ? pos : link.to - 1;
                 // The browser may tell ProseMirror of the caret only after this click.
                 const { tr } = view.state;
-                tr.setSelection(TextSelection.create(tr.doc, pos)).setMeta('pointer', true);
+                tr.setSelection(TextSelection.create(tr.doc, caret)).setMeta('pointer', true);
                 view.dispatch(tr.setMeta(linkCardKey, true));
                 return true;
             },

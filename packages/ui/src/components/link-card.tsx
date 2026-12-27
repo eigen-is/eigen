@@ -21,7 +21,12 @@ type LinkCardProps = Omit<ComponentProps<typeof PopoverContent>, 'children'> & {
 
 export function LinkCard({ anchor, open, edit, onClose, className, ...content }: LinkCardProps) {
     const toolbarButton = (Icon: LucideIcon, label: string, onClick: () => void) => (
-        <button type="button" aria-label={label} className="p-1.5 cursor-pointer hover:bg-accent" onClick={onClick}>
+        <button
+            type="button"
+            aria-label={label}
+            className="p-1.5 pointer-coarse:p-2.5 cursor-pointer hover:bg-accent"
+            onClick={onClick}
+        >
             <Icon className="size-4" aria-hidden="true" />
         </button>
     );
@@ -33,6 +38,7 @@ export function LinkCard({ anchor, open, edit, onClose, className, ...content }:
             <PopoverContent
                 // Radix's role="dialog" reads as a modal to useDialogOpen, which turns off the find bar's keys.
                 role="toolbar"
+                aria-label="Link"
                 side="bottom"
                 align="start"
                 hideWhenDetached
@@ -48,7 +54,7 @@ export function LinkCard({ anchor, open, edit, onClose, className, ...content }:
                 {open && (
                     <button
                         type="button"
-                        className="ml-2 mr-1.5 cursor-pointer whitespace-nowrap hover:text-primary"
+                        className="ml-2 mr-1.5 self-stretch cursor-pointer whitespace-nowrap hover:text-primary"
                         onClick={open.onOpen}
                     >
                         {open.label}
