@@ -14,7 +14,7 @@ import { apartValidations } from '../validations';
 import type { RuleRow } from './rule-rows';
 import { ruleRows } from './rule-rows';
 import type { ValueContext } from './values';
-import { openFormula, paragraphs } from './values';
+import { openFormula, paragraphsXml } from './values';
 
 type RulesContext = ValueContext & {
     // The sheet as the file writes its name.
@@ -263,7 +263,7 @@ function sourceText(source: SheetRef | null, sheetName: ValueContext['sheetName'
 function validationXml(name: string, condition: string, rule: DataValidationRule, base: string): string {
     const attributes = `table:name="${name}" table:condition="${escapeXml(`of:${condition}`)}" table:allow-empty-cell="true"${rule.type === 'list' ? ' table:display-list="unsorted"' : ''} table:base-cell-address="${escapeXml(base)}"`;
     const help = rule.help
-        ? `<table:help-message table:display="true">${paragraphs([{ text: rule.help }], undefined)}</table:help-message>`
+        ? `<table:help-message table:display="true">${paragraphsXml([{ text: rule.help }], undefined)}</table:help-message>`
         : '';
     const error = rule.reject ? '<table:error-message table:message-type="stop" table:display="true"/>' : '';
     return `<table:content-validation ${attributes}>${help}${error}</table:content-validation>`;

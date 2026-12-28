@@ -10,7 +10,7 @@ import { BATCH_CHARS, valueKeys } from '../book';
 import { trackLength } from '../cell-style';
 import type { LookColumns, LookLayout, LookRows } from '../looks';
 import type { CellRules, RuleRow } from './rule-rows';
-import type { OdsStyles } from './styles';
+import type { StyleRegistry } from './styles';
 import type { ValueContext } from './values';
 import { cellValue } from './values';
 
@@ -136,7 +136,7 @@ export function lineAttributes(
     { size, custom, hidden }: LineAttrs,
     defaultHeight: number,
     isMultiline: boolean,
-    styles: OdsStyles,
+    styles: StyleRegistry,
 ): string {
     const px = trackLength(size) ?? defaultHeight;
     const name = styles.row(px, (px !== defaultHeight || isMultiline) && custom !== 1);
