@@ -80,8 +80,6 @@ describe('a formula both ways', () => {
     });
 });
 
-// Every name Excel has comes back as itself or as the older name of the same function, or the formula is not written:
-// the names LibreOffice 26.8 answered #NAME? to in each spelling a file could give them.
 describe('an address outside a formula', () => {
     test.each<[string, RangeText | null]>([
         ['.B2', { rect: [1, 1, 1, 1] }],
@@ -100,6 +98,8 @@ describe('an address outside a formula', () => {
     });
 });
 
+// Every name Excel has comes back as itself or as the older name of the same function, or the formula is not written:
+// the names LibreOffice 26.8 answered #NAME? to in each spelling a file could give them.
 describe('the names of functions', () => {
     const names = [...EXCEL_2007_FUNCTIONS, ...EXCEL_FUTURE_FUNCTIONS];
     const spelled = names.map((name): [string, string | null] => [name, file(`=${name}(1)`)]);
