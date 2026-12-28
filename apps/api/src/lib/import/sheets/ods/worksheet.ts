@@ -10,6 +10,7 @@ import { xmlElements } from '../../../core/xml';
 import { odfAttr, odfName, readCount } from '../../../odf/odf';
 import type { GridFrame, Look, RowLine } from '../grid';
 import type { OdsContent } from './package';
+import { ROW_GROUPS } from './package';
 import type { OdsLooks } from './styles';
 
 // 2.258 cm and 0.4516 cm.
@@ -17,7 +18,6 @@ const DEFAULT_COLUMN_WIDTH = 85;
 const DEFAULT_ROW_HEIGHT = 17;
 
 const COLUMN_GROUPS = new Set(['table:table-columns', 'table:table-header-columns', 'table:table-column-group']);
-const ROW_GROUPS = new Set(['table:table-rows', 'table:table-header-rows', 'table:table-row-group']);
 
 // A line LibreOffice leaves out by hand or by a filter.
 export function isHidden(line: XmlElement): boolean {

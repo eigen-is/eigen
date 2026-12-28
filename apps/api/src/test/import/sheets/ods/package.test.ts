@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { xmlElements } from '../../../../lib/core/xml';
 import { BATCH_BYTES, MAX_ELEMENTS, readBudget } from '../../../../lib/import/sheets/batches';
 import { readContent } from '../../../../lib/import/sheets/ods/package';
@@ -65,8 +66,20 @@ describe('rows cut out of the bytes', () => {
         const own = `<t:table ${ns}><t:table-row t:style-name="a"/></t:table>`;
         expect(rowNames(contentXml(own))).toEqual([['a']]);
         // A prefix bound on the table and used in a row that the root's prefix names.
-        const mixed = `<table:table xmlns:x="urn:x"><table:table-row ${named('b')}><x:y/></table:table-row></table:table>`;
-        expect(rowNames(contentXml(mixed))).toEqual([['b']]);
+        for (const space of [' ', '\n', '\t']) {
+            const mixed = `<table:table${space}xmlns:x="urn:x"><table:table-row ${named('b')}><x:y/></table:table-row></table:table>`;
+            expect(rowNames(contentXml(mixed))).toEqual([['b']]);
+        }
+    });
+
+    test('a text full of what looks like a declaration costs what any text does', async () => {
+        const read = (word: string) => {
+            const xml = contentXml(table(row('', named('a'))) + word.repeat(40_000));
+            return { run: () => Array.from({ length: 50 }, () => rowNames(xml)) };
+        };
+        expect(rowNames(contentXml(table(row('', named('a'))) + ' xmlns'))).toEqual([['a']]);
+        // About 1, and 100 when each is looked back from.
+        expect(await costRatio(read(' xmlns'), read(' space'))).toBeLessThan(10);
     });
 
     test('a mark a file writes itself gives no rows twice', () => {
