@@ -23,8 +23,8 @@ export function tableFinder(
         for (const { type, target, external } of rels.values()) {
             if (external || !type.endsWith('/table')) continue;
             const root = optional(() => pkg.part(target));
-            const range = root && parseA1Range(xmlAttr(root, '', 'ref') ?? '');
-            if (!root || !range) continue;
+            const range = parseA1Range(xmlAttr(root, '', 'ref') ?? '');
+            if (!range) continue;
             const list = xmlChild(root, SML_NS, 'tableColumns');
             const listed = list ? xmlChildren(list, SML_NS, 'tableColumn') : [];
             const columns = new Map<string, number>();

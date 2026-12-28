@@ -3,10 +3,11 @@
 // one's rectangle longer, so a sheet of alike rows is a few rectangles however many it has.
 
 import type { Span } from '@workspace/lib/sheets/ops';
+import type { OutputBudget } from '../book';
 
 export type WornSpan<T> = { rows: Span; columns: Span; worn: T };
 
-export function wornSpans<T>(charge: (cells: number, text: number) => void) {
+export function wornSpans<T>(charge: OutputBudget['charge']) {
     const spans: WornSpan<T>[] = [];
     let rows: Span = [0, 0];
     let row: WornSpan<T>[] = [];

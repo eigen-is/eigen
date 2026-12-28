@@ -23,6 +23,7 @@ import { odfAttr, odfChild, odfChildren, odfElements, odfName, styleNameOf } fro
 import type { OdfStyles } from '../../../odf/styles';
 import { lookup } from '../../../odf/styles';
 import { readTextProperties } from '../../../odf/text';
+import type { OutputBudget } from '../book';
 import type { Look } from '../grid';
 import { cellKey } from '../grid';
 import type { ReadCondition, ReadFormat, RuleKey, RuleNote, SheetRules } from '../rules';
@@ -51,7 +52,7 @@ type RulesContext = {
     // The file's validations by name.
     validations: ReadonlyMap<string, XmlElement>;
     // Throws past the budget. Each range counts as one cell, and text as its characters.
-    charge(cells: number, text: number): void;
+    charge: OutputBudget['charge'];
     lost: Lost;
     findSheet: SheetFinder;
     // The days from Eigen's day 0 to the file's, and the cells that show a date if there are any, by cellKey.

@@ -3,7 +3,7 @@
 // file holds is walked, never the row or column numbers. The xlsx reader calls it for each worksheet, after the links,
 // which land on a cell the grid may not hold.
 
-import { ERROR_LITERALS, parseA1Range } from '@workspace/formula/text';
+import { parseA1Range } from '@workspace/formula/text';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import type { CellLink } from '@workspace/lib/sheets';
 import { columnLabelToIndex, REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
@@ -16,9 +16,10 @@ import type { Lost } from '../../../document/transform/protocol';
 import { isOn, SML_NS } from '../../../ooxml/ooxml';
 import { DAYS_1904 } from '../../../ooxml/spreadsheetml';
 import { IMPORT_MESSAGES, TOO_MANY_CELLS } from '../../messages';
+import type { OutputBudget } from '../book';
 import type { Grid, GridCell, Look, RowLine } from '../grid';
 import { cellKey, showsEmpty, spanAt } from '../grid';
-import { finiteNumber, holdsResult, isoSerial, textLength, valueLength } from '../values';
+import { ERRORS, finiteNumber, holdsResult, isoSerial, textLength, valueLength } from '../values';
 import type { SharedString } from './strings';
 import { readString, sharedStringText } from './strings';
 import type { ThemePalette, XlsxLook } from './styles';
@@ -33,7 +34,7 @@ type GridContext = {
     palette: ThemePalette;
     // Called for each place the grid emits, with the characters it writes, for a rich string's runs, and for each
     // row's height and hidden flag; a linked place is charged already. Throws past the budget.
-    charge(cells: number, text: number): void;
+    charge: OutputBudget['charge'];
     // Called with the characters of each cell's value text, a rich string's runs too, which the workbook bounds.
     chargeValue(text: number): void;
     // The stored key of a file's formula at its cell, its defined names written in, or none for one too long to store.
@@ -116,8 +117,8 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Xlsx
             const under = rowLook ?? columnLook(c);
             const look = styleOf(element);
             const f = xmlChild(element, SML_NS, 'f');
-            const type = f && xmlAttr(f, '', 't');
-            if (f && (type === 'array' || type === 'dataTable')) end = parseA1Range(xmlAttr(f, '', 'ref') ?? '')?.end;
+            const type = xmlAttr(f, '', 't');
+            if (type === 'array' || type === 'dataTable') end = parseA1Range(xmlAttr(f, '', 'ref') ?? '')?.end;
             if (end && c <= end.column) filled.set(c, end.row);
             const read = readCell(element, look, context, formulaOf(f, r, c, shared, context));
             const link = context.links.get(key);
@@ -252,8 +253,6 @@ function formulaOf(
 }
 
 const WHOLE_ROW: Span = [0, REFERENCE_COLUMN_COUNT - 1];
-
-const ERRORS: ReadonlySet<string> = new Set(ERROR_LITERALS);
 
 // The letters of a cell reference, 1-based; the digits are the row's. Four letters are past the last column already,
 // so no more are read.
