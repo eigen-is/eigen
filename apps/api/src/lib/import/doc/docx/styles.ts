@@ -18,6 +18,7 @@ import {
     STYLE_NAMES,
     WORD_BORDER_STYLES,
 } from '../../../ooxml/wordml';
+import { CODE_CHARACTER_STYLES, CODE_PARAGRAPH_STYLES } from '../code-styles';
 import { hexColor, markColor } from '../colors';
 import type { Fonts, Script, Theme } from './fonts';
 import { FONT_SLOTS } from './fonts';
@@ -366,19 +367,9 @@ export function mergePara(...layers: ParaProps[]): ParaProps {
     return merged;
 }
 
-// The styles other writers set code in (Word's HTML ones, pandoc's Source Code and Verbatim Char), plus Eigen's own;
-// `Plain Text` is letters and survey routing, no code.
-export const CODE_PARAGRAPH_STYLES = [STYLE_NAMES.CodeBlock, 'HTML Preformatted', 'Source Code', 'Code', 'Macro Text'];
-export const CODE_CHARACTER_STYLES = [
-    STYLE_NAMES.Code,
-    'Verbatim Char',
-    'HTML Code',
-    'Source Text',
-    'Terminal',
-    'Code Char',
-    'HTML Typewriter',
-    'HTML Keyboard',
-];
+// The styles other writers set code in, plus Eigen's own.
+export const DOCX_CODE_PARAGRAPH_STYLES = [STYLE_NAMES.CodeBlock, ...CODE_PARAGRAPH_STYLES];
+export const DOCX_CODE_CHARACTER_STYLES = [STYLE_NAMES.Code, ...CODE_CHARACTER_STYLES];
 
 type Style = {
     id: string;
@@ -420,7 +411,7 @@ const ROLE_BY_NAME = new Map<string, Role>([
     [STYLE_NAMES.Subtitle.toLowerCase(), { kind: 'subtitle' }],
     [STYLE_NAMES.Quote.toLowerCase(), { kind: 'quote' }],
     ['intense quote', { kind: 'quote' }],
-    ...lowercase(CODE_PARAGRAPH_STYLES).map((name): [string, Role] => [name, { kind: 'code', language: null }]),
+    ...lowercase(DOCX_CODE_PARAGRAPH_STYLES).map((name): [string, Role] => [name, { kind: 'code', language: null }]),
     [STYLE_NAMES.Caption.toLowerCase(), { kind: 'caption' }],
     [STYLE_NAMES.TaskDone.toLowerCase(), { kind: 'taskDone' }],
     [STYLE_NAMES.HorizontalRule.toLowerCase(), { kind: 'hr' }],
@@ -428,7 +419,7 @@ const ROLE_BY_NAME = new Map<string, Role>([
     [STYLE_NAMES.PageBreak.toLowerCase(), { kind: 'structural' }],
 ]);
 
-const CODE_CHARACTER_NAMES = new Set(lowercase(CODE_CHARACTER_STYLES));
+const CODE_CHARACTER_NAMES = new Set(lowercase(DOCX_CODE_CHARACTER_STYLES));
 
 function roleOf({ name, language }: Style): Role | undefined {
     const level = headingLevel(name);
