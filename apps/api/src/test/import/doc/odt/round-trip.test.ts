@@ -95,6 +95,8 @@ const layer = (attrs: JSONContent['attrs'], ...content: JSONContent[]): JSONCont
     content,
 });
 
+const note = (...content: JSONContent[]): JSONContent => ({ type: 'footnote', attrs: { id: 'a' }, content });
+
 const doc = (...content: JSONContent[]): JSONContent => {
     const node = docSchema().nodeFromJSON({ type: 'doc', content });
     node.check();
@@ -439,6 +441,38 @@ test.each<[string, JSONContent[]]>([
             p(layer({ layout: 'wrap-right', outline: '3px double #00aa00', paddingX: 20, paddingY: 0 }, p('d')), 'e'),
             p(layer({ layout: 'front', offsetX: 330, offsetY: 60 }, figure({ width: 90, height: 45 }), p('f')), 'g'),
             table([td(p(layer({ outline: '1px solid #000000' }, p('h'))))]),
+        ],
+    ],
+    [
+        'notes, wherever their reference stands',
+        [
+            h(1, text('a'), note(p('one'))),
+            p(
+                'b',
+                note(p('two ', text('bold', 'bold'), link('c', null)), p('its second')),
+                ' goes on',
+                note(p('three')),
+            ),
+            quote(p('d', note(p('four')))),
+            ul(li(p('e', note(p('five'))))),
+            tasks(task(true, p('f', note(p('six'))))),
+            table([td(p('g', note(p(), p('seven'))))]),
+            p(note(p('eight'))),
+        ],
+    ],
+    [
+        'the formats, sizes and pictures of a note',
+        [
+            p(
+                'a',
+                note(
+                    formatted({ spaceBefore: 4, spaceAfter: 9, lineSpacing: 1.5, textAlign: 'center' }, 'b'),
+                    formatted({ indentLeft: 20, indentFirstLine: 10 }, 'c'),
+                    p(styled('large', { fontSize: 14 }), styled('as the text', { fontSize: 11 })),
+                    figure({ alignment: 'center' }),
+                ),
+            ),
+            table([td(p('a', note(figure({ width: 500, height: 250 })))), td(p('b')), td(p('c'))]),
         ],
     ],
     [

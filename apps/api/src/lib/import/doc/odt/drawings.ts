@@ -57,7 +57,7 @@ export function readDrawing(
         floats &&
         graphic(chain, 'style:wrap') === 'run-through' &&
         alone &&
-        !inBand &&
+        scope.story === 'body' &&
         scope.tables === 0 &&
         !scope.box &&
         (anchor !== 'page' || readCount(odfAttr(drawing, 'text:anchor-page-number'), 2) === 1);
@@ -178,8 +178,10 @@ function readPart(
     const embedded = odfElements(drawing).find((child) => EMBEDDED.has(odfName(child) ?? ''));
     if (embedded) {
         const object = reader.pkg.object(odfAttr(embedded, 'xlink:href'));
-        if (object?.kind === 'chart') readChartFrame(reader, drawing, object, spot, into, after);
-        else reader.lost('objects-dropped');
+        const isChart = object?.kind === 'chart';
+        // The editor puts no chart in a note.
+        if (isChart && scope.story !== 'note') readChartFrame(reader, drawing, object, spot, into, after);
+        else reader.lost(isChart ? 'charts-dropped' : 'objects-dropped');
         return;
     }
     const images = odfChildren(drawing, 'draw:image');

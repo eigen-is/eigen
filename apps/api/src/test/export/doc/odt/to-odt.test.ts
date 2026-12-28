@@ -341,6 +341,38 @@ test('a task opens with the checkbox a click changes, and no block after it does
     expect(boxes.map((box) => odfAttr(box, 'loext:unchecked-state'))).toEqual(['☐', '☐']);
 });
 
+describe('notes', () => {
+    const note = (...content: JSONContent[]): JSONContent => ({ type: 'footnote', attrs: { id: 'a' }, content });
+
+    test('each holds its number and its paragraphs, in the style of a note', () => {
+        const written = write([
+            { type: 'heading', attrs: { level: 1 }, content: [text('a'), note(p('one'))] },
+            { type: 'paragraph', content: [text('b'), note(p('two'), p('more')), text(' c')] },
+        ]);
+        const notes = all(written.content, 'text:note');
+        expect(notes.map((element) => odfAttr(element, 'text:note-class'))).toEqual(['footnote', 'footnote']);
+        expect(notes.map(textOf)).toEqual(['1one', '2twomore']);
+        const paragraphs = notes.flatMap((element) => all(element, 'text:p'));
+        expect(paragraphs.map((element) => odfAttr(element, 'text:style-name'))).toEqual(Array(3).fill('Footnote'));
+        expect(stated(written, 'Footnote', 'fo:font-size')).toBe('10pt');
+        expect(stated(written, 'Footnote_20_anchor', 'style:text-position')).toBe('super 58%');
+        expect(written.warnings).toEqual([]);
+    });
+
+    test('a forged one in a note is text there, and none in a box is a note', () => {
+        const nested = note({ type: 'paragraph', content: [text('b'), note(p('c'))] });
+        const { content } = write([{ type: 'paragraph', content: [text('a'), nested] }]);
+        expect(all(content, 'text:note').map(textOf)).toEqual(['1b c']);
+        const box = {
+            type: 'textBox',
+            attrs: { width: 100 },
+            content: [{ type: 'paragraph', content: [note(p('d'))] }],
+        };
+        const boxed = write([{ type: 'paragraph', content: [box] }]).content;
+        expect([all(boxed, 'text:note'), all(boxed, 'office:text').map(textOf)]).toEqual([[], ['d']]);
+    });
+});
+
 test('a list closes around a table, which stands where the text of its item does', () => {
     const items = [{ type: 'listItem', content: [p('a'), table([cell('b')]), p('c')] }];
     const written = write([{ type: 'bulletList', content: items }]);

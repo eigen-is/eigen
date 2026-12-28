@@ -16,6 +16,7 @@ import {
     LINK_LOOK,
     nodeLook,
     normalTextLook,
+    noteTextLook,
     QUOTE_LOOK,
     RULE_LOOK,
     SINGLE_LINE,
@@ -112,10 +113,11 @@ export const CAPTION: Kind = { type: 'caption', level: 0 };
 export const SPACER: Kind = { type: 'spacer', level: 0 };
 
 // The style a textblock takes where it stands.
-function namedStyle({ quotes, cell, done, pkg: { normal } }: Context, kind: Kind): NamedStyle {
+function namedStyle({ quotes, cell, done, note, pkg: { normal } }: Context, kind: Kind): NamedStyle {
     if (quotes > 0) return quoteStyle(quotes, kind, normal);
     const own = ownStyle(kind, normal);
     if (own) return own;
+    if (note) return noteStyle(normal);
     if (done) return doneStyle(normal);
     return cell ? { name: cell, parent: 'Standard', look: { before: 0, after: 0 } } : standardStyle(normal);
 }
@@ -128,6 +130,12 @@ function doneStyle(normal: NormalStyle): NamedStyle {
         look: standardStyle(normal).look,
         text: { strike, color: `#${color}` },
     };
+}
+
+// LibreOffice's own name.
+function noteStyle(normal: NormalStyle): NamedStyle {
+    const { sizePt, before, after, line } = noteTextLook(normal);
+    return { name: 'Footnote', parent: 'Standard', look: { before, after, line }, text: { sizePt } };
 }
 
 // The style of every kind but a plain paragraph.
@@ -322,6 +330,7 @@ export function commonStylesXml(normal: NormalStyle, ownStyles: ReadonlyMap<stri
         standardStyle(normal),
         ...OWN_KINDS.flatMap((kind) => ownStyle(kind, normal) ?? []),
         doneStyle(normal),
+        noteStyle(normal),
         quoteStyle(1, PARAGRAPH, normal),
         { ...cell, name: 'Table Contents' },
         { ...cell, name: 'Table Heading' },
@@ -333,9 +342,11 @@ export function commonStylesXml(normal: NormalStyle, ownStyles: ReadonlyMap<stri
         color: `#${CODE_LOOK.color}`,
         background: `#${CODE_LOOK.shading}`,
     });
+    const raised = textPropertiesXml({ position: 'superscript' });
     const link = textPropertiesXml({ color: `#${LINK_LOOK.color}`, underline: LINK_LOOK.underline });
     return [
         PARAGRAPH_DEFAULTS,
+        NOTES_CONFIGURATION,
         strokeResourcesXml(),
         ...named.map(namedStyleXml),
         ...ownStyles.values(),
@@ -343,6 +354,7 @@ export function commonStylesXml(normal: NormalStyle, ownStyles: ReadonlyMap<stri
             [CODE_STYLE, code],
             [LINK_STYLE, link],
             [VISITED_LINK_STYLE, link],
+            [NOTE_NUMBER_STYLE, raised],
         ].map(
             ([name = '', look]) =>
                 `<style:style style:name="${styleNameOf(name)}" style:display-name="${name}" style:family="text">${look}</style:style>`,
@@ -356,6 +368,12 @@ export function commonStylesXml(normal: NormalStyle, ownStyles: ReadonlyMap<stri
 
 // No line of a paragraph stands alone on a page, and a tab goes as far as in the docx.
 const PARAGRAPH_DEFAULTS = `<style:default-style style:family="paragraph"><style:paragraph-properties fo:orphans="2" fo:widows="2" style:tab-stop-distance="36pt"/></style:default-style>`;
+
+// LibreOffice's own name.
+const NOTE_NUMBER_STYLE = 'Footnote anchor';
+
+// The number is raised in the text and at the note, where a space follows it.
+const NOTES_CONFIGURATION = `<text:notes-configuration text:note-class="footnote" text:citation-style-name="${styleNameOf(NOTE_NUMBER_STYLE)}" text:citation-body-style-name="${styleNameOf(NOTE_NUMBER_STYLE)}" text:default-style-name="Footnote" style:num-format="1" style:num-suffix=" " text:start-value="0" text:footnotes-position="page" text:start-numbering-at="document"/>`;
 
 export const CODE_STYLE = 'Source Text';
 export const LINK_STYLE = 'Internet link';

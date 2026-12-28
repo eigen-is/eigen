@@ -34,11 +34,11 @@ export type Reader = {
     lost: Lost;
 };
 
-// Whether a flow is the document's or a header's or footer's, the tables and the flows of any kind around it, the width in
+// Whether a flow is the document's, a note's or a header's or footer's, the tables and the flows of any kind around it, the width in
 // px and the fill of the cell or box that holds it, whether that is a text box or a frame, and the space in px before the
 // paragraph a drawing hangs from.
 export type Scope = {
-    story: 'body' | 'band';
+    story: 'body' | 'note' | 'band';
     tables: number;
     flows: number;
     room: number | undefined;

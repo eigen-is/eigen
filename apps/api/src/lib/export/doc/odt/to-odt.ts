@@ -75,6 +75,7 @@ export function writeOdt(
 ): Uint8Array {
     const images = packageImages(media, 'Pictures');
     const automatic = stylePool();
+    const column = pageColumnWidth(pageTwips(page));
     const flow: Context = {
         pkg: {
             normal,
@@ -85,11 +86,13 @@ export function writeOdt(
             highlight: codeHighlighter(),
             images,
             charts: [],
+            notes: 0,
+            column,
             publicOrigin,
             pageless: page.pageless,
             lost,
         },
-        column: pageColumnWidth(pageTwips(page)),
+        column,
         indent: 0,
         quotes: 0,
         numbered: 0,

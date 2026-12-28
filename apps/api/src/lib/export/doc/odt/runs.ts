@@ -1,9 +1,8 @@
 // The odt writer's text: a textblock's inline nodes as OpenDocument text, each look a span in an automatic style and
-// each link one text:a around the text that shares it. What stands in a line in Eigen but holds blocks and has no form
-// yet, a footnote, gives them back to stand after the paragraph.
+// each link one text:a around the text that shares it. A note's paragraphs stand where its reference does.
 
 import type { JSONContent } from '@tiptap/core';
-import { readPageNumberKind } from '@workspace/lib/docs/eigendoc';
+import { flattenNestedStories, readPageNumberKind } from '@workspace/lib/docs/eigendoc';
 import { escapeXml } from '@workspace/lib/xml';
 import { readStoredEquation } from '../../../document/equation';
 import { CODE_LOOK, cssPt, SMALL_LOOK } from '../../../document/looks';
@@ -16,8 +15,7 @@ import { linkedRuns } from '../links';
 import { highlightFill, storedTextStyle } from '../marks';
 import { figureXml } from './drawings';
 import type { Context } from './package';
-import type { Block } from './paragraphs';
-import { blocksOf } from './paragraphs';
+import { flowXml } from './paragraphs';
 import type { Face } from './styles';
 import { CODE_STYLE, LINK_STYLE, VISITED_LINK_STYLE } from './styles';
 import { textBoxXml } from './text-boxes';
@@ -26,12 +24,7 @@ import { textBoxXml } from './text-boxes';
 // a heading's or a title's size, which sizes the code in it, and the face it draws in. `node` is that textblock.
 type TextblockLook = { node: JSONContent; italic: boolean; sizePt: number | undefined; face: Face };
 
-export function runsXml(
-    nodes: JSONContent[],
-    context: Context,
-    textblock: TextblockLook,
-): { xml: string; after: Block[] } {
-    const after: Block[] = [];
+export function runsXml(nodes: JSONContent[], context: Context, textblock: TextblockLook): string {
     // A space at the start, or after a break or a picture, is one a reader drops unless it is an element.
     let collapsing = true;
     const inlineXml = (node: JSONContent): string => {
@@ -54,12 +47,14 @@ export function runsXml(
             const field = PAGE_NUMBER_FIELDS[readPageNumberKind(node.attrs?.['kind'])];
             return `<${field}>1</${field}>`;
         }
+        if (node.type === 'footnote') {
+            collapsing = false;
+            return noteXml(node, context.pkg);
+        }
         collapsing = true;
         if (node.type === 'hardBreak') return '<text:line-break/>';
         if (node.type === 'figure' || node.type === 'chart') return figureXml(node, textblock.node, context);
         if (node.type === 'textBox') return textBoxXml(node, textblock.node, context);
-        context.pkg.lost('blocks-flattened');
-        for (const block of blocksOf(node.content ?? [], context)) after.push(block);
         return '';
     };
 
@@ -77,7 +72,15 @@ export function runsXml(
         const text = `<text:span ${style}>${run}</text:span>`;
         xml += `<text:a xlink:type="simple" xlink:href="${escapeXml(link.href)}"${title} ${style} ${visited}>${text}</text:a>`;
     }
-    return { xml, after };
+    return xml;
+}
+
+// A program numbers the notes itself. A note in a note is text there.
+function noteXml(node: JSONContent, pkg: Context['pkg']): string {
+    const number = ++pkg.notes;
+    const context: Context = { pkg, column: pkg.column, indent: 0, quotes: 0, numbered: 0, closing: 0, note: true };
+    const paragraphs = flowXml(flattenNestedStories(node).content ?? [], context);
+    return `<text:note text:note-class="footnote"><text:note-citation>${number}</text:note-citation><text:note-body>${paragraphs}</text:note-body></text:note>`;
 }
 
 const MARKS = new Map<string, (attrs: Record<string, unknown>, textblock: TextblockLook) => TextProperties>([

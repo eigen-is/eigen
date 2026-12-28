@@ -1,6 +1,6 @@
 // The odt reader's text: a paragraph's pieces as the doc's inline nodes, each in the marks for what its spans and its
-// paragraph give it. The pictures stand in the line, and the blocks a text box or a note holds come after the
-// paragraph. The paragraph walk calls it for each paragraph and heading.
+// paragraph give it. The pictures and the notes stand in the line, and the blocks a text box holds elsewhere come
+// after the paragraph. The paragraph walk calls it for each paragraph and heading.
 
 import { isDeepStrictEqual } from 'node:util';
 import type { JSONContent } from '@tiptap/core';
@@ -20,7 +20,7 @@ import { LINK_LOOKS, LINK_STYLE_COLORS, lookMarks, textColor } from '../marks';
 import type { Block } from './assemble';
 import { readDrawing } from './drawings';
 import type { Reader, Scope } from './package';
-import { readBlocks, scopeInside } from './paragraphs';
+import { readBlocks, readNote, scopeInside } from './paragraphs';
 import type { TextLook } from './styles';
 import { fontSizeOf, hexOf } from './styles';
 
@@ -47,10 +47,12 @@ export function readInlines(
             const kind = PAGE_NUMBER_KINDS.find((kind) => PAGE_NUMBER_FIELDS[kind] === name);
             if (kind) inlines.push({ type: 'pageNumber', attrs: { kind } });
             else if (name === 'text:note') {
-                // Eigen reads no footnotes from an odt yet, so a note's text stands after its paragraph.
-                reader.lost('blocks-flattened');
                 const body = odfChild(piece.element, 'text:note-body');
-                if (body) readBlocks(reader, odfElements(body), after, scopeInside(scope));
+                const blocks = body ? odfElements(body) : [];
+                // A header holds no note, and a note in a note is more of its text.
+                if (scope.story === 'band') reader.lost('band-content-dropped');
+                else if (scope.story === 'note') readBlocks(reader, blocks, after, scopeInside(scope));
+                else inlines.push(readNote(reader, blocks, scope));
             } else readDrawing(reader, piece.element, inlines, after, scope);
         } else {
             const marks = marksOf(reader, piece, piece.link && targetOf(piece.link), look, scope.fill);

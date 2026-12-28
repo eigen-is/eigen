@@ -162,7 +162,7 @@ function textblockOf(node: JSONContent, context: Context): Block[] {
     const pieces = piecesOf(content, context);
     // A heading that a figure splits is one in the navigator.
     const headed = type === 'heading' ? pieces.findIndex((piece) => !frameInFlow(piece, context)) : -1;
-    return pieces.flatMap((piece, index) => {
+    return pieces.map((piece, index) => {
         const [first, last] = [index === 0, index === pieces.length - 1];
         const figure = frameInFlow(piece, context);
         // The pieces share the space around the textblock, with none between them, and its first line its indent. The
@@ -178,12 +178,12 @@ function textblockOf(node: JSONContent, context: Context): Block[] {
                 after: last ? below : 0,
             },
         );
-        const { xml, after } = runsXml(piece, context, look);
+        const xml = runsXml(piece, context, look);
         const block =
             index === headed
                 ? `<text:h text:style-name="${style}" text:outline-level="${level}">${xml}</text:h>`
                 : paragraphXml(style, (first ? checkbox : '') + xml);
-        return [{ xml: block }, ...after];
+        return { xml: block };
     });
 }
 

@@ -25,6 +25,10 @@ type Package = {
     highlight: CodeHighlighter;
     images: PackageImages;
     charts: OdfPackageFile[];
+    // How many notes it wrote.
+    notes: number;
+    // The width of the body, in twips, which a note has wherever its reference stands.
+    column: number;
     publicOrigin: string | undefined;
     pageless: boolean;
     lost: Lost;
@@ -57,6 +61,8 @@ export type Context = {
     // The paper's width in px, which a figure in front of or behind the text may take, and a column of a page-less doc's
     // table. None where neither reaches past the text, such as in a header, a cell or a text box.
     positions?: number;
+    // Whether a note holds it, whose paragraphs have a style of their own.
+    note?: true;
     // The alignment that cell gives a paragraph that states none.
     align?: OwnFormat['align'];
     done?: boolean;

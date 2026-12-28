@@ -1,8 +1,8 @@
-// The odt reader's walk through a flow of blocks: the body, a header, a table cell or a text box. Each paragraph,
+// The odt reader's walk through a flow of blocks: the body, a header, a table cell, a note or a text box. Each paragraph,
 // heading, list and table becomes a block, and what only wraps blocks, such as a section, is read through.
 
 import type { JSONContent } from '@tiptap/core';
-import { isFigureFrameNode, ptToPx } from '@workspace/lib/docs/eigendoc';
+import { isFigureFrameNode, newStoryId, ptToPx } from '@workspace/lib/docs/eigendoc';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
 import { CODE_LOOK, TASK_DONE_LOOK } from '../../../document/looks';
@@ -17,11 +17,12 @@ import { isLightNeutral, markColor } from '../colors';
 import { isFigureOnly, isFrameOnly, isInFlowFigure } from '../figures';
 import { dropOwn, isSmallPrint } from '../marks';
 import { openingCheckbox, trimStart } from '../tasks';
+import { storyParagraphs } from '../text-boxes';
 import type { Block, ParagraphBlock } from './assemble';
 import { assembleBlocks, captionOf, isPageBreak, placePageBreak, placeTable, placeTask, quoteBlock } from './assemble';
 import { readDrawing } from './drawings';
 import type { Around } from './numbering';
-import { outlineLabel, readList, UNLISTED } from './numbering';
+import { freshCounts, outlineLabel, readList, UNLISTED } from './numbering';
 import type { Reader, Scope } from './package';
 import { FIELDS, readInlines } from './runs';
 import type { Edges, Place, Role, TextLook } from './styles';
@@ -70,6 +71,21 @@ export function readFlow(reader: Reader, elements: XmlElement[], scope: Scope): 
     return assembleBlocks(blocks);
 }
 
+// An endnote is a footnote too: Google Docs has none. A note holds paragraphs alone.
+export function readNote(reader: Reader, elements: XmlElement[], scope: Scope): JSONContent {
+    const { flows } = scopeInside(scope);
+    const blocks = readFlow({ ...reader, ...freshCounts() }, elements, {
+        story: 'note',
+        tables: 0,
+        flows,
+        room: undefined,
+    });
+    const paragraphs = blocks.flatMap(storyParagraphs);
+    trimStart(paragraphs[0]?.content ?? []);
+    const content = paragraphs.length > 0 ? paragraphs : [{ type: 'paragraph' }];
+    return { type: 'footnote', attrs: { id: newStoryId() }, content };
+}
+
 // Reads the elements onto the end of `into`. Anything else a flow may hold, such as a tracked deletion, is left out.
 export function readBlocks(
     reader: Reader,
@@ -84,7 +100,8 @@ export function readBlocks(
             const opensItem = around.level > 0 && !around.continues && index === 0;
             readParagraph(reader, element, into, scope, {
                 first: into.length === 0 && scope.flows === 0,
-                free: around.level === 0 && scope.flows === 0,
+                free: around.level === 0 && scope.tables === 0 && !scope.box,
+                inNote: scope.story === 'note',
                 opensItem,
                 edge: around.text,
             });
@@ -127,7 +144,7 @@ function readParagraph(reader: Reader, element: XmlElement, into: Block[], scope
     if (paged && edges.breaks.before && !place.first) placePageBreak(role.quote, into);
     // An item's text takes its look from the list.
     const fill = place.opensItem ? undefined : edges.fill;
-    const code = codeOf(reader, pieces, textLook(chain, role, reader.normal.style), role, fill);
+    const code = codeOf(reader, pieces, textLook(chain, role, reader.normal.style, place.inNote), role, fill);
     // Its break ends what floats beside the text above.
     if (role.type === 'spacer' && pieces.every(({ kind }) => kind === 'break'))
         into.push({ kind: 'spacer', quote: role.quote });
@@ -153,7 +170,7 @@ function readTextblock(
     const isBody = !isListed && !label && UNLISTED.has(stated.type) && isBodySized(pieces, chain, normal.style.size);
     const role: Role =
         isBody || stated.type === 'codeBlock' || stated.type === 'spacer' ? { ...stated, type: 'paragraph' } : stated;
-    const look = textLook(chain, role, normal.style);
+    const look = textLook(chain, role, normal.style, place.inNote);
     const { inlines, after } = readInlines(reader, pieces, look, {
         ...scope,
         spaceBefore: ptToPx(spaceBeforeOf(chain)),
