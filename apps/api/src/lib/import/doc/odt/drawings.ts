@@ -4,13 +4,15 @@
 
 import type { JSONContent } from '@tiptap/core';
 import { CHART_DEFAULT_SIZE, CHART_MAX_SIDE } from '@workspace/lib/charts';
-import { ptToPx, pxToPt } from '@workspace/lib/docs/eigendoc';
+import { pagePx, ptToPx, pxToPt } from '@workspace/lib/docs/eigendoc';
 import { CHART_NOT_IMPORTED, droppedChart } from '../../../charts/file-chart';
 import type { XmlElement } from '../../../core/xml';
+import type { OdfName } from '../../../odf/odf';
 import { odfAttr, odfChild, odfChildren, odfElements, odfName, odfText, readLength } from '../../../odf/odf';
 import { readOdfChart } from '../../../odf/odf-chart';
 import type { OdfObject } from '../../../odf/package';
 import { packagePath } from '../../../odf/package';
+import type { StyleChain } from '../../../odf/styles';
 import { IMAGE_TYPES, PICTURE_NOT_IMPORTED } from '../../media';
 import { odfMediaPart } from '../../odf-media';
 import { pictureSize, UNSIZED } from '../figures';
@@ -20,7 +22,9 @@ import { readBlocks, scopeInside } from './paragraphs';
 
 const EMBEDDED = new Set(['draw:object', 'draw:object-ole', 'draw:floating-frame', 'draw:plugin', 'draw:applet']);
 
-// Puts the figures of a draw element on `into`, in order, and the blocks its text boxes hold on `after`.
+// Puts the figures of a draw element on `into`, in order, and the blocks its text boxes hold on `after`. A header or
+// footer holds a picture in its line alone: beside or over the text it would cover the page's body. One behind the
+// text, such as a letterhead or a watermark, is left out, as in the line it would push the body off the page.
 export function readDrawing(
     reader: Reader,
     drawing: XmlElement,
@@ -28,10 +32,39 @@ export function readDrawing(
     after: Block[],
     scope: Scope,
 ): void {
+    const floats = scope.story === 'band' && odfAttr(drawing, 'text:anchor-type') !== 'as-char';
+    const style = floats ? reader.styles.chain('graphic', odfAttr(drawing, 'draw:style-name')) : undefined;
+    if (style?.property('style:graphic-properties', 'style:run-through') === 'background') {
+        reader.lost('band-content-dropped');
+        return;
+    }
+    const from = into.length;
+    readShown(reader, drawing, into, after, scope);
+    if (!style) return;
+    const alignment = alignmentOf(reader, drawing, style);
+    for (const node of into.slice(from)) {
+        node.attrs = { ...node.attrs, alignment };
+        reader.lost('band-images-unanchored');
+    }
+}
+
+// The side of the text column a drawing beside or over the text stands at.
+function alignmentOf(reader: Reader, drawing: XmlElement, style: StyleChain): 'left' | 'center' | 'right' {
+    const property = (name: OdfName) => style.property('style:graphic-properties', name);
+    const named = property('style:horizontal-pos');
+    if (named === 'left' || named === 'center' || named === 'right') return named;
+    const { margin } = pagePx(reader.page);
+    const x = ptToPx(readLength(odfAttr(drawing, 'svg:x')) ?? 0);
+    const start = property('style:horizontal-rel') === 'page' ? -margin.left : 0;
+    const middle = start + x + (sideOf(drawing, 'svg:width') ?? 0) / 2;
+    return middle > reader.columnPx / 2 ? 'right' : 'left';
+}
+
+function readShown(reader: Reader, drawing: XmlElement, into: JSONContent[], after: Block[], scope: Scope): void {
     const name = odfName(drawing);
     const children = odfElements(drawing);
     if (name === 'draw:g' || name === 'draw:a') {
-        for (const child of children) readDrawing(reader, child, into, after, scope);
+        for (const child of children) readShown(reader, child, into, after, scope);
         return;
     }
     const embedded = children.find((child) => EMBEDDED.has(odfName(child) ?? ''));
@@ -50,7 +83,7 @@ export function readDrawing(
     const box = odfChild(drawing, 'draw:text-box');
     const boxed: Block[] = [];
     readBlocks(reader, box ? odfElements(box) : children, boxed, scopeInside(scope));
-    const filled = boxed.filter((block) => block.kind === 'list' || block.node.content);
+    const filled = boxed.filter((block) => (block.kind === 'block' ? block.node.content : block.kind === 'list'));
     if (filled.length > 0) reader.lost('text-simplified');
     for (const block of filled) after.push(block);
 }

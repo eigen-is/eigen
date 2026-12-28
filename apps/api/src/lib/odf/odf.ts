@@ -198,6 +198,32 @@ export function colorAndOpacity(color: string, opacity = 1): { color: string; op
     return { color: digits.toLowerCase(), opacity: channels.alpha * opacity };
 }
 
+// The three widths a border may name in place of a length. Excel names the first and the last, and writes 2pt between.
+const BORDER_WIDTHS: ReadonlyMap<string, number> = new Map([
+    ['thin', 1],
+    ['medium', 2],
+    ['thick', 3],
+]);
+
+// One side of a border, its width in points and its style as the file names it, such as solid or dash-dot. None for one
+// that draws nothing.
+export function readBorder(value: string | undefined): { width: number; style: string; color: string } | undefined {
+    const words = value?.slice(0, 64).trim().split(/\s+/) ?? [];
+    const width = firstOf(words, (word) => BORDER_WIDTHS.get(word) ?? readLength(word)) ?? 1;
+    const style = words.find((word) => /^[a-z]+(-[a-z]+)*$/.test(word) && !BORDER_WIDTHS.has(word));
+    if (!style || style === 'none' || style === 'hidden' || width <= 0) return undefined;
+    return { width, style, color: firstOf(words, (word) => readColor(word)) ?? '#000000' };
+}
+
+// The first value `read` finds in the items, in their order.
+export function firstOf<T, V>(items: readonly T[], read: (item: T) => V | undefined): V | undefined {
+    for (const item of items) {
+        const value = read(item);
+        if (value !== undefined) return value;
+    }
+    return undefined;
+}
+
 // A count such as the spaces of a text:s or the columns a cell spans: one where the file says nothing it can mean, and
 // `most` where it says more.
 export function readCount(value: string | undefined, most: number): number {

@@ -2,11 +2,10 @@
 // the title, with their values from eigen-prose.css. stylesXml writes them once per export, and the paragraphs name
 // them by id.
 
-import { fontLineHeight } from '@workspace/lib/constants/fonts';
 import type { NormalStyle } from '@workspace/lib/docs/eigendoc';
+import { codeBlockStyleName } from '../../../document/code-block';
 import { cssColorToHex } from '../../../document/colors';
 import {
-    autoLine,
     BODY,
     boxSide,
     CAPTION_LOOK,
@@ -18,9 +17,8 @@ import {
     LINK_LOOK,
     normalTextLook,
     noteTextLook,
-    proseBorder,
-    proseColor,
     QUOTE_LOOK,
+    RULE_LOOK,
     TASK_DONE_LOOK,
     TITLE_LOOKS,
     TITLE_SELECTORS,
@@ -30,7 +28,7 @@ import {
 import { proseValue, proseValueIfSet } from '../../../document/prose-css';
 import { W_NS } from '../../../ooxml/ooxml';
 import type { StyleId } from '../../../ooxml/wordml';
-import { codeBlockStyle, headingStyleName, JUSTIFICATION, STYLE_NAMES, tocStyleName } from '../../../ooxml/wordml';
+import { headingStyleName, JUSTIFICATION, STYLE_NAMES, tocStyleName } from '../../../ooxml/wordml';
 import type { Package } from './package';
 import type { ParagraphProps } from './paragraphs';
 import { pPrXml, TITLE_STYLES } from './paragraphs';
@@ -91,6 +89,11 @@ function styleXml(style: StyleDef): string {
 
 const TOC_ENTRY = '.eigen-prose nav[data-type="table-of-contents"]';
 
+// A code block's language is kept in a hidden style of its own, based on Code Block.
+export function codeBlockStyle(language: string): { id: `CodeBlock-${string}`; name: string } {
+    return { id: `CodeBlock-${language}`, name: codeBlockStyleName(language) };
+}
+
 // A 1 pt line for paragraphs that hold no text of their own: a bare one is a full Normal line.
 export const HAIRLINE_TWIPS = 20;
 
@@ -126,10 +129,6 @@ export function styleDefinitions(
     const body = normalTextLook(normal);
     const note = noteTextLook(normal);
     const before = normal.spaceBefore > 0 ? { before: 0 } : {};
-    const codePt = cssPt(proseValue('.eigen-prose pre code', 'font-size'), BODY.sizePt);
-    const codeMargin = proseValue('.eigen-prose pre', 'margin');
-    const rule = { ...proseBorder('.eigen-prose hr', 'border-top'), space: 1 };
-    const ruleMargin = proseValue('.eigen-prose hr', 'margin');
     const titles = TITLE_STYLES.map(({ type, id, uiPriority }): StyleDef => {
         const { sizePt, before, after, line, tracking } = textMetrics(TITLE_SELECTORS[type], normal.size);
         return {
@@ -257,14 +256,9 @@ export function styleDefinitions(
                 pBdr: CODE_BLOCK_LOOK.borders,
                 shading: CODE_BLOCK_LOOK.fill,
                 spacing: {
-                    before: twips(cssPt(boxSide(codeMargin, 'top'), BODY.sizePt)),
-                    after: twips(cssPt(boxSide(codeMargin, 'bottom'), BODY.sizePt)),
-                    // A code block's CSS line is a multiple of its size, and Word's of its font's own line at the size
-                    // Word rounds to.
-                    line: autoLine(
-                        (Number(proseValue('.eigen-prose pre', 'line-height')) * codePt) /
-                            ((halfPoints(codePt) / 2) * fontLineHeight(CODE_LOOK.font)),
-                    ),
+                    before: CODE_BLOCK_LOOK.before,
+                    after: CODE_BLOCK_LOOK.after,
+                    line: CODE_BLOCK_LOOK.line,
                 },
                 ind: { left: CODE_BLOCK_LOOK.indent, right: CODE_BLOCK_LOOK.indent },
                 // Only the box's ends take the margin, and the lines' borders merge into one box.
@@ -272,8 +266,8 @@ export function styleDefinitions(
             },
             rPr: {
                 font: CODE_LOOK.font,
-                color: proseColor('.eigen-prose pre code', 'color'),
-                size: halfPoints(codePt),
+                color: CODE_BLOCK_LOOK.color,
+                size: halfPoints(CODE_BLOCK_LOOK.sizePt),
             },
         },
         {
@@ -298,11 +292,11 @@ export function styleDefinitions(
             name: STYLE_NAMES.HorizontalRule,
             basedOn: 'Normal',
             pPr: {
-                pBdr: { bottom: rule },
+                pBdr: { bottom: { ...RULE_LOOK.border, space: 1 } },
                 spacing: {
                     ...HAIRLINE.pPr?.spacing,
-                    before: twips(cssPt(boxSide(ruleMargin, 'top'), BODY.sizePt)),
-                    after: twips(cssPt(boxSide(ruleMargin, 'bottom'), BODY.sizePt)),
+                    before: RULE_LOOK.before,
+                    after: RULE_LOOK.after,
                 },
             },
             rPr: HAIRLINE.rPr,

@@ -117,6 +117,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 - `namespaceDeclarations(prefixes): string`.
 - `readLength(value): number | undefined` and `pt(points): string`: a length in points.
 - `readShare(value): number | undefined` and `percentOf(share): string`: a share such as an opacity, from 0 to 1.
+- `readBorder(value)`: a side of a border as its width in points, its style as the file names it, and its color.
 - `readColor(value, opacity?): string | undefined` and `colorAndOpacity(color, opacity?)`: a color with its opacity in it, as Eigen stores one, and the two apart, as a file states them.
 - `readCount(value, most): number`: a repeat, a span or a level, 1 where the file says nothing it can mean and `most` where it says more.
 - `styleNameOf(displayName): string`, `displayNameOf(styleName): string`: `Heading 1` and `Heading_20_1`.
@@ -129,24 +130,24 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 - `addObject(files, kind, content): string`: adds an object's folder, content and styles to the package's objects, and returns the `draw:object` that shows it.
 - `packagePath(href): string | undefined`: the file inside the package a link names.
 - `odfRoot(local, prefixes, xml): string`: a part's root element. `odfRootStart(local, prefixes)` is its start tag alone, for a part written in pieces. A sheet with formulas declares `of` too, the prefix of their text.
-- `writePackage({ mimetype, title, content, styles, settings, files }): Uint8Array`: `content` is whole or a function that gives it in pieces. A file that is no picture states its own `type` for the manifest, as does the folder of an object, an entry without data. `settings` are LibreOffice's own compatibility settings. Once a file states one, LibreOffice reads each it leaves out as its first versions behaved, so a writer states all it relies on.
+- `writePackage({ mimetype, title, content, styles, settings, view?, files }): Uint8Array`: `content` is whole or a function that gives it in pieces. A file that is no picture states its own `type` for the manifest, as does the folder of an object, an entry without data. `settings` are LibreOffice's own compatibility settings. Once a file states one, LibreOffice reads each it leaves out as its first versions behaved, so a writer states all it relies on. `view` is how LibreOffice opens the file, such as in its web view.
 
 ### styles.ts
 
 - `odfStyles(part, stylesPart): OdfStyles`: the styles the part's elements name, its own automatic ones first.
-- `OdfStyles`: `chain(family, name): StyleChain`, `listLevel(name, level): XmlElement | undefined` and `dataStyle(name): XmlElement | undefined`, a number format's. `drawing(kind, name)` is a marker, a dash, a gradient or a hatch a style names, and `bundledFont(name)` the font of Eigen's a font face or a family stands for.
-- `StyleChain`: `styles`, a style and its parents, nearest first. `property(group, ...names)` is the first value one of them states, or else what `style:default-style` states for the family. A `text` chain skips those defaults, as a span takes the look of the text around it. `direct.property(…)` asks the automatic style alone. `listLevel(level)` is a level of the list a drawing's style holds in itself.
+- `OdfStyles`: `chain(family, name): StyleChain`, `listLevel(name, level): XmlElement | undefined` and `dataStyle(name): XmlElement | undefined`, a number format's. `drawing(kind, name)` is a marker, a dash, a gradient or a hatch a style names, and `bundledFont(name)` the font of Eigen's a font face or a family stands for, or the one of its kind where Eigen knows no such family.
+- `StyleChain`: `styles`, a style and its parents, nearest first. `property(group, ...names)` is the first value one of them states, or else what `style:default-style` states for the family. A `text` chain skips those defaults, as a span takes the look of the text around it. `direct.property(…)` asks the automatic style alone, and `named.property(…)` all but that one. `listLevel(level)` is a level of the list a drawing's style holds in itself.
 
 ### style-pool.ts
 
-- `stylePool(): StylePool`: `use(prefix, write)` returns the name of the style `write` gives, the same name for the same look. `xml()` is every style made.
+- `stylePool(mark?): StylePool`: `mark` opens each name, for a pool of `styles.xml` beside the one of `content.xml`. `use(prefix, write)` returns the name of the style `write` gives, the same name for the same look. `xml()` is every style made.
 
 ### text.ts
 
-- `readText(paragraph, styles, whiteSpace?, fields?): TextPiece[]`: the paragraph as pieces in order: text with its look and link, one piece until either changes, a break, or an object such as a drawing, which each format reads its own way. White space collapses as the standard says, except in a spreadsheet's cell (`'kept'`), where LibreOffice writes it raw and reads it raw. `fields` is what a field shows here, such as a slide's number; any other shows the text it holds.
+- `readText(paragraph, styles, whiteSpace?, fields?): TextPiece[]`: the paragraph as pieces in order: text with its look, its link and the styles of its spans, one piece until one changes, a break, or an object such as a drawing, which each format reads its own way. White space collapses as the standard says, except in a spreadsheet's cell (`'kept'`), where LibreOffice writes it raw and reads it raw. `fields` is what a field shows here, such as a slide's number, or null for one the reader gets as an object. Any other shows the text it holds.
 - `readTextProperties(chain): TextProperties`: what a chain says of a run's look.
 - `readTextColor(chain): string | undefined`: the color of a run as `#RRGGBB`, or none for the program's own text color.
-- `textXml(text, collapsing): string`, `textPropertiesXml(properties): string`, `fontFacesXml(fonts): string`.
+- `textXml(text, collapsing): string`, `textPropertiesXml(properties): string`, `fontFacesXml(fonts, files?): string`. `files` are the font files the package carries for a font, by their paths in it.
 
 ### data-styles.ts
 
@@ -183,7 +184,7 @@ A biome rule keeps the parser and the finders of `core/xml` out of the OpenDocum
 - The manifest is read for encryption before any content is parsed.
 - `packagePath` returns nothing for a link that leaves the package, so nothing is ever fetched and no path climbs out.
 - An object's reader gets its parts and not the package, so an object inside an object is never opened. Each part is parsed once however many frames show it, but read for each frame, and charged for each.
-- A style chain keeps the answer to each question, since most paragraphs of a real file ask the same of a few styles: without it the largest odt spends two and a half times as much. A chain is charged 500 units when it is made, for the memory it keeps: a file may hold a million styles. A chain holds 32 styles at most, so a loop ends.
+- A style chain keeps the answer to each question, since most paragraphs of a real file ask the same of a few styles: without it the largest odt spends two and a half times as much. A chain is charged 125 units when it is made, for the memory it keeps: a file may hold a million styles. A chain holds 32 styles at most, so a loop ends.
 
 ## What it does not do
 

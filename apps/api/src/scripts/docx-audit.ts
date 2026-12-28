@@ -32,8 +32,8 @@ import type { Fonts, Script } from '../lib/import/doc/docx/fonts';
 import { FONT_SLOTS, fontMark, readFontTable, readTheme } from '../lib/import/doc/docx/fonts';
 import type { docxToPmJson } from '../lib/import/doc/docx/from-docx';
 import { descendants } from '../lib/import/doc/docx/package';
-import { isBodySizedRun } from '../lib/import/doc/docx/paragraphs';
-import { CODE_CHARACTER_STYLES, CODE_PARAGRAPH_STYLES } from '../lib/import/doc/docx/styles';
+import { DOCX_CODE_CHARACTER_STYLES, DOCX_CODE_PARAGRAPH_STYLES } from '../lib/import/doc/docx/styles';
+import { isBodySizedRun } from '../lib/import/doc/marks';
 import {
     A_NS,
     C_NS,
@@ -240,8 +240,8 @@ const TITLE_NAMES = new Map<string, TitleType>([
     [STYLE_NAMES.Title.toLowerCase(), 'title'],
     [STYLE_NAMES.Subtitle.toLowerCase(), 'subtitle'],
 ]);
-const CODE_BLOCK_STYLES = new Set(CODE_PARAGRAPH_STYLES.map((name) => name.toLowerCase()));
-const CODE_STYLES = new Set(CODE_CHARACTER_STYLES.map((name) => name.toLowerCase()));
+const CODE_BLOCK_STYLES = new Set(DOCX_CODE_PARAGRAPH_STYLES.map((name) => name.toLowerCase()));
+const CODE_STYLES = new Set(DOCX_CODE_CHARACTER_STYLES.map((name) => name.toLowerCase()));
 const SKIPPED_NOTES = new Set<string>(NOTE_SEPARATORS);
 // The link look's colors, apart from the reader's so the audit never grades the reader by itself.
 const LINK_STYLE_COLORS = new Set(['2563EB', '1155CC', '0563C1', '0000FF', '000080']);

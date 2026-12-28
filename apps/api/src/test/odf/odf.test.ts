@@ -12,6 +12,7 @@ import {
     odfName,
     odfText,
     pt,
+    readBorder,
     readCount,
     readLength,
     styleNameOf,
@@ -52,6 +53,26 @@ describe('lengths', () => {
     test('points are written without a rest of a division', () => {
         expect([pt(12), pt(1 / 3), pt(0.1 + 0.2)]).toEqual(['12pt', '0.333pt', '0.3pt']);
     });
+});
+
+describe('a side of a border', () => {
+    test.each<[string, ReturnType<typeof readBorder>]>([
+        ['0.74pt solid #C00000', { width: 0.74, style: 'solid', color: '#c00000' }],
+        ['thin solid #000000', { width: 1, style: 'solid', color: '#000000' }],
+        ['thick double-thin #0000ff', { width: 3, style: 'double-thin', color: '#0000ff' }],
+        ['#00ff00  dash-dot 2pt', { width: 2, style: 'dash-dot', color: '#00ff00' }],
+        ['medium dashed', { width: 2, style: 'dashed', color: '#000000' }],
+        ['solid', { width: 1, style: 'solid', color: '#000000' }],
+    ])('%s', (value, side) => {
+        expect(readBorder(value)).toEqual(side);
+    });
+
+    test.each([undefined, '', 'none', 'hidden', '0pt solid #000000', '1pt', `${'1'.repeat(100)}pt solid`])(
+        '%p draws nothing',
+        (value) => {
+            expect(readBorder(value)).toBeUndefined();
+        },
+    );
 });
 
 test.each([

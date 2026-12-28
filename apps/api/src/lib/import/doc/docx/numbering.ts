@@ -4,8 +4,9 @@
 import { truncateText } from '@workspace/lib/validation';
 import type { XmlElement } from '../../../core/xml';
 import { hasXmlName, xmlElements } from '../../../core/xml';
+import { spellListNumber } from '../../../document/list-number';
 import { W_NS } from '../../../ooxml/ooxml';
-import { LIST_LEVELS, spellNumber } from '../../../ooxml/wordml';
+import { LIST_LEVELS, LIST_TYPES } from '../../../ooxml/wordml';
 import { symbolOf } from './fonts';
 import { onOff, roundedInt, w, wChild } from './package';
 import type { ParaProps, Styles } from './styles';
@@ -195,4 +196,11 @@ function readLevel(lvl: XmlElement): Level {
         style: w(wChild(lvl, 'pStyle'), 'val'),
         legal: onOff(wChild(lvl, 'isLgl')) ?? false,
     };
+}
+
+// A number as a level of that numFmt shows it.
+function spellNumber(value: number, format: string): string {
+    if (format === 'bullet' || format === 'none') return '';
+    if (format === 'decimalZero' && value < 10) return `0${value}`;
+    return spellListNumber(value, LIST_TYPES.get(format));
 }

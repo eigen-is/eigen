@@ -3,7 +3,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { FONT_SLICES } from '@workspace/lib/constants/font-slices';
 import { EIGEN_FONT_NAMES, EIGEN_FONTS } from '@workspace/lib/constants/fonts';
-import { DOCX_FONT_FILES, sfntTables } from '../../lib/export/doc/docx/fonts';
+import { sfntTables } from '../../lib/export/doc/docx/fonts';
+import { FONT_FILES } from '../../lib/export/doc/font-files';
 import { drawnCodePoints, namedFamilies, slicesFaceCss } from '../../lib/export/fonts';
 
 const FONTS_DIR = path.join(import.meta.dir, '../../../../../packages/ui/src/assets/fonts');
@@ -111,7 +112,7 @@ function nameRecords(name: Buffer): string[] {
     });
 }
 
-const docxFaces = [...DOCX_FONT_FILES].flatMap(([family, files]) =>
+const docxFaces = [...FONT_FILES].flatMap(([family, files]) =>
     Object.entries(files).map(([slot, file]) => ({ family, slot, file, tables: sfntTables(fs.readFileSync(file)) })),
 );
 
@@ -119,8 +120,8 @@ const docxFaces = [...DOCX_FONT_FILES].flatMap(([family, files]) =>
 const renamedFaces = docxFaces.filter((face) => path.basename(face.file).endsWith('-renamed.ttf'));
 
 test('every font has a docx Regular file', () => {
-    expect([...DOCX_FONT_FILES.keys()]).toEqual([...EIGEN_FONT_NAMES]);
-    for (const files of DOCX_FONT_FILES.values()) expect(fs.existsSync(files.Regular)).toBe(true);
+    expect([...FONT_FILES.keys()]).toEqual([...EIGEN_FONT_NAMES]);
+    for (const files of FONT_FILES.values()) expect(fs.existsSync(files.Regular)).toBe(true);
     expect(docxFaces).toHaveLength(13);
     expect(renamedFaces).toHaveLength(4);
 });
@@ -195,7 +196,7 @@ test('every docx font file may be embedded for editing', () => {
 test.each(EIGEN_FONTS.map((font) => [font.name, font.lineHeight] as const))(
     "%s's single line is its TTF's",
     (name, lineHeight) => {
-        const regular = DOCX_FONT_FILES.get(name)?.Regular;
+        const regular = FONT_FILES.get(name)?.Regular;
         if (!regular) throw new Error(`no TTF for ${name}`);
         const tables = sfntTables(fs.readFileSync(regular));
         const os2 = tables.get('OS/2');

@@ -15,7 +15,7 @@ import { NOTE_SEPARATORS, WML } from '../../../ooxml/wordml';
 import type { PackageMedia } from '../../export-image';
 import { OFFICE_IMAGE_CONTENT_TYPES, packageImages } from '../../export-image';
 import { officeChartContentTypes, officeCharts } from '../../office-chart';
-import type { FontSlot } from './fonts';
+import type { FontSlot } from '../font-files';
 import { embeddedFonts, fontTableXml } from './fonts';
 import { numberingXml } from './numbering';
 import type { Context, Package } from './package';

@@ -4,7 +4,7 @@
 // width.
 
 import type { JSONContent } from '@tiptap/core';
-import { EIGEN_FONT_NAMES, FOOTNOTE_FONT_SIZE, getFontName } from '@workspace/lib/constants/fonts';
+import { EIGEN_FONT_NAMES, FOOTNOTE_FONT_SIZE, fontLineHeight, getFontName } from '@workspace/lib/constants/fonts';
 import type { NormalStyle, TitleType } from '@workspace/lib/docs/eigendoc';
 import {
     DOC_PROSE_CLASS,
@@ -63,6 +63,9 @@ export function boxSide(shorthand: string, side: 'top' | 'right' | 'bottom' | 'l
 // height counts its text in the Normal's face, and whether the notes fit on a page counts in any face a run may use.
 export const CHARACTER_WIDTH_EM = { normal: 0.55, anyFace: 0.6 };
 
+// A look's line counts in 240ths of the font's own single line, as Word's auto line does.
+export const SINGLE_LINE = 240;
+
 // The prose body, the size every em in the body text is of.
 export const BODY = {
     font: proseFont('.eigen-prose'),
@@ -118,6 +121,8 @@ export const CODE_LOOK = {
 
 const CODE_BORDER_EIGHTHS = 4;
 
+const CODE_TEXT_PT = cssPt(proseValue('.eigen-prose pre code', 'font-size'), BODY.sizePt);
+
 // Shading stops at borders, so borders in the fill carry it over the padding; the indent sets the box on the column.
 function codeBlockLook() {
     const padding = proseValue('.eigen-prose pre', 'padding');
@@ -128,14 +133,35 @@ function codeBlockLook() {
         color: fill,
     });
     const [vertical, horizontal] = [border('top'), border('left')];
+    const margin = proseValue('.eigen-prose pre', 'margin');
+    // Word rounds a size to half a point.
+    const sizePt = halfPoints(CODE_TEXT_PT) / 2;
+    const lineHeight = Number(proseValue('.eigen-prose pre', 'line-height'));
     return {
         fill,
+        color: proseColor('.eigen-prose pre code', 'color'),
+        sizePt,
+        before: twips(cssPt(boxSide(margin, 'top'), BODY.sizePt)),
+        after: twips(cssPt(boxSide(margin, 'bottom'), BODY.sizePt)),
+        // A code block's CSS line is a multiple of its size, and a file's of its font's own line at the rounded size.
+        line: autoLine((lineHeight * CODE_TEXT_PT) / (sizePt * fontLineHeight(CODE_LOOK.font))),
         borders: { top: vertical, left: horizontal, bottom: vertical, right: horizontal },
         indent: twips(horizontal.space + CODE_BORDER_EIGHTHS / 8),
     };
 }
 
 export const CODE_BLOCK_LOOK = codeBlockLook();
+
+const RULE_MARGIN = proseValue('.eigen-prose hr', 'margin');
+
+export const RULE_LOOK = {
+    border: proseBorder('.eigen-prose hr', 'border-top'),
+    before: twips(cssPt(boxSide(RULE_MARGIN, 'top'), BODY.sizePt)),
+    after: twips(cssPt(boxSide(RULE_MARGIN, 'bottom'), BODY.sizePt)),
+};
+
+// A task's box as text, checked and not, as Word and LibreOffice draw their checkboxes.
+export const CHECKBOX_GLYPHS = { checked: '☒', unchecked: '☐' } as const;
 
 function smallLook() {
     const sizePt = cssPt(proseValue('.eigen-prose small', 'font-size'), BODY.sizePt);
@@ -144,19 +170,19 @@ function smallLook() {
 
 export const SMALL_LOOK = smallLook();
 
+// The color of a highlight that names none: the browser's yellow <mark>, which is also Word's yellow highlight.
+export const DEFAULT_HIGHLIGHT = 'FFFF00';
+
 export const CAPTION_LOOK = {
     sizePt: cssPt(proseValue('.eigen-prose figcaption', 'font-size'), BODY.sizePt),
     color: proseColor('.eigen-prose figcaption', 'color'),
 };
 
-// A look's line counts in 240ths of the font's own single line, as Word's auto line does.
-export const SINGLE_LINE = 240;
-
 // A note's text is Word's FootnoteText, single spaced with no space after, at the footnote size Google's notes take
 // too. eigen-prose.css can't give it, as the editor lists its notes off the page's prose.
 export const FOOTNOTE_LOOK = { sizePt: FOOTNOTE_FONT_SIZE, line: SINGLE_LINE, after: 0 };
 
-type TextLook = { color?: string; italic?: true };
+export type TextLook = { color?: string; italic?: true };
 
 // The color and italic eigen-prose.css gives an element's text, where it gives any: a highlighted code token's, a heading's.
 export function proseTextLook(selector: string): TextLook {

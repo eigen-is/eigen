@@ -69,7 +69,7 @@ describe('lists', () => {
         [
             'a heading in an item',
             list('Digits', item(p('a')) + item('<text:h>b</text:h>') + item(p('c'))),
-            'ol[li[p[a]]] h1[b] ol3[li[p[c]]]',
+            'ol[li[p[a]]] h1[2 b] ol3[li[p[c]]]',
         ],
         ['a list past the tenth level', nested(12), `${'ul[li[p[a] '.repeat(10)}p[a] p[a] p[x]${']]'.repeat(10)}`],
     ])('%s', (_name, body, expected) => {

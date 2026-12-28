@@ -24,6 +24,7 @@ import type { XmlElement } from '../../../core/xml';
 import { hasXmlName, xmlElements, xmlText } from '../../../core/xml';
 import {
     CAPTION_LOOK,
+    CHECKBOX_GLYPHS,
     CODE_BLOCK_LOOK,
     nodeLook,
     ownTextLook,
@@ -38,7 +39,6 @@ import { isAlternateContent, W_NS } from '../../../ooxml/ooxml';
 import type { Part } from '../../../ooxml/opc';
 import {
     BODY_TEXT_OUTLINE_LEVEL,
-    CHECKBOX_GLYPHS,
     DEFAULT_RUN_SIZE,
     LIST_LEVELS,
     NO_TOC_ENTRIES,
@@ -52,6 +52,8 @@ import type { MediaFiles } from '../../media';
 import { IMPORT_MESSAGES } from '../../messages';
 import { MAX_INLINE_NODES } from '../blocks';
 import { isFill, isLightNeutral, markColor } from '../colors';
+import { dropOwn, isBodySizedRun } from '../marks';
+import { openingCheckbox, trimStart } from '../tasks';
 import type { Item, ParagraphItem } from './assemble';
 import { buildBlocks, isFigureOnly, isWhitespace, paraOf, placeAnchors } from './assemble';
 import type { DocxChart } from './drawings';
@@ -220,8 +222,7 @@ export function readDocument(reader: Reader): JSONContent[] {
 }
 
 // A header or footer part's blocks, read as the body's are, through the part's own relationships, its lists counting
-// on their own as a band's do in Eigen. A band's last block draws no space after (PAGE_BAND_CLASS), so one the docx sets
-// there isn't kept.
+// on their own as a band's do in Eigen.
 export function readBand(reader: Reader, part: Part): JSONContent[] {
     reader.fields.length = 0;
     reader.openToc = undefined;
@@ -229,9 +230,7 @@ export function readBand(reader: Reader, part: Part): JSONContent[] {
     reader.numbering = numbering.restarted();
     const blocks = buildBlocks(readBlocks(reader, xmlElements(part.root), { part, story: 'band', tables: 0 }));
     reader.numbering = numbering;
-    const last = blocks.at(-1);
-    if (last?.attrs?.['spaceAfter'] == null) return blocks;
-    return [...blocks.slice(0, -1), { ...last, attrs: { ...last.attrs, spaceAfter: null } }];
+    return blocks;
 }
 
 // Endnotes are footnotes: Google Docs has none, and Word draws both from one kind of part. The separators and the
@@ -324,12 +323,6 @@ export function readBlocks(reader: Reader, elements: XmlElement[], scope: Scope)
 
 // The roles whose node draws its own size: set at the body's, it reads as body text, and no list holds it.
 const SIZED = new Set<Role['kind']>(['heading', 'title', 'subtitle']);
-
-const CHECKBOXES = new Map([
-    [CHECKBOX_GLYPHS.unchecked, false],
-    ['☑', true],
-    [CHECKBOX_GLYPHS.checked, true],
-]);
 
 function readParagraph(reader: Reader, p: XmlElement, scope: Scope): Item[] {
     const { styles } = reader;
@@ -724,12 +717,6 @@ function textFaces(reader: Reader, p: XmlElement, paraRun: DocxRunProps) {
     });
 }
 
-// A run holding text set by hand below its heading's size and at most the body's, in half points. The audit reads it
-// as the reader does.
-export function isBodySizedRun(size: number | undefined, heading: number, body: number): boolean {
-    return size !== undefined && size < heading && size <= body;
-}
-
 // Every run holding text body sized, which Word draws as body text, complex script at its szCs; the style's bold and
 // italic then stay as marks.
 function isBodySized(reader: Reader, p: XmlElement, heading: DocxRunProps): boolean {
@@ -774,23 +761,10 @@ function taskOf(pieces: Piece[]): { checked: boolean } | undefined {
         return { checked: opener.checked };
     }
     if (opener?.kind !== 'node' || opener.node.type !== 'text') return undefined;
-    const text = opener.node.text ?? '';
-    const checked = CHECKBOXES.get(text.charAt(0));
-    if (checked === undefined || (text.length > 1 && !/^[\t ]/.test(text.slice(1)))) return undefined;
-    opener.node.text = text.slice(1);
-    return { checked };
-}
-
-// Word sets a task's text off its checkbox, and a note's off its number, with spaces or a tab; Eigen draws its own.
-function trimStart(inlines: JSONContent[]): void {
-    for (let first = inlines[0]; first?.type === 'text'; first = inlines[0]) {
-        const rest = (first.text ?? '').replace(/^[\t ]+/, '');
-        if (rest) {
-            first.text = rest;
-            return;
-        }
-        inlines.shift();
-    }
+    const box = openingCheckbox(opener.node.text ?? '');
+    if (!box) return undefined;
+    opener.node.text = box.rest;
+    return { checked: box.checked };
 }
 
 function stripLook(pieces: Piece[], toggle: string | undefined, color: string): void {
@@ -799,15 +773,4 @@ function stripLook(pieces: Piece[], toggle: string | undefined, color: string): 
         if (piece.node.marks && toggle) piece.node.marks = piece.node.marks.filter((mark) => mark.type !== toggle);
         dropOwn(piece.node, 'color', markColor(color));
     }
-}
-
-// A font mark's value the node draws itself goes, and the mark with it when nothing else is left.
-function dropOwn(node: JSONContent, key: 'color' | 'fontSize', value: string | number): void {
-    if (!node.marks) return;
-    node.marks = node.marks.flatMap((mark) => {
-        if (mark.type !== 'textStyle' || mark.attrs?.[key] !== value) return [mark];
-        const attrs = { ...mark.attrs, [key]: null };
-        return Object.values(attrs).some((held) => held !== null) ? [{ ...mark, attrs }] : [];
-    });
-    if (node.marks.length === 0) delete node.marks;
 }

@@ -25,7 +25,7 @@ const STYLES = [
     textStyle('Hidden', 'text:display="none"'),
 ].join('');
 
-function pieces(inline: string, whiteSpace?: 'kept', fields?: ReadonlyMap<string, string>): TextPiece[] {
+function pieces(inline: string, whiteSpace?: 'kept', fields?: ReadonlyMap<string, string | null>): TextPiece[] {
     const root = parseXml(contentPart(`<text:p>${inline}</text:p>`, STYLES));
     const body = root && odfChild(root, 'office:body');
     const text = body && odfChild(body, 'office:text');
@@ -45,9 +45,38 @@ test('every property of a look is read back as it was written', () => {
         underline: true,
         strike: true,
         opacity: 0.4,
+        caps: 'all',
+        position: 'subscript',
+        background: '#ffff00',
     };
     const xml = textPropertiesXml(look);
     const root = parseXml(contentPart('', `<style:style style:name="T" style:family="text">${xml}</style:style>`));
+    expect(root && readTextProperties(odfStyles(root, undefined).chain('text', 'T'))).toEqual(look);
+});
+
+// LibreOffice holds the two as one property, which the last one decides.
+test('capitals state last what they are', () => {
+    expect(textPropertiesXml({ caps: 'all' })).toContain(' fo:font-variant="normal" fo:text-transform="uppercase"');
+    expect(textPropertiesXml({ caps: 'small' })).toContain(' fo:text-transform="none" fo:font-variant="small-caps"');
+});
+
+test.each<[string, TextProperties]>([
+    // Word states the line's type alone where it draws none, and LibreOffice its style.
+    ['style:text-underline-type="none"', { underline: false }],
+    ['style:text-underline-type="single" style:text-underline-style="solid"', { underline: true }],
+    ['fo:font-variant="small-caps" fo:text-transform="none"', { caps: 'small' }],
+    ['fo:font-variant="normal"', { caps: null }],
+    ['style:text-position="super 58%"', { position: 'superscript' }],
+    ['style:text-position="-33% 58%"', { position: 'subscript' }],
+    ['style:text-position="0% 100%"', { position: null }],
+    // Moved off the line at its full size, text is neither.
+    ['style:text-position="4% 100%"', { position: null }],
+    ['style:text-position="odd"', {}],
+    ['fo:background-color="transparent"', { background: null }],
+    ['fo:background-color="#C0C0C0"', { background: '#c0c0c0' }],
+    ['fo:background-color="red;x:y"', {}],
+])('%s reads as %p', (attributes, look) => {
+    const root = parseXml(contentPart('', textStyle('T', attributes)));
     expect(root && readTextProperties(odfStyles(root, undefined).chain('text', 'T'))).toEqual(look);
 });
 
@@ -98,6 +127,16 @@ describe('reading text', () => {
         ]);
     });
 
+    test('text knows the styles of the spans around it', () => {
+        const read = pieces(
+            '<text:span text:style-name="Bold">a<text:span text:style-name="Italic">b</text:span></text:span>c',
+        );
+        const names = read.map((piece) =>
+            piece.kind === 'text' ? piece.spans.map((chain) => chain.styles[0]?.name) : [],
+        );
+        expect(names).toEqual([['Bold'], ['Bold', 'Italic'], []]);
+    });
+
     test('white space a spreadsheet writes raw is kept where it is asked for', () => {
         expect(pieces('  a \n b<text:s/> c  ', 'kept')).toMatchObject([{ text: '  a \n b  c  ' }]);
     });
@@ -117,6 +156,9 @@ describe('reading text', () => {
         const shown = (read: TextPiece[]) => read.map((piece) => (piece.kind === 'text' ? piece.text : '#')).join('');
         expect(shown(pieces(inline, undefined, fields))).toBe('7 of 9');
         expect(shown(pieces(inline))).toBe('<number> of 9');
+        // The reader makes something of its own of this one.
+        const own = new Map([['text:page-count', null]]);
+        expect(shown(pieces(inline, undefined, own))).toBe('<number> of #');
     });
 
     test('a link reaches the text inside its spans', () => {
@@ -166,6 +208,23 @@ describe('writing text', () => {
             ["'Source Serif 4'", 'roman'],
             ["'A &amp; B&apos;s'", 'swiss'],
         ]);
+    });
+
+    test('a font the package carries names its files', () => {
+        const faces = fontFacesXml(['Inter', 'Excalifont'], new Map([['Inter', ['Fonts/a.ttf', 'Fonts/b.ttf']]]));
+        expect([...faces.matchAll(/xlink:href="([^"]*)"/g)].map(([, path]) => path)).toEqual([
+            'Fonts/a.ttf',
+            'Fonts/b.ttf',
+        ]);
+        expect(faces).toContain(
+            'style:name="Excalifont" svg:font-family="\'Excalifont\'" style:font-family-generic="script"/>',
+        );
+    });
+
+    test('a font is named and its family stated, which is all a chart in LibreOffice reads', () => {
+        expect(textPropertiesXml({ font: "A & B's" })).toBe(
+            '<style:text-properties style:font-name="A &amp; B&apos;s" style:font-name-asian="A &amp; B&apos;s" style:font-name-complex="A &amp; B&apos;s" fo:font-family="\'A &amp; B&apos;s\'"/>',
+        );
     });
 
     test('a look is written for all three scripts', () => {
