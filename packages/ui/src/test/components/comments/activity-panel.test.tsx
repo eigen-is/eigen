@@ -1,6 +1,6 @@
 // An editor's Activity panel opens what a row names: a card row by its card id, and a comment row by its chat name.
 // The host's lifecycle decides whether that comment opens live or as deleted, so the panel never looks a card up.
-// Without a row it says so in text alone, and only once the list has loaded.
+// Without a row it says so in text alone, and only once the list has loaded. A load that failed says what and why.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { FileEvent } from '@workspace/lib/types/file-history';
 import { drivePath } from '../../drive-path';
@@ -22,7 +22,7 @@ const events: FileEvent[] = [
     { ...row, id: 'e2', eventType: 'card-added', details: { card: 'Ship it', toColumn: 'Done', cardId: 'card-2' } },
 ];
 
-type History = { data?: FileEvent[]; isPending: boolean };
+type History = { data?: FileEvent[]; isPending: boolean; error?: Error };
 let history: History = { data: events, isPending: false };
 
 const realDrive = { ...(await import('@workspace/lib/drive')) };
@@ -82,4 +82,17 @@ test('an empty list says so in text alone, and says nothing before it has loaded
     const { container } = await renderPanel({ data: [], isPending: false });
     expect(container.textContent).toBe('No activity');
     expect(container.querySelectorAll('svg').length).toBe(0);
+});
+
+test('a load that failed says so, and a failed refetch keeps the rows', async () => {
+    const error = new Error('Server error (500)');
+    const failed = await renderPanel({ isPending: false, error });
+    expect(failed.container.textContent).toBe(
+        'Encountering the null vector: a rendezvous with nothing at all.Could not load the activity. Server error (500)',
+    );
+    await unmount();
+
+    const { container } = await renderPanel({ data: events, isPending: false, error });
+    expect(container.querySelectorAll('[role="button"]').length).toBe(2);
+    expect(container.textContent).not.toContain('Could not load');
 });

@@ -1,6 +1,6 @@
 // The bell's rows, as the viewer reads them once the bell is open: chat text names each token by the name the lookup
-// gives it. It says there are none only once the list has arrived, and shows a loader while it hasn't. Its label never
-// stands over the open list.
+// gives it. It says there are none only once the list has arrived, shows a loader while it hasn't, and what
+// failed and why when it can't. Its label never stands over the open list.
 import { afterAll, expect, mock, test } from 'bun:test';
 import type { Notification } from '@workspace/lib/types/notification';
 import type { Reference } from '@workspace/lib/types/owner';
@@ -18,6 +18,9 @@ const BOB = testRef('bob'.padEnd(32, '0'));
 const names: Record<string, string> = { [BOB]: 'Bob Jones' };
 const notifications: Notification[] = [];
 let listLoads = false;
+// Why the list's last fetch failed, and whether an earlier one brought it.
+let listError: Error | null = null;
+let listHeld = true;
 // Every person the bell asked the lookup for.
 const lookedUp = new Set<Reference>();
 
@@ -33,7 +36,11 @@ const idle = { mutate: () => {} };
 mock.module('@workspace/lib/notification', () => ({
     ...realNotification,
     useUnreadNotificationCount: () => ({ data: notifications.length }),
-    useNotifications: () => ({ data: listLoads ? undefined : notifications, isPending: listLoads }),
+    useNotifications: () => ({
+        data: listLoads || !listHeld ? undefined : notifications,
+        isPending: listLoads,
+        error: listError,
+    }),
     useMarkAllNotificationsRead: () => idle,
     useMarkNotificationRead: () => idle,
     useDismissNotification: () => idle,
@@ -118,6 +125,23 @@ test('the bell says there are no notifications only once the list has arrived', 
     expect(arrived.text).toContain('No notifications');
     expect(document.querySelectorAll('.eigen-late')).toHaveLength(0);
     await arrived.cleanup();
+});
+
+test('a list that failed to load says so in the bell, and a failed refetch keeps the rows', async () => {
+    listError = new Error('Server error (500)');
+    listHeld = false;
+    const failed = await openBell([]);
+    await failed.cleanup();
+    listHeld = true;
+    const refetch = await openBell([notice({ title: 'Shared with you' })]);
+    await refetch.cleanup();
+    listError = null;
+    expect(failed.text).toContain(
+        'Encountering the null vector: a rendezvous with nothing at all.Could not load notifications. Server error (500)',
+    );
+    expect(failed.text).not.toContain('No notifications');
+    expect(refetch.text).toContain('Shared with you');
+    expect(refetch.text).not.toContain('Could not load');
 });
 
 test('the label shows on hover and focus, never while the list is open or as it gives the focus back', async () => {

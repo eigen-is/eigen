@@ -1,7 +1,7 @@
 // The Version history submenu lists the versions to restore and, for an owner of the drive, ends with Delete history
 // below them, outside the list's scroll area so a long list never hides it. Its pick hands the dialog the size of the
 // listed versions, so the dialog says how much it frees without a fetch of its own. It says there are no versions only
-// once the list has arrived.
+// once the list has arrived, and what failed when it can't.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { formatDateTime } from '@workspace/lib/date';
 import { formatFileSize } from '@workspace/lib/format';
@@ -24,8 +24,9 @@ const versions: Snapshot[] = Array.from({ length: 40 }, (_, i) => ({
 }));
 
 let isEffectiveOwner = true;
-// What the versions' fetch has brought, undefined while it runs.
+// What the versions' fetch has brought, undefined while it runs or when it failed.
 let listed: Snapshot[] | undefined = versions;
+let listError: Error | null = null;
 const deleteVersions = mock(async () => {});
 
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
@@ -33,7 +34,7 @@ const realVersioning = { ...(await import('@workspace/lib/versioning')) };
 const realDrive = { ...(await import('@workspace/lib/drive')) };
 mock.module('@workspace/lib/versioning', () => ({
     ...realVersioning,
-    useVersions: () => ({ data: listed, isPending: listed === undefined }),
+    useVersions: () => ({ data: listed, isPending: listed === undefined && !listError, error: listError }),
     useSaveVersion: () => ({ mutate: () => {}, isPending: false }),
     useDeleteVersions: () => ({ mutateAsync: deleteVersions }),
 }));
@@ -58,6 +59,7 @@ afterEach(async () => {
 
 afterEach(() => {
     listed = versions;
+    listError = null;
 });
 
 async function openVersionHistory(onRequestDeleteHistory = (_size: number) => {}): Promise<Element | undefined> {
@@ -141,6 +143,32 @@ test('the submenu says there are no versions only once the list has arrived', as
     const empty = await openVersionHistory();
     expect(empty?.textContent).toContain('No versions yet');
     expect(empty?.querySelectorAll('.eigen-late')).toHaveLength(0);
+});
+
+test('versions that failed to load say so, with Delete history grayed out, and a failed refetch keeps the rows', async () => {
+    isEffectiveOwner = true;
+    listed = undefined;
+    listError = new Error('Server error (500)');
+    const failed = await openVersionHistory();
+    expect(failed?.textContent).toContain(
+        'Encountering the null vector: a rendezvous with nothing at all.Could not load the version history. Server error (500)',
+    );
+    expect(failed?.textContent).not.toContain('No versions yet');
+    expect(deleteRow(failed)?.hasAttribute('data-disabled')).toBe(true);
+    await unmount();
+
+    listed = versions;
+    const refetch = await openVersionHistory();
+    expect(refetch?.textContent).not.toContain('Could not load');
+    expect(refetch?.querySelectorAll('.overflow-y-auto [role="menuitem"]').length).toBe(versions.length);
+});
+
+test('the gone screen says when the versions to restore failed to load', async () => {
+    listed = undefined;
+    listError = new Error('Server error (500)');
+    const { container, unmount: close } = await renderInDocument(createElement(StorageGoneVersions, { path }));
+    unmount = close;
+    expect(container.textContent).toBe('Could not load the version history.');
 });
 
 test('the restore dialog on the gone screen names the version', async () => {

@@ -6,6 +6,7 @@ import { useFileHistory } from '@workspace/lib/drive';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { ActivityEventList } from '../drive/activity-event-list';
 import { EmptyState } from '../layout/app/empty-state';
+import { LoadErrorState } from '../layout/app/error-state';
 
 type ActivityPanelProps = {
     path: DrivePath;
@@ -16,10 +17,10 @@ type ActivityPanelProps = {
 };
 
 export function ActivityPanel({ path, onOpenCard, onOpenChat }: ActivityPanelProps) {
-    const { data: events = [], isPending } = useFileHistory(path.ownerId, path.mountId, path.id, 50);
+    const { data: events, error } = useFileHistory(path.ownerId, path.mountId, path.id, 50);
 
     // Nothing shows while the first fetch runs, so "No activity" never flashes.
-    if (isPending) return null;
+    if (!events) return error ? <LoadErrorState what="the activity" error={error} /> : null;
     return events.length === 0 ? (
         <EmptyState message="No activity" />
     ) : (

@@ -203,6 +203,8 @@ Accepted: nothing limits the versions saved by hand in one day, and a save count
 
 A version keeps the media it names: as long as a saved version names a file, a restore can bring it back, so nothing deletes a file of a document while versions exist. A file of a chat or a comment thread goes with the last message that names it. Only Delete history and a copy run the sweep that frees the rest ([MEDIA-REFERENCES.md](MEDIA-REFERENCES.md#a-file-stays-until-delete-history-or-a-copy-and-then-only-while-the-state-names-it)).
 
+People see the versions in a document's File menu, under Version history (`VersionHistoryMenu`), and on the screen a document opens to when its stored data is gone. Both say when the list failed to load, so nobody reads a failed load as a document without versions.
+
 ## Delete history deletes the versions and then sweeps at once
 
 Delete history (`DELETE /drive/:ownerId/:mountId/file/:pathId/versions`, `Drive.deleteVersions`) deletes the `versions/` folder of the document and of each comment thread in its `chat/`, each under the path lock its snapshots take, so no version lands in a folder while it goes. Only an owner of the drive may (`requireDriveOwner`), as for a delete forever in the trash, because nothing brings a version back: a shared editor gets 403. The document's history gets a `versions-deleted` entry, as a restore gets `version-restored` ([FILE-HISTORY.md](FILE-HISTORY.md)). Then it sweeps the document at once, open or not, so what only the versions named goes in the same request, except the media and threads of the last 72 hours ([MEDIA-REFERENCES.md](MEDIA-REFERENCES.md#the-sweep-reads-the-state-once-and-deletes-nothing-more-after-a-failure)). A document only ever shrinks this way: no sweep runs on its own.

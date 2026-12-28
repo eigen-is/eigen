@@ -46,13 +46,7 @@ The document first stores a temporary name, so a second write must follow. Each 
 
 ## Round 6: What people see
 
-- [ ] **A failed load looks like "nothing here"** (XS, read): The bell, the version history and the activity panel hide a failed load. They show `LoadErrorState`, as the other pages and panels do now.
 - [ ] **A message edited into a whisper is no whisper** (S, server half run): Editing your own message in Chat into `/whisper <someone> secret` saves it as a normal message that everyone in the chat reads. Refuse such an edit, on the server too. Beside it: a refused `/reply` loses the typed text, and the server stores a post with a space before `/whisper` as a normal message and takes a whisper without a recipient (both from other clients only).
-
-## Round 7: The same thing, a different look
-
-Found by putting pictures of the apps side by side. Sizes are small, one to ten lines unless a row says more.
-
 
 ## Round 8: Clean-ups and tests
 
@@ -70,5 +64,5 @@ Found by putting pictures of the apps side by side. Sizes are small, one to ten 
 
 - [ ] **Update a copy of a real 0.5.2 server**: spreadsheets, chats on S3 and SSO passwords change for good, so look at real data after the update, and at a restore of the backup the update makes.
 - [ ] **Run the MinIO tests by hand** (`scripts/s3-local/README.md`): CI never runs them.
-- [ ] **Search once more for things that look different between apps**, with pictures side by side, after round 7: a rule for new work doesn't find old differences.
+- [ ] **Search once more for things that look different between apps**, with pictures side by side: a rule for new work doesn't find old differences.
 - [ ] **By hand on real devices**: hold and drag a slide on an iPad, follow someone on a Stickies board on an iPhone, and open an exported Excel, Word and PowerPoint file in Office.
