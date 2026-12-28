@@ -34,7 +34,13 @@ A calendar invitation treats a guest like an external address: an iMIP mail, and
 
 ## Sign-in is a two-step code flow on custom endpoints
 
-Guests do not use better-auth's emailOTP plugin. `POST /guest-auth/request-otp` mails a 6-digit code, and `POST /guest-auth/verify-otp` checks it and signs the guest in (`apps/api/src/routes/guest-auth.ts`). Both routes bring the address into its one spelling first ([IDENTITY.md](IDENTITY.md#every-spelling-of-an-address-is-one-person)), so every spelling of it shares one code, one count of guesses and one request limit. The code expires after 15 minutes. A new request replaces the email's previous code, so only the newest one works.
+Guests do not use better-auth's emailOTP plugin. `POST /guest-auth/request-otp` mails a code of six letters, and `POST /guest-auth/verify-otp` checks it and signs the guest in (`apps/api/src/routes/guest-auth.ts`). Both routes bring the address into its one spelling first ([IDENTITY.md](IDENTITY.md#every-spelling-of-an-address-is-one-person)), so every spelling of it shares one code, one count of guesses and one request limit.
+
+**While a code lives, asking again mails the same code and gives it a new hour.** Guests lose the mail, ask twice, and type the code from whichever mail they find first, and someone who moves from phone to laptop has to ask again there. A new code per request would end the one in a mail still on its way. So `verification` holds the code as it is, not a hash, since a hash can't be mailed again. The session tokens in the same database are stored as they are too. The mail's subject holds the code, so the server log names no subject of a mail that failed.
+
+The letters are the 19 consonants without L and Y. No code reads as a word, and none holds an I, L or O, which look like each other or like a digit. The page takes small letters, drops everything but A to Z, such as pasted spaces and line breaks, and sends nothing that does not leave six letters, so that costs no guess. The authenticator's 2FA code stays six digits.
+
+Accepted: a guest with a Greek or Cyrillic keyboard has to switch it to Latin, which digits would spare them. A look-alike map would guess wrong as often as right. Reopen if guests get stuck on it.
 
 `request-otp` refuses an address on a member domain with "This address signs in on the Sign in tab." That covers every member whose domain still is one; `verify-otp` refuses any other member's address. `verify-otp` checks the member domains again before it creates a guest, since a sign-in provider's domain can become one while a code is out.
 
@@ -50,9 +56,17 @@ With open signup on, anyone can make the server mail a code to any address, up t
 
 The state is per process: a restart clears it, and a second API process would not share it. Eigen runs one API process.
 
-## A code gets ten guesses and mints one session
+## Each request brings ten guesses, and a code mints one session
 
-A wrong guess leaves the code usable. A code gets 10 guesses (`MAX_OTP_GUESSES`), counted in memory per email, reset when a new code is issued, before the async hash check so parallel guesses can't outrun the cap, and the next one burns the code with a 429. The code is consumed only on success, by a delete that reports whether it removed the row, so two concurrent requests with the right code mint one session. The worst case per email is 10 codes × 10 guesses an hour against a million codes. A sign-in and each refused code are written to the security log, the refusal naming nobody since most guests have no account before their first code; a code sent when none is on file checked nothing and writes nothing ([SECURITY-LOG.md](SECURITY-LOG.md)).
+A wrong guess leaves the code usable. Each request brings 10 guesses (`MAX_OTP_GUESSES`), counted in memory per email. Past them even the right code answers 429, and asking again brings the same code and ten new guesses, so typing errors alone lock no one out. The code is consumed only on success. Nothing is awaited between reading the code and deleting it, so parallel guesses can't outrun the count and two requests with the right code mint one session.
+
+What keeps a guesser out is the number of codes, 19⁶ or 47 million, and not a lock. The most anyone can try at one email is 10 requests × 10 guesses an hour, which is a chance of about 0.16% after a month without a pause, with 240 mails a day in that person's inbox. The hour a code lives doesn't change this, since requests and not time bring the guesses.
+
+Accepted: the limits are per email, so requests and guesses by others count against a guest too. Nobody gets access by it. Counting per IP would let many IPs guess at one email without a bound. Reopen if a guest gets stuck on it.
+
+Accepted: the answer to a wrong code tells whether a code is alive for that email, since a guest needs to know whether to look again or to ask again.
+
+A sign-in and each refused code are written to the security log, the refusal naming nobody since most guests have no account before their first code. A code sent when none is on file, or past the ten guesses, checked nothing and writes nothing ([SECURITY-LOG.md](SECURITY-LOG.md)).
 
 ## Verification creates the guest and reconciles on every sign-in
 
@@ -110,7 +124,7 @@ Clicking the notification opens Drive with the share dialog pre-filled: `resolve
 
 ## The guest frontend is a narrower shell
 
-The login page (`packages/ui/src/components/layout/pages/login-page.tsx`) has a "Guest" tab next to "Sign in": email, send code, 6-digit code, verify, reload. The email is a text field, because Chrome's email field refuses `zoë@example.com`. A login URL with `?email=` opens on the Guest tab with the address filled in, which is where the link in a share mail or an assignment mail lands. Admin's login page has no Guest tab, since a guest can't use Admin.
+The login page (`packages/ui/src/components/layout/pages/login-page.tsx`) has a "Guest" tab next to "Sign in": email, send code, the code, verify, reload. **Ask for a code again** under the code goes back to the email, filled in, so a guest can correct it. The email is a text field, because Chrome's email field refuses `zoë@example.com`. A login URL with `?email=` opens on the Guest tab with the address filled in, which is where the link in a share mail or an assignment mail lands. Admin's login page has no Guest tab, since a guest can't use Admin.
 
 The topbar limits a guest's app switcher to Drive, Docs, Stickies, Slides, Vector, Sheets and Chat (`GUEST_APPS` in `topbar.tsx`), and gives them a reduced user menu with no settings, profile or theme.
 
