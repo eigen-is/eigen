@@ -17,7 +17,7 @@ import type { SSEventChat } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { cutOnTokenEdge, findMentions, formatMention, truncateText } from '@workspace/lib/validation';
 import type { SQL } from 'drizzle-orm';
-import { and, eq, isNull, ne, sql } from 'drizzle-orm';
+import { and, eq, ne, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { ApiError } from '../core/errors';
 import type { Drive } from '../drive';
@@ -129,11 +129,7 @@ export class ChatRoom {
         const participantRows = await this.withDb(async (db) => {
             await db.insert(schema.messages).values(message);
             if (type !== 'message' && type !== 'emote') return [];
-            return db
-                .selectDistinct({ author: schema.messages.author })
-                .from(schema.messages)
-                .where(isNull(schema.messages.deletedAt))
-                .all();
+            return db.selectDistinct({ author: schema.messages.author }).from(schema.messages).all();
         });
 
         // A system message notifies nobody, and its event reaches only the owner's tabs. No route can post
@@ -266,21 +262,19 @@ export class ChatRoom {
         return message;
     }
 
-    // A page of live messages in reading order: the newest, those before a message, or those after it. That message may
-    // be deleted, since a tab can still hold it. An unknown one to read after is a 404, since an empty answer would read
-    // as nothing new.
+    // A page of messages in reading order: the newest, those before a message, or those after it. One that is gone, such
+    // as a message just deleted that a tab still holds, is a 404: an empty answer would read as the end of the chat.
     public async getMessagesForUser(
         viewer: Caller,
         limit: number,
         cursor?: { before: string } | { after: string },
     ): Promise<ChatMessage[]> {
         const rows = await this.withDb(async (db) => {
-            const isLive = isNull(schema.messages.deletedAt);
             const newest = (where?: SQL) =>
                 db
                     .select()
                     .from(schema.messages)
-                    .where(and(isLive, where))
+                    .where(where)
                     .orderBy(...schema.NEWEST_FIRST)
                     .limit(limit)
                     .all()
@@ -291,12 +285,12 @@ export class ChatRoom {
                 .from(schema.messages)
                 .where(eq(schema.messages.id, 'after' in cursor ? cursor.after : cursor.before))
                 .get();
-            if (!('after' in cursor)) return anchor ? newest(schema.olderThan(anchor)) : [];
             if (!anchor) throw new ApiError(404, 'Message not found');
+            if ('before' in cursor) return newest(schema.olderThan(anchor));
             return db
                 .select()
                 .from(schema.messages)
-                .where(and(isLive, schema.newerThan(anchor)))
+                .where(schema.newerThan(anchor))
                 .orderBy(...schema.OLDEST_FIRST)
                 .limit(limit)
                 .all();
@@ -331,9 +325,10 @@ export class ChatRoom {
         const now = new Date();
         const members = await this.drive.getEffectiveMembers(this.path.mountId, this.path.id);
         const memberRefs = peopleInChat(members);
-        const live = schema.liveMessage(messageId);
+        const isMessage = eq(schema.messages.id, messageId);
         const existing = await this.withDb(async (db) => {
-            const existing = await db.select().from(schema.messages).where(live).get();
+            // No await until the write, so no delete lands in between.
+            const existing = db.select().from(schema.messages).where(isMessage).get();
             if (!existing || !isReference(existing.author, editor)) {
                 throw new ApiError(404, 'Message not found or not owned');
             }
@@ -345,7 +340,7 @@ export class ChatRoom {
             if (findMentions(content).some(({ ref }) => !kept.has(ref) && !memberRefs.has(ref))) {
                 throw new ApiError(400, NOT_IN_CHAT);
             }
-            await db.update(schema.messages).set({ content, editedAt: now }).where(live);
+            db.update(schema.messages).set({ content, editedAt: now }).where(isMessage).run();
             return existing;
         });
 
@@ -355,15 +350,15 @@ export class ChatRoom {
     }
 
     public async deleteMessage(messageId: string, deleter: Caller): Promise<void> {
-        const live = schema.liveMessage(messageId);
+        const isMessage = eq(schema.messages.id, messageId);
         const { existing, unnamed } = await this.withDb(async (db) => {
-            const existing = await db.select().from(schema.messages).where(live).get();
+            // No await until the delete, so of two at once the second finds no message and lowers no count.
+            const existing = db.select().from(schema.messages).where(isMessage).get();
             if (!existing || !isReference(existing.author, deleter)) {
                 throw new ApiError(404, 'Message not found or not owned');
             }
-            await db.update(schema.messages).set({ deletedAt: new Date(), content: '' }).where(live);
-            // Anyone who may post can name any file here, so a file goes only once no live message names it. Read after
-            // the update, so of two deletes at once the last still takes it.
+            db.delete(schema.messages).where(isMessage).run();
+            // Anyone who may post can name any file here, so a file goes only once no message names it.
             return { existing, unnamed: unnamedFiles(db, existing.attachments ?? []) };
         });
 
@@ -449,13 +444,12 @@ function peopleInChat(members: readonly EffectiveMember[]): ReadonlySet<string> 
     return new Set(readerRefs(members));
 }
 
-// The file names among the attachments that no live message names, in exactly that spelling.
+// The file names among the attachments that no message names, in exactly that spelling.
 function unnamedFiles(db: BunSQLiteDatabase<typeof schema>, attachments: readonly ChatAttachment[]): string[] {
     const rows = db.all<{ name: string }>(sql`
         SELECT value AS name FROM json_each(${JSON.stringify(attachments)})
         WHERE type = 'text' AND value NOT IN (
             SELECT attachment.value FROM ${schema.messages}, json_each(${schema.messages.attachments}) AS attachment
-            WHERE ${isNull(schema.messages.deletedAt)}
         )
     `);
     return rows.map((row) => row.name);
