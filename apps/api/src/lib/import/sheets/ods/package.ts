@@ -31,7 +31,7 @@ export function readContent(part: Uint8Array, budget: ReadBudget): OdsContent {
         return { root: parseXml(text) ?? undefined, rowsAt: (element) => (isRow(element) ? [element] : []) };
     }
     budget.elements.charge(cut.elements);
-    const batches = batchesOf(cut.runs);
+    const batches = batchesOf(cut.runs, Math.max(BATCH_BYTES, cut.wrapper.length));
     let parsed: { batch: Batch; runs: XmlElement[] } | undefined;
     const runsOf = (batch: Batch) => {
         if (parsed?.batch !== batch) {
@@ -98,17 +98,18 @@ function namesSpacesInside(root: XmlElement): boolean {
 type Piece = { start: number; end: number };
 type Batch = { pieces: Piece[]; size: number };
 
-// The pieces of each run, and the batch each is parsed in: neighbours together until a batch is long enough.
-function batchesOf(runs: Run[]): Map<number, { batch: Batch; piece: number }[]> {
+// The pieces of each run, and the batch each is parsed in: neighbours together until a batch is `length` long, no
+// shorter than the start tag that is parsed again with each.
+function batchesOf(runs: Run[], length: number): Map<number, { batch: Batch; piece: number }[]> {
     let batch: Batch = { pieces: [], size: 0 };
     return new Map(
         runs.map(({ start, end, cuts }, index) => [
             index,
             [...cuts, end].map((to, at) => {
                 const from = at === 0 ? start : cuts[at - 1];
-                if (batch.size + to - from > BATCH_BYTES && batch.size > 0) batch = { pieces: [], size: 0 };
-                if (to - from > MAX_BATCH_BYTES) throw new ApiError(413, tooLarge);
+                if (batch.size + to - from > length && batch.size > 0) batch = { pieces: [], size: 0 };
                 batch.size += to - from;
+                if (batch.size > MAX_BATCH_BYTES) throw new ApiError(413, tooLarge);
                 return { batch, piece: batch.pieces.push({ start: from, end: to }) - 1 };
             }),
         ]),

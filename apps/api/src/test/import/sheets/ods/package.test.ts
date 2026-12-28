@@ -1,5 +1,7 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
+import { countCalls } from '@workspace/lib/test/count-calls';
+import * as xml from '../../../../lib/core/xml';
 import { xmlElements } from '../../../../lib/core/xml';
 import { BATCH_BYTES, MAX_ELEMENTS, readBudget } from '../../../../lib/import/sheets/batches';
 import { readContent } from '../../../../lib/import/sheets/ods/package';
@@ -77,7 +79,7 @@ describe('rows cut out of the bytes', () => {
             const xml = contentXml(table(row('', named('a'))) + word.repeat(40_000));
             return { run: () => Array.from({ length: 50 }, () => rowNames(xml)) };
         };
-        expect(rowNames(contentXml(table(row('', named('a'))) + ' xmlns'))).toEqual([['a']]);
+        expect(rowNames(contentXml(`${table(row('', named('a')))} xmlns`))).toEqual([['a']]);
         // About 1, and 100 when each is looked back from.
         expect(await costRatio(read(' xmlns'), read(' space'))).toBeLessThan(10);
     });
@@ -107,6 +109,18 @@ describe('rows cut out of the bytes', () => {
         budget.elements.charge(MAX_ELEMENTS - 2 * count - count - 2);
         const { tables, rowsAt } = contentOf(xml, budget);
         expect(tables.flatMap((each) => xmlElements(each).flatMap((child) => [...rowsAt(child)]))).toHaveLength(count);
+    });
+
+    test('a long start of the file is parsed with few batches', async () => {
+        const rows = row(cell('', 'x'.repeat(BATCH_BYTES / 2))).repeat(16);
+        const long = contentXml(table(rows)).replace('?>', `?><!--${'y'.repeat(4 * BATCH_BYTES)}-->`);
+        const parsed = await countCalls(
+            10 * long.length,
+            (count) => count(spyOn(xml, 'parseXml'), ([input]) => input.length),
+            () => expect(rowNames(long)).toEqual([Array.from({ length: 16 })]),
+        );
+        // Twice its length and what is left without the rows; a batch each megabyte parses four times it.
+        expect(parsed).toBeLessThan(2.5 * long.length);
     });
 
     test('a file of more elements than the budget is refused before they are parsed', () => {
