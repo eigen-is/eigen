@@ -5,7 +5,7 @@ type: how-to
 tags: [sheets, charts, graphs]
 related: [sheets/get-started, sheets/export-spreadsheet]
 order: 147
-updated: 2026-12-24
+updated: 2026-12-28
 ---
 
 Turn a table of numbers into a chart that floats over the grid. The chart reads its cells, so it changes as soon as you change a value.
@@ -69,4 +69,4 @@ Select a chart, press **Ctrl+C** (Mac: **⌘C**), and paste it with **Ctrl+V** (
 - **In the same spreadsheet**, the copy reads the same cells as the original, so it changes when they do.
 - **In Docs, Slides, Vector, or another spreadsheet**, the chart keeps the numbers it showed when you copied it. You change them with **Edit data**.
 
-Charts come along in the PDF and web page downloads, and in the preview of the file in Drive. In the Excel download, each chart is a chart you can edit in Excel.
+Charts come along in the PDF and web page downloads, and in the preview of the file in Drive. In the Excel download, each chart is a chart you can edit in Excel, and in the OpenDocument download one you can edit in LibreOffice.

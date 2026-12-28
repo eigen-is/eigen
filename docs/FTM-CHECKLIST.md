@@ -27,16 +27,16 @@ The plan column names a proposal in `docs/proposals/` or a row in a backlog. A p
 | Calendar | 17 | 7 | 2 | 8 | 0 |
 | Contacts and tasks | 4 | 3 | 1 | 0 | 0 |
 | Documents | 22 | 14 | 6 | 2 | 0 |
-| Word processing | 10 | 8 | 0 | 2 | 0 |
-| Spreadsheets | 16 | 12 | 0 | 4 | 0 |
-| Presentations | 11 | 5 | 2 | 4 | 0 |
+| Word processing | 10 | 9 | 0 | 1 | 0 |
+| Spreadsheets | 16 | 13 | 0 | 3 | 0 |
+| Presentations | 11 | 7 | 2 | 2 | 0 |
 | Video meetings | 18 | 0 | 0 | 18 | 0 |
 | Chat | 24 | 9 | 5 | 10 | 0 |
 | AI | 4 | 0 | 0 | 4 | 0 |
 | Platforms | 15 | 5 | 4 | 6 | 0 |
 | Migration | 5 | 1 | 3 | 1 | 0 |
 | Integrations | 5 | 1 | 0 | 4 | 0 |
-| **Total** | **228** | **97** | **36** | **91** | **4** |
+| **Total** | **228** | **101** | **36** | **87** | **4** |
 
 ## Where the gaps are, and which ones have a plan
 
@@ -154,7 +154,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 | 52 | Price per user known in advance | Yes | Free: the license costs nothing | |
 | 53 | Extra costs such as storage or onboarding known in advance | Yes | The project charges nothing. Servers, storage and a mail relay cost what the host charges | |
 | 54 | Monthly or yearly notice, no multi-year contract | Yes | There is no contract | |
-| 55 | Export in common formats so moving away is possible | Partly | Documents export to docx, xlsx, pptx, PDF and HTML, calendars to .ics, contacts to .vcf, mail to .eml and over IMAP, files over WebDAV or a folder at a time as a zip, and the stored formats are open. Stickies boards and chat rooms have no export | [PROPOSAL_PORTABLE_DOCUMENTS.md](proposals/PROPOSAL_PORTABLE_DOCUMENTS.md) |
+| 55 | Export in common formats so moving away is possible | Partly | Documents export to docx, xlsx, pptx, odt, ods, odp, PDF and HTML, calendars to .ics, contacts to .vcf, mail to .eml and over IMAP, files over WebDAV or a folder at a time as a zip, and the stored formats are open. Stickies boards and chat rooms have no export | [PROPOSAL_PORTABLE_DOCUMENTS.md](proposals/PROPOSAL_PORTABLE_DOCUMENTS.md) |
 | 56 | A data processing agreement | n/a | An organisation that hosts Eigen itself is its own processor; a hosting partner would sign one | |
 | 57 | An up-to-date list of subprocessors | n/a | The software sends nothing anywhere of its own accord: no telemetry. S3 and a mail relay are the operator's choice | |
 | 58 | A set process for reporting data breaches and incidents | Partly | `SECURITY.md` covers reporting a vulnerability, not telling customers of a breach | |
@@ -226,7 +226,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 | 104 | Rights per document: view, comment, edit | Partly | View and edit only. Commenting needs write access, so nobody can comment without being able to edit | [ROADMAP.md P1](ROADMAP.md#p1-high-value-per-effort-start-next) "A view-and-comment role" |
 | 105 | Rights per folder: view, comment, edit | Partly | Folder rights pass to everything inside, with the same two levels | [ROADMAP.md P1](ROADMAP.md#p1-high-value-per-effort-start-next) "A view-and-comment role" |
 | 106 | Share through a public link | Yes | "Anyone with the link" opens a file, folder or document view-only without an account, unless an admin turns public links off ([ACL.md](ACL.md#a-public-link-opens-a-path-to-anyone-without-a-login)). The link can get an end date ([ACL.md](ACL.md#an-end-date-closes-general-access-as-the-row-is-read)) | |
-| 107 | Download documents | Yes | Uploaded files as they are; Eigen documents as docx, xlsx, pptx, PDF or HTML | |
+| 107 | Download documents | Yes | Uploaded files as they are; Eigen documents as docx, xlsx, pptx, odt, ods, odp, PDF or HTML | |
 | 108 | Team folders the organisation owns | Yes | Team drives, owned by the team | |
 | 109 | Edit together at the same time | Yes | Docs, sheets, slides, boards and drawings, with live cursors ([COLLAB.md](COLLAB.md)) | |
 | 110 | View earlier versions | Partly | Version history lists versions by time, and picking one asks to restore it. An old version can't be looked at first, and uploaded files have no versions | ROADMAP.md "Look at an old version before you restore it" |
@@ -246,7 +246,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 | # | Requirement | Eigen | What is there, what is missing | Plan |
 |---|---|---|---|---|
 | 121 | Create and edit text documents | Yes | The Docs app ([DOCS.md](DOCS.md)) | |
-| 122 | Import, edit and export .odt | No | Only docx, PDF and HTML | [ROADMAP.md P2](ROADMAP.md#documents-and-drive) "OpenDocument import and export" |
+| 122 | Import, edit and export .odt | Yes | Comments are not carried either way | |
 | 123 | Import, edit and export .docx | Yes | Comments are not carried either way | [DOCS-TODO.md](DOCS-TODO.md) "Docx: comments in export and import" |
 | 124 | Export to PDF | Yes | Through WeasyPrint, from the same HTML as the editor ([EXPORT.md](EXPORT.md)) | |
 | 125 | Font, size, colour, alignment, lists, headings, tables | Yes | Four fonts to choose from | |
@@ -262,7 +262,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 |---|---|---|---|---|
 | 131 | Create and edit spreadsheets | Yes | [SHEETS.md](SHEETS.md) | |
 | 132 | Import, edit and export .xlsx | Yes | | |
-| 133 | Import, edit and export .ods | Partly | Values, formulas and basic looks. No charts, pictures or borders yet | [ROADMAP.md P2](ROADMAP.md#documents-and-drive) "OpenDocument import and export" |
+| 133 | Import, edit and export .ods | Yes | Comments are not carried either way | |
 | 134 | Import, edit and export .csv | No | A .csv previews as text only. Copy and paste carry cells as tab-separated text | [ROADMAP.md P1](ROADMAP.md#p1-high-value-per-effort-start-next) "CSV import and export in Sheets" |
 | 135 | Export to PDF | Yes | | |
 | 136 | Font, colour, borders, alignment, number formats | Yes | | |
@@ -283,7 +283,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 |---|---|---|---|---|
 | 147 | Create and edit presentations | Yes | [SLIDES.md](SLIDES.md) | |
 | 148 | Import, edit and export .pptx | Yes | A pptx table comes in as a placeholder box | |
-| 149 | Import, edit and export .odp | Partly | Text, shapes, lines, pictures and masters. No tables yet | [ROADMAP.md P2](ROADMAP.md#documents-and-drive) "OpenDocument import and export" |
+| 149 | Import, edit and export .odp | Yes | A table comes in as a picture where PowerPoint saved the file, else as a placeholder box | |
 | 150 | Export to PDF | Yes | | |
 | 151 | Text, images, shapes, tables and charts on slides | Partly | All but tables: slides have no table element | [CANVAS-TODO.md](CANVAS-TODO.md) "Slides: tables on a slide" |
 | 152 | Slide layouts | No | A new slide is blank; a pptx import flattens its layouts onto each slide | None |
@@ -291,7 +291,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 | 154 | Present mode | Yes | Full screen, with click, keyboard and clicker | |
 | 155 | Comments | Yes | | |
 | 156 | A presenter view on a second screen | No | Present mode is one full-screen view | [CANVAS-TODO.md](CANVAS-TODO.md) "Slides: a presenter view" |
-| 157 | Import and reuse slides from other presentations | Partly | Import inserts the slides of a .pptx; slides can't be copied between Eigen decks | [CANVAS-TODO.md](CANVAS-TODO.md) "Slides: select, copy and paste slides in the rail" |
+| 157 | Import and reuse slides from other presentations | Partly | Import inserts the slides of a .pptx or .odp; slides can't be copied between Eigen decks | [CANVAS-TODO.md](CANVAS-TODO.md) "Slides: select, copy and paste slides in the rail" |
 
 ## Video meetings
 
@@ -383,7 +383,7 @@ Eigen has no video meetings and no code toward them: no WebRTC, no screen sharin
 | 219 | Migrate user accounts in bulk | Partly | With SCIM a login system makes an account for each of its people ([SSO.md](SSO.md#a-login-system-deactivates-the-people-it-removes-over-scim)). Without one, admins add members one at a time. A restore of a whole Eigen server moves every account | [Admin pack](ROADMAP.md#admin-pack) |
 | 220 | Migrate mail with its folders or labels | Partly | The web app imports single .eml files. Folders move over IMAP with a client or `imapsync`, with no guide | [PROPOSAL_EXTERNAL_MAIL_PROVIDER.md](proposals/PROPOSAL_EXTERNAL_MAIL_PROVIDER.md) names a one-shot IMAP import as separate work |
 | 221 | Migrate calendars and contacts | Yes | .ics and .vcf import per user, and CalDAV and CardDAV. No bulk tool | |
-| 222 | Migrate files and folder trees | Partly | No Google Drive import and no folder upload in the browser; folder trees copy over WebDAV or rclone ([WEBDAV.md](WEBDAV.md)). Office files convert one at a time | [DRIVE-TODO.md](DRIVE-TODO.md) "Upload a whole folder" |
+| 222 | Migrate files and folder trees | Partly | No Google Drive import and no folder upload in the browser; folder trees copy over WebDAV or rclone ([WEBDAV.md](WEBDAV.md)). Office and OpenDocument files convert one at a time | [DRIVE-TODO.md](DRIVE-TODO.md) "Upload a whole folder" |
 | 223 | Move shared folders and their rights | No | | None |
 
 ## Integrations
