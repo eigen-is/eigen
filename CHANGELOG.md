@@ -28,6 +28,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Crop and flip pictures** — in Docs, Sheets, Slides and Vector, double-click a picture to crop it, and right-click to flip it or take the crop off with **Reset image**. A crop hides a part and never removes it
 - **See who is in a document and follow them** — in Docs, Sheets, Slides, Vector and Stickies, the top bar shows the people who have it open. Click a picture, and you see what they see, with their mouse and the comments or cards they open, until you scroll, click or type
 - **Your mouse while you present** — in Slides, people who look at the slide you present see your mouse on it, with your name
+- **All files of a chat** — the **Attachments** icon at the top of a chat shows every file posted in it. Right-click one to download it, save it to Drive or go to its message with **Show in chat**
 - **Private events in Calendar** — tick **Private** in an event's form, and people who can only view the calendar see "Busy" instead of the details
 - **Require 2FA** — the owner can require two-factor authentication under **Sign-in** in Admin's **Settings**. Everyone with an Eigen password then sets it up before going on. Thanks to [Tobias Sattler](https://github.com/seitsu)
 
@@ -81,6 +82,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Selecting rows and columns in Sheets** — Shift-click a row or column header to select everything up to it as whole rows or columns, and keep dragging from there
 - **Dragging cells in Sheets** — a click on the small square at a selection's corner no longer fills the cells beside it. With several ranges selected you drag the last one, where a drag of another moved the wrong cells
 - **Date rules in Sheets** — a conditional format with **Date is** colors the cells that hold that date. It never colored anything before
+- **Years and months in a Sheets filter** — Enter and Space fold and unfold them, and a screen reader says whether one is open. Thanks to [Jay](https://github.com/jay23606)
 - **Unusual file names in Drive** — a quick preview of a PDF, video or sound file with # or ? in its name opens, and a file such as `say "hi".txt` keeps its quotes when you upload it
 - **People in a document after a short lost connection** — the cursors of others come back as soon as your connection does. They could stay away for up to 18 seconds
 - **Wide tables in Docs** — a table wider than the page scrolls sideways with the mouse, a trackpad or a finger. Its last columns were cut off
@@ -90,6 +92,8 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Sharing in a file's activity** — a line shows who opened or closed a link, set its expiry date, gave someone another role or changed **Editors can share**. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Finding a file by its name** — in ⌘K, the file with exactly the name you type comes before newer files that only mention the word
 - **Pop-ups in chat** — a new message in the chat or comment thread you are looking at no longer raises a pop-up. A message that arrives while the tab is in the background stays unread until you come back to it. Thanks to [Prowin7](https://github.com/Prowin7)
+- **The newest message in Chat** — stays in view when you attach a file, type a long message or make the window smaller. The message box could slide over it
+- **Messages that fail to send in Chat** — their files no longer stay behind in the chat, where a second try added them twice
 - **Invitations to people outside Eigen** — a long guest list no longer loses emails at a mail server that takes only so many at once. Moving a series no longer drops someone invited to only some of its dates
 - **Repeating events in Calendar** — a link to a daily event in the afternoon opens the right day, not the day before. An invitation to a series with fifty or more deleted dates no longer shows them again
 - **Huge invitations in Calendar** — an invitation with thousands of guests or dates no longer freezes Calendar. It lists at most 500 guests, and a view shows at most 500 dates of one event
@@ -111,6 +115,8 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Deleted comments on a public link** — a document opened through its public link no longer carries the text and author of comments you deleted
 - **Team calendars** — someone with only **Free/busy** on a team's calendar sees just when the team is busy, also through Eigen's API. One address there gave every member of the team all events in full
 - **Private events on a shared calendar** — people with **Can view** no longer see the details of an event marked private in Outlook or on a phone, only "Busy" and its time
+- **Files picked from Drive in Chat** — a file you pick from Drive goes into the chat when you send the message, no longer when you pick it. People could open one you removed before sending. Comments do the same
+- **Files in a whisper** — a whisper in Chat or a comment no longer takes files, because everyone in the chat could open them
 - **Requests made to slow the server down** — a very large request from someone without an account, or a calendar event, a mail or an upload built for it, no longer holds up Eigen for everyone. A profile picture can be at most 32 MB
 
 ## [0.5.2] - 2026-12-18

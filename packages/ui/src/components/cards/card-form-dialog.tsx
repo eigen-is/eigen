@@ -4,7 +4,8 @@
 // resolves, or stays open with what was typed when it resolves false, and every close waits while it runs. Esc, the X
 // and a click outside ask "Discard changes?" once the form changed; Cancel drops it.
 
-import type { CardAttachmentDraft, CardFormPatch } from '@workspace/lib/types/comments';
+import type { AttachmentDraft } from '@workspace/lib/types/chat';
+import type { CardFormPatch } from '@workspace/lib/types/comments';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
 import { useState } from 'react';
@@ -24,7 +25,7 @@ type CardFormDialogProps = {
     members?: readonly EffectiveMember[];
     onSave: (
         patch: CardFormPatch,
-        attachments?: CardAttachmentDraft[],
+        attachments?: AttachmentDraft[],
         assignee?: Reference | null,
     ) => ReturnType<DialogAction>;
 };

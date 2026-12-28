@@ -22,6 +22,7 @@ import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { ApiError } from '../core/errors';
 import type { Drive } from '../drive';
 import { broadcastToOwnerAndMembers, loadedReaders } from '../drive/sse-events';
+import { deleteForGood } from '../drive/trash';
 import type { Home } from '../home';
 import { pushToHomes } from '../home/home-relay';
 import type { Mount } from '../mount';
@@ -93,6 +94,10 @@ export class ChatRoom {
                     throw new ApiError(400, command.error);
             }
         }
+        // Every member can open the room's media folder, so a file would not stay between the two.
+        if (type === 'whisper' && attachments && attachments.length > 0) {
+            throw new ApiError(400, "A whisper can't carry files");
+        }
 
         // Each getEffectiveMembers walks the whole chain of ACLs and teams. So the members are read once
         // here, and the targets, the event, the comment index and the notifications below all use them.
@@ -117,7 +122,6 @@ export class ChatRoom {
             whisperTo: reader,
             replyTo: replyTo ?? null,
             editedAt: null,
-            deletedAt: null,
             createdAt: new Date(),
         };
 
@@ -262,19 +266,21 @@ export class ChatRoom {
         return message;
     }
 
-    // A page in reading order: the newest messages, those before a message, or those after it. An unknown message
-    // to read after is a 404, since an empty answer would read as nothing new.
+    // A page of live messages in reading order: the newest, those before a message, or those after it. That message may
+    // be deleted, since a tab can still hold it. An unknown one to read after is a 404, since an empty answer would read
+    // as nothing new.
     public async getMessagesForUser(
         viewer: Caller,
         limit: number,
         cursor?: { before: string } | { after: string },
     ): Promise<ChatMessage[]> {
         const rows = await this.withDb(async (db) => {
+            const isLive = isNull(schema.messages.deletedAt);
             const newest = (where?: SQL) =>
                 db
                     .select()
                     .from(schema.messages)
-                    .where(where)
+                    .where(and(isLive, where))
                     .orderBy(...schema.NEWEST_FIRST)
                     .limit(limit)
                     .all()
@@ -290,7 +296,7 @@ export class ChatRoom {
             return db
                 .select()
                 .from(schema.messages)
-                .where(schema.newerThan(anchor))
+                .where(and(isLive, schema.newerThan(anchor)))
                 .orderBy(...schema.OLDEST_FIRST)
                 .limit(limit)
                 .all();
@@ -314,7 +320,7 @@ export class ChatRoom {
                     attachments: null,
                 };
             }
-            if (row.type === 'emote' && !row.deletedAt) {
+            if (row.type === 'emote') {
                 return { ...row, content: emoteSentence(row.content, row.author, isViewer) };
             }
             return row;
@@ -358,14 +364,7 @@ export class ChatRoom {
             await db.update(schema.messages).set({ deletedAt: new Date(), content: '' }).where(live);
             // Anyone who may post can name any file here, so a file goes only once no live message names it. Read after
             // the update, so of two deletes at once the last still takes it.
-            const unnamed = db.all<{ name: string }>(sql`
-                SELECT value AS name FROM json_each(${JSON.stringify(existing.attachments ?? [])})
-                WHERE type = 'text' AND value NOT IN (
-                    SELECT attachment.value FROM ${schema.messages}, json_each(${schema.messages.attachments}) AS attachment
-                    WHERE ${isNull(schema.messages.deletedAt)}
-                )
-            `);
-            return { existing, unnamed };
+            return { existing, unnamed: unnamedFiles(db, existing.attachments ?? []) };
         });
 
         if (unnamed.length > 0) {
@@ -374,10 +373,10 @@ export class ChatRoom {
             const { mount } = await this.drive.resolveFile(this.path.mountId, this.path.id);
             const mediaFolder = await mount.getChildByName(this.path.id, CONTAINER_MEDIA_FOLDER);
             if (mediaFolder) {
-                for (const { name } of unnamed) {
+                for (const name of unnamed) {
                     const media = await mount.getChildByName(mediaFolder.id, name);
                     // The lookup ignores case, so a name in another spelling finds a file the query did not ask about.
-                    if (media?.name === name) await mount.deletePath(media.id);
+                    if (media?.name === name) await deleteForGood(this.drive, mount, media);
                 }
             }
         }
@@ -388,6 +387,10 @@ export class ChatRoom {
         if (existing.type !== 'whisper') {
             await this.updateCommentIndex((index) => index.decrementCount(this.path.name), members);
         }
+    }
+
+    public async namesFile(name: string): Promise<boolean> {
+        return this.withDb(async (db) => unnamedFiles(db, [name]).length === 0);
     }
 
     // Sends the event to the tabs of the owner and of every effective member. Nobody waits for it, so a failure is
@@ -444,6 +447,18 @@ export class ChatRoom {
 // No message names or tells a member who can't read the chat.
 function peopleInChat(members: readonly EffectiveMember[]): ReadonlySet<string> {
     return new Set(readerRefs(members));
+}
+
+// The file names among the attachments that no live message names, in exactly that spelling.
+function unnamedFiles(db: BunSQLiteDatabase<typeof schema>, attachments: readonly ChatAttachment[]): string[] {
+    const rows = db.all<{ name: string }>(sql`
+        SELECT value AS name FROM json_each(${JSON.stringify(attachments)})
+        WHERE type = 'text' AND value NOT IN (
+            SELECT attachment.value FROM ${schema.messages}, json_each(${schema.messages.attachments}) AS attachment
+            WHERE ${isNull(schema.messages.deletedAt)}
+        )
+    `);
+    return rows.map((row) => row.name);
 }
 
 // The newest text of the thread, newest first, for the comment index. It is built again in full on

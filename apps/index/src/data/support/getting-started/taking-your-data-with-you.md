@@ -6,7 +6,7 @@ category: Basics
 tags: [getting-started, export, download, backup, data]
 related: [chat/share-files, stickies/attach-files-to-a-card, admin/backup-contents, drive/download-files, mail/download-an-email, mail/download-your-mailbox, contacts/export-contacts, calendar/export-events, connect/overview, admin/back-up-home]
 order: 8
-updated: 2026-12-16
+updated: 2026-12-27
 ---
 
 Your data in Eigen is yours, and you can leave with it. Most apps save what you made in a standard format that other programs open. This page lists what you get from each app and links to the steps.
@@ -38,7 +38,7 @@ Each app downloads a copy in the format other programs use:
 
 ## Chat and Stickies
 
-Download the files attached to a chat message or a card one at a time. See [Share files in chat](/support/chat/share-files) and [Attach files to a card](/support/stickies/attach-files-to-a-card). For the chats and boards themselves, ask an admin for a backup of your account. See [If you run the server](#if-you-run-the-server).
+Open the **Attachments** of a chat to download one file, or select several and download them as one zip file. See [Share files in a chat](/support/chat/share-files). Download the files on a card one at a time. See [Attach files to a card](/support/stickies/attach-files-to-a-card). For the chats and boards themselves, ask an admin for a backup of your account. See [If you run the server](#if-you-run-the-server).
 
 ## Files
 
