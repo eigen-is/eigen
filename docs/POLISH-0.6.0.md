@@ -58,7 +58,6 @@ The document first stores a temporary name, so a second write must follow. Each 
 
 Found by putting pictures of the apps side by side. Sizes are small, one to ten lines unless a row says more.
 
-- [ ] **A team without its picture** (S, run, about 40 lines): The menus that pick a team in Share, Edit calendar and New chat show a people icon, where the sidebars show the team's picture. It is the third copy of that menu, so make it one in `packages/ui`.
 - [ ] **People stand 4 pixels left of "Me" and "Unassigned"** (XS, run): The list in `MemberCommandList` lacks the padding its pinned rows have.
 - [ ] **Two signs for spam** (XS, run): Report spam in `email-detail.tsx` and `email-context-menu.tsx` shows a triangle, the folder another sign. Use `MAILBOX_ICONS`, as Archive and Trash do.
 - [ ] **A height the select ignores** (XS, run): Calendar's "Week" is 36 pixels high beside "Today" at 32, as the select's own rule beats the class. Use `size="sm"` there and in Admin's security log, and drop the class that does nothing from the role selects of Share and Edit calendar.

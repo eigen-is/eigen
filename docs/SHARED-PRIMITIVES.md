@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2942 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2943 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (359)
+## Components (360)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -364,6 +364,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `OwnerInfoPopover` | `@workspace/ui/components/user` | packages/ui/src/components/user/owner-info-popover.tsx |
 | `PersonList` | `@workspace/ui/components/user` | packages/ui/src/components/user/person-list.tsx |
 | `PersonSection` | `@workspace/ui/components/user` | packages/ui/src/components/user/person-section.tsx |
+| `TeamMenuButton` | `@workspace/ui/components/user` | packages/ui/src/components/user/team-menu-button.tsx |
 | `UserAvatar` | `@workspace/ui/components/user` | packages/ui/src/components/user/user-avatar.tsx |
 | `UserDetailHero` | `@workspace/ui/components/user` | packages/ui/src/components/user/user-detail-hero.tsx |
 | `UserItem` | `@workspace/ui/components/user` | packages/ui/src/components/user/user-item.tsx |

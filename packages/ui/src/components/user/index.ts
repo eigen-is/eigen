@@ -4,6 +4,7 @@ export * from './contact-detail-card';
 export * from './owner-info-popover';
 export * from './person-list';
 export * from './person-section';
+export * from './team-menu-button';
 export * from './user-avatar';
 export * from './user-detail-hero';
 export * from './user-item';

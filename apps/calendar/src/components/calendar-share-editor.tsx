@@ -6,22 +6,14 @@
 
 import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { CALENDAR_PERMISSION_LABELS } from '@workspace/lib/constants/calendar';
-import { useMyTeams } from '@workspace/lib/home';
 import { usePeople } from '@workspace/lib/public';
 import type { CalendarShare } from '@workspace/lib/types/calendar';
 import { CALENDAR_SHARE_PERMISSIONS } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
-import { parseReference, teamOwnerId } from '@workspace/lib/types/owner';
+import { parseReference } from '@workspace/lib/types/owner';
 import { cleanAddress, FIELD_MESSAGES } from '@workspace/lib/validation';
 import type { AddedPerson } from '@workspace/ui/components/contacts';
 import { ContactAddRow, useContactInput } from '@workspace/ui/components/contacts';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuTrigger,
-} from '@workspace/ui/components/dropdown-menu';
-import { FooterTool } from '@workspace/ui/components/form-dialog';
 import {
     Select,
     SelectContent,
@@ -30,8 +22,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@workspace/ui/components/select';
-import { UserItem } from '@workspace/ui/components/user';
-import { Users } from 'lucide-react';
+import { TeamMenuButton, UserItem } from '@workspace/ui/components/user';
 import { useId, useMemo } from 'react';
 
 type CalendarShareEditorProps = {
@@ -139,31 +130,14 @@ export function CalendarShareEditor({ shares, onChange, input }: CalendarShareEd
     );
 }
 
-// The footer's Share with team: a menu of the user's teams, each added as a viewer.
+// The footer's Share with team, which adds the team as a viewer.
 export function ShareWithTeamButton({ shares, onChange }: CalendarShareEditorProps) {
-    const { data: myTeams } = useMyTeams();
-    if (!myTeams || myTeams.length === 0) return null;
     const currentShares = shares ?? [];
-
     return (
-        <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-                <FooterTool icon={Users} label="Share with team" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-                {myTeams.map((team) => (
-                    <DropdownMenuItem
-                        key={team.id}
-                        onClick={() =>
-                            onChange([...currentShares, { targetId: teamOwnerId(team.id), permission: 'read' }])
-                        }
-                        disabled={currentShares.some((s) => s.targetId === teamOwnerId(team.id))}
-                    >
-                        <Users />
-                        {team.name}
-                    </DropdownMenuItem>
-                ))}
-            </DropdownMenuContent>
-        </DropdownMenu>
+        <TeamMenuButton
+            label="Share with team"
+            picked={currentShares.map((share) => share.targetId)}
+            onPick={(team) => onChange([...currentShares, { targetId: team, permission: 'read' }])}
+        />
     );
 }

@@ -29,12 +29,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@workspace/ui/components/dialog';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuTrigger,
-} from '@workspace/ui/components/dropdown-menu';
+import { DropdownMenuItem } from '@workspace/ui/components/dropdown-menu';
 import { Field, FieldLabel } from '@workspace/ui/components/field';
 import { Label } from '@workspace/ui/components/label';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
@@ -45,11 +40,11 @@ import { useEffect, useRef, useState } from 'react';
 import { ContactAddRow } from '../contacts/contact-add-row';
 import { useContactInput } from '../contacts/use-contact-input';
 import { DriveLocationField } from '../drive/drive-location-field';
-import { FooterTool } from '../form-dialog';
 import { FormShell } from '../form-shell';
 import { InfoBlock, STRETCHED_TRIGGER_CLASS } from '../info-block';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
 import { TextField } from '../text-field';
+import { TeamMenuButton } from '../user/team-menu-button';
 import { UserItem } from '../user/user-item';
 
 const MATCH_DEBOUNCE_MS = 300;
@@ -145,7 +140,7 @@ function ChatCreateForm({
     );
     const [picked, setPicked] = useState(seeded);
     const [typedName, setTypedName] = useState<string>();
-    const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
+    const [teamId, setTeamId] = useState<Reference | null>(null);
     // None until the user opens it: the create then names no folder, and the route resolves the `chats` folder.
     const [location, setLocation] = useState<DriveLocationValue>();
     const [locationExpanded, setLocationExpanded] = useState(false);
@@ -155,7 +150,7 @@ function ChatCreateForm({
     const peopleRef = useRef<HTMLDivElement>(null);
     const nameRef = useRef<HTMLInputElement>(null);
 
-    const selectedTeam = myTeams?.find((t) => t.id === selectedTeamId);
+    const selectedTeam = myTeams?.find((team) => teamOwnerId(team.id) === teamId);
     const teamMode = !!selectedTeam;
     // Until the user types a name, it follows the picked people. A team chat needs a typed topic.
     const name = typedName ?? (teamMode ? '' : defaultChatName(picked, user.name));
@@ -164,7 +159,7 @@ function ChatCreateForm({
     const teamMount = selectedTeam?.mounts[0];
     // Only the team-mode panel needs the chat sections, so person mode skips the fetch.
     const { teams: teamSections, isLoading: teamChatsLoading } = useChatSections(teamMode);
-    const teamChats = teamSections.find((t) => t.id === selectedTeamId)?.chats ?? [];
+    const teamChats = teamSections.find((team) => team.id === selectedTeam?.id)?.chats ?? [];
 
     const createRoom = useCreateChatRoom(
         selectedTeam ? teamOwnerId(selectedTeam.id) : user.id,
@@ -301,7 +296,7 @@ function ChatCreateForm({
                                     tooltipText={`Remove ${selectedTeam.name}`}
                                     variant="ghost"
                                     className="h-7 w-7 shrink-0"
-                                    onClick={() => setSelectedTeamId(null)}
+                                    onClick={() => setTeamId(null)}
                                 />
                             </InfoBlock>
                             {!teamMount?.rootPathId && (
@@ -446,32 +441,14 @@ function ChatCreateForm({
             <DialogFooter
                 start={
                     step === 1 ? (
-                        myTeams &&
-                        myTeams.length > 0 && (
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <FooterTool icon={Users} label="Team chat" />
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="start">
-                                    {selectedTeam && (
-                                        <DropdownMenuItem onClick={() => setSelectedTeamId(null)}>
-                                            <User className="h-4 w-4" />
-                                            Personal chat
-                                        </DropdownMenuItem>
-                                    )}
-                                    {myTeams.map((team) => (
-                                        <DropdownMenuItem
-                                            key={team.id}
-                                            onClick={() => setSelectedTeamId(team.id)}
-                                            disabled={team.id === selectedTeamId}
-                                        >
-                                            <Users className="h-4 w-4" />
-                                            {team.name}
-                                        </DropdownMenuItem>
-                                    ))}
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-                        )
+                        <TeamMenuButton label="Team chat" picked={teamId ? [teamId] : []} onPick={setTeamId}>
+                            {selectedTeam && (
+                                <DropdownMenuItem onClick={() => setTeamId(null)}>
+                                    <User />
+                                    Personal chat
+                                </DropdownMenuItem>
+                            )}
+                        </TeamMenuButton>
                     ) : (
                         <Button
                             variant="outline"
