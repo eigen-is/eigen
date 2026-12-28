@@ -143,7 +143,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 
 ### text.ts
 
-- `readText(paragraph, styles, whiteSpace?, fields?): TextPiece[]`: the paragraph as pieces in order: text with its look and link, one piece until either changes, a break, or an object such as a drawing, which each format reads its own way. White space collapses as the standard says, except in a spreadsheet's cell (`'kept'`), where LibreOffice writes it raw and reads it raw. `fields` is what a field shows here, such as a slide's number; any other shows the text it holds.
+- `readText(paragraph, styles, whiteSpace?, fields?): TextPiece[]`: the paragraph as pieces in order: text with its look, its link and the styles of its spans, one piece until one changes, a break, or an object such as a drawing, which each format reads its own way. White space collapses as the standard says, except in a spreadsheet's cell (`'kept'`), where LibreOffice writes it raw and reads it raw. `fields` is what a field shows here, such as a slide's number; any other shows the text it holds.
 - `readTextProperties(chain): TextProperties`: what a chain says of a run's look.
 - `readTextColor(chain): string | undefined`: the color of a run as `#RRGGBB`, or none for the program's own text color.
 - `textXml(text, collapsing): string`, `textPropertiesXml(properties): string`, `fontFacesXml(fonts): string`.

@@ -47,7 +47,8 @@ export const AUTO_COLOR = 'auto';
 export type OdfLink = { href: string; title: string | undefined };
 
 export type TextPiece =
-    | { kind: 'text'; text: string; properties: TextProperties; link?: OdfLink }
+    // `spans` are the styles of the spans around it, outermost first, for a reader that knows one by its name.
+    | { kind: 'text'; text: string; properties: TextProperties; spans: readonly StyleChain[]; link?: OdfLink }
     | { kind: 'break' }
     // A drawing or a note, which each format reads its own way.
     | { kind: 'object'; element: XmlElement };
@@ -55,7 +56,7 @@ export type TextPiece =
 // What a paragraph holds that is no part of its text: a comment, a note about how a word is said, and a script.
 const UNREAD = new Set(['office:annotation', 'text:ruby-text', 'text:script']);
 
-type Place = { properties: TextProperties; link?: OdfLink };
+type Place = { properties: TextProperties; spans: readonly StyleChain[]; link?: OdfLink };
 
 // Far more than any real text:s asks for.
 const MAX_SPACES = 10_000;
@@ -72,7 +73,7 @@ export function readText(
     const pieces: TextPiece[] = [];
     // White space at the start or after other white space draws nothing.
     let collapsing = true;
-    const push = (text: string, { properties, link }: Place) => {
+    const push = (text: string, { properties, spans, link }: Place) => {
         if (!text) return;
         const last = pieces.at(-1);
         // A tab, a space or a comment cuts the text of one place, which stays one piece.
@@ -82,7 +83,7 @@ export function readText(
         }
         // Every piece in a link hands the link out again.
         if (link) odfWork.charge(link.href.length + (link.title?.length ?? 0));
-        pieces.push({ kind: 'text', text, properties, link });
+        pieces.push({ kind: 'text', text, properties, spans, link });
     };
     // Text no part of the paragraph's own holds.
     const make = (text: string, place: Place) => {
@@ -121,12 +122,14 @@ export function readText(
         const chain = styles.chain('text', odfAttr(element, 'text:style-name'));
         if (chain.property('style:text-properties', 'text:display') === 'none') return;
         const href = name === 'text:a' ? odfAttr(element, 'xlink:href') : undefined;
+        odfWork.charge(place.spans.length);
         walk(element, {
+            spans: [...place.spans, chain],
             properties: { ...place.properties, ...readTextProperties(chain) },
             link: href === undefined ? place.link : { href, title: odfAttr(element, 'office:title') },
         });
     };
-    walk(paragraph, { properties: {} });
+    walk(paragraph, { properties: {}, spans: [] });
     return pieces;
 }
 

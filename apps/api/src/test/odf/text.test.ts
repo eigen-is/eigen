@@ -121,6 +121,16 @@ describe('reading text', () => {
         ]);
     });
 
+    test('text knows the styles of the spans around it', () => {
+        const read = pieces(
+            '<text:span text:style-name="Bold">a<text:span text:style-name="Italic">b</text:span></text:span>c',
+        );
+        const names = read.map((piece) =>
+            piece.kind === 'text' ? piece.spans.map((chain) => chain.styles[0]?.name) : [],
+        );
+        expect(names).toEqual([['Bold'], ['Bold', 'Italic'], []]);
+    });
+
     test('white space a spreadsheet writes raw is kept where it is asked for', () => {
         expect(pieces('  a \n b<text:s/> c  ', 'kept')).toMatchObject([{ text: '  a \n b  c  ' }]);
     });
