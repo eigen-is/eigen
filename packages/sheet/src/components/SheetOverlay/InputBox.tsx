@@ -10,6 +10,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState 
 import { useWorkbook, WorkbookContext } from '../../context';
 import { useFormulaAutocomplete } from '../../hooks/useFormulaAutocomplete';
 import {
+    activeCell,
     closeCellEditor,
     editedCellLook,
     forgetEditorSelection,
@@ -45,8 +46,9 @@ export const InputBox: React.FC = () => {
     const editingLook = useWorkbook(editedCellLook);
     // The editor opens on the last selected range, so its box and style follow that one.
     const selection = selections?.at(-1);
-    const focusRow = selection?.row_focus;
-    const focusColumn = selection?.column_focus;
+    const cell = activeCell({ book, currentSheetId, selections });
+    const focusRow = cell?.row;
+    const focusColumn = cell?.column;
     const editing = editingCellPosition.length > 0;
 
     const inputBoxStyle = useMemo(() => {

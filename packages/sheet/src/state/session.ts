@@ -19,6 +19,7 @@ import type { ChangedCells } from '../engine/book/value-view';
 import { ValueView } from '../engine/book/value-view';
 import { writeAhead } from './ahead';
 import type { Context } from './context';
+import { isCovered } from './modules/cell';
 import { followLines } from './modules/follow-lines';
 import { CELL_GONE, NOTICES, REFUSED } from './notices';
 import { RuleAnswers } from './rule-answers';
@@ -448,6 +449,10 @@ export class Session {
         if (ctx.steps[0] !== this.steps[0] || ctx.steps[1] !== this.steps[1]) ctx.steps = this.steps;
         if (refusal) ctx.allowEdit = false;
         for (const { cells, asked } of moved) followLines(ctx, cells, asked);
+        // A merge laid over the open cell, such as by a peer, leaves its text no cell to go to.
+        const [row, column] = ctx.editingCellPosition;
+        const sheet = ctx.book.sheet(ctx.currentSheetId);
+        if (sheet && row !== undefined && isCovered(sheet, row, column)) ctx.editingCellGone = true;
         settleView(ctx, changed, laysOut);
         this.commit(ctx, changed === 'all' ? 'all' : [...changed, ...(answered ?? [])]);
     }

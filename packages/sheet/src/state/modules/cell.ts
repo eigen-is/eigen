@@ -38,6 +38,12 @@ export function mergeBorder(ctx: GridView, row: number, column: number) {
     };
 }
 
+// Whether a merge covers the cell, so its first cell holds the text and this one shows none.
+export function isCovered(sheet: Sheet, row: number, column: number): boolean {
+    const merge = sheet.merge(row, column);
+    return merge !== undefined && (merge[0] !== row || merge[1] !== column);
+}
+
 export function rectOf({ row, column }: SingleRange): Rect {
     return [row[0], column[0], row[1], column[1]];
 }

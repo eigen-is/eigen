@@ -12,12 +12,24 @@ import type { Axis, Selection, SingleRange, TakenRange } from '../types';
 import { grownOverMerges, rectOf } from './cell';
 import { cellRectAt, lineEdges } from './location';
 
-// The cell the person works from: the focus of the last range selected, or its top-left cell without one. Null
-// without a selection.
-export function activeCell(selections: readonly Selection[] | undefined): { row: number; column: number } | null {
-    const last = selections?.at(-1);
+// The cell the person works in, which a typed key opens and the formula bar shows: the focus of the last range, or the
+// first cell of the merge that covers it, as a merge holds its text there. Null without a selection.
+export function activeCell(
+    ctx: Pick<Context, 'book' | 'currentSheetId' | 'selections'>,
+): { row: number; column: number } | null {
+    const last = ctx.selections?.at(-1);
     if (!last) return null;
-    return { row: last.row_focus ?? last.row[0], column: last.column_focus ?? last.column[0] };
+    const focus = focusOf(last);
+    const [row, column] = ctx.book.sheet(ctx.currentSheetId)?.merge(focus.row, focus.column) ?? [
+        focus.row,
+        focus.column,
+    ];
+    return { row, column };
+}
+
+// The cell a range stretches from, where its drag began, which a merge laid over the range can cover.
+export function focusOf({ row, column, row_focus, column_focus }: Selection): { row: number; column: number } {
+    return { row: row_focus ?? row[0], column: column_focus ?? column[0] };
 }
 
 // The selections with their lines whole and their pixel boxes as the view lays them out now. One that changes is a
@@ -98,8 +110,8 @@ export function extendSelection(ctx: Context, to: { row?: number; column?: numbe
 // now. They grow over no merge, as in Google Sheets, or a delete would take lines the person never pressed.
 export function extendWholeLines(ctx: Context, axis: Axis, line: number) {
     const last = ctx.selections?.at(-1);
-    const focus = activeCell(ctx.selections)?.[axis];
-    if (!last || focus == null) return;
+    if (!last) return;
+    const focus = focusOf(last)[axis];
     const lines = [Math.min(focus, line), Math.max(focus, line)];
     const whole =
         axis === 'row'

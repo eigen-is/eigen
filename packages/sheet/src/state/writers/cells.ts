@@ -213,7 +213,8 @@ export function autosum(ctx: Context, apply: Apply, name: string): void {
             // From an end of the line, though the active cell can be anywhere in it.
             const from = focus === last ? last : first;
             if (numbersStart(from, line, down) === undefined) {
-                open(...cell(focus));
+                const [r, c] = sheet.merge(...cell(focus)) ?? cell(focus);
+                open(r, c);
                 return;
             }
             for (let step = 0; step <= last - first; step += 1) {

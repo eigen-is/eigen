@@ -22,7 +22,7 @@ import { openCellEditor } from '../modules/cell-editor';
 import { getCellDataValidation, placeListAnchor } from '../modules/data-validation';
 import { freezeOf } from '../modules/freeze';
 import { lineAt, lineEdges } from '../modules/location';
-import { normalizeSelection, selectAll } from '../modules/selection';
+import { activeCell, normalizeSelection, selectAll } from '../modules/selection';
 import { extendFocusTo, focusCell, moveHighlightCell, moveHighlightRange } from '../modules/selection-move';
 import type { Apply } from '../session';
 import { fill } from '../writers/blocks';
@@ -96,9 +96,9 @@ export function handleGlobalEnter(ctx: Context, apply: Apply, e: KeyboardEvent) 
     if (ctx.editingCellPosition.length > 0) {
         if (!e.altKey && !e.metaKey && commitAndSelect(ctx, apply)) moveHighlightCell(ctx, 'down', 1);
     } else {
-        const last = ctx.selections?.at(-1);
-        if (last?.row_focus == null || last.column_focus == null) return;
-        openCellEditor(ctx, last.row_focus, last.column_focus, { caret: 'end' });
+        const cell = activeCell(ctx);
+        if (!cell) return;
+        openCellEditor(ctx, cell.row, cell.column, { caret: 'end' });
     }
     e.preventDefault();
 }
@@ -197,10 +197,10 @@ function handleWithCtrlOrMetaKey(ctx: Context, apply: Apply, e: KeyboardEvent) {
         handleControlPlusArrowKey(ctx, e);
     } else if (e.key === ';' || e.key === ':') {
         // Excel's keys: the date, and with Shift, which some layouts report as ':', the time.
-        const last = ctx.selections?.at(-1);
-        if (last?.row_focus == null || last.column_focus == null) return;
+        const cell = activeCell(ctx);
+        if (!cell) return;
         const html = dayjs().format(e.shiftKey || e.key === ':' ? 'HH:mm' : 'YYYY-MM-DD');
-        openCellEditor(ctx, last.row_focus, last.column_focus, { html, caret: 'end' });
+        openCellEditor(ctx, cell.row, cell.column, { html, caret: 'end' });
     } else if (matchesKeyboardEvent(e, SHEET_HOTKEYS.copy)) {
         // A selected chart or image copies itself in the Workbook's copy listener, and the cells behind it are not
         // marked copied.
@@ -251,9 +251,8 @@ function handleWithCtrlOrMetaKey(ctx: Context, apply: Apply, e: KeyboardEvent) {
 function toggleFocusedCheckbox(ctx: Context, apply: Apply, key: string) {
     if (key !== ' ' && key !== 'Enter') return false;
     if (ctx.editingCellPosition.length > 0) return false;
-    const selection = ctx.selections?.at(-1);
-    if (selection?.row_focus == null || selection.column_focus == null) return false;
-    return toggleTickBox(ctx, apply, selection.row_focus, selection.column_focus);
+    const cell = activeCell(ctx);
+    return cell !== null && toggleTickBox(ctx, apply, cell.row, cell.column);
 }
 
 // Alt+Down opens the focused cell's list, as in Excel and Google Sheets. The list's hidden anchor is
@@ -261,11 +260,9 @@ function toggleFocusedCheckbox(ctx: Context, apply: Apply, key: string) {
 function openFocusedDropdown(ctx: Context, e: KeyboardEvent) {
     if (!e.altKey || e.key !== 'ArrowDown') return false;
     if (ctx.editingCellPosition.length > 0 || !ctx.allowEdit) return false;
-    const selection = ctx.selections?.at(-1);
-    if (selection?.row_focus == null || selection.column_focus == null) return false;
-    const { row_focus: r, column_focus: c } = selection;
-    if (getCellDataValidation(ctx, r, c)?.type !== 'list') return false;
-    placeListAnchor(ctx, r, c);
+    const cell = activeCell(ctx);
+    if (!cell || getCellDataValidation(ctx, cell.row, cell.column)?.type !== 'list') return false;
+    placeListAnchor(ctx, cell.row, cell.column);
     ctx.validationListOpen = true;
     return true;
 }
@@ -335,10 +332,9 @@ export function handleGlobalKeyDown(
         }
         e.preventDefault();
     } else if (key === 'F2') {
-        const last = ctx.selections?.at(-1);
-        if (last?.row_focus == null || last.column_focus == null) return;
-
-        openCellEditor(ctx, last.row_focus, last.column_focus, { caret: 'end' });
+        const cell = activeCell(ctx);
+        if (!cell) return;
+        openCellEditor(ctx, cell.row, cell.column, { caret: 'end' });
         e.preventDefault();
     } else if (key === 'Escape') {
         // The key bubbles to the document, where the find bar's Escape hotkey dismisses it.
@@ -369,10 +365,8 @@ export function handleGlobalKeyDown(
             if (!e.altKey) e.preventDefault();
         }
     } else if (typesIntoEditor(e)) {
-        const last = ctx.selections?.at(-1);
-        if (last?.row_focus != null && last.column_focus != null) {
-            openCellEditor(ctx, last.row_focus, last.column_focus, { html: '' });
-        }
+        const cell = activeCell(ctx);
+        if (cell) openCellEditor(ctx, cell.row, cell.column, { html: '' });
         // A key that opened no cell, with no selection or on a read-only grid, must not land in the hidden editor. A
         // key typed into another field of the workbook, such as a toolbar input, still reaches that field.
         if (ctx.editingCellPosition.length === 0 && e.target === cellInput) {

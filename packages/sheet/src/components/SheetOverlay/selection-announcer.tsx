@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { useWorkbook } from '../../context';
-import { selectionName } from '../../state';
+import { activeCell, selectionName } from '../../state';
 
 export function SelectionAnnouncer() {
     const book = useWorkbook((c) => c.book);
@@ -15,9 +15,8 @@ export function SelectionAnnouncer() {
 
     // "A1:BB100" becomes "A. 1: BB. 100", which a screen reader reads better.
     const rangeText = selectionName({ book, currentSheetId, selections }).replace(/([A-Z]+)(\d+)/g, '$1. $2');
-    const focus = selections?.at(-1);
-    const sheet = book.sheet(currentSheetId);
-    const cellValue = focus && sheet ? sheet.display(focus.row_focus ?? 0, focus.column_focus ?? 0) : '';
+    const cell = activeCell({ book, currentSheetId, selections });
+    const cellValue = (cell && book.sheet(currentSheetId)?.display(cell.row, cell.column)) ?? '';
 
     // biome-ignore lint/correctness/useExhaustiveDependencies: the lock names the range it was turned on at, not later ones
     useEffect(() => {

@@ -11,7 +11,7 @@ import type { MovedCells } from '../../engine/book/log';
 import { LineMap } from '../../engine/book/record-lines';
 import type { Context } from '../context';
 import type { Selection, TakenCells, TakenRange } from '../types';
-import { activeCell, cellSelection } from './selection';
+import { cellSelection, focusOf } from './selection';
 
 // Where the lines `first` to `last` of one axis stand now, or null when none is left.
 type Follow = (rows: boolean, first: number, last: number) => Span | null;
@@ -62,9 +62,10 @@ export function followLines(ctx: Context, moved: MovedCells, asked: readonly Op[
     const here = follow(sheet);
     const isOpen = ctx.editingCellPosition.length > 0;
     const [row, column] = ctx.editingCellPosition;
-    const stands = isOpen ? { row, column } : activeCell(ctx.selections);
+    const last = ctx.selections?.at(-1);
+    const stands = isOpen ? { row, column } : last && focusOf(last);
     const made = isOpen || !moved.own ? asked : [...asked, ...moved.landed];
-    const stays = (rows: boolean) => stands !== null && made.some((op) => fills(op, rows, { sheet, ...stands }));
+    const stays = (rows: boolean) => stands !== undefined && made.some((op) => fills(op, rows, { sheet, ...stands }));
     const held: Follow = (rows, first, last) => (stays(rows) ? [first, last] : here(rows, first, last));
     // A field that picks a range takes a selection that moved for a pick. An open cell takes the selection along.
     if (isOpen || !ctx.pickingRange) ctx.selections = selectionsAfter(held, ctx.selections);

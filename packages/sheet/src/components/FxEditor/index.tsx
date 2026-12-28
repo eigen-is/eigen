@@ -7,6 +7,7 @@ import { useCallback, useContext, useEffect, useState } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import { useFormulaAutocomplete } from '../../hooks/useFormulaAutocomplete';
 import {
+    activeCell,
     cellTextHtml,
     closeCellEditor,
     handleGlobalEnter,
@@ -33,14 +34,10 @@ export function FxEditor() {
 
     // The markup of the focus cell, which cellTextHtml built or escaped. An open edit owns the box: the text in it is the
     // user's, and a collaborative update landing mid-keystroke must not overwrite it with the cell's stored content.
-    const focus = selections?.at(-1);
+    const cell = activeCell({ book, currentSheetId, selections });
     const sheet = book.sheet(currentSheetId);
     let shown: string | undefined;
-    if (editingCellPosition.length === 0 && sheet) {
-        if (!focus) shown = '';
-        else if (focus.row_focus != null && focus.column_focus != null)
-            shown = cellTextHtml(sheet, focus.row_focus, focus.column_focus);
-    }
+    if (editingCellPosition.length === 0 && sheet) shown = cell ? cellTextHtml(sheet, cell.row, cell.column) : '';
     useEffect(() => {
         if (fxInputRef.current && shown !== undefined) fxInputRef.current.innerHTML = shown;
     }, [shown, fxInputRef]);
@@ -51,9 +48,8 @@ export function FxEditor() {
         if ((selections?.length ?? 0) > 0 && !cellSelectMoving) {
             setFocused(true);
             setContext((draftCtx) => {
-                const last = draftCtx.selections?.at(-1);
-                if (last?.row_focus == null || last.column_focus == null) return;
-                openCellEditor(draftCtx, last.row_focus, last.column_focus);
+                const active = activeCell(draftCtx);
+                if (active) openCellEditor(draftCtx, active.row, active.column);
             });
         }
     }, [getContext, setContext]);

@@ -159,7 +159,7 @@ export function handleCellAreaDoubleClick(ctx: Context, e: MouseEvent, cellArea:
     const column = lineAt(x, ctx.visibledatacolumn)[2];
     if (getCellDataValidation(ctx, row, column)?.type === 'tickBox') return;
 
-    const active = activeCell(ctx.selections);
+    const active = activeCell(ctx);
     const { r, c } = cellAt(ctx, x, y);
     openCellEditor(ctx, active?.row ?? r, active?.column ?? c, { caret: 'end' });
 }

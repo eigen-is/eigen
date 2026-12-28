@@ -5,7 +5,7 @@
 import type { CellLinkType } from '@workspace/lib/sheets';
 import type { Op } from '@workspace/lib/sheets/ops';
 import type { Context } from '../context';
-import { scalarText } from '../modules/cell';
+import { isCovered, scalarText } from '../modules/cell';
 import { cardLink } from '../modules/hyperlink';
 import type { Apply } from '../session';
 import type { LinkOrigin } from '../types';
@@ -26,7 +26,7 @@ export function saveLink(
     if (!ctx.allowEdit) return false;
     const { linkTarget } = ctx;
     const sheet = linkTarget && ctx.book.sheet(linkTarget.sheetId);
-    if (!sheet) {
+    if (!sheet || isCovered(sheet, linkTarget.range.row[0], linkTarget.range.column[0])) {
         ctx.warning = LINK_CELL_GONE;
         return false;
     }

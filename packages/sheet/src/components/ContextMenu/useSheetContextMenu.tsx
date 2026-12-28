@@ -370,8 +370,8 @@ function CommentItems({ part }: { part: 'rows' | 'delete' }) {
     const { refs } = useContext(WorkbookContext);
     const { hooks } = refs;
     const { getCommentInfo, onAddComment, commentLifecycle } = hooks.current;
-    const row = useWorkbook((c) => activeCell(c.selections)?.row ?? 0);
-    const col = useWorkbook((c) => activeCell(c.selections)?.column ?? 0);
+    const row = useWorkbook((c) => activeCell(c)?.row ?? 0);
+    const col = useWorkbook((c) => activeCell(c)?.column ?? 0);
     const book = useWorkbook((c) => c.book);
     const currentSheetId = useWorkbook((c) => c.currentSheetId);
     const allowEdit = useWorkbook((c) => c.allowEdit);
