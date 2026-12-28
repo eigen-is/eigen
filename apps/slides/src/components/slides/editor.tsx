@@ -507,9 +507,9 @@ export function SlideEditor({
             <PageSetupDialog
                 open={pageSetupOpen}
                 onOpenChange={setPageSetupOpen}
-                slideSize={doc.meta.slideSize}
+                page={doc.meta}
                 canWrite={canEdit}
-                onSlideSizeChange={(slideSize) => doc.updateMeta({ slideSize })}
+                onPageChange={doc.updateMeta}
             />
         </CanvasDocumentShell>
     );

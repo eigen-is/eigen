@@ -11,7 +11,7 @@ import {
 } from '@workspace/lib/vector';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { FrameView, sameThumbnail } from '../../../components/vector/frame-view';
+import { FrameView, frameTileWidth, sameThumbnail } from '../../../components/vector/frame-view';
 
 const frame = (over: Partial<VectorFrame> = {}): VectorFrame => ({
     id: 'f1',
@@ -68,6 +68,21 @@ describe('FrameView', () => {
     });
 });
 
+// The tile's width is a share of its column's, and its height follows from the page's shape.
+describe('frameTileWidth', () => {
+    test.each([
+        ['a 16:9 page fills the column', 1080, undefined, 100],
+        ['a 4:3 page fills it', 1440, undefined, 100],
+        ['a 9:16 page is as tall as the column is wide', 3413.33, undefined, 56.25],
+        ['a 1:4 page too', 7680, undefined, 25],
+        ['a very wide page fills it', 171.43, undefined, 100],
+        ['a 4:3 page fills it at the height of a 4:3 one', 1440, 3 / 4, 100],
+        ['a square page is held to that height', 1920, 3 / 4, 75],
+    ])('%s', (_, height, tallest, share) => {
+        expect(Number.parseFloat(frameTileWidth(frame({ height }), tallest))).toBeCloseTo(share, 2);
+    });
+});
+
 describe('sameThumbnail', () => {
     const base = { frame: frame(), elements: [rect()], index: 0, active: false, onSelect: () => undefined };
 
@@ -87,6 +102,7 @@ describe('sameThumbnail', () => {
         expect(sameThumbnail(base, { ...base, index: 1 })).toBe(false);
         expect(sameThumbnail(base, { ...base, active: true })).toBe(false);
         expect(sameThumbnail(base, { ...base, matched: true })).toBe(false);
+        expect(sameThumbnail(base, { ...base, tallest: 3 / 4 })).toBe(false);
     });
 
     test('a repainted frame background re-renders', () => {
