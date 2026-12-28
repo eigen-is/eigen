@@ -136,9 +136,10 @@ const ELEMENTS: NewVectorElement[] = [
 
 const BACKGROUND: BackgroundFill = { type: 'gradient', from: '#102030', to: '#f0e0d0', angle: 135 };
 
-function roundTrip(elements = ELEMENTS, name = '') {
+function roundTrip(elements = ELEMENTS, name = '', notes = '') {
     const doc = new Y.Doc();
-    writeFrameInDoc(doc, { id: 'f1', index: 'a0', name, ...FRAME, background: serializeBackgroundFill(BACKGROUND) });
+    const background = serializeBackgroundFill(BACKGROUND);
+    writeFrameInDoc(doc, { id: 'f1', index: 'a0', name, notes, ...FRAME, background });
     const keys = generateNKeysBetween(null, null, elements.length);
     for (const [i, element] of elements.entries())
         writeElementInDoc(doc, { ...element, frameId: 'f1' }, keys[i], SLIDES_STYLE_DEFAULTS, `el-${i}`);
@@ -164,6 +165,12 @@ function expectDegrees(found: number | undefined, wanted: number) {
     const off = normalizeAngle((found ?? Number.NaN) - wanted);
     expect(Math.min(off, 360 - off)).toBeLessThanOrEqual(0.01);
 }
+
+test("a slide's notes come back as they were, marks, links, lists and an empty line included", () => {
+    const notes =
+        '<p>Say &lt;hello&gt; &amp; &quot;hi&quot; 👋</p><p></p><p><strong>All</strong> <em>of</em> <s>it</s> <a href="https://example.com/?a=1&amp;b=2"><u>here</u></a></p><ul><li><p>one</p><ul><li><p>deep</p></li></ul></li></ul><ol><li><p>first</p></li><li><p>second</p></li></ol>';
+    expect(roundTrip([], '', notes).deck.slides[0].notes).toBe(notes);
+});
 
 describe('a deck exported and read back', () => {
     const { sent, deck } = roundTrip();

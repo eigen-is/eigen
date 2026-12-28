@@ -180,6 +180,15 @@ describe('a pptx converted to a deck', () => {
         expect(scene.elements).toHaveLength(9);
     });
 
+    test("a slide's notes land on its frame in the deck", () => {
+        const notes = sp({ ph: '<p:ph type="body" idx="1"/>', text: para('Smile') });
+        const pptx = buildPptx({ slides: [{ notes }, {}] });
+        const doc = new Y.Doc();
+        const { update } = importPptxToSlidesUpdate(toTransferableBuffer(pptx), JOB);
+        insertSlidesIntoYjs(doc, readSlidesUpdate(new Uint8Array(update)), undefined);
+        expect(readVectorFromDoc(doc).frames.map((frame) => frame.notes)).toEqual(['<p>Smile</p>', '']);
+    });
+
     test('a hostile extent is held to the canvas range by the deck writer', () => {
         const far = buildPptx({
             slides: [
