@@ -23,7 +23,7 @@ import type { OdsLooks, ShownAs } from './styles';
 import { isHidden } from './worksheet';
 
 // What parsing a character of a formula takes. Its references count from its cell, so each copy parses it again.
-const FORMULA_CHAR_WORK = 8;
+export const FORMULA_CHAR_WORK = 8;
 
 type GridContext = {
     styles: OdfStyles;

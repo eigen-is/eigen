@@ -7,11 +7,12 @@ import { intersect, MAX_STORED_LENGTH, openFormulaText, parseXlsx, storedKey } f
 import { ODS_MIME } from '@workspace/lib/constants/mime';
 import type { SheetContent } from '@workspace/lib/sheets/ops';
 import { generateKeyBetween } from '@workspace/lib/vector';
+import { budget } from '../../../core/budget';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
 import { optional } from '../../../core/xml-package';
 import { lossCounter } from '../../../document/transform/protocol';
-import { odfAttr, odfChild, odfChildren } from '../../../odf/odf';
+import { odfAttr, odfChild, odfChildren, odfWork } from '../../../odf/odf';
 import { openPackage } from '../../../odf/package';
 import type { OdfStyles } from '../../../odf/styles';
 import { odfStyles } from '../../../odf/styles';
@@ -20,11 +21,14 @@ import { cellsAndBands } from '../bands';
 import { readBudget } from '../batches';
 import type { ReadOptions, ReadSheets } from '../book';
 import { identifySheets, outputBudget, requireSheets } from '../book';
+import { MAX_INLINED_TEXT } from '../limits';
+import { nameInliner } from '../names';
 import { rowLines } from '../rows';
-import { readGrid } from './cells';
+import { FORMULA_CHAR_WORK, readGrid } from './cells';
 import type { ObjectFrame, SheetObjects } from './drawing';
 import { placeCharts } from './drawing';
 import { countCellParts, countSheetParts } from './left-out';
+import { definedNames } from './names';
 import { readContent } from './package';
 import { odsLooks } from './styles';
 import { readColumns, readRowDefaults, rowsOf } from './worksheet';
@@ -65,12 +69,10 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
         const { charge, chargeValue } = outputBudget(tooLarge);
         const tables = odfChildren(spreadsheet, 'table:table').filter((table) => !isOtherFile(table));
         countSheetParts(spreadsheet, tables, losses.lost);
-        const { ids, names, findSheet } = identifySheets(
-            tables.map((table) => odfAttr(table, 'table:name') ?? ''),
-            options,
-            tooLarge,
-        );
-        const { stored, fixed } = formulaKeys(findSheet);
+        const written = tables.map((table) => odfAttr(table, 'table:name') ?? '');
+        const { ids, names, findSheet } = identifySheets(written, options, tooLarge);
+        const inlined = budget(MAX_INLINED_TEXT, tooLarge);
+        const inlineOn = nameInliner(definedNames(spreadsheet, tables), losses.lost, inlined.charge);
         // Every sheet's formulas name their texts in this one list.
         const texts = new Map<string, number>();
         let order: string | null = null;
@@ -88,8 +90,7 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
                 columns: columns.looks,
                 charge,
                 chargeValue,
-                stored,
-                fixed,
+                ...formulaKeys(findSheet, inlineOn(written[index])),
                 onObject: (placed) => frames.push(placed),
                 lost: losses.lost,
             });
@@ -135,14 +136,17 @@ function isHiddenSheet(table: XmlElement, styles: OdfStyles): boolean {
     return chain.property('style:table-properties', 'table:display') === 'false';
 }
 
-function formulaKeys(findSheet: SheetFinder) {
+// How a sheet's formulas are stored, its names written into them.
+function formulaKeys(findSheet: SheetFinder, inline: (formula: string) => string) {
     // The stored keys whose cells keep the value they came with.
     const fixedKeys = new Set<string>();
     return {
         stored: (formula: string, row: number, column: number, plain: boolean): string | undefined => {
             if (formula.length > MAX_OPEN_FORMULA_LENGTH) return undefined;
-            const text = openFormulaText(formula);
-            if (text === null) return undefined;
+            const a1 = openFormulaText(formula);
+            if (a1 === null) return undefined;
+            const text = inline(a1);
+            odfWork.charge(Math.max(0, text.length - a1.length) * FORMULA_CHAR_WORK);
             const parsed = parseXlsx(text, row, column, findSheet);
             if ('reason' in parsed) return undefined;
             const intersected = plain ? intersect(parsed, FUNCTIONS) : parsed;
