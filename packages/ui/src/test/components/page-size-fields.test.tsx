@@ -174,6 +174,24 @@ test('an emptied side stays an empty field when the page is turned', async () =>
     expect(typed()).toEqual(['', '10.00']);
 });
 
+test('a landscape page stays landscape while a side is empty', async () => {
+    await render({ width: 338.67, height: 190.5 });
+    await pick('Custom');
+    await type('Width', '');
+    expect(orientation()).toBe('Landscape');
+    await pick('Widescreen 16:9 (33.9 cm × 19.1 cm)');
+    expect(lastSize()).toEqual({ width: 338.67, height: 190.5 });
+});
+
+test('a square page takes the orientation picked for it, and the next preset follows it', async () => {
+    await render({ width: 200, height: 200 });
+    await click(field('Landscape'));
+    expect(orientation()).toBe('Landscape');
+    expect(lastSize()).toEqual({ width: 200, height: 200 });
+    await pick('A4 (21.0 cm × 29.7 cm)');
+    expect(lastSize()).toEqual({ width: 297, height: 210 });
+});
+
 test('a viewer sees a custom size in fields that take no typing', async () => {
     await render({ width: 100, height: 200 }, true);
     const controls = document.querySelectorAll<HTMLButtonElement | HTMLInputElement>(

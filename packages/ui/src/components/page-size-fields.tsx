@@ -34,9 +34,11 @@ const SIDE_FIELDS = [
 export function PageSizeFields({ label, size, onSizeChange, presets, min, max, disabled }: PageSizeFieldsProps) {
     // Set once the user picks Custom or types a side, so typing past a preset's exact size doesn't snap to it.
     const [custom, setCustom] = useState(false);
+    // The orientation while the sides can't tell it: a square page, or an emptied field.
+    const [wide, setWide] = useState(false);
     const id = useId();
 
-    const landscape = size.width > size.height;
+    const landscape = size.width > size.height || (wide && !(size.width < size.height));
     const shown = custom ? CUSTOM : (matchPreset(size, presets)?.name ?? CUSTOM);
 
     return (
@@ -45,7 +47,10 @@ export function PageSizeFields({ label, size, onSizeChange, presets, min, max, d
                 <FieldLegend>Orientation</FieldLegend>
                 <RadioGroup
                     value={landscape ? 'landscape' : 'portrait'}
-                    onValueChange={(value) => onSizeChange(turned(size, value === 'landscape'))}
+                    onValueChange={(value) => {
+                        setWide(value === 'landscape');
+                        onSizeChange({ width: size.height, height: size.width });
+                    }}
                     disabled={disabled}
                 >
                     <div className="flex items-center gap-2">
@@ -67,7 +72,10 @@ export function PageSizeFields({ label, size, onSizeChange, presets, min, max, d
                     onChange={(name) => {
                         const preset = presets.find((p) => p.name === name);
                         setCustom(!preset);
-                        if (preset) onSizeChange(turned(preset, landscape));
+                        if (!preset) return;
+                        const { width, height } = preset;
+                        const asListed = width > height === landscape;
+                        onSizeChange(asListed ? { width, height } : { width: height, height: width });
                     }}
                     options={[
                         ...presets.map((preset) => ({ value: preset.name, label: presetLabel(preset) })),
@@ -89,6 +97,7 @@ export function PageSizeFields({ label, size, onSizeChange, presets, min, max, d
                                 mm={size[side]}
                                 onMmChange={(mm) => {
                                     setCustom(true);
+                                    setWide(landscape);
                                     onSizeChange({ ...size, [side]: mm });
                                 }}
                                 disabled={disabled}
@@ -128,9 +137,6 @@ function matchPreset({ width, height }: PageSize, presets: readonly PagePreset[]
             (near(width, preset.height) && near(height, preset.width)),
     );
 }
-
-const turned = ({ width, height }: PageSize, landscape: boolean): PageSize =>
-    width > height === landscape ? { width, height } : { width: height, height: width };
 
 const presetLabel = ({ name, width, height }: PagePreset) =>
     `${name} (${(width / 10).toFixed(1)} cm × ${(height / 10).toFixed(1)} cm)`;
