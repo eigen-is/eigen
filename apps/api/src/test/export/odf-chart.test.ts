@@ -7,13 +7,12 @@ import type { OdfPackageFile } from '../../lib/odf/package';
 import { fileSample } from '../fixtures/odf-charts';
 
 const spec = fileSample('column');
-const cells = { sheetId: 's1', row: [0, 1], column: [0, 0] } as const;
 const ofCells: ChartSpec = {
     ...spec,
     data: {
         source: 'range',
         categories: null,
-        series: [{ id: 'x-0', name: 'a', values: { ...cells, row: [0, 1], column: [0, 0] } }],
+        series: [{ id: 'x-0', name: 'a', values: { sheetId: 's1', row: [0, 1], column: [0, 0] } }],
     },
 };
 
@@ -57,14 +56,15 @@ test('a chart has a styles part, without which Excel and PowerPoint for the web 
     });
 });
 
-test.each<[string, ReturnType<typeof added>, number, string[]]>([
-    ['a flat chart loses nothing', added(spec), 1, []],
-    ['a sketch is drawn simpler', added(spec, { roughness: 1 }), 1, ['charts-simplified']],
-    ['a turned one is drawn upright', added(spec, {}, { angle: 10, opacity: 100 }), 1, ['charts-simplified']],
-    ['one that does not parse is left out', added(null), 0, ['charts-dropped']],
-    ['one of cells no sheet of the file has is left out', added(ofCells), 0, ['charts-dropped']],
-    ["one of the workbook's own cells is written", added(ofCells, { ranges: true }), 1, []],
-])('%s', (_name, { object, files, losses }, written, expected) => {
+test.each<[string, Parameters<typeof added>, number, string[]]>([
+    ['a flat chart loses nothing', [spec], 1, []],
+    ['a sketch is drawn simpler', [spec, { roughness: 1 }], 1, ['charts-simplified']],
+    ['a turned one is drawn upright', [spec, {}, { angle: 10, opacity: 100 }], 1, ['charts-simplified']],
+    ['one that does not parse is left out', [null], 0, ['charts-dropped']],
+    ['one of cells no sheet of the file has is left out', [ofCells], 0, ['charts-dropped']],
+    ["one of the workbook's own cells is written", [ofCells, { ranges: true }], 1, []],
+])('%s', (_name, chart, written, expected) => {
+    const { object, files, losses } = added(...chart);
     expect([object !== undefined, files.length]).toEqual([written === 1, 3 * written]);
     expect(losses).toEqual(expected);
 });

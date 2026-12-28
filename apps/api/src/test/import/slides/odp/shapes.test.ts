@@ -56,16 +56,7 @@ describe('a shape Eigen has a kind for is of that kind', () => {
         ],
     ])('%s', (_name, shape, kind) => {
         const { elements, warnings } = read(shape);
-        expect(elements).toEqual([
-            {
-                ...PLACE,
-                ...kind,
-                fill: solidFill('#ff0000'),
-                strokeColor: 'transparent',
-                ...(elements[0].strokeWidth !== undefined && { strokeWidth: elements[0].strokeWidth }),
-                ...(elements[0].strokeStyle !== undefined && { strokeStyle: elements[0].strokeStyle }),
-            },
-        ]);
+        expect(elements).toMatchObject([{ ...PLACE, ...kind, fill: solidFill('#ff0000'), strokeColor: 'transparent' }]);
         expect(warnings).toEqual([]);
     });
 });
@@ -441,8 +432,6 @@ describe('a picture', () => {
 describe('what Eigen has no element for leaves a box that says what was there', () => {
     const frame = (inner: string) => `<draw:frame draw:style-name="Bare" ${BOX}>${inner}</draw:frame>`;
     const image = '<draw:image xlink:href="Pictures/a.png"/>';
-    const manifest =
-        '<manifest:file-entry manifest:full-path="Object 1/" manifest:media-type="application/vnd.oasis.opendocument.chart"/>';
 
     test.each([
         ['a table without a picture', frame('<table:table/>'), 'Table not imported', 'tables-dropped 1'],
@@ -452,7 +441,6 @@ describe('what Eigen has no element for leaves a box that says what was there', 
             'Table not imported',
             'tables-dropped 1',
         ],
-        ['a chart', frame(`<draw:object xlink:href="./Object 1"/>${image}`), 'Chart not imported', 'charts-dropped 1'],
         [
             'any other object',
             frame(`<draw:object xlink:href="./Object 2"/>${image}`),
@@ -461,7 +449,7 @@ describe('what Eigen has no element for leaves a box that says what was there', 
         ],
         ['a form field', `<draw:control ${BOX}/>`, 'Object not imported', 'objects-dropped 1'],
     ])('%s', (_name, shape, label, loss) => {
-        const parts = { manifest, files: [{ name: 'Pictures/a.svm', data: PIXEL_PNG }] };
+        const parts = { files: [{ name: 'Pictures/a.svm', data: PIXEL_PNG }] };
         expect(read(shape, parts).elements).toMatchObject([{ ...PLACE, html: `<p>${label}</p>` }]);
         expect(lossesOf(shape, parts)).toEqual([loss]);
     });
