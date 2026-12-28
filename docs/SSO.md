@@ -200,7 +200,7 @@ SCIM can do two things in Eigen: make a member, and deactivate one. It never rea
 |---|---|
 | `POST /Users`, a member signed in by SSO with this id, or has the address | answers with that member's Eigen id, which the login system remembers. The mark stays as an admin left it |
 | `POST /Users`, no member has either | makes a member without a password, marked for SSO |
-| `PUT /Users/:id`, `PATCH /Users/:id` | deactivates on `active: false` and writes nothing else. A PUT with a new address can be a 404 ([§ By id](#scim-finds-a-person-by-their-sub-and-else-by-address)) |
+| `PUT /Users/:id`, `PATCH /Users/:id` | deactivates on `active: false` and writes nothing else. A PUT can be a 404 when the person has, or will get, another account ([§ By id](#scim-finds-a-person-by-their-sub-and-else-by-address)) |
 | `DELETE /Users/:id` | deactivates |
 | `GET /Users`, `GET /Groups` | an empty list |
 | any other request on `/Groups` | 501 |
@@ -263,7 +263,7 @@ One case is open: a domain that is no longer proven, whose logins went with its 
 
 Accepted: a few rarer cases also reach the wrong account. Reopen if a team reports one, or once somebody can test with a real Entra ID or Okta.
 
-- Two people at the login system with one address share one Eigen account, also when an address passes from one to the other. Removing either deactivates it. That lasts until a PUT comes after the second one's first sign-in to an account of their own. A DELETE or a PATCH names nobody, so before that PUT it deactivates the colleague.
+- Two people at the login system with one address share one Eigen account, also when an address passes from one to the other. Removing either deactivates it. That lasts until the second one has signed in to an account of their own and a PUT with an address SSO takes moves the link. A DELETE or a PATCH names nobody, so before that it deactivates the colleague.
 - Someone whose id at the login system changed looks the same as a colleague, so an inactive PUT ends only the account with the new id.
 - Where `externalId` is not the `sub`, as with Entra ID, everyone is found by address. An address that changed between their first sign-in and SCIM's first POST makes a second account, and only that one is deactivated.
 - Someone who has a second account at their new address, such as one with a password, is known by the one their SSO sign-in opens, and the other stays active.

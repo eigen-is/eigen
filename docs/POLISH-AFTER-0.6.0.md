@@ -21,7 +21,7 @@ Each row says why the patches keep coming, so the next bug there is a reason to 
 - **A formula being typed**: It works today, and a rewrite can break it. Take it with the next real bug there.
 - **Repeat rules**: Two readers disagree on whether it is settled. 278 random rules read in at most 40 ms; the worst save took 0.4 s, on a plain daily rule (run).
 - **Preview versions**: Leave the collab state's number and the picture previews out, or a large server draws every thumbnail again after each update, and never fall back on a constant when the build has no commit.
-- **SCIM and the Share dialog** also needed many fixes and have no better design yet beyond [the sign-in proposal](proposals/PROPOSAL_SIGN_IN.md). SCIM breaks on what another login system concludes from an answer, and on an address or admin change between two syncs. Share breaks on a save at the same time, a folder above, and an expired date. Test those cases first with any change there.
+- **SCIM and the Share dialog** also needed many fixes. SCIM now finds a person by their SSO id ([SSO.md](SSO.md#scim-finds-a-person-by-their-sub-and-else-by-address)), and neither has a better design yet for the rest. SCIM breaks on what another login system concludes from an answer, and on an address or admin change between two syncs. Share breaks on a save at the same time, a folder above, and an expired date. Test those cases first with any change there.
 
 ## Clean-ups
 

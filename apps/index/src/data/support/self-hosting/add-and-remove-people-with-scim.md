@@ -84,4 +84,4 @@ Eigen keeps the name and address each account has. A name someone changes in you
 What a new address does in authentik depends on whether the person has signed in with SSO yet:
 
 - **Before their first sign-in**, a new person gets a second account at the new address, and that is the one they sign in to. The unused account keeps the old address. You can [delete it in Admin](/support/admin/manage-members#remove-a-member).
-- **After their first sign-in with SSO**, they keep their account, with the old address in Eigen. **Sign in with SSO** still opens it, as long as the new address is on the same domain. On another domain you set up, they get a second account at their next sign-in, and disabling the person locks both.
+- **After their first sign-in with SSO**, they keep their account, with the old address in Eigen. **Sign in with SSO** still opens it, as long as the new address is on the same domain. On another domain you set up, they get a second account at their next sign-in, and disabling the person locks both, unless you changed the **Subject mode** of a provider in authentik.
