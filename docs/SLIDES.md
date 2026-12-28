@@ -33,7 +33,7 @@ Until the user changes something, the open dialog shows the deck's page as it is
 
 The page arrives as a new frame extent with the same frame id, whether this tab or a peer wrote it. `useViewport` re-fits on a change of the extent as it does on a frame switch; without that, the old zoom would stay and cut off the bottom of a slide that grew. Two places have a box of their own that a tall page must fit. A thumbnail in the rail is at most as tall as its column is wide, and in the phone strip at most as tall as a 4:3 slide's, so a tall page gets a narrower tile (`frameTileWidth`) instead of filling the rail or taking the room of the slide above the strip. The drive hero is a fixed 16:9 box, so a taller first slide narrows to the hero's height there (`.drive-preview-hero .page-fit` in `globals.css`).
 
-Accepted: a deck from before `slideHeight` is read through its old `slideSize`, 4:3 or else 16:9 of its width, and never rewritten, an exception to the rule that old data is converted once ([CODE-STANDARDS.md](CODE-STANDARDS.md)). A conversion would protect nothing, since nothing reads the document's format stamp yet: a server from before the change would open the deck all the same, at 16:9 or its old `slideSize`. It loses nothing, and the page returns after an update, but for two cases. An Import… that replaces on that older server leaves the old `slideHeight` beside a new width, and a size picked there in Page setup is ignored after the update, since it is written as a `slideSize` and the stored `slideHeight` wins. Reopen when the migration machinery reads the stamp ([ROADMAP-POST-1.md](ROADMAP-POST-1.md#format-change-work)).
+Accepted: a deck from before `slideHeight` is read through its old `slideSize`, 4:3 or else 16:9 of its width, and never rewritten, because without it today's 4:3 decks would open as 16:9. It is an exception, the owner's, to the rule that old data is converted once ([CODE-STANDARDS.md](CODE-STANDARDS.md)). A conversion would protect nothing, since nothing reads the document's format stamp yet: a server from before the change would open the deck all the same, at 16:9 or its old `slideSize`. It loses nothing, and the page returns after an update, but for two cases. An Import… that replaces on that older server leaves the old `slideHeight` beside a new width, and a size picked there in Page setup is ignored after the update, since it is written as a `slideSize` and the stored `slideHeight` wins. Reopen when the migration machinery reads the stamp ([ROADMAP-POST-1.md](ROADMAP-POST-1.md#format-change-work)).
 
 ## A deck has a physical width, so its text sizes read in pt
 
@@ -111,6 +111,7 @@ The server compositor (`apps/api/src/lib/export/canvas/`) turns each frame into 
 
 - A presenter view that shows the speaker notes, and video on a slide ([CANVAS-TODO.md](CANVAS-TODO.md#features)).
 - Selecting, copying and pasting whole slides in the rail ([CANVAS-TODO.md](CANVAS-TODO.md#features)).
+- Zoom while editing ([CANVAS-TODO.md](CANVAS-TODO.md#features)).
 
 ## See also
 
