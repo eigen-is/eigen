@@ -10,7 +10,7 @@ import type { CountedWarningCode, Lost } from '../../../document/transform/proto
 import type { ReadFill } from '../../../odf/drawing';
 import { readFill, readStroke } from '../../../odf/drawing';
 import type { OdfName } from '../../../odf/odf';
-import { odfAttr } from '../../../odf/odf';
+import { odfAttr, readLength, readShare } from '../../../odf/odf';
 import type { OdfStyles, StyleChain } from '../../../odf/styles';
 import type { Stroke } from '../elements';
 import { HAIRLINE_PX, NO_FILL, NO_STROKE } from '../elements';
@@ -78,22 +78,48 @@ export function strokeOf(
 }
 
 // The page's own fill, else its master's, which an older LibreOffice keeps in a style named after the master.
-export function backgroundOf(page: XmlElement, { pkg, lost }: DeckWalk): BackgroundFill | null {
+export function backgroundOf(page: XmlElement, deck: DeckWalk): BackgroundFill | null {
+    const { pkg, lost } = deck;
     const master = pkg.masterOf(page);
     const look = pageLook(pkg.styles, page);
     const own = readFill(look, pkg.styles);
-    if (own.kind !== undefined && own.kind !== 'none') return paintOf(own, (code) => lost(code, page)) ?? null;
+    if (own.kind !== undefined && own.kind !== 'none') return backgroundIn(own, look, deck, (code) => lost(code, page));
     if (!master || look('presentation:background-visible') === 'false') return null;
     const named = pkg.masterStyles.chain('presentation', `${odfAttr(master, 'style:name')}-background`);
-    const [fill = own] = [
-        readFill(pageLook(pkg.masterStyles, master), pkg.masterStyles),
-        readFill((...names) => named.property('style:graphic-properties', ...names), pkg.masterStyles),
-    ].filter(({ kind }) => kind !== undefined);
-    return paintOf(fill, (code) => lost(code, master)) ?? null;
+    const looks: PageLook[] = [
+        pageLook(pkg.masterStyles, master),
+        (...names) => named.property('style:graphic-properties', ...names),
+    ];
+    for (const look of looks) {
+        const fill = readFill(look, pkg.masterStyles);
+        if (fill.kind !== undefined) return backgroundIn(fill, look, deck, (code) => lost(code, master));
+    }
+    return null;
 }
 
+function backgroundIn(fill: ReadFill, look: PageLook, deck: DeckWalk, lost: Lost): BackgroundFill | null {
+    const picture = fill.picture && deck.picture([fill.picture]);
+    if (!picture) return paintOf(fill, lost) ?? null;
+    const { width, height } = deck.pkg.slide;
+    const covers = (name: OdfName, side: number) => {
+        const stated = look(name);
+        return (readShare(stated) ?? (readLength(stated) ?? 0) / side) > WHOLE;
+    };
+    const sides = [covers('draw:fill-image-width', width), covers('draw:fill-image-height', height)];
+    const repeat = look('style:repeat') ?? 'repeat';
+    // Tiles, or one picture smaller than the slide.
+    if (repeat === 'repeat' || (repeat === 'no-repeat' && !sides.includes(true))) lost('fills-simplified');
+    const fit = repeat === 'no-repeat' && sides.includes(false) ? 'contain' : 'cover';
+    return { type: 'image', mediaName: picture.name, fit };
+}
+
+// The share of a slide's side that is all of it, but for rounding.
+const WHOLE = 0.999;
+
+type PageLook = (...names: OdfName[]) => string | undefined;
+
 // What the drawing-page style of a page or a master states.
-export function pageLook(styles: OdfStyles, page: XmlElement): (...names: OdfName[]) => string | undefined {
+export function pageLook(styles: OdfStyles, page: XmlElement): PageLook {
     const chain = styles.chain('drawing-page', odfAttr(page, 'draw:style-name'));
     return (...names) => chain.property('style:drawing-page-properties', ...names);
 }

@@ -13,6 +13,7 @@ import type { StylePool } from '../../../odf/style-pool';
 import type { PackageImages } from '../../export-image';
 import { shownElements } from '../elements';
 import { notesXml } from './notes';
+import { backgroundAttributes } from './pictures';
 import { elementXml, paintAttributes } from './shapes';
 
 export type Deck = {
@@ -67,8 +68,8 @@ export function slideXml(frame: VectorFrame, elements: VectorElement[], number: 
     const ground = background?.type === 'solid' && paint.type === 'solid' ? paint.color : undefined;
     const shapes = shownElements(frame, elements, deck.byId).map((el) => elementXml(el, { deck, ground }));
     const style = automatic.use('dp', (name) => pageStyleXml(name, ''));
-    if (background?.type === 'image') deck.lost('images-dropped', frame);
-    const fill = paintAttributes(paint, deck);
+    const picture = background?.type === 'image' ? backgroundAttributes(background, frame, deck) : undefined;
+    const fill = picture ?? paintAttributes(paint, deck);
     const master = masters.get(fill) ?? `Master${masters.size + 1}`;
     masters.set(fill, master);
     const name = frame.name ? ` draw:name="${escapeXml(frame.name)}"` : '';

@@ -4,6 +4,7 @@ import { ApiError } from '../../../../lib/core/errors';
 import { importToSlidesUpdate } from '../../../../lib/import/slides/transform';
 import { buildOdt } from '../../../fixtures/odf';
 import { at, buildOdp, graphic, masterPage, p, page, readParts } from '../../../fixtures/odp';
+import { PIXEL_PNG } from '../../../fixtures/pptx';
 
 const RED = graphic('Red', 'draw:fill="solid" draw:fill-color="#ff0000" draw:stroke="none"');
 const TEXT = graphic('Text', 'draw:fill="none" draw:stroke="none"');
@@ -12,6 +13,8 @@ const pageStyle = (name: string, properties: string) =>
 const rect = (attributes = '') => `<draw:rect draw:style-name="Red" ${at(10, 10, 20, 20)} ${attributes}/>`;
 const words = (inner: string, attributes = '') =>
     `<draw:frame draw:style-name="Text" ${at(10, 10, 200, 20)} ${attributes}><draw:text-box>${inner}</draw:text-box></draw:frame>`;
+const noRepeat = (width: string, height: string) =>
+    `style:repeat="no-repeat" draw:fill-image-width="${width}" draw:fill-image-height="${height}"`;
 const htmlOf = (elements: { html?: string }[]) => elements.map(({ html }) => html);
 
 describe('the slides', () => {
@@ -102,6 +105,38 @@ describe('the background', () => {
         // White would do on the dark end alone.
         expect(slides[0].elements[0].color).toBe('#000000');
         expect(warnings).toEqual([]);
+    });
+
+    test.each([
+        ['stretched', 'style:repeat="stretch"', 'cover', 0],
+        ['tiled', 'draw:fill-image-width="1cm" draw:fill-image-height="1cm"', 'cover', 1],
+        ['as wide and high as the slide or more', noRepeat('960pt', '1200pt'), 'cover', 0],
+        ['as wide as the slide alone', noRepeat('100%', '80%'), 'contain', 0],
+        ['a small one in the middle', noRepeat('10pt', '10pt'), 'contain', 1],
+    ] as const)('of a picture %s', (_name, placed, fit, count) => {
+        const { slides, media, warnings } = readParts({
+            pages: page('').repeat(2),
+            common: '<draw:fill-image draw:name="i" xlink:href="Pictures/a.png"/>',
+            masterAutomatic: pageStyle('Master', `draw:fill="bitmap" draw:fill-image-name="i" ${placed}`),
+            masters,
+            files: [{ name: 'Pictures/a.png', data: PIXEL_PNG }],
+        });
+        const [mediaName] = media.map(({ name }) => name);
+        expect(slides.map(({ background }) => background)).toEqual([
+            { type: 'image', mediaName, fit },
+            { type: 'image', mediaName, fit },
+        ]);
+        expect(warnings).toEqual(count ? [{ code: 'fills-simplified', count }] : []);
+    });
+
+    test('of a picture the file lacks is none, and counted', () => {
+        const { slides, warnings } = readParts({
+            common: '<draw:fill-image draw:name="i" xlink:href="Pictures/a.png"/>',
+            masterAutomatic: pageStyle('Master', 'draw:fill="bitmap" draw:fill-image-name="i"'),
+            masters,
+        });
+        expect(slides[0].background).toBeNull();
+        expect(warnings).toEqual([{ code: 'images-dropped', count: 1 }]);
     });
 
     test('of a hatch is its color, counted once however many slides show it', () => {

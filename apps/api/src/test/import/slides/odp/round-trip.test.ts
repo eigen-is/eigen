@@ -318,6 +318,28 @@ test('the slides keep their order and their backgrounds, and the deck its size',
     expect(deck.page).toEqual({ slideSize: '16:9', slideWidth: 720 });
 });
 
+test('a picture behind a slide fills it or fits in it as before, and one that is gone is counted', () => {
+    const picture = (fit: 'cover' | 'contain', mediaName = 'plain.png') => ({
+        background: { type: 'image', mediaName, fit } as const,
+    });
+    const { odp, lost } = writtenDeck([[], [], [], []], PICTURES, undefined, [
+        picture('cover'),
+        picture('contain'),
+        picture('cover'),
+        picture('cover', 'gone.png'),
+    ]);
+    const { slides, media } = read(odp);
+    const [mediaName] = media.map(({ name }) => name);
+    expect(media.length).toBe(1);
+    expect(slides.map(({ background }) => background)).toEqual([
+        { type: 'image', mediaName, fit: 'cover' },
+        { type: 'image', mediaName, fit: 'contain' },
+        { type: 'image', mediaName, fit: 'cover' },
+        { type: 'solid', color: '#ffffff' },
+    ]);
+    expect(lost).toEqual([{ code: 'images-dropped', count: 1 }]);
+});
+
 // LibreOffice draws no opacity of a page.
 test('a background that lets the paper through comes back as the color it shows', () => {
     const fades = { type: 'gradient', from: '#224466', to: 'transparent', angle: 180 } as const;
