@@ -44,22 +44,30 @@ export function tableOf(node: JSONContent, context: Context): Block[] {
         );
         return `<table:table-column table:style-name="${style}"/>`;
     });
-    const covered = new Set<string>();
-    for (const [rowIndex, cells] of grid.entries())
-        for (const cell of cells)
-            for (let row = 0; row < cell.rowspan; row++)
-                for (let at = 0; at < cell.colspan; at++)
-                    if (row > 0 || at > 0) covered.add(`${rowIndex + row}:${cell.column + at}`);
-    const rows = grid.map((cells, rowIndex) => {
+    // How many more rows a merge holds each column.
+    const held = columnPx.map(() => 0);
+    const isHeld = (at: number) => (held[at] ?? 0) > 0;
+    const rows = grid.map((cells) => {
         const byColumn = new Map(cells.map((cell) => [cell.column, cell]));
-        const written = columnPx.map((_width, at) => {
-            if (covered.has(`${rowIndex}:${at}`)) return '<table:covered-table-cell/>';
-            const cell = byColumn.get(at);
-            const { colspan = 1 } = cell ?? {};
-            const inside = ptToTwips(pxToPt(columnPx.slice(at, at + colspan).reduce((sum, width) => sum + width, 0)));
-            return cellXml(cell, inside - 2 * TABLE_CELL_PADDING.horizontal, context);
-        });
-        return `<table:table-row>${written.join('')}</table:table-row>`;
+        let written = '';
+        for (let at = 0; at < held.length; ) {
+            const start = at++;
+            const cell = byColumn.get(start);
+            if (cell) {
+                const end = start + cell.colspan;
+                const inside = ptToTwips(pxToPt(columnPx.slice(start, end).reduce((sum, width) => sum + width, 0)));
+                written += cellXml(cell, inside - 2 * TABLE_CELL_PADDING.horizontal, context);
+                held.fill(cell.rowspan, start, end);
+                continue;
+            }
+            // Neighbors are one element, as a merge can cover a million places.
+            const covered = isHeld(start);
+            while (at < held.length && !byColumn.has(at) && isHeld(at) === covered) at++;
+            const repeat = at - start > 1 ? ` table:number-columns-repeated="${at - start}"` : '';
+            written += covered ? `<table:covered-table-cell${repeat}/>` : cellXml(undefined, 0, context, repeat);
+        }
+        for (const [at, rowsLeft] of held.entries()) held[at] = Math.max(0, rowsLeft - 1);
+        return `<table:table-row>${written}</table:table-row>`;
     });
     // The rows that open a table and hold header cells alone repeat on each page.
     const body = grid.findIndex((cells) => !cells.length || cells.some(({ node }) => node.type !== 'tableHeader'));
@@ -74,8 +82,8 @@ export function tableOf(node: JSONContent, context: Context): Block[] {
     return [{ xml, outside: true }];
 }
 
-// A cell is a flow of its own, with no list or quote around it. A place no cell takes gets an empty one.
-function cellXml(cell: GridCell | undefined, column: number, { pkg, numbered }: Context): string {
+// A cell is a flow of its own, with no list or quote around it. Places no cell takes get an empty one that repeats.
+function cellXml(cell: GridCell | undefined, column: number, { pkg, numbered }: Context, repeat = ''): string {
     const header = cell?.node.type === 'tableHeader';
     const inner: Context = {
         pkg,
@@ -101,5 +109,5 @@ function cellXml(cell: GridCell | undefined, column: number, { pkg, numbered }: 
             : '';
     const content =
         flowXml(cell?.content ?? [], inner) || `<text:p text:style-name="${paragraphStyle(inner, undefined)}"/>`;
-    return `<table:table-cell table:style-name="${style}"${spans}>${content}</table:table-cell>`;
+    return `<table:table-cell table:style-name="${style}"${spans}${repeat}>${content}</table:table-cell>`;
 }

@@ -3,9 +3,9 @@
 // numbering.xml from what they recorded.
 
 import type { JSONContent } from '@tiptap/core';
-import { BLOCK_MARGINS, LIST_LEVEL, proseTwips } from '../../../document/looks';
+import { BLOCK_MARGINS, LIST_LEVEL, proseTwips, SINGLE_LINE } from '../../../document/looks';
 import { W_NS } from '../../../ooxml/ooxml';
-import { CHECKBOX_GLYPHS, LIST_LEVELS, SINGLE_LINE } from '../../../ooxml/wordml';
+import { CHECKBOX_GLYPHS, LIST_LEVELS } from '../../../ooxml/wordml';
 import type { Context, Package } from './package';
 import type { Block, Paragraph, ParagraphProps } from './paragraphs';
 import { blocksOf, indentOf, pPrXml, quoteBar, textProps, withAfter } from './paragraphs';

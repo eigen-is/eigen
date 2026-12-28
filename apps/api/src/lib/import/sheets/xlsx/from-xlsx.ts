@@ -13,6 +13,7 @@ import { drawingTheme } from '../../../ooxml/drawingml';
 import { MAX_FORMULA_LENGTH } from '../../../ooxml/spreadsheetml';
 import { importMedia } from '../../media';
 import { IMPORT_MESSAGES, importError } from '../../messages';
+import { LAST_MARK } from '../../upright-jpeg';
 import { cellsAndBands } from '../bands';
 import { readBudget } from '../batches';
 import type { ReadOptions, ReadSheets } from '../book';
@@ -152,7 +153,7 @@ export function readXlsx(bytes: Uint8Array, options: ReadOptions): ReadSheets {
             if (drawing) drawings.push({ sheet, chartSheet, path: drawing });
         }
         requireSheets(sheets, IMPORT_MESSAGES.xlsx.invalid);
-        const files = importMedia('xlsx', book.pkg.readMedia, options.maxMediaBytes);
+        const files = importMedia('xlsx', book.pkg.readMedia, options.maxMediaBytes, LAST_MARK.quarterTurn);
         placeDrawings(drawings, {
             pkg: book.pkg,
             theme: drawingTheme(book.theme),

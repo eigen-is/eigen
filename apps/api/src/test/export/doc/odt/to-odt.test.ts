@@ -51,6 +51,8 @@ function all(root: XmlElement, name: OdfName): XmlElement[] {
     ]);
 }
 
+const everyElement = (root: XmlElement): XmlElement[] => [root, ...xmlElements(root).flatMap(everyElement)];
+
 // What the named style, automatic or common, states in one of its properties elements.
 function stated({ content, styles }: Written, name: string | undefined, attribute: OdfName): string | undefined {
     const style = [...all(content, 'style:style'), ...all(styles, 'style:style')].find(
@@ -106,6 +108,65 @@ describe('styles', () => {
     });
 });
 
+test('every style the file names is in it', () => {
+    const doc = docSchema().nodeFromJSON(buildAllFeaturesDocJson()).toJSON();
+    const { content, styles } = write(doc.content, { media: buildAllFeaturesDocMedia() });
+    const elements = [content, styles].flatMap(everyElement);
+    const defined = new Set(elements.map((element) => odfAttr(element, 'style:name')));
+    const named = elements.flatMap((element) =>
+        Object.entries(element.attributes)
+            .filter(([name]) => name.endsWith('style-name'))
+            .map(([, value]) => value),
+    );
+    expect(named).toContain('Graphics');
+    expect(named.filter((name) => !defined.has(name))).toEqual([]);
+});
+
+// The bar of a quote and the space beside it stand inside the margin of a paragraph, so the margin is that much less.
+describe('the text of a quote lines up with what is around it', () => {
+    const item = (...content: JSONContent[]) => ({ type: 'listItem', content });
+
+    test('in a list, its bar stands where the text of the item does', () => {
+        const written = write([
+            { type: 'bulletList', content: [item(p('a'), { type: 'blockquote', content: [p('b')] })] },
+        ]);
+        const [, quoted] = all(written.content, 'text:p');
+        expect(stated(written, quoted && odfAttr(quoted, 'text:style-name'), 'fo:margin-left')).toBe('16.5pt');
+    });
+
+    test('a list in it is indented from its text', () => {
+        const written = write([{ type: 'blockquote', content: [{ type: 'bulletList', content: [item(p('a'))] }] }]);
+        const [level] = all(written.content, 'style:list-level-label-alignment');
+        expect(level && odfAttr(level, 'fo:margin-left')).toBe('16.5pt');
+    });
+});
+
+describe('the space below a list or a quote is below its last paragraph', () => {
+    const list = (type: string, ...items: string[]) => ({
+        type,
+        content: items.map((item) => ({ type: 'listItem', content: [p(item)] })),
+    });
+    const spaces = (content: JSONContent[]) => {
+        const written = write(content);
+        return all(written.content, 'text:p').map((element) =>
+            stated(written, odfAttr(element, 'text:style-name'), 'fo:margin-bottom'),
+        );
+    };
+
+    test.each<[string, JSONContent[], string[]]>([
+        ['a list', [list('bulletList', 'a', 'b'), p('c')], ['2.75pt', '11pt', '11pt']],
+        ['a numbered list', [list('orderedList', 'a', 'b'), p('c')], ['2.75pt', '11pt', '11pt']],
+        [
+            'a numbered list before another',
+            [list('orderedList', 'a', 'b'), list('orderedList', 'c')],
+            ['2.75pt', '2.75pt', '11pt'],
+        ],
+        ['a quote', [{ type: 'blockquote', content: [p('a'), p('b')] }, p('c')], ['0pt', '11pt', '11pt']],
+    ])('%s', (_name, content, expected) => {
+        expect(spaces(content)).toEqual(expected);
+    });
+});
+
 test('a space after a break is an element, as a program may drop a plain one', () => {
     const content = [text('a'), { type: 'hardBreak' }, text(' b')];
     const written = write([{ type: 'paragraph', content }]);
@@ -113,11 +174,37 @@ test('a space after a break is an element, as a program may drop a plain one', (
     expect(xmlElements(present(paragraph, 'paragraph')).map(odfName)).toEqual(['text:line-break', 'text:s']);
 });
 
-test('LibreOffice is told to take the larger of two spacings that meet, as Eigen does', () => {
-    const [stated] = all(write([p('a')]).settings, 'config:config-item').filter(
-        (item) => odfAttr(item, 'config:name') === 'AddParaTableSpacing',
-    );
-    expect(textOf(present(stated, 'the setting'))).toBe('false');
+// LibreOffice reads a setting the file leaves out as its first versions behaved, so each one missing moves text.
+test('LibreOffice is told to take the larger of two spacings that meet, and the rest as in a new document', () => {
+    const items = all(write([p('a')]).settings, 'config:config-item');
+    expect(Object.fromEntries(items.map((item) => [odfAttr(item, 'config:name'), textOf(item)]))).toEqual({
+        AddParaTableSpacing: 'false',
+        AddExternalLeading: 'true',
+        AddParaLineSpacingToTableCells: 'true',
+        AddParaSpacingToTableCells: 'true',
+        AutoFirstLineIndentDisregardLineSpace: 'true',
+        ClipAsCharacterAnchoredWriterFlyFrames: 'false',
+        CollapseEmptyCellPara: 'true',
+        DoNotJustifyLinesWithManualBreak: 'false',
+        DoNotResetParaAttrsForNumFont: 'false',
+        DropCapPunctuation: 'true',
+        EmptyDbFieldHidesPara: 'true',
+        FootnoteInColumnToPageEnd: 'true',
+        HyphenateURLs: 'false',
+        IgnoreFirstLineIndentInNumbering: 'false',
+        IgnoreHiddenCharsForLineCalculation: 'true',
+        MathBaselineAlignment: 'true',
+        PrinterIndependentLayout: 'high-resolution',
+        PropLineSpacingShrinksFirstLine: 'true',
+        SmallCapsPercentage66: 'false',
+        SubtractFlysAnchoredAtFlys: 'false',
+        TabOverflow: 'true',
+        UnxForceZeroExtLeading: 'false',
+        UseFormerLineSpacing: 'false',
+        UseFormerObjectPositioning: 'false',
+        UseFormerTextWrapping: 'false',
+        UseOldNumbering: 'false',
+    });
 });
 
 test('a list closes around a table, which stands where the text of its item does', () => {
@@ -150,13 +237,34 @@ describe('tables', () => {
         expect(warnings).toEqual([{ code: 'tables-simplified', count: 1 }]);
     });
 
-    test('a merged cell leaves a covered one in each place it takes', () => {
+    // Each row's elements, one that repeats with its count.
+    const rowsOf = ({ content }: Written) =>
+        all(content, 'table:table-row').map((row) =>
+            xmlElements(row).map(
+                (element) =>
+                    `${odfName(element) === 'table:table-cell' ? 'cell' : 'covered'}${odfAttr(element, 'table:number-columns-repeated') ?? ''}`,
+            ),
+        );
+
+    test('a merged cell covers each other place it takes, neighbors as one element', () => {
         const written = write([table([cell('a', { colspan: 2, rowspan: 2 }), cell('b')], [cell('c')])]);
-        const rows = all(written.content, 'table:table-row').map((row) => xmlElements(row).map(odfName));
-        expect(rows).toEqual([
-            ['table:table-cell', 'table:covered-table-cell', 'table:table-cell'],
-            ['table:covered-table-cell', 'table:covered-table-cell', 'table:table-cell'],
+        expect(rowsOf(written)).toEqual([
+            ['cell', 'covered', 'cell'],
+            ['covered2', 'cell'],
         ]);
+    });
+
+    test('a merge over a million places writes an element a row, and so do places no cell takes', () => {
+        const rows = Array.from({ length: 999 }, () => []);
+        const merged = write([table([cell('a', { colspan: 1000, rowspan: 1000 })], ...rows)]);
+        expect(rowsOf(merged)).toEqual([['cell', 'covered999'], ...rows.map(() => ['covered1000'])]);
+        const empty = write([table([cell('a', { colspan: 1000 })], ...rows)]);
+        expect(rowsOf(empty)).toEqual([['cell', 'covered999'], ...rows.map(() => ['cell1000'])]);
+    });
+
+    test('merges a peer stored over each other lose no text', () => {
+        const rows = [[cell('a'), cell('b', { rowspan: 3 })], [cell('c', { colspan: 2 })], [cell('d'), cell('e')]];
+        expect(all(write([table(...rows)]).content, 'text:p').map(textOf)).toEqual(['a', 'b', 'c', 'd', 'e']);
     });
 });
 
@@ -192,6 +300,12 @@ describe('pictures', () => {
         const parts = all(content, 'draw:image').map((image) => odfAttr(image, 'xlink:href'));
         expect(parts.map((part) => part?.split('.').at(-1))).toEqual(['svg', 'png']);
         expect(parts.toSorted()).toEqual(files.toSorted());
+    });
+
+    test.each(['left', 'center', 'right'])('one at the %s stands on a line no taller than it is', (alignment) => {
+        const written = write([figure({ mediaName: 'a.png', alignment })], { media: [picture('a.png')] });
+        const [paragraph] = all(written.content, 'text:p');
+        expect(stated(written, paragraph && odfAttr(paragraph, 'text:style-name'), 'fo:line-height')).toBe('100%');
     });
 
     test('a crop is counted', () => {

@@ -48,7 +48,9 @@ function pictureOf(reader: Reader, frame: XmlElement, images: XmlElement[], afte
         const mediaName = mediaNameOf(reader, packagePath(href));
         if (!mediaName) continue;
         const style = reader.styles.chain('graphic', odfAttr(frame, 'draw:style-name'));
-        if (/[1-9]/.test(style.property('style:graphic-properties', 'fo:clip') ?? '')) reader.lost('crops-dropped');
+        // Four lengths, so no longer than this.
+        const clip = style.property('style:graphic-properties', 'fo:clip')?.slice(0, 256) ?? '';
+        if (/[1-9]/.test(clip)) reader.lost('crops-dropped');
         const width = sideOf(frame, 'svg:width');
         const size = width ? pictureSize(width, sideOf(frame, 'svg:height'), reader.columnPx) : UNSIZED;
         return [{ type: 'figure', attrs: { mediaName, alt, ...size } }];

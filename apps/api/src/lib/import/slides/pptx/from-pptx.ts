@@ -13,6 +13,7 @@ import { MAX_SLIDE_EMU, MIN_SLIDE_EMU } from '../../../ooxml/presentationml';
 import type { ImportedMedia } from '../../media';
 import { importMedia } from '../../media';
 import { IMPORT_MESSAGES, importError } from '../../messages';
+import { LAST_MARK } from '../../upright-jpeg';
 import { createInheritance } from './inherit';
 import { childOf, withWorkBudget } from './lookup';
 import type { DeckWalk } from './package';
@@ -75,7 +76,7 @@ function readDeck(bytes: Uint8Array, options: PptxOptions): PptxDeck {
         : frame.width / (page.slideWidth * EMU_PER_POINT);
 
     // Named per import, so an Import into a deck that holds an earlier one's pictures overwrites none.
-    const files = importMedia('pptx', pkg.readMedia, options.maxMediaBytes);
+    const files = importMedia('pptx', pkg.readMedia, options.maxMediaBytes, LAST_MARK.quarterTurn);
     const losses = lossCounter();
     const deck: DeckWalk = {
         pkg,

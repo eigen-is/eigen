@@ -61,6 +61,13 @@ function inQuotes(blocks: Quoted[], depth: number): JSONContent[] {
     return nodes;
 }
 
+// Puts a block at least this deep in quotes. The style of a note's own paragraph doesn't say that the note stands in a
+// quote.
+export function quoteBlock(block: Block, depth: number): void {
+    if (block.kind === 'block') block.quote = Math.max(block.quote, depth);
+    else for (const item of block.items) for (const inner of item) quoteBlock(inner, depth);
+}
+
 const QUOTE_INDENT_PT = twipsToPt(QUOTE_LOOK.indent);
 
 // Puts a table on the flow, or in the last list item and the quote its margin lines up with, to a point.

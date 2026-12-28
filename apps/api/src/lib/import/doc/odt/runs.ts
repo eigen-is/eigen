@@ -7,14 +7,16 @@ import type { JSONContent } from '@tiptap/core';
 import type { XmlElement } from '../../../core/xml';
 import { xmlElements } from '../../../core/xml';
 import { odfChild, odfName } from '../../../odf/odf';
-import type { TextPiece } from '../../../odf/text';
+import type { OdfLink, ReadProperties } from '../../../odf/text';
 import { readText } from '../../../odf/text';
+import type { Link } from '../links';
 import { linkTo } from '../links';
 import type { Block } from './assemble';
 import { readDrawing } from './drawings';
 import type { Reader, Scope } from './paragraphs';
 import { readBlocks } from './paragraphs';
 import type { TextLook } from './styles';
+import { oncePer } from './styles';
 
 export function readInlines(
     reader: Reader,
@@ -24,6 +26,10 @@ export function readInlines(
 ): { inlines: JSONContent[]; after: Block[] } {
     const inlines: JSONContent[] = [];
     const after: Block[] = [];
+    // A link to a place in the document links nowhere, as Eigen holds no bookmarks.
+    const targetOf = oncePer(({ href, title }: OdfLink) =>
+        href.startsWith('#') ? undefined : linkTo(href, title, reader.publicOrigin),
+    );
     for (const piece of readText(paragraph, reader.styles, reader.spaces)) {
         if (piece.kind === 'break') inlines.push({ type: 'hardBreak' });
         else if (piece.kind === 'object') {
@@ -34,7 +40,7 @@ export function readInlines(
                 if (body) readBlocks(reader, xmlElements(body), after, scope);
             } else for (const figure of readDrawing(reader, piece.element, after, scope)) inlines.push(figure);
         } else {
-            const marks = marksOf(reader, piece, look);
+            const marks = marksOf(piece.properties, piece.link && targetOf(piece.link), look);
             const last = inlines.at(-1);
             if (last?.type === 'text' && isDeepStrictEqual(last.marks, marks)) last.text += piece.text;
             else inlines.push({ type: 'text', text: piece.text, marks });
@@ -44,12 +50,10 @@ export function readInlines(
 }
 
 function marksOf(
-    reader: Reader,
-    { properties, link }: Extract<TextPiece, { kind: 'text' }>,
+    properties: ReadProperties,
+    target: Link | undefined,
     look: TextLook,
 ): NonNullable<JSONContent['marks']> {
-    // A link to a place in the document links nowhere, as Eigen holds no bookmarks.
-    const target = link && !link.href.startsWith('#') && linkTo(link.href, link.title, reader.publicOrigin);
     return [
         ...(target ? [{ type: 'link', attrs: target }] : []),
         ...((properties.bold ?? look.bold) ? [{ type: 'bold' }] : []),

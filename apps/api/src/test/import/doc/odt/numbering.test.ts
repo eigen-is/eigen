@@ -13,12 +13,26 @@ const AUTOMATIC = [
     listStyle('Digits', numbers(1, '1') + numbers(2, 'a') + numbers(3, 'i')),
     listStyle('Roman', numbers(1, 'I', 'text:start-value="4"') + numbers(2, '1')),
     listStyle('None', numbers(1, '')),
+    listStyle('Zero', numbers(1, '1', 'text:start-value="0"')),
+    listStyle('Hostile', numbers(1, '1', 'text:start-value="100000000000000000000"')),
     listStyle('Odd', numbers(1, '一, 二, 三, ...')),
+    // The label's place as LibreOffice wrote it before version 3.
+    listStyle(
+        'Old',
+        [1, 2]
+            .map(
+                (level) =>
+                    `<text:list-level-style-bullet text:level="${level}"><style:list-level-properties text:space-before="${level - 1}cm" text:min-label-width="1cm"/></text:list-level-style-bullet>`,
+            )
+            .join(''),
+    ),
+    listStyle('Shared', bullets(1)),
     '<style:style style:name="Quoted" style:family="paragraph" style:parent-style-name="Quotations"/>',
     '<style:style style:name="At1" style:family="table"><style:table-properties fo:margin-left="1cm"/></style:style>',
+    '<style:style style:name="Near1" style:family="table"><style:table-properties fo:margin-left="0.98cm"/></style:style>',
     '<style:style style:name="At2" style:family="table"><style:table-properties fo:margin-left="2cm"/></style:style>',
 ].join('');
-const COMMON = '<style:style style:name="Quotations" style:family="paragraph"/>';
+const COMMON = `<style:style style:name="Quotations" style:family="paragraph"/>${listStyle('Shared', numbers(1, '1'))}`;
 
 const p = (text: string) => `<text:p>${text}</text:p>`;
 const list = (style: string, items: string, attributes = '') =>
@@ -43,6 +57,11 @@ describe('lists', () => {
             'ol4I[li[p[a] ol1[li[p[b]]]]]',
         ],
         ['a style the file does not define', list('Gone', item(p('a'))), 'ul[li[p[a]]]'],
+        [
+            "a style that shares its name with a common one is the text's own",
+            list('Shared', item(p('a'))),
+            'ul[li[p[a]]]',
+        ],
         ['a format Eigen has no name for', list('Odd', item(p('a'))), 'ol[li[p[a]]]'],
         ['a level that draws no label', list('None', item(p('a')) + item(p('b'))), 'p[a] p[b]'],
         ['an empty item', list('Dots', item('')), 'ul[li[p[]]]'],
@@ -106,6 +125,8 @@ describe('numbers', () => {
             list('Digits', item(p('a'), 'text:start-value="99999999999"') + item(p('b'), 'text:start-value="-4"')),
             'ol[li[p[a]] li[p[b]]]',
         ],
+        ['a style may start at zero', list('Zero', item(p('a'))), 'ol0[li[p[a]]]'],
+        ['a hostile start of a style is none', list('Hostile', item(p('a'))), 'ol[li[p[a]]]'],
     ])('%s', (_name, body, expected) => {
         expect(shape(body)).toBe(expected);
     });
@@ -165,6 +186,12 @@ describe('what no OpenDocument list holds', () => {
                 list('Dots', header(list('', item(p('c')), CONTINUES)), CONTINUES),
             `ul[li[p[a] ul[li[p[b] ${T}] li[p[c]]]]]`,
         ],
+        [
+            "one at the text of the item around a nested list, in an old file's own measures",
+            list('Old', item(p('a') + list('', item(p('b'))))) + table('At1'),
+            `ul[li[p[a] ul[li[p[b]]] ${T}]]`,
+        ],
+        ['one a rounding left of that text', list('Dots', item(p('a'))) + table('Near1'), `ul[li[p[a] ${T}]]`],
         ['one at the margin ends the list', list('Dots', item(p('a'))) + table('At0'), `ul[li[p[a]]] ${T}`],
         ['a quote in an item', list('Dots', item(p('a') + quoted('b'))), 'ul[li[p[a] q[p[b]]]]'],
         ['a list in a quote', quoted('a') + list('Dots', item(quoted('b'))), 'q[p[a] ul[li[p[b]]]]'],

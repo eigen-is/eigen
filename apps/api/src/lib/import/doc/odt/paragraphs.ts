@@ -10,17 +10,18 @@ import { xmlElements } from '../../../core/xml';
 import type { ZipReader } from '../../../core/zip';
 import type { LossCounter } from '../../../document/transform/protocol';
 import { odfAttr, odfName } from '../../../odf/odf';
-import type { OdfStyles } from '../../../odf/styles';
+import type { OdfStyle, OdfStyles } from '../../../odf/styles';
 import type { MediaFiles } from '../../media';
 import { IMPORT_MESSAGES } from '../../messages';
 import { MAX_INLINE_NODES } from '../blocks';
 import type { Block } from './assemble';
-import { assembleBlocks, placeTable } from './assemble';
+import { assembleBlocks, placeTable, quoteBlock } from './assemble';
 import { readDrawing } from './drawings';
-import type { ListCounts } from './numbering';
-import { readListLevel } from './numbering';
+import type { ListCounts, ListLevel } from './numbering';
+import { startOf } from './numbering';
 import { readInlines } from './runs';
-import { headingLevel, quoteDepth, textLook } from './styles';
+import type { StyleRole } from './styles';
+import { paragraphRole, textLook } from './styles';
 import { marginOf, readTable } from './tables';
 
 export type Reader = {
@@ -28,6 +29,8 @@ export type Reader = {
     styles: OdfStyles;
     files: MediaFiles;
     counts: ListCounts;
+    roleOf: (style: OdfStyle) => StyleRole;
+    listLevel: (level: XmlElement | undefined) => ListLevel | undefined;
     // The text column's width.
     columnPx: number;
     // Charged before the spaces of a text:s, and before a repeated column, cell or row is made.
@@ -96,8 +99,7 @@ export function readBlocks(
 function readParagraph(reader: Reader, element: XmlElement, into: Block[], scope: Scope): void {
     const chain = reader.styles.chain('paragraph', odfAttr(element, 'text:style-name'));
     if (chain.property('style:text-properties', 'text:display') === 'none') return;
-    const level = headingLevel(element, chain);
-    const quote = quoteDepth(chain);
+    const { level, quote } = paragraphRole(reader, element, chain);
     const { inlines, after } = readInlines(reader, element, textLook(chain, level, quote), scope);
     if (inlines.length > MAX_INLINE_NODES) throw new ApiError(413, IMPORT_MESSAGES.odt.tooLarge);
     const shown = inlines.filter((node) => node.type !== 'text' || node.text?.trim());
@@ -111,7 +113,10 @@ function readParagraph(reader: Reader, element: XmlElement, into: Block[], scope
                   : { type: 'paragraph', ...(inlines.length > 0 && { content: inlines }) };
         into.push({ kind: 'block', node, quote });
     }
-    for (const block of after) into.push(block);
+    for (const block of after) {
+        quoteBlock(block, quote);
+        into.push(block);
+    }
 }
 
 // A figure alone in its paragraph stands where the paragraph's text would.
@@ -135,7 +140,7 @@ function readList(reader: Reader, element: XmlElement, into: Block[], scope: Sco
         odfAttr(element, 'text:continue-list') !== undefined ||
         (around.continues && stated !== 'false');
     const opened = (style: string | undefined) => {
-        const drawn = level > MAX_LIST_LEVEL ? undefined : readListLevel(reader.styles.listLevel(style, level));
+        const drawn = level > MAX_LIST_LEVEL ? undefined : reader.listLevel(reader.styles.listLevel(style, level));
         const last = into.at(-1);
         const list = continues && last?.kind === 'list' && last.style === style && last.level === level;
         if (!list) reader.counts.open(style, level, drawn?.start ?? 1, continues);
@@ -177,10 +182,4 @@ function readList(reader: Reader, element: XmlElement, into: Block[], scope: Sco
         }
         list.items.push(blocks);
     }
-}
-
-// The number the item states. A larger one than Word counts to would make no list the editor could number.
-function startOf(item: XmlElement): number | undefined {
-    const value = odfAttr(item, 'text:start-value');
-    return value !== undefined && /^\d{1,5}$/.test(value) ? Number(value) : undefined;
 }

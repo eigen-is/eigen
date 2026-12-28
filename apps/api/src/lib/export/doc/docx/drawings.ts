@@ -9,12 +9,21 @@ import { chartBox, readChartAttrs, readFigureAttrs, readFigureFrameAttrs } from 
 import type { ImageCrop } from '@workspace/lib/vector';
 import { parseCrop } from '@workspace/lib/vector';
 import { escapeXml } from '@workspace/lib/xml';
-import { anchorIndentPx, anchorPaddingPx, BODY, boxSide, cssPt, FIGURE_MARGIN, twips } from '../../../document/looks';
+import {
+    anchorIndentPx,
+    anchorPaddingPx,
+    BODY,
+    boxSide,
+    cssPt,
+    FIGURE_MARGIN,
+    SINGLE_LINE,
+    twips,
+} from '../../../document/looks';
 import { proseValue } from '../../../document/prose-css';
 import { blipXml, cropXml, xfrmAttributes } from '../../../ooxml/drawingml';
 import { EMU_PER_PX, PIC_NS, pxToEmu } from '../../../ooxml/ooxml';
 import { chartGraphicXml } from '../../../ooxml/ooxml-chart-writer';
-import { BORDER_SIDES, EMU_PER_TWIP, SINGLE_LINE, TWIPS_PER_PX } from '../../../ooxml/wordml';
+import { BORDER_SIDES, EMU_PER_TWIP, TWIPS_PER_PX } from '../../../ooxml/wordml';
 import type { OfficeImage } from '../../export-image';
 import { addOfficeChart } from '../../office-chart';
 import { figureMediaKey } from '../pasted-media';

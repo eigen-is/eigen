@@ -44,7 +44,8 @@ import {
     readChartPartLook,
 } from '../../../ooxml/ooxml-chart';
 import { EMU_PER_TWIP, FLOATING_WRAPS } from '../../../ooxml/wordml';
-import { declaredImageType, IMAGE_TYPES, mediaPart, PICTURE_NOT_IMPORTED } from '../../media';
+import { IMAGE_TYPES, mediaPart, PICTURE_NOT_IMPORTED } from '../../media';
+import { declaredImageType } from '../../office-media';
 import { pictureSize, UNSIZED } from '../figures';
 import type { Item, ParagraphItem } from './assemble';
 import { inlineText, isCaptionLike, isFigureOnly, paraOf } from './assemble';

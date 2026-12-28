@@ -1,6 +1,7 @@
-// The editor's look in OOXML values, from the editor's prose stylesheet: the writer draws it, and the reader
-// recognizes it where a re-save drops the writer's styles and keeps it as direct formatting. It also holds the rough
-// measures of that look the exports estimate with, such as a character's width.
+// The editor's look in the units a document file counts in, such as twips, from the editor's prose stylesheet. The docx
+// and odt writers draw it, and the docx reader recognizes it where a re-save drops the writer's styles and keeps it as
+// direct formatting. It also holds the rough measures of that look the exports estimate with, such as a character's
+// width.
 
 import type { JSONContent } from '@tiptap/core';
 import { EIGEN_FONT_NAMES, FOOTNOTE_FONT_SIZE, getFontName } from '@workspace/lib/constants/fonts';
@@ -13,7 +14,7 @@ import {
     ptToTwips,
     readParagraphFormat,
 } from '@workspace/lib/docs/eigendoc';
-import { LIST_FORMATS, LIST_LEVELS, SINGLE_LINE, TWIPS_PER_PX } from '../ooxml/wordml';
+import { LIST_FORMATS, LIST_LEVELS, TWIPS_PER_PX } from '../ooxml/wordml';
 import { cssColorToHex } from './colors';
 import { proseValue, proseValueIfSet } from './prose-css';
 
@@ -147,6 +148,9 @@ export const CAPTION_LOOK = {
     sizePt: cssPt(proseValue('.eigen-prose figcaption', 'font-size'), BODY.sizePt),
     color: proseColor('.eigen-prose figcaption', 'color'),
 };
+
+// A look's line counts in 240ths of the font's own single line, as Word's auto line does.
+export const SINGLE_LINE = 240;
 
 // A note's text is Word's FootnoteText, single spaced with no space after, at the footnote size Google's notes take
 // too. eigen-prose.css can't give it, as the editor lists its notes off the page's prose.

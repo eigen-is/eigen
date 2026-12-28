@@ -1,13 +1,12 @@
-// The pictures an Office import brings in: which parts, by type, each stored as it is but for the mark that turns a
-// photo, and each one media file named per import, so an import beside an earlier one's pictures overwrites none. Every
-// Office reader shares these rules, the caps on how many and how many bytes, and the words a picture left out leaves.
+// The pictures an import brings in: which parts, by type, each stored as it is but for the mark that turns a photo, and
+// each one media file named per import, so an import beside an earlier one's pictures overwrites none. Every reader of a
+// file with pictures shares these rules, the caps on how many and how many bytes, and the words a picture left out
+// leaves.
 
 import type { ImportFormat } from '@workspace/lib/types/drive-convert';
-import { CONVERT_SOURCES } from '@workspace/lib/types/drive-convert';
-import { IMAGE_EXTENSION_BY_MIME, MIME_ALIASES } from '../core/image-types';
+import { IMAGE_EXTENSION_BY_MIME } from '../core/image-types';
 import type { ZipReader } from '../core/zip';
-import type { OoxmlPackage, Relationship } from '../ooxml/opc';
-import { relTarget } from '../ooxml/opc';
+import type { LastMark } from './upright-jpeg';
 import { uprightJpeg } from './upright-jpeg';
 
 // What an import stores a picture part as. A docx keeps every type it has an extension for, as Word keeps a figure it
@@ -20,7 +19,7 @@ export const UNSHOWN_IMAGE_TYPES: ReadonlySet<string> = new Set(['image/bmp', 'i
 
 // A slide or a sheet draws its picture in the browser and exports it through sharp, so it keeps only the types both
 // draw. A type added to IMAGE_TYPES stays out until it is listed here. No browser but Safari draws a TIFF.
-const PICTURE_TYPES: ReadonlySet<string> = new Set([
+export const PICTURE_TYPES: ReadonlySet<string> = new Set([
     'image/png',
     'image/jpeg',
     'image/gif',
@@ -48,31 +47,10 @@ export function mediaPart(
     return contentType && extension && entry ? { path, contentType, extension, size: entry.size } : undefined;
 }
 
-// The picture part an r:embed names under the format's folder: one of the types a slide or a sheet draws, declared so
-// in [Content_Types].xml, and in the package.
-export function pictureMediaPart(
-    pkg: OoxmlPackage,
-    rels: ReadonlyMap<string, Relationship>,
-    id: string | undefined,
-    folder: string,
-): MediaPart | undefined {
-    const path = relTarget(rels, id, 'image');
-    if (!path?.startsWith(folder)) return undefined;
-    return mediaPart(pkg.zip, path, declaredImageType(pkg, path), PICTURE_TYPES);
-}
-
-// The type [Content_Types].xml gives a picture part, a misspelt one read as its alias.
-export function declaredImageType(pkg: Pick<OoxmlPackage, 'contentTypeOf'>, path: string): string | undefined {
-    const declared = pkg.contentTypeOf(path);
-    return declared && (MIME_ALIASES.get(declared) ?? declared);
-}
-
 export type ImportedMedia = { name: string; contentType: string; data: Buffer };
 
 // An import's pictures as it names them: the media files read, and the name of a part, which reads it.
 export type MediaFiles = { media: ImportedMedia[]; name(part: MediaPart): string | undefined };
-
-const DOC_FORMATS: ReadonlySet<ImportFormat> = new Set(CONVERT_SOURCES.eigendoc.formats);
 
 // One media file per picture part, read as it is first named: its format, a prefix of its own per import and the
 // order of first use. A part past MAX_MEDIA_PARTS, past `maxBytes` of pictures, or whose bytes don't read has no name,
@@ -82,11 +60,10 @@ export function importMedia(
     format: ImportFormat,
     read: (path: string) => Uint8Array | undefined,
     maxBytes: number,
+    lastMark: LastMark,
 ): MediaFiles {
     const prefix = `${format}-${crypto.randomUUID()}`;
     const media: ImportedMedia[] = [];
-    // A doc reads no quarter turn, so a photo turned a quarter needs its mark to stand up.
-    const lastMark = DOC_FORMATS.has(format) ? 4 : 8;
     const names = new Map<string, string | undefined>();
     let bytes = 0;
     return {
@@ -100,11 +77,7 @@ export function importMedia(
             if (name) {
                 // A view of the bytes read, not a copy of them.
                 const stored = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
-                media.push({
-                    name,
-                    contentType: part.contentType,
-                    data: uprightJpeg(stored, lastMark),
-                });
+                media.push({ name, contentType: part.contentType, data: uprightJpeg(stored, lastMark) });
             }
             names.set(part.path, name);
             return name;

@@ -14,10 +14,12 @@ import { openPackage } from '../../../odf/package';
 import { odfStyles } from '../../../odf/styles';
 import { importMedia } from '../../media';
 import { IMPORT_MESSAGES, importError } from '../../messages';
+import { LAST_MARK } from '../../upright-jpeg';
 import type { ReadDoc, ReadOptions } from '../blocks';
 import { checkedDoc, MAX_DOC_TEXT, MAX_DOC_WEIGHT, shownMedia, weighBlocks } from '../blocks';
-import { listCounts } from './numbering';
+import { listCounts, readListLevel } from './numbering';
 import { readFlow } from './paragraphs';
+import { oncePer, styleRole } from './styles';
 
 export function readOdt(buffer: Buffer, options: ReadOptions): ReadDoc {
     try {
@@ -28,7 +30,7 @@ export function readOdt(buffer: Buffer, options: ReadOptions): ReadDoc {
         const text = body && odfChild(body, 'office:text');
         if (!text) throw new ApiError(400, messages.invalid);
         const losses = lossCounter();
-        const files = importMedia('odt', pkg.readMedia, options.maxMediaBytes);
+        const files = importMedia('odt', pkg.readMedia, options.maxMediaBytes, LAST_MARK.halfTurn);
         const blocks = readFlow(
             {
                 zip: pkg.zip,
@@ -38,6 +40,8 @@ export function readOdt(buffer: Buffer, options: ReadOptions): ReadDoc {
                 ),
                 files,
                 counts: listCounts(),
+                roleOf: oncePer(styleRole),
+                listLevel: oncePer(readListLevel),
                 columnPx: Math.floor(pageColumnWidth(pagePx(DEFAULT_PAGE_SETUP))),
                 spaces: budget(MAX_DOC_TEXT, messages.tooLarge),
                 repeats: budget(MAX_DOC_WEIGHT, messages.tooLarge),
