@@ -1,11 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import type { ConditionalFormatRecord, ValidationRecord } from '@workspace/lib/sheets/ops';
 import { countCalls } from '@workspace/lib/test/count-calls';
-import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { escapeXml } from '@workspace/lib/xml';
 import type { TransformWarning } from '../../../../lib/document/transform/protocol';
 import { readOds } from '../../../../lib/import/sheets/ods/from-ods';
-import { importedBook } from '../../../fixtures/imported-sheets';
+import { importedBook, ruleList } from '../../../fixtures/imported-sheets';
 import { countOdfWork } from '../../../fixtures/odf-work';
 import type { OdsParts } from '../../../fixtures/ods';
 import { buildOds, cell, cellStyle, float, readParts, row, table } from '../../../fixtures/ods';
@@ -26,17 +24,10 @@ const validations = (...list: string[]) => `<table:content-validations>${list.jo
 const under = (name: string, more = '') => cell(`table:content-validation-name="${name}" ${more}`);
 const styled = (name: string, more = '') => cell(`table:style-name="${name}" ${more}`);
 
-// The rules of the first sheet in their order, the last of which wins.
-const inOrder = <R extends { order: string }>(rules: Record<string, R> | undefined) =>
-    Object.values(rules ?? {})
-        .toSorted((a, b) => (a.order < b.order ? -1 : 1))
-        .map(({ order: _, ...rule }) => rule);
-const formatsOf = ({ records }: ListedSheet) => inOrder<ConditionalFormatRecord>(records.conditionalFormat);
-const validationsOf = ({ records }: ListedSheet) => inOrder<ValidationRecord>(records.validation);
-
 function read(parts: OdsParts) {
     const { sheets, warnings } = readParts({ common: RED + BOLD, ...parts });
-    return { formats: formatsOf(sheets[0]), validations: validationsOf(sheets[0]), warnings };
+    const { conditionalFormat, validation } = sheets[0].records;
+    return { formats: ruleList(conditionalFormat), validations: ruleList(validation), warnings };
 }
 
 const listed = (...rules: string[]) => read({ body: table(row(float(1)) + formats(...rules)) });

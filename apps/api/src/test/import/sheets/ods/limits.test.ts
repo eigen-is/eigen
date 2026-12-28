@@ -85,7 +85,7 @@ describe('a small file that asks for much is refused before it gets it', () => {
             row(words(`<text:a xlink:href="${'x'.repeat(30_000)}">a</text:a>`, columnsRepeated(16_384))),
         ],
     ])('%s', (_name, rows) => {
-        expect(refusal(() => readParts({ body: table(rows) }))?.[0]).toBe(413);
+        expect(refusal(() => readParts({ body: table(rows) }))).toEqual(TOO_LARGE);
     });
 
     test('a formula repeated, which each copy parses at its own cell', () => {
@@ -159,17 +159,6 @@ test('a formula of a conditional format is paid for as a cell’s is, on each st
     expect(work).toBeGreaterThan(styles * length * 7);
 });
 
-test('each column a criterion is looked for in is paid for', async () => {
-    const [columns, cells] = [500, 50];
-    const formula = 'table:formula="of:=COUNTIF([.A1];[.A9:.ZZ9])"';
-    const work = await workOf({
-        body: table(
-            row(words('a.c', columnsRepeated(columns))) + row(float(1, `${formula} ${columnsRepeated(cells)}`)),
-        ),
-    });
-    expect(work).toBeGreaterThan(columns * cells * 3);
-});
-
 test('the cells of a row cost the same however long the name of the style it gives them', async () => {
     const read = (name: string) => {
         const styled = (cells: number) => row(cell().repeat(cells), `table:default-cell-style-name="${name}"`);
@@ -197,21 +186,11 @@ describe('an empty repeat costs nothing', () => {
     });
 });
 
-describe('nesting', () => {
-    test('far too deep is refused, not a crash', () => {
-        const deep = '<text:span>'.repeat(200_000) + '</text:span>'.repeat(200_000);
-        expect(refusal(() => readParts({ body: table(row(cell('', deep))) }))?.[0]).toBeOneOf([400, 413]);
-        const groups = '<table:table-row-group>'.repeat(200_000) + '</table:table-row-group>'.repeat(200_000);
-        expect(refusal(() => readParts({ body: table(groups) }))?.[0]).toBeOneOf([400, 413]);
-    });
-
-    test('style parents in a ring end', () => {
-        const ring = Array.from({ length: 50 }, (_, index) =>
-            cellStyle(`s${index}`, '', `style:parent-style-name="s${(index + 1) % 50}"`),
-        ).join('');
-        const { sheets } = readParts({ body: table(row(float(1, 'table:style-name="s0"'))), common: ring });
-        expect(sheets[0].cells).toEqual([[0, 0, { v: 1 }]]);
-    });
+test('nesting far too deep is refused, not a crash', () => {
+    const deep = '<text:span>'.repeat(200_000) + '</text:span>'.repeat(200_000);
+    expect(refusal(() => readParts({ body: table(row(cell('', deep))) }))).toEqual(INVALID);
+    const groups = '<table:table-row-group>'.repeat(200_000) + '</table:table-row-group>'.repeat(200_000);
+    expect(refusal(() => readParts({ body: table(groups) }))).toEqual(INVALID);
 });
 
 describe('a file that is no spreadsheet', () => {

@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { countCalls } from '@workspace/lib/test/count-calls';
-import { ApiError } from '../../../../lib/core/errors';
 import { readOds } from '../../../../lib/import/sheets/ods/from-ods';
 import { cellAt, formulaAt, importedBook } from '../../../fixtures/imported-sheets';
 import { countOdfWork } from '../../../fixtures/odf-work';
-import { buildOds, contentXml, float, readParts, row, table, words } from '../../../fixtures/ods';
+import { buildOds, float, readParts, row, table, words } from '../../../fixtures/ods';
+import { refusal } from '../../../fixtures/refusal';
 
 const range = (name: string, address: string, base = '$Data.$A$1') =>
     `<table:named-range table:name="${name}" table:base-cell-address="${base}" table:cell-range-address="${address}"/>`;
@@ -127,7 +127,10 @@ describe('what a crafted file makes of its names is paid for', () => {
                 's'.repeat(length),
             );
         expect(readParts({ body: body(100) }).sheets).toHaveLength(1);
-        expect(() => readParts({ content: contentXml(body(1_000_000)) })).toThrow(ApiError);
+        expect(refusal(() => readParts({ body: body(1_000_000) }))).toEqual([
+            413,
+            'This spreadsheet is too large to import',
+        ]);
     });
 });
 
