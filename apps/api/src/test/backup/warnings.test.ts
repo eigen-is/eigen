@@ -422,9 +422,8 @@ describe('Backup of a drive with one file the disk refuses', () => {
         },
     );
 
-    // Only a bucket is out of reach because its drive was switched off. A drive skipped here would go missing from every
-    // archive without an alert.
-    testUnlessRoot('a drive that is switched off fails the home too', async () => {
+    // Without the warning nobody is told, and the archive counts as complete.
+    testUnlessRoot('a drive that is switched off is left out with a warning that names the file', async () => {
         const { user, home } = await newUser('unreadable-off');
         const id = 'backup-refused-off';
         const on = await home.settings.set({
@@ -440,8 +439,10 @@ describe('Backup of a drive with one file the disk refuses', () => {
         const stored = join(home.homeDir, PATHS.DRIVE.ROOT, id, PATHS.DRIVE.DATA_DIR, 'refused.png');
         const reopened = await getHome(user.id);
         await whileUnreadable(stored, 'folder', async () => {
-            const { message } = await rejectionOf(snapshotInto(reopened));
-            expect(message).toContain(`mount ${id}: refused.png: EACCES: permission denied`);
+            const { manifest } = await snapshotInto(reopened);
+            expect(manifest.mounts.find((mount) => mount.id === id)?.files).toBe(0);
+            expect(manifest.warnings).toHaveLength(1);
+            expect(manifest.warnings?.[0]).toContain(`mount ${id}: refused.png: EACCES: permission denied`);
         });
     });
 });
