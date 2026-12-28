@@ -48,6 +48,7 @@ The document first stores a temporary name, so a second write must follow. Each 
 - [ ] **A link at the end of a sentence breaks in our mails** (XS, run): "Join here: {inviteLink}." takes the full stop into the link. `autolinkUrls` should follow the rule of `findWebLinks`. The default text is safe.
 - [ ] **Four uploads and downloads make their own error** (S, read): A refused contact photo shows raw JSON. `useUploadContactAvatar`, `uploadDraftAttachmentRequest`, `useUploadBackup` and `usePrintPdf` go through `appErrorFrom`, about -17 lines.
 - [ ] **Keys** (S, read): Delete with a menu open removes a point of a line in Slides and Vector, as `useDrawingTools` doesn't hear about the menu (run, one line). Enter on the remove button of `ReferenceAttachmentChip` also opens the file. `useSpaceHeld` stays held when the window loses focus. In `ContactAutosuggest`, the Enter that finishes a Japanese or Chinese word picks a recipient; use the sheet's `imeOwnsKey` rule.
+- [ ] **Code has no colors in the details beside Drive's list** (S, run, look chosen by the owner): Quick preview colors a code file, while the same colored text stands there in plain black, since the colors belong to the dark code block of `eigen-prose` and the small preview gives code a class of its own (`drive-preview-code` in `drive-preview.tsx`). Give code the colors of `eigen-prose` there too, on that block's dark color up to the edges of the box, with no light border around it. `drive-preview-code` goes.
 
 ## Round 7: Clean-ups and tests
 
