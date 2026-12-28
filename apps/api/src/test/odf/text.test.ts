@@ -18,13 +18,13 @@ const STYLES = [
     textStyle('Hidden', 'text:display="none"'),
 ].join('');
 
-function pieces(inline: string, spaces = 1000): TextPiece[] {
+function pieces(inline: string, spaces = 1000, whiteSpace?: 'kept'): TextPiece[] {
     const root = parseXml(contentPart(`<text:p>${inline}</text:p>`, STYLES));
     const body = root && odfChild(root, 'office:body');
     const text = body && odfChild(body, 'office:text');
     const paragraph = text && odfChild(text, 'text:p');
     if (!root || !paragraph) throw new Error('no paragraph');
-    return readText(paragraph, odfStyles(root, undefined), budget(spaces, 'Too much text'));
+    return readText(paragraph, odfStyles(root, undefined), budget(spaces, 'Too much text'), whiteSpace);
 }
 
 test.each([
@@ -71,6 +71,14 @@ describe('reading text', () => {
             {},
             { bold: true },
             { bold: false },
+        ]);
+    });
+
+    test('white space a spreadsheet writes raw is kept where it is asked for', () => {
+        expect(pieces('  a \n b<text:s/> c  ', 1000, 'kept')).toMatchObject([
+            { text: '  a \n b' },
+            { text: ' ' },
+            { text: ' c  ' },
         ]);
     });
 

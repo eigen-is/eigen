@@ -26,6 +26,7 @@ import { identifySheets, outputBudget, requireSheets } from '../book';
 import { MAX_TEXT } from '../limits';
 import { rowLines } from '../rows';
 import { readGrid } from './cells';
+import { countSheetParts } from './left-out';
 import { readContent } from './package';
 import { odsLooks } from './styles';
 import { readColumns, readRowDefaults, rowsOf } from './worksheet';
@@ -58,6 +59,7 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
         const { charge, chargeValue } = outputBudget(tooLarge);
         const spaces = budget(MAX_TEXT, tooLarge);
         const tables = odfChildren(spreadsheet, 'table:table').filter((table) => !isOtherFile(table));
+        countSheetParts(spreadsheet, tables, losses.lost);
         const { ids, names, findSheet } = identifySheets(
             tables.map((table) => odfAttr(table, 'table:name') ?? ''),
             options,

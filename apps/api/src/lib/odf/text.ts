@@ -36,8 +36,14 @@ const UNREAD = new Set(['office:annotation', 'text:ruby-text', 'text:script']);
 
 type Place = { properties: ReadProperties; link?: OdfLink };
 
-// `spaces` is charged for every space a text:s asks for before the space is made.
-export function readText(paragraph: XmlElement, styles: OdfStyles, spaces: Budget): TextPiece[] {
+// `spaces` is charged for every space a text:s asks for before the space is made. LibreOffice writes the white space of a
+// spreadsheet's cell as it is, against the standard, so a cell's text is `kept`.
+export function readText(
+    paragraph: XmlElement,
+    styles: OdfStyles,
+    spaces: Budget,
+    whiteSpace: 'collapsed' | 'kept' = 'collapsed',
+): TextPiece[] {
     const pieces: TextPiece[] = [];
     // White space at the start or after other white space draws nothing.
     let collapsing = true;
@@ -47,6 +53,10 @@ export function readText(paragraph: XmlElement, styles: OdfStyles, spaces: Budge
     const walk = (parent: XmlElement, place: Place) => {
         for (const child of parent.children) {
             if (typeof child === 'string') {
+                if (whiteSpace === 'kept') {
+                    push(child, place);
+                    continue;
+                }
                 const single = child.replace(/[ \t\r\n]+/g, ' ');
                 push(collapsing && single.startsWith(' ') ? single.slice(1) : single, place);
                 if (single) collapsing = single.endsWith(' ');

@@ -54,6 +54,7 @@ describe('values', () => {
             cell('office:value-type="string"', 'a</text:p><text:p>b<text:line-break/>c'),
             { v: 'a\nb\nc' },
         ],
+        ['raw white space, as LibreOffice writes it', words(' a   b '), { v: ' a   b ' }],
         [
             'a text beside a note',
             `<table:table-cell office:value-type="string"><office:annotation><text:p>note</text:p></office:annotation><text:p>a</text:p></table:table-cell>`,

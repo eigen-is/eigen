@@ -9,7 +9,7 @@ import { MAX_LINE_SIZE } from '@workspace/lib/sheets/limits';
 import type { CellAttrs, LineAttrs } from '@workspace/lib/sheets/ops';
 import type { Lost } from '../../../document/transform/protocol';
 import { numberFormatOf } from '../../../odf/data-styles';
-import { odfAttr, readLength } from '../../../odf/odf';
+import { odfAttr, odfChildren, readLength } from '../../../odf/odf';
 import type { OdfStyles, StyleChain } from '../../../odf/styles';
 import { readTextColor, readTextProperties } from '../../../odf/text';
 import { MAX_NUMBER_FORMAT_LENGTH, MAX_ROW_HEIGHT_PT } from '../../../ooxml/spreadsheetml';
@@ -58,8 +58,16 @@ export function odsLooks(styles: OdfStyles, lost: Lost): OdsLooks {
         formats.set(name, format);
         return format;
     };
+    // A conditional format is on the style of each cell it covers, which names the style it applies.
+    const applied = new Set<string | undefined>();
     const lookOf = (name: string): Look => {
         const chain = styles.chain('table-cell', name);
+        for (const { element } of chain.styles)
+            for (const rule of odfChildren(element, 'style:map')) {
+                const target = odfAttr(rule, 'style:apply-style-name');
+                if (!applied.has(target)) lost('conditional-formats-dropped');
+                applied.add(target);
+            }
         const format = chain.styles
             .map(({ element }) => odfAttr(element, 'style:data-style-name'))
             .find((dataStyle) => dataStyle !== undefined);

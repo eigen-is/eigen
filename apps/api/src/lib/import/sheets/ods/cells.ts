@@ -18,6 +18,7 @@ import { TOO_MANY_CELLS } from '../../messages';
 import type { Grid, GridCell, Look, LookSpan, RowLine } from '../grid';
 import { firstReaching, mergeList, showsEmpty, spanAt } from '../grid';
 import { finiteNumber, holdsResult, isoSerial, textLength, valueLength } from '../values';
+import { countCellParts } from './left-out';
 import type { OdsLooks, ShownAs } from './styles';
 import { isHidden } from './worksheet';
 
@@ -62,6 +63,7 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
             const left = right;
             const repeated = readCount(odfAttr(element, 'table:number-columns-repeated'));
             right = Math.min(left + repeated, REFERENCE_COLUMN_COUNT);
+            countCellParts(element, lost);
             const read = readCell(element, context);
             const copies = (bottom - top) * (right - left);
             if (copies === 0) {
@@ -247,7 +249,7 @@ function cellText(element: XmlElement, { styles, spaces }: GridContext): string 
     const lines = xmlElements(element)
         .filter((child) => odfName(child) === 'text:p')
         .map((paragraph) =>
-            readText(paragraph, styles, spaces)
+            readText(paragraph, styles, spaces, 'kept')
                 .map((piece) => (piece.kind === 'text' ? piece.text : piece.kind === 'break' ? '\n' : ''))
                 .join(''),
         );
