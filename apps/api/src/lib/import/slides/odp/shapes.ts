@@ -5,20 +5,18 @@
 
 import { truncateText } from '@workspace/lib/validation';
 import type { Box, NewVectorElement, Point } from '@workspace/lib/vector';
-import { normalizeAngle, pointsBounds, serializeCrop, TRANSPARENT_COLOR } from '@workspace/lib/vector';
+import { normalizeAngle, pointsBounds, TRANSPARENT_COLOR } from '@workspace/lib/vector';
 import { droppedChart } from '../../../charts/file-chart';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
 import type { Placed } from '../../../odf/drawing';
-import { placedBox, placedPoint, readArrowhead, readClip } from '../../../odf/drawing';
+import { placedBox, placedPoint, readArrowhead, readPictureLook } from '../../../odf/drawing';
 import type { OdfName } from '../../../odf/odf';
 import { odfAttr, odfChild, odfChildren, odfElements, odfName, odfWork, readLength, readShare } from '../../../odf/odf';
 import { readOdfChart } from '../../../odf/odf-chart';
 import type { OdfStyles, StyleChain } from '../../../odf/styles';
-import { PICTURE_TYPES } from '../../media';
 import { IMPORT_MESSAGES } from '../../messages';
-import { odfMediaPart } from '../../odf-media';
 import type { ReadSlide } from '../deck';
 import { onSlide, turned } from '../deck';
 import type { DrawnShape, Dropped, Figure } from '../elements';
@@ -379,42 +377,26 @@ function readFrame(walk: Walk, frame: XmlElement): void {
     }
 }
 
-// A frame may hold one picture in several formats, best first, such as an SVG and its PNG: the first the deck keeps.
-function pictureOf(deck: DeckWalk, images: XmlElement[]): ReturnType<DeckWalk['picture']> {
-    for (const image of images) {
-        const part = odfMediaPart(deck.pkg.zip, odfAttr(image, 'xlink:href'), PICTURE_TYPES);
-        const picture = part && deck.picture(part);
-        if (picture) return picture;
-    }
-    return undefined;
-}
-
-function readPicture(walk: Walk, frame: XmlElement, images: XmlElement[], { box, mirrored }: OnSlide): void {
+function readPicture(walk: Walk, frame: XmlElement, images: XmlElement[], placed: OnSlide): void {
     const { deck, styles } = walk;
-    const picture = pictureOf(deck, images);
+    const picture = deck.picture(images);
     if (!picture) {
-        dropped(walk, frame, 'picture', box);
+        dropped(walk, frame, 'picture', placed.box);
         return;
     }
     const chain = chainOf(styles, frame);
-    const graphic = (...names: OdfName[]) => chain.property('style:graphic-properties', ...names);
-    const mirror = graphic('style:mirror') ?? '';
-    const upended = mirror.includes('vertical');
-    const clip = graphic('fo:clip');
-    const crop = clip && picture.natural ? readClip(clip, picture.natural) : undefined;
-    const stored = crop ? serializeCrop(crop) : clip?.match(/[1-9]/) ? null : '';
-    if (stored === null) deck.lost('crops-dropped', frame);
-    const opacity = readShare(graphic('draw:image-opacity')) ?? 1;
+    const { angle, flipH, crop } = readPictureLook(chain, placed, picture.natural);
+    if (crop === null) deck.lost('crops-dropped', frame);
+    const opacity = readShare(chain.property('style:graphic-properties', 'draw:image-opacity')) ?? 1;
     push(walk, {
         type: 'image',
-        ...box,
-        // One upside down is half a turn of one mirrored across.
-        angle: normalizeAngle(box.angle + (upended ? 180 : 0)),
+        ...placed.box,
+        angle,
         ...strokeOf(chain, styles, deck, 'none'),
         mediaName: picture.name,
         objectFit: 'fill',
-        crop: stored ?? '',
-        flipH: (mirror.includes('horizontal') !== upended) !== mirrored,
+        crop: crop ?? '',
+        flipH,
         opacity: Math.round(opacity * 100),
         corners: 'straight',
     });

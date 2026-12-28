@@ -15,8 +15,8 @@ import type { OdfPackage } from '../../../odf/package';
 import { openPackage } from '../../../odf/package';
 import type { OdfStyles } from '../../../odf/styles';
 import { odfStyles } from '../../../odf/styles';
-import type { MediaPart } from '../../media';
 import { IMPORT_MESSAGES } from '../../messages';
+import type { odfPictures } from '../../odf-media';
 import type { SlideFit } from '../deck';
 import { MAX_SLIDES } from '../deck';
 import type { DeckSize } from '../elements';
@@ -47,8 +47,7 @@ export type DeckWalk = Omit<SlideFit, 'page'> &
         slideWidth: number;
         // Each master's in order, copied onto every slide that shows it: once for the light slides and once for the dark.
         decorations: Map<string, Decoration[]>;
-        // A picture part as the deck keeps it, with the size it has by itself, in points; none when its bytes don't read.
-        picture(part: MediaPart): { name: string; natural: { width: number; height: number } | undefined } | undefined;
+        picture: ReturnType<typeof odfPictures>;
         // Counts what the import leaves out or draws simpler, once for the element of the file it is in, however many
         // slides show it.
         lost(code: CountedWarningCode, source: XmlElement): void;

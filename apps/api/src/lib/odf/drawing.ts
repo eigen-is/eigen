@@ -3,13 +3,18 @@
 // everything else in Eigen's own terms. What a slide, a page or a sheet makes of a drawing is up to its format.
 
 import type { Arrowhead, Box, ImageCrop, StrokeStyle } from '@workspace/lib/vector';
-import { normalizeAngle } from '@workspace/lib/vector';
+import { normalizeAngle, serializeCrop } from '@workspace/lib/vector';
 import { escapeXml } from '@workspace/lib/xml';
 import type { XmlElement } from '../core/xml';
 import type { OdfName } from './odf';
 import { colorAndOpacity, odfAttr, percentOf, pt, readColor, readLength, readShare } from './odf';
 import type { StylePool } from './style-pool';
 import type { OdfStyles, StyleChain } from './styles';
+
+type Lookup = Pick<StyleChain, 'property'>;
+type Resources = Pick<OdfStyles, 'drawing'>;
+
+const graphic = (chain: Lookup, ...names: OdfName[]) => chain.property('style:graphic-properties', ...names);
 
 type Point = { x: number; y: number };
 type Size = { width: number; height: number };
@@ -142,6 +147,39 @@ export function clipAttribute(crop: ImageCrop | null, natural: Size): string {
     return ` fo:clip="rect(${sides.map(pt).join(', ')})"`;
 }
 
+// LibreOffice mirrors a picture across alone, so one upside down is half a turn of one mirrored across, both ways.
+export type PictureLook = { angle: number; flipH: boolean; crop: string | null };
+
+// A picture as its frame's style and transform show it. Its crop is null where the file states one Eigen can't store.
+export function readPictureLook(
+    chain: Lookup,
+    { box, mirrored }: Pick<Placed, 'box' | 'mirrored'>,
+    natural: Size | undefined,
+): PictureLook {
+    const mirror = graphic(chain, 'style:mirror') ?? '';
+    const upended = mirror.includes('vertical');
+    const clip = graphic(chain, 'fo:clip');
+    const crop = clip && natural ? readClip(clip, natural) : undefined;
+    return {
+        angle: normalizeAngle(box.angle + (upended ? 180 : 0)),
+        flipH: (mirror.includes('horizontal') !== upended) !== mirrored,
+        crop: crop ? serializeCrop(crop) : clip?.match(/[1-9]/) ? null : '',
+    };
+}
+
+// The angle its frame turns by, and what its style says.
+export function pictureLook(
+    { angle, flipH, flipV }: { angle: number; flipH: boolean; flipV: boolean },
+    crop: ImageCrop | null,
+    natural: Size | undefined,
+): { angle: number; properties: string } {
+    const mirror = flipH !== flipV ? ' style:mirror="horizontal"' : '';
+    return {
+        angle: normalizeAngle(angle + (flipV ? 180 : 0)),
+        properties: `${mirror}${natural ? clipAttribute(crop, natural) : ''}`,
+    };
+}
+
 // Each of a frame's pictures in the package's Pictures folder, best first, such as an SVG and the PNG for a reader that
 // draws none.
 export function imagesXml(names: (string | undefined)[]): string {
@@ -155,11 +193,6 @@ export function imagesXml(names: (string | undefined)[]): string {
 }
 
 // ── Fill, line and arrowheads ───────────────────────────────────────────────────────────────────────────────────
-
-type Lookup = Pick<StyleChain, 'property'>;
-type Resources = Pick<OdfStyles, 'drawing'>;
-
-const graphic = (chain: Lookup, ...names: OdfName[]) => chain.property('style:graphic-properties', ...names);
 
 // `kind` is undefined where no style says how the drawing fills. The color of a gradient is the one it starts in, and
 // that of a hatch the one behind its lines, or of its lines where nothing is behind them.

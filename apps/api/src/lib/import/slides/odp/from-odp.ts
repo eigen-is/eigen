@@ -2,10 +2,10 @@
 // the transform process, whose slides import step writes the result as a Yjs update. Speaker notes, tables, equations,
 // gradients and animations are not read yet.
 
-import { naturalSize } from '../../../core/image-size';
 import { lossCounter } from '../../../document/transform/protocol';
 import { importMedia } from '../../media';
 import { IMPORT_MESSAGES, importError } from '../../messages';
+import { odfPictures } from '../../odf-media';
 import { LAST_MARK } from '../../upright-jpeg';
 import type { DeckOptions, ReadDeck } from '../deck';
 import { fitSlide } from '../deck';
@@ -21,22 +21,13 @@ export function readOdp(bytes: Uint8Array, options: DeckOptions): ReadDeck {
         const { page, ...fit } = fitSlide(pkg.slide.width, pkg.slide.height, 1, options.deck);
         const files = importMedia('odp', pkg.readMedia, options.maxMediaBytes, LAST_MARK.quarterTurn);
         const losses = lossCounter();
-        const pictures = new Map<string, ReturnType<DeckWalk['picture']>>();
         const deck: DeckWalk = {
             pkg,
             ...fit,
             ...deckSize(messages.tooLarge),
             slideWidth: page.slideWidth,
             decorations: new Map(),
-            picture: (part) => {
-                const name = files.name(part);
-                if (name === undefined || pictures.has(name))
-                    return name === undefined ? undefined : pictures.get(name);
-                const stored = files.media.findLast((file) => file.name === name);
-                const picture = { name, natural: stored && naturalSize(stored.data) };
-                pictures.set(name, picture);
-                return picture;
-            },
+            picture: odfPictures(pkg.zip, files),
             lost: losses.lost,
         };
         const slides = pkg.pages.map((page, i) => readSlide(deck, page, i + 1));
