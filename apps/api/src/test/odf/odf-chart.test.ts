@@ -38,6 +38,12 @@ function specOf(parts: ChartParts, data?: ChartSource): ChartSpec {
     return present(readChartSpec(found.parts).spec, 'the spec');
 }
 
+// As LibreOffice writes a label in levels: whole, and as a list of its levels.
+const inLevels = (...levels: string[]) => {
+    const items = levels.map((level) => `<text:list-item><text:p>${level}</text:p></text:list-item>`).join('');
+    return `<table:table-cell office:value-type="string"><text:p>${levels.filter(Boolean).join(' ')}</text:p><text:list>${items}</text:list></table:table-cell>`;
+};
+
 const inline = (parts: ChartParts) => {
     const { data } = specOf(parts);
     return data.source === 'inline'
@@ -270,12 +276,6 @@ describe('what a chart says of itself', () => {
 });
 
 describe('the numbers a chart keeps', () => {
-    // As LibreOffice writes a label in levels: whole, and as a list of its levels.
-    const inLevels = (...levels: string[]) => {
-        const items = levels.map((level) => `<text:list-item><text:p>${level}</text:p></text:list-item>`).join('');
-        return `<table:table-cell office:value-type="string"><text:p>${levels.filter(Boolean).join(' ')}</text:p><text:list>${items}</text:list></table:table-cell>`;
-    };
-
     test.each<[string, ChartParts, ReturnType<typeof inline>]>([
         [
             'under the names and beside the categories its series point at',
@@ -392,6 +392,44 @@ describe('the numbers a chart keeps', () => {
         expect(inline(parts)).toEqual(expected);
     });
 
+    test.each<[string, string[][], string[], boolean]>([
+        [
+            'both hold labels, so the outer ones are lost',
+            [
+                ['2026', 'Q1'],
+                ['', 'Q2'],
+            ],
+            ['Q1', 'Q2'],
+            true,
+        ],
+        [
+            'the inner one is empty, so the outer one shows',
+            [
+                ['M', ''],
+                ['F', ''],
+            ],
+            ['M', 'F'],
+            false,
+        ],
+    ])('for categories in levels where %s', (_, labels, categories, simplified) => {
+        const table = chartTable(
+            row(cell('') + cell('One')) + labels.map((own) => row(inLevels(...own) + cell(1))).join(''),
+        );
+        const parts = { plot: series(), table };
+        expect(inline(parts)?.categories).toEqual(categories);
+        expect(read(parts)).toHaveProperty('simplified', simplified);
+    });
+
+    test('for categories whose outer level is a number are the inner labels too', () => {
+        // LibreOffice states the number as the cell's value and leaves it out of the list.
+        const label = inLevels('', 'Q1')
+            .replace('"string"', '"float" office:value="2026"')
+            .replace('<text:p>Q1', '<text:p>2026 Q1');
+        const parts = { plot: series(), table: chartTable(row(cell('') + cell('One')) + row(label + cell(1))) };
+        expect(inline(parts)?.categories).toEqual(['Q1']);
+        expect(read(parts)).toHaveProperty('simplified', true);
+    });
+
     test('with dates for categories read as the axis shows them', () => {
         const styles = `<number:date-style style:name="D"><number:year number:style="long"/><number:text>/</number:text><number:month number:style="long"/></number:date-style>${chartStyle('x').replace('style:family', 'style:data-style-name="D" style:family')}`;
         const table = chartTable(row(cell('') + cell('One')) + row(cell(46_000) + cell(1)));
@@ -440,12 +478,16 @@ describe("a sheet's cells", () => {
         });
     });
 
-    test('of labels in levels are the innermost', () => {
-        const levels = (address: string) => axis('x', `<chart:categories table:cell-range-address="${address}"/>`);
-        const categoriesOf = (address: string, of: string) =>
-            specOf({ plot: levels(address) + series(values(of)) }, sheets).data.categories;
+    test('of labels in levels are the innermost, and the others are counted', () => {
+        const categoriesOf = (address: string, of: string) => {
+            const labels = axis('x', `<chart:categories table:cell-range-address="${address}"/>`);
+            const parts = { plot: labels + series(values(of)) };
+            expect(read(parts, sheets)).toHaveProperty('simplified', address !== 'Data.$B$2:.$B$9');
+            return specOf(parts, sheets).data.categories;
+        };
         expect(categoriesOf('Data.$A$2:.$B$9', 'Data.$C$2:.$C$9')).toEqual(cells('s1', [1, 8], [1, 1]));
         expect(categoriesOf('Data.$B$1:.$F$2', 'Data.$B$3:.$F$3')).toEqual(cells('s1', [1, 1], [1, 5]));
+        expect(categoriesOf('Data.$B$2:.$B$9', 'Data.$C$2:.$C$9')).toEqual(cells('s1', [1, 8], [1, 1]));
     });
 
     test('give an axis their own number format when it is linked to them', () => {

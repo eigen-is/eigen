@@ -95,9 +95,10 @@ export function readOdfChart(object: OdfObject, data: ChartSource, ptPerPx: numb
 function readChart(parts: Parts, data: ChartSource, ptPerPx: number): ChartRead {
     const title = titleOf(parts.root, parts.styles);
     try {
-        const spec = specOf({ ...fileChart(parts, data, ptPerPx), title });
+        const { file, simplified } = fileChart(parts, data, ptPerPx);
+        const spec = specOf({ ...file, title });
         // The spec is built within the caps on what each part holds, so a spec that doesn't parse holds too much.
-        return spec ? { spec, simplified: overlapsColumns(parts) } : tooLarge();
+        return spec ? { spec, simplified } : tooLarge();
     } catch (error) {
         if (!(error instanceof ChartRefusal)) throw error;
         if (data !== 'table') return readChart(parts, 'table', ptPerPx);
@@ -105,8 +106,12 @@ function readChart(parts: Parts, data: ChartSource, ptPerPx: number): ChartRead 
     }
 }
 
-// The chart's facts but its title, or a refusal where the spec can't draw them.
-function fileChart(parts: Parts, data: ChartSource, ptPerPx: number): Omit<FileChart, 'title'> {
+// The chart's facts but its title, and whether they leave some of it out, or a refusal where the spec can't draw them.
+function fileChart(
+    parts: Parts,
+    data: ChartSource,
+    ptPerPx: number,
+): { file: Omit<FileChart, 'title'>; simplified: boolean } {
     const { root, axes, series, plot } = parts;
     if (series.length > MAX_CHART_SERIES) tooLarge();
     const type = typeOf(parts);
@@ -135,7 +140,8 @@ function fileChart(parts: Parts, data: ChartSource, ptPerPx: number): Omit<FileC
     // Where the file doesn't say, LibreOffice draws lines and areas from edge to edge, unless a column stands beside them.
     const hasColumns = series.some((item) => item.type === 'column') || type === 'column';
     const origin = numberOf(axes.x?.look('loext:major-origin')) ?? (hasColumns ? 0.5 : 0);
-    return {
+    const cells = data === 'table' ? tableData(parts) : rangeData(parts, data.ranges);
+    const file: Omit<FileChart, 'title'> = {
         type,
         horizontal: type === 'column' && isOn(plot('chart:vertical')),
         blanks: BLANKS_BY_NAME.get(plot('chart:treat-empty-cells') ?? '') ?? 'gap',
@@ -151,8 +157,9 @@ function fileChart(parts: Parts, data: ChartSource, ptPerPx: number): Omit<FileC
         stackings: new Map([type, ...series.flatMap((item) => item.type ?? [])].map((drawn) => [drawn, stacking])),
         series: series.map((item, i) => fileSeries(parts, item, i, ptPerPx)),
         slices: pie && series.length > 0 ? slicesOf(parts, series[0]) : new Map(),
-        data: data === 'table' ? tableData(parts) : rangeData(parts, data.ranges),
+        data: cells.data,
     };
+    return { file, simplified: overlapsColumns(parts) || cells.levelsDropped };
 }
 
 // ── The plot's axes and series ──────────────────────────────────────────────────────────────────────────────────
@@ -393,10 +400,13 @@ function tableRows(table: XmlElement): XmlElement[] {
     });
 }
 
+// `levelsDropped` says that the categories have labels in more levels than the one that shows.
+type ChartData = { data: ChartSpec['data']; levelsDropped: boolean };
+
 // The numbers the chart keeps itself. An address in its table says which cells a series has. LibreOffice leaves the
 // addresses of the sheet a chart was copied from, and lays the table out by the order of the series, as a chart that
 // states none has it too.
-function tableData(parts: Parts): ChartSpec['data'] {
+function tableData(parts: Parts): ChartData {
     const { root, series } = parts;
     const table = readTable(root);
     if (table.length === 0 && series.length > 0) unsupported();
@@ -434,12 +444,14 @@ function tableData(parts: Parts): ChartSpec['data'] {
     });
     const categories = categoriesOf(parts);
     const points = values.reduce((most, row) => Math.max(most, row.length), 0);
-    return {
+    const isNumbered = categories === undefined && !positioned;
+    const own = isNumbered ? [] : cellsAt(categories, below(0)).map(labelOf);
+    const { shown, dropped } = levelOf(own);
+    const data: ChartSpec['data'] = {
         source: 'inline',
-        categories:
-            categories === undefined && !positioned
-                ? Array.from({ length: points }, (_, i) => String(i + 1))
-                : cellsAt(categories, below(0)).map((cell) => labelOf(cell).innermost),
+        categories: isNumbered
+            ? Array.from({ length: points }, (_, i) => String(i + 1))
+            : own.map(({ levels }) => levels.at(-1 - shown) ?? ''),
         series: series.map(({ element }, i) => {
             const address = odfAttr(element, 'chart:label-cell-address');
             const named = address !== undefined || positioned;
@@ -453,9 +465,10 @@ function tableData(parts: Parts): ChartSpec['data'] {
             return { id: seriesId(i), name: chartLabel(name || seriesName(i)), values: values[i] };
         }),
     };
+    return { data, levelsDropped: dropped };
 }
 
-function rangeData(parts: Parts, sheetId: SheetId): ChartSpec['data'] {
+function rangeData(parts: Parts, sheetId: SheetId): ChartData {
     const { series } = parts;
     // An old Symphony states the cells of the whole plot alone, but keeps a table.
     if (series.length > 0 && !series.some((item) => valuesOf(item) !== undefined)) unsupported();
@@ -465,21 +478,20 @@ function rangeData(parts: Parts, sheetId: SheetId): ChartSpec['data'] {
     });
     const [first] = values;
     const across = !!first && first.column[0] !== first.column[1];
-    const levels = refOf(categoriesOf(parts), sheetId);
-    return {
+    const found = refOf(categoriesOf(parts), sheetId);
+    // Labels in levels span a column for each, or a row where the values run across, the innermost last.
+    const side = across ? 'row' : 'column';
+    const [outermost, innermost] = found?.[side] ?? [0, 0];
+    const data: ChartSpec['data'] = {
         source: 'range',
-        // Labels in levels span a column for each, or a row where the values run across, the innermost last.
-        categories:
-            levels &&
-            (across
-                ? { ...levels, row: [levels.row[1], levels.row[1]] }
-                : { ...levels, column: [levels.column[1], levels.column[1]] }),
+        categories: found && { ...found, [side]: [innermost, innermost] },
         series: series.map(({ element }, i) => {
             const stated = ownName(element);
             const cells = stated === undefined ? refOf(odfAttr(element, 'chart:label-cell-address'), sheetId) : null;
             return { id: seriesId(i), name: cells ?? chartLabel(stated ?? seriesName(i)), values: values[i] };
         }),
     };
+    return { data, levelsDropped: outermost < innermost };
 }
 
 const valuesOf = ({ element }: Series) => odfAttr(element, 'chart:values-cell-range-address');
@@ -539,14 +551,32 @@ function refOf(address: string | undefined, sheetId: SheetId): CellRangeRef | nu
 // ── Texts ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 // A cell's label. One in levels holds them all as its text and lists them too, the innermost last. A series goes by the
-// whole and a category by the innermost, as in the file LibreOffice makes for Office.
-type CellLabel = { whole: string; innermost: string };
+// whole and a category by one level.
+type CellLabel = { whole: string; levels: string[] };
 
 function cellLabel({ element, value }: Cell, format: string, styles: OdfStyles): CellLabel {
+    const list = element && odfChild(element, 'text:list');
+    const levels = list ? odfChildren(list, 'text:list-item').map((item) => chartLabel(textOf(item, styles))) : [];
+    // One whose outer level is a number states that number as its value.
+    if (levels.length > 0) return { whole: chartLabel(textOf(element, styles)), levels };
     const whole = chartLabel(value === null ? textOf(element, styles) : numberDisplay(value, format));
-    const list = value === null && element && odfChild(element, 'text:list');
-    const innermost = list && odfChildren(list, 'text:list-item').at(-1);
-    return { whole, innermost: innermost ? chartLabel(textOf(innermost, styles)) : whole };
+    return { whole, levels: [whole] };
+}
+
+// The level of the categories that shows, the innermost one that isn't empty, counted from the innermost, and whether
+// the labels hold more than that.
+type Level = { shown: number; dropped: boolean };
+
+function levelOf(labels: readonly CellLabel[]): Level {
+    const own = [...new Set(labels)];
+    // An outer label stands in the list of its first cell alone, and in the whole of each.
+    const filled = own.filter(({ levels }) => levels.some(Boolean));
+    if (filled.length === 0) return { shown: 0, dropped: own.some(({ whole }) => whole !== '') };
+    const shown = filled.reduce(
+        (least, { levels }) => Math.min(least, levels.length - 1 - levels.findLastIndex(Boolean)),
+        Number.POSITIVE_INFINITY,
+    );
+    return { shown, dropped: filled.some(({ whole, levels }) => levels.at(-1 - shown) !== whole) };
 }
 
 // The text of a title or a label on one line.
