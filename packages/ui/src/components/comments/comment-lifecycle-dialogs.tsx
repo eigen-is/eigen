@@ -1,9 +1,8 @@
 // The comment right-click menu and the delete confirm every editor mounts, driven by the comment lifecycle bundle. The
 // editor owns the context menu's state and supplies the delete that strips its own anchor, such as a mark in docs or a
-// cell's card ids in sheets. A delete from the card's edit form or that menu asks first, through DeleteCommentDialog,
-// so every editor asks the same way, and then the comment, if open, closes as its host closes a thread.
+// cell's card ids in sheets. A delete from the card's edit form or that menu asks first, in the same words in
+// every editor, and then the comment, if open, closes as its host closes a thread.
 
-import type { ConfirmDialogProps } from '../confirm-dialog';
 import { ConfirmDialog } from '../confirm-dialog';
 import type { useContextMenu } from '../context-menu';
 import { CommentContextMenu } from './comment-context-menu';
@@ -39,11 +38,17 @@ export function CommentLifecycleDialogs({
             />
 
             {deleting && (
-                <DeleteCommentDialog
+                <ConfirmDialog
                     open={deleteDialog.open}
                     onOpenChange={deleteDialog.setOpen}
-                    title={deleting.title}
-                    noun={noun}
+                    title={`Delete ${noun}`}
+                    description={
+                        <>
+                            Delete the {noun} <strong>{deleting.title}</strong> and its replies?
+                        </>
+                    }
+                    confirmText="Delete"
+                    destructive
                     onConfirm={() => {
                         onDelete(deleting.id);
                         closeDeleted(deleting.chatName);
@@ -51,28 +56,5 @@ export function CommentLifecycleDialogs({
                 />
             )}
         </>
-    );
-}
-
-type DeleteCommentDialogProps = Pick<ConfirmDialogProps, 'open' | 'onOpenChange' | 'onConfirm' | 'onCloseAutoFocus'> & {
-    title: string;
-    noun?: string;
-};
-
-// The ask before a comment and its replies go, in the words every editor uses. A host that opens it from a menu of
-// its own, such as a sheet's cell menu, mounts it there and says where the focus goes as it closes.
-export function DeleteCommentDialog({ title, noun = 'comment', ...props }: DeleteCommentDialogProps) {
-    return (
-        <ConfirmDialog
-            {...props}
-            title={`Delete ${noun}`}
-            description={
-                <>
-                    Delete the {noun} <strong>{title}</strong> and its replies?
-                </>
-            }
-            confirmText="Delete"
-            destructive
-        />
     );
 }

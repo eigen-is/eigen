@@ -4,7 +4,7 @@
 // it only selects. A read-only grid opens it too, with only the rows that write nothing.
 
 import { pasteFromClipboard } from '@workspace/lib/clipboard';
-import { CommentLifecycleMenuItems, DeleteCommentDialog } from '@workspace/ui/components/comments';
+import { CommentLifecycleMenuItems } from '@workspace/ui/components/comments';
 import type { MenuSectionsProps } from '@workspace/ui/components/context-menu';
 import {
     ClipboardMenuItems,
@@ -13,6 +13,7 @@ import {
     useContextMenu,
 } from '@workspace/ui/components/context-menu';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@workspace/ui/components/dropdown-menu';
+import { handFocusReturnTo } from '@workspace/ui/hooks/use-focus-return';
 import {
     ArrowDownAZ,
     ArrowDownZA,
@@ -32,7 +33,7 @@ import type React from 'react';
 import { useCallback, useContext } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
-import { useDialog, useDialogProps } from '../../hooks/useDialog';
+import { useDialog } from '../../hooks/useDialog';
 import type { Axis, ContextMenuPoint, SheetMenuArea } from '../../state';
 import {
     activeCell,
@@ -95,7 +96,14 @@ export function useSheetContextMenu(area: SheetMenuArea): {
         onContextMenu,
         openAtPoint,
         anchor: (
-            <ContextMenuAnchor contextMenu={contextMenu} onCloseAutoFocus={refocusCellEditor}>
+            <ContextMenuAnchor
+                contextMenu={contextMenu}
+                onCloseAutoFocus={(event) => {
+                    refocusCellEditor(event);
+                    // A dialog of the host's that a row opened, such as Delete comment, keeps the focus until it closes.
+                    if (refs.cellInput.current) handFocusReturnTo(refs.cellInput.current);
+                }}
+            >
                 {area === 'cell' && <CellMenu />}
                 {area === 'row' && <RowMenu />}
                 {area === 'column' && <ColumnMenu />}
@@ -358,16 +366,10 @@ function TickBoxItem() {
     );
 }
 
-// A dialog of the sheet's slot, which outlives the menu and hands the focus back to the grid as it closes.
-function DeleteCommentAsk({ title, onDelete }: { title: string; onDelete: () => void }) {
-    return <DeleteCommentDialog {...useDialogProps()} title={title} onConfirm={onDelete} />;
-}
-
 function CommentItems({ part }: { part: 'rows' | 'delete' }) {
     const { refs } = useContext(WorkbookContext);
-    const { showDialog } = useDialog();
     const { hooks } = refs;
-    const { getCommentInfo, onAddComment, onDeleteComment, commentLifecycle } = hooks.current;
+    const { getCommentInfo, onAddComment, commentLifecycle } = hooks.current;
     const row = useWorkbook((c) => activeCell(c.selections)?.row ?? 0);
     const col = useWorkbook((c) => activeCell(c.selections)?.column ?? 0);
     const book = useWorkbook((c) => c.book);
@@ -384,17 +386,7 @@ function CommentItems({ part }: { part: 'rows' | 'delete' }) {
             item={item}
             canWrite={allowEdit}
             onAddComment={onAddComment && (() => hooks.current.onAddComment?.(row, col))}
-            onDelete={
-                onDeleteComment && item
-                    ? () =>
-                          showDialog(
-                              <DeleteCommentAsk
-                                  title={item.card.title}
-                                  onDelete={() => hooks.current.onDeleteComment?.(item.card)}
-                              />,
-                          )
-                    : undefined
-            }
+            onDelete={commentLifecycle.requestDelete}
             part={part}
         />
     );

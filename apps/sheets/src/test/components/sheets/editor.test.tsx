@@ -45,7 +45,6 @@ type GridProps = {
         commentLifecycle: { setOpenCardId: (cardId: string | null) => void };
         getCommentInfo: (row: number, column: number) => { card: unknown } | null;
         onAddComment: (row: number, column: number) => void;
-        onDeleteComment?: (card: { id: string; chatName: string }) => void;
         onPasteImageFile?: (file: File) => Promise<void>;
         onPasteEigenImages?: (items: EigenClipboardImageItem[]) => void;
         onOpenRules?: (kind: RuleKind) => void;
@@ -61,7 +60,7 @@ const seen: {
     dropArmed?: boolean;
     canReplace?: boolean;
     searched?: Book | null;
-    dialogs?: Record<string, unknown>;
+    dialogs?: { canWrite: boolean; onDelete: (cardId: string) => void };
     hoverCard?: HoverCardProps;
     toggleComments?: () => void;
     toggleActivity?: () => void;
@@ -204,7 +203,7 @@ mock.module('@workspace/ui/components/comments', () => ({
         seen.hoverCard = props;
         return null;
     },
-    CommentLifecycleDialogs: (props: Record<string, unknown>) => {
+    CommentLifecycleDialogs: (props: NonNullable<typeof seen.dialogs>) => {
         seen.dialogs = props;
         return null;
     },
@@ -550,20 +549,10 @@ test("a deleted comment's ?chat= opens it as deleted", async () => {
     expect(column()?.textContent).toContain('This comment was deleted');
 });
 
-test("a delete from a cell's menu closes the thread of the card it deletes, and leaves another card's open", async () => {
+test("the shared delete question takes the card's id out of the grid", async () => {
     await renderEditor();
-    await run(() => seen.grid?.hooks.commentLifecycle.setOpenCardId('c1'));
-    const opened = historyIndex();
-    await run(() => seen.grid?.hooks.onDeleteComment?.({ id: 'c2', chatName: 'chat-2.eigenchat' }));
-    expect(threadShown()).toBe('chat-1.eigenchat');
-    await run(() => seen.grid?.hooks.onDeleteComment?.({ id: 'c1', chatName: 'chat-1.eigenchat' }));
-    expect(calls).toEqual([
-        ['unanchor', 'c2'],
-        ['unanchor', 'c1'],
-    ]);
-    expect(threadShown()).toBeUndefined();
-    expect(Object.fromEntries(search())).toEqual({ panel: 'comments' });
-    expect(historyIndex()).toBe(opened);
+    await run(() => seen.dialogs?.onDelete('c2'));
+    expect(calls).toEqual([['unanchor', 'c2']]);
 });
 
 test('a ?chat= that names no comment lands on the list by replace', async () => {
@@ -731,7 +720,6 @@ test("a writer's grid edits, and what uploads or writes images and comments for 
     for (const hook of ['onInsertImage', 'onPasteEigenImages', 'onPasteImageFile', 'onPasteSvgFile', 'onAddComment']) {
         expect(grid.hooks).toHaveProperty(hook);
     }
-    expect(grid.hooks).toHaveProperty('onDeleteComment');
     expect(seen.dropArmed).toBe(true);
     expect(seen.canReplace).toBe(true);
     expect(grid.toolbarLeftItems.props.canWrite).toBe(true);
