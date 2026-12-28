@@ -442,10 +442,16 @@ describe('other drawings', () => {
         expect(result.warnings).toEqual([{ code, count: 1 }]);
     });
 
-    test('a shape without text leaves nothing and counts nothing', () => {
-        const result = read(p('a<draw:line/>'));
+    test.each([
+        ['one that states no paint', '<draw:line/>', '', 1],
+        ['one with a line alone', '<draw:rect draw:style-name="S"/>', 'draw:fill="none"', 1],
+        ['one filled with a picture', '<draw:rect draw:style-name="S"/>', 'draw:fill="bitmap" draw:stroke="none"', 1],
+        ['one that shows nothing', '<draw:rect draw:style-name="S"/>', 'draw:fill="none" draw:stroke="none"', 0],
+        ['an empty frame', '<draw:frame/>', '', 0],
+    ])('a shape without text leaves nothing, and is counted where it shows: %s', (_name, shape, paint, count) => {
+        const result = read(p(`a${shape}`), { automatic: AUTOMATIC + styled(paint) });
         expect(result.shape).toBe('p[a]');
-        expect(result.warnings).toEqual([]);
+        expect(result.warnings).toEqual(count ? [{ code: 'shapes-dropped', count }] : []);
     });
 });
 

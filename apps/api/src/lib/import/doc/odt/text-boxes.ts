@@ -34,8 +34,10 @@ export function readBoxed(
     const { simplified, ...look } = box
         ? frameLook(reader, drawing, box, chain, room)
         : shapeLook(reader, drawing, chain, room);
+    // Beside its text a shape holds its geometry.
+    const held = box ? odfElements(box) : odfElements(drawing).filter((child) => odfName(child)?.startsWith('text:'));
     const boxed: Block[] = [];
-    readBlocks(reader, odfElements(box ?? drawing), boxed, {
+    readBlocks(reader, held, boxed, {
         ...scopeInside(scope),
         box: true,
         fill: (holds && hexOf(look.fill)) || scope.fill,
@@ -51,6 +53,7 @@ export function readBoxed(
     }
     // A shape without text is a drawing, which the doc has none of.
     if (!holds || (!box && filled.length === 0)) {
+        if (!box && filled.length === 0 && isPainted(reader, drawing, chain)) reader.lost('shapes-dropped');
         if (filled.length > 0 && scope.story === 'body' && scope.box) reader.lost('text-simplified');
         return { following: filled };
     }
@@ -126,6 +129,13 @@ function sidesOf(width: string | undefined, height: string | undefined, room: nu
 function paintOf({ styles }: Reader, chain: StyleChain, fallback: 'solid' | 'none'): string | null {
     const { kind = fallback, color } = readFill((...names) => graphic(chain, ...names), styles);
     return kind === 'none' || kind === 'bitmap' ? null : readHexColor(color);
+}
+
+// A shape that states no paint has a fill and a line.
+function isPainted({ styles }: Reader, shape: XmlElement, chain: StyleChain): boolean {
+    const unstated = odfName(shape) === 'draw:frame' ? 'none' : 'solid';
+    const { kind = unstated } = readFill((...names) => graphic(chain, ...names), styles);
+    return kind !== 'none' || readStroke(chain, styles, unstated) !== undefined;
 }
 
 const outlineOf = (border: Border) => (border === 'none' ? null : borderValue(border));
