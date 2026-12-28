@@ -3,7 +3,9 @@
 // shares and signs it in. Requesting and guessing codes are rate limited, and every checked code goes into the
 // security log.
 
+import { randomInt } from 'node:crypto';
 import { generateId } from '@better-auth/core/utils/id';
+import { GUEST_CODE_LENGTH } from '@workspace/lib/constants/auth';
 import type { SecurityLogClient } from '@workspace/lib/types/security-log';
 import { addressLocalPart } from '@workspace/lib/validation';
 import { and, eq, like, lt } from 'drizzle-orm';
@@ -22,10 +24,13 @@ import { getUserByEmail } from '../user/user';
 import { auth, getAuthDrizzleDb } from './auth';
 import { checkOtpRateLimit, countOtpGuess, refundOtpRequests, resetOtpGuesses } from './otp-rate-limit';
 
-const OTP_EXPIRY_MS = 15 * 60 * 1000;
+const CODE_LIFETIME_MS = 60 * 60 * 1000;
+// No vowels or Y, so no code reads as a word, and no L, which looks like I.
+const CODE_LETTERS = 'BCDFGHJKMNPQRSTVWXZ';
 
 // A member may have no password, such as one who signs in by SSO, so the guest form names the tab, not the way in.
 const MEMBER_ADDRESS = 'This address signs in on the Sign in tab.';
+const CODE_GONE = 'This code no longer works. Ask for a new one.';
 
 export async function requestOtp(email: string, ip: string): Promise<void> {
     checkOtpRateLimit(email, ip);
@@ -37,78 +42,62 @@ export async function requestOtp(email: string, ip: string): Promise<void> {
         if (entries.length === 0) throw new ApiError(400, 'No shared resources found for this email');
     }
 
-    const db = getAuthDrizzleDb();
     const now = new Date();
-    const otp = generateOtp();
-    const identifier = `guest-otp:${email}`;
-    // Hash before the transaction. Bun.password.hash yields the event loop, so hashing between the delete and the
-    // insert would let two requests for one email both insert, leaving two live codes.
-    const hashedOtp = await Bun.password.hash(otp);
-
-    db.transaction((tx) => {
-        // Expired codes of every guest go too.
+    const identifier = `guest-code:${email}`;
+    const code = getAuthDrizzleDb().transaction((tx) => {
+        // Expired codes of every guest go first.
         tx.delete(verification)
-            .where(and(like(verification.identifier, 'guest-otp:%'), lt(verification.expiresAt, now)))
+            .where(and(like(verification.identifier, 'guest-code:%'), lt(verification.expiresAt, now)))
             .run();
-        tx.delete(verification).where(eq(verification.identifier, identifier)).run();
+        const [live] = tx.delete(verification).where(eq(verification.identifier, identifier)).returning().all();
+        const value = live?.value ?? generateCode();
         tx.insert(verification)
             .values({
                 id: crypto.randomUUID(),
                 identifier,
-                value: hashedOtp,
-                expiresAt: new Date(now.getTime() + OTP_EXPIRY_MS),
+                value,
+                expiresAt: new Date(now.getTime() + CODE_LIFETIME_MS),
                 createdAt: now,
                 updatedAt: now,
             })
             .run();
+        return value;
     });
 
     resetOtpGuesses(email);
 
-    const ok = await sendMail(composeOtpEmail(email, otp, getOrgName(), getDomain()));
+    const ok = await sendMail(composeOtpEmail(email, code, getOrgName(), getDomain()));
     if (!ok) throw new ApiError(500, 'Failed to send verification code');
 }
 
 export async function verifyOtpAndSignIn(email: string, otp: string, client: SecurityLogClient): Promise<Response> {
     const db = getAuthDrizzleDb();
-    const identifier = `guest-otp:${email}`;
+    const identifier = `guest-code:${email}`;
     const line = { kind: 'sign-in', via: 'web', method: 'guest-code', ...client } as const;
     // Most guests have no account before their first code, so a refusal names nobody.
-    const refuse = (reason: string, status: number, message: string) => {
+    const refuse = (reason: string, message: string) => {
         writeSecurityLog({ ...line, outcome: 'failed', reason });
-        return new ApiError(status, message);
+        return new ApiError(400, message);
     };
 
     // No code on file, so nothing was checked.
     const record = db.select().from(verification).where(eq(verification.identifier, identifier)).get();
-    if (!record) throw new ApiError(400, 'Invalid code');
+    if (!record) throw new ApiError(400, CODE_GONE);
 
     if (record.expiresAt < new Date()) {
         db.delete(verification).where(eq(verification.id, record.id)).run();
-        throw refuse('expired', 400, 'Code expired');
+        throw refuse('expired', CODE_GONE);
     }
 
-    // Counted before the async verify, so a burst of parallel guesses can't outrun the cap.
-    if (!countOtpGuess(email)) {
-        db.delete(verification).where(eq(verification.id, record.id)).run();
-        throw refuse('too-many-guesses', 429, 'Too many wrong attempts — request a new code');
-    }
+    if (!countOtpGuess(email)) throw new ApiError(429, 'Too many wrong codes. Ask for a code again to go on.');
+    if (otp !== record.value) throw refuse('invalid-code', "That code isn't right. Check the letters and try again.");
 
-    const valid = await Bun.password.verify(otp, record.value);
-    if (!valid) throw refuse('invalid-code', 400, 'Invalid code');
-
-    // bun:sqlite is synchronous, so of two requests with the right code only one deletes the row, and one code
-    // cannot mint two sessions.
-    const consumed = db
-        .delete(verification)
-        .where(eq(verification.id, record.id))
-        .returning({ id: verification.id })
-        .all();
-    if (consumed.length === 0) throw refuse('invalid-code', 400, 'Invalid code');
+    // Nothing is awaited since the read, so two requests with the right code can't both get past it.
+    db.delete(verification).where(eq(verification.id, record.id)).run();
     refundOtpRequests(email, client.ip);
 
     const existingUser = await getUserByEmail(email);
-    if (existingUser && !isGuest(existingUser)) throw refuse('member-address', 400, MEMBER_ADDRESS);
+    if (existingUser && !isGuest(existingUser)) throw refuse('member-address', MEMBER_ADDRESS);
     const guestUser = existingUser ?? (await createGuestUser(email));
 
     // Every sign-in reconciles, not only the first, so a first reconcile that failed heals at the next sign-in.
@@ -139,8 +128,6 @@ export async function createGuestUser(email: string): Promise<User> {
         .get();
 }
 
-// Six digits, from 32 random bits.
-function generateOtp(): string {
-    const num = new DataView(crypto.getRandomValues(new Uint8Array(4)).buffer).getUint32(0);
-    return String(num % 1_000_000).padStart(6, '0');
+function generateCode(): string {
+    return Array.from({ length: GUEST_CODE_LENGTH }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join('');
 }

@@ -27,7 +27,7 @@ export function isRefusedAddress(error: unknown): error is AppError {
     return error instanceof AppError && error.status === 400;
 }
 
-// A wrong or expired code, and too many wrong tries (429), which only a new code gets past.
+// A wrong or expired code, and too many wrong tries (429), which only asking again gets past.
 export function isRefusedCode(error: unknown): error is AppError {
     return error instanceof AppError && (error.status === 400 || error.status === 429);
 }

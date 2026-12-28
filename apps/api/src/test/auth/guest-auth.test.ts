@@ -1,5 +1,4 @@
-import type { Mock } from 'bun:test';
-import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { eq, like } from 'drizzle-orm';
@@ -15,7 +14,7 @@ import { sharedPaths } from '../../lib/drive/shared-schema';
 import { evictHome, getHome } from '../../lib/home/get-home';
 import { addRegistryEntry, getEntriesForTarget, reconcileShares } from '../../lib/share';
 import { getOrgRole, getUserByEmail } from '../../lib/user';
-import { mailing } from '../mail-test-helpers';
+import { guestCodeIn, mailing } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import { securityLogLines, securityLogLinesSince, securityLogText } from '../security-log-test-helpers';
 import type { TestContext } from '../setup';
@@ -26,17 +25,6 @@ import { present } from '../wait-test-helpers';
 describe('Guest Auth', () => {
     let ctx: TestContext;
     let aliceRootId: string;
-
-    // A guest's code is hashed with bcrypt at its lowest cost, which Bun.password.verify reads from the hash, so the
-    // tests of the guess and request limits spend their time on the limits and not on argon2.
-    let codeHashes: Mock<typeof Bun.password.hash>;
-    beforeAll(() => {
-        const hash = Bun.password.hash;
-        codeHashes = spyOn(Bun.password, 'hash').mockImplementation((password) =>
-            hash(password, { algorithm: 'bcrypt', cost: 4 }),
-        );
-    });
-    afterAll(() => codeHashes.mockRestore());
 
     beforeAll(async () => {
         ctx = await getTestContext();
@@ -132,7 +120,7 @@ describe('Guest Auth', () => {
                 db
                     .select()
                     .from(verificationSchema)
-                    .where(eq(verificationSchema.identifier, 'guest-otp:jan@localhost'))
+                    .where(eq(verificationSchema.identifier, 'guest-code:jan@localhost'))
                     .get(),
             ).toBeUndefined();
             expect(db.select().from(userSchema).where(eq(userSchema.email, 'jan@localhost')).get()).toBeUndefined();
@@ -159,7 +147,7 @@ describe('Guest Auth', () => {
                 const code = getAuthDrizzleDb()
                     .select()
                     .from(verificationSchema)
-                    .where(eq(verificationSchema.identifier, `guest-otp:${ctx.alice.user.email}`))
+                    .where(eq(verificationSchema.identifier, `guest-code:${ctx.alice.user.email}`))
                     .get();
                 expect(code).toBeUndefined();
             }
@@ -329,10 +317,7 @@ describe('Guest Auth', () => {
                     }),
                 );
                 expect(res.status).toBe(200);
-                const text = present(to(sentTo)[0], 'the code mail').text;
-                const match = text.match(/\b(\d{6})\b/);
-                if (!match) throw new Error(`OTP not found in email body: ${text}`);
-                return match[1];
+                return guestCodeIn(to(sentTo)[0]);
             });
         }
 
@@ -346,14 +331,13 @@ describe('Guest Auth', () => {
             );
         }
 
-        function wrongCodeFor(otp: string): string {
-            return otp === '000000' ? '111111' : '000000';
-        }
+        // No code holds a vowel.
+        const WRONG_CODE = 'AAAAAA';
 
         test('a wrong guess leaves the code usable', async () => {
             const email = `typo-${crypto.randomUUID()}@external.com`;
             const otp = await requestOtpAndCapture(email);
-            const wrong = await verifyOtp(email, wrongCodeFor(otp));
+            const wrong = await verifyOtp(email, WRONG_CODE);
             expect(wrong.status).toBe(400);
             const retry = await verifyOtp(email, otp);
             expect(retry.status).toBe(200);
@@ -377,9 +361,9 @@ describe('Guest Auth', () => {
 
         test('a wrong code writes failed with no address', async () => {
             const email = `logged-typo-${crypto.randomUUID()}@external.com`;
-            const otp = await requestOtpAndCapture(email);
+            await requestOtpAndCapture(email);
             const before = securityLogLines().length;
-            expect((await verifyOtp(email, wrongCodeFor(otp))).status).toBe(400);
+            expect((await verifyOtp(email, WRONG_CODE)).status).toBe(400);
             const [line] = securityLogLinesSince(before, { method: 'guest-code', outcome: 'failed' });
             expect(line).toMatchObject({ method: 'guest-code', outcome: 'failed', reason: 'invalid-code' });
             expect(line).not.toHaveProperty('who');
@@ -454,29 +438,80 @@ describe('Guest Auth', () => {
             expect(await getUserByEmail(email)).toBeNull();
         });
 
-        test('the code is burned once the guesses run out', async () => {
+        test('a code is six letters that spell no word and look like no other', async () => {
+            const codes: string[] = [];
+            for (let i = 0; i < 10; i++) {
+                codes.push(await requestOtpAndCapture(`letters-${i}-${crypto.randomUUID()}@external.com`));
+            }
+            for (const code of codes) expect(code).toMatch(/^[BCDFGHJKMNPQRSTVWXZ]{6}$/);
+            expect(new Set(codes).size).toBe(codes.length);
+        });
+
+        test('asking again mails the same code, which works for an hour from then', async () => {
+            const email = `again-${crypto.randomUUID()}@external.com`;
+            const start = Date.now();
+            try {
+                const first = await requestOtpAndCapture(email);
+                setSystemTime(new Date(start + 50 * 60 * 1000));
+                expect(await requestOtpAndCapture(email)).toBe(first);
+                setSystemTime(new Date(start + 109 * 60 * 1000));
+                expect((await verifyOtp(email, first)).status).toBe(200);
+            } finally {
+                setSystemTime();
+            }
+        });
+
+        test('a code is refused after an hour', async () => {
+            const email = `late-${crypto.randomUUID()}@external.com`;
+            const start = Date.now();
+            try {
+                const first = await requestOtpAndCapture(email);
+                setSystemTime(new Date(start + 61 * 60 * 1000));
+                const before = securityLogLines().length;
+                const late = await verifyOtp(email, first);
+                expect(late.status).toBe(400);
+                expect(await late.text()).toBe('This code no longer works. Ask for a new one.');
+                expect(securityLogLinesSince(before, { reason: 'expired' })).toHaveLength(1);
+            } finally {
+                setSystemTime();
+            }
+        });
+
+        test('asking again after an hour mails another code', async () => {
+            const email = `overdue-${crypto.randomUUID()}@external.com`;
+            const start = Date.now();
+            try {
+                const first = await requestOtpAndCapture(email);
+                setSystemTime(new Date(start + 61 * 60 * 1000));
+                expect(await requestOtpAndCapture(email)).not.toBe(first);
+            } finally {
+                setSystemTime();
+            }
+        });
+
+        test('a code that signed someone in is used up, and asking again mails another', async () => {
+            const email = `used-${crypto.randomUUID()}@external.com`;
+            const first = await requestOtpAndCapture(email);
+            expect((await verifyOtp(email, first)).status).toBe(200);
+            const again = await verifyOtp(email, first);
+            expect(again.status).toBe(400);
+            expect(await again.text()).toBe('This code no longer works. Ask for a new one.');
+            expect(await requestOtpAndCapture(email)).not.toBe(first);
+        });
+
+        test('past ten wrong guesses even the right code is refused, until the guest asks again', async () => {
             const email = `brute-${crypto.randomUUID()}@external.com`;
             const otp = await requestOtpAndCapture(email);
             for (let i = 0; i < MAX_OTP_GUESSES; i++) {
-                const wrong = await verifyOtp(email, wrongCodeFor(otp));
-                expect(wrong.status).toBe(400);
+                expect((await verifyOtp(email, WRONG_CODE)).status).toBe(400);
             }
-            const late = await verifyOtp(email, otp);
-            expect(late.status).toBe(429);
-            // The row is gone, so the code stays dead.
-            const retry = await verifyOtp(email, otp);
-            expect(retry.status).toBe(400);
-        });
+            // Nothing was checked, so nothing is written.
+            const before = securityLogLines().length;
+            expect((await verifyOtp(email, otp)).status).toBe(429);
+            expect(securityLogLinesSince(before, { method: 'guest-code' })).toEqual([]);
 
-        test('a fresh code gets a fresh set of guesses', async () => {
-            const email = `again-${crypto.randomUUID()}@external.com`;
-            const first = await requestOtpAndCapture(email);
-            for (let i = 0; i < MAX_OTP_GUESSES; i++) {
-                expect((await verifyOtp(email, wrongCodeFor(first))).status).toBe(400);
-            }
-            expect((await verifyOtp(email, first)).status).toBe(429);
-            const second = await requestOtpAndCapture(email);
-            expect((await verifyOtp(email, second)).status).toBe(200);
+            expect(await requestOtpAndCapture(email)).toBe(otp);
+            expect((await verifyOtp(email, otp)).status).toBe(200);
         });
 
         test('a successful sign-in does not count toward the request limit', async () => {
@@ -598,7 +633,7 @@ describe('Guest Auth', () => {
             const rows = getAuthDrizzleDb()
                 .select()
                 .from(verificationSchema)
-                .where(eq(verificationSchema.identifier, `guest-otp:${email}`))
+                .where(eq(verificationSchema.identifier, `guest-code:${email}`))
                 .all();
             expect(rows.length).toBe(1);
         });

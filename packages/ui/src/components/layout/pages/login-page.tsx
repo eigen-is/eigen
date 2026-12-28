@@ -21,7 +21,7 @@ import {
     useVerifyGuestCode,
     withoutSsoError,
 } from '@workspace/lib/auth';
-import { SIGN_IN_CODE_LENGTH } from '@workspace/lib/constants/auth';
+import { GUEST_CODE_LENGTH } from '@workspace/lib/constants/auth';
 import { useDemoMode, usePublicConfig } from '@workspace/lib/public';
 import { FIELD_MESSAGES, memberAddress, validateEmailAddress, wireAddress } from '@workspace/lib/validation';
 import type { MouseEvent, ReactNode } from 'react';
@@ -370,8 +370,10 @@ function GuestEmailForm({ initialEmail = '', onSent }: { initialEmail?: string; 
 
 function GuestCodeForm({ email }: { email: string }) {
     const verifyCode = useVerifyGuestCode();
-    const [otp, setOtp] = useState('');
-    const problem = otp.length !== SIGN_IN_CODE_LENGTH && FIELD_MESSAGES.codeIncomplete;
+    const [typed, setTyped] = useState('');
+    // A copied code brings spaces or a line break along, and small letters are fine.
+    const otp = typed.replace(/[^a-z]/gi, '').toUpperCase();
+    const problem = otp.length !== GUEST_CODE_LENGTH && FIELD_MESSAGES.guestCodeIncomplete;
 
     const onSubmit = async () => {
         if (problem) return false;
@@ -395,17 +397,18 @@ function GuestCodeForm({ email }: { email: string }) {
                 label="One-time code"
                 name="otp"
                 type="text"
-                inputMode="numeric"
                 autoComplete="one-time-code"
-                placeholder="123456"
-                maxLength={SIGN_IN_CODE_LENGTH}
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck={false}
+                inputClassName="uppercase"
                 autoFocus
-                value={otp}
+                value={typed}
                 onChange={(value) => {
-                    setOtp(value);
+                    setTyped(value);
                     if (verifyCode.error) verifyCode.reset();
                 }}
-                description={`Check your email for the ${SIGN_IN_CODE_LENGTH}-digit code. If you asked for more than one, use the newest.`}
+                description={`We sent ${GUEST_CODE_LENGTH} letters to ${email}. It can take a few minutes, so look in your spam folder too.`}
                 problem={problem}
                 error={isRefusedCode(verifyCode.error) && verifyCode.error.message}
             />

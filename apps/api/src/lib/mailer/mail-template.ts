@@ -26,7 +26,7 @@ const EMAIL_PILL_TEXT = '#333';
 const EMAIL_BANNER_BG = '#fce8e6';
 const EMAIL_BANNER_FG = '#c5221f';
 const EMAIL_FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif";
-const EMAIL_RADIUS = '8px';
+export const EMAIL_RADIUS = '8px';
 
 const PAPERCLIP_SVG =
     '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;">' +
