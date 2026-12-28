@@ -95,6 +95,23 @@ export function textBody(): TextBody {
     };
 }
 
+// Speaker notes without the empty lines they end in. A paragraph of only spaces or breaks shows as one too.
+export function withoutEndLines(html: string): string {
+    let end = html.length;
+    while (html.endsWith('</p>', end)) {
+        const start = html.lastIndexOf('<p>', end - 1);
+        if (
+            html
+                .slice(start, end)
+                .replace(/<[^>]*>/g, '')
+                .trim()
+        )
+            break;
+        end = start;
+    }
+    return html.slice(0, end);
+}
+
 type OpenList = { tag: ListTag; level: number };
 
 // A paragraph's HTML token by token: an entity, a tag or one character.
