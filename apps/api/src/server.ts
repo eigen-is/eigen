@@ -12,7 +12,7 @@ import { drainBackupJobs } from './lib/backup/jobs';
 import { recoverRestoresAfterRestart, recoverServerBackupsAfterRestart } from './lib/backup/recovery';
 import { isBundledMailServer, isMailAppEnabled, isProduction } from './lib/config/env';
 import { assertMailDomainUnchanged, getPublicConfig, isSetupRequired } from './lib/config/server-config';
-import { documentTransformRunner, mailTransformRunner } from './lib/document/transform/runner';
+import { documentTransformRunner, mailTransformRunner, textTransformRunner } from './lib/document/transform/runner';
 import { beginShutdown, shutdownAllHomes } from './lib/home';
 import { drainHomeDeliveries } from './lib/home/home-relay';
 import { runUpdatePass } from './lib/home/update-pass';
@@ -96,7 +96,7 @@ async function gracefulShutdown(signal: string) {
     mailLookup?.stop(true);
     // The transforms stop before the mounts and databases close below: a job holds no database, but its result must not
     // land during the teardown.
-    await Promise.all([documentTransformRunner.close(), mailTransformRunner.close()]);
+    await Promise.all([documentTransformRunner.close(), mailTransformRunner.close(), textTransformRunner.close()]);
     // A running snapshot reads databases shutdownAllHomes is about to close, and a half-done restore would leave a user
     // with no home folder. So the backup jobs settle before the S3 drain time starts counting.
     await drainBackupJobs();

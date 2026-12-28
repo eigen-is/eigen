@@ -3,6 +3,7 @@
 // ArrayBuffers and Maps of primitives, never a Mount, a database, a Y.Doc or another class instance, and never a module
 // or function name user input could influence.
 
+import type { BytesTextPreviewMode } from '@workspace/lib/constants/preview';
 import type { NormalStyle, PageSetup } from '@workspace/lib/docs/eigendoc';
 import type { DriveCollabType, ImageDimensions } from '@workspace/lib/types/drive';
 import type { TextPreviewResult } from '@workspace/lib/types/preview';
@@ -153,13 +154,22 @@ export type ReferencesJob = { kind: 'references'; documentType: DriveCollabType;
 // The HTML of a message someone opens, cleaned for the reader. Its inline images are left out and named by `cid:`.
 export type MailBodyJob = { kind: 'mail-body'; documentType: 'mail'; html: string };
 
+// A code file's or a Markdown file's text, made the HTML its preview shows. A code file's name tells its language.
+export type TextBodyJob = {
+    kind: 'text-body';
+    documentType: Exclude<BytesTextPreviewMode, 'plaintext'>;
+    fileName: string;
+    text: string;
+};
+
 export type DocumentTransformRequest =
     | (CollabTransformJob & { source: YjsStatePayload })
     | (BytesTransformJob & { data: ArrayBuffer })
     | SheetsCompactionJob
     | SheetsRestoreJob
     | ReferencesJob
-    | MailBodyJob;
+    | MailBodyJob
+    | TextBodyJob;
 
 // The warnings that count what a read skipped, an import left out or left as a fixed value, or an export cut.
 export const COUNTED_WARNING_CODES = [
@@ -310,8 +320,9 @@ export type TransformResultFor<
         | SheetsCompactionJob
         | SheetsRestoreJob
         | ReferencesJob
-        | MailBodyJob,
-> = R extends { kind: 'preview' }
+        | MailBodyJob
+        | TextBodyJob,
+> = R extends { kind: 'preview' | 'text-body' }
     ? PreviewResult
     : R extends { kind: 'extract-text' }
       ? ExtractTextResult
@@ -367,6 +378,7 @@ export function inputBytesOf(request: DocumentTransformRequest): number {
         return textBytes([request.snapshot, ...request.entries, request.kind === 'restore' ? request.current : null]);
     }
     if (request.kind === 'mail-body') return textBytes([request.html]);
+    if (request.kind === 'text-body') return textBytes([request.text]);
     let bytes = request.source.snapshot?.data.byteLength ?? 0;
     for (const update of request.source.updates) bytes += update.data.byteLength;
     return bytes;

@@ -2,7 +2,8 @@
 // and for a job that reads a stored document it captures the compressed Yjs blobs first. A caller adds only its job
 // fields and what it does with the result. There is no main-thread fallback. A runner 503 and a controlled document
 // error keep their status. An import out of memory is a file too large, and so is an export or a search extract that
-// ran out of memory or time. A mail's HTML that can't be cleaned is no HTML. Any other failure throws.
+// ran out of memory or time. A mail's HTML that can't be cleaned is no HTML, and a text file that can't be rendered no
+// body. Any other failure throws.
 
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { YjsStatePayload } from '../../collab/yjs-loader';
@@ -20,6 +21,7 @@ import type {
     DocumentTransformRequest,
     ExportTransformJob,
     ExtractTextJob,
+    MailBodyJob,
     PreviewResult,
     ReferencesJob,
     SheetsImportJob,
@@ -27,18 +29,20 @@ import type {
     SheetsState,
     SlidesImportJob,
     SlidesImportTransformResult,
+    TextBodyJob,
     TransformError,
     TransformMedia,
     TransformResultFor,
     TransformWarning,
 } from './protocol';
-import type { RunOptions, TransformPriority } from './runner';
+import type { DocumentTransformRunner, RunOptions, TransformPriority } from './runner';
 import {
     BUSY_MESSAGE,
     documentTransformRunner,
     mailTransformRunner,
     TOO_LARGE_TO_EXPORT,
     TRANSFORM_LIMITS,
+    textTransformRunner,
 } from './runner';
 
 // What a caller still decides, since the limits belong to the job kind and the capture is timed here. `prepMs` is the
@@ -69,6 +73,12 @@ export class TransformFailedError extends Error {
     }
 }
 
+function runnerFor(kind: DocumentTransformRequest['kind']): DocumentTransformRunner {
+    if (kind === 'mail-body') return mailTransformRunner;
+    if (kind === 'text-body') return textTransformRunner;
+    return documentTransformRunner;
+}
+
 async function runTransformRequest<R extends DocumentTransformRequest>(
     request: R,
     opts: TransformOptions & { captureMs?: number },
@@ -77,7 +87,7 @@ async function runTransformRequest<R extends DocumentTransformRequest>(
     const limits = TRANSFORM_LIMITS[request.kind];
     // The caller's preparation counts against the deadline, so a job has one deadline end to end. A job whose
     // preparation spent it all times out at once.
-    const runner = request.kind === 'mail-body' ? mailTransformRunner : documentTransformRunner;
+    const runner = runnerFor(request.kind);
     const response = await runner.run(request, {
         ...rest,
         ...limits,
@@ -296,17 +306,30 @@ export async function runDocumentReferences(
     return result.references;
 }
 
-// A message's HTML cleaned for the reader, or null when it takes too much time or memory or breaks the cleaning, so the
-// message reads as its plain text. A runner that is full or closing, or a child that never took the job, is a 503, as
-// the next try can still clean it.
+// A message's HTML cleaned for the reader, or null, so the message reads as its plain text.
 export async function runMailBody(html: string, signal: AbortSignal | undefined): Promise<string | null> {
+    const result = await runOrPlainText({ kind: 'mail-body', documentType: 'mail', html }, { signal });
+    return result?.html ?? null;
+}
+
+// A code or Markdown file's preview body, or null, so the file shows as its plain text.
+export async function runTextBody(job: Omit<TextBodyJob, 'kind'>, opts: TransformOptions): Promise<string | null> {
+    const result = await runOrPlainText({ kind: 'text-body', ...job }, opts);
+    return result?.body ?? null;
+}
+
+// Null when the job takes too much time or memory or breaks, as its caller has the plain text to show. A runner that is
+// full or closing, or a child that never took the job, is a 503, as the next try can still do it.
+async function runOrPlainText<R extends MailBodyJob | TextBodyJob>(
+    request: R,
+    opts: TransformOptions,
+): Promise<TransformResultFor<R> | null> {
     try {
-        const { result } = await runTransformRequest({ kind: 'mail-body', documentType: 'mail', html }, { signal });
-        return result.html;
+        return (await runTransformRequest(request, opts)).result;
     } catch (err) {
         if (!(err instanceof TransformFailedError)) throw err;
         if (err.beforeAck || err.code === 'canceled' || err.code === 'shutdown') throw new ApiError(503, BUSY_MESSAGE);
-        console.warn('[mail] a message opens as plain text:', err.message);
+        console.warn('[transform] shown as plain text:', err.message);
         return null;
     }
 }
