@@ -34,7 +34,7 @@ This proposal lets a user download an Eigen document from Drive as one file and 
 
 **Each type names its Yjs roots.** `yjsRoots` in the same registry: `{ default: 'xmlfragment' }` for a doc, `{ state: 'map', ops: 'array' }` for a sheet, `{ elements, frames, meta }` for slides and vector, `{ columns, tasks, columnOrder }` for stickies.
 
-**A container names people by reference.** Since 0.5.0 ([CHAT.md](../CHAT.md#a-message-names-its-people-by-reference), [STORAGE.md](../STORAGE.md#a-container-names-a-member-by-id-and-a-guest-by-address)) chat authors, whisper targets, comment resolvers, last authors and assignees are references, a member's id or a guest's email. A container written before 0.5.0 keeps the addresses it holds, a member's included, and each reads as a reference of the kind email, which names a guest and never today's holder of the address. A mention is a token in the text, `<@id>` for a member and `<@email>` for a guest. Cards and stickies columns carry a `creator` reference inside the document's content. A thread's `messages` table holds `id`, `author`, `type`, `content`, `attachments`, `whisperTo`, `replyTo`, `editedAt`, `deletedAt` and `createdAt` (`apps/api/src/lib/chat/schema.ts`). `comments.db` holds per thread `status`, `resolvedBy`, `resolvedAt`, `assignee`, the title cache and fields derived from the messages, such as `lastAuthor` (`comment-schema.ts`).
+**A container names people by reference.** Since 0.5.0 ([CHAT.md](../CHAT.md#a-message-names-its-people-by-reference), [STORAGE.md](../STORAGE.md#a-container-names-a-member-by-id-and-a-guest-by-address)) chat authors, whisper targets, comment resolvers, last authors and assignees are references, a member's id or a guest's email. A container written before 0.5.0 keeps the addresses it holds, a member's included, and each reads as a reference of the kind email, which names a guest and never today's holder of the address. A mention is a token in the text, `<@id>` for a member and `<@email>` for a guest. Cards and stickies columns carry a `creator` reference inside the document's content. A thread's `messages` table holds `id`, `author`, `type`, `content`, `attachments`, `whisperTo`, `replyTo`, `editedAt` and `createdAt` (`apps/api/src/lib/chat/schema.ts`). `comments.db` holds per thread `status`, `resolvedBy`, `resolvedAt`, `assignee`, the title cache and fields derived from the messages, such as `lastAuthor` (`comment-schema.ts`).
 
 **No container keeps a list of names.** On the server a member's name comes from a lookup by id, and a deleted member's name from the server's list of former members ([IDENTITY.md](../IDENTITY.md#a-person-is-shown-by-looking-up-their-reference)). So a container copied to another server by hand shows ids and no names.
 
@@ -88,7 +88,6 @@ A thread's JSON:
             "attachments": [],
             "replyTo": null,
             "editedAt": null,
-            "deletedAt": null,
             "createdAt": 1759990000
         }
     ]
@@ -112,7 +111,6 @@ Media and thread media are stored, since images and videos are compressed alread
 ### What stays behind
 
 - **Whispers.** A file has no server to hide them. Anyone who receives the package could read a whisper between two other people. So no whisper goes in (Open question 1).
-- **What a deleted message carried.** A delete empties the row's `content` but keeps its `attachments`. The pack writes a deleted message as the tombstone it is, without attachments, so a reply to it still has its target.
 - **`versions/`.** As with Copy.
 - **The ACL, file history, activity rows and notifications.** They belong to the server, not the document.
 
@@ -152,7 +150,7 @@ Unpacking is `importEigenPackage`, beside `convertToDocument` in `apps/api/src/l
 2. The first entry is `mimetype`, stored, and its value is the `DRIVE_MIME_*` of the type the file name's extension names. `manifest.json` has the type's current `packageFormat` (§ The format policy).
 3. Apply `content.yjs` to an empty `Y.Doc`. Its root names must be the type's `yjsRoots`, nothing else.
 4. Every media name and chat name is a single safe name: no `/`, no `..`, no control characters.
-5. Every thread parses, and every message has a shape a stored row can have: a known type, a valid reference as author (the parser in `packages/lib/src/types/owner.ts`), attachments of the `ChatAttachment` shape, a `replyTo` naming a message in the same thread. A whisper, or a deleted message with content or attachments, is refused, since Eigen never writes one. `people.json` parses, and each entry has an id, a name and an address. These checks only prove a shape. An id in an uploaded file proves nothing about who it is, and what the importer does with it is open (Open question 4).
+5. Every thread parses, and every message has a shape a stored row can have: a known type, a valid reference as author (the parser in `packages/lib/src/types/owner.ts`), attachments of the `ChatAttachment` shape. A `replyTo` may name a message that is gone, since a delete removes the row. A whisper is refused, since the pack never writes one. `people.json` parses, and each entry has an id, a name and an address. These checks only prove a shape. An id in an uploaded file proves nothing about who it is, and what the importer does with it is open (Open question 4).
 6. Main thread: `drive.create` the document in the target folder under the file's name without its extension, deduplicated like any upload. Apply the update to its collab document. Write the media. For each thread, create its `.eigenchat` under `chat/`, insert its messages (no notification, no activity row, no mention), and seed its index row through `CommentIndex`, which recomputes the derived fields.
 
 A check that fails refuses the upload with one message: "This isn't a valid Eigen document", or one of the two format messages in § The format policy. The file is not stored as a plain file instead. A file named like a document that does not open as one is the worst result.
@@ -190,7 +188,7 @@ The streaming zip writer and the folder download are built, so phase 1 is next. 
 
 | Phase | Work | Days |
 |---|---|---|
-| 1. Pack | The format, the `eigen` export format and envelope, the parts made in the transform process, the streamed pack on the main thread (through `streamZip`), `downloadUrl` for containers, the size refusal. Tests: a document of every type with media, threads, a whisper and a deleted message with an attachment packs without the whisper and without the attachment; two packs are the same bytes | 2.5 |
+| 1. Pack | The format, the `eigen` export format and envelope, the parts made in the transform process, the streamed pack on the main thread (through `streamZip`), `downloadUrl` for containers, the size refusal. Tests: a document of every type with media, threads and a whisper packs without the whisper; two packs are the same bytes | 2.5 |
 | 2. Unpack on upload | `importEigenPackage`, its checks, the commit, the hook in `uploadFiles`, the MIME fix in `finalizeUpload`. Tests: every type round-trips through pack and upload with its Yjs JSON, media bytes and thread rows equal; every refusal in the check list; a crafted package (extra root, `../` media name, older or newer format, wrong `mimetype`, oversize) is refused and creates nothing; a golden package per type imports and opens | 3 |
 | 3. The other surfaces | Mail Save to Drive, the picker, **Open as document**, the convert route's package source. Help center and docs | 1.5 |
 

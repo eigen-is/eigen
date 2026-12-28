@@ -96,7 +96,7 @@ function CommentThreadInner({
                 lead={
                     <>
                         {lead}
-                        {chat.messages.some((message) => !message.deletedAt) && (
+                        {chat.messages.length > 0 && (
                             <div className="app-gutter-x mt-6">
                                 <DetailSection label="Activity" />
                             </div>

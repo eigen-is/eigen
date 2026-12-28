@@ -2,7 +2,7 @@
 // Y.Doc holds, the patch its form saves and the set of cards a host finds in use.
 
 import type { ChatAttachment } from './chat';
-import type { DriveCollabType, DrivePath } from './drive';
+import type { DriveCollabType } from './drive';
 import { DRIVE_TYPE_STICKIES } from './drive';
 import type { Reference } from './owner';
 
@@ -29,10 +29,6 @@ export function commentMapName(type: DriveCollabType): CommentMapName {
 
 // What a card form emits on Save: only the fields the user actually changed.
 export type CardFormPatch = Partial<Pick<CommentCard, 'title' | 'description' | 'color'>>;
-
-// An attachment a card form holds before Save: one the card already has, a file picked from Drive, or a file from the
-// device. useResolveCardAttachments turns each into a ChatAttachment when the card is saved.
-export type CardAttachmentDraft = ChatAttachment | DrivePath | File;
 
 export type ActiveComments = {
     ids: ReadonlySet<string>;

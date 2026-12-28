@@ -1,10 +1,15 @@
 // A send clears the drive attachments waiting beside the composer at once. Pinned here: a post that fails puts them
-// back and still rejects, so the composer restores its own text, and a post that succeeds leaves them gone. A local
-// command, such as /help, posts and uploads nothing, leaves them waiting and tells the composer to keep its files. The
+// back and still rejects, so the composer restores its own text, and a post that succeeds leaves them gone. A send that
+// fails also deletes, without a word, the files it put in the room, however late one of them landed. A local
+// command, such as /help, posts and uploads nothing, leaves them waiting and tells the composer to keep its files. A
+// file picked from Drive is copied into the room only by the send, so one removed again never gets there. The
 // composer can't send until the room's media folder is known, so no staged file is ever skipped. A whisper or an emote
-// goes out as the text the box wrote, its person a mention token, for the server to parse.
+// goes out as the text the box wrote, its person a mention token, for the server to parse. The message a file came with
+// is looked for page by page, and a search nobody waits for any more stops and stays silent. A deleted message leaves
+// the room by a reload, so a scroll up never cancels one.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
+import type { ChatMessage } from '../../../../types/chat';
 import type { DrivePath } from '../../../../types/drive';
 import { DRIVE_MIME_DOC } from '../../../../types/drive';
 import type { EffectiveMember } from '../../../../types/drive-access';
@@ -12,9 +17,11 @@ import { toAttachmentReference } from '../../../../types/drive-reference';
 import type { Reference } from '../../../../types/owner';
 import { parseReference } from '../../../../types/owner';
 import type { Person } from '../../../../types/public';
+import { SSEventType } from '../../../../types/sse';
 import { formatMention } from '../../../../validation';
 import { installHappyDom } from '../../../happy-dom';
 import { renderHook } from '../../../render-hook';
+import { waitUntil } from '../../../wait-until';
 
 installHappyDom();
 
@@ -24,15 +31,18 @@ mock.module('../../../../core/auth/auth-context', () => ({
 }));
 const realSonnerModule = { ...(await import('sonner')) };
 const toasts: string[] = [];
-mock.module('sonner', () => ({ toast: { error: (message: string) => toasts.push(message) } }));
+const toast = (message: string) => toasts.push(message);
+mock.module('sonner', () => ({ toast: Object.assign(toast, { error: toast }) }));
 afterAll(() => {
     mock.module('../../../../core/auth/auth-context', () => realAuthContextModule);
     mock.module('sonner', () => realSonnerModule);
 });
 
 const { act } = await import('react');
+const { chatKeys, MESSAGE_PAGE_SIZE } = await import('../../../../core/chat/hooks/keys');
 const { driveKeys } = await import('../../../../core/drive/hooks/keys');
 const { publicUserKeys } = await import('../../../../core/public/hooks/keys');
+const { handleChatSSEvent } = await import('../../../../core/chat/sse-handlers');
 const { useChatRoom } = await import('../../../../core/chat/hooks/use-chat-room');
 
 const realFetch = globalThis.fetch;
@@ -40,6 +50,7 @@ afterEach(() => {
     globalThis.fetch = realFetch;
     toasts.length = 0;
     posts.length = 0;
+    heldUploads.clear();
     bodies.length = 0;
 });
 
@@ -84,10 +95,19 @@ function path(over: Partial<DrivePath> & Pick<DrivePath, 'id' | 'name' | 'type' 
     };
 }
 const media = path({ id: 'media-1', name: 'media', type: 'folder', mimeType: '' });
+const report = path({
+    id: 'file-1',
+    name: 'report.pdf',
+    type: 'file',
+    mimeType: 'application/pdf',
+    parentId: 'home-1',
+});
 const doc = path({ id: 'doc-1', name: 'Plan.eigendoc', type: 'doc', mimeType: DRIVE_MIME_DOC });
 
 // A staged file goes up by XHR, which the fetch stub never sees, so its upload is a post answered the same way.
 let uploadAnswer = { status: 0, body: '' };
+// An upload the test answers itself, by its file's name.
+const heldUploads = new Map<string, Promise<typeof uploadAnswer>>();
 class AnsweredUpload {
     public withCredentials = false;
     public status = 0;
@@ -102,10 +122,12 @@ class AnsweredUpload {
         this.url = url;
     }
 
-    public send() {
+    public async send(form: FormData) {
         posts.push(this.url);
-        this.status = uploadAnswer.status;
-        this.responseText = uploadAnswer.body;
+        const file = form.get('file');
+        const answer = (file instanceof File && (await heldUploads.get(file.name))) || uploadAnswer;
+        this.status = answer.status;
+        this.responseText = answer.body;
         this.onload?.();
     }
 
@@ -133,14 +155,14 @@ function answerPostsWith(status: number, body: unknown = { id: 'message-1' }) {
     );
 }
 
-async function renderRoom() {
+async function renderRoom(containerPathId?: string) {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     queryClient.setQueryData(driveKeys.folder('owner-1', 'm1', 'chat-1'), [media]);
     queryClient.setQueryData(driveKeys.effectiveMembers('owner-1', 'm1', 'chat-1'), MEMBERS);
     for (const member of MEMBERS) queryClient.setQueryData(publicUserKeys.person(member.ref, true), LOOKUP[member.ref]);
     const seen: { room?: ReturnType<typeof useChatRoom> } = {};
     const { unmount } = await renderHook(() => {
-        seen.room = useChatRoom('owner-1', 'm1', 'chat-1');
+        seen.room = useChatRoom('owner-1', 'm1', 'chat-1', containerPathId);
         return null;
     }, queryClient);
     const room = () => {
@@ -151,20 +173,22 @@ async function renderRoom() {
     return { room, unmount };
 }
 
+async function sendRejects(room: ReturnType<typeof useChatRoom>, files?: readonly File[]): Promise<boolean> {
+    let rejected = false;
+    await act(async () => {
+        await room.handleSendMessage('hello', files).catch(() => {
+            rejected = true;
+        });
+    });
+    return rejected;
+}
+
 test('a post that fails puts the drive attachments back, rejects, and toasts once', async () => {
     answerPostsWith(503);
     const { room, unmount } = await renderRoom();
     expect(room().driveAttachments).toEqual([toAttachmentReference(doc)]);
 
-    let rejected = false;
-    await act(async () => {
-        await room()
-            .handleSendMessage('hello')
-            .catch(() => {
-                rejected = true;
-            });
-    });
-    expect(rejected).toBe(true);
+    expect(await sendRejects(room())).toBe(true);
     expect(room().driveAttachments).toEqual([toAttachmentReference(doc)]);
     expect(toasts).toHaveLength(1);
     await unmount();
@@ -228,6 +252,146 @@ test('a message takes the staged files: it uploads them and posts', async () => 
     await unmount();
 });
 
+test('a file picked from Drive is copied into the room when the message goes, under the name it got there', async () => {
+    const copied = { ...report, id: 'copy-1', name: 'report (2).pdf', parentId: 'media-1' };
+    answerPostsWith(200, { copies: [copied], failed: [] });
+    const { room, unmount } = await renderRoom();
+    await act(async () => room().addDriveAttachments([report]));
+    expect(posts).toEqual([]);
+    expect(room().driveAttachments).toEqual([toAttachmentReference(doc), report]);
+
+    await act(async () => room().handleSendMessage('hello'));
+    expect(posts).toHaveLength(2);
+    expect(posts[0]).toEndWith('/path/copy');
+    expect(bodies[1]).toEqual({ content: 'hello', attachments: [toAttachmentReference(doc), 'report (2).pdf'] });
+    await unmount();
+});
+
+test('a file picked from Drive and removed again never reaches the room', async () => {
+    answerPostsWith(200);
+    const { room, unmount } = await renderRoom();
+    await act(async () => room().addDriveAttachments([report]));
+    await act(async () => room().removeDriveAttachment(report));
+    await act(async () => room().handleSendMessage('hello'));
+    expect(bodies).toEqual([{ content: 'hello', attachments: [toAttachmentReference(doc)] }]);
+    await unmount();
+});
+
+test('a file or a document picked again while it waits is there once, and goes away with one removal', async () => {
+    answerPostsWith(200);
+    const { room, unmount } = await renderRoom();
+    await act(async () => room().addDriveAttachments([report]));
+    await act(async () => room().addDriveAttachments([doc, report]));
+    expect(room().driveAttachments).toEqual([toAttachmentReference(doc), report]);
+    await act(async () => room().removeDriveAttachment(report));
+    expect(room().driveAttachments).toEqual([toAttachmentReference(doc)]);
+    await unmount();
+});
+
+test('a picked file that fails to copy stops the message and waits again', async () => {
+    answerPostsWith(503);
+    const { room, unmount } = await renderRoom();
+    await act(async () => room().addDriveAttachments([report]));
+    expect(await sendRejects(room())).toBe(true);
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toEndWith('/path/copy');
+    expect(room().driveAttachments).toEqual([toAttachmentReference(doc), report]);
+    expect(room().disabled).toBe(false);
+    expect(toasts).toHaveLength(1);
+    await unmount();
+});
+
+// The files a send puts in the chat: photo.png is uploaded as up-1, slow.png as up-2, and report.pdf copied as copy-1.
+const landing = (name: string, id: string) => ({ status: 200, body: JSON.stringify([{ ...media, id, name }]) });
+const slow = new File(['x'], 'slow.png', { type: 'image/png' });
+const REFUSED = { status: 200, body: { failed: [{ id: 'up-1', message: 'Cannot change the inside of a document' }] } };
+
+// Answers a copy and a post with the status given, and collects the ids each delete asks for.
+function answerSend(post: number, remove: { status: number; body: unknown } | 'unreachable' = REFUSED, copy = 200) {
+    heldUploads.set('photo.png', Promise.resolve(landing('photo.png', 'up-1')));
+    const deleted: unknown[] = [];
+    globalThis.fetch = Object.assign(
+        async (input: RequestInfo | URL, init?: RequestInit) => {
+            const url = input instanceof Request ? input.url : String(input);
+            if (url.endsWith('/path/delete')) {
+                deleted.push(JSON.parse(String(init?.body)));
+                if (remove === 'unreachable') throw new TypeError('Failed to fetch');
+                return Response.json(remove.body, { status: remove.status });
+            }
+            if (url.endsWith('/path/copy')) {
+                return Response.json({ copies: [{ ...report, id: 'copy-1' }], failed: [] }, { status: copy });
+            }
+            return Response.json({ id: 'message-1' }, { status: init?.method === 'POST' ? post : 503 });
+        },
+        { preconnect: realFetch.preconnect },
+    );
+    return deleted;
+}
+
+test.each<[string, { status: number; body: unknown } | 'unreachable']>([
+    ['done', { status: 200, body: { failed: [] } }],
+    ['refused', REFUSED],
+    ['failed', { status: 503, body: {} }],
+    ['unreachable', 'unreachable'],
+])(
+    'a post that fails deletes the files it put in the chat, and only the post is told: delete %s',
+    async (_, remove) => {
+        const deleted = answerSend(503, remove);
+        const { room, unmount } = await renderRoom();
+        await act(async () => room().addDriveAttachments([report]));
+        expect(await sendRejects(room(), staged)).toBe(true);
+        expect(deleted.length).toBe(1);
+        expect(deleted).toEqual([{ ids: expect.arrayContaining(['up-1', 'copy-1']) }]);
+        expect(room().driveAttachments).toEqual([toAttachmentReference(doc), report]);
+        expect(room().disabled).toBe(false);
+        expect(toasts).toEqual(['Service unavailable (503)']);
+        await unmount();
+    },
+);
+
+test('a file that fails to land deletes the others, one that lands after the failure too', async () => {
+    const deleted = answerSend(200, REFUSED, 503);
+    const { promise, resolve } = Promise.withResolvers<typeof uploadAnswer>();
+    heldUploads.set('slow.png', promise);
+    const { room, unmount } = await renderRoom();
+    await act(async () => room().addDriveAttachments([report]));
+    const sent: { rejected?: boolean } = {};
+    await act(async () => {
+        room()
+            .handleSendMessage('hello', [...staged, slow])
+            .catch(() => {
+                sent.rejected = true;
+            });
+    });
+    await waitUntil(() => toasts.length > 0, 'the copy to fail');
+    expect(deleted).toEqual([]);
+
+    await act(async () => resolve(landing('slow.png', 'up-2')));
+    await waitUntil(() => sent.rejected === true, 'the send to fail');
+    expect(deleted).toEqual([{ ids: ['up-1', 'up-2'] }]);
+    expect(toasts).toHaveLength(1);
+    await unmount();
+});
+
+test('a send that succeeds deletes nothing', async () => {
+    const deleted = answerSend(200);
+    const { room, unmount } = await renderRoom();
+    await act(async () => room().handleSendMessage('hello', staged));
+    expect(deleted).toEqual([]);
+    await unmount();
+});
+
+test('a post that fails asks for no delete when it brought no file, or in the thread of a document', async () => {
+    const deleted = answerSend(503);
+    const chat = await renderRoom();
+    expect(await sendRejects(chat.room())).toBe(true);
+    await chat.unmount();
+    const thread = await renderRoom('doc-1');
+    expect(await sendRejects(thread.room(), staged)).toBe(true);
+    expect(deleted).toEqual([]);
+    await thread.unmount();
+});
+
 test('the composer is disabled until the media folder is known', async () => {
     answerPostsWith(200);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -254,11 +418,179 @@ test('the room lists only people who can read it, so a share that only writes is
 test('a whisper or an emote goes out as the text the box wrote, its person a token', async () => {
     answerPostsWith(200);
     const { room, unmount } = await renderRoom();
-    await act(async () => room().handleSendMessage(`/whisper ${formatMention(BOB)} see you at noon`));
     await act(async () => room().handleSendMessage(`/wave ${formatMention(JAN)}`));
+    await act(async () => room().handleSendMessage(`/whisper ${formatMention(BOB)} see you at noon`));
     expect(bodies).toEqual([
-        { content: `/whisper ${formatMention(BOB)} see you at noon`, attachments: [toAttachmentReference(doc)] },
-        { content: `/wave ${formatMention(JAN)}` },
+        { content: `/wave ${formatMention(JAN)}`, attachments: [toAttachmentReference(doc)] },
+        { content: `/whisper ${formatMention(BOB)} see you at noon` },
     ]);
+    await unmount();
+});
+
+const posted = (id: string, over: Partial<ChatMessage> = {}): ChatMessage => ({
+    id,
+    author: BOB,
+    type: 'message',
+    content: id,
+    attachments: null,
+    whisperTo: null,
+    replyTo: null,
+    editedAt: null,
+    createdAt: new Date(0),
+    ...over,
+});
+// A full page, so there may be an older one. Its oldest message is the cursor to the next.
+const page = (name: string, ...last: ChatMessage[]): ChatMessage[] => [
+    ...Array.from({ length: MESSAGE_PAGE_SIZE - last.length }, (_, i) => posted(`${name}-${i}`)),
+    ...last,
+];
+const NOT_FOUND = 'No message in this chat has this file.';
+
+// A room whose newest page is loaded, or still being read when none is given. Each page is answered, or refused with a status, as the test says.
+async function renderPagedRoom(newest?: ChatMessage[]) {
+    const asked: { before: string | null; answer: (body: ChatMessage[], status?: number) => Promise<void> }[] = [];
+    globalThis.fetch = Object.assign(
+        (input: RequestInfo | URL) => {
+            const url = new URL(input instanceof Request ? input.url : String(input));
+            if (!url.pathname.endsWith('/messages')) return Promise.resolve(Response.json([], { status: 503 }));
+            const { promise, resolve } = Promise.withResolvers<Response>();
+            const answer = (body: ChatMessage[], status = 200) =>
+                act(async () => resolve(Response.json(body, { status })));
+            asked.push({ before: url.searchParams.get('before'), answer });
+            return promise;
+        },
+        { preconnect: realFetch.preconnect },
+    );
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    if (newest) {
+        queryClient.setQueryData(chatKeys.messages('owner-1', 'm1', 'chat-1'), {
+            pages: [newest],
+            pageParams: [undefined],
+        });
+    }
+    const seen: { room?: ReturnType<typeof useChatRoom> } = {};
+    const { unmount } = await renderHook(() => {
+        seen.room = useChatRoom('owner-1', 'm1', 'chat-1');
+        return null;
+    }, queryClient);
+    const find = async (fileName: string) => {
+        const found: { id?: string | null } = {};
+        await act(async () => {
+            seen.room?.findMessageOf(fileName).then((id) => {
+                found.id = id;
+            });
+        });
+        return found;
+    };
+    const room = () => {
+        if (!seen.room) throw new Error('the room never rendered');
+        return seen.room;
+    };
+    return { asked, find, room, queryClient, unmount };
+}
+
+// A deleted message leaves the room by a reload. A scroll up that canceled it kept the message on screen, and asked for
+// the page before one that may be gone.
+test('a scroll up while the room reloads keeps the reload', async () => {
+    const { asked, room, queryClient, unmount } = await renderPagedRoom(page('new', posted('deleted')));
+    await act(async () => {
+        handleChatSSEvent(
+            {
+                type: SSEventType.CHAT_MESSAGE_DELETED,
+                chat: { ownerId: 'owner-1', mountId: 'm1', chatId: 'chat-1' },
+            },
+            queryClient,
+        );
+        room().fetchOlderMessages();
+    });
+    expect(asked.map(({ before }) => before)).toEqual([null]);
+    await asked[0].answer(page('fresh'));
+    await waitUntil(() => room().messages[0]?.id === 'fresh-0', 'the reloaded room');
+    expect(room().messages.map(({ id }) => id)).not.toContain('deleted');
+
+    await act(async () => room().fetchOlderMessages());
+    expect(asked.map(({ before }) => before)).toEqual([null, 'fresh-0']);
+    await unmount();
+});
+
+test('the message of a file is the newest that names it, without a read when it is at hand', async () => {
+    const { asked, find, unmount } = await renderPagedRoom(
+        page(
+            'new',
+            posted('older', { attachments: ['plan.pdf'] }),
+            posted('newer', { attachments: ['photo.png', 'plan.pdf'] }),
+        ),
+    );
+    expect(await find('plan.pdf')).toEqual({ id: 'newer' });
+    expect(asked).toHaveLength(0);
+    await unmount();
+});
+
+test('the message of an older file is looked for page by page, and no further than its own', async () => {
+    const { asked, find, unmount } = await renderPagedRoom(page('new'));
+    const found = await find('plan.pdf');
+    await asked[0].answer(page('mid'));
+    await waitUntil(() => asked.length === 2, 'the read of the oldest page');
+    await asked[1].answer(page('old', posted('hit', { attachments: ['plan.pdf'] })));
+    await waitUntil(() => found.id !== undefined, 'the search to end');
+    expect(asked.map(({ before }) => before)).toEqual(['new-0', 'mid-0']);
+    expect(found).toEqual({ id: 'hit' });
+    expect(toasts).toEqual([]);
+    await unmount();
+});
+
+test('a file no message names says so once every page is read', async () => {
+    const { asked, find, unmount } = await renderPagedRoom(page('new'));
+    const found = await find('plan.pdf');
+    expect(toasts).toEqual([]);
+    await asked[0].answer([posted('first')]);
+    await waitUntil(() => found.id !== undefined, 'the search to end');
+    expect(found).toEqual({ id: null });
+    expect(toasts).toEqual([NOT_FOUND]);
+    await unmount();
+});
+
+test('a search in a room that still loads waits for its messages', async () => {
+    const { asked, find, unmount } = await renderPagedRoom();
+    const found = await find('plan.pdf');
+    await asked[0].answer([posted('hit', { attachments: ['plan.pdf'] })]);
+    await waitUntil(() => found.id !== undefined, 'the search to end');
+    expect(found).toEqual({ id: 'hit' });
+    expect(asked).toHaveLength(1);
+    expect(toasts).toEqual([]);
+    await unmount();
+});
+
+test('a page that fails to load stops the search and says why, once', async () => {
+    const { asked, find, unmount } = await renderPagedRoom(page('new'));
+    const found = await find('plan.pdf');
+    await asked[0].answer([], 503);
+    await waitUntil(() => found.id !== undefined, 'the search to end');
+    expect(found).toEqual({ id: null });
+    expect(asked).toHaveLength(1);
+    expect(toasts).toEqual(['Service unavailable (503)']);
+    await unmount();
+});
+
+test('a search stops, silently, when the user leaves the room', async () => {
+    const { asked, find, unmount } = await renderPagedRoom(page('new'));
+    const found = await find('plan.pdf');
+    await unmount();
+    await asked[0].answer(page('mid', posted('hit', { attachments: ['plan.pdf'] })));
+    await waitUntil(() => found.id !== undefined, 'the search to end');
+    expect(found).toEqual({ id: null });
+    expect(asked).toHaveLength(1);
+    expect(toasts).toEqual([]);
+});
+
+test('a search stops, silently, when the user asks for another file', async () => {
+    const { asked, find, unmount } = await renderPagedRoom(page('new'));
+    const first = await find('plan.pdf');
+    const second = await find('photo.png');
+    await asked[0].answer(page('mid', posted('hit', { attachments: ['plan.pdf', 'photo.png'] })));
+    await waitUntil(() => first.id !== undefined && second.id !== undefined, 'both searches to end');
+    expect([first, second]).toEqual([{ id: null }, { id: 'hit' }]);
+    expect(asked).toHaveLength(1);
+    expect(toasts).toEqual([]);
     await unmount();
 });

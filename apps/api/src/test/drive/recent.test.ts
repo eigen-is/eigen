@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, mock, setSystemTime, spyOn, test } from 'bun:test';
 import { shareTag } from '@workspace/lib/notification/tags';
 import { parseOwnerId, teamOwnerId } from '@workspace/lib/types';
+import type { ChatMessage } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import * as decoding from 'lib0/decoding';
 import { CollabDocument } from '../../lib/collab/collab-document';
@@ -240,7 +241,14 @@ describe('Recent records an open', () => {
     test("of a chat's first page of messages, and not of an older page", async () => {
         const viewer = await newViewer();
         const chat = await create(viewer, 'chat');
-        await openChat(viewer, chat, '?before=older');
+        const newest = await chatPost<ChatMessage>(
+            viewer.sessionToken,
+            chat.ownerId,
+            chat.mountId,
+            `${chat.id}/messages`,
+            { content: 'Hello' },
+        );
+        await openChat(viewer, chat, `?before=${newest.id}`);
         await settle(viewer);
         expect(await storedIds(viewer)).not.toContain(chat.id);
 

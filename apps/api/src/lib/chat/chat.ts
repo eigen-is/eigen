@@ -17,11 +17,12 @@ import type { SSEventChat } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { cutOnTokenEdge, findMentions, formatMention, truncateText } from '@workspace/lib/validation';
 import type { SQL } from 'drizzle-orm';
-import { and, eq, isNull, ne, sql } from 'drizzle-orm';
+import { and, eq, ne, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { ApiError } from '../core/errors';
 import type { Drive } from '../drive';
 import { broadcastToOwnerAndMembers, loadedReaders } from '../drive/sse-events';
+import { deleteForGood } from '../drive/trash';
 import type { Home } from '../home';
 import { pushToHomes } from '../home/home-relay';
 import type { Mount } from '../mount';
@@ -93,6 +94,10 @@ export class ChatRoom {
                     throw new ApiError(400, command.error);
             }
         }
+        // Every member can open the room's media folder, so a file would not stay between the two.
+        if (type === 'whisper' && attachments && attachments.length > 0) {
+            throw new ApiError(400, "A whisper can't carry files");
+        }
 
         // Each getEffectiveMembers walks the whole chain of ACLs and teams. So the members are read once
         // here, and the targets, the event, the comment index and the notifications below all use them.
@@ -117,7 +122,6 @@ export class ChatRoom {
             whisperTo: reader,
             replyTo: replyTo ?? null,
             editedAt: null,
-            deletedAt: null,
             createdAt: new Date(),
         };
 
@@ -125,11 +129,7 @@ export class ChatRoom {
         const participantRows = await this.withDb(async (db) => {
             await db.insert(schema.messages).values(message);
             if (type !== 'message' && type !== 'emote') return [];
-            return db
-                .selectDistinct({ author: schema.messages.author })
-                .from(schema.messages)
-                .where(isNull(schema.messages.deletedAt))
-                .all();
+            return db.selectDistinct({ author: schema.messages.author }).from(schema.messages).all();
         });
 
         // A system message notifies nobody, and its event reaches only the owner's tabs. No route can post
@@ -262,8 +262,8 @@ export class ChatRoom {
         return message;
     }
 
-    // A page in reading order: the newest messages, those before a message, or those after it. An unknown message
-    // to read after is a 404, since an empty answer would read as nothing new.
+    // A page of messages in reading order: the newest, those before a message, or those after it. One that is gone, such
+    // as a message just deleted that a tab still holds, is a 404: an empty answer would read as the end of the chat.
     public async getMessagesForUser(
         viewer: Caller,
         limit: number,
@@ -285,8 +285,8 @@ export class ChatRoom {
                 .from(schema.messages)
                 .where(eq(schema.messages.id, 'after' in cursor ? cursor.after : cursor.before))
                 .get();
-            if (!('after' in cursor)) return anchor ? newest(schema.olderThan(anchor)) : [];
             if (!anchor) throw new ApiError(404, 'Message not found');
+            if ('before' in cursor) return newest(schema.olderThan(anchor));
             return db
                 .select()
                 .from(schema.messages)
@@ -314,7 +314,7 @@ export class ChatRoom {
                     attachments: null,
                 };
             }
-            if (row.type === 'emote' && !row.deletedAt) {
+            if (row.type === 'emote') {
                 return { ...row, content: emoteSentence(row.content, row.author, isViewer) };
             }
             return row;
@@ -325,9 +325,10 @@ export class ChatRoom {
         const now = new Date();
         const members = await this.drive.getEffectiveMembers(this.path.mountId, this.path.id);
         const memberRefs = peopleInChat(members);
-        const live = schema.liveMessage(messageId);
+        const isMessage = eq(schema.messages.id, messageId);
         const existing = await this.withDb(async (db) => {
-            const existing = await db.select().from(schema.messages).where(live).get();
+            // No await until the write, so no delete lands in between.
+            const existing = db.select().from(schema.messages).where(isMessage).get();
             if (!existing || !isReference(existing.author, editor)) {
                 throw new ApiError(404, 'Message not found or not owned');
             }
@@ -339,7 +340,7 @@ export class ChatRoom {
             if (findMentions(content).some(({ ref }) => !kept.has(ref) && !memberRefs.has(ref))) {
                 throw new ApiError(400, NOT_IN_CHAT);
             }
-            await db.update(schema.messages).set({ content, editedAt: now }).where(live);
+            db.update(schema.messages).set({ content, editedAt: now }).where(isMessage).run();
             return existing;
         });
 
@@ -349,23 +350,16 @@ export class ChatRoom {
     }
 
     public async deleteMessage(messageId: string, deleter: Caller): Promise<void> {
-        const live = schema.liveMessage(messageId);
+        const isMessage = eq(schema.messages.id, messageId);
         const { existing, unnamed } = await this.withDb(async (db) => {
-            const existing = await db.select().from(schema.messages).where(live).get();
+            // No await until the delete, so of two at once the second finds no message and lowers no count.
+            const existing = db.select().from(schema.messages).where(isMessage).get();
             if (!existing || !isReference(existing.author, deleter)) {
                 throw new ApiError(404, 'Message not found or not owned');
             }
-            await db.update(schema.messages).set({ deletedAt: new Date(), content: '' }).where(live);
-            // Anyone who may post can name any file here, so a file goes only once no live message names it. Read after
-            // the update, so of two deletes at once the last still takes it.
-            const unnamed = db.all<{ name: string }>(sql`
-                SELECT value AS name FROM json_each(${JSON.stringify(existing.attachments ?? [])})
-                WHERE type = 'text' AND value NOT IN (
-                    SELECT attachment.value FROM ${schema.messages}, json_each(${schema.messages.attachments}) AS attachment
-                    WHERE ${isNull(schema.messages.deletedAt)}
-                )
-            `);
-            return { existing, unnamed };
+            db.delete(schema.messages).where(isMessage).run();
+            // Anyone who may post can name any file here, so a file goes only once no message names it.
+            return { existing, unnamed: unnamedFiles(db, existing.attachments ?? []) };
         });
 
         if (unnamed.length > 0) {
@@ -374,10 +368,10 @@ export class ChatRoom {
             const { mount } = await this.drive.resolveFile(this.path.mountId, this.path.id);
             const mediaFolder = await mount.getChildByName(this.path.id, CONTAINER_MEDIA_FOLDER);
             if (mediaFolder) {
-                for (const { name } of unnamed) {
+                for (const name of unnamed) {
                     const media = await mount.getChildByName(mediaFolder.id, name);
                     // The lookup ignores case, so a name in another spelling finds a file the query did not ask about.
-                    if (media?.name === name) await mount.deletePath(media.id);
+                    if (media?.name === name) await deleteForGood(this.drive, mount, media);
                 }
             }
         }
@@ -388,6 +382,10 @@ export class ChatRoom {
         if (existing.type !== 'whisper') {
             await this.updateCommentIndex((index) => index.decrementCount(this.path.name), members);
         }
+    }
+
+    public async namesFile(name: string): Promise<boolean> {
+        return this.withDb(async (db) => unnamedFiles(db, [name]).length === 0);
     }
 
     // Sends the event to the tabs of the owner and of every effective member. Nobody waits for it, so a failure is
@@ -444,6 +442,17 @@ export class ChatRoom {
 // No message names or tells a member who can't read the chat.
 function peopleInChat(members: readonly EffectiveMember[]): ReadonlySet<string> {
     return new Set(readerRefs(members));
+}
+
+// The file names among the attachments that no message names, in exactly that spelling.
+function unnamedFiles(db: BunSQLiteDatabase<typeof schema>, attachments: readonly ChatAttachment[]): string[] {
+    const rows = db.all<{ name: string }>(sql`
+        SELECT value AS name FROM json_each(${JSON.stringify(attachments)})
+        WHERE type = 'text' AND value NOT IN (
+            SELECT attachment.value FROM ${schema.messages}, json_each(${schema.messages.attachments}) AS attachment
+        )
+    `);
+    return rows.map((row) => row.name);
 }
 
 // The newest text of the thread, newest first, for the comment index. It is built again in full on

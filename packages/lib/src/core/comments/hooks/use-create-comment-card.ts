@@ -4,21 +4,21 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useMyReference } from '@workspace/lib/auth';
-import { invalidateComments, useAssignComment } from '@workspace/lib/chat';
+import { invalidateComments, useAssignComment, useResolveAttachments } from '@workspace/lib/chat';
 import { useCreateDriveItem } from '@workspace/lib/drive';
 import { nanoid } from 'nanoid';
 import { useCallback, useRef } from 'react';
 import type * as Y from 'yjs';
-import type { CardAttachmentDraft, CommentCard, CommentMapName } from '../../../types/comments';
+import type { AttachmentDraft } from '../../../types/chat';
+import type { CommentCard, CommentMapName } from '../../../types/comments';
 import type { Reference } from '../../../types/owner';
 import { writeCardToDoc } from '../../collab/yjs-utils';
-import { useResolveCardAttachments } from './use-resolve-card-attachments';
 
 export type CreateCommentCardInput = {
     title?: string;
     description?: string;
     color?: string;
-    attachments?: CardAttachmentDraft[];
+    attachments?: AttachmentDraft[];
     // null assigns nobody, as the form's own pick; undefined leaves the assignment alone.
     assignee?: Reference | null;
 };
@@ -40,7 +40,7 @@ export function useCreateCommentCard(
     const createChat = useCreateDriveItem('chat');
     const createChatRef = useRef(createChat);
     createChatRef.current = createChat;
-    const resolveAttachments = useResolveCardAttachments(ownerId, mountId, mediaFolderId);
+    const resolveAttachments = useResolveAttachments(ownerId, mountId, mediaFolderId);
     const { mutate: assign } = useAssignComment(ownerId, mountId, pathId);
     const me = useMyReference();
     const meRef = useRef(me);
