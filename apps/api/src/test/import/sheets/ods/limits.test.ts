@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
+import { countCalls } from '@workspace/lib/test/count-calls';
 import { ApiError } from '../../../../lib/core/errors';
 import { writeZip } from '../../../../lib/core/zip';
 import { MAX_CELLS } from '../../../../lib/import/sheets/limits';
 import { readOds } from '../../../../lib/import/sheets/ods/from-ods';
 import { importedBook } from '../../../fixtures/imported-sheets';
+import { countOdfWork } from '../../../fixtures/odf-work';
 import {
     buildOds,
     cell,
@@ -40,6 +42,7 @@ function refusal(read: () => unknown): [number, string] {
 const HUGE = '2000000000';
 const rowsRepeated = (count: number | string) => `table:number-rows-repeated="${count}"`;
 const columnsRepeated = (count: number | string) => `table:number-columns-repeated="${count}"`;
+const COLUMNS = 16_384;
 const RED = filled('red', '#ff0000');
 
 // Each would cost gigabytes or minutes, were it made before it is counted.
@@ -54,6 +57,14 @@ describe('a small file that asks for much is refused before it gets it', () => {
         [
             'merges of repeated cells',
             row(cell(`table:number-columns-spanned="2" ${columnsRepeated(16_384)}`), rowsRepeated(1000)),
+        ],
+        [
+            'a border round a merge, for each cell at its edge',
+            row(
+                cell(
+                    `table:style-name="boxed" table:number-rows-spanned="1000000" table:number-columns-spanned="${COLUMNS}"`,
+                ),
+            ),
         ],
         [
             'array formulas that fill far',
@@ -93,6 +104,24 @@ describe('a small file that asks for much is refused before it gets it', () => {
     test('more sheets than a workbook holds', () => {
         expect(refusal(() => readParts({ body: table('').repeat(1001) }))).toEqual(TOO_LARGE);
     });
+});
+
+test('each look a merge’s border makes with the look of a covered cell is paid for', async () => {
+    const count = 20;
+    const names = Array.from({ length: count }, (_, index) => `s${index}`);
+    const styles = names.map((name, index) => {
+        const side = `fo:border="${index + 1}pt solid #0000${(index + 16).toString(16)}"`;
+        return cellStyle(name, `<style:table-cell-properties fo:background-color="#0000${index + 10}" ${side}/>`);
+    });
+    const covered = names.map((name) => `<table:covered-table-cell table:style-name="c${name}"/>`);
+    const fills = names.map((name, index) => filled(`c${name}`, `#00${index + 10}00`));
+    const rows = names.map((name) =>
+        row(cell(`table:style-name="${name}" table:number-columns-spanned="${count + 1}"`) + covered.join('')),
+    );
+    const work = await countCalls(Number.POSITIVE_INFINITY, countOdfWork, () =>
+        readParts({ body: table(rows.join('')), automatic: [...styles, ...fills].join('') }),
+    );
+    expect(work).toBeGreaterThan(count * count * 500);
 });
 
 test('the cells of a row cost the same however long the name of the style it gives them', async () => {

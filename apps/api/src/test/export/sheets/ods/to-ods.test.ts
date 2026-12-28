@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
+import { BORDER_STYLES } from '@workspace/lib/sheets';
+import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import { readOds } from '../../../../lib/import/sheets/ods/from-ods';
 import { cellAt, formulaAt, importedBook, lineAt, lookAt } from '../../../fixtures/imported-sheets';
-import { exportOds } from '../../../fixtures/ods';
+import { exportOds, writtenContent } from '../../../fixtures/ods';
 import type { SheetSpec } from '../../../fixtures/sheets-book';
 import { bookOf } from '../../../fixtures/sheets-book';
 
@@ -82,6 +84,49 @@ describe('an ods export read back by the import', () => {
         for (const ref of ['A20', 'D21', 'XFD20']) expect(lookAt(sheet, ref).bg).toBe('#E2EFDA');
         for (const ref of ['F5', 'H9']) expect(lookAt(sheet, ref).bg).toBe('#112233');
         for (const ref of ['E1', 'I9', 'A22', 'XFD19']) expect(lookAt(sheet, ref)).toEqual({});
+    });
+
+    test.each<[string, CellAttrs]>([
+        ['underline and strikethrough', { un: 1, cl: 1 }],
+        ['a font and a size', { ff: 'Source Serif 4', fs: 10.5 }],
+        ['wrap', { tb: '2' }],
+        ['a turn up', { rt: 30 }],
+        ['a turn down', { rt: -90 }],
+        ['stacked characters', { rt: 'vertical' }],
+        ...Object.keys(BORDER_STYLES).map((style): [string, CellAttrs] => [
+            `border ${style}`,
+            { bdt: { style: Number(style), color: '#C00000' }, bdd: { style: Number(style), color: '#0000FF' } },
+        ]),
+    ])('keeps %s, with a value and without', (_name, look) => {
+        const [sheet] = roundTrip({
+            cells: { A1: 'x' },
+            looks: [
+                ['A1', look],
+                ['B2:C3', { ...look, bg: '#FFF2CC' }],
+            ],
+        });
+        expect(lookAt(sheet, 'A1')).toEqual(look);
+        for (const ref of ['B2', 'C3']) expect(lookAt(sheet, ref)).toEqual({ ...look, bg: '#FFF2CC' });
+    });
+
+    test('keeps the border round a merge, which its first cell states in the file', () => {
+        const [thin, thick] = [1, 13].map((style) => ({ style, color: '#000000' }));
+        const looks: SheetSpec['looks'] = [
+            ['B2:D2', { bdt: thin }],
+            ['B2:B4', { bdl: thin }],
+            ['D2:D4', { bdr: thick }],
+            ['B4:D4', { bdb: thick }],
+        ];
+        const spec = { cells: { B2: 'one\ntwo' }, merges: ['B2:D4'], looks };
+        const [sheet] = roundTrip(spec);
+        expect(lookAt(sheet, 'B2')).toEqual({ bdt: thin, bdl: thin, tb: '2' });
+        expect(lookAt(sheet, 'D2')).toEqual({ bdt: thin, bdr: thick });
+        expect(lookAt(sheet, 'D4')).toEqual({ bdr: thick, bdb: thick });
+        const content = writtenContent(bookOf(spec));
+        const name = content.match(/table:style-name="([^"]*)" table:number-columns-spanned/)?.[1];
+        const style = content.match(new RegExp(`<style:style style:name="${name}".*?</style:style>`))?.[0];
+        for (const [side, width] of Object.entries({ top: '0.74', left: '0.74', right: '2.49', bottom: '2.49' }))
+            expect(style).toContain(`fo:border-${side}="${width}pt solid #000000"`);
     });
 
     test('keeps widths, heights and hidden lines, and the sizes of the sheet', () => {

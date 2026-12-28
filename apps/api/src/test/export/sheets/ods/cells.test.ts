@@ -72,6 +72,7 @@ describe('the rows of a sheet', () => {
             styles: odsStyles(() => {}),
             frames: new Map(),
             multiline: new Set<number>(),
+            anchors: new Map(),
             lost: () => {},
             sheetName: () => undefined,
         };

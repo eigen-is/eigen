@@ -36,6 +36,9 @@ const MAX_ODS_WORK = 160_000_000;
 // where the formula doesn't. Its key is weighed after.
 const MAX_OPEN_FORMULA_LENGTH = 4 * MAX_STORED_LENGTH;
 
+// The style every cell style without a parent builds on, as the ones Excel names do.
+const PLAIN = 'Default';
+
 // The size a cell without one of its own shows its text in.
 const NORMAL_SIZE_PT = 10;
 
@@ -55,6 +58,7 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
         const styles = odfStyles(
             root,
             optional(() => pkg.part('styles.xml')),
+            { 'table-cell': PLAIN },
         );
         const losses = lossCounter();
         const looks = odsLooks(styles, losses.lost);

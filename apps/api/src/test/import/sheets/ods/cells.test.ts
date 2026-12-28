@@ -110,6 +110,13 @@ describe('values', () => {
     });
 });
 
+test('a text of several lines wraps, since Eigen breaks lines in no other cell', () => {
+    const automatic = cellStyle('bold', '<style:text-properties fo:font-weight="bold"/>');
+    const lines = (attributes = '') => words('a</text:p><text:p>b', attributes);
+    const sheet = sheetOf(row(lines() + lines('table:style-name="bold"') + words('a')), automatic);
+    expect(['A1', 'B1', 'C1'].map((ref) => lookAt(sheet, ref))).toEqual([{ tb: '2' }, { bl: 1, tb: '2' }, {}]);
+});
+
 describe('formulas', () => {
     test('keep the value the file saved', () => {
         const sheet = sheetOf(row(float(2) + float(4, of('of:=[.A1]*2'))));
@@ -280,6 +287,70 @@ describe('merges', () => {
         expect(rects(row(cell('table:number-columns-repeated="16382"') + cell(span(1, 5))))).toEqual([
             [0, 16_382, 0, 16_383],
         ]);
+    });
+});
+
+describe('the border of a merge', () => {
+    const thin = { style: 1, color: '#000000' };
+    const thick = { style: 13, color: '#FF0000' };
+    const boxed = cellStyle(
+        'boxed',
+        '<style:table-cell-properties fo:border="thin solid #000000" fo:border-bottom="thick solid #ff0000"/>',
+    );
+    const red = filled('red', '#ff0000');
+    const covered = (count: number, attributes = '') =>
+        `<table:covered-table-cell table:number-columns-repeated="${count}"${attributes && ` ${attributes}`}/>`;
+    const anchor = (rows: number, columns: number, attributes = 'table:style-name="boxed"') =>
+        cell(`${attributes} table:number-rows-spanned="${rows}" table:number-columns-spanned="${columns}"`);
+
+    test('stands on its first cell in the file, and in Eigen on the cells at its edge', () => {
+        const rows =
+            row(anchor(4, 3) + covered(2)) +
+            row(covered(3), 'table:number-rows-repeated="2"') +
+            row(covered(3, 'table:style-name="red"'));
+        const sheet = sheetOf(rows, boxed + red);
+        const looks = Object.fromEntries(
+            ['A1', 'B1', 'C1', 'A2', 'B2', 'C2', 'C3', 'A4', 'B4', 'C4', 'D1', 'A5'].map((ref) => [
+                ref,
+                lookAt(sheet, ref),
+            ]),
+        );
+        expect(looks).toEqual({
+            A1: { bdt: thin, bdl: thin },
+            B1: { bdt: thin },
+            C1: { bdt: thin, bdr: thin },
+            A2: { bdl: thin },
+            B2: {},
+            C2: { bdr: thin },
+            C3: { bdr: thin },
+            A4: { bg: '#FF0000', bdl: thin, bdb: thick },
+            B4: { bg: '#FF0000', bdb: thick },
+            C4: { bg: '#FF0000', bdr: thin, bdb: thick },
+            D1: {},
+            A5: {},
+        });
+    });
+
+    test('is the edge cells’ own where they state one', () => {
+        const own = cellStyle('own', '<style:table-cell-properties fo:border-right="2pt solid #0000ff"/>');
+        const sheet = sheetOf(row(anchor(1, 2) + covered(1, 'table:style-name="own"')), boxed + own);
+        expect(lookAt(sheet, 'B1')).toEqual({ bdt: thin, bdb: thick, bdr: { style: 8, color: '#0000FF' } });
+    });
+
+    test('goes round a covered cell that holds a value, and round each merge of a repeated row', () => {
+        const seven = '<table:covered-table-cell office:value-type="float" office:value="7"/>';
+        const sheet = sheetOf(row(anchor(1, 2) + seven, 'table:number-rows-repeated="2"'), boxed);
+        for (const ref of ['B1', 'B2']) {
+            expect(lookAt(sheet, ref)).toEqual({ bdt: thin, bdr: thin, bdb: thick });
+            expect(cellAt(sheet, ref)?.v).toBe(7);
+        }
+    });
+
+    test('comes from its column where its first cell has no style', () => {
+        const column = '<table:table-column table:default-cell-style-name="boxed"/>';
+        const sheet = sheetOf(column + row(anchor(1, 2, '') + covered(1)), boxed);
+        expect(lookAt(sheet, 'A1')).toEqual({ bdt: thin, bdl: thin, bdb: thick });
+        expect(lookAt(sheet, 'B1')).toEqual({ bdt: thin, bdr: thin, bdb: thick });
     });
 });
 

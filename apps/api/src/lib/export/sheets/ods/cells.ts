@@ -4,7 +4,7 @@
 // that repeats, and so are the empty cells of a row, so a look over the whole grid is a few lines of XML.
 
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT, sheetDefaultRowHeight } from '@workspace/lib/sheets';
-import type { LineAttrs, Rect, Span } from '@workspace/lib/sheets/ops';
+import type { CellAttrs, LineAttrs, Rect, Span } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '@workspace/sheet/engine';
 import { BATCH_CHARS, valueKeys } from '../book';
 import { trackLength } from '../cell-style';
@@ -19,6 +19,8 @@ export type GridContext = ValueContext & {
     frames: ReadonlyMap<number, string>;
     // The cells whose text holds a line break, under the same keys.
     multiline: ReadonlySet<number>;
+    // The looks of the merges' first cells that differ from the cell's own, under the same keys.
+    anchors: ReadonlyMap<number, Readonly<CellAttrs>>;
 };
 
 // Walks ascending spans from the start of an axis: what holds a line, and the last line from there that is held alike.
@@ -81,6 +83,21 @@ export function multilineCells(sheet: Sheet): GridContext['multiline'] {
         if (typeof value === 'string' && value.includes('\n')) multiline.add(r * REFERENCE_COLUMN_COUNT + c);
     }
     return multiline;
+}
+
+// A program draws the border round a merge as its first cell states it, where Eigen draws each side from the cells along
+// it. So the first cell takes its far sides from the cells there.
+export function anchorLooks(sheet: Sheet): GridContext['anchors'] {
+    const anchors = new Map<number, Readonly<CellAttrs>>();
+    for (const { rect } of sheet.records('merge').values()) {
+        const [top, left, bottom, right] = rect;
+        const look = sheet.look(top, left);
+        const { bdr } = sheet.look(top, right);
+        const { bdb } = sheet.look(bottom, left);
+        if (bdr !== look.bdr || bdb !== look.bdb)
+            anchors.set(top * REFERENCE_COLUMN_COUNT + left, { ...look, bdr, bdb });
+    }
+    return anchors;
 }
 
 // The cells written on their own, for a value or for the frames they hold, as valueKeys gives those of the values.
@@ -179,7 +196,7 @@ function rowCells(sheet: Sheet, row: number, { columns, looks, merged, lastStyle
         const tag = merge.held && !anchor ? 'table:covered-table-cell' : 'table:table-cell';
         const key = row * REFERENCE_COLUMN_COUNT + column;
         const wraps = context.multiline.has(key);
-        const worn = wraps ? sheet.look(row, column) : (look.held ?? looks?.style);
+        const worn = context.anchors.get(key) ?? (wraps ? sheet.look(row, column) : (look.held ?? looks?.style));
         const attributes = [
             worn && ` table:style-name="${context.styles.cell(worn, wraps)}"`,
             anchor && spanned(anchor),

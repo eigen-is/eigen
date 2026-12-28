@@ -3,7 +3,14 @@
 // sheets in the file, so to-ods.ts asks for every one before the first row is written.
 
 import { pxToPt } from '@workspace/lib/docs/eigendoc';
-import { SHEET_DEFAULT_FONT, SHEET_DEFAULT_FONT_SIZE } from '@workspace/lib/sheets';
+import type { BorderSide, CellBorderSides } from '@workspace/lib/sheets';
+import {
+    cellFontName,
+    cellFontSize,
+    lookBorderSides,
+    SHEET_DEFAULT_FONT,
+    SHEET_DEFAULT_FONT_SIZE,
+} from '@workspace/lib/sheets';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import { cssColorToHex } from '../../../document/colors';
 import type { Lost } from '../../../document/transform/protocol';
@@ -12,7 +19,7 @@ import { plainFrameStyle } from '../../../odf/drawing';
 import { pt } from '../../../odf/odf';
 import { stylePool } from '../../../odf/style-pool';
 import { textPropertiesXml } from '../../../odf/text';
-import { HORIZONTAL_ALIGN, VERTICAL_ALIGN } from '../cell-style';
+import { HORIZONTAL_ALIGN, isNumericRotation, VERTICAL_ALIGN } from '../cell-style';
 
 // The style every cell without one of its own wears.
 export const PLAIN = 'Default';
@@ -29,6 +36,8 @@ export type OdsStyles = {
     table(isShown: boolean): string;
     // The frame of a chart.
     frame(): string;
+    // The fonts the styles name, which the file must declare.
+    fonts(): string[];
     xml(): string;
 };
 
@@ -37,6 +46,7 @@ export function odsStyles(lost: Lost): OdsStyles {
     const looks = new Map<Readonly<CellAttrs>, string>();
     const wrapped = new Map<Readonly<CellAttrs>, string>();
     const formats = new Map<string, string | undefined>();
+    const fonts = new Set([SHEET_DEFAULT_FONT.name]);
 
     const formatOf = (code: string): string | undefined => {
         if (code === '' || code === 'General') return undefined;
@@ -56,14 +66,25 @@ export function odsStyles(lost: Lost): OdsStyles {
             bg && ` fo:background-color="#${bg}"`,
             horizontal && ' style:text-align-source="fix"',
             vertical && ` style:vertical-align="${vertical}"`,
-            wraps && ' fo:wrap-option="wrap"',
+            (wraps || look.tb === '2') && ' fo:wrap-option="wrap"',
+            look.rt === 'vertical' && ' style:direction="ttb"',
+            // LibreOffice slants the borders of a turned cell unless it is told not to.
+            isNumericRotation(look) &&
+                ` style:rotation-angle="${(Math.round(look.rt) + 360) % 360}" style:rotation-align="none"`,
+            bordersXml(lookBorderSides(look) ?? {}),
         ]
             .filter(Boolean)
             .join('');
+        const font = cellFontName(look.ff);
+        if (font) fonts.add(font);
         const text = textPropertiesXml({
+            font,
+            sizePt: look.fs === undefined ? undefined : cellFontSize(look.fs),
             color: fc && `#${fc}`,
             bold: look.bl === 1 || undefined,
             italic: look.it === 1 || undefined,
+            underline: look.un === 1 || undefined,
+            strike: look.cl === 1 || undefined,
         });
         const properties = [
             box && `<style:table-cell-properties${box}/>`,
@@ -100,8 +121,45 @@ export function odsStyles(lost: Lost): OdsStyles {
                     `<style:style style:name="${name}" style:family="table" style:master-page-name="${PLAIN}"><style:table-properties table:display="${isShown}"/></style:style>`,
             ),
         frame: () => plainFrameStyle(pool),
+        fonts: () => [...fonts],
         xml: pool.xml,
     };
+}
+
+// Each of BORDER_STYLES as LibreOffice spells it.
+const BORDERS: Record<number, string> = {
+    1: '0.74pt solid',
+    2: '0.06pt solid',
+    3: '0.74pt dotted',
+    4: '0.74pt fine-dashed',
+    5: '0.74pt dash-dot',
+    6: '0.74pt dash-dot-dot',
+    7: '1.76pt double-thin',
+    8: '1.76pt solid',
+    9: '1.76pt dashed',
+    10: '1.76pt dash-dot',
+    11: '1.76pt dash-dot-dot',
+    12: '1.76pt fine-dashed',
+    13: '2.49pt solid',
+};
+const DOUBLE = BORDERS[7];
+// The lines of a double border and the room between them.
+const DOUBLE_WIDTHS = '0.51pt 0.74pt 0.51pt';
+
+function bordersXml({ t, b, l, r, s }: CellBorderSides): string {
+    const side = (stored: Readonly<BorderSide> | undefined, name: string, widths: string) => {
+        if (!stored) return '';
+        const line = BORDERS[stored.style] ?? BORDERS[1];
+        const value = ` ${name}="${line} #${cssColorToHex(stored.color) ?? '000000'}"`;
+        return line === DOUBLE ? `${value} ${widths}="${DOUBLE_WIDTHS}"` : value;
+    };
+    return [
+        side(t, 'fo:border-top', 'style:border-line-width-top'),
+        side(b, 'fo:border-bottom', 'style:border-line-width-bottom'),
+        side(l, 'fo:border-left', 'style:border-line-width-left'),
+        side(r, 'fo:border-right', 'style:border-line-width-right'),
+        side(s, 'style:diagonal-tl-br', 'style:diagonal-tl-br-widths'),
+    ].join('');
 }
 
 // The style every other one builds on, in the workbook's own font, and a page without the name and number LibreOffice

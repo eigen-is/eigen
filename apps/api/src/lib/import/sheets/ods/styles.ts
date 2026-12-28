@@ -5,14 +5,18 @@
 import { isDateFormat, numberFormatError } from '@workspace/formula/format';
 import { isHexColor } from '@workspace/lib/constants/colors';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
+import type { BorderSide } from '@workspace/lib/sheets';
+import { SHEET_DEFAULT_FONT, SHEET_DEFAULT_FONT_SIZE } from '@workspace/lib/sheets';
 import { MAX_LINE_SIZE, MAX_ROW_HEIGHT_PT } from '@workspace/lib/sheets/limits';
-import type { CellAttrs, LineAttrs } from '@workspace/lib/sheets/ops';
+import type { CellAttrs, LineAttrs, RunStyle } from '@workspace/lib/sheets/ops';
 import type { XmlElement } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
 import { numberFormat } from '../../../odf/data-styles';
-import { odfAttr, odfChildren, readLength } from '../../../odf/odf';
+import type { OdfName } from '../../../odf/odf';
+import { odfAttr, odfChildren, readBorder, readLength } from '../../../odf/odf';
 import type { OdfStyle, OdfStyles, StyleChain } from '../../../odf/styles';
-import { readTextColor, readTextProperties } from '../../../odf/text';
+import type { TextProperties } from '../../../odf/text';
+import { AUTO_COLOR, readTextProperties } from '../../../odf/text';
 import type { Look, RowLine } from '../grid';
 
 // The kinds of value that show as something other than a bare number.
@@ -23,6 +27,8 @@ export type OdsLooks = {
     cell(name: string | undefined): Look;
     // The look with a format that shows the kind of value, for a style whose own format doesn't.
     showing(look: Look, kind: ShownAs): Look;
+    // The look that shows a text's line breaks, which OpenDocument shows in any cell and Eigen in one that wraps.
+    wrapped(look: Look): Look;
     column(name: string | undefined): LineAttrs;
     row(name: string | undefined): RowLine;
 };
@@ -68,7 +74,10 @@ export function odsLooks(styles: OdfStyles, lost: Lost): OdsLooks {
         const format = chain.styles.map(formatNameOf).find((dataStyle) => dataStyle.name !== undefined)?.name;
         const dataStyle = format === undefined ? undefined : styles.dataStyle(format);
         const fa = dataStyle && formatOf(dataStyle).code;
-        return { attrs: { ...cellAttrs(chain), ...(fa && { fa }) }, isDate: fa !== undefined && isDateFormat(fa) };
+        return {
+            attrs: { ...cellAttrs(chain, styles), ...(fa && { fa }) },
+            isDate: fa !== undefined && isDateFormat(fa),
+        };
     };
     const looks = memo(lookOf);
     const shown = { date: memoLook('date'), time: memoLook('time'), percentage: memoLook('percentage') };
@@ -78,6 +87,7 @@ export function odsLooks(styles: OdfStyles, lost: Lost): OdsLooks {
             const isShown = kind === 'percentage' ? look.attrs.fa !== undefined : look.isDate;
             return isShown ? look : shown[kind](look);
         },
+        wrapped: memo((look) => (look.attrs.tb === '2' ? look : { ...look, attrs: { ...look.attrs, tb: '2' } })),
         column: memo((name) => {
             const chain = styles.chain('table-column', name);
             const points = readLength(chain.property('style:table-column-properties', 'style:column-width'));
@@ -109,23 +119,84 @@ function memo<K, V extends object>(make: (key: K) => V): (key: K) => V {
     };
 }
 
-function cellAttrs(chain: StyleChain): CellAttrs {
-    const { bold, italic } = readTextProperties(chain);
-    const color = readTextColor(chain);
-    const background = chain.property('style:table-cell-properties', 'fo:background-color');
+function cellAttrs(chain: StyleChain, styles: OdfStyles): CellAttrs {
+    const box = (...names: OdfName[]) => chain.property('style:table-cell-properties', ...names);
+    const background = box('fo:background-color');
     // A cell that doesn't fix its side goes by its value: a number to the right, a text to the left.
-    const isFixed = chain.property('style:table-cell-properties', 'style:text-align-source') !== 'value-type';
+    const isFixed = box('style:text-align-source') !== 'value-type';
     const ht = isFixed
         ? TEXT_ALIGN.get(chain.property('style:paragraph-properties', 'fo:text-align') ?? '')
         : undefined;
-    const vt = VERTICAL_ALIGN.get(chain.property('style:table-cell-properties', 'style:vertical-align') ?? '');
+    const vt = VERTICAL_ALIGN.get(box('style:vertical-align') ?? '');
     const bg = background && isHexColor(background, [6]) ? background.toUpperCase() : undefined;
+    const rt = box('style:direction') === 'ttb' ? 'vertical' : turnOf(box('style:rotation-angle'));
+    const bdt = borderSide(box('fo:border-top', 'fo:border'));
+    const bdb = borderSide(box('fo:border-bottom', 'fo:border'));
+    const bdl = borderSide(box('fo:border-left', 'fo:border'));
+    const bdr = borderSide(box('fo:border-right', 'fo:border'));
+    // Eigen's one diagonal runs from the top left, so another is left out, as an xlsx's is.
+    const bdd = borderSide(box('style:diagonal-tl-br'));
     return {
-        ...(bold && { bl: 1 }),
-        ...(italic && { it: 1 }),
-        ...(color && { fc: color }),
+        ...fontLook(readTextProperties(chain), styles),
         ...(bg && { bg }),
         ...(ht !== undefined && { ht }),
         ...(vt !== undefined && { vt }),
+        ...(box('fo:wrap-option') === 'wrap' && { tb: '2' }),
+        ...(rt && { rt }),
+        ...(bdt && { bdt }),
+        ...(bdb && { bdb }),
+        ...(bdl && { bdl }),
+        ...(bdr && { bdr }),
+        ...(bdd && { bdd }),
     };
+}
+
+// What a cell's or a run's text wears past the font Eigen draws a plain cell in.
+function fontLook(properties: TextProperties, styles: OdfStyles): RunStyle {
+    const { bold, italic, underline, strike, sizePt, color } = properties;
+    const ff = properties.font === undefined ? undefined : styles.bundledFont(properties.font);
+    // A length in centimeters is no whole number of points.
+    const fs = sizePt === undefined ? undefined : Math.round(sizePt * 100) / 100;
+    return {
+        ...(bold && { bl: 1 }),
+        ...(italic && { it: 1 }),
+        ...(underline && { un: 1 }),
+        ...(strike && { cl: 1 }),
+        ...(ff && ff !== SHEET_DEFAULT_FONT.name && { ff }),
+        ...(fs && fs !== SHEET_DEFAULT_FONT_SIZE && { fs }),
+        ...(color && color !== AUTO_COLOR && { fc: color.toUpperCase() }),
+    };
+}
+
+// Eigen turns a text by up to 90 degrees either way, so one turned further keeps its slant and stands the right way up.
+function turnOf(angle: string | undefined): number | undefined {
+    const degrees = ((Number.parseInt(angle ?? '', 10) % 360) + 360) % 360;
+    if (Number.isNaN(degrees)) return undefined;
+    if (degrees <= 90) return degrees;
+    return degrees < 270 ? degrees - 180 : degrees - 360;
+}
+
+// The widths in points from which a solid line is no hairline, and from which any line is medium and thick, about
+// halfway between the ones LibreOffice writes. A hairline is dotted in Eigen, so only the thinnest is one.
+const THIN_PT = 0.2;
+const MEDIUM_PT = 1.7;
+const THICK_PT = 2.4;
+
+// The ordinals of BORDER_STYLES for a thin and a medium line of each style.
+const DASHED_STYLES = new Map<string, readonly [thin: number, medium: number]>([
+    ['dotted', [3, 9]],
+    ['dashed', [4, 9]],
+    ['fine-dashed', [4, 12]],
+    ['dash-dot', [5, 10]],
+    ['dash-dot-dot', [6, 11]],
+    ['double', [7, 7]],
+    ['double-thin', [7, 7]],
+]);
+
+function borderSide(value: string | undefined): BorderSide | undefined {
+    const side = readBorder(value);
+    if (!side) return undefined;
+    const { width } = side;
+    const [thin, medium] = DASHED_STYLES.get(side.style) ?? [width < THIN_PT ? 2 : 1, width < THICK_PT ? 8 : 13];
+    return { style: width < MEDIUM_PT ? thin : medium, color: side.color.toUpperCase() };
 }

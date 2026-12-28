@@ -18,6 +18,7 @@ import { firstReaching, mergeList, showsEmpty, spanAt } from '../grid';
 import { finiteNumber, holdsResult, isoSerial, textLength, valueLength } from '../values';
 import type { ObjectFrame } from './drawing';
 import { countCellParts } from './left-out';
+import { mergeBorders } from './merge-borders';
 import type { OdsLooks, ShownAs } from './styles';
 import { isHidden } from './worksheet';
 
@@ -49,6 +50,8 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
     const { merges, add: merge } = mergeList(charge);
     const plain = looks.cell(undefined);
     const empties = emptyLooks(context.columns, plain, charge);
+    const borders = mergeBorders();
+    const columnLook = (column: number) => spanAt(context.columns, column) ?? plain;
     // Per column, the last row an array formula fills.
     const filled = new Map<number, number>();
     let bottom = 0;
@@ -62,6 +65,7 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
         empties.nextRow([top, bottom - 1]);
         const rowStyle = odfAttr(row, 'table:default-cell-style-name');
         const rowLook = rowStyle === undefined ? undefined : looks.cell(rowStyle);
+        const covered: [Span, Look | undefined][] = [];
         let right = 0;
         for (const element of odfElements(row)) {
             const name = odfName(element);
@@ -77,19 +81,14 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
                 if (read) throw new ApiError(413, TOO_MANY_CELLS);
                 continue;
             }
-            const spanned = {
-                rows: readCount(odfAttr(element, 'table:number-rows-spanned'), REFERENCE_ROW_COUNT),
-                columns: readCount(odfAttr(element, 'table:number-columns-spanned'), REFERENCE_COLUMN_COUNT),
-            };
-            if (spanned.rows > 1 || spanned.columns > 1)
-                for (let r = top; r < bottom; r += spanned.rows)
-                    for (let c = left; c < right; c += spanned.columns) {
-                        const last = Math.min(r + spanned.rows, REFERENCE_ROW_COUNT) - 1;
-                        const lastColumn = Math.min(c + spanned.columns, REFERENCE_COLUMN_COUNT) - 1;
-                        if (last > r || lastColumn > c) merge([r, c, last, lastColumn]);
-                    }
             const style = odfAttr(element, 'table:style-name');
-            const look = style === undefined ? rowLook : looks.cell(style);
+            const stated = style === undefined ? rowLook : looks.cell(style);
+            let look = stated;
+            for (const rect of mergedRects(element, [top, bottom - 1], [left, right - 1])) {
+                merge(rect);
+                look = borders.spread(stated ?? columnLook(rect[1]), rect);
+            }
+            if (name === 'table:covered-table-cell') covered.push([[left, right - 1], look]);
             if (!read) {
                 if (look) empties.wear(look, [left, right - 1]);
                 continue;
@@ -98,6 +97,7 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
             charge(copies * (1 + (matrix?.columns ?? 0)), copies * (textLength(read.cell.v) + (formula?.length ?? 0)));
             context.chargeValue(copies * valueLength(read.cell));
             odfWork.charge((copies - 1) * (formula?.length ?? 0) * FORMULA_CHAR_WORK);
+            const isMultiline = typeof read.cell.v === 'string' && read.cell.v.includes('\n');
             for (let r = top; r < bottom; r++)
                 for (let c = left; c < right; c++) {
                     for (let at = c; at < c + (matrix?.columns ?? 0); at++) filled.set(at, r + (matrix?.rows ?? 1) - 1);
@@ -106,12 +106,28 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
                     const cell = key === undefined ? read.cell : { ...read.cell, f: key };
                     const isFixed = key === undefined ? !matrix && r <= (filled.get(c) ?? -1) : context.fixed(key);
                     if (isFixed && holdsResult(cell)) lost('results-fixed');
-                    const own = look ?? spanAt(context.columns, c) ?? plain;
-                    cells.push({ row: r, column: c, look: kind ? looks.showing(own, kind) : own, cell });
+                    const own = borders.over(look ?? columnLook(c), r, c);
+                    const shown = kind ? looks.showing(own, kind) : own;
+                    cells.push({ row: r, column: c, look: isMultiline ? looks.wrapped(shown) : shown, cell });
                 }
         }
+        for (const place of borders.left([top, bottom - 1], (column) => spanAt(covered, column) ?? columnLook(column)))
+            cells.push(place);
     }
     return { cells, looks: empties.spans, rows: lines, merges };
+}
+
+// The cells each copy of a cell covers with others, where it spans more than itself.
+function* mergedRects(element: XmlElement, [top, bottom]: Span, [left, right]: Span): Generator<Rect> {
+    const rows = readCount(odfAttr(element, 'table:number-rows-spanned'), REFERENCE_ROW_COUNT);
+    const columns = readCount(odfAttr(element, 'table:number-columns-spanned'), REFERENCE_COLUMN_COUNT);
+    if (rows === 1 && columns === 1) return;
+    for (let row = top; row <= bottom; row += rows)
+        for (let column = left; column <= right; column += columns) {
+            const last = Math.min(row + rows, REFERENCE_ROW_COUNT) - 1;
+            const lastColumn = Math.min(column + columns, REFERENCE_COLUMN_COUNT) - 1;
+            if (last > row || lastColumn > column) yield [row, column, last, lastColumn];
+        }
 }
 
 // Collects the looks of empty cells where they show otherwise than their columns' do. A row like the one above makes
