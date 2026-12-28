@@ -327,6 +327,20 @@ describe('text boxes', () => {
         expect(warnings).toEqual(simplified ? [{ code: 'text-simplified', count: 1 }] : []);
     });
 
+    // Word's odt states the fill of its shapes for every drawing of the file.
+    test('a frame takes its background over the fill all drawings have', () => {
+        const common =
+            '<style:default-style style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#4472c4"/></style:default-style>';
+        const fillOf = (properties: string) => {
+            const body = p(`${frame(FRAME, 'draw:style-name="S"')}`);
+            const { doc } = readParts({ body, common, automatic: styled(properties) });
+            return doc.firstChild?.firstChild?.attrs['fill'];
+        };
+        expect(fillOf('fo:background-color="#ffffff"')).toBe('#ffffff');
+        expect(fillOf('fo:background-color="transparent"')).toBe(null);
+        expect(fillOf('fo:background-color="transparent" draw:fill="solid" draw:fill-color="#00ff00"')).toBe('#00ff00');
+    });
+
     test.each([
         ['turned', 'draw:transform="rotate (0.5)"', ''],
         ['with its text turned', '', 'style:writing-mode="tb-rl"'],

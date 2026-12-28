@@ -83,10 +83,12 @@ function frameLook(reader: Reader, frame: XmlElement, box: XmlElement, chain: St
     const [border = 'none'] = borders;
     const even = borders.every((other) => borderValue(other) === borderValue(border));
     const height = odfAttr(box, 'fo:min-height') ?? odfAttr(frame, 'svg:height');
-    const paint = paintOf(reader, chain);
+    // Word states the fill of its shapes as every drawing's default, and a frame's own as its background.
+    const background = graphic(chain, 'fo:background-color');
+    const isFilledByHand = chain.direct.property('style:graphic-properties', 'draw:fill') !== undefined;
     return {
         ...sidesOf(odfAttr(frame, 'svg:width') ?? odfAttr(box, 'fo:min-width'), height, room),
-        fill: paint === undefined ? readHexColor(graphic(chain, 'fo:background-color')) : paint,
+        fill: background === undefined || isFilledByHand ? paintOf(reader, chain, 'none') : readHexColor(background),
         outline: even ? outlineOf(border) : null,
         ...paddingOf(chain, 0),
         verticalAlign: alignOf(chain),
@@ -108,7 +110,7 @@ function shapeLook(reader: Reader, shape: XmlElement, chain: StyleChain, room: n
     const isRectangle = odfName(shape) === 'draw:rect' || RECTANGLES.has(type ?? '');
     return {
         ...sidesOf(odfAttr(shape, 'svg:width'), grows ? undefined : odfAttr(shape, 'svg:height'), room),
-        fill: paintOf(reader, chain) ?? null,
+        fill: paintOf(reader, chain, 'solid'),
         outline: stroke
             ? borderValue({ width: borderPx(stroke.widthPt), style: stroke.style, color: stroke.color })
             : null,
@@ -125,10 +127,9 @@ function sidesOf(width: string | undefined, height: string | undefined, room: nu
     return { width: across > 0 ? Math.min(room, across) : null, height: down < TEXT_BOX_MIN_SIDE ? null : down };
 }
 
-// The fill the style states, null for none and undefined where it says nothing.
-function paintOf({ styles }: Reader, chain: StyleChain): string | null | undefined {
-    const { kind, color } = readFill((...names) => graphic(chain, ...names), styles);
-    if (kind === undefined) return undefined;
+// `fallback` is the fill of a drawing whose styles name none: a shape has one, a frame none.
+function paintOf({ styles }: Reader, chain: StyleChain, fallback: 'solid' | 'none'): string | null {
+    const { kind = fallback, color } = readFill((...names) => graphic(chain, ...names), styles);
     return kind === 'none' || kind === 'bitmap' ? null : readHexColor(color);
 }
 
