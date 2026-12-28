@@ -72,15 +72,15 @@ export function MediaResolverProvider({
     // mutateAsync keeps its identity across renders. The whole mutation object doesn't, and depending on it would
     // rebuild startUpload, and with it the context value, on every render.
     const { mutateAsync: uploadMutateAsync } = useUploadFile(ownerId, mountId);
-    // This tab's uploads by name: a blob URL until the server's copy has loaded, then the path the upload returned. A
-    // ref, not state, so the start of an upload doesn't render every image again, but its landing does.
-    const uploads = useRef(new Map<string, string | DrivePath>());
-    const [landed, setLanded] = useState(0);
+    // The blob URL of each picture this tab is uploading. A ref, not state, so the start of an upload doesn't render every
+    // image again, but its end does.
+    const blobUrls = useRef(new Map<string, string>());
+    const [landed, setLanded] = useState<ReadonlyMap<string, DrivePath>>(() => new Map());
 
     useEffect(() => {
-        const started = uploads.current;
+        const started = blobUrls.current;
         return () => {
-            for (const upload of started.values()) if (typeof upload === 'string') URL.revokeObjectURL(upload);
+            for (const blobUrl of started.values()) URL.revokeObjectURL(blobUrl);
         };
     }, []);
 
@@ -90,19 +90,19 @@ export function MediaResolverProvider({
             const mediaName = newMediaName(picked.name);
             const file = new File([picked], mediaName, { type: picked.type });
             const blobUrl = URL.createObjectURL(file);
-            uploads.current.set(mediaName, blobUrl);
+            blobUrls.current.set(mediaName, blobUrl);
             const stored = uploadMutateAsync({ parentId: mediaFolderId, file })
                 .then(async (path) => {
                     // The server's copy loads before the image changes to it, so the image doesn't flash.
                     const probe = new Image();
                     probe.src = resolveMediaUrlByPath(path);
                     await probe.decode().catch(() => {});
-                    uploads.current.set(mediaName, path);
-                    setLanded((count) => count + 1);
+                    blobUrls.current.delete(mediaName);
+                    setLanded((paths) => new Map(paths).set(mediaName, path));
                     return true;
                 })
                 .catch(() => {
-                    uploads.current.delete(mediaName);
+                    blobUrls.current.delete(mediaName);
                     return false;
                 })
                 .finally(() => URL.revokeObjectURL(blobUrl));
@@ -113,17 +113,15 @@ export function MediaResolverProvider({
 
     // The listing goes before what an upload returned, because it knows the thumbnail the server made since.
     const resolveMediaPath = useCallback(
-        (name: string): DrivePath | undefined => {
-            const upload = uploads.current.get(name);
-            return typeof upload === 'string' ? undefined : (media.findByName(name) ?? upload);
-        },
+        (name: string): DrivePath | undefined =>
+            blobUrls.current.has(name) ? undefined : (media.findByName(name) ?? landed.get(name)),
         [media, landed],
     );
 
     const resolveMediaUrl = useCallback(
         (name: string): string | null => {
-            const upload = uploads.current.get(name);
-            if (typeof upload === 'string') return upload;
+            const blobUrl = blobUrls.current.get(name);
+            if (blobUrl) return blobUrl;
             const path = resolveMediaPath(name);
             return path ? resolveMediaUrlByPath(path) : null;
         },
