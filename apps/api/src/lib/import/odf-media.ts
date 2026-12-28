@@ -25,13 +25,17 @@ export function odfMediaPart(
 // A media file, and the size it has by itself, in points, where its bytes tell one.
 type OdfPicture = { name: string; natural: { width: number; height: number } | undefined };
 
-// Finds the picture a frame of a slide or a sheet shows. Its draw:image elements may hold one picture in several formats,
-// best first, such as an SVG and its PNG: the first that comes in.
-export function odfPictures(zip: ZipReader, files: MediaFiles): (images: XmlElement[]) => OdfPicture | undefined {
+// Finds the picture a frame shows. Its draw:image elements may hold one picture in several formats, best first, such as an
+// SVG and its PNG: the first that comes in, of the types a slide and a sheet draw unless the document keeps others.
+export function odfPictures(
+    zip: ZipReader,
+    files: MediaFiles,
+    types: ReadonlySet<string> = PICTURE_TYPES,
+): (images: XmlElement[]) => OdfPicture | undefined {
     const pictures = new Map<string, OdfPicture>();
     return (images) => {
         for (const image of images) {
-            const part = odfMediaPart(zip, odfAttr(image, 'xlink:href'), PICTURE_TYPES);
+            const part = odfMediaPart(zip, odfAttr(image, 'xlink:href'), types);
             const name = part && files.name(part);
             if (name === undefined) continue;
             const known = pictures.get(name);
