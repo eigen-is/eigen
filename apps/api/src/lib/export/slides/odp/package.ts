@@ -3,6 +3,7 @@
 // and a gradient the slide's over the color halfway on its master, since Google Slides draws none.
 
 import { mixOklab } from '@workspace/lib/background';
+import { lightenColor } from '@workspace/lib/constants/colors';
 import type { BackgroundFill, FillPaint } from '@workspace/lib/types/background';
 import type { VectorElement, VectorFrame } from '@workspace/lib/vector';
 import { parseBackgroundFill } from '@workspace/lib/vector';
@@ -91,5 +92,5 @@ function pagePaint(background: BackgroundFill | null): FillPaint {
 
 function overPaper(color: string): string {
     const paint = colorAndOpacity(color);
-    return paint ? mixOklab(PAPER, paint.color, paint.opacity) : PAPER;
+    return paint ? lightenColor(paint.color, 1 - paint.opacity) : PAPER;
 }

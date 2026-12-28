@@ -376,13 +376,17 @@ test('a picture behind a slide fills it or fits in it as before, and one that is
 // LibreOffice draws no opacity of a page.
 test('a background that lets the paper through comes back as the color it shows', () => {
     const fades = { type: 'gradient', from: '#224466', to: 'transparent', angle: 180 } as const;
-    const { odp } = writtenDeck([[], []], [], undefined, [
+    const { odp } = writtenDeck([[], [], [], []], [], undefined, [
         { background: fades },
         { background: { type: 'solid', color: '#22446600' } },
+        { background: { type: 'solid', color: '#00000080' } },
+        { background: { type: 'solid', color: '#ff000033' } },
     ]);
     expect(read(odp).slides.map(({ background }) => background)).toEqual([
         { ...fades, to: '#ffffff' },
         { type: 'solid', color: '#ffffff' },
+        { type: 'solid', color: '#7f7f7f' },
+        { type: 'solid', color: '#ffcccc' },
     ]);
 });
 
