@@ -274,8 +274,17 @@ describe('handleGlobalKeyDown — Tab while editing', () => {
 // Ctrl+; puts the date into the closed editor and Ctrl+Shift+; the time, as in Excel. Nothing is written until the
 // edit commits.
 describe('handleGlobalKeyDown — the date and time shortcuts', () => {
-    beforeEach(() => setSystemTime(new Date(2026, 0, 5, 0, 7)));
-    afterEach(() => setSystemTime());
+    // Just after midnight in Amsterdam, where the date in UTC is still the day before.
+    const originalTz = process.env.TZ;
+    beforeEach(() => {
+        process.env.TZ = 'Europe/Amsterdam';
+        setSystemTime(new Date(2026, 0, 5, 0, 7));
+    });
+    // bun test runs in UTC with TZ unset, and neither deleting TZ nor assigning undefined brings UTC back.
+    afterEach(() => {
+        process.env.TZ = originalTz ?? 'UTC';
+        setSystemTime();
+    });
 
     function filled() {
         const ctx = listContext(null);

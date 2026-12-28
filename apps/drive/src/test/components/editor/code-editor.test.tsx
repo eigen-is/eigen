@@ -361,8 +361,8 @@ test('Mod+S while a save is in flight sends nothing, so your own save never meet
     await editor.pressModS();
     await editor.type('even ');
     await editor.pressModS();
-    expect(server.sent.map(({ content }) => content)).toEqual(['more first draft']);
     await release();
+    expect(server.sent.map(({ content }) => content)).toEqual(['more first draft']);
 });
 
 test('leaving while a save is in flight asks, since that save may still fail', async () => {

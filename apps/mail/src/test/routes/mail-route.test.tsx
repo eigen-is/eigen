@@ -942,33 +942,35 @@ test.each([
 ])('# with %s moves the row under the cursor to Trash, once', async (_, shift) => {
     settings.keyboardShortcuts = true;
     moves.length = 0;
-    await open(`/${ME}/inbox`);
-    // The second row, so a key that takes the first or a neighbor shows.
-    await press('j');
-    await press('j');
     movedIds.length = 0;
+    await open(`/${ME}/mixed`);
+    // The middle row, so a key that takes a neighbor shows.
+    await press('j');
+    await press('j');
     await press('#', shift);
     expect(moves).toEqual(['Trash']);
-    expect(movedIds).toEqual([['m2']]);
+    expect(movedIds).toEqual([['x2']]);
 });
 
 test('Delete on the focused list moves its row to Trash, once, with the shortcuts off', async () => {
     moves.length = 0;
-    await open(`/${ME}/inbox`);
+    movedIds.length = 0;
+    await open(`/${ME}/mixed`);
     await clickRow(1);
     const list = document.querySelector('[tabindex="0"]');
     if (!list) throw new Error('no list');
-    movedIds.length = 0;
     await press('Delete', false, list);
     expect(moves).toEqual(['Trash']);
-    expect(movedIds).toEqual([['m2']]);
+    expect(movedIds).toEqual([['x2']]);
 });
 
 test.each([
     ['#', true],
     ['Delete', false],
-])('%s with two of three rows selected moves those two in one go', async (key, shift) => {
+])('%s with two of three rows selected moves those two to Trash in one go', async (key, shift) => {
     settings.keyboardShortcuts = true;
+    moves.length = 0;
+    movedIds.length = 0;
     await open(`/${ME}/mixed`);
     await press('j');
     await press('x');
@@ -976,8 +978,8 @@ test.each([
     await press('j');
     await press('x');
     expect(selectedSubjects()).toEqual(['Read', 'Starred']);
-    movedIds.length = 0;
     await press(key, shift, row(0));
+    expect(moves).toEqual(['Trash']);
     expect(movedIds).toEqual([['x1', 'x3']]);
 });
 
