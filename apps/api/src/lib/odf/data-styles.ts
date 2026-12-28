@@ -239,23 +239,36 @@ function digitsOf(shape: string, tokens: FormatToken[]): string | undefined {
         return `<number:fraction${integer} number:min-numerator-digits="${numerator.length}" ${below}/>`;
     }
     const [match, whole = '', decimals = '', scale = '', exponent] =
-        shape.match(/^([#0?,x]*)(?:\.([#0?]*))?(s*)(?:E([#0?]+))?$/) ?? [];
+        shape.match(/^([#0?,x]*)(?:\.([#0?x]*))?(s*)(?:E([#0?]+))?$/) ?? [];
     if (match === undefined) return undefined;
     const integer = whole.replace(/[,x]/g, '');
-    const least = decimals.lastIndexOf('0') + 1;
+    const places = decimals.replaceAll('x', '');
+    const least = places.lastIndexOf('0') + 1;
     const attributes = [
-        `number:decimal-places="${decimals.length}" number:min-decimal-places="${least}"`,
-        decimals.length > least && `number:decimal-replacement="${decimals.endsWith('?') ? ' ' : ''}"`,
+        `number:decimal-places="${places.length}" number:min-decimal-places="${least}"`,
+        places.length > least && `number:decimal-replacement="${places.endsWith('?') ? ' ' : ''}"`,
         `number:min-integer-digits="${leastDigits(integer)}"`,
         integer.includes('?') &&
             `loext:max-blank-integer-digits="${integer.lastIndexOf('?') - integer.indexOf('?') + 1}"`,
         whole.includes(',') && 'number:grouping="true"',
     ];
+    // A text among the digits stands at their place from the point: 1 is before the last whole digit, 0 before the point
+    // and -1 before the first decimal.
+    let place = integer.length;
+    let texts = '';
+    for (const [at, letter] of [...`${whole}.${decimals}`].entries()) {
+        if (letter === 'x') {
+            const { type, value } = tokens[at];
+            if (type !== 'LOCALE' && !LITERALS.has(type)) return undefined;
+            const text = type === 'LOCALE' ? value.split('-')[0] : value;
+            texts += `<number:embedded-text number:position="${place}">${escapeXmlText(text)}</number:embedded-text>`;
+        } else if (letter !== ',') place--;
+    }
     if (exponent !== undefined) {
-        // A group, a text or a scale among a scientific number's digits has no place in its element.
-        if (whole !== integer || scale) return undefined;
+        // A group or a scale among a scientific number's digits has no place in its element.
+        if (whole.includes(',') || scale) return undefined;
         const exponentXml = `number:min-exponent-digits="${exponent.length}" number:exponent-interval="${Math.max(1, integer.length)}" number:forced-exponent-sign="true"`;
-        return `<number:scientific-number ${attributes.filter(Boolean).join(' ')} ${exponentXml}/>`;
+        return `<number:scientific-number ${attributes.filter(Boolean).join(' ')} ${exponentXml}>${texts}</number:scientific-number>`;
     }
     if (scale)
         attributes.push(
@@ -267,14 +280,7 @@ function digitsOf(shape: string, tokens: FormatToken[]): string | undefined {
                     .join('').length
             }"`,
         );
-    // A text among the digits stands before as many of them as follow it.
-    const texts = [...whole].flatMap((letter, at) => {
-        const position = whole.slice(at).replace(/[,x]/g, '').length;
-        return letter === 'x' && position > 0
-            ? `<number:embedded-text number:position="${position}">${escapeXmlText(tokens[at].value)}</number:embedded-text>`
-            : [];
-    });
-    return `<number:number ${attributes.filter(Boolean).join(' ')}>${texts.join('')}</number:number>`;
+    return `<number:number ${attributes.filter(Boolean).join(' ')}>${texts}</number:number>`;
 }
 
 // The code of a data style. `named` finds the styles its conditions pick. None for a style with a part no code has, or
@@ -443,10 +449,10 @@ function digitsCode(part: XmlElement, name: string | undefined): string | undefi
     const places = digitCount(part, 'number:decimal-places');
     const least = digitCount(part, 'number:min-integer-digits') ?? 0;
     const isGrouped = odfAttr(part, 'number:grouping') === 'true';
-    // The texts by the digits that follow them. A writer may state several for one place, which stand in order.
+    // The texts by their place from the point. A writer may state several for one place, which stand in order.
     const texts = new Map<number, string>();
     for (const text of odfChildren(part, 'number:embedded-text')) {
-        const position = digitCount(text, 'number:position') ?? 0;
+        const position = Number(odfAttr(text, 'number:position')?.match(/^-?\d{1,2}$/)?.[0] ?? 0);
         texts.set(position, (texts.get(position) ?? '') + literalCode(odfText(text)));
     }
     if (name === 'number:number' && places === undefined && least <= 1 && !isGrouped && texts.size === 0)
@@ -465,11 +471,13 @@ function digitsCode(part: XmlElement, name: string | undefined): string | undefi
         const open = odfAttr(part, 'number:decimal-replacement');
         const isOpen = open === '' || open === ' ';
         const kept = Math.min(digitCount(part, 'number:min-decimal-places') ?? (isOpen ? 0 : places), places);
-        code += `.${'0'.repeat(kept)}${(open === ' ' ? '?' : '#').repeat(places - kept)}`;
+        code += `${texts.get(0) ?? ''}.`;
+        for (let at = 1; at <= places; at++)
+            code += (texts.get(-at) ?? '') + (at <= kept ? '0' : open === ' ' ? '?' : '#');
     }
     const thousands = Math.round(Math.log10(Number(odfAttr(part, 'number:display-factor') ?? 1)) / 3);
     if (thousands > 0 && thousands < 10) code += ','.repeat(thousands);
-    code += texts.get(0) ?? '';
+    code += texts.get(places ? -places - 1 : 0) ?? '';
     if (name === 'number:number') return code;
     const sign = odfAttr(part, 'number:forced-exponent-sign') === 'false' ? '-' : '+';
     return `${code}E${sign}${'0'.repeat(digitCount(part, 'number:min-exponent-digits') ?? 1)}`;
