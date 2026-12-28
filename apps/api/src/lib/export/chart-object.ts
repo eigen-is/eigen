@@ -3,6 +3,7 @@
 // keeps its numbers itself. What an object can't hold is counted here.
 
 import type { ChartSpec } from '@workspace/lib/types/chart';
+import type { ChartLayer } from '../charts/written-chart';
 import type { Lost } from '../document/transform/protocol';
 import type { ChartWriteOptions } from '../odf/odf-chart-writer';
 import { isChartSimplified, writeChart } from '../odf/odf-chart-writer';
@@ -11,13 +12,13 @@ import { addObject } from '../odf/package';
 
 // Adds the chart to `files`, which holds the package's objects alone, and returns the draw:object that shows it. A spec
 // that doesn't parse writes nothing and is counted as a chart left out. So is range data without `ranges`, since only an
-// ods has the cells it names. `layer` is the turn and the fade a host draws the chart with, which no object carries.
+// ods has the cells it names.
 export function addChartObject(
     files: OdfPackageFile[],
     spec: ChartSpec | null,
     options: ChartWriteOptions,
     lost: Lost,
-    layer?: { angle: number; opacity: number },
+    layer?: ChartLayer,
 ): string | undefined {
     if (!spec || (spec.data.source === 'range' && !options.ranges)) {
         lost('charts-dropped');
