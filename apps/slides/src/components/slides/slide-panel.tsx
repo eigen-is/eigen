@@ -77,6 +77,8 @@ export function SlidePanel({
                 <DndContext
                     sensors={sensors}
                     collisionDetection={closestCenter}
+                    // dnd-kit's own zone is a fifth of the rail, where a pixel of drift scrolls a held slide away.
+                    autoScroll={{ threshold: { x: 0.2, y: 0.05 } }}
                     onDragStart={handleDragStart}
                     onDragEnd={handleDrop}
                     onDragCancel={handleDragCancel}
