@@ -1,6 +1,6 @@
 // An element's paragraphs and runs as OpenDocument text, laid out as the canvas's text stylesheet lays them out: its
-// lists, quotes, links and marks, with sizes and spacing in points. A list level draws its marker in a hang of its own,
-// so each size and color of text has its own list styles.
+// lists, quotes, links and marks, with sizes and spacing in points. A paragraph in a list has the level's indent as its
+// own margin and the level only hangs the marker before it, because PowerPoint takes no indent from a level.
 
 import { escapeXml } from '@workspace/lib/xml';
 import { colorAndOpacity, pt } from '../../../odf/odf';
@@ -67,7 +67,8 @@ function paragraphXml(paragraph: Paragraph, box: TextBox, deck: Deck): string {
     const { scale } = deck;
     const size = box.fontSize * scale;
     const opacity = box.opacity * QUOTE_OPACITY ** paragraph.quotes;
-    const indent = paragraph.quotes * (QUOTE_INDENT_EM * size + QUOTE_BAR_PX * scale);
+    const quoted = paragraph.quotes * (QUOTE_INDENT_EM * size + QUOTE_BAR_PX * scale);
+    const indent = quoted + Math.min(paragraph.depth, LEVELS) * LIST_INDENT_EM * size;
     const above = paragraph.spaceBefore ? PARAGRAPH_GAP_EM * size : 0;
     // An exact pitch, as CSS sets it, because what a reader takes as a single line varies.
     const properties = [
@@ -121,9 +122,9 @@ function listStyle(kind: 'bullet' | 'number', box: TextBox, deck: Deck): string 
     const size = box.fontSize * deck.scale;
     const hang = MARKER_EM[kind] * size;
     const paint = colorAndOpacity(box.color)?.color ?? '#000000';
+    const properties = `<style:list-level-properties text:space-before="${pt(-hang)}" text:min-label-width="${pt(hang)}"/><style:text-properties fo:color="${paint}" fo:font-size="100%"/>`;
     const levels = Array.from({ length: LEVELS }, (_, index) => {
         const level = index + 1;
-        const properties = `<style:list-level-properties text:space-before="${pt(level * LIST_INDENT_EM * size - hang)}" text:min-label-width="${pt(hang)}"/><style:text-properties fo:color="${paint}" fo:font-size="100%"/>`;
         return kind === 'bullet'
             ? `<text:list-level-style-bullet text:level="${level}" text:bullet-char="•">${properties}</text:list-level-style-bullet>`
             : `<text:list-level-style-number text:level="${level}" style:num-format="1" style:num-suffix=".">${properties}</text:list-level-style-number>`;

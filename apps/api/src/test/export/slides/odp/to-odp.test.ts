@@ -137,6 +137,38 @@ describe('text', () => {
         expect(xmlElements(box).map((child) => child.local)).toEqual(['list', 'p', 'enhanced-geometry']);
     });
 
+    // LibreOffice adds the level's lengths to the paragraph's, and PowerPoint reads the paragraph's alone.
+    test('the text of a list is indented by its paragraph, and the level hangs the marker before it', () => {
+        const html = '<ul><li><p>a</p><ol><li><p>b</p><p>c</p></li></ol></li></ul><p>d</p>';
+        const { content } = written([{ ...AT, type: 'rectangle', fontSize: 40, html }]);
+        const lengths = (name: string, group: string, ...properties: OdfName[]) => {
+            const style = all(content, group).find((style) => odfAttr(style, 'style:name') === name);
+            const [stated] = xmlElements(present(style, name)).flatMap((child) =>
+                odfName(child) === 'style:paragraph-properties' ? [child] : all(child, 'style:list-level-properties'),
+            );
+            return properties.map((property) => odfAttr(stated, property));
+        };
+        const paragraphs = all(content, 'text:p').map((paragraph) =>
+            lengths(odfAttr(paragraph, 'text:style-name') ?? '', 'style:style', 'fo:margin-left', 'fo:text-indent'),
+        );
+        // A px is half a point, and a level is one and a half times the text.
+        expect(paragraphs).toEqual([
+            ['30pt', '0pt'],
+            ['60pt', '0pt'],
+            ['60pt', '0pt'],
+            ['0pt', '0pt'],
+        ]);
+        const hangs = all(content, 'text:list').map((list) =>
+            lengths(
+                odfAttr(list, 'text:style-name') ?? '',
+                'text:list-style',
+                'text:space-before',
+                'text:min-label-width',
+            ),
+        );
+        expect(hangs.map(([before, width]) => before === `-${width}`)).toEqual([true, true]);
+    });
+
     test('a bullet is a character every font has, in the color and the size of its text', () => {
         const { content } = written([
             { ...AT, type: 'rectangle', color: '#336699', html: '<ul><li><p>a</p></li></ul>' },
