@@ -27,6 +27,7 @@ import {
     ruleYields,
     seriesDay,
 } from '../ical/wall-clock';
+import { validateEventInput } from './event-input';
 import type { Series } from './types';
 
 export function expandRecurrence(event: CalendarEvent, rangeStart: Date, rangeEnd: Date): EventInRange['dates'] {
@@ -69,13 +70,13 @@ export function isSeriesMove(before: Schedule, after: Schedule): boolean {
 }
 
 // Where a move takes each edited or cancelled date, null for one that goes. `yielded` says which keys were dates of the
-// old rule, `put` where the user put the date they opened, and `picked` that the rule is a new one, under which a date
-// stays on its day where it can.
+// old rule, `isPut` that the opened date goes where the user put it, not along, and `picked` that the rule is a new one,
+// under which a date stays on its day where it can.
 export function seriesMoves(
     before: Series,
     yielded: (key: string) => boolean,
     after: Schedule,
-    { along, picked, put }: { along: Along; picked: boolean; put: Move | null },
+    { move, isPut, along, picked }: { move: Move; isPut: boolean; along: Along; picked: boolean },
 ): { moves: Map<string, string | null>; patches: Map<string, EventPatch> } {
     const from = before.master;
     const day = after.rrule && along.months !== null && monthDay(RRule.parseString(after.rrule), seriesDay(after));
@@ -88,22 +89,37 @@ export function seriesMoves(
     const held = before.dates.flatMap((date) =>
         date.recurrenceDate ? [{ date, key: date.recurrenceDate, place: placeOf(date.recurrenceDate) }] : [],
     );
-    const [opened, own] = put ? [occurrenceDateToString(put.from), occurrenceDateToString(put.to)] : [];
-    const ahead = [...held.flatMap(({ key, place }) => [key, place]), ...(own ? [own] : [])];
+    const [opened, target] = [occurrenceDateToString(move.from), occurrenceDateToString(move.to)];
+    const first = occurrenceDateToString(seriesDay(after));
+    const ahead = [first, target, ...held.flatMap(({ key, place }) => [key, place])];
     const yields = ruleYields(after.rrule, after.startTime, after.timezone, ahead);
     // A date of its own that a new rule keeps is not the place for an edit of a day it drops.
     const wasDate = picked ? ruleYields(from.rrule, from.startTime, from.timezone, ahead) : () => false;
-    // An edited date the user moved goes where they put it, and another edit of that day gives way.
-    const taken = own && yields(own) && held.some(({ key }) => key === opened) ? own : null;
-    const stays = (key: string) =>
-        !yielded(key) || (picked && yields(key) && !(taken && [opened, taken].includes(key)));
-    const staying = new Set(held.flatMap(({ key }) => (stays(key) ? [key] : [])));
+
+    // One day holds one edited date: the one the user moved, then one that stays, then one that goes along.
+    const places = new Map<string, string>();
+    const taken = new Set<string>();
+    const claim = (key: string, place: string) => {
+        if (places.has(key) || taken.has(place)) return;
+        places.set(key, place);
+        taken.add(place);
+    };
+    const mine = held.filter(({ key }) => key === opened);
+    if (isPut && mine.length && yielded(opened)) {
+        // The first date of the series is still its first when the rule doesn't give the day the user put it on.
+        if (yields(target)) claim(opened, target);
+        else if (opened === occurrenceDateToString(seriesDay(from))) claim(opened, first);
+    }
+    for (const group of [mine, held.filter(({ key }) => key !== opened)]) {
+        for (const { key } of group) if (!yielded(key) || (picked && yields(key))) claim(key, key);
+        for (const { key, place } of group) if (yielded(key) && yields(place) && !wasDate(place)) claim(key, place);
+    }
+
     const moves = new Map<string, string | null>();
     const patches = new Map<string, EventPatch>();
-    for (const { date, key, place } of held) {
-        if (!yielded(key)) continue;
-        const isFree = yields(place) && !wasDate(place) && !staying.has(place) && place !== taken;
-        const to = key === opened && taken ? taken : staying.has(key) ? key : isFree ? place : null;
+    for (const { date, key } of held) {
+        const to = places.get(key) ?? null;
+        if (to && !yielded(key)) continue;
         moves.set(key, to);
         if (!to || date.status === 'cancelled') continue;
         const atSlot = date.startTime.getTime() === computeOccurrenceTimes(from, key).startTime.getTime();
@@ -112,6 +128,7 @@ export function seriesMoves(
             : laterInZone(date.startTime, date.timezone ?? 'UTC', (Date.parse(to) - Date.parse(key)) / DAY_MS);
         const length = lengthOf(date) === lengthOf(from) ? lengthOf(after) : lengthOf(date);
         const endTime = new Date(startTime.getTime() + length);
+        validateEventInput({ startTime, endTime });
         patches.set(key, { startTime, endTime, ...(atSlot && { allDay: after.allDay, timezone: after.timezone }) });
     }
     return { moves, patches };

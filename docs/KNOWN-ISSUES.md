@@ -16,7 +16,7 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 - **A series that repeats several times a day treats each day as one date** (M, a design, a *migration*): A date is keyed by its day (`occurrenceDate`), so a delete or an edit of the 20:00 one hides 08:00 too, and the file then names 08:00, which a synced phone drops instead. Only an import, a CalDAV client or a mail makes such a series.
 - **A series another app wrote in UTC takes the zone of whoever saves it** (M): `seriesEdits` reads the zone the form sends as a move. Weekdays at 02:00 UTC, made longer in Los Angeles, go from Sunday to Thursday there to Monday to Friday, and a deleted date comes back. A single UTC event that starts to repeat does the opposite: `patchVEvent` keeps UTC, so "Weekly on Monday" at 18:00 there shows on Sundays. Decide first when an edit gives a UTC event a zone.
 - **A rule with its own clock time ignores a new one** (S): A series with `BYHOUR`, which only another app writes, keeps its old time when a save moves it, and loses its first date. `movedRule` (`apps/api/src/lib/calendar/recurrence.ts`) leaves `BYHOUR` as it is.
-- **A save of a series with thousands of deleted dates holds the server** (S): A new title on one with 20,000 takes about 7 seconds, and 5,000 take 0.4. `guestMessages` searches the whole list for each date (`dateOf`), also without guests. Only an import or a CalDAV client makes such a series.
+- **A save of a series with thousands of deleted dates holds the server** (S): A new title on one with 20,000 takes 7 to 12 seconds, and one with 5,000 under half a second. `guestMessages` searches the whole list for each date (`dateOf`), also without guests. Only an import or a CalDAV client makes such a series.
 
 ## Mail
 

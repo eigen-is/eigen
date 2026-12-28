@@ -342,8 +342,8 @@ async function decideInboundRequest(
         if (key && cut && key >= cut) continue;
         if (key && stale && !revisions.has(key)) continue;
         const existing = held.get(key);
-        // A removed date holds no list, and a date the copy doesn't hold, or holds for another date, has the series' answer, unless a move
-        // reschedules it and the message gives it one of its own.
+        // A removed date holds no list. A date the copy doesn't hold, or holds for another date, has the series'
+        // answer, unless a move reschedules it and the message gives it one of its own.
         const apart = moving && answerOf(parsed, isMe) !== masterAnswer;
         const isSame = existing && (!key || !shifted);
         const own = isSame ? answerOf(existing, isMe) : apart ? undefined : seriesAnswer;

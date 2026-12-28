@@ -194,9 +194,10 @@ function seriesEdits(
     const { moves, patches } =
         kept && isSeriesMove(master, after)
             ? seriesMoves(series, yields, after, {
+                  move,
+                  isPut: !!picked || isFirst,
                   along: kept.along,
                   picked: !!picked,
-                  put: picked || isFirst ? move : null,
               })
             : { moves: new Map<string, string | null>(), patches: new Map<string, EventPatch>() };
     const attendees = typed.data?.attendees;

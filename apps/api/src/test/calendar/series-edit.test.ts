@@ -618,6 +618,25 @@ describe('A rule kept on a series that moves to another day', () => {
         expect((await shown(o)).map((line) => line.replace(/T09:00( Weekly)?/, ''))).toEqual(expected);
     });
 
+    test('an edited first date the user puts on a day its rule leaves out is still there', async () => {
+        const o = await organizer();
+        const { id } = await series(o, { rrule: 'FREQ=WEEKLY;BYDAY=MO,WE;COUNT=3' });
+        await update(o, id, { scope: 'this', occurrence: '2027-01-04', title: 'First' });
+        const tuesday = { startTime: new Date('2027-01-05T09:00:00Z'), endTime: new Date('2027-01-05T10:00:00Z') };
+        await update(o, id, { scope: 'all', occurrence: '2027-01-04', ...tuesday });
+        expect(await shown(o)).toEqual(['01-05T09:00 First', '01-11T09:00 Weekly', '01-13T09:00 Weekly']);
+    });
+
+    test('an edited first date moved onto an extra edited date leaves one date on that day', async () => {
+        const o = await organizer();
+        const { id } = await importedSeries(o, 'FREQ=WEEKLY;BYDAY=MO;COUNT=2', ['20270106']);
+        await update(o, id, { scope: 'this', occurrence: '2027-01-04', title: 'First' });
+        const wednesday = { startTime: new Date('2027-01-06T09:00:00Z'), endTime: new Date('2027-01-06T10:00:00Z') };
+        await update(o, id, { scope: 'all', occurrence: '2027-01-04', ...wednesday });
+        expect(await shown(o)).toEqual(['01-06T09:00 First', '01-13T09:00 Weekly']);
+        expect((await files(o, 'RECURRENCE-ID')).flat()).toEqual([`RECURRENCE-ID;TZID=${TZ}:20270106T100000`]);
+    });
+
     // A week on, every Monday but the first is still a date of the series.
     describe('by a whole step', () => {
         const mondays = async () => {
@@ -1467,6 +1486,19 @@ describe.each([['COUNT=3'], ['UNTIL=20270118T225959Z']])('An edited date after t
 });
 
 describe('What a scoped write refuses', () => {
+    test('a length that takes an edited date past the year 9999, and the date stays', async () => {
+        const o = await organizer();
+        const day = (from: string, to: string) => ({
+            startTime: new Date(`${from}T00:00:00Z`),
+            endTime: new Date(`${to}T00:00:00Z`),
+        });
+        const { id } = await series(o, { ...day('2027-01-04', '2027-01-05'), allDay: true, timezone: null });
+        await update(o, id, { scope: 'this', occurrence: '2027-01-18', title: 'Renamed' });
+        const before = await shown(o);
+        expect(await statusOf(update(o, id, { scope: 'all', ...day('2027-01-04', '9999-12-31') }))).toBe(400);
+        expect(await shown(o)).toEqual(before);
+    });
+
     test.each(['this', 'this-and-following', 'all'] as const)(
         '%s: a date the series does not hold is a 404, and an edited date named by its own id a 400',
         async (scope) => {
