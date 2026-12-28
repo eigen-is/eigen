@@ -159,6 +159,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 - `placedBox(drawing, size?): Placed | undefined`: the box in points, its angle with the clock, and whether its transform mirrors or skews it. None without a size. `placedPoint(drawing, point)` puts a line's end through the same transform.
 - `boxAttributes(box): string`: the attributes that place it, with a transform only for one that is turned.
 - `readClip(value, natural): ImageCrop | undefined` and `clipAttribute(crop, natural): string`: a crop as shares of the picture and as `fo:clip`, `natural` being `naturalSize` of the picture's bytes.
+- `readPictureLook(chain, placed, natural): PictureLook` and `pictureLook(picture, crop, natural)`: the turn, the mirror and the crop of a picture, from a frame's style and transform and as what the frame states. A picture upside down is half a turn of one mirrored across, the one way LibreOffice mirrors.
 - `imagesXml(names): string`: the `draw:image` elements of a frame, best first.
 - `readFill(property, styles): ReadFill` and `fillAttributes(color, opacity?): string`. A gradient or a hatch gives its kind and its first color.
 - `readStroke(chain, styles, fallback): OdfStroke | undefined`, `readArrowhead(chain, styles, end): Arrowhead`, and `strokeAttributes(stroke, opacity?, ends?): string`, whose markers and dashes `strokeResourcesXml()` defines in `styles.xml`.
