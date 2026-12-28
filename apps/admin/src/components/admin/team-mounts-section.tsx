@@ -41,8 +41,8 @@ export function TeamMountsSection({ teamId }: TeamMountsSectionProps) {
     const mountCheck = useCheckTeamMountS3(teamId);
     const mountHarden = useHardenTeamMountS3(teamId);
 
-    const { data: mounts = {} } = useTeamMounts(teamId);
-    const entries = Object.entries(mounts);
+    const { data: mounts, error } = useTeamMounts(teamId);
+    const entries = mounts && Object.entries(mounts);
     const addMount = useAddTeamMount(teamId);
     const updateMount = useUpdateTeamMount(teamId);
 
@@ -61,7 +61,7 @@ export function TeamMountsSection({ teamId }: TeamMountsSectionProps) {
 
     return (
         <SettingsSection
-            title={`Mounts (${entries.length})`}
+            title={entries ? `Mounts (${entries.length})` : 'Mounts'}
             action={
                 <Button variant="outline" size="sm" onClick={() => setShowAddMount(true)}>
                     Add
@@ -102,9 +102,11 @@ export function TeamMountsSection({ teamId }: TeamMountsSectionProps) {
                 />
             )}
 
-            {entries.length === 0 ? (
+            {!entries && error && <p className="text-sm text-destructive">Could not load mounts.</p>}
+            {entries?.length === 0 && (
                 <p className="text-sm text-muted-foreground">No mounts yet. Add one to give this team a drive.</p>
-            ) : (
+            )}
+            {entries && entries.length > 0 && (
                 <DetailList>
                     {entries.map(([id, mount]) => (
                         <div key={id} className="flex items-center gap-3 py-2">

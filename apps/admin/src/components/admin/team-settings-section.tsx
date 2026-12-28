@@ -23,7 +23,14 @@ import { teamOwnerId } from '@workspace/lib/types/owner';
 import { FIELD_MESSAGES, quotaProblem } from '@workspace/lib/validation';
 import { AvatarEditor } from '@workspace/ui/components/avatar-editor';
 import { Button } from '@workspace/ui/components/button';
-import { PageForm, SettingRow, SettingsRows, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
+import {
+    LoadStatus,
+    PageForm,
+    SettingRow,
+    SettingsRows,
+    SettingsSection,
+    SwitchRow,
+} from '@workspace/ui/components/layout/app';
 import { SelectField } from '@workspace/ui/components/select-field';
 import { TextField } from '@workspace/ui/components/text-field';
 import { UserDetailHero } from '@workspace/ui/components/user';
@@ -67,7 +74,7 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
     const freshAvatarUrl = () => `p/avatar/${ownerId}?v=${Date.now()}`;
     const [avatarUrl, setAvatarUrl] = useState(freshAvatarUrl);
 
-    const { data: settings } = useTeamSettings(team.id);
+    const { data: settings, error: settingsError } = useTeamSettings(team.id);
     const { data: members } = useTeamMembers(team.id);
     const noMembers = members?.length === 0;
     const { data: config } = usePublicConfig();
@@ -75,13 +82,17 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
     const mailDomain = config?.mailEnabled ? config.mailDomain : undefined;
     const calendarEnabled = settings?.calendar?.enabled !== false;
     // A team with its calendar off has no calendar list to fetch: the route answers 404.
-    const { data: calendars = [], isLoading: calendarsLoading } = useCalendars(ownerId, !!settings && calendarEnabled);
+    const {
+        data: calendars,
+        isLoading: calendarsLoading,
+        error: calendarsError,
+    } = useCalendars(ownerId, !!settings && calendarEnabled);
     const homeDataLabel = useHomeDataLabel();
 
     const savedAddress = teamAddressDraft(settings);
     const { mail } = savedAddress;
     // The list stays cached after the calendar is turned off.
-    const defaultCal = calendarEnabled ? calendars.find((c) => c.isDefault) : undefined;
+    const defaultCal = calendarEnabled ? calendars?.find((c) => c.isDefault) : undefined;
     const notifyMembers = settings?.notifyMembers !== false;
     const overrides = settings?.memberOverrides;
     const overridesText = [
@@ -134,27 +145,40 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
                     </Button>
                 }
             >
-                <DetailRows>
-                    <DetailRow label="Calendar">
-                        {calendarEnabled ? `Enabled (${CALENDAR_PERMISSION_LABELS[calendarPermission]})` : 'Disabled'}
-                    </DetailRow>
-                    {mailDomain && (
+                {settings ? (
+                    <DetailRows>
                         <DetailRow
-                            label="Team mail"
+                            label="Calendar"
                             note={
-                                mail === 'copies' && settings?.noMemberMailbox
-                                    ? "No active member has a mailbox on this server, so mail to this address goes to the organization's admins."
-                                    : mail === 'mailbox' && noMembers && NO_MEMBERS_NOTE
+                                calendarEnabled &&
+                                !calendars &&
+                                calendarsError &&
+                                'Could not load what members can do in it.'
                             }
                         >
-                            {settings?.address
-                                ? `${settings.address} (${TEAM_MAIL_LABELS[mail]}${settings.internalOnly ? ', internal only' : ''})`
-                                : 'None'}
+                            {calendarEnabled ? 'Enabled' : 'Disabled'}
+                            {defaultCal && ` (${CALENDAR_PERMISSION_LABELS[calendarPermission]})`}
                         </DetailRow>
-                    )}
-                    <DetailRow label="Notify members">{notifyMembers ? 'Enabled' : 'Disabled'}</DetailRow>
-                    {overridesText && <DetailRow label="Quota overrides">{overridesText}</DetailRow>}
-                </DetailRows>
+                        {mailDomain && (
+                            <DetailRow
+                                label="Team mail"
+                                note={
+                                    mail === 'copies' && settings.noMemberMailbox
+                                        ? "No active member has a mailbox on this server, so mail to this address goes to the organization's admins."
+                                        : mail === 'mailbox' && noMembers && NO_MEMBERS_NOTE
+                                }
+                            >
+                                {settings.address
+                                    ? `${settings.address} (${TEAM_MAIL_LABELS[mail]}${settings.internalOnly ? ', internal only' : ''})`
+                                    : 'None'}
+                            </DetailRow>
+                        )}
+                        <DetailRow label="Notify members">{notifyMembers ? 'Enabled' : 'Disabled'}</DetailRow>
+                        {overridesText && <DetailRow label="Quota overrides">{overridesText}</DetailRow>}
+                    </DetailRows>
+                ) : (
+                    <LoadStatus what="the settings of this team" error={settingsError} />
+                )}
             </SettingsSection>
         </>
     );

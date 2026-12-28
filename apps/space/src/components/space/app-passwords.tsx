@@ -1,8 +1,8 @@
 // The Sign-in section of Space's Integrations page: the username and the app passwords an external client such as
-// Thunderbird signs in with, a form that generates a new one and shows it once, and a delete that asks first, since a deleted password
-// can't be brought back and every client using it stops signing in. A member without a password whose session is too
-// old for a new one is asked to confirm with SSO, which brings them back to this page, and a confirm that failed says
-// why in fixed words.
+// Thunderbird signs in with, a form that generates a new one and shows it once, and a delete that asks first, since a
+// deleted password can't be brought back and every client using it stops signing in. A member without a password whose
+// session is too old for a new one is asked to confirm with SSO, which brings them back to this page, and a confirm
+// that failed says why in fixed words.
 
 import { getErrorMessage } from '@workspace/lib/api-error';
 import {
@@ -34,7 +34,7 @@ import { useState } from 'react';
 
 export function AppPasswords({ email }: { email: string }) {
     const { error: ssoError } = useReturnedSsoError();
-    const { data: passwords } = useAppPasswords();
+    const { data: passwords, error: loadError } = useAppPasswords();
     const createAppPassword = useCreateAppPassword();
     const deleteAppPassword = useDeleteAppPassword();
     const confirmSignIn = useSsoSignIn({ confirm: true });
@@ -114,6 +114,7 @@ export function AppPasswords({ email }: { email: string }) {
                 </Alert>
             )}
 
+            {!passwords && loadError && <p className="text-sm text-destructive">Could not load your app passwords.</p>}
             {passwords && passwords.length > 0 && (
                 <Table>
                     <TableHeader>
