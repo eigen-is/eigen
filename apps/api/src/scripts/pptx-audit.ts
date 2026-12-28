@@ -168,8 +168,8 @@ function align(a: VectorElement[], b: VectorElement[]): Step[] {
 
 const fields = (value: object) => new Map<string, unknown>(Object.entries(value));
 
-// The deck's page, then slide by slide: its name, size and background, and its elements in z-order, field by field in
-// the writer's units. An element of another kind is a difference of the two elements.
+// The deck's page, then slide by slide: its name, background and speaker notes, and its elements in z-order, field by
+// field in the writer's units. An element of another kind is a difference of the two elements.
 export function diffDecks(a: Deck, b: Deck): RoundtripDifference[] {
     const differences: RoundtripDifference[] = [];
     const note = (feature: string, at: string, x: unknown, y: unknown) => {
@@ -192,6 +192,7 @@ export function diffDecks(a: Deck, b: Deck): RoundtripDifference[] {
         const at = `slide ${index + 1}`;
         note('slide name', at, frameA.name, frameB.name);
         note('slide background', at, background(frameA, a), background(frameB, b));
+        note('slide notes', at, frameA.notes, frameB.notes);
         const [elementsA, elementsB] = [
             elementsInFrame(a.scene.elements, frameA.id),
             elementsInFrame(b.scene.elements, frameB.id),
@@ -245,12 +246,13 @@ export const PPTX_LISTED: Listed<RoundtripDifference, PptxRoundtripContext>[] = 
     },
     {
         kind: 'text as the canvas lays it out',
-        why: "The writer writes a text box's or a shape's text as canvas-text.css lays it out: white space collapses, the space and the last line break CSS drops at a block's ends go, and a link is underlined, as the canvas draws it",
+        why: "The writer writes the text of a text box, a shape or the speaker notes as canvas-text.css lays it out: white space collapses, the space and the last line break CSS drops at a block's ends go, and a link is underlined, as the canvas draws it",
         matches: ({ feature, at, a, b }, context) => {
+            const same = typeof a === 'string' && typeof b === 'string' && laidOut(a) === laidOut(b);
+            if (feature === 'slide notes') return same;
             const element = elementAt(context.a, at);
             if (!element || !isTextual(element)) return false;
-            if (feature === `${element.type} html`)
-                return typeof a === 'string' && typeof b === 'string' && laidOut(a) === laidOut(b);
+            if (feature === `${element.type} html`) return same;
             return (
                 feature === `${element.type} textDecoration` &&
                 a === 'none' &&
