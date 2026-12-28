@@ -12,7 +12,7 @@ import { answerUploads } from '../../fixtures/answered-upload';
 installHappyDom();
 
 const Y = await import('yjs');
-const { Editor, getSchema } = await import('@tiptap/react');
+const { Editor, EditorContent, getSchema } = await import('@tiptap/react');
 const { default: Collaboration } = await import('@tiptap/extension-collaboration');
 const { prosemirrorJSONToYXmlFragment, ySyncPluginKey, yUndoPluginKey } = await import('@tiptap/y-tiptap');
 const { BAND_EXCLUDED_NODES, DEFAULT_PAGE_SETUP, getDocExtensions, linkCardAnchor, PAGE_ROOT, pagePx, pageRecord } =
@@ -876,15 +876,6 @@ test.each([
 const INSERTS: [string, (media: Media, editor: InstanceType<typeof Editor>) => void][] = [
     ['from the device', (media, editor) => void media.uploadImage(() => editor, logo)],
     ['pasted from another document', (_media, editor) => pasteLogoItem(editor)],
-    [
-        'from Drive',
-        (media, editor) =>
-            media.insertFromDrive(
-                () => editor,
-                [drivePath({ name: 'logo.png', mimeType: 'image/png' })],
-                () => editor,
-            ),
-    ],
 ];
 
 // A slow upload lands after the undo step of the insert has closed.
@@ -912,15 +903,47 @@ test.each(INSERTS)(
     },
 );
 
-test.each(INSERTS.slice(1))('an image %s whose file is not stored is taken out', async (_from, insert) => {
+test('a pasted image whose file is not stored is taken out', async () => {
     const refused = spyOn(globalThis, 'fetch').mockImplementation(
         Object.assign(async () => new Response(null, { status: 404 }), { preconnect: fetch.preconnect }),
     );
-    const { editor, media } = await renderBody();
-    act(() => insert(media, editor));
+    const { editor } = await renderBody();
+    act(() => pasteLogoItem(editor));
     expect(figureNames(editor.state.doc)).toHaveLength(1);
     await waitUntil(() => figureNames(editor.state.doc).length === 0, 'the figure to go');
     refused.mockImplementation(answerEmpty);
+});
+
+// The picture writes its width as it loads, which has to fall in the insert's undo step.
+test('one undo takes out an image from Drive whose picture loads right away', async () => {
+    const stored = drivePath({ name: 'logo-8.png', mimeType: 'image/png' });
+    const answered = spyOn(globalThis, 'fetch').mockImplementation(
+        Object.assign(
+            async (_url: unknown, init?: RequestInit) =>
+                Response.json(init?.method === 'POST' ? { copies: [stored], failed: [] } : [stored]),
+            { preconnect: fetch.preconnect },
+        ),
+    );
+    const { editor, media, undoManager } = await renderBody();
+    const unmountBody = unmount;
+    const page = await render(createElement(EditorContent, { editor }));
+    unmount = async () => {
+        await page.unmount();
+        await unmountBody();
+    };
+    // One step for the insert and its load, however slow the machine.
+    undoManager.captureTimeout = Number.POSITIVE_INFINITY;
+    await act(async () => media.insertFromDrive(() => editor, [stored]));
+    const picture = () => editor.view.dom.querySelector('.figure img[src*="preview"]');
+    await waitUntil(() => picture() !== null, 'the picture');
+    const img = picture();
+    if (!img) throw new Error('no picture');
+    Object.defineProperties(img, { naturalWidth: { value: 200 }, naturalHeight: { value: 100 } });
+    await act(async () => void img.dispatchEvent(new Event('load')));
+    expect(editor.state.doc.nodeAt(1)?.attrs).toMatchObject({ mediaName: 'logo-8.png', width: 200 });
+    await act(async () => editor.commands.undo());
+    expect(figureNames(editor.state.doc)).toEqual([]);
+    answered.mockImplementation(answerEmpty);
 });
 
 test('one undo of Replace image brings the old picture back with its size and crop, and redo the new one', async () => {
@@ -1012,11 +1035,9 @@ async function renderNotes() {
         body: InstanceType<typeof Editor> | null;
         note: InstanceType<typeof Editor> | null;
         session: ReturnType<typeof useOpenStory> | null;
-        media: Media | null;
-    } = { body: null, note: null, session: null, media: null };
+    } = { body: null, note: null, session: null };
     function Host() {
         const media = useDocMedia(path);
-        shown.media = media;
         const body = useDocEditor({
             media,
             yDoc: doc,
@@ -1045,8 +1066,8 @@ async function renderNotes() {
         return null;
     }
     ({ unmount } = await render(createElement(Host)));
-    const { body, note, media } = shown;
-    if (!body || !note || !media) throw new Error('no editors');
+    const { body, note } = shown;
+    if (!body || !note) throw new Error('no editors');
     const emptyNote = { type: 'footnote', content: [{ type: 'paragraph' }] };
     await act(async () => {
         body.commands.setContent({
@@ -1069,7 +1090,7 @@ async function renderNotes() {
     const open = (index: number) =>
         act(async () => shown.session?.open(notes()[index].pos, { focus: true, at: null, selection: null }));
     await open(0);
-    return { doc, body, note, media, shown, notes, open };
+    return { doc, note, shown, notes, open };
 }
 
 // An image pasted into the open note lands there, and once its upload settles the note shows it under its name.
@@ -1096,44 +1117,31 @@ test('an image pasted into the open note settles in the note', async () => {
 type Notes = Awaited<ReturnType<typeof renderNotes>>;
 
 // A file from elsewhere is stored in the doc's media/ first, and the one note editor may hold another note by then.
-describe.each<[string, (notes: Notes) => void]>([
-    ['pasted from another document', ({ note }) => pasteLogoItem(note)],
-    [
-        'inserted from Drive',
-        ({ note, body, media }) =>
-            media.insertFromDrive(
-                () => note,
-                [drivePath({ name: 'logo.png', mimeType: 'image/png' })],
-                () => body,
-            ),
-    ],
-])('an image %s', (_from, insert) => {
-    test.each<[string, (notes: Notes) => Promise<void>]>([
-        ['closes', ({ shown }) => act(async () => shown.session?.close())],
-        ['gives way to another', ({ open }) => open(1)],
-    ])('stays in its note when that %s before the file is stored', async (_when, leave) => {
-        const { promise: answered, resolve: answer } = Promise.withResolvers<void>();
-        const stored = { ...path, name: 'logo-7.png' };
-        const fetched = spyOn(globalThis, 'fetch').mockImplementation(
-            Object.assign(
-                async () => {
-                    await answered;
-                    return Response.json({ copies: [stored], failed: [] });
-                },
-                { preconnect: fetch.preconnect },
-            ),
-        );
-        const notes = await renderNotes();
-        await act(async () => insert(notes));
-        await leave(notes);
-        answer();
-        await waitUntil(() => {
-            finishUpload(stored.name);
-            return notes.notes()[0].figures.includes(stored.name);
-        }, 'the stored name in the first note');
-        expect(notes.notes().map(({ figures }) => figures)).toEqual([[stored.name], []]);
-        fetched.mockImplementation(answerEmpty);
-    });
+test.each<[string, (notes: Notes) => Promise<void>]>([
+    ['closes', ({ shown }) => act(async () => shown.session?.close())],
+    ['gives way to another', ({ open }) => open(1)],
+])('a pasted image stays in its note when that %s before the file is stored', async (_when, leave) => {
+    const { promise: answered, resolve: answer } = Promise.withResolvers<void>();
+    const stored = { ...path, name: 'logo-7.png' };
+    const fetched = spyOn(globalThis, 'fetch').mockImplementation(
+        Object.assign(
+            async () => {
+                await answered;
+                return Response.json({ copies: [stored], failed: [] });
+            },
+            { preconnect: fetch.preconnect },
+        ),
+    );
+    const notes = await renderNotes();
+    await act(async () => pasteLogoItem(notes.note));
+    await leave(notes);
+    answer();
+    await waitUntil(() => {
+        finishUpload(stored.name);
+        return notes.notes()[0].figures.includes(stored.name);
+    }, 'the stored name in the first note');
+    expect(notes.notes().map(({ figures }) => figures)).toEqual([[stored.name], []]);
+    fetched.mockImplementation(answerEmpty);
 });
 
 // An owner who makes a writer a viewer, or a viewer a writer, changes what the open tab can do now: TipTap keeps an

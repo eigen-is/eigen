@@ -1,6 +1,7 @@
 // The images a Docs editor puts in the doc: a file picked, dropped or pasted, one from Drive or another document, and
-// the picture Replace image swaps in. An inserted image goes in at once under a pending name while its file is stored
-// in the doc's media folder, and swapFigureMediaName then gives it the stored one, even in a note closed by then.
+// the picture Replace image swaps in. A file or a pasted image goes in at once under a pending name while it is stored
+// in the doc's media folder, and swapFigureMediaName then gives it the stored one, even in a note closed by then. An
+// image from Drive is copied there first.
 
 import type { ChainedCommands, Editor } from '@tiptap/react';
 import type { ClassifiedSvg } from '@workspace/lib/clipboard';
@@ -24,7 +25,7 @@ export type DocMedia = {
     resolveMediaPath: (mediaName: string) => DrivePath | undefined;
     uploadImage: (editor: EditorGetter, file: File, settle?: EditorGetter) => Promise<void>;
     uploadSvg: (editor: EditorGetter, paste: ClassifiedSvg, settle?: EditorGetter) => Promise<void>;
-    insertFromDrive: (editor: EditorGetter, paths: DrivePath[], settle: EditorGetter) => void;
+    insertFromDrive: (editor: EditorGetter, paths: DrivePath[]) => Promise<void>;
     replaceImage: (editor: EditorGetter, file: File, settle?: EditorGetter) => Promise<void>;
     replaceFromDrive: (editor: EditorGetter, paths: DrivePath[]) => Promise<void>;
     pastedMediaName: (item: EigenClipboardImageItem, settle: EditorGetter) => string;
@@ -62,15 +63,13 @@ export function useDocMedia(path: DrivePath): DocMedia {
             const file = await materializeClipboardSvg(svg, items, mediaFolderId, uploadFile.mutateAsync);
             await uploadImage(editor, file, settle);
         },
-        insertFromDrive: (editor, paths, settle) => {
+        insertFromDrive: async (editor, paths) => {
             if (!mediaFolderId) return;
-            const copies = copyToMediaFolder({ paths, mediaFolderId }).catch(() => null);
-            for (const index of paths.keys()) {
-                const mediaName = pendingNameOf(
-                    copies.then((results) => results?.[index]?.name ?? null),
-                    settle,
-                );
-                editor()?.chain().focus().setFigure({ mediaName }).run();
+            const results = await copyToMediaFolder({ paths, mediaFolderId }).catch(() => null);
+            const settled = editor();
+            if (!results || !settled || settled.isDestroyed) return;
+            for (const result of results) {
+                settled.chain().focus().setFigure({ mediaName: result.name }).run();
             }
         },
         // In the history, as undo puts the old name back only over a write it tracked.
@@ -94,27 +93,18 @@ export function useDocMedia(path: DrivePath): DocMedia {
         // one's media/, whose figures go when that fails rather than keep a name that resolves nowhere.
         pastedMediaName: (item, settle) => {
             if (!needsReUpload(item.sourceParentId, mediaFolderId) || !mediaFolderId) return item.mediaName;
-            const stored = reUploadImage(
+            const pendingName = `${PENDING_PREFIX}${crypto.randomUUID()}`;
+            void reUploadImage(
                 item.sourcePathId,
                 item.sourceOwnerId,
                 item.sourceMountId,
                 mediaFolderId,
                 uploadFile.mutateAsync,
                 item.mediaName,
-            );
-            return pendingNameOf(
-                stored.then((result) => result?.mediaName ?? null),
-                settle,
-            );
+            ).then((stored) => swapFigureMediaName(settle(), pendingName, stored?.mediaName ?? null, false));
+            return pendingName;
         },
     };
-}
-
-// A name for the figures of an image on its way into media/, which they trade for the one `stored` answers.
-function pendingNameOf(stored: Promise<string | null>, settle: EditorGetter): string {
-    const pendingName = `${PENDING_PREFIX}${crypto.randomUUID()}`;
-    void stored.then((name) => swapFigureMediaName(settle(), pendingName, name, false));
-    return pendingName;
 }
 
 // Gives the figures that wait on an upload their stored name, or takes them out when it failed: `newName` null.
