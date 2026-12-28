@@ -44,7 +44,7 @@ Merge bullets a reader would see as one change, such as two fixes to the same pa
 
 ## The marker `./eigen update` reads
 
-`apps/api/src/cli/update-check.ts` matches a substring: a line containing `(breaking)` makes the update ask first. Put it in a label on purpose (`**Backups (breaking)**`), never in running text, where it would fire by accident. A migration needs no mark: every update makes a Full backup first.
+`apps/api/src/cli/update-check.ts` matches a substring: a line containing `(breaking)` makes the update ask first. Put it in a label on purpose (`**Backups (breaking)**`), never in running text, where it would fire by accident. A migration needs no mark, as every update makes a Full backup first, except one of a chat's or document's own database: on S3 that backup leaves it out, so it stays migrated after a rollback.
 
 ## The intro is the GitHub release
 

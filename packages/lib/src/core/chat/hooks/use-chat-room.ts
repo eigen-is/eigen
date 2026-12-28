@@ -4,7 +4,6 @@
 // chat. A whisper or an emote goes out as the box wrote it, its person a mention token, and the server parses it. A chat
 // file and a comment thread on a document both render through it, each keyed by the chat's id, as its state is one room's.
 
-import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { CONTAINER_MEDIA_FOLDER } from '../../../constants/container';
@@ -38,7 +37,7 @@ export type ChatRoomState = {
     handleDeleteMessage: (messageId: string) => Promise<{ success: boolean }>;
     hasOlderMessages: boolean;
     isFetchingOlderMessages: boolean;
-    fetchOlderMessages: UseInfiniteQueryResult<InfiniteData<ChatMessage[]>>['fetchNextPage'];
+    fetchOlderMessages: () => void;
     // The newest message that carries a file of the room's media folder. Null when none does, or the search was dropped.
     findMessageOf: (fileName: string) => Promise<string | null>;
     driveAttachments: readonly AttachmentDraft[];
@@ -285,7 +284,8 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
         handleDeleteMessage,
         hasOlderMessages: messagesQuery.hasNextPage,
         isFetchingOlderMessages: messagesQuery.isFetchingNextPage,
-        fetchOlderMessages: messagesQuery.fetchNextPage,
+        // Joins a reload that already runs. Canceling it would keep a message on screen that was just deleted.
+        fetchOlderMessages: () => void messagesQuery.fetchNextPage({ cancelRefetch: false }),
         findMessageOf,
         driveAttachments: pendingDriveAttachments,
         addDriveAttachments,

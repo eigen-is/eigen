@@ -5,7 +5,7 @@ type: how-to
 tags: [chat, messages, editing]
 related: [chat/get-started]
 order: 30
-updated: 2026-12-13
+updated: 2026-12-28
 ---
 
 Send a message in any chat room you have access to, and edit or delete your own messages afterwards.
@@ -33,6 +33,6 @@ An edited message shows "(edited)" next to the timestamp.
 
 <div class="eigen-callout">
 
-A deleted message, and the files attached to it, are removed permanently.
+A deleted message is removed from the chat for good. Its files go too, unless another message uses them. The start of its text can stay in the chat's **Recent activity** in Drive and in notifications, and saved versions, copies, and backups can still hold all of it.
 
 </div>

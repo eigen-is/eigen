@@ -7,7 +7,7 @@ import * as schema from './schema';
 
 export const CHAT_ROOM_DB_CONFIG: DatabaseConfig<typeof schema> = {
     name: 'chatroom',
-    currentVersion: 3,
+    currentVersion: 4,
     schema,
     // FULL: a message exists nowhere else, so an acknowledged post must survive a power loss.
     synchronous: 'FULL',
@@ -54,6 +54,15 @@ export const CHAT_ROOM_DB_CONFIG: DatabaseConfig<typeof schema> = {
             // The author is a reference. An address an older build stored is one of the kind email, so it stays.
             version: 3,
             up: (db) => db.exec('ALTER TABLE messages RENAME COLUMN authorEmail TO author'),
+        },
+        {
+            // A delete removes the row. The rows an older build only marked deleted go too, or they would show again.
+            version: 4,
+            up: (db) =>
+                db.exec(`
+                DELETE FROM messages WHERE deletedAt IS NOT NULL;
+                ALTER TABLE messages DROP COLUMN deletedAt;
+            `),
         },
     ],
 };

@@ -20,7 +20,7 @@ If you [start a chat](/support/chat/create-room) with exactly the people you alr
 
 A message [shows up for everyone](/support/chat/get-started) in the room as it is sent, and [an `@` mention](/support/chat/mentions) tells a person it is for them.
 
-A message you [delete](/support/chat/send-messages) is gone for good, files included.
+A message you [delete](/support/chat/send-messages) is gone from the chat for good, files included.
 
 ::: carousel
 ![Anouk thanks Timo on the right; on the left Joris sees it arrive, and go again](/data/about/media/chat-pair)
