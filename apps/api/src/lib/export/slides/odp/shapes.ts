@@ -25,7 +25,7 @@ import {
 } from '@workspace/lib/vector';
 import type { OdfStroke } from '../../../odf/drawing';
 import { boxAttributes, fillAttributes, plainFrameStyle, strokeAttributes } from '../../../odf/drawing';
-import { addChartObject } from '../../chart-object';
+import { addChartObject } from '../../odf-chart';
 import { plainLookLosses } from '../elements';
 import { paragraphsOf, textBoxOf } from '../text';
 import { arrowXml, freedrawXml, linearXml } from './lines';

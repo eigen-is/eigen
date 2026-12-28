@@ -1,6 +1,6 @@
 // The odp writer's entry: a deck's scene to the bytes of an OpenDocument presentation, run in the transform process.
 // Each frame is a page of drawings on the master page of its background. What a drawing can't show is counted through
-// the loss counter the caller passes. Gradients and picture backgrounds are not written yet.
+// the loss counter the caller passes.
 
 import { ODP_MIME } from '@workspace/lib/constants/mime';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
