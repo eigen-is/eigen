@@ -528,7 +528,7 @@ describe('pictures', () => {
         ['its own size when it stores none', {}, ['300pt', '150pt']],
         ["the page's width when it is wider", { width: 1000, height: 500 }, ['481.5pt', '240.75pt']],
         [
-            'its own proportions when it is cropped, as the whole picture is drawn',
+            'its own proportions when its crop has no size to count from, as the whole picture is drawn',
             { width: 100, height: 100, crop: '0.25 0 0.25 0' },
             ['75pt', '37.5pt'],
         ],
@@ -557,10 +557,62 @@ describe('pictures', () => {
         expect(stated(written, paragraph && odfAttr(paragraph, 'text:style-name'), 'fo:line-height')).toBe('100%');
     });
 
-    test('a crop is counted', () => {
+    test('a crop of a picture whose bytes tell no size is counted', () => {
         const cropped = figure({ mediaName: 'a.png', width: 100, height: 100, crop: '0.25 0 0.25 0' });
         const { warnings } = write([cropped], { media: [picture('a.png')] });
         expect(warnings).toEqual([{ code: 'crops-dropped', count: 1 }]);
+    });
+
+    test('one with a caption stands above it in a frame, and one over the text shows none', () => {
+        const written = write(
+            [
+                figure({ mediaName: 'a.png', caption: 'b\nc', layout: 'wrap-right', width: 100, height: 80 }),
+                figure({ mediaName: 'a.png', caption: 'd', layout: 'front' }),
+            ],
+            { media: [picture('a.png')] },
+        );
+        const [box, ...others] = all(written.content, 'draw:text-box');
+        expect(others).toEqual([]);
+        expect(all(present(box, 'box'), 'text:p').map(textOf)).toEqual(['', 'bc']);
+        const [frame] = all(written.content, 'draw:frame');
+        expect(odfAttr(frame, 'svg:width')).toBe('75pt');
+        expect(stated(written, odfAttr(frame, 'draw:style-name'), 'style:wrap')).toBe('left');
+        const [body] = all(written.content, 'office:text');
+        expect(textOf(present(body, 'body'))).not.toContain('d');
+    });
+
+    // LibreOffice draws one in a line of text taller than the line, over it.
+    test('one in the flow splits the paragraph it stands in, whose space and heading stay one', () => {
+        const content = [text('a'), { type: 'figure', attrs: { mediaName: 'a.png' } }, text('b')];
+        const written = write([{ type: 'heading', attrs: { level: 2, spaceBefore: 20, spaceAfter: 9 }, content }], {
+            media: [picture('a.png')],
+        });
+        const parts = [...all(written.content, 'text:h'), ...all(written.content, 'text:p')];
+        expect(parts.map((part) => [odfName(part), textOf(part)])).toEqual([
+            ['text:h', 'a'],
+            ['text:p', ''],
+            ['text:p', 'b'],
+        ]);
+        const spaces = parts.map((part) => {
+            const style = odfAttr(part, 'text:style-name');
+            return [stated(written, style, 'fo:margin-top'), stated(written, style, 'fo:margin-bottom')];
+        });
+        expect(spaces).toEqual([
+            ['20pt', '0pt'],
+            ['0pt', '0pt'],
+            ['0pt', '9pt'],
+        ]);
+    });
+
+    test('an item holds what floats in it, so the next one starts below', () => {
+        const item = (layout: string) => ({
+            type: 'listItem',
+            content: [figure({ mediaName: 'a.png', layout })],
+        });
+        const list = { type: 'bulletList', content: [item('wrap-left'), item('front')] };
+        const written = write([list], { media: [picture('a.png')] });
+        const breaks = all(written.content, 'text:list-item').map((each) => all(each, 'text:line-break').length);
+        expect(breaks).toEqual([1, 0]);
     });
 
     test('one whose file is gone is left out and counted', () => {
@@ -581,12 +633,12 @@ describe('charts', () => {
 
     test('one stands in its line in a frame that draws nothing itself, no wider than the page', () => {
         const written = write([chart({ width: 1284, height: 642, caption: 'Below' })]);
-        const [frame] = all(written.content, 'draw:frame');
+        const frame = present(all(written.content, 'draw:frame').at(-1), 'frame');
         expect([odfAttr(frame, 'svg:width'), odfAttr(frame, 'svg:height')]).toEqual(['481.5pt', '240.75pt']);
         const style = odfAttr(frame, 'draw:style-name');
         expect([stated(written, style, 'draw:stroke'), stated(written, style, 'draw:fill')]).toEqual(['none', 'none']);
         expect(all(written.content, 'text:p').map(textOf)).toContain('Below');
-        expect(written.warnings).toEqual([{ code: 'blocks-flattened', count: 1 }]);
+        expect(written.warnings).toEqual([]);
     });
 
     test("one of a workbook's cells, or that does not parse, is left out and counted", () => {
@@ -594,6 +646,40 @@ describe('charts', () => {
         const written = write([chart({ specData: JSON.stringify(data) }), chart({ specData: '{' })]);
         expect(all(written.content, 'draw:frame')).toEqual([]);
         expect(written.warnings).toEqual([{ code: 'charts-dropped', count: 2 }]);
+    });
+});
+
+describe('text boxes', () => {
+    const box = (attrs: JSONContent['attrs'], ...content: JSONContent[]): JSONContent => ({
+        type: 'paragraph',
+        content: [{ type: 'textBox', attrs: { id: 'a', width: 200, ...attrs }, content }],
+    });
+
+    test('a rounded box is a shape, which grows with its text only where that is taller', () => {
+        const grows = (height: number | null) => {
+            const written = write([box({ rounded: true, height }, p('a'), p('b'), p('c'))]);
+            const shape = present(all(written.content, 'draw:custom-shape')[0], 'shape');
+            const tall = Number.parseFloat(odfAttr(shape, 'svg:height') ?? '');
+            return [stated(written, odfAttr(shape, 'draw:style-name'), 'draw:auto-grow-height'), tall > 50];
+        };
+        expect([grows(null), grows(40), grows(300)]).toEqual([
+            ['true', true],
+            ['true', true],
+            ['false', true],
+        ]);
+    });
+
+    test('the double outline of a rounded box is a single one, and counted', () => {
+        const outline = '3px double #ff0000';
+        expect(write([box({ outline }, p('a'))]).warnings).toEqual([]);
+        expect(write([box({ outline, rounded: true }, p('a'))]).warnings).toEqual([
+            { code: 'text-simplified', count: 1 },
+        ]);
+    });
+
+    test('a forged box in a box is its text', () => {
+        const { content } = write([box({}, box({}, p('a')))]);
+        expect(all(content, 'draw:text-box').map(textOf)).toEqual(['a']);
     });
 });
 

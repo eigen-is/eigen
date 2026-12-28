@@ -101,6 +101,7 @@ export function writeOdt(
         quotes: 0,
         numbered: 0,
         closing: 0,
+        positions: Math.floor(pagePx(page).width),
     };
     const body = flowXml(json.content ?? [], flow);
     // The bands' styles stand beside them in styles.xml. OpenDocument has a header of page 1's own only beside the other
@@ -110,6 +111,7 @@ export function writeOdt(
         ...flow,
         pkg: { ...flow.pkg, automatic: bandStyles, pagelessPaperPx: undefined },
         ends: true,
+        positions: undefined,
     };
     const bandContent: BandContent = {};
     for (const edge of ['header', 'footer'] as const) {
