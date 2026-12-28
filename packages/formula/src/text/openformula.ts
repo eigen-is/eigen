@@ -41,6 +41,44 @@ const EXCEL_NAMES: ReadonlyMap<string, string> = new Map([
     ['CEILING', 'CEILING.MATH'],
     ['FLOOR', 'FLOOR.MATH'],
 ]);
+// The functions Excel 2010 gave a second name, under the first, which a file holds: Excel answers #NAME? to its own
+// COM.MICROSOFT.STDEV.S. One whose arguments changed as well, such as NORM.S.DIST, is not here.
+const OLDER_NAMES: ReadonlyMap<string, string> = new Map([
+    ['BETA.INV', 'BETAINV'],
+    ['BINOM.DIST', 'BINOMDIST'],
+    ['BINOM.INV', 'CRITBINOM'],
+    ['CHISQ.DIST.RT', 'CHIDIST'],
+    ['CHISQ.INV.RT', 'CHIINV'],
+    ['CHISQ.TEST', 'CHITEST'],
+    ['CONFIDENCE.NORM', 'CONFIDENCE'],
+    ['COVARIANCE.P', 'COVAR'],
+    ['EXPON.DIST', 'EXPONDIST'],
+    ['F.DIST.RT', 'FDIST'],
+    ['F.INV.RT', 'FINV'],
+    ['F.TEST', 'FTEST'],
+    ['FORECAST.LINEAR', 'FORECAST'],
+    ['GAMMA.DIST', 'GAMMADIST'],
+    ['GAMMA.INV', 'GAMMAINV'],
+    ['GAMMALN.PRECISE', 'GAMMALN'],
+    ['LOGNORM.INV', 'LOGINV'],
+    ['MODE.SNGL', 'MODE'],
+    ['NORM.DIST', 'NORMDIST'],
+    ['NORM.INV', 'NORMINV'],
+    ['NORM.S.INV', 'NORMSINV'],
+    ['PERCENTILE.INC', 'PERCENTILE'],
+    ['PERCENTRANK.INC', 'PERCENTRANK'],
+    ['POISSON.DIST', 'POISSON'],
+    ['QUARTILE.INC', 'QUARTILE'],
+    ['RANK.EQ', 'RANK'],
+    ['STDEV.P', 'STDEVP'],
+    ['STDEV.S', 'STDEV'],
+    ['T.INV.2T', 'TINV'],
+    ['T.TEST', 'TTEST'],
+    ['VAR.P', 'VARP'],
+    ['VAR.S', 'VAR'],
+    ['WEIBULL.DIST', 'WEIBULL'],
+    ['Z.TEST', 'ZTEST'],
+]);
 // The functions of Excel 2007 a file spells with the prefix, and the later ones it spells without.
 const PREFIXED: ReadonlySet<string> = new Set(['BAHTTEXT', 'CEILING', 'FLOOR', 'ISO.CEILING']);
 const BARE: ReadonlySet<string> = new Set([
@@ -247,7 +285,8 @@ function operator({ op, space }: FormulaNode): string {
 }
 
 // A function's name in a file, or null for one LibreOffice lacks.
-function odfName(name: string): string | null {
+function odfName(excel: string): string | null {
+    const name = OLDER_NAMES.get(excel) ?? excel;
     if (UNREADABLE.has(name)) return null;
     if (!isExcelName(name)) return SUITE_FUNCTION.test(name) ? name : null;
     const prefixed = PREFIXED.has(name) || (EXCEL_FUTURE_FUNCTIONS.has(name) && !BARE.has(name));
