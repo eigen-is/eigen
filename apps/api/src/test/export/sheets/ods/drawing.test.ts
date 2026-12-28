@@ -50,22 +50,27 @@ function exported(charts: Record<string, ChartRecord>, of: Partial<SheetSpec> = 
     return { part, warnings, back, charts: Object.values(back.sheets[0].records.chart ?? {}) };
 }
 
+// The first sheet's chart, on the sheets by the ids they had in the book.
+function specOf(sheets: ReturnType<typeof importedBook>['sheets']): unknown {
+    const ids = new Map(sheets.map(({ id }, i) => [id, `s${i + 1}`]));
+    const [first] = Object.values(sheets[0].records.chart ?? {});
+    return JSON.parse(JSON.stringify(readChartSpec(first).spec), (key, value) =>
+        key === 'sheetId' ? ids.get(value) : value,
+    );
+}
+
 test('a chart reads back at its place, on the cells it names, with no table a program would believe over them', () => {
     const { part, warnings, back, charts } = exported({ c: chart('a0', BOX) });
     expect(part('Object 1/content.xml')).not.toContain('<table:table');
     expect(part('META-INF/manifest.xml')).toContain('manifest:full-path="Object 1/"');
     expect(charts).toMatchObject([{ ...BOX, ...LOOK }]);
-    const ids = new Map(back.sheets.map(({ id }, i) => [id, `s${i + 1}`]));
-    const read = JSON.parse(JSON.stringify(readChartSpec(charts[0]).spec), (key, value) =>
-        key === 'sheetId' ? ids.get(value) : value,
-    );
-    expect(read).toEqual(OF_CELLS);
+    expect(specOf(back.sheets)).toEqual(OF_CELLS);
     expect([warnings, back.warnings]).toEqual([[], []]);
 });
 
 test('a chart of a sheet with a dot in its name reads back', () => {
-    const { warnings, back } = exported({ c: chart('a0', BOX) }, { name: 'Sheet.1' });
-    expect([warnings, back.warnings]).toEqual([[], []]);
+    const { back } = exported({ c: chart('a0', BOX) }, { name: 'Sheet.1' });
+    expect(specOf(back.sheets)).toEqual(OF_CELLS);
 });
 
 test('one far from any value still has its cell, and those over each other keep their order', () => {

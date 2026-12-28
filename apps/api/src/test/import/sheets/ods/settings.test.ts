@@ -1,8 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import type { CellRun, SheetContent } from '@workspace/lib/sheets/ops';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import { readOds } from '../../../../lib/import/sheets/ods/from-ods';
-import { keepResults } from '../../../../lib/import/sheets/ods/settings';
 import { namespaceDeclarations } from '../../../../lib/odf/odf';
 import { cellAt, formulaAt } from '../../../fixtures/imported-sheets';
 import { countOdfWork } from '../../../fixtures/odf-work';
@@ -93,24 +91,14 @@ describe('a formula that matches a text', () => {
     });
 
     test('names a cell of rich text', () => {
-        const content = (id: string, cells: CellRun[]): SheetContent => ({
-            id,
-            fields: { name: id, order: id },
-            cells,
-            looks: [],
-            bands: [],
-            rows: [],
-            columns: [],
-            records: {},
+        const rich = words('<text:span text:style-name="b">a.</text:span>c');
+        const { sheets } = readParts({
+            automatic:
+                '<style:style style:name="b" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>',
+            body: table(row(using('COUNTIF([.B1:.B9];[.B1])') + rich)),
         });
-        const sheets = [
-            content('main', [[0, 0, [0, 5]]]),
-            content('words', [[0, 0, { s: [{ v: 'a.', bl: 1 }, { v: 'c' }] }]]),
-        ];
-        const texts = new Map([['=COUNTIF([words]!R1C2:R9C2,[words]!R1C1)', 0]]);
-        const stated = { special: /[.]/, inPart: false, asShown: false, epoch: 0 };
-        expect(keepResults(sheets, texts, stated, () => {}).size).toBe(0);
-        expect(sheets[0].cells).toEqual([[0, 0, 5]]);
+        expect(cellAt(sheets[0], 'B1')?.s).toHaveLength(2);
+        expect(formulaAt(sheets[0], 'A1')).toBeUndefined();
     });
 
     test('names a cell of another sheet, and leaves only the formulas that compute listed', () => {
