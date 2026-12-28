@@ -1,8 +1,8 @@
 // The arrows a deck's file holds as paths: a bent or curved connector with a head, and an open freeform with one, which
 // is how our own exports write an arrow of more than two points. Each becomes the arrow that draws it, so it
 // keeps its arrowheads. Lines at right angles are an elbow arrow with every bend pinned, so the router never moves
-// them, other lines a sharp arrow through their corners, and a curve a curved arrow through points along it. A shape
-// reader calls connectorArrow and freeformArrow with the path the shape draws, after the flips.
+// them, other lines a sharp arrow through their corners, and a curve a curved arrow through points along it.
+// shapeElements calls connectorArrow and freeformArrow with the path the shape draws, after the flips.
 
 import type { Arrowhead, Box, NewVectorElement, PathCommand, Point, Roundness } from '@workspace/lib/vector';
 import {

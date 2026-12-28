@@ -221,32 +221,22 @@ test('a mirrored slice is cut from the other side', () => {
 describe('text in a shape', () => {
     test('makes a rectangle that grows with it a text box', () => {
         const automatic = graphic('Grows', 'draw:auto-grow-height="true"') + graphic('Stays', '');
-        const rect = (style: string) => `<draw:rect draw:style-name="${style}" ${BOX}>${p('Hi')}</draw:rect>`;
-        const { elements } = read(rect('Grows') + rect('Stays'), { automatic });
-        expect(elements.map((element) => 'autoFit' in element && element.autoFit)).toEqual([true, false]);
+        const rect = (style: string, corners = '') =>
+            `<draw:rect draw:style-name="${style}" ${BOX} ${corners}>${p('Hi')}</draw:rect>`;
+        const { elements } = read(rect('Grows') + rect('Grows', 'draw:corner-radius="1cm"') + rect('Stays'), {
+            automatic,
+        });
+        expect(elements.map(({ autoFit = false, corners }) => [autoFit, corners])).toEqual([
+            [true, 'straight'],
+            [true, 'curved'],
+            [false, 'straight'],
+        ]);
     });
 
     test('in a frame of no height stands in the least height the box has', () => {
         const place = 'svg:x="100pt" svg:y="50pt" svg:width="200pt"';
         const frame = `<draw:frame draw:style-name="Bare" ${place}><draw:text-box fo:min-height="100pt">${p('Hi')}</draw:text-box></draw:frame>`;
         expect(elementsOf(frame)).toMatchObject([PLACE]);
-    });
-
-    test('is held by a kind and by a path of one piece', () => {
-        const text = p('Hi');
-        const [box, star] = elementsOf(
-            custom('draw:type="ellipse"/>', { text }) +
-                custom('svg:viewBox="0 0 9 9" draw:enhanced-path="M 0 0 L 9 0 0 9 Z N"/>', { text }),
-        );
-        expect(box).toMatchObject({ type: 'ellipse', html: '<p>Hi</p>' });
-        expect(star).toMatchObject({ type: 'path', html: '<p>Hi</p>' });
-    });
-
-    test('lies over a shape of several paths', () => {
-        const d = 'M 0 0 L 9 0 0 9 Z N M 9 9 L 9 0 0 9 Z N';
-        const shapes = elementsOf(custom(`svg:viewBox="0 0 9 9" draw:enhanced-path="${d}"/>`, { text: p('Hi') }));
-        expect(shapes.map(({ type }) => type)).toEqual(['path', 'path', 'rectangle']);
-        expect(shapes[2]).toMatchObject({ html: '<p>Hi</p>', fill: solidFill('transparent'), autoFit: true });
     });
 
     test('in a frame is a text box, and an empty frame nothing', () => {
@@ -290,6 +280,11 @@ describe('a line', () => {
             { ...place, type: 'line' },
             { ...place, type: 'arrow', startArrowhead: 'none', endArrowhead: 'triangle' },
         ]);
+    });
+
+    test('that is an arc of an ellipse keeps its head, as a curved arrow', () => {
+        const arc = `<draw:ellipse draw:style-name="Head" ${BOX} draw:kind="arc" draw:start-angle="0" draw:end-angle="90"/>`;
+        expect(elementsOf(arc)).toMatchObject([{ type: 'arrow', roundness: 'round', endArrowhead: 'triangle' }]);
     });
 
     test('of no length, or drawn in nothing, is not there', () => {

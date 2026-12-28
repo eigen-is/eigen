@@ -132,10 +132,7 @@ function withoutText({ figure, box, paint, ends, textBox = box }: DrawnShape): {
         const holder = { ...kind, ...(kind.autoFit ? textBox : box), ...paint };
         return { elements: painted ? [holder] : [], holder };
     }
-    if ('line' in figure) {
-        const line = { ...lineBetween(...figure.line, paint, ends), fill: paint.fill };
-        return { elements: stroked ? [line] : [] };
-    }
+    if ('line' in figure) return { elements: stroked ? [lineBetween(...figure.line, paint, ends)] : [] };
     const { outline, route } = figure;
     if (!outline) return { elements: [], simplified: painted };
     const [first, ...more] = outline;
@@ -189,7 +186,7 @@ export function droppedBox(lines: string[], box: Box, color: string, slideWidth:
     };
 }
 
-export function lineBetween(start: Point, end: Point, stroke: Stroke, ends: Arrowhead[]): NewVectorElement {
+function lineBetween(start: Point, end: Point, paint: DrawnShape['paint'], ends: Arrowhead[]): NewVectorElement {
     const x = Math.min(start.x, end.x);
     const y = Math.min(start.y, end.y);
     const line = {
@@ -203,7 +200,7 @@ export function lineBetween(start: Point, end: Point, stroke: Stroke, ends: Arro
             [end.x - x, end.y - y],
         ]),
         roundness: 'sharp',
-        ...stroke,
+        ...paint,
     } as const;
     const [startArrowhead, endArrowhead] = ends;
     return startArrowhead === 'none' && endArrowhead === 'none'
@@ -230,11 +227,7 @@ export function pieBetween(
 
 // Each geometry a path at the shape's box: a filled one in the shape's fill, shaded where it says, a stroked one in its
 // line. A filled path with an open subpath fills it closed, as PowerPoint does, and strokes it open beside.
-export function pathsOf(
-    outline: GeometryPath[],
-    box: Box,
-    paint: { fill: string } & Stroke,
-): (NewVectorElement & Stroke)[] {
+function pathsOf(outline: GeometryPath[], box: Box, paint: DrawnShape['paint']): (NewVectorElement & Stroke)[] {
     const paths: (NewVectorElement & Stroke)[] = [];
     const { fill: shapeFill, ...stroke } = paint;
     for (const { path, closed, filled, stroked, shade } of outline) {

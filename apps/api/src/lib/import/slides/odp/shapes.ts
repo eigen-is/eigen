@@ -5,26 +5,24 @@
 
 import { truncateText } from '@workspace/lib/validation';
 import type { Box, NewVectorElement, Point } from '@workspace/lib/vector';
-import { isBordered, normalizeAngle, pointsBounds, serializeCrop, TRANSPARENT_COLOR } from '@workspace/lib/vector';
-import { CHART_NOT_IMPORTED, droppedChart } from '../../../charts/file-chart';
+import { normalizeAngle, pointsBounds, serializeCrop, TRANSPARENT_COLOR } from '@workspace/lib/vector';
+import { droppedChart } from '../../../charts/file-chart';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
-import type { CountedWarningCode, Lost } from '../../../document/transform/protocol';
+import type { Lost } from '../../../document/transform/protocol';
 import type { Placed } from '../../../odf/drawing';
 import { placedBox, placedPoint, readArrowhead, readClip } from '../../../odf/drawing';
 import type { OdfName } from '../../../odf/odf';
 import { odfAttr, odfChild, odfChildren, odfElements, odfName, odfWork, readLength, readShare } from '../../../odf/odf';
 import { readOdfChart } from '../../../odf/odf-chart';
 import type { OdfStyles, StyleChain } from '../../../odf/styles';
-import { PICTURE_NOT_IMPORTED, PICTURE_TYPES } from '../../media';
+import { PICTURE_TYPES } from '../../media';
 import { IMPORT_MESSAGES } from '../../messages';
 import { odfMediaPart } from '../../odf-media';
-import { connectorArrow, freeformArrow } from '../connector';
 import type { ReadSlide } from '../deck';
 import { onSlide, turned } from '../deck';
-import type { Stroke } from '../elements';
-import { addElement, droppedBox, lineBetween, NO_FILL, NO_STROKE, pathsOf, pieBetween } from '../elements';
-import type { GeometryPath } from '../geometry';
+import type { DrawnShape, Dropped, Figure } from '../elements';
+import { addElement, DROPPED, droppedBox, NO_FILL, pieBetween, shapeElements } from '../elements';
 import { arcCurves, geometriesOf, inBox, subpathPen } from '../geometry';
 import { customGeometry } from './custom-geometry';
 import type { DeckWalk, Decoration } from './package';
@@ -41,16 +39,6 @@ const NAME_MAX_LENGTH = 100;
 const DEFAULT_NAME = /^(page|slide)\d+$/i;
 
 const WHITE = '#ffffff';
-
-// What a dropped object leaves on the slide in its place, and the warning that counts it.
-const DROPPED = {
-    table: { label: 'Table not imported', code: 'tables-dropped' },
-    chart: { label: CHART_NOT_IMPORTED, code: 'charts-dropped' },
-    embedded: { label: 'Embedded object not imported', code: 'objects-dropped' },
-    object: { label: 'Object not imported', code: 'objects-dropped' },
-    picture: { label: PICTURE_NOT_IMPORTED, code: 'images-dropped' },
-} satisfies Record<string, { label: string; code: CountedWarningCode }>;
-type Dropped = keyof typeof DROPPED;
 
 // What a frame holds beside a text or a picture. LibreOffice puts a picture of it in the frame too, for a program that
 // can't draw the thing itself.
@@ -196,6 +184,12 @@ function push(walk: Walk, element: NewVectorElement): void {
     addElement(walk.elements, element, walk.deck);
 }
 
+function pushShape(walk: Walk, drawing: XmlElement, shape: DrawnShape): void {
+    const { elements, simplified } = shapeElements(shape);
+    if (simplified) walk.deck.lost('shapes-simplified', drawing);
+    for (const element of elements) push(walk, element);
+}
+
 // A drawing's box in the frame's px, and in the file's own points, or undefined for one off the slide.
 type OnSlide = Placed & { own: Box };
 
@@ -234,11 +228,8 @@ function chainOf(styles: OdfStyles, shape: XmlElement): StyleChain {
 
 // ── Shapes ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-// What a shape draws: one of the canvas's kinds, or the paths of its geometry, which are undefined past the path caps
-// or the read's budget.
-type Figure = { kind: NewVectorElement; textBox?: boolean } | { outline: GeometryPath[] | undefined };
-
 const RECTANGLE: NewVectorElement = { type: 'rectangle', corners: 'straight' };
+const TEXT_BOX: NewVectorElement = { ...RECTANGLE, autoFit: true };
 const ROUNDED: NewVectorElement = { type: 'rectangle', corners: 'curved' };
 const ELLIPSE: NewVectorElement = { type: 'ellipse' };
 const DIAMOND: NewVectorElement = { type: 'diamond', corners: 'straight' };
@@ -246,7 +237,7 @@ const DIAMOND: NewVectorElement = { type: 'diamond', corners: 'straight' };
 // By draw:type, where LibreOffice's own names and those it gives PowerPoint's presets differ.
 const KINDS: ReadonlyMap<string, NewVectorElement> = new Map([
     ['rectangle', RECTANGLE],
-    ['mso-spt202', RECTANGLE],
+    ['mso-spt202', TEXT_BOX],
     ['ooxml-rect', RECTANGLE],
     ['flowchart-process', RECTANGLE],
     ['ooxml-flowChartProcess', RECTANGLE],
@@ -270,14 +261,14 @@ function figureOf(shape: XmlElement, name: string, { own, mirrored }: OnSlide): 
     if (name === 'draw:rect')
         return { kind: (readLength(odfAttr(shape, 'draw:corner-radius')) ?? 0) > 0 ? ROUNDED : RECTANGLE };
     if (name === 'draw:ellipse' || name === 'draw:circle') return ellipseOf(shape, mirrored);
-    if (name !== 'draw:custom-shape') return { outline: svgGeometry(shape, mirrored) };
+    if (name !== 'draw:custom-shape') return { outline: svgGeometry(shape, mirrored), route: 'freeform' };
     const geometry = odfChild(shape, 'draw:enhanced-geometry');
     if (!geometry) return { kind: RECTANGLE };
     const type = odfAttr(geometry, 'draw:type') ?? '';
     // Text set along a path, whose lines LibreOffice doesn't draw.
     if (odfAttr(geometry, 'draw:text-path') === 'true') return { outline: undefined };
     const kind = KINDS.get(type);
-    if (kind) return { kind, textBox: type === 'mso-spt202' };
+    if (kind) return { kind };
     if (type === 'ooxml-pie') {
         // PowerPoint's own angles, in 60,000ths of a degree.
         const [start, end] = (odfAttr(geometry, 'draw:modifiers') ?? '').trim().split(/\s+/).map(Number);
@@ -287,7 +278,7 @@ function figureOf(shape: XmlElement, name: string, { own, mirrored }: OnSlide): 
     const outline = customGeometry(geometry, own, mirrored);
     return outline?.length === 1 && outline[0].path === WHOLE_BOX && outline[0].stroked
         ? { kind: RECTANGLE }
-        : { outline };
+        : { outline, route: 'freeform' };
 }
 
 // A slice, a segment or an arc of an ellipse, between two angles against the clock.
@@ -305,7 +296,8 @@ function ellipseOf(shape: XmlElement, mirrored: boolean): Figure {
     for (const curve of arcCurves(pen.at, { x: 0.5, y: 0.5 }, start, sweep)) pen.draw('C', curve);
     const closed = kind === 'cut';
     if (closed) pen.close();
-    return { outline: geometriesOf([{ filled: closed, stroked: true, subpaths: pen.subpaths() }], odfWork) };
+    const outline = geometriesOf([{ filled: closed, stroked: true, subpaths: pen.subpaths() }], odfWork);
+    return { outline, route: 'freeform' };
 }
 
 // `holder` is the element with the shape's text, when that is not the shape.
@@ -314,11 +306,10 @@ function readShape(walk: Walk, shape: XmlElement, { box, skewed }: OnSlide, figu
     // Counted once for the shape, however many slides show it.
     const lost: Lost = (code) => deck.lost(code, shape);
     const chain = chainOf(styles, shape);
-    const kind = 'kind' in figure ? figure.kind : undefined;
     const outline = 'outline' in figure ? figure.outline : undefined;
     // What the canvas never draws loses nothing: a dropped outline's paint, a path's unpainted part.
     const lostIf = (drawn: boolean): Lost => (drawn ? lost : () => {});
-    const color = fillColor(chain, styles, lostIf(kind !== undefined || !!outline?.some((g) => g.filled)));
+    const color = fillColor(chain, styles, lostIf('kind' in figure || !!outline?.some((g) => g.filled)));
     const paint = { fill: fillOf(color), ...strokeOf(chain, styles, deck, holder === shape ? 'solid' : 'none') };
     const read = textOf(
         {
@@ -335,68 +326,18 @@ function readShape(walk: Walk, shape: XmlElement, { box, skewed }: OnSlide, figu
     if (odfAttr(shape, 'presentation:class') === 'title') walk.title ||= read?.line ?? '';
     const painted = paint.fill !== NO_FILL || paint.strokeColor !== TRANSPARENT_COLOR;
     if (skewed && (painted || read)) lost('shapes-simplified');
-    // The canvas insets a bordered element's text past its border too, where LibreOffice's inset runs from the edge.
-    const framedBy = (stroke: Stroke) =>
-        read && {
-            ...read.text,
-            padding: isBordered(stroke) ? Math.max(0, read.text.padding - stroke.strokeWidth) : read.text.padding,
-        };
-    const framed = framedBy(paint);
     const turn = read ? textTurn(shape, chain) : 0;
-    const textOnTop = () =>
-        read &&
-        push(walk, {
-            type: 'rectangle',
-            autoFit: true,
-            ...turned(box, turn),
-            ...read.text,
-            ...NO_STROKE,
-            fill: NO_FILL,
-            corners: 'straight',
-        });
-
-    // A text box grows with its text, where a rectangle lets it spill.
-    const grows =
-        holder !== shape ||
-        ('kind' in figure && figure.textBox) ||
-        (read && chain.property('style:graphic-properties', 'draw:auto-grow-height') === 'true');
-    if (kind?.type === 'rectangle' && grows) {
-        if (framed || painted) push(walk, { ...kind, autoFit: true, ...turned(box, turn), ...framed, ...paint });
-        return;
-    }
-    if (kind) {
-        // A shape holding its text is drawn even unpainted.
-        const inside = turn === 0 ? framed : undefined;
-        if (inside || painted) push(walk, { ...box, ...paint, ...kind, ...inside });
-        if (!inside) textOnTop();
-        return;
-    }
-    if (!outline) {
-        if (painted) lost('shapes-simplified');
-        textOnTop();
-        return;
-    }
-    const ends = [readArrowhead(chain, styles, 'start'), readArrowhead(chain, styles, 'end')];
-    const open = outline.some((g) => g.stroked && !g.closed) && paint.strokeColor !== TRANSPARENT_COLOR;
-    const headed = open && ends.some((end) => end !== 'none');
-    // An open line with a head is the arrow that draws it, which is how our own export writes one of more than two
-    // points. A path has no arrowheads.
-    const [line, ...more] = outline;
-    const arrow =
-        headed && more.length === 0 && (!line.filled || paint.fill === NO_FILL)
-            ? freeformArrow(line.path, box, paint, ends)
-            : undefined;
-    if (headed && !arrow) lost('shapes-simplified');
-    const paths = arrow ? [arrow] : pathsOf(outline, box, paint);
-    // A shape drawn as one closed path holds its text, as a kind does, and so does one that paints nothing.
-    const { path, closed } = line;
-    const unpainted = { type: 'path', ...box, path, closed, fill: NO_FILL, ...NO_STROKE } as const;
-    const holds = framed && turn === 0 && closed && more.length === 0;
-    if (holds) push(walk, { ...unpainted, ...paths[0], ...framedBy(painted ? paint : NO_STROKE) });
-    else {
-        for (const path of paths) push(walk, path);
-        textOnTop();
-    }
+    // LibreOffice grows a rectangle with its text, corners and all.
+    const grows = read && chain.property('style:graphic-properties', 'draw:auto-grow-height') === 'true';
+    const isTextBox = grows && 'kind' in figure && figure.kind.type === 'rectangle';
+    pushShape(walk, shape, {
+        figure: isTextBox ? { kind: { ...figure.kind, autoFit: true } } : figure,
+        box,
+        paint,
+        ends: [readArrowhead(chain, styles, 'start'), readArrowhead(chain, styles, 'end')],
+        text: read?.text,
+        textBox: turn === 0 ? undefined : turned(box, turn),
+    });
 }
 
 // The quarter turns the text takes over its shape's: its writing mode, or the angle a PowerPoint text is turned by.
@@ -432,7 +373,7 @@ function readFrame(walk: Walk, frame: XmlElement): void {
     } else if (images.length > 0) readPicture(walk, frame, images, placed);
     else if (textBox) {
         const rounded = (readLength(odfAttr(textBox, 'draw:corner-radius')) ?? 0) > 0;
-        readShape(walk, frame, placed, { kind: rounded ? ROUNDED : RECTANGLE }, textBox);
+        readShape(walk, frame, placed, { kind: { ...(rounded ? ROUNDED : RECTANGLE), autoFit: true } }, textBox);
     }
 }
 
@@ -501,8 +442,7 @@ function readLine(walk: Walk, shape: XmlElement, name: string): void {
         placedPoint(shape, { x: readLength(odfAttr(shape, x)) ?? 0, y: readLength(odfAttr(shape, y)) ?? 0 });
     const [start, end] = [at('svg:x1', 'svg:y1'), at('svg:x2', 'svg:y2')];
     const chain = chainOf(styles, shape);
-    const stroke = strokeOf(chain, styles, deck, 'solid');
-    if (stroke.strokeColor === TRANSPARENT_COLOR) return;
+    const paint = { fill: NO_FILL, ...strokeOf(chain, styles, deck, 'solid') };
     const ends = [readArrowhead(chain, styles, 'start'), readArrowhead(chain, styles, 'end')];
     const type = name === 'draw:connector' ? (odfAttr(shape, 'draw:type') ?? 'standard') : 'line';
     if (type === 'line') {
@@ -510,8 +450,8 @@ function readLine(walk: Walk, shape: XmlElement, name: string): void {
         const { minX: x, minY: y, maxX, maxY } = pointsBounds([from, to]);
         // LibreOffice draws nothing of a line with no length.
         if (maxX === x && maxY === y) return;
-        if (onSlide({ x, y, width: maxX - x, height: maxY - y, angle: 0 }, deck))
-            push(walk, lineBetween(from, to, stroke, ends));
+        const box = { x, y, width: maxX - x, height: maxY - y, angle: 0 };
+        if (onSlide(box, deck)) pushShape(walk, shape, { figure: { line: [from, to] }, box, paint, ends });
         return;
     }
     const stored = odfAttr(shape, 'svg:d');
@@ -534,14 +474,8 @@ function readLine(walk: Walk, shape: XmlElement, name: string): void {
     if (!onSlide(box, deck)) return;
     const subpaths = svgSubpaths(route, (p) => ({ x: inBox(p.x - minX, width), y: inBox(p.y - minY, height) }));
     const outline = geometriesOf([{ filled: false, stroked: true, subpaths }], odfWork);
-    if (!outline) {
-        deck.lost('shapes-simplified', shape);
-        return;
-    }
-    // One without a head stays a path.
-    if (ends.every((head) => head === 'none')) {
-        for (const path of pathsOf(outline, box, { fill: NO_FILL, ...stroke })) push(walk, path);
-    } else push(walk, connectorArrow(type === 'curve' ? 'curved' : 'bent', outline[0].path, box, stroke, ends));
+    const figure: Figure = { outline, route: type === 'curve' ? 'curved' : 'bent' };
+    pushShape(walk, shape, { figure, box, paint, ends });
 }
 
 // PowerPoint states no route, so it is the one a connector takes with nothing around it: across, over and across.
