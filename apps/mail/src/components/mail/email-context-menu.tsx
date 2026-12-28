@@ -11,6 +11,7 @@ import {
     specialMailboxFromFlags,
 } from '@workspace/lib/constants/mailboxes';
 import { useMailAccount } from '@workspace/lib/mail';
+import { MAILBOX_ICONS } from '@workspace/lib/mailbox-icons';
 import type { MaildirMailbox } from '@workspace/lib/types/mail';
 import { MenuSections } from '@workspace/ui/components/context-menu';
 import {
@@ -21,7 +22,6 @@ import {
     DropdownMenuSubTrigger,
 } from '@workspace/ui/components/dropdown-menu';
 import {
-    AlertTriangle,
     Archive,
     Download,
     FolderInput,
@@ -34,6 +34,8 @@ import {
     ReplyAll,
     Trash2,
 } from 'lucide-react';
+
+const SpamIcon = MAILBOX_ICONS[MAILBOX_JUNK];
 
 type EmailContextMenuProps = {
     messageIds: string[];
@@ -124,7 +126,7 @@ export function EmailContextMenu({
                     )}
                     {canReportSpam(currentMailboxId) && (
                         <DropdownMenuItem onClick={run(() => onReportSpam(messageIds))}>
-                            <AlertTriangle />
+                            <SpamIcon />
                             Report spam
                         </DropdownMenuItem>
                     )}

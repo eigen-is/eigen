@@ -4,6 +4,7 @@
 import { getMailMessageDownloadUrl } from '@workspace/lib/api';
 import { canReportSpam, MAILBOX_ARCHIVE, MAILBOX_JUNK, MAILBOX_SENT } from '@workspace/lib/constants/mailboxes';
 import { useMailAccount } from '@workspace/lib/mail';
+import { MAILBOX_ICONS } from '@workspace/lib/mailbox-icons';
 import type { Email, MaildirMailbox } from '@workspace/lib/types/mail';
 import { isCalendarPart } from '@workspace/lib/types/mail';
 import { DropdownMenu, DropdownMenuContent } from '@workspace/ui/components/dropdown-menu';
@@ -11,7 +12,7 @@ import { KebabTrigger, Toolbar, TooltipButton } from '@workspace/ui/components/l
 import { MessageView } from '@workspace/ui/components/mail';
 import { Separator } from '@workspace/ui/components/separator';
 import { printDocument } from '@workspace/ui/lib/print-element';
-import { AlertTriangle, Archive, Forward, Inbox, Reply, ReplyAll, Trash2 } from 'lucide-react';
+import { Archive, Forward, Inbox, Reply, ReplyAll, Trash2 } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { CalendarInviteWidget } from './calendar-invite-widget';
 import { EmailContextMenu } from './email-context-menu';
@@ -60,7 +61,7 @@ export function EmailDetailToolbar({
                 )}
                 {canReportSpam(email.mailbox) && (
                     <TooltipButton
-                        icon={AlertTriangle}
+                        icon={MAILBOX_ICONS[MAILBOX_JUNK]}
                         tooltipText="Report spam"
                         onClick={() => onReportSpam(email.id)}
                     />
