@@ -56,6 +56,9 @@ const UNREAD = new Set(['office:annotation', 'text:ruby-text', 'text:script']);
 
 type Place = { properties: TextProperties; spans: readonly StyleChain[]; link?: OdfLink };
 
+// The field that shows each number of a page.
+export const PAGE_NUMBER_FIELDS = { page: 'text:page-number', pages: 'text:page-count' } as const;
+
 // Far more than any real text:s asks for.
 const MAX_SPACES = 10_000;
 
