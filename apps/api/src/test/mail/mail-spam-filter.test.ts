@@ -76,14 +76,18 @@ function message(subject: string, opts: { spam?: boolean; headers?: string[]; bo
     ].join('\r\n');
 }
 
-async function deliver(raw: string): Promise<string> {
-    const res = await app.handle(
+function post(raw: string): Promise<Response> {
+    return app.handle(
         new Request(`http://localhost/mail/deliver/${user.email}`, {
             method: 'POST',
             headers: { 'Content-Type': 'message/rfc822' },
             body: raw,
         }),
     );
+}
+
+async function deliver(raw: string): Promise<string> {
+    const res = await post(raw);
     expect(res.status).toBe(200);
     return res.text();
 }
@@ -101,7 +105,7 @@ async function mailNotificationBodies(): Promise<string[]> {
     return rows.flatMap((n) => (n.tag === 'mail:new' && n.body ? [n.body] : []));
 }
 
-// Read from the Maildir itself, since the index may not take a message the test made too large to parse.
+// Read from the Maildir itself, since the index takes no message with too many parts to parse.
 function filed(mailbox: string, id: string): boolean {
     return ['new', 'cur']
         .flatMap((dir) => readdirSync(join(boxDir(user.id, mailbox), dir)))
@@ -179,34 +183,21 @@ describe('Delivery routes on the spam verdict', () => {
         expect(filed(MAILBOX_INBOX, id)).toBe(true);
         expect(filed(MAILBOX_JUNK, id)).toBe(false);
     });
+});
 
-    function oversizedHead(subject: string): string {
-        const padding = Array.from({ length: 11 }, (_, i) => `X-Padding-${i}: ${'a'.repeat(100_000)}`);
-        return message(subject, { spam: true, headers: padding });
-    }
-
-    test('with the filter on, a marked message whose header block is too large to read lands in the inbox', async () => {
-        const error = spyOn(console, 'error').mockImplementation(() => {});
-        try {
-            const id = await deliver(oversizedHead('Oversized head'));
-            expect(filed(MAILBOX_INBOX, id)).toBe(true);
-            expect(filed(MAILBOX_JUNK, id)).toBe(false);
-            expect(error.mock.calls.some((call) => String(call[0]).includes('goes to the inbox'))).toBe(true);
-        } finally {
-            error.mockRestore();
-        }
-    });
-
-    test('with the filter off, a header block too large to read lands in the inbox', async () => {
-        process.env['COMPOSE_PROFILES'] = 'edge,mail';
-        const error = spyOn(console, 'error').mockImplementation(() => {});
-        try {
-            const id = await deliver(oversizedHead('Oversized head, no filter'));
-            expect(filed(MAILBOX_INBOX, id)).toBe(true);
-            expect(filed(MAILBOX_JUNK, id)).toBe(false);
-        } finally {
-            error.mockRestore();
-        }
+describe('A message whose parts have too many headers together', () => {
+    test('is refused for good and stored nowhere', async () => {
+        const files = () =>
+            [MAILBOX_INBOX, MAILBOX_JUNK].flatMap((mailbox) =>
+                ['new', 'cur', 'tmp'].flatMap((dir) => readdirSync(join(boxDir(user.id, mailbox), dir))),
+            );
+        await deliver(message('Before'));
+        const before = files();
+        const part = ['--many', `X-Padding: ${'a'.repeat(300_000)}`, '', 'text'];
+        const body = ['Content-Type: multipart/mixed; boundary="many"', '', ...Array(4).fill(part).flat(), '--many--'];
+        const res = await post(message('Too many headers', { body }));
+        expect(res.status).toBe(413);
+        expect(files()).toEqual(before);
     });
 });
 

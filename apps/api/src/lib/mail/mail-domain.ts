@@ -251,6 +251,8 @@ export class Mail {
         try {
             parsed = parseMail(message);
         } catch (error) {
+            // Too many headers: a 413 makes Postfix tell the sender.
+            if (error instanceof ApiError) throw error;
             console.error('mail: a delivered message does not parse, so it goes to the inbox unread for spam', error);
         }
         const spam = isSpamFilterEnabled() && parsed?.spam === true;
@@ -277,8 +279,9 @@ export class Mail {
         try {
             headers = splitMime(bytes).headers;
             parsed = parseMail(bytes);
-        } catch {
-            // A delivery must keep mail it can't parse, but an import has a person to tell.
+        } catch (error) {
+            if (error instanceof ApiError) throw error;
+            // A delivery keeps a message with too many parts, but an import has a person to tell.
             throw new ApiError(400, NOT_AN_EMAIL_FILE);
         }
         // Any bytes parse as a body. Only an envelope header makes them a message.
