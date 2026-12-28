@@ -38,14 +38,29 @@ describe('the slides', () => {
         expect(slideExtent(page).height).toBe(height);
     });
 
-    test('of a mile are as large as a slide can be, with their shapes in its corner', () => {
+    // 85 by 200 cm, a roll-up banner, and a mile, the first with a side that a deck could take.
+    test.each([
+        ['a banner', 2409.45, 5669.29],
+        ['a mile', 4_561_920, 4_561_920],
+    ])('of %s are made smaller as a whole, and keep all that is on them', (_name, width, height) => {
         const { page, slides } = readParts({
-            shapes: rect(),
+            shapes: [0, 0.4, 0.8]
+                .map((down) => `<draw:rect draw:style-name="Red" ${at(0, height * down, width, height / 5)}/>`)
+                .join(''),
             automatic: RED,
-            size: 'fo:page-width="63360in" fo:page-height="63360in"',
+            size: `fo:page-width="${width}pt" fo:page-height="${height}pt"`,
         });
-        expect(page).toEqual({ slideWidth: MAX_SLIDE_SIDE, slideHeight: MAX_SLIDE_SIDE });
-        expect(slides[0].elements[0].x).toBeCloseTo((10 * 1920) / MAX_SLIDE_SIDE, 6);
+        expect(page.slideHeight).toBeCloseTo(MAX_SLIDE_SIDE, 6);
+        expect(page.slideWidth).toBeCloseTo((MAX_SLIDE_SIDE * width) / height, 6);
+        const frame = slideExtent(page).height;
+        expect(slides[0].elements).toMatchObject(
+            [0, 0.4, 0.8].map((down) => ({
+                x: 0,
+                y: expect.closeTo(frame * down, 1),
+                width: 1920,
+                height: expect.closeTo(frame / 5, 1),
+            })),
+        );
     });
 
     test('in a deck that is open fill its frame', () => {

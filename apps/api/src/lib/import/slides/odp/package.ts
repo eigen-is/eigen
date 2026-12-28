@@ -4,7 +4,6 @@
 
 import { ODP_MIME } from '@workspace/lib/constants/mime';
 import type { NewVectorElement } from '@workspace/lib/vector';
-import { MAX_SLIDE_SIDE, MIN_SLIDE_SIDE } from '@workspace/lib/vector';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
 import { optional } from '../../../core/xml-package';
@@ -103,9 +102,7 @@ function slideSize(common: XmlElement | undefined, master: XmlElement | undefine
     const properties = layout && odfChild(layout, 'style:page-layout-properties');
     const width = readLength(properties && odfAttr(properties, 'fo:page-width')) ?? 0;
     const height = readLength(properties && odfAttr(properties, 'fo:page-height')) ?? 0;
-    if (width <= 0 || height <= 0) return DEFAULT_SLIDE;
-    const held = (side: number) => Math.min(MAX_SLIDE_SIDE, Math.max(MIN_SLIDE_SIDE, side));
-    return { width: held(width), height: held(height) };
+    return width > 0 && height > 0 ? { width, height } : DEFAULT_SLIDE;
 }
 
 // LibreOffice says of a shape what the standard says of a layer.

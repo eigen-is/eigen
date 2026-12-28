@@ -4,7 +4,7 @@
 
 import type { BackgroundFill } from '@workspace/lib/types/background';
 import type { Box, NewVectorElement, SlidePage } from '@workspace/lib/vector';
-import { FRAME_WIDTH, normalizeAngle, slideExtent } from '@workspace/lib/vector';
+import { FRAME_WIDTH, MAX_SLIDE_SIDE, MIN_SLIDE_SIDE, normalizeAngle, slideExtent } from '@workspace/lib/vector';
 import type { CountedWarningCode, TransformWarning } from '../../document/transform/protocol';
 import type { ImportedMedia } from '../media';
 import type { DeckSize } from './elements';
@@ -53,8 +53,7 @@ export type DeckWalkBase = Omit<SlideFit, 'page'> &
         lost(code: CountedWarningCode, source: object): void;
     };
 
-// `width` and `height` are the file's slide in its own unit, as many of them to a point as `unitsPerPoint`, held to the
-// range a page may take.
+// `width` and `height` are the file's slide in its own unit, as many of them to a point as `unitsPerPoint`.
 export function fitSlide(
     width: number,
     height: number,
@@ -63,8 +62,14 @@ export function fitSlide(
 ): SlideFit {
     if (!openDeck) {
         const scale = FRAME_WIDTH / width;
+        const [slideWidth, slideHeight] = [width / unitsPerPoint, height / unitsPerPoint];
+        // Brought into a page's range as a whole. A side held on its own would cut off what stands past it.
+        const resize = Math.min(
+            MAX_SLIDE_SIDE / Math.max(slideWidth, slideHeight),
+            Math.max(1, MIN_SLIDE_SIDE / Math.min(slideWidth, slideHeight)),
+        );
         return {
-            page: { slideWidth: width / unitsPerPoint, slideHeight: height / unitsPerPoint },
+            page: { slideWidth: slideWidth * resize, slideHeight: slideHeight * resize },
             scale,
             offset: { x: 0, y: 0 },
             slide: { width: FRAME_WIDTH, height: height * scale },

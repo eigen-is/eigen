@@ -1,9 +1,25 @@
 import { describe, expect, test } from 'bun:test';
 import { MAX_SLIDE_SIDE, MIN_SLIDE_SIDE, slideFontSize, slidePtToPx } from '@workspace/lib/vector';
+import { readSlidesUpdate } from '../../../../lib/document/slides';
+import { toTransferableBuffer } from '../../../../lib/document/transform/protocol';
 import { MAX_MEDIA_PARTS } from '../../../../lib/import/media';
 import { MAX_DECK_WEIGHT, MAX_ELEMENTS } from '../../../../lib/import/slides/elements';
 import { MAX_PPTX_WORK, readPptx } from '../../../../lib/import/slides/pptx/from-pptx';
-import { box, buildPptx, NS, PIXEL_PNG, para, pic, pptxParts, rel, solid, sp, zipParts } from '../../../fixtures/pptx';
+import { importToSlidesUpdate } from '../../../../lib/import/slides/transform';
+import {
+    box,
+    buildPptx,
+    NS,
+    PIXEL_PNG,
+    para,
+    pic,
+    pptxParts,
+    rel,
+    solid,
+    sp,
+    xfrm,
+    zipParts,
+} from '../../../fixtures/pptx';
 import { refusal } from '../../../fixtures/refusal';
 
 const MAX_SLIDES = 500;
@@ -29,8 +45,8 @@ describe('a deck read', () => {
         expect(deck.page).toEqual({ slideWidth: 720, slideHeight: 540 });
     });
 
-    // Google's 10 in and PowerPoint's 13.33 in widescreen: the deck keeps the file's width, so the title shows 44 pt, and
-    // its stored px is 44 pt's to the bit, not 44 × 12,700 EMU at the frame's px per EMU.
+    // Google's 10 in and PowerPoint's 13.33 in widescreen: the deck keeps the file's width, so the title shows 44 pt,
+    // and its stored px is 44 pt's to the bit, not 44 × 12,700 EMU at the frame's px per EMU.
     test.each([
         ['9144000', '5143500', 720, 405],
         ['12192000', '6858000', 960, 540],
@@ -70,15 +86,46 @@ describe('a deck read', () => {
         expect(imported.slides[0].elements[0].fontSize).toBe(slidePtToPx(14.5, 960));
     });
 
-    test('a side outside what PowerPoint allows is held to its range, a missing one is that of 4:3', () => {
-        const page = (sldSz: string) => {
-            const { slideWidth, slideHeight } = readPptx(buildPptx({ sldSz, slides: [{}] }), OPTIONS).page;
-            return [slideWidth, slideHeight];
-        };
-        expect(page('<p:sldSz cx="99999999999999" cy="0"/>')).toEqual([MAX_SLIDE_SIDE, 540]);
-        expect(page('<p:sldSz cx="12" cy="-5"/>')).toEqual([MIN_SLIDE_SIDE, 540]);
-        expect(page('<p:sldSz cx="36576000" cy="51206400"/>')).toEqual([2880, MAX_SLIDE_SIDE]);
-        expect(page('')).toEqual([720, 540]);
+    test.each([
+        ['a file with no page is 4:3', '', 720, 540],
+        ['a side that is none is that of 4:3', '<p:sldSz cx="12192000" cy="0"/>', 960, 540],
+        ['a page as large as one can be is kept', '<p:sldSz cx="36576000" cy="51206400"/>', 2880, MAX_SLIDE_SIDE],
+        ['a larger one is made smaller as a whole', '<p:sldSz cx="51206400" cy="102412800"/>', 2016, MAX_SLIDE_SIDE],
+        ['a smaller one larger', '<p:sldSz cx="914400" cy="457200"/>', 144, MIN_SLIDE_SIDE],
+    ])('%s', (_name, sldSz, slideWidth, slideHeight) => {
+        const { page } = readPptx(buildPptx({ sldSz, slides: [{}] }), OPTIONS);
+        expect(page).toEqual({ slideWidth, slideHeight });
+    });
+
+    test("a page too large for a deck keeps a shape at its foot, and text on the smaller page's grid", () => {
+        const shapes = sp({ xfrm: xfrm(0, 81_930_240, 51_206_400, 20_482_560), text: para('Foot', ' sz="10100"') });
+        const pptx = buildPptx({ sldSz: '<p:sldSz cx="51206400" cy="102412800"/>', slides: [{ shapes }] });
+        const [foot] = readPptx(pptx, OPTIONS).slides[0].elements;
+        expect([foot.x, foot.y, foot.width, foot.height]).toEqual([0, 3072, 1920, 768]);
+        expect(foot.fontSize).toBe(slidePtToPx(50.5, 2016));
+        // Into an open deck the slide is fitted whole, at its own size.
+        const deck = { slideWidth: 2016, slideHeight: 2016 };
+        const [inserted] = readPptx(pptx, { ...OPTIONS, deck }).slides[0].elements;
+        expect([inserted.x, inserted.y, inserted.width, inserted.height]).toEqual([480, 1536, 960, 384]);
+    });
+
+    test.each([
+        ['endless', '1e999', '6858000'],
+        ['nearly endless', '1e308', '1'],
+        ['nearly nothing', '1e-320', '1e308'],
+    ])('a side that is %s still makes a deck with its slides', (_name, cx, cy) => {
+        const pptx = buildPptx({
+            sldSz: `<p:sldSz cx="${cx}" cy="${cy}"/>`,
+            slides: [{ shapes: sp({ xfrm: box(0, 0, 10, 10), text: para('Hi', ' sz="4400"') }) }],
+        });
+        const { update } = importToSlidesUpdate(toTransferableBuffer(pptx), { sourceFormat: 'pptx', ...OPTIONS });
+        const { meta, frames, elements } = readSlidesUpdate(new Uint8Array(update));
+        for (const side of [meta.slideWidth, meta.slideHeight]) {
+            expect(side).toBeGreaterThanOrEqual(MIN_SLIDE_SIDE);
+            expect(side).toBeLessThanOrEqual(MAX_SLIDE_SIDE);
+        }
+        expect(frames).toHaveLength(1);
+        for (const { x, y, width, height } of elements) expect([x, y, width, height].every(Number.isFinite)).toBe(true);
     });
 
     test('names its pictures under a prefix of its own, so a second import into the deck overwrites none', () => {
