@@ -1,0 +1,71 @@
+# Polish right after 0.6.0
+
+What the audits of 28 December 2026 found and what can wait until 0.6.0 is out: rebuilds of places we patched too often, clean-ups without a visible effect, and slow or weak tests. What comes first is in [POLISH-0.6.0.md](POLISH-0.6.0.md), which also says what *run* and *read* mean and how a round works. A finished row goes in the commit that finishes it, and the file goes when it is empty.
+
+## Rebuild where patches pile up
+
+Each row says why the patches keep coming, so the next bug there is a reason to take the row and not to patch again.
+
+| Where | Fixes since 0.5.2 | Why they keep coming | The cleaner design | Lines, risk |
+|---|---|---|---|---|
+| Drags | about 15 | One lifecycle is written six times, so a fix reaches some of the copies | One hook for pictures, one `drag` field in the grid | -130 to -230, medium |
+| Tables in Docs that repair themselves | 5 | Two tabs each insert the missing cell, and in Yjs those are two cells | Widen the row's last cell, on which two tabs can agree | +25, medium |
+| Typing a formula in Sheets | 10 | The place of a picked cell is found by walking colored pieces of the page | Work on the text and one place in it | -200, high |
+| What a repeat rule may cost | 11 | Each limit predicts the cost from the rule's text | Count steps in our rrule patch and stop at a limit | -10, medium |
+| Preview versions | 5 | Someone must remember to raise a number | The build's commit is the version | -10, low |
+| The open comment thread | 7 | Four fields describe one thread, each reset by hand | One record, reset in one place | -15, low |
+| Deleted dates of a series | 5 | Each deleted date is stored as an event | A list on the series' own row, a *migration* | not worked out |
+
+- **Drags**: The rule for a window that loses focus went from "land" to "cancel" and back (3c0e6bfe65, 66941c7dde, 8bd265a390) and never reached the picture drags of Sheets and Docs, where the picture follows the bare mouse and the next click drops it (run). The copies are `usePointerDrag`, `ObjectTransform` (twice), `useFigureMove`, `FloatingObjectFrame` and the grid. Moving the Sheets picture onto the hook as it is brings back a fixed bug, an open menu that stays open (2ee88b980f), so the hook must first let the press through. Needs real browsers and a finger.
+- **Tables**: One person adds a row, another a column, both type a letter at the same moment, six times, and a table of three columns has nine or ten (run). It is rare, stops when one pauses, and lost no text. Plain widening still grows a table with cells merged over rows, and Delete column on a widened cell takes a real column's text. The guard, not tried yet: widen only at the row's end, beside the row's own last cell.
+- **A formula being typed**: It works today, and a rewrite can break it. Take it with the next real bug there.
+- **Repeat rules**: Two readers disagree on whether it is settled. 278 random rules read in at most 40 ms; the worst save took 0.4 s, on a plain daily rule with deleted dates in 1900 and 2199 (run).
+- **Preview versions**: Leave the collab state's number and the picture previews out, or a large server draws every thumbnail again after each update, and never fall back on a constant when the build has no commit.
+- **SCIM and the Share dialog** also needed many fixes and have no better design yet beyond [the sign-in proposal](proposals/PROPOSAL_SIGN_IN.md). SCIM breaks on what another login system concludes from an answer, and on an address or admin change between two syncs. Share breaks on a save at the same time, a folder above, and an expired date. Test those cases first with any change there.
+
+## Clean-ups
+
+- [ ] **`ObjectTransform` writes one drag twice** (S, about -40): with the drags above.
+- [ ] **`FormulaPopup` follows its cell by hand** (S, about -30): `PopoverAnchor` can. Look at it in the browser.
+- [ ] **Admin's three tables and two pickers share a scaffold** (S, about -40): they get arrow keys with it.
+- [ ] **Route schemas write 13 lists by hand** (S, 0 lines): `enumOf` reads the one list. The check from round 7 keeps new ones out.
+- [ ] **Two shapes for a sheet rectangle** (S, at most -40): mainly `xlsx/rules.ts` and `coalescedRanges`.
+- [ ] **`Drive.runInOrder` repeats `FolderLocks`** (XS, about -12), and WebDAV has XML helpers beside those in `lib/dav` (XS, about -12).
+- [ ] **The search text of a Stickies board holds HTML tags** (XS, run) and can pass the 100 KB limit.
+- [ ] **Name search ignores accents only in Contacts** (S): `foldWords` in lib and `foldForSearch` in ui have different rules. Choose one first.
+- [ ] **Two quick versions of one video can mix frames in a thumbnail** (S, run): their scratch files share a name. The obvious fix leaves folders behind after a timeout, so make the folder on the main thread.
+- [ ] **`elysia-rate-limit` does what our `WindowLimiter` does** (S, the owner's choice): one package less, but it guards sign-in.
+
+Looks double and should stay two: the row and the column header; the upload and the index queue; undo in Docs, canvas and Sheets; `nextCell` in the formula engine and in the grid; the Box, Frame, Gap and Rect types; the CalDAV and CardDAV routers; the XML escape inside `packages/math`.
+
+## Tests
+
+**Pass though they should fail** (S together, mostly proven by breaking the code): `import/sheets/xlsx/import-law` with every insert refused; `collab/collab-restore-race` with every restore failing; `collab/collab-state-route`, which never makes the snapshot it promises; two in `import/doc/docx/limits` that can't tell which guard refused, delete them; "copies are charged" in the same file; the random law of `import/doc/docx/round-trip`, which never counts what it skips; `calendar/calendar-inbound-request`, "another organizer", which passes because the mail is old; `webdav/locks`, "LOCK refresh"; `drive/drive-is-inside-container`, which tests a function written in the test.
+
+**Rules without a test**: a mail folder's rename and delete reach the disk (`mail/mail-durability`, 25 lines); an upload that timed out and then fails or never answers (`storage/upload-queue-failure-injection`, 50 lines); the owner check of "Shared by me" and "Shared with me" (`acl/foreign-routes`, 2 lines, no leak); pictures in the element budget of an Excel import (`import/sheets/xlsx/drawing`, 10 lines); two tests that only run as root, which no workflow does (`cli/configure`, `cli/restore`).
+
+**Slow, or by the clock**
+
+| Test | In CI | Why | Fix |
+|---|---|---|---|
+| `export/doc-export` | 86 s | starts Python about 46 times | one Python that stays up |
+| `import/doc/docx/limits` | 84 s | two tests that prove nothing | delete them, -14 s |
+| `drive/empty-trash` | 29 s | six tests with 1,001 loose files | one trashed folder of 1,000 |
+| `contacts/contacts-bulk` | 20 s | repeats what two others prove | fold them |
+| `drive/zip-download` | 20 s | waits for a timeout of 10 s | 1 s, then 4 s in all |
+| `ical/recurrence-limits` | 15 s | walks each old series five times | walk once |
+| `scripts/docx-audit`, `scripts/xlsx-audit` | | time a computation by the clock | a ratio |
+
+**For the whole suite**
+
+- [ ] **A walk over the routes that proves each one uses its access check** (S, about 40 lines): `team-mailbox-routes.test.ts` does it for mail. The same for SCIM and Drive's content routes would have caught four findings. `shared-drive-gating.test.ts` calls every method as a stranger; a second pass as a reader proves the write checks.
+- [ ] **Share `present()`** (S), which only the API's helpers have, then a ratchet on `if (!x) throw` in tests: 917 now, 159 new since 0.5.2.
+- [ ] **A ratchet on casts and `!` in tests** (XS): 352 and 115, hardly any new.
+- [ ] **One line in the write-tests skill** (XS): a test for a refusal must be able to tell which guard refused.
+- [ ] **101 test helpers stand in more than one file** (M): such as `bookOf` in 9 and `appPasswordOf` in 5.
+
+## A habit to keep
+
+Literal copies are 0.18% of the code, so a tool finds little. What a reader found is two pieces of code that do one job, where one got a fix or a guard and the other did not. Once per minor release, read the areas that changed most with one question: **which sibling got a fix that this one did not?** Then list the places that got five fixes or more, and look for the cause.
+
+These audits did not read: most of the Office import and export, charts and equations, the grid's painting, search ranking, WebDAV, the admin screens, `packages/math`, `apps/index`, and most of `caldav/`. Start there next time.
