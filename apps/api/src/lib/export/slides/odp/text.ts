@@ -98,10 +98,11 @@ function paragraphXml(paragraph: Paragraph, box: TextBox, deck: Deck): string {
             (name) => `<style:style style:name="${name}" style:family="text">${look}</style:style>`,
         );
         const run = textXml(text, collapsing);
-        // LibreOffice loses the text of a span in a link, so the link is in the span.
-        const linked = marks.href
-            ? `<text:a xlink:type="simple" xlink:href="${escapeXml(marks.href)}">${run}</text:a>`
-            : run;
+        // LibreOffice loses the text of a span in a link, so the link is in the span, and a break in one, so it has none.
+        const linked =
+            marks.href && text !== '\n'
+                ? `<text:a xlink:type="simple" xlink:href="${escapeXml(marks.href)}">${run}</text:a>`
+                : run;
         xml += `<text:span text:style-name="${span}">${linked}</text:span>`;
         collapsing = /\s$/.test(text);
     }

@@ -1,4 +1,6 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
+import { costRatio } from '../../../lib/src/test/cost-ratio';
+import { countCalls } from '../../../lib/src/test/count-calls';
 import { MathError } from '../error';
 import { readLatex, writeLatex } from '../latex';
 import type { LatexCommand } from '../latex-commands';
@@ -6,6 +8,7 @@ import { LATEX_COMMANDS } from '../latex-commands';
 import { readMathml, readMathmlLatex, writeMathml } from '../mathml';
 import { ACCENTS, LARGE_OPERATORS, naryLimits } from '../notation';
 import { readOmml, writeOmml } from '../omml';
+import { writeStarMath } from '../starmath';
 import type { MathNode, MathRow } from '../tree';
 import { MATH_ENCLOSURES, MATH_LIMITS, MATH_SPACES, MATH_VARIANTS } from '../tree';
 import { canonicalIssue } from './canonical';
@@ -978,7 +981,7 @@ describe('typed LaTeX rides along as the annotation', () => {
         expect(readMathmlLatex(written)).toBe(latex);
     });
 
-    test('the longest LaTeX with the largest tree fits the MathML cap', () => {
+    test('the longest LaTeX with the largest tree fits the MathML cap, and so does its StarMath', () => {
         const units = Math.floor((MATH_LIMITS.size - 1) / 2);
         const largest: MathRow = Array.from({ length: units }, () => ({
             kind: 'enclose',
@@ -987,6 +990,8 @@ describe('typed LaTeX rides along as the annotation', () => {
         }));
         const latex = '"'.repeat(MATH_LIMITS.latexLength);
         expect(writeMathml(largest, latex).length).toBeLessThanOrEqual(MATH_LIMITS.mathmlLength);
+        const starMath = writeStarMath(largest);
+        expect(writeMathml(largest, starMath, 'StarMath 5.0').length).toBeLessThanOrEqual(MATH_LIMITS.mathmlLength);
     });
 });
 
@@ -1152,25 +1157,44 @@ describe('readLatex ends in a tree or a MathError, in linear time', () => {
         expect(() => readLatex(`${' '.repeat(MATH_LIMITS.latexLength)}x`)).toThrow(MathError);
     });
 
-    test('long inputs read in linear time', () => {
-        const length = MATH_LIMITS.latexLength;
-        const inputs = [
-            'x+'.repeat(length / 2),
-            `${' '.repeat(length - 1)}x`,
-            '\\,'.repeat(length / 2),
-            `\\text{${'a'.repeat(length - 7)}}`,
-            `%${'x'.repeat(length - 1)}`,
-            `\\sqrt[${'x'.repeat(length - 10)}]{x}`,
-            '{x}'.repeat(length / 3),
-            `\\left(${'\\middle|'.repeat((length - 14) / 8)}\\right)`,
-        ];
-        for (const latex of inputs) {
-            const start = performance.now();
-            thrown(() => readLatex(latex));
-            expect({ latex: latex.slice(0, 12), ms: performance.now() - start < 1000 }).toEqual({
-                latex: latex.slice(0, 12),
-                ms: true,
-            });
+    const LENGTH = MATH_LIMITS.latexLength;
+    test.each([
+        ['letters and signs', 'x+'.repeat(LENGTH / 2)],
+        ['white space', `${' '.repeat(LENGTH - 1)}x`],
+        ['commands', '\\,'.repeat(LENGTH / 2)],
+        ['a text', `\\text{${'a'.repeat(LENGTH - 7)}}`],
+        ['a comment', `%${'x'.repeat(LENGTH - 1)}`],
+        ['an option', `\\sqrt[${'x'.repeat(LENGTH - 10)}]{x}`],
+        ['groups', '{x}'.repeat(LENGTH / 3)],
+        ['separators', `\\left(${'\\middle|'.repeat((LENGTH - 14) / 8)}\\right)`],
+    ])('as much of %s as the cap lets in reads in linear time', async (_what, latex) => {
+        const short = 'x+'.repeat(LENGTH / 40);
+        const readShort = () => {
+            for (let round = 0; round < 25; round++) thrown(() => readLatex(short));
+        };
+        // At most 0.9, and 5 or more where each token copies the rest of the input.
+        expect(await costRatio({ run: () => thrown(() => readLatex(latex)) }, { run: readShort })).toBeLessThan(2.2);
+    });
+});
+
+describe('commands nested without braces read without doubling the work at each level', () => {
+    const LEVELS = 12;
+    const MOST = 3000;
+    const nested = [...LATEX_COMMANDS].filter(([, command]) => command.arguments > 0).map(([name]) => name);
+
+    // Every walk looks its commands up: under 1,000 times here, and over 8,000 where a level walks its argument twice.
+    test.each(nested)('\\%s', async (name) => {
+        for (const latex of [
+            `${`\\${name}`.repeat(LEVELS)} x`,
+            `${`\\${name}\\bra`.repeat(LEVELS)} x`,
+            `${`\\braket\\${name}`.repeat(LEVELS)} x${'{b}'.repeat(LEVELS)}`,
+        ]) {
+            const lookups = await countCalls(
+                MOST,
+                (count) => count(spyOn(LATEX_COMMANDS, 'get')),
+                () => thrown(() => readLatex(latex)),
+            );
+            expect(lookups).toBeLessThanOrEqual(MOST);
         }
     });
 });

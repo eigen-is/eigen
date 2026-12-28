@@ -1,4 +1,5 @@
 import type { JSONContent } from '@tiptap/core';
+import { ODT_MIME } from '@workspace/lib/constants/mime';
 import type { ZipWriteEntry } from '../../lib/core/zip';
 import { MAX_DECOMPRESSED_BYTES, writeZip } from '../../lib/core/zip';
 import type { ReadDoc } from '../../lib/import/doc/blocks';
@@ -8,9 +9,8 @@ import { namespaceDeclarations } from '../../lib/odf/odf';
 
 // OpenDocument files built part by part, as another program or a hostile hand would, not by Eigen's own writer.
 
-export const ODT_TYPE = 'application/vnd.oasis.opendocument.text';
-
 const PREFIXES: OdfPrefix[] = [
+    'calcext',
     'chart',
     'config',
     'draw',
@@ -28,6 +28,11 @@ const PREFIXES: OdfPrefix[] = [
     'xlink',
 ];
 export const XMLNS = namespaceDeclarations(PREFIXES);
+
+export const manifestPart = (entries: string) => `<manifest:manifest${XMLNS}>${entries}</manifest:manifest>`;
+
+export const graphic = (name: string, properties: string) =>
+    `<style:style style:name="${name}" style:family="graphic"><style:graphic-properties ${properties}/></style:style>`;
 
 export type OdtParts = {
     // What office:text holds.
@@ -47,8 +52,12 @@ export type OdtParts = {
     files?: ZipWriteEntry[];
 };
 
-export function contentPart(body: string, automatic = ''): string {
-    return `<office:document-content${XMLNS}><office:automatic-styles>${automatic}</office:automatic-styles><office:body><office:text>${body}</office:text></office:body></office:document-content>`;
+export function contentPart(
+    body: string,
+    automatic = '',
+    kind: 'text' | 'spreadsheet' | 'presentation' = 'text',
+): string {
+    return `<office:document-content${XMLNS}><office:automatic-styles>${automatic}</office:automatic-styles><office:body><office:${kind}>${body}</office:${kind}></office:body></office:document-content>`;
 }
 
 export function stylesPart(common: string, layouts = '', masters = ''): string {
@@ -62,7 +71,7 @@ export function buildOdt({
     layouts,
     masters,
     settings,
-    mimetype = ODT_TYPE,
+    mimetype = ODT_MIME,
     manifest = '',
     files = [],
 }: OdtParts): Buffer {
@@ -79,14 +88,7 @@ export function buildOdt({
                           data: `<office:document-settings${XMLNS}><office:settings>${settings}</office:settings></office:document-settings>`,
                       },
                   ]),
-            ...(manifest === null
-                ? []
-                : [
-                      {
-                          name: 'META-INF/manifest.xml',
-                          data: `<manifest:manifest${XMLNS}>${manifest}</manifest:manifest>`,
-                      },
-                  ]),
+            ...(manifest === null ? [] : [{ name: 'META-INF/manifest.xml', data: manifestPart(manifest) }]),
             ...files,
         ]),
     );

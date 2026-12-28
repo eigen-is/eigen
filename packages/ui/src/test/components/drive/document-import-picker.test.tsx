@@ -149,6 +149,18 @@ test('the choice keeps the dialog contract', async () => {
     }
 });
 
+test.each<[ConvertTarget, string]>([
+    ['eigendoc', '.docx,.odt'],
+    ['eigensheets', '.xlsx,.ods'],
+    ['eigenslides', '.pptx,.odp'],
+])("the computer's file chooser for %s offers %s", async (target, accept) => {
+    const { unmount } = await renderInDocument(
+        createElement(DocumentImportPicker, { path, open: true, onOpenChange: () => {}, target }),
+    );
+    expect(document.querySelector('input[type="file"]')?.getAttribute('accept')).toBe(accept);
+    await unmount();
+});
+
 test('the picker before the choice says Select', async () => {
     const { unmount } = await renderInDocument(
         createElement(DocumentImportPicker, { path, open: true, onOpenChange: () => {}, target: 'eigenslides' }),

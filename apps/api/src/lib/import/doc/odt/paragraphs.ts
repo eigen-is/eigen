@@ -150,10 +150,19 @@ function isHidden(section: XmlElement): boolean {
     return display === 'none' || (display === 'condition' && saysHidden(section));
 }
 
+// The field that hides a paragraph stands in its text, so inside a span or a link too.
+function hidesParagraph(inline: XmlElement): boolean {
+    return (
+        odfChildren(inline, 'text:hidden-paragraph').some(saysHidden) ||
+        odfChildren(inline, 'text:span').some(hidesParagraph) ||
+        odfChildren(inline, 'text:a').some(hidesParagraph)
+    );
+}
+
 function readParagraph(reader: Reader, element: XmlElement, into: Block[], scope: Scope, place: Place): void {
     const chain = reader.styles.chain('paragraph', odfAttr(element, 'text:style-name'));
     if (chain.property('style:text-properties', 'text:display') === 'none') return;
-    if (odfChildren(element, 'text:hidden-paragraph').some(saysHidden)) return;
+    if (hidesParagraph(element)) return;
     const edges = readEdges(chain);
     // A header starts no page.
     const paged = scope.story === 'body';

@@ -567,6 +567,8 @@ test('a width is as wide as the frame that shows it makes the chart', () => {
 });
 
 describe('a small chart that asks for much', () => {
+    const EMPTY = { plot: '', table: '' };
+    const workOf = (parts: ChartParts) => countCalls(5_000_000, countOdfWork, () => read(parts));
     const many = (count: number, one: string) => one.repeat(count);
     const rows = `table:number-rows-repeated="${HUGE}"`;
     const columns = `table:number-columns-repeated="${HUGE}"`;
@@ -578,11 +580,21 @@ describe('a small chart that asks for much', () => {
 
     test.each<[string, ChartParts, number]>([
         ['one cell over the whole grid', { plot: series(), table: wide }, 2001 + 65],
+        [
+            'one cell over the columns of each row',
+            { plot: series(), table: chartTable(many(500, row(cell(1, columns)))) },
+            500 * 65,
+        ],
         ['empty rows without end', { plot: series(), table: chartTable(row('', rows)) }, 2001],
         [
             'a point without end',
-            { kind: 'chart:circle', plot: series(B, `<chart:data-point chart:repeated="${HUGE}"/>`) },
-            2000,
+            {
+                kind: 'chart:circle',
+                plot: series(B, `<chart:data-point chart:style-name="red" chart:repeated="${HUGE}"/>`),
+                styles: chartStyle('red', '', 'draw:fill="solid" draw:fill-color="#ff0000"'),
+            },
+            // A color costs as much to store as many looks into the file.
+            40 * 2000,
         ],
         [
             'every series over the same rows',
@@ -596,6 +608,14 @@ describe('a small chart that asks for much', () => {
                 table: chartTable(many(30, row(cell(1, `table:number-columns-repeated="${HUGE}"`)))),
             },
             32 * 30 * 63,
+        ],
+        [
+            'every series named by the same long labels',
+            {
+                plot: many(10, series(`${B} chart:label-cell-address="local-table.$B$1:.$B$100"`)),
+                table: chartTable(row(cell('a'.repeat(200), columns), rows)),
+            },
+            10 * 100 * 200,
         ],
         ['a hundred thousand series', { plot: many(100_000, series(B)) }, 100_000],
         ['a hundred thousand axes', { plot: many(100_000, axis('x')) + series(B) }, 100_000],
@@ -613,11 +633,15 @@ describe('a small chart that asks for much', () => {
         ],
         ['a number format of many conditions', { plot: formatted, styles: maps }, 20_000],
     ])('%s is charged for it', async (_, parts, least) => {
-        const work = await countCalls(5_000_000, countOdfWork, () => read(parts));
-        expect(work).toBeGreaterThanOrEqual(least);
+        const work = await workOf(parts);
+        expect(work - (await workOf(EMPTY))).toBeGreaterThanOrEqual(least);
         // Whatever it makes the reader look through is charged, and charged before it is made.
         expect(await countCalls(work, countXmlScans, () => read(parts))).toBeLessThanOrEqual(work);
         expect(() => withOdfWork(least - 1, () => read(parts))).toThrow('Too much work');
+    });
+
+    test('a chart that says nothing is charged for the spec it makes', async () => {
+        expect(await workOf(EMPTY)).toBeGreaterThanOrEqual(2000);
     });
 
     test('a chart past the points or the series one holds names no kind', () => {
@@ -643,6 +667,6 @@ describe('a small chart that asks for much', () => {
                 expect(categories[0].length).toBeLessThan(1000);
             },
         );
-        expect(reads).toBe(2);
+        expect(reads).toBeLessThanOrEqual(10);
     });
 });

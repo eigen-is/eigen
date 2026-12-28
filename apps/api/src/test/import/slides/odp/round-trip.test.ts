@@ -35,11 +35,21 @@ const SHAPE = { x: 200, y: 100, width: 400, height: 200, angle: 0 };
 const read = (odp: Uint8Array) => readOdp(odp, { maxMediaBytes: MAX_DECOMPRESSED_BYTES });
 
 // What a deck stores of the element, and what it stores after a trip through a file.
-function trip(element: NewVectorElement): { before: VectorElement; after: NewVectorElement; lost: string[] } {
+function trip(element: NewVectorElement): {
+    stated: string[];
+    before: VectorElement;
+    after: NewVectorElement;
+    lost: string[];
+} {
     const { odp, stored, lost } = writtenDeck([[element]], PICTURES);
     const { slides } = read(odp);
     expect(slides[0].elements.length).toBe(1);
-    return { before: stored[0][0], after: slides[0].elements[0], lost: lost.map(({ code }) => code) };
+    return {
+        stated: Object.keys(element),
+        before: stored[0][0],
+        after: slides[0].elements[0],
+        lost: lost.map(({ code }) => code),
+    };
 }
 
 const PLACE = ['x', 'y', 'width', 'height'] as const;
@@ -50,12 +60,13 @@ function expectSamePlace(before: VectorElement, after: NewVectorElement): void {
     expect(Math.cos(((Number(after.angle) - before.angle) * Math.PI) / 180)).toBeCloseTo(1, 6);
 }
 
-// The reader leaves out what a kind has no use for, so only what it says is compared.
-function expectSame(before: VectorElement, after: NewVectorElement, except: string[] = []): void {
+// The reader leaves out what a kind has no use for, so what it says is compared, and all the test's element states.
+function expectSame({ stated, before, after }: ReturnType<typeof trip>, except: string[] = []): void {
     expectSamePlace(before, after);
     const skipped = new Set<string>([...PLACE, 'angle', ...except]);
     const said = Object.entries(after).filter(([key]) => !skipped.has(key));
     expect(before).toMatchObject(Object.fromEntries(said));
+    expect(stated.filter((key) => !skipped.has(key) && !(key in after))).toEqual([]);
 }
 
 const middleOf = ({ x = 0, y = 0, width = 0, height = 0 }: NewVectorElement) =>
@@ -87,9 +98,10 @@ describe('a shape is the same after it', () => {
             { fill: solidFill('#ff8800'), strokeColor: '#112233', angle: 30 },
         ]) {
             const holdsText = kind.type !== 'path' || kind.closed;
-            const { before, after, lost } = trip({ ...SHAPE, ...kind, ...look, ...(holdsText && text) });
+            const made = trip({ ...SHAPE, ...kind, ...look, ...(holdsText && text) });
+            const { after, lost } = made;
             // Angles go through whole sixty-thousandths of a degree.
-            expectSame(before, after, ['startAngle', 'sweepAngle', ...(kind.closed === false ? ['fill'] : [])]);
+            expectSame(made, ['startAngle', 'sweepAngle', ...(kind.closed === false ? ['fill'] : [])]);
             for (const key of ['startAngle', 'sweepAngle'] as const)
                 if (key in kind) expect(Number(after[key])).toBeCloseTo(Number(kind[key]), 2);
             expect(lost).toEqual([]);
@@ -186,7 +198,7 @@ describe('a line is the same after it', () => {
 
     test.each(['none', 'arrow', 'triangle', 'circle'] as const)('an arrow with a head of the kind %s', (head) => {
         for (const angle of [0, 30]) {
-            const { before, after } = trip({
+            const made = trip({
                 ...SHAPE,
                 type: 'arrow',
                 points,
@@ -199,7 +211,8 @@ describe('a line is the same after it', () => {
                 strokeStyle: 'dotted',
                 fill: solidFill('transparent'),
             });
-            if (angle === 0) expectSame(before, after, ['fill']);
+            const { after } = made;
+            if (angle === 0) expectSame(made, ['fill']);
             // A turned line is the line between where its ends lie.
             expect(middleOf(after).x).toBeCloseTo(400, 1);
             expect(middleOf(after).y).toBeCloseTo(200, 1);
@@ -215,7 +228,7 @@ describe('a line is the same after it', () => {
         ['a curve', '[[0,200],[100,0],[300,200],[400,0]]', { elbow: false, roundness: 'round' }],
         ['a mirrored curve', '[[400,200],[300,0],[100,200],[0,0]]', { elbow: false, roundness: 'round' }],
     ])('%s with heads keeps its points', (_name, points, kind) => {
-        const { before, after, lost } = trip({
+        const made = trip({
             ...SHAPE,
             ...kind,
             type: 'arrow',
@@ -226,8 +239,9 @@ describe('a line is the same after it', () => {
             strokeWidth: 6,
             strokeStyle: 'dashed',
         });
+        const { lost } = made;
         // The reader pins an elbow's bends, so nothing moves them.
-        expectSame(before, after, ['fixedSegments']);
+        expectSame(made, ['fixedSegments']);
         expect(lost).toEqual([]);
     });
 });
@@ -251,15 +265,16 @@ describe('text is the same after it', () => {
     test.each(['left', 'center', 'right', 'justify'] as const)('set to the %s', (textAlign) => {
         const element = { ...SHAPE, ...text, type: 'rectangle', letterSpacing: 2, fontWeight: 'bold' } as const;
         for (const verticalAlign of ['top', 'center', 'bottom'] as const) {
-            const { before, after } = trip({ ...element, textAlign, verticalAlign, fontStyle: 'italic' });
-            expectSame(before, after);
+            const made = trip({ ...element, textAlign, verticalAlign, fontStyle: 'italic' });
+            const { after } = made;
+            expectSame(made);
             expect(after).toMatchObject({ textAlign, verticalAlign, fontWeight: 'bold', fontStyle: 'italic' });
         }
     });
 });
 
 test.each(['column', 'bar', 'line', 'area', 'pie', 'combo'] as const)('a %s chart is the same after it', (preset) => {
-    const { before, after, lost } = trip({
+    const made = trip({
         ...SHAPE,
         type: 'chart',
         ...newChartSpecParts(fileSample(preset)),
@@ -268,7 +283,9 @@ test.each(['column', 'bar', 'line', 'area', 'pie', 'combo'] as const)('a %s char
         strokeColor: '#112233',
         strokeWidth: 3,
     });
-    expectSame(before, after);
+    const { after, lost } = made;
+    // Only a sketch has a use for its seed, and no file keeps one.
+    expectSame(made, ['seed']);
     expect(after.type).toBe('chart');
     expect(lost).toEqual([]);
 });
@@ -336,20 +353,37 @@ test('the slides keep their order and their backgrounds, and the deck its size',
     expect(deck.page).toEqual({ slideWidth: 720, slideHeight: 405 });
 });
 
-// PowerPoint refuses a file in which two slides have no name.
+// PowerPoint refuses a file in which two slides have one name, or none.
 test('a slide without a name has a number for one in the file, and none after it', () => {
     const names = ['', 'A & "B"', '', ''];
-    const frames = names.map((name) => ({ name }));
-    const { odp } = writtenDeck([[], [], [], []], [], undefined, frames);
-    const content = openZip(Buffer.from(odp)).read('content.xml')?.toString() ?? '';
-    expect([...content.matchAll(/<draw:page draw:name="([^"]*)"/g)].map(([, name]) => name)).toEqual([
-        'page1',
-        'A &amp; &quot;B&quot;',
-        'page3',
-        'page4',
-    ]);
+    const { odp } = named(names);
+    expect(slideNamesOf(odp)).toEqual(['page1', 'A &amp; &quot;B&quot;', 'page3', 'page4']);
     expect(read(odp).slides.map(({ name }) => name)).toEqual(names);
 });
+
+test('a name another slide has is numbered in the file', () => {
+    expect(slideNamesOf(named(['Plan', 'Plan', 'page4', '', 'Plan']).odp)).toEqual([
+        'Plan',
+        'Plan (2)',
+        'page4',
+        'page4 (2)',
+        'Plan (3)',
+    ]);
+});
+
+const named = (names: string[]) =>
+    writtenDeck(
+        names.map(() => []),
+        [],
+        undefined,
+        names.map((name) => ({ name })),
+    );
+const slideNamesOf = (odp: Uint8Array) =>
+    [
+        ...(openZip(Buffer.from(odp)).read('content.xml')?.toString() ?? '').matchAll(
+            /<draw:page draw:name="([^"]*)"/g,
+        ),
+    ].map(([, name]) => name);
 
 test('a picture behind a slide fills it or fits in it as before, and one that is gone is counted', () => {
     const picture = (fit: 'cover' | 'contain', mediaName = 'plain.png') => ({

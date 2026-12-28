@@ -114,8 +114,8 @@ describe('reading text', () => {
         ['page <text:page-number>4</text:page-number>', 'page 4'],
         ['a<text:span text:style-name="Hidden">secret</text:span>b', 'ab'],
         ['a <text:variable-set text:display="none">secret</text:variable-set>b', 'a b'],
-        ['a<text:hidden-text text:is-hidden="true">secret</text:hidden-text>b', 'ab'],
-        ['a<text:hidden-text text:is-hidden="false">shown</text:hidden-text>b', 'ashownb'],
+        ['a<text:hidden-text text:is-hidden="true">shown</text:hidden-text>b', 'ashownb'],
+        ['a<text:hidden-text text:string-value="secret"/>b', 'ab'],
         ['a<text:chapter text:display="name">One</text:chapter>b', 'aOneb'],
         ['a<text:bookmark-start text:name="x"/>b<x:odd xmlns:x="urn:x">c</x:odd>', 'abc'],
         ['a<draw:frame/>b<text:note/>', 'a#b#'],
@@ -186,6 +186,7 @@ describe('reading text', () => {
         ['spaces, a few at a time', '<text:s text:c="1000"/>'.repeat(100)],
         ['a link every word spells out', link],
         ['a field that shows a long text', field],
+        ['a span in many others', '<text:span>'.repeat(400) + '</text:span>'.repeat(400)],
     ])('%s are charged each time they are made', (_name, inline) => {
         const fields = new Map([['text:page-number', 'x'.repeat(1000)]]);
         expect(() => withOdfWork(90_000, () => pieces(inline, undefined, fields))).toThrow('Too much work');

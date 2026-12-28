@@ -19,7 +19,9 @@ import type { PackageMedia } from '../../lib/export/export-image';
 import { writeOdp } from '../../lib/export/slides/odp/to-odp';
 import type { ReadDeck, ReadOptions } from '../../lib/import/slides/deck';
 import { readOdp } from '../../lib/import/slides/odp/from-odp';
-import { XMLNS } from './odf';
+import { contentPart, manifestPart, stylesPart } from './odf';
+
+export { graphic } from './odf';
 
 // Presentations built part by part, as another program or a hostile hand would, and decks written by Eigen's own
 // writer. The built slide is 960 by 540 pt, so a point in a file is 2 px on the frame.
@@ -59,15 +61,9 @@ export function buildOdp({
     return Buffer.from(
         writeZip([
             { name: 'mimetype', data: ODP_MIME, store: true },
-            {
-                name: 'content.xml',
-                data: `<office:document-content${XMLNS}><office:automatic-styles>${automatic}</office:automatic-styles><office:body><office:presentation>${pages}</office:presentation></office:body></office:document-content>`,
-            },
-            {
-                name: 'styles.xml',
-                data: `<office:document-styles${XMLNS}><office:styles>${common}</office:styles><office:automatic-styles>${layout}${masterAutomatic}</office:automatic-styles><office:master-styles>${masters}</office:master-styles></office:document-styles>`,
-            },
-            { name: 'META-INF/manifest.xml', data: `<manifest:manifest${XMLNS}>${manifest}</manifest:manifest>` },
+            { name: 'content.xml', data: contentPart(pages, automatic, 'presentation') },
+            { name: 'styles.xml', data: stylesPart(common, layout + masterAutomatic, masters) },
+            { name: 'META-INF/manifest.xml', data: manifestPart(manifest) },
             ...files,
         ]),
     );
@@ -76,9 +72,6 @@ export function buildOdp({
 export function readParts(parts: OdpParts, deck?: ReadOptions['deck']): ReadDeck {
     return readOdp(buildOdp(parts), { maxMediaBytes: MAX_DECOMPRESSED_BYTES, deck });
 }
-
-export const graphic = (name: string, properties: string) =>
-    `<style:style style:name="${name}" style:family="graphic"><style:graphic-properties ${properties}/></style:style>`;
 
 export const at = (x: number, y: number, width: number, height: number) =>
     `svg:x="${x}pt" svg:y="${y}pt" svg:width="${width}pt" svg:height="${height}pt"`;

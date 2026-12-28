@@ -312,6 +312,9 @@ function fileSeries(parts: Parts, item: Series, index: number, ptPerPx: number):
     };
 }
 
+// A slice's color is written into the spec, read back and checked.
+const SLICE_WORK = 40;
+
 // A pie's slices are its first series' points. One the file gives no color takes the palette's.
 function slicesOf({ styles }: Parts, { element }: Series): Map<number, string> {
     const colors = new Map<number, string>();
@@ -322,7 +325,9 @@ function slicesOf({ styles }: Parts, { element }: Series): Map<number, string> {
         const chain = styles.chain('chart', odfAttr(point, 'chart:style-name'));
         const { kind, color } = readFill((...names) => graphic(chain, ...names), styles);
         const own = kind === 'none' ? readStroke(chain, styles, 'solid')?.color : color;
-        if (own) for (let i = first; i < next; i++) colors.set(i, own);
+        if (!own) continue;
+        odfWork.charge((next - first) * SLICE_WORK);
+        for (let i = first; i < next; i++) colors.set(i, own);
     }
     return colors;
 }

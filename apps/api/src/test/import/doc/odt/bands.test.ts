@@ -2,14 +2,11 @@ import { describe, expect, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
 import type { OdtParts } from '../../../fixtures/odf';
 import { readParts, shapeOf } from '../../../fixtures/odf';
+import { PIXEL_PNG } from '../../../fixtures/pptx';
 
 // What an odt's headers and footers hold, read as the body is, by the styles that stand beside them in styles.xml.
 
-const PNG = Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-    'base64',
-);
-const files = [{ name: 'Pictures/a.png', data: PNG }];
+const files = [{ name: 'Pictures/a.png', data: PIXEL_PNG }];
 
 const LAYOUT =
     '<style:page-layout style:name="A"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" fo:margin="2cm"/></style:page-layout>';

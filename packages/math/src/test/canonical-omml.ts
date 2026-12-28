@@ -172,7 +172,7 @@ export const NORMALISATIONS: { reason: string; indices: number[]; apply: (row: C
             apply: eachCharacter((char) => char.replace(/\|b\|(double-struck|monospace)/, '|p|$1')),
         },
         {
-            reason: 'a space between math characters carries no style or colour',
+            reason: 'a space between math characters carries no style or color',
             indices: [41, 172],
             apply: eachCharacter((char) =>
                 /^[ \u2003\u2004\u2009\u205F]\|(?!nor)/u.test(char) ? `${char[0]}|p|roman` : char,

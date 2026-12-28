@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { costRatio } from '../../../lib/src/test/cost-ratio';
 import { MathError } from '../error';
 import { readLatex, writeLatex } from '../latex';
 import { MATHML_NAMESPACE, readMathml, writeMathml } from '../mathml';
@@ -286,13 +287,26 @@ function pasted(element: MathXmlElement, index = 0): MathXmlElement {
     return { ...element, ...name, children };
 }
 
-describe('every reader ends in a tree or a MathError, within its time budget', () => {
+// What reading forged inputs costs against reading ones a writer made.
+function forgedCost<T>(read: (input: T) => MathRow, forged: readonly T[], written: readonly T[]): Promise<number> {
+    const readAll = (inputs: readonly T[]) => () => {
+        for (const input of inputs)
+            try {
+                read(input);
+            } catch (error) {
+                if (!(error instanceof MathError)) throw error;
+            }
+    };
+    return costRatio({ run: readAll(forged) }, { run: readAll(written) });
+}
+
+describe('every reader ends in a tree or a MathError, for about what a written equation costs', () => {
     test.each<[string, Grammar, (root: MathXmlElement) => MathRow]>([
         ['readOmml', OMML, readOmml],
         ['readMathml', MATHML, readMathml],
         ['readMathml through an HTML DOM', MATHML, (root) => readMathml(pasted(root))],
-    ])('%s on 1,500 seeded element trees, one in five a damaged writer output', (name, grammar, read) => {
-        const start = performance.now();
+    ])('%s on 1,500 seeded element trees, one in five a damaged writer output', async (name, grammar, read) => {
+        const roots: MathXmlElement[] = [];
         let trees = 0;
         for (let seed = 1; seed <= 1500; seed++) {
             const random = seeded(seed);
@@ -301,12 +315,15 @@ describe('every reader ends in a tree or a MathError, within its time budget', (
                     ? damaged(grammar, grammar.written(generateTree(seed)), random)
                     : element(grammar, grammar.root, random, 1);
             if (settled(`${name} seed ${seed}`, () => read(root))) trees++;
+            roots.push(root);
         }
         expect(trees).toBeGreaterThan(1000);
-        expect(performance.now() - start).toBeLessThan(4000);
+        const written = Array.from({ length: 500 }, (_, index) => grammar.written(generateTree(index + 1)));
+        // About 1.
+        expect(await forgedCost(read, roots, written)).toBeLessThan(4);
     });
 
-    test('readLatex on 10,000 seeded token strings', () => {
+    test('readLatex on 10,000 seeded token strings', async () => {
         const TOKENS = [
             ..."xy1.2+-=(){}^_&'~%#$[]|",
             ...[' ', '\n', '\u00A0', '😀', '\u0000', '\uD800', '{x}', '{}', '\\\\', '\\ ', '\\,', '\\quad', '\\frac'],
@@ -321,10 +338,11 @@ describe('every reader ends in a tree or a MathError, within its time budget', (
             ...['\\braket{a|', '\\Braket', '\\ket*', '\\bra', '\\set{x|', '\\expval{A}', '\\mel', '\\ketbra'],
         ];
         const random = seeded(7);
-        const start = performance.now();
+        const typed = Array.from({ length: 10_000 }, () =>
+            Array.from({ length: 1 + Math.floor(random() * 12) }, () => pick(random, TOKENS)).join(''),
+        );
         let trees = 0;
-        for (let run = 0; run < 10_000; run++) {
-            const latex = Array.from({ length: 1 + Math.floor(random() * 12) }, () => pick(random, TOKENS)).join('');
+        for (const latex of typed) {
             const tree = settled(latex, () => readLatex(latex));
             if (!tree) continue;
             trees++;
@@ -332,12 +350,14 @@ describe('every reader ends in a tree or a MathError, within its time budget', (
             expect({ latex, tree: viaLatex(tree) }).toStrictEqual({ latex, tree });
         }
         expect(trees).toBeGreaterThan(1000);
-        expect(performance.now() - start).toBeLessThan(5000);
+        const written = Array.from({ length: 2_000 }, (_, index) => writeLatex(generateTree(index + 1)));
+        // About 0.9.
+        expect(await forgedCost(readLatex, typed, written)).toBeLessThan(4);
     });
 
     // Each writer's costliest unit, as many as the size bound admits: an enclose drawing every line around an empty row
-    // (MathML's and LaTeX's), a coloured operator in the longest font command with the longest symbol command, and
-    // coloured text of backslashes.
+    // (MathML's and LaTeX's), a colored operator in the longest font command with the longest symbol command, and
+    // colored text of backslashes.
     test('the largest admitted trees go through every writer and back; one unit more is an error', () => {
         const units = Math.floor((MATH_LIMITS.size - 1) / 2);
         const enclosures = (count: number) =>
@@ -403,7 +423,7 @@ const HOSTILE: MathRow[] = [
     ...HOSTILE_CHARS.map(marks),
     HOSTILE_TEXTS.map((text): MathNode => ({ kind: 'text', text })),
 ];
-// A colour a tree was handed that is no #RRGGBB.
+// A color a tree was handed that is no #RRGGBB.
 const FORGED_COLORS = ['red', '#F00', '#GG0000', '#FF00001', ' #FF0000', 'javascript:alert(1)', '" onclick="alert(1)'];
 const FORGED: MathRow[] = FORGED_COLORS.map((color) => [
     { kind: 'identifier', text: 'x', color },
@@ -412,12 +432,13 @@ const FORGED: MathRow[] = FORGED_COLORS.map((color) => [
 
 const MATHML_ELEMENTS = new Set([
     ...['math', 'semantics', 'annotation', 'mrow', 'mi', 'mn', 'mo', 'mtext', 'mspace', 'mfrac', 'msqrt', 'mroot'],
-    ...['msub', 'msup', 'msubsup', 'mmultiscripts', 'mprescripts', 'none', 'munder', 'mover', 'munderover'],
+    ...['msub', 'msup', 'msubsup', 'mmultiscripts', 'mprescripts', 'munder', 'mover', 'munderover'],
     ...['menclose', 'mtable', 'mtr', 'mtd'],
 ]);
 const MATHML_ATTRIBUTE_NAMES = new Set([
     ...['xmlns', 'encoding', 'mathvariant', 'mathcolor', 'stretchy', 'fence', 'separator', 'largeop', 'accent'],
     ...['accentunder', 'width', 'linethickness', 'bevelled', 'notation', 'displaystyle', 'columnalign'],
+    ...['lspace', 'rspace'],
 ]);
 
 function mathmlVocabulary(element: MathXmlElement): string[] {
@@ -453,7 +474,7 @@ describe('a writer’s output holds only its own vocabulary', () => {
         }
     });
 
-    test('a colour that is no #RRGGBB reaches no output', () => {
+    test('a color that is no #RRGGBB reaches no output', () => {
         for (const tree of FORGED) {
             expect(writeMathml(tree)).not.toContain('mathcolor');
             expect(writeOmml(tree)).not.toContain('w:color');

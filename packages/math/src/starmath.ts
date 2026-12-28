@@ -3,10 +3,11 @@
 // MathML, such as an arrow over two letters. ONLYOFFICE reads it too, so only words both know are written. Nothing
 // reads it back, as the MathML holds the equation.
 
+import { MathError } from './error';
 import { LATEX_COMMANDS } from './latex-commands';
 import { ACCENTS, LARGE_OPERATORS, MINUS, PRIME, toAlphanumeric } from './notation';
 import type { MathNode, MathRow, MathSpace, MathToken } from './tree';
-import { casesOf, defaultVariant, hexColor, isCluster } from './tree';
+import { casesOf, defaultVariant, hexColor, isCluster, MATH_LIMITS } from './tree';
 import { checkedXml } from './xml';
 
 // StarMath's word for the character a LaTeX command draws: `same` lists the commands it shares the name of.
@@ -174,12 +175,6 @@ function group(row: MathRow): string {
     return BRACED.has(row[0].kind) || /^[^\s~`]+$/.test(text) ? text : `{${text}}`;
 }
 
-// ONLYOFFICE draws a gap after a function name that stands in braces of its own.
-function writeBase(row: MathRow): string {
-    const [node] = row;
-    return row.length === 1 && node.kind === 'identifier' && isFunctionName(node) ? writeToken(node) : group(row);
-}
-
 function scripts(node: { sub?: MathRow; sup?: MathRow }, sub: string, sup: string): string {
     return `${node.sub ? ` ${sub} ${group(node.sub)}` : ''}${node.sup ? ` ${sup} ${group(node.sup)}` : ''}`;
 }
@@ -221,9 +216,12 @@ function writeEnclose({ notation, body }: Extract<MathNode, { kind: 'enclose' }>
     return lines + fenced;
 }
 
-// The alignments repeat over the columns. StarMath takes as many cells in every row.
+// The alignments repeat over the columns. StarMath takes as many cells in every row, so a short table with one long row
+// writes far more cells than its tree holds.
 function writeTable({ rows }: Extract<MathNode, { kind: 'table' }>, alignments: readonly string[]): string {
     const columns = Math.max(1, ...rows.map((cells) => cells.length));
+    if (rows.length * columns > MATH_LIMITS.size)
+        throw new MathError(`A table in StarMath holds at most ${MATH_LIMITS.size} cells`);
     const written = rows.map((cells) =>
         Array.from(
             { length: columns },
@@ -249,7 +247,7 @@ function writeNode(node: MathNode): string {
             return `{${numerator} ${node.line === 'bar' ? 'over' : 'wideslash'} ${denominator}}`;
         }
         case 'scripts':
-            return writeBase(node.base) + (node.pre ? scripts(node, 'lsub', 'lsup') : scripts(node, '_', '^'));
+            return group(node.base) + (node.pre ? scripts(node, 'lsub', 'lsup') : scripts(node, '_', '^'));
         case 'radical':
             return node.degree ? `nroot ${group(node.degree)} ${group(node.body)}` : `sqrt ${group(node.body)}`;
         case 'nary': {
@@ -261,7 +259,7 @@ function writeNode(node: MathNode): string {
         case 'fenced':
             return writeFenced(node);
         case 'function':
-            return `{${writeBase(node.name)} ${group(node.body)}}`;
+            return `{${group(node.name)} ${group(node.body)}}`;
         case 'accent': {
             const word = ACCENT_WORDS.get(node.accent);
             if (!word) return `${group(node.body)} csup ${quoted(ACCENTS.get(node.accent) ?? node.accent)}`;
@@ -278,7 +276,7 @@ function writeNode(node: MathNode): string {
             // The label of a brace stands beyond it.
             if (node.base.length === 1 && base.kind === 'brace' && base.position === node.position)
                 return writeBrace(base, node.limit);
-            return `${writeBase(node.base)} ${node.position === 'over' ? 'csup' : 'csub'} ${group(node.limit)}`;
+            return `${group(node.base)} ${node.position === 'over' ? 'csup' : 'csub'} ${group(node.limit)}`;
         }
         case 'enclose':
             return writeEnclose(node);
@@ -288,7 +286,7 @@ function writeNode(node: MathNode): string {
     }
 }
 
-// As every writer, it refuses a character XML can't hold rather than pass it on.
+// As every writer, it refuses a character XML can't hold rather than pass it on, and a table too large once filled.
 export function writeStarMath(row: MathRow): string {
     return checkedXml(writeRow(row));
 }

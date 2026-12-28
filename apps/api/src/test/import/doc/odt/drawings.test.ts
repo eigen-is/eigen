@@ -5,13 +5,10 @@ import { markedJpeg } from '../../../fixtures/marked-jpeg';
 import type { OdtParts } from '../../../fixtures/odf';
 import { readParts, shapeOf, shapeOfParts } from '../../../fixtures/odf';
 import { cell, chartContent, chartEntry, chartFile, chartTable, row, series } from '../../../fixtures/odf-charts';
+import { PIXEL_PNG } from '../../../fixtures/pptx';
 
-const PNG = Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-    'base64',
-);
 const files = [
-    { name: 'Pictures/a.png', data: PNG },
+    { name: 'Pictures/a.png', data: PIXEL_PNG },
     { name: 'Pictures/b.svg', data: '<svg xmlns="http://www.w3.org/2000/svg"/>' },
 ];
 const AUTOMATIC = [
@@ -71,7 +68,7 @@ describe('pictures', () => {
     ])('%s', (_name, body, shape) => {
         const result = read(body);
         expect(result.shape).toBe(shape);
-        expect(result.media.map(({ contentType, data }) => [contentType, data.equals(PNG)])).toEqual([
+        expect(result.media.map(({ contentType, data }) => [contentType, data.equals(PIXEL_PNG)])).toEqual([
             ['image/png', true],
         ]);
         expect(result.warnings).toEqual([]);

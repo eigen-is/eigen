@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { MathError } from '../error';
 import { writeStarMath } from '../starmath';
 import type { MathNode, MathRow } from '../tree';
+import { MATH_LIMITS } from '../tree';
 import { generateTree } from './generate';
 import { letter } from './parse';
 
@@ -151,7 +152,7 @@ describe('writeStarMath', () => {
             'left lbrace x mline x right rbrace left [ x "│" x right ]',
         ],
         ['a fence StarMath has no word for', fenced('⟮', ''), '"⟮" x'],
-        ['a function', [{ kind: 'function', name: letter('sin'), body: sum('x', 'y') }], '{func sin {x + y}}'],
+        ['a function', [{ kind: 'function', name: letter('sin'), body: sum('x', 'y') }], '{{func sin} {x + y}}'],
         [
             'a function with a limit',
             [
@@ -161,7 +162,7 @@ describe('writeStarMath', () => {
                     body: X,
                 },
             ],
-            '{{func lim csub x} x}',
+            '{{{func lim} csub x} x}',
         ],
         [
             'an accent over one letter or more',
@@ -269,6 +270,17 @@ describe('writeStarMath', () => {
         expect(accents.map((accent) => writeStarMath(over(accent, X))).join(' ')).toBe(
             'grave x acute x hat x tilde x bar x bar x breve x dot x ddot x dddot x circle x check x harpoon x vec x',
         );
+    });
+
+    test('a table that passes the size bound once its rows are filled is refused', () => {
+        const ragged = (columns: number): MathNode => ({
+            kind: 'table',
+            layout: 'matrix',
+            rows: [Array.from({ length: columns }, () => X), ...Array.from({ length: 99 }, () => [X])],
+        });
+        const widest = MATH_LIMITS.size / 100;
+        expect(writeStarMath([ragged(widest)]).split(' # ').length).toBe(100 * (widest - 1) + 1);
+        expect(() => writeStarMath([ragged(widest + 1)])).toThrow(MathError);
     });
 
     test('a character XML cannot hold is refused', () => {

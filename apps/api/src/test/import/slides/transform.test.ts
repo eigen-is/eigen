@@ -1,4 +1,4 @@
-import { describe, expect, spyOn, test } from 'bun:test';
+import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import type { VectorElement } from '@workspace/lib/vector';
 import {
     DEFAULT_SCENE_META,
@@ -19,6 +19,8 @@ import { box, buildPptx, cxn, graphicFrame, PIXEL_PNG, PX, para, pic, rel, solid
 import { rejectionOf } from '../../rejection-test-helpers';
 
 // pptx bytes → the transform's update → the deck writer: what a deck holds after a Convert and after an Import.
+
+afterEach(() => mock.restore());
 
 const JOB = { sourceFormat: 'pptx' as const, maxMediaBytes: 35 * 1024 * 1024 };
 

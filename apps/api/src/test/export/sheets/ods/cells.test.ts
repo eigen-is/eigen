@@ -1,10 +1,8 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { fittedRowHeight, SHEET_DEFAULT_FONT_SIZE } from '@workspace/lib/sheets';
 import { BATCH_CHARS } from '../../../../lib/export/sheets/book';
-import { lookLayout } from '../../../../lib/export/sheets/looks';
-import { rowsXml } from '../../../../lib/export/sheets/ods/cells';
-import { styleRegistry } from '../../../../lib/export/sheets/ods/styles';
 import { readOds } from '../../../../lib/import/sheets/ods/from-ods';
+import * as odfPackage from '../../../../lib/odf/package';
 import { importedBook, lineAt } from '../../../fixtures/imported-sheets';
 import { exportOds, writtenContent } from '../../../fixtures/ods';
 import type { SheetSpec } from '../../../fixtures/sheets-book';
@@ -70,20 +68,10 @@ describe('the rows of a sheet', () => {
     test('are handed over in pieces, none much larger than a batch', () => {
         const text = 'x'.repeat(BATCH_CHARS / 100);
         const cells = Object.fromEntries(Array.from({ length: 250 }, (_, row) => [`A${row + 1}`, text]));
-        const [sheet] = bookOf({ cells }).sheets();
-        const context = {
-            styles: styleRegistry(() => {}),
-            frames: new Map(),
-            links: new Map(),
-            multiline: new Set<number>(),
-            fitted: new Map(),
-            rich: new Set<number>(),
-            anchors: new Map(),
-            rules: [],
-            lost: () => {},
-            sheetName: () => undefined,
-        };
-        const batches = [...rowsXml(sheet, lookLayout(sheet), context)];
+        using written = spyOn(odfPackage, 'writePackage');
+        exportOds(bookOf({ cells }));
+        const [{ content }] = written.mock.calls[0];
+        const batches = typeof content === 'function' ? [...content()] : [];
         expect(batches.length).toBeGreaterThan(2);
         for (const batch of batches) expect(batch.length).toBeLessThan(1.1 * BATCH_CHARS);
     });

@@ -108,7 +108,7 @@ function token(random: Random): MathNode {
 }
 
 function row(random: Random, depth: number, nonEmpty = false, equationCell = false): MathRow {
-    const nodes: MathRow = [];
+    const nodes: MathNode[] = [];
     const length = Math.floor(random() * 4) + (nonEmpty ? 1 : 0);
     while (nodes.length < length) {
         const next = node(random, depth);

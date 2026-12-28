@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
 import { readChartSpec } from '@workspace/lib/charts';
+import { ODT_MIME } from '@workspace/lib/constants/mime';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { ConvertResult, DocumentImportOptions, ImportResult } from '@workspace/lib/types/drive-convert';
 import { SSEventType } from '@workspace/lib/types/sse';
@@ -28,7 +29,7 @@ import {
     GOLDEN_DOCX_LINK,
     nodesOfType,
 } from '../fixtures/golden-docx';
-import { buildOdt, ODT_TYPE, shapeOf } from '../fixtures/odf';
+import { buildOdt, shapeOf } from '../fixtures/odf';
 import { chartContent, chartEntry, chartFile } from '../fixtures/odf-charts';
 import { buildDeclaredSizeBombZip } from '../fixtures/zip-bomb';
 import { rejectionOf } from '../rejection-test-helpers';
@@ -664,8 +665,8 @@ describe('an odt takes the path a docx takes', () => {
         const uploaded = await upload(await buildGoldenDocx(TEST_PNG_BYTES), 'golden.docx');
         const { path: source } = await assertJson<ConvertResult>(await convertRequest(uploaded.id));
         const download = await exportRequest(ctx.alice.user, mountId, source.id, 'odt');
-        expect(download.headers.get('content-type')).toBe(ODT_TYPE);
-        const odt = await upload(await download.arrayBuffer(), 'golden-again.odt', ODT_TYPE);
+        expect(download.headers.get('content-type')).toBe(ODT_MIME);
+        const odt = await upload(await download.arrayBuffer(), 'golden-again.odt', ODT_MIME);
         const { path: converted, summary } = await assertJson<ConvertResult>(await convertRequest(odt.id));
         expect([converted.name, summary]).toEqual(['golden-again.eigendoc', null]);
         expect(shapeOf(await readDocJson(converted.id))).toBe(shapeOf(await readDocJson(source.id)));
@@ -683,7 +684,7 @@ describe('an odt takes the path a docx takes', () => {
         const file = toTransferableBuffer(
             buildOdt({ body, manifest: chartEntry(), files: [chartFile(chartContent({ title: 'Sales' }))] }),
         );
-        const uploaded = await upload(file, 'chart.odt', ODT_TYPE);
+        const uploaded = await upload(file, 'chart.odt', ODT_MIME);
         const { path: source, summary } = await assertJson<ConvertResult>(await convertRequest(uploaded.id));
         const download = await exportRequest(ctx.alice.user, mountId, source.id, 'odt');
         const target = await createDoc('chart-target');
@@ -722,7 +723,7 @@ describe('an odt takes the path a docx takes', () => {
         ],
     ])('%s is refused by what it is, and no document is made', async (_name, parts, message) => {
         const name = `refused-${crypto.randomUUID()}`;
-        const uploaded = await upload(toTransferableBuffer(buildOdt(parts)), `${name}.odt`, ODT_TYPE);
+        const uploaded = await upload(toTransferableBuffer(buildOdt(parts)), `${name}.odt`, ODT_MIME);
         const res = await convertRequest(uploaded.id);
         expect([res.status, await res.text()]).toEqual([400, message]);
         const { mount } = await (await getHome(ctx.alice.user.id)).drive.resolveFile(mountId, uploaded.id);

@@ -17,8 +17,6 @@ const words = (inner: string, attributes = '') =>
 const custom = (path: string, formulas: string[] = [], attributes = '', text = '') =>
     `<draw:custom-shape draw:style-name="Red" ${BOX}>${text}<draw:enhanced-geometry svg:viewBox="0 0 100 100" draw:enhanced-path="${path}" ${attributes}>${formulas.map((formula, i) => `<draw:equation draw:name="f${i}" draw:formula="${formula}"/>`).join('')}</draw:enhanced-geometry></draw:custom-shape>`;
 const NUMBER = '<text:page-number/>';
-// What a master draws again for each of its slides.
-const numbered = (shapes: string): OdpParts => ({ masters: masterPage(shapes), pages: page('').repeat(500) });
 const pathOf = (path: string, formulas?: string[]) => {
     const [shape] = readParts({ shapes: custom(path, formulas), automatic: RED }).slides[0].elements;
     return 'path' in shape ? shape.path : undefined;
@@ -32,20 +30,13 @@ describe('a file that asks for more than a deck holds is refused', () => {
             { masters: masterPage(`<draw:rect ${BOX}/>`.repeat(101)), pages: page('').repeat(200) },
         ],
         [
-            'a number beside many empty spans, on many slides',
-            numbered(words(p(`${NUMBER}${'<text:span/>'.repeat(3000)}`))),
-        ],
-        [
             'a number on a long path',
-            numbered(
-                `<draw:path ${BOX} svg:viewBox="0 0 9 9" svg:d="M0 0${'L9 9'.repeat(10_500)}">${p(NUMBER)}</draw:path>`,
-            ),
-        ],
-        [
-            'a number on a long route',
-            numbered(
-                `<draw:connector svg:x2="9pt" svg:y2="9pt" svg:d="M0 0${'L9 9'.repeat(10_500)}">${p(NUMBER)}</draw:connector>`,
-            ),
+            {
+                masters: masterPage(
+                    `<draw:path ${BOX} svg:viewBox="0 0 9 9" svg:d="M0 0${'L9 9'.repeat(10_500)}">${p(NUMBER)}</draw:path>`,
+                ),
+                pages: page('').repeat(500),
+            },
         ],
         [
             'an outline of a long name, whose second level every paragraph asks for',
@@ -55,6 +46,14 @@ describe('a file that asks for more than a deck holds is refused', () => {
                     `<text:list><text:list-item><text:list><text:list-item>${p('a').repeat(200)}</text:list-item></text:list></text:list-item></text:list>`,
                     `presentation:style-name="${'n'.repeat(200_000)}-outline1"`,
                 ),
+            },
+        ],
+        [
+            'long notes on every slide, of quotes that take five characters each in HTML',
+            {
+                pages: page(
+                    `<presentation:notes>${words(p("'".repeat(13_000)), 'presentation:class="notes"')}</presentation:notes>`,
+                ).repeat(500),
             },
         ],
         [
@@ -84,6 +83,14 @@ describe('what each slide reads again is charged again', () => {
     test.each<[string, (slides: number) => OdpParts, number]>([
         ['groups without a shape', (slides) => ({ pages: page('<draw:g/>'.repeat(1000)).repeat(slides) }), 1000],
         ['the blocks beside a number', master(words(p(NUMBER) + '<text:x/>'.repeat(3000))), 3000],
+        ['the empty spans beside a number', master(words(p(NUMBER + '<text:span/>'.repeat(3000)))), 3000],
+        [
+            'the route of a connector with a number',
+            master(
+                `<draw:connector svg:x2="9pt" svg:y2="9pt" svg:d="M0 0${'L9 9'.repeat(10_500)}">${p(NUMBER)}</draw:connector>`,
+            ),
+            42_000,
+        ],
         ['the white space around a number', master(words(p(NUMBER + ' '.repeat(42_000)))), 42_000],
         [
             'the modifiers of a shape with a number',

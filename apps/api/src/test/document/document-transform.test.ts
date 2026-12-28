@@ -1613,8 +1613,8 @@ describe('document transform (eigenvector)', () => {
 
 describe('document transform (export failure)', () => {
     test.each([
-        ['doc', ['docx', 'pdf', 'html']],
-        ['sheets', ['xlsx', 'pdf', 'html']],
+        ['doc', ['docx', 'odt', 'pdf', 'html']],
+        ['sheets', ['xlsx', 'ods', 'pdf', 'html']],
         ['slides', ['pptx', 'odp', 'pdf', 'html']],
         ['vector', ['pdf']],
     ] as const)(

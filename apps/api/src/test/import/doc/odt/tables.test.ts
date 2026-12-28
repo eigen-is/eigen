@@ -3,7 +3,7 @@ import type { JSONContent } from '@tiptap/core';
 import { EditorState } from '@tiptap/pm/state';
 import { fixTables } from '@tiptap/pm/tables';
 import { MAX_MERGED_ROWS } from '../../../../lib/import/doc/table-grid';
-import { readParts, shapeOfParts } from '../../../fixtures/odf';
+import { readParts, shapeOf, shapeOfParts } from '../../../fixtures/odf';
 
 const column = (style: string, attributes = '') => `<table:table-column table:style-name="${style}" ${attributes}/>`;
 const width = (name: string, value: string) =>
@@ -305,12 +305,12 @@ test('a table in a cell fits the room the cell has', () => {
     expect(nested?.attrs?.['colwidth']).toEqual([168]);
 });
 
-test('a long table that merges is split where the editor would open it slowly', () => {
-    const rows = Array.from({ length: MAX_MERGED_ROWS + 2 }, (_, index) =>
-        row(index === MAX_MERGED_ROWS - 1 ? cell('a', spans(1, 3)) : index > MAX_MERGED_ROWS - 1 ? COVERED : cell('b')),
-    );
-    const tables: JSONContent[] = readParts({ body: table(rows.join('')) }).doc.toJSON().content;
-    expect(tables.map(({ content }) => content?.length)).toEqual([MAX_MERGED_ROWS, 2]);
+test('a long table that merges is split where the editor would open it slowly, each cell in its own column', () => {
+    const above = row(cell('b') + cell('c')).repeat(MAX_MERGED_ROWS - 1);
+    const merged = row(cell('a', spans(1, 3)) + cell('c')) + row(COVERED + cell('c')).repeat(2);
+    const [first, second] = readParts({ body: table(above + merged) }).doc.children;
+    expect(first.childCount).toBe(MAX_MERGED_ROWS);
+    expect(shapeOf(second.toJSON())).toBe('table[tr[td[p[]] td[p[c]]] tr[td[p[]] td[p[c]]]]');
 });
 
 test('cells that repeat each number their list by the item the table stands in', () => {

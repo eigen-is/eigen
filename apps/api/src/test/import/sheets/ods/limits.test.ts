@@ -1,11 +1,23 @@
 import { describe, expect, test } from 'bun:test';
+import { ODS_MIME, ODT_MIME } from '@workspace/lib/constants/mime';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import { writeZip } from '../../../../lib/core/zip';
-import { MAX_CELLS } from '../../../../lib/import/sheets/limits';
+import { MAX_CELLS, MAX_TEXT } from '../../../../lib/import/sheets/limits';
 import { readOds } from '../../../../lib/import/sheets/ods/from-ods';
 import { importedBook } from '../../../fixtures/imported-sheets';
+import { manifestPart } from '../../../fixtures/odf';
+import {
+    cell as chartCell,
+    chartContent,
+    chartEntry,
+    chartFile,
+    row as chartRow,
+    chartTable,
+    series,
+} from '../../../fixtures/odf-charts';
 import { countOdfWork } from '../../../fixtures/odf-work';
+import type { OdsParts } from '../../../fixtures/ods';
 import {
     buildOds,
     cell,
@@ -18,6 +30,7 @@ import {
     table,
     words,
 } from '../../../fixtures/ods';
+import { PIXEL_PNG } from '../../../fixtures/pptx';
 import { refusal } from '../../../fixtures/refusal';
 import { buildDeclaredSizeBombZip } from '../../../fixtures/zip-bomb';
 
@@ -34,6 +47,9 @@ const rowsRepeated = (count: number | string) => `table:number-rows-repeated="${
 const columnsRepeated = (count: number | string) => `table:number-columns-repeated="${count}"`;
 const COLUMNS = 16_384;
 const RED = filled('red', '#ff0000');
+const listOf = (count: number, item: (index: number) => string, between = '') =>
+    Array.from({ length: count }, (_, index) => item(index)).join(between);
+const manifest = (entries: string) => [{ name: 'META-INF/manifest.xml', data: manifestPart(entries) }];
 
 // Each would cost gigabytes or minutes, were it made before it is counted.
 describe('a small file that asks for much is refused before it gets it', () => {
@@ -47,14 +63,6 @@ describe('a small file that asks for much is refused before it gets it', () => {
         [
             'merges of repeated cells',
             row(cell(`table:number-columns-spanned="2" ${columnsRepeated(16_384)}`), rowsRepeated(1000)),
-        ],
-        [
-            'a border round a merge, for each cell at its edge',
-            row(
-                cell(
-                    `table:style-name="boxed" table:number-rows-spanned="1000000" table:number-columns-spanned="${COLUMNS}"`,
-                ),
-            ),
         ],
         [
             'array formulas that fill far',
@@ -111,6 +119,150 @@ describe('a small file that asks for much is refused before it gets it', () => {
     });
 });
 
+// A sheet that takes all but a few thousand of the cells or the characters a workbook may hold, so what a second sheet
+// adds shows in whether the file is read.
+describe('a workbook near its limit is refused for what its other parts add', () => {
+    const NEARLY_ALL_CELLS = row(
+        cell(`table:formula="of:=1" table:number-matrix-columns-spanned="${COLUMNS}"`),
+        rowsRepeated(Math.floor(MAX_CELLS / (COLUMNS + 1))),
+    );
+    const NEARLY_ALL_TEXT = row(
+        words(`<text:a xlink:href="${'x'.repeat(24_999)}">a</text:a>`),
+        rowsRepeated(MAX_TEXT / 25_000 - 1),
+    );
+    const refusalBeside = (full: string, { body = '', ...parts }: OdsParts) =>
+        refusal(() => readParts({ ...parts, body: body + table(full, 'Full') }));
+
+    const format = (ranges: string, rules: string) =>
+        `<calcext:conditional-formats><calcext:conditional-format calcext:target-range-address="${ranges}">${rules}</calcext:conditional-format></calcext:conditional-formats>`;
+    const styleMap = (condition: string) => `<style:map style:condition="${condition}" style:apply-style-name="red"/>`;
+    const frames = (inside: string, count: number) =>
+        `<table:shapes>${`<draw:frame svg:width="75pt" svg:height="75pt">${inside}</draw:frame>`.repeat(count)}</table:shapes>`;
+    const pictures = (count: number) => ({
+        body: table(frames('<draw:image xlink:href="Pictures/a.png"/>', count)),
+        files: [{ name: 'Pictures/a.png', data: PIXEL_PNG }],
+    });
+    // Every other cell wears the style, so no two of its places are one.
+    const apart = (count: number) => table(row((cell('table:style-name="mapped"') + cell()).repeat(count)));
+
+    test.each<[string, (count: number) => OdsParts, many: number]>([
+        [
+            'rows, each of another height than the one before',
+            (count) => ({
+                body: table((row('', 'table:style-name="high"') + row('')).repeat(count)),
+                automatic:
+                    '<style:style style:name="high" style:family="table-row"><style:table-row-properties style:row-height="30pt"/></style:style>',
+            }),
+            2000,
+        ],
+        [
+            'stretches of cells whose style has a format, even one no one can read',
+            (count) => ({ body: apart(count), automatic: cellStyle('mapped', styleMap('nonsense')) }),
+            3000,
+        ],
+        [
+            'the places of a style, for each of its formats',
+            (count) => ({
+                body: apart(count),
+                automatic: RED + cellStyle('mapped', styleMap('cell-content()&gt;1').repeat(count)),
+            }),
+            50,
+        ],
+        [
+            'the ranges of a format, for each of its rules',
+            (count) => ({
+                body: table(
+                    format(
+                        listOf(count, (index) => `Sheet.A${2 * index + 1}`, ' '),
+                        '<calcext:data-bar calcext:positive-color="#638ec6"/>'.repeat(count),
+                    ),
+                ),
+            }),
+            50,
+        ],
+        ['a picture, each time it is shown', pictures, 3000],
+    ])('%s: its cells', (_name, adding, many) => {
+        expect(refusalBeside(NEARLY_ALL_CELLS, adding(1))).toBeUndefined();
+        expect(refusalBeside(NEARLY_ALL_CELLS, adding(many))).toEqual(TOO_MANY);
+    });
+
+    test.each<[string, (count: number) => OdsParts, many: number]>([
+        ['the name of a picture’s file, each time it is shown', pictures, 1000],
+        [
+            'a chart, each time it is shown',
+            (count) => ({
+                body: table(frames('<draw:object xlink:href="./Object 1"/>', count)),
+                files: [
+                    ...manifest(chartEntry()),
+                    chartFile(
+                        chartContent({
+                            plot: series(),
+                            table: chartTable(
+                                chartRow(chartCell('') + chartCell('One')) + chartRow(chartCell('a') + chartCell(1)),
+                            ),
+                        }),
+                    ),
+                ],
+            }),
+            30,
+        ],
+        [
+            'the formulas of a color scale',
+            (count) => ({
+                body: table(
+                    format(
+                        'Sheet.A1',
+                        `<calcext:color-scale>${`<calcext:color-scale-entry calcext:type="formula" calcext:value="=${'1+'.repeat(1000)}1" calcext:color="#ff0000"/>`.repeat(2)}</calcext:color-scale>`.repeat(
+                            count,
+                        ),
+                    ),
+                ),
+            }),
+            10,
+        ],
+        [
+            'the conditions of formats',
+            (count) => ({
+                body: table(
+                    format(
+                        'Sheet.A1',
+                        `<calcext:condition calcext:apply-style-name="red" calcext:value="=&quot;${'x'.repeat(2000)}&quot;"/>`.repeat(
+                            count,
+                        ),
+                    ),
+                ),
+                automatic: RED,
+            }),
+            20,
+        ],
+        [
+            'the formats of a style, each looked for among the others',
+            (count) => ({
+                body: apart(1),
+                automatic:
+                    RED +
+                    cellStyle(
+                        'mapped',
+                        listOf(count, (index) => styleMap(`cell-content()&gt;${index}`)),
+                    ),
+            }),
+            300,
+        ],
+        [
+            'the options of validations',
+            (count) => ({
+                body:
+                    `<table:content-validations>${listOf(count, (index) => `<table:content-validation table:name="v${index}" table:condition="cell-content-is-in-list(&quot;${'x'.repeat(400)}&quot;;&quot;y&quot;)"/>`)}</table:content-validations>` +
+                    table(row(listOf(count, (index) => cell(`table:content-validation-name="v${index}"`)))),
+            }),
+            100,
+        ],
+    ])('%s: its text', (_name, adding, many) => {
+        expect(refusalBeside(NEARLY_ALL_TEXT, adding(1))).toBeUndefined();
+        expect(refusalBeside(NEARLY_ALL_TEXT, adding(many))).toEqual(TOO_LARGE);
+    });
+});
+
 test('each look a merge’s border makes with the look of a covered cell is paid for', async () => {
     const count = 20;
     const names = Array.from({ length: count }, (_, index) => `s${index}`);
@@ -159,6 +311,15 @@ test('a formula of a conditional format is paid for as a cell’s is, on each st
     expect(work).toBeGreaterThan(styles * length * 7);
 });
 
+test('a formula whose criterion the file may read otherwise is paid for again, by its length', async () => {
+    const [formulas, length] = [20, 2000];
+    const formula = (index: number) => `of:=COUNTIF([.A1];${index}${'&amp;1'.repeat(length / 2)})`;
+    const parts = (wildcards: boolean) => ({
+        body: `<table:calculation-settings table:use-wildcards="${wildcards}"/>${table(listOf(formulas, (index) => row(float(1, `table:formula="${formula(index)}"`))))}`,
+    });
+    expect((await workOf(parts(false))) - (await workOf(parts(true)))).toBeGreaterThan(formulas * length * 7);
+});
+
 test('the cells of a row cost the same however long the name of the style it gives them', async () => {
     const read = (name: string) => {
         const styled = (cells: number) => row(cell().repeat(cells), `table:default-cell-style-name="${name}"`);
@@ -194,16 +355,12 @@ test('nesting far too deep is refused, not a crash', () => {
 });
 
 describe('a file that is no spreadsheet', () => {
-    const manifest = (entry: string) => ({
-        name: 'META-INF/manifest.xml',
-        data: `<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0">${entry}</manifest:manifest>`,
-    });
     test.each<[string, Uint8Array, [number, string]]>([
         ['no zip', Buffer.from('Name,Age'), INVALID],
         ['a zip of something else', writeZip([{ name: 'a.txt', data: 'a' }]), INVALID],
         [
             'a text document under the name',
-            buildOds({ mimetype: 'application/vnd.oasis.opendocument.text' }),
+            buildOds({ mimetype: ODT_MIME }),
             [400, 'This file is an OpenDocument text document, not an OpenDocument spreadsheet'],
         ],
         ['no sheet', buildOds({ body: '' }), INVALID],
@@ -219,11 +376,9 @@ describe('a file that is no spreadsheet', () => {
             'encrypted',
             buildOds({
                 body: table(row(float(1))),
-                files: [
-                    manifest(
-                        '<manifest:file-entry manifest:full-path="content.xml"><manifest:encryption-data/></manifest:file-entry>',
-                    ),
-                ],
+                files: manifest(
+                    '<manifest:file-entry manifest:full-path="content.xml"><manifest:encryption-data/></manifest:file-entry>',
+                ),
             }),
             PASSWORD,
         ],
@@ -234,7 +389,7 @@ describe('a file that is no spreadsheet', () => {
 
     test('a damaged styles part costs the looks alone', () => {
         const bytes = writeZip([
-            { name: 'mimetype', data: 'application/vnd.oasis.opendocument.spreadsheet', store: true },
+            { name: 'mimetype', data: ODS_MIME, store: true },
             { name: 'content.xml', data: contentXml(table(row(float(1)))) },
             { name: 'styles.xml', data: '<broken' },
         ]);

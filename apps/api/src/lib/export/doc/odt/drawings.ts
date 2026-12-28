@@ -15,6 +15,7 @@ import {
     readChartAttrs,
     readFigureAttrs,
     twipsToPt,
+    unlessRefused,
 } from '@workspace/lib/docs/eigendoc';
 import { parseCrop } from '@workspace/lib/vector';
 import { escapeXmlText } from '@workspace/lib/xml';
@@ -220,12 +221,10 @@ const MAX_OBJECT_ENTRIES = MAX_ZIP_ENTRIES / 2;
 export function equationXml(node: JSONContent, { pkg }: Context): string | undefined {
     if (pkg.objects.length >= MAX_OBJECT_ENTRIES) return undefined;
     const { row, display } = readStoredEquation(node.attrs ?? {});
-    // LibreOffice draws the StarMath, and from MathML no accent. The first child holds the whole equation in one row.
-    const starMath = `<annotation encoding="StarMath 5.0">${escapeXmlText(writeStarMath(row))}</annotation>`;
-    const math = equationMathml(row, display)
-        .replace(/^<math[^>]*>/, '$&<semantics><mrow>')
-        .replace(/<\/math>$/, (end) => `</mrow>${starMath}</semantics>${end}`);
-    const object = addObject(pkg.objects, 'formula', math);
+    // LibreOffice draws the StarMath, and from MathML no accent. StarMath refuses a matrix too large for it.
+    const mathml =
+        unlessRefused(() => equationMathml(row, display, writeStarMath(row))) ?? equationMathml(row, display);
+    const object = addObject(pkg.objects, 'formula', mathml);
     return `<draw:frame draw:style-name="${FORMULA_STYLE}" text:anchor-type="as-char">${object}</draw:frame>`;
 }
 

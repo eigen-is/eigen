@@ -108,7 +108,7 @@ const isClassed = (element: MathXmlElement | undefined, texClass: string) =>
 const isApplication = (element: MathXmlElement | undefined) =>
     is(element, 'mo') && trimXmlSpace(textOf(element)) === FUNCTION_APPLICATION;
 
-// A colour is #RRGGBB, #RGB or a CSS name; anything else is none, so a forged one reaches no writer.
+// A color is #RRGGBB, #RGB or a CSS name; anything else is none, so a forged one reaches no writer.
 function colorOf(value: string | undefined): string | undefined {
     if (value === undefined) return undefined;
     const hex = /^#[0-9A-Fa-f]{3}$/.test(value) ? value.replace(/[0-9A-Fa-f]/g, '$&$&') : value;
@@ -636,6 +636,10 @@ function scriptTag(node: { sub?: MathRow; sup?: MathRow }, under: boolean): stri
     return under ? 'mover' : 'msup';
 }
 
+// Without a character no operator dictionary knows the mo, and MathML then spaces it on both sides.
+const writeFence = (role: 'fence' | 'separator', char: string) =>
+    `<mo ${role}="true"${char === '' ? ' lspace="0" rspace="0"' : ''}>${escapeXml(char)}</mo>`;
+
 function writeNode(node: MathNode): string {
     switch (node.kind) {
         case 'identifier':
@@ -656,8 +660,8 @@ function writeNode(node: MathNode): string {
         case 'scripts': {
             const base = writeBase(node.base);
             if (node.pre) {
-                const sub = node.sub ? writeArgument(node.sub) : '<none/>';
-                const sup = node.sup ? writeArgument(node.sup) : '<none/>';
+                const sub = node.sub ? writeArgument(node.sub) : '<mrow/>';
+                const sup = node.sup ? writeArgument(node.sup) : '<mrow/>';
                 return `<mmultiscripts>${base}<mprescripts/>${sub}${sup}</mmultiscripts>`;
             }
             return writeScripts(scriptTag(node, false), base, node);
@@ -675,10 +679,10 @@ function writeNode(node: MathNode): string {
             return `<mrow>${scripted}${writeRow(node.body)}</mrow>`;
         }
         case 'fenced': {
-            const separator = `<mo separator="true">${escapeXml(node.separator)}</mo>`;
+            const separator = writeFence('separator', node.separator);
             const cases = casesOf(node);
             const parts = cases ? writeTable(cases, ' columnalign="left"') : node.parts.map(writeRow).join(separator);
-            return `<mrow><mo fence="true">${escapeXml(node.open)}</mo>${parts}<mo fence="true">${escapeXml(node.close)}</mo></mrow>`;
+            return `<mrow>${writeFence('fence', node.open)}${parts}${writeFence('fence', node.close)}</mrow>`;
         }
         case 'function': {
             // A lone space is wrapped, so the reader never takes it for the space Temml puts after a name.
@@ -723,11 +727,12 @@ function writeTable(node: Extract<MathNode, { kind: 'table' }>, layout: string):
     return `<mtable${layout}>${rows.join('')}</mtable>`;
 }
 
-export function writeMathml(row: MathRow, latex?: string): string {
+// `annotation` is the same equation in the notation `encoding` names.
+export function writeMathml(row: MathRow, annotation?: string, encoding: typeof TEX | 'StarMath 5.0' = TEX): string {
     const content =
-        latex === undefined
+        annotation === undefined
             ? writeRow(row)
-            : `<semantics>${writeArgument(row)}<annotation encoding="${TEX}">${escapeXml(latex)}</annotation></semantics>`;
+            : `<semantics>${writeArgument(row)}<annotation encoding="${encoding}">${escapeXml(annotation)}</annotation></semantics>`;
     const mathml = checkedXml(`<math xmlns="${MATHML_NAMESPACE}">${content}</math>`);
     if (mathml.length > MATH_LIMITS.mathmlLength) {
         throw new MathError(`An equation's MathML is at most ${MATH_LIMITS.mathmlLength} characters`);

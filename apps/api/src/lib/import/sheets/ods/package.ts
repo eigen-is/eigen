@@ -1,5 +1,5 @@
-// content.xml of an ods file, which holds every sheet and reaches 300 MB in ordinary files, so it is never parsed
-// whole. Each unbroken run of rows is cut out of the bytes with a numbered mark in its place, and what is left is
+// content.xml of an ods file, which holds every sheet and may be as large as an archive may unpack to, so it is never
+// parsed whole. Each unbroken run of rows is cut out of the bytes with a numbered mark in its place, and what is left is
 // parsed once: the styles, the columns, the groups. The rows of a mark follow a batch at a time, short runs together.
 // A mark is only followed where the parsed rest has it, so a cut inside something else is never read as rows.
 

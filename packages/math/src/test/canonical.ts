@@ -35,7 +35,7 @@ function sameStyle(a: MathToken, b: MathToken): boolean {
 function tokenIssue(node: MathToken): string | undefined {
     const clusters = clustersOf(node.text);
     const [first] = node.text;
-    if (node.color !== undefined && !COLOR.test(node.color)) return `colour ${node.color}`;
+    if (node.color !== undefined && !COLOR.test(node.color)) return `color ${node.color}`;
     if ([...node.text].some((char) => fromAlphanumeric(char))) return `alphanumeric in ${node.text}`;
     if (clusters.join('') !== node.text || INVISIBLE.test(node.text)) return `a mark on nothing in ${node.text}`;
     // A mark from the accent table makes an accent; any other stays, composed where Unicode composes it.
@@ -124,7 +124,7 @@ function nodeIssue(node: MathNode): string | undefined {
         case 'operator':
             return tokenIssue(node);
         case 'text':
-            if (node.color !== undefined && !COLOR.test(node.color)) return `colour ${node.color}`;
+            if (node.color !== undefined && !COLOR.test(node.color)) return `color ${node.color}`;
             if (node.text === '' || NOT_XML.test(node.text) || /[\t\n\r]/.test(node.text))
                 return `text ${JSON.stringify(node.text)}`;
             return /^[ \u00A0]*\u00A0|\u00A0[ \u00A0]*$/.test(node.text)
