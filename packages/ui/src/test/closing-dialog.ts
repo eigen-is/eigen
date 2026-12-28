@@ -1,25 +1,14 @@
-// Lets a test read a dialog while it fades out. Radix keeps a closing dialog mounted while its exit animation runs, but
-// happy-dom computes no animation from a style sheet and never ends one. While this holds, a dialog's content reports
-// a fade-out once it closes, so it stays in the document with data-state="closed". A dialog that closes at once, such
-// as a question, is not held. Call what it returns to let go.
+// Lets a test read a dialog while it fades out. Radix keeps a closing dialog mounted while its exit animation runs, and
+// happy-dom never ends one. This adds what the app's stylesheet does to a closed dialog: it fades out, so it stays in
+// the document with data-state="closed", unless a class hides it, as on a question. Call what it returns to let go.
 export function holdClosingDialogs(): () => void {
-    const realGetComputedStyle = globalThis.getComputedStyle;
-    globalThis.getComputedStyle = (element, pseudo) => {
-        const style = realGetComputedStyle(element, pseudo);
-        if (!(element instanceof HTMLElement) || element.dataset.slot !== 'dialog-content') return style;
-        if (element.classList.contains('data-[state=closed]:hidden')) return style;
-        return new Proxy(style, {
-            get: (target, key) =>
-                key === 'animationName'
-                    ? element.dataset.state === 'closed'
-                        ? 'fade-out'
-                        : 'fade-in'
-                    : Reflect.get(target, key),
-        });
-    };
-    return () => {
-        globalThis.getComputedStyle = realGetComputedStyle;
-    };
+    const styles = document.createElement('style');
+    styles.textContent = `
+[data-slot^="dialog-"][data-state="closed"] { animation-name: fade-out; }
+[class~="data-[state=closed]:hidden"][data-state="closed"] { display: none; }
+`;
+    document.head.append(styles);
+    return () => styles.remove();
 }
 
 export const closingDialog = () => document.querySelector('[role="dialog"][data-state="closed"]');

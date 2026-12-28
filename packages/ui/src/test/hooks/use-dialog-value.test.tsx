@@ -1,5 +1,5 @@
-// A dialog opened by a value has none until its first open, keeps the value when it closes, so its text stays
-// while it fades out, and takes the next open's value.
+// A dialog opened by a value has none until its first open, keeps the value when it closes, so a form's text
+// stays while it fades out, and takes the next open's value.
 import { afterEach, expect, test } from 'bun:test';
 import { installHappyDom } from '../happy-dom';
 import { renderInDocument } from '../render-in-document';

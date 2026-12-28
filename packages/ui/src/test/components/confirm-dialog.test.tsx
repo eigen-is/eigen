@@ -4,6 +4,7 @@
 // field that had the focus.
 import { afterEach, expect, mock, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
+import { holdClosingDialogs } from '../closing-dialog';
 import { installHappyDom } from '../happy-dom';
 import { renderInDocument } from '../render-in-document';
 
@@ -85,12 +86,6 @@ test('while its action runs the confirm button shows a spinner, ignores a click 
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
 
-// What the app's stylesheet does to a closed dialog: it fades out, unless a class hides it.
-const CLOSED_DIALOG_STYLES = `
-[data-slot^="dialog-"][data-state="closed"] { animation-name: fade-out; }
-[class~="data-[state=closed]:hidden"][data-state="closed"] { display: none; }
-`;
-
 const press = (label: string) => () =>
     [...document.querySelectorAll('button')].find((button) => button.textContent === label)?.click();
 
@@ -105,9 +100,7 @@ test.each([
             ),
     ],
 ])('%s takes the question off the page at once and gives the focus back to the field', async (_name, answer) => {
-    const styles = document.createElement('style');
-    styles.textContent = CLOSED_DIALOG_STYLES;
-    document.head.append(styles);
+    const letGo = holdClosingDialogs();
     try {
         let ask = () => {};
         function Page() {
@@ -138,6 +131,6 @@ test.each([
         expect(parts()).toEqual([]);
         await waitUntil(() => document.activeElement?.tagName === 'INPUT', 'the focus back in the field');
     } finally {
-        styles.remove();
+        letGo();
     }
 });

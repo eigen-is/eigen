@@ -1,7 +1,7 @@
 // A yes/no dialog for one action, such as deleting a team, that may await a mutation: the buttons wait while it runs,
 // and it closes once the action succeeds. With nothing to edit, a server refusal closes it too, since another try gets
 // the same no; a failure another try could get past keeps it open beside the error toast. It closes at once, with no
-// fade, so the focus is back in the page before the user types on.
+// fade, so the focus is back in what it asked over before the user types on.
 
 import { isRefusal } from '@workspace/lib/api-error';
 import type { ReactNode } from 'react';
