@@ -3,6 +3,7 @@ import {
     chartColor,
     DEFAULT_CHART_SERIES_STYLE,
     FLAT_CHART_LOOK,
+    GRIDLINE_OPACITY,
     parseChartSpec,
     readChartSpec,
 } from '@workspace/lib/charts';
@@ -243,6 +244,65 @@ describe('writeChart', () => {
         const xml = xmlOf(inSheet(fileSample('pie')));
         expect(xml.match(/<chart:data-point /g)).toHaveLength(3);
         for (const i of [0, 1, 2]) expect(xml).toContain(`draw:fill-color="${chartColor(i)}"`);
+    });
+});
+
+describe('what LibreOffice needs to draw it as Eigen does', () => {
+    // The style the first such element wears.
+    const styleOf = (xml: string, element: string) => {
+        const name = xml.match(new RegExp(`<${element}[^>]*? chart:style-name="([^"]*)"`))?.[1];
+        return xml.match(new RegExp(`<style:style style:name="${name}".*?</style:style>`))?.[0];
+    };
+    const [Y, Y2] = ['chart:name="primary-y"', 'chart:name="secondary-y"'].map((name) => `chart:axis[^>]*? ${name}`);
+    const pie = fileSample('pie');
+    const twoAxes = styled(fileSample('combo'), 'x-1', { yAxis: 'y2' });
+    const back = { ...twoAxes, axes: { ...twoAxes.axes, x: { ...x, scale: { ...x.scale, reversed: true } } } };
+    const shares = parsed({
+        ...column,
+        plots: { ...column.plots, column: { stacking: 'percent' } },
+        axes: { ...column.axes, y: { ...y, title: { text: 'Share' }, labels: { format: '#,##0.00' } } },
+    });
+    const labeled = styled(fileSample('line'), 'x-0', { labels: { visible: true } });
+
+    test.each<[string, ChartSpec, string, string]>([
+        ['slices run with the clock', pie, Y, 'chart:reverse-direction="true"'],
+        ['from the top', pie, 'chart:plot-area', 'chart:angle-offset="90"'],
+        [
+            'columns on two axes stand beside each other',
+            twoAxes,
+            'chart:plot-area',
+            'chart:group-bars-per-axis="false"',
+        ],
+        ['the cells of hidden rows are plotted', column, 'chart:plot-area', 'chart:include-hidden-cells="true"'],
+        ['the first axis stands where the categories start', twoAxes, Y, 'chart:axis-position="start"'],
+        ['the second at their end', twoAxes, Y2, 'chart:axis-position="end"'],
+        ['and they swap when the categories run back', back, Y, 'chart:axis-position="end"'],
+        ['so the second is at the start', back, Y2, 'chart:axis-position="start"'],
+        ['stacked columns lie on each other', shares, Y, 'chart:overlap="100"'],
+        ['an axis title reads upward', shares, `${Y}[^>]*><chart:title`, 'style:rotation-angle="90"'],
+        ['a gridline is as faint as Eigen draws it', column, 'chart:grid', `svg:stroke-opacity="${GRIDLINE_OPACITY}%"`],
+        ['a line’s label stands above its point', labeled, 'chart:series', 'chart:label-position="top"'],
+        ['a format is the axis’ own', shares, Y, 'chart:link-data-style-to-source="false"'],
+    ])('%s', (_, spec, element, expected) => {
+        expect(styleOf(xmlOf(spec), element)).toContain(expected);
+    });
+
+    test('an axis of shares is labeled in percent, whatever the values’ format', () => {
+        const xml = xmlOf(shares);
+        const format = styleOf(xml, Y)?.match(/style:data-style-name="([^"]*)"/)?.[1];
+        expect(xml).toContain(`<number:percentage-style style:name="${format}"`);
+    });
+
+    test('a chart in a sheet is linked to the file around it, and any other to itself', () => {
+        const linkOf = (spec: ChartSpec) => xmlOf(spec).match(/<chart:chart [^>]*xlink:href="([^"]*)"/)?.[1];
+        expect([linkOf(inSheet(column)), linkOf(column)]).toEqual(['..', '.']);
+    });
+
+    test('a name in quotes doubles its own, and lost cells are spelled so that no others are read', () => {
+        const xml = writeChart(inSheet(column), { look: FLAT_CHART_LOOK, frame: FRAME, ranges: () => undefined });
+        expect(xml).toContain('loext:label-string="&quot;Plan &amp; &quot;&quot;more&quot;&quot;&quot;"');
+        expect(xml).toContain('chart:values-cell-range-address="#REF!.#REF!#REF!"');
+        expect(xml).toContain('chart:label-cell-address="#REF!.#REF!#REF!"');
     });
 });
 

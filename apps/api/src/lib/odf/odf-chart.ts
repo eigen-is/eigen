@@ -176,7 +176,6 @@ function chartCost(root: XmlElement, objectParts: XmlElement[]): number {
     const table = odfChild(root, 'table:table');
     for (const row of table ? tableRows(table) : []) {
         const repeats = repeatsOf(row, 'table:number-rows-repeated', MAX_TABLE_ROWS - rows);
-        if (repeats === 0) break;
         rows += repeats;
         let width = 0;
         for (const cell of xmlElements(row))

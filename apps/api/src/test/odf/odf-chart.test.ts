@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { FLAT_CHART_LOOK, readChartSpec } from '@workspace/lib/charts';
 import { countCalls } from '@workspace/lib/test/count-calls';
-import type { CellRangeRef, ChartPlacement, ChartSpec } from '@workspace/lib/types/chart';
+import type { CellRangeRef, ChartLook, ChartPlacement, ChartSpec } from '@workspace/lib/types/chart';
 import { solidFill } from '@workspace/lib/vector';
 import { parseXml } from '../../lib/core/xml';
 import { odfCharts } from '../../lib/odf/odf-chart';
@@ -96,6 +96,14 @@ describe('a kind Eigen has none of is refused by its name', () => {
             { plot: axis('x') + axis('x', '', 'chart:name="secondary-x"') + two },
             'Clustered Column',
         ],
+        [
+            'a hidden second category axis that runs back alone',
+            {
+                plot: axis('x') + axis('x', '', 'chart:name="secondary-x" chart:style-name="back"') + two,
+                styles: chartStyle('back', 'chart:reverse-direction="true" chart:visible="false"'),
+            },
+            'Clustered Column',
+        ],
     ])('%s', (_, parts, name) => {
         const title = 'Sales';
         expect(read({ ...parts, title })).toEqual({ unsupported: { title, name } });
@@ -111,6 +119,159 @@ describe('a kind Eigen has none of is refused by its name', () => {
             expect(deep).toEqual(read({ kind }));
         },
     );
+});
+
+describe('what a chart says of itself', () => {
+    const named = (name: string) => `chart:name="${name}"`;
+    const styled = (name: string) => `chart:style-name="${name}"`;
+    const red = chartStyle('red', '', 'draw:fill="solid" draw:fill-color="#ff0000"');
+    const pie = (points: string, styles = red): ChartParts => ({
+        kind: 'chart:circle',
+        plot: series(B, points),
+        styles,
+    });
+    const onSecond = `${C} chart:attached-axis="secondary-y"`;
+    const percent = `<number:percentage-style style:name="P"><number:number number:decimal-places="0" number:min-integer-digits="1"/><number:text>%</number:text></number:percentage-style>`;
+    const inPercent = (name: string, chart = '') =>
+        percent + chartStyle(name, chart).replace('style:family', 'style:data-style-name="P" style:family');
+    const slices = (spec: ChartSpec) => spec.points['x-0'];
+    const firstStyle = (spec: ChartSpec) => spec.series['x-0'];
+
+    test.each<[string, ChartParts, (spec: ChartSpec) => unknown, unknown]>([
+        [
+            'a point that repeats is that many slices',
+            pie(`<chart:data-point chart:repeated="2"/><chart:data-point ${styled('red')}/>`),
+            slices,
+            { 2: { color: '#ff0000' } },
+        ],
+        [
+            'a colored one colors each',
+            pie(`<chart:data-point chart:repeated="2" ${styled('red')}/>`),
+            slices,
+            { 0: { color: '#ff0000' }, 1: { color: '#ff0000' } },
+        ],
+        [
+            'an unfilled slice shows its outline',
+            pie(
+                `<chart:data-point ${styled('line')}/>`,
+                chartStyle('line', '', 'draw:fill="none" draw:stroke="solid" svg:stroke-color="#00ff00"'),
+            ),
+            slices,
+            { 0: { color: '#00ff00' } },
+        ],
+        [
+            'a pie keeps the labels Eigen draws',
+            pie('', chartStyle('plot', 'chart:data-label-number="value"')),
+            (spec) => firstStyle(spec).labels.visible,
+            false,
+        ],
+        [
+            'an axis linked to its cells shows the format it saved',
+            {
+                plot: axis('y', '', styled('y')) + series(B),
+                styles: inPercent('y', 'chart:link-data-style-to-source="true"'),
+            },
+            (spec) => spec.axes.y.labels.format,
+            '0%',
+        ],
+        [
+            'an axis of shares shows its series’ format, and one of lines alone its own',
+            {
+                plot:
+                    axis('y', '', styled('y')) +
+                    axis('y', '', `${named('secondary-y')} ${styled('y')}`) +
+                    series(B) +
+                    series(`${onSecond} chart:class="chart:line"`),
+                styles: inPercent('y') + plotStyle('chart:percentage="true"'),
+            },
+            ({ axes }) => [axes.y.labels.format, axes.y2.labels.format],
+            [null, '0%'],
+        ],
+        [
+            'the second axis is named in any case',
+            {
+                plot:
+                    axis('y', '', named('Primary-Y')) +
+                    axis('y', '<chart:title><text:p>Euro</text:p></chart:title>', named('Secondary-Y')) +
+                    series(B) +
+                    series(onSecond),
+            },
+            ({ axes }) => [axes.y.title.text, axes.y2.title.text],
+            ['', 'Euro'],
+        ],
+        [
+            'a second value axis that nothing stands on may run back',
+            {
+                plot: axis('y') + axis('y', '', `${named('secondary-y')} ${styled('back')}`) + series(B),
+                styles: chartStyle('back', 'chart:reverse-direction="true"'),
+            },
+            (spec) => firstStyle(spec).yAxis,
+            'y',
+        ],
+        [
+            'the chart may hold what the plot shares',
+            { styles: chartStyle('chart', 'chart:stacked="true"') },
+            (spec) => spec.plots.column.stacking,
+            'stacked',
+        ],
+        [
+            'an axis without labels is hidden',
+            {
+                plot: axis('y', '', styled('bare')) + series(B),
+                styles: chartStyle('bare', 'chart:display-label="false"'),
+            },
+            (spec) => spec.axes.y.visible,
+            false,
+        ],
+        [
+            'a hidden second category axis may hold the categories, and run back with the first',
+            {
+                plot:
+                    axis('x', '', `${named('primary-x')} ${styled('back')}`) +
+                    axis(
+                        'x',
+                        '<chart:categories table:cell-range-address="local-table.$A$2:.$A$3"/>',
+                        `${named('secondary-x')} ${styled('hidden')}`,
+                    ) +
+                    series(B),
+                styles:
+                    chartStyle('back', 'chart:reverse-direction="true"') +
+                    chartStyle('hidden', 'chart:reverse-direction="true" chart:visible="false"'),
+            },
+            ({ axes, data }) => [axes.x.scale.reversed, data.categories],
+            [true, ['a', 'b']],
+        ],
+        [
+            'a label may show the share beside the value',
+            { styles: plotStyle('chart:data-label-number="value-and-percentage"') },
+            (spec) => firstStyle(spec).labels.visible,
+            true,
+        ],
+        [
+            'any spline is a curve',
+            { kind: 'chart:line', styles: plotStyle('chart:interpolation="b-spline"') },
+            (spec) => firstStyle(spec).line.smooth,
+            true,
+        ],
+        [
+            'a hidden line has no width, whatever it states',
+            {
+                kind: 'chart:line',
+                plot: series(`${B} ${styled('hidden')}`) + series(C),
+                styles: chartStyle('hidden', '', 'draw:stroke="none" svg:stroke-width="3pt"'),
+            },
+            (spec) => firstStyle(spec).line.widthPx,
+            0,
+        ],
+        [
+            'a series without cells beside one with them has no values',
+            { plot: series(B) + series() },
+            ({ data }) => data.series.map((item) => item.values),
+            [[1, 3], []],
+        ],
+    ])('%s', (_, parts, of, expected) => {
+        expect(of(specOf(parts))).toEqual(expected);
+    });
 });
 
 describe('the numbers a chart keeps', () => {
@@ -301,6 +462,40 @@ describe("a sheet's cells", () => {
     });
 });
 
+describe("a chart's look", () => {
+    const styled = `chart:style-name="part"`;
+    test.each<[string, ChartParts, Partial<ChartLook>]>([
+        [
+            'a hidden axis line leaves the axes the gridlines’ color and width',
+            {
+                plot: axis('x', '', styled) + axis('y', '<chart:grid chart:style-name="grid"/>') + series(B),
+                styles:
+                    chartStyle('part', '', 'draw:stroke="none"') +
+                    chartStyle('grid', '', 'svg:stroke-color="#123456" svg:stroke-width="1.5pt"'),
+            },
+            { axisColor: '#123456', axisWidth: 2 },
+        ],
+        [
+            'an unfilled series shows its outline',
+            {
+                plot: series(`${B} ${styled}`),
+                styles: chartStyle('part', '', 'draw:fill="none" draw:stroke="solid" svg:stroke-color="#123456"'),
+            },
+            { seriesFillStyle: 'none' },
+        ],
+        [
+            'one without an outline either is no style of the chart',
+            {
+                plot: series(`${B} ${styled}`),
+                styles: chartStyle('part', '', 'draw:fill="none" draw:stroke="none"'),
+            },
+            { seriesFillStyle: 'solid' },
+        ],
+    ])('%s', (_, parts, look) => {
+        expect(read(parts)).toMatchObject({ look });
+    });
+});
+
 describe('what a chart leaves unsaid is as LibreOffice draws it', () => {
     test('its look', () => {
         expect(read({})).toMatchObject({
@@ -410,7 +605,7 @@ describe('a small chart that asks for much', () => {
     // Its cost holds what it spreads, and the read stays within what was charged.
     test.each<[string, ChartParts, number]>([
         ['one cell over the whole grid', { plot: series(), table: wide }, 2001 * 65],
-        ['empty rows without end', { plot: series(), table: chartTable(many(50, row('', rows))) }, 2001],
+        ['empty rows without end', { plot: series(), table: chartTable(row('', rows)) }, 2001],
         [
             'a point without end',
             { kind: 'chart:circle', plot: series(B, `<chart:data-point chart:repeated="${HUGE}"/>`) },
@@ -466,9 +661,11 @@ describe('a small chart that asks for much', () => {
 
     test('a chart past the points or the series one holds names no kind', () => {
         const refused = { unsupported: { title: '', name: '' } };
-        expect(read({ plot: series(values('local-table.$B$1:.$B$2001')), table: wide })).toEqual(refused);
         expect(read({ plot: many(1000, series(B)) })).toEqual(refused);
-        expect(read({ plot: series(values('local-table.$B$1:.$XFD$1048576')), table: wide })).toEqual(refused);
+        for (const range of ['$B$1:.$B$2001', '$B$2:.$B$5000', '$B$1:.$C$1001', '$B$1:.$XFD$1048576'])
+            expect(read({ plot: series(values(`local-table.${range}`)), table: wide })).toEqual(refused);
+        const named = 'chart:label-cell-address="local-table.$B$1:.$C$1001"';
+        expect(read({ plot: series(`${B} ${named}`), table: wide })).toEqual(refused);
     });
 
     test.each<[string, ChartParts]>([
