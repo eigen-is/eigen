@@ -187,7 +187,7 @@ export function styleRegistry(lost: Lost): StyleRegistry {
     };
 }
 
-// Each of BORDER_STYLES as LibreOffice spells it.
+// Each of BORDER_STYLES as LibreOffice spells it, but for its double-thin, which Excel draws black.
 const BORDERS: Record<number, string> = {
     1: '0.74pt solid',
     2: '0.06pt solid',
@@ -195,7 +195,7 @@ const BORDERS: Record<number, string> = {
     4: '0.74pt fine-dashed',
     5: '0.74pt dash-dot',
     6: '0.74pt dash-dot-dot',
-    7: '1.76pt double-thin',
+    7: '1.76pt double',
     8: '1.76pt solid',
     9: '1.76pt dashed',
     10: '1.76pt dash-dot',

@@ -35,6 +35,7 @@ describe('the look of a cell', () => {
         [{ rt: -90 }, 'style:rotation-angle="270"'],
         [{ rt: 'vertical' }, '<style:table-cell-properties style:direction="ttb"/>'],
         [{ bdr: { style: 1, color: '#C00000' } }, 'fo:border-right="0.74pt solid #C00000"'],
+        [{ bdt: { style: 7, color: '#C00000' } }, 'fo:border-top="1.76pt double #C00000"'],
         [{ bdt: { style: 7, color: 'red' } }, 'style:border-line-width-top="0.51pt 0.74pt 0.51pt"'],
         [{ bdd: { style: 8, color: '#000000' } }, 'style:diagonal-tl-br="1.76pt solid #000000"'],
     ])('%o is written as %s', (look, xml) => {
