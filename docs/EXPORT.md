@@ -156,6 +156,8 @@ OpenDocument has no element for a quote or a header cell, and LibreOffice delete
 
 LibreOffice keeps names, margins and list structure when it saves, so a doc that went through it comes back whole. It writes neighbouring lists of two styles as one and names the other style on the items (`text:style-override`), which the reader honours.
 
+The cells, list items, notes and text boxes of an odt stand in one another at most 50 deep (`MAX_FLOWS`, `import/doc/odt/paragraphs.ts`), and a file past that is refused: each hands its blocks to the one around it. Of 1,307 public files the deepest is 10.
+
 Accepted: two quotes in a row come back as one, and a table that opens a quote comes back before it. Nothing in the file marks where a quote starts. Reopen if a program other than Eigen gives a quote an element.
 
 ## The docx embeds the faces a doc uses, its 600s in the Bold slot

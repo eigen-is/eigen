@@ -40,8 +40,18 @@ export type Reader = {
     lost: LossCounter['lost'];
 };
 
-// The tables around a flow, and the width in px of the cell that holds it.
-export type Scope = { tables: number; room: number | undefined };
+// The tables and the flows of any kind around a flow, and the width in px of the cell that holds it.
+export type Scope = { tables: number; flows: number; room: number | undefined };
+
+// Each flow hands its blocks to the one around it, so every level costs a file its whole length again. Real files stop
+// at 10.
+const MAX_FLOWS = 50;
+
+// For the flow of a cell, a list item, a note or a text box in this one.
+export function scopeInside(scope: Scope): Scope {
+    if (scope.flows >= MAX_FLOWS) throw new ApiError(413, IMPORT_MESSAGES.odt.tooLarge);
+    return { ...scope, flows: scope.flows + 1 };
+}
 
 // The list a nested one stands in. `continues` says that the first list in it goes on in the one before it.
 type Around = { level: number; style: string | undefined; continues: boolean };
@@ -83,8 +93,9 @@ export function readBlocks(
             readList(reader, element, into, scope, { ...around, continues: around.continues && index === 0 });
         else if (name === 'table:table') placeTable(readTable(reader, element, scope), marginOf(reader, element), into);
         else if (name.startsWith('draw:')) {
+            const figures: JSONContent[] = [];
             const after: Block[] = [];
-            const figures = readDrawing(reader, element, after, scope);
+            readDrawing(reader, element, figures, after, scope);
             if (figures.length > 0) into.push({ kind: 'block', node: figureParagraph(figures, undefined), quote: 0 });
             for (const block of after) into.push(block);
         } else if (INDEXES.has(name)) {
@@ -162,7 +173,7 @@ function readList(reader: Reader, element: XmlElement, into: Block[], scope: Sco
             continue;
         }
         const blocks: Block[] = [];
-        readBlocks(reader, children, blocks, scope, { level, style, continues: false });
+        readBlocks(reader, children, blocks, scopeInside(scope), { level, style, continues: false });
         const [first] = blocks;
         // A heading keeps being one, which the doc's lists hold none of, and a level that draws no label is no list.
         const hoisted = first?.kind === 'block' && first.node.type === 'heading';

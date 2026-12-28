@@ -49,7 +49,7 @@ export function readOdt(buffer: Buffer, options: ReadOptions): ReadDoc {
                 lost: losses.lost,
             },
             xmlElements(text),
-            { tables: 0, room: undefined },
+            { tables: 0, flows: 0, room: undefined },
         );
         weighBlocks(blocks, messages.tooLarge);
         const doc = checkedDoc(blocks, losses.lost);

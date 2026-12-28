@@ -14,7 +14,7 @@ import { linkTo } from '../links';
 import type { Block } from './assemble';
 import { readDrawing } from './drawings';
 import type { Reader, Scope } from './paragraphs';
-import { readBlocks } from './paragraphs';
+import { readBlocks, scopeInside } from './paragraphs';
 import type { TextLook } from './styles';
 import { oncePer } from './styles';
 
@@ -37,8 +37,8 @@ export function readInlines(
                 // Eigen reads no footnotes from an odt yet, so a note's text stands after its paragraph.
                 reader.lost('blocks-flattened');
                 const body = odfChild(piece.element, 'text:note-body');
-                if (body) readBlocks(reader, xmlElements(body), after, scope);
-            } else for (const figure of readDrawing(reader, piece.element, after, scope)) inlines.push(figure);
+                if (body) readBlocks(reader, xmlElements(body), after, scopeInside(scope));
+            } else readDrawing(reader, piece.element, inlines, after, scope);
         } else {
             const marks = marksOf(piece.properties, piece.link && targetOf(piece.link), look);
             const last = inlines.at(-1);

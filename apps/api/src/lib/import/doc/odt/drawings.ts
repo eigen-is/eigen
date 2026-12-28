@@ -13,35 +13,51 @@ import { IMAGE_TYPES, mediaPart, PICTURE_NOT_IMPORTED } from '../../media';
 import { pictureSize, UNSIZED } from '../figures';
 import type { Block } from './assemble';
 import type { Reader, Scope } from './paragraphs';
-import { readBlocks } from './paragraphs';
+import { readBlocks, scopeInside } from './paragraphs';
 
 const EMBEDDED = new Set(['draw:object', 'draw:object-ole', 'draw:floating-frame', 'draw:plugin', 'draw:applet']);
 
-// The figures of a draw element, in order. The blocks its text boxes hold go on `after`.
-export function readDrawing(reader: Reader, drawing: XmlElement, after: Block[], scope: Scope): JSONContent[] {
+// Puts the figures of a draw element on `into`, in order, and the blocks its text boxes hold on `after`.
+export function readDrawing(
+    reader: Reader,
+    drawing: XmlElement,
+    into: JSONContent[],
+    after: Block[],
+    scope: Scope,
+): void {
     const name = odfName(drawing);
     const children = xmlElements(drawing);
-    if (name === 'draw:g' || name === 'draw:a')
-        return children.flatMap((child) => readDrawing(reader, child, after, scope));
+    if (name === 'draw:g' || name === 'draw:a') {
+        for (const child of children) readDrawing(reader, child, into, after, scope);
+        return;
+    }
     if (children.some((child) => EMBEDDED.has(odfName(child) ?? ''))) {
         reader.lost('objects-dropped');
-        return [];
+        return;
     }
     const images = odfChildren(drawing, 'draw:image');
-    if (images.length > 0) return pictureOf(reader, drawing, images, after);
+    if (images.length > 0) {
+        readPicture(reader, drawing, images, into, after);
+        return;
+    }
     // A frame holds its paragraphs in a text box, a shape by itself.
     const box = odfChild(drawing, 'draw:text-box');
     const boxed: Block[] = [];
-    readBlocks(reader, box ? xmlElements(box) : children, boxed, scope);
+    readBlocks(reader, box ? xmlElements(box) : children, boxed, scopeInside(scope));
     const filled = boxed.filter((block) => block.kind === 'list' || block.node.content);
     if (filled.length > 0) reader.lost('text-simplified');
     for (const block of filled) after.push(block);
-    return [];
 }
 
 // A frame may hold one picture in several formats, best first, such as an SVG and its PNG: the first Eigen keeps. One
 // left out leaves a line that says so, and its alt text where the picture lives outside the file.
-function pictureOf(reader: Reader, frame: XmlElement, images: XmlElement[], after: Block[]): JSONContent[] {
+function readPicture(
+    reader: Reader,
+    frame: XmlElement,
+    images: XmlElement[],
+    into: JSONContent[],
+    after: Block[],
+): void {
     const alt = xmlTrimmedText(odfChild(frame, 'svg:desc')) || xmlTrimmedText(odfChild(frame, 'svg:title')) || null;
     const hrefs = images.map((image) => odfAttr(image, 'xlink:href'));
     for (const href of hrefs) {
@@ -52,14 +68,14 @@ function pictureOf(reader: Reader, frame: XmlElement, images: XmlElement[], afte
         if (/[1-9]/.test(clip)) reader.lost('crops-dropped');
         const width = sideOf(frame, 'svg:width');
         const size = width ? pictureSize(width, sideOf(frame, 'svg:height'), reader.columnPx) : UNSIZED;
-        return [{ type: 'figure', attrs: { mediaName, alt, ...size } }];
+        into.push({ type: 'figure', attrs: { mediaName, alt, ...size } });
+        return;
     }
     reader.lost('images-dropped');
     const outside = hrefs.some((href) => href && !packagePath(href));
     const content: JSONContent[] = [{ type: 'text', text: PICTURE_NOT_IMPORTED }];
     if (outside && alt) content.push({ type: 'hardBreak' }, { type: 'text', text: alt });
     after.push({ kind: 'block', node: { type: 'paragraph', content }, quote: 0 });
-    return [];
 }
 
 function mediaNameOf(reader: Reader, path: string | undefined): string | undefined {

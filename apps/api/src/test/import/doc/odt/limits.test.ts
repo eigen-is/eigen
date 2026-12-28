@@ -173,6 +173,32 @@ describe('nesting', () => {
     ])('400 nested %s read', (_name, body, shape) => {
         expect(shapeOfParts({ body })).toBe(shape);
     });
+
+    test.each([
+        ['notes', '<text:p>a<text:note><text:note-body>', '</text:note-body></text:note></text:p>'],
+        ['text boxes', '<text:p>a<draw:frame><draw:text-box>', '</draw:text-box></draw:frame></text:p>'],
+        ['frames', '<draw:frame><draw:text-box>', '</draw:text-box></draw:frame>'],
+        ['lists', '<text:list><text:list-item><text:p>a</text:p>', '</text:list-item></text:list>'],
+        [
+            'tables',
+            '<table:table><table:table-row><table:table-cell>',
+            '</table:table-cell></table:table-row></table:table>',
+        ],
+    ])('%s nested past the fiftieth are refused', (_name, open, close) => {
+        expect(shapeOfParts({ body: nest(open, close, 50) })).toContain('p[x]');
+        expect(refusalOf({ body: nest(open, close, 51) })).toEqual(TOO_LARGE);
+    });
+
+    test('pictures in nested groups cost what they cost in one', async () => {
+        const pictures = '<draw:frame><draw:image xlink:href="a.png"/></draw:frame>'.repeat(20_000);
+        const read = (depth: number) => {
+            const body = `<text:p>${'<draw:g>'.repeat(depth)}${pictures}${'</draw:g>'.repeat(depth)}</text:p>`;
+            const file = buildOdt({ files: [{ name: 'a.png', data: 'png' }], body });
+            return { run: () => readBytes(file) };
+        };
+        // About 1, and 11 when each group hands its pictures on.
+        expect(await costRatio(read(6000), read(1))).toBeLessThan(4);
+    });
 });
 
 describe('files that are no odt', () => {
