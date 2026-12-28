@@ -129,7 +129,7 @@ describe('pictures', () => {
     ])('a cut %s is counted, as the whole picture shows', (_name, clip, size) => {
         const body = p(frame(image('Pictures/a.png'), `${size} draw:style-name="S"`));
         const { nodes, warnings } = nodesOf(body, styled(`fo:clip="${clip}"`));
-        expect(nodes[0]?.attrs?.['crop']).toBeFalsy();
+        expect(nodes.map(({ type, attrs }) => [type, attrs?.['crop']])).toEqual([['figure', null]]);
         expect(warnings).toEqual([{ code: 'crops-dropped', count: 1 }]);
     });
 });
@@ -429,17 +429,11 @@ describe('a picture left out leaves a line and is counted', () => {
 });
 
 describe('other drawings', () => {
-    test.each([
-        [
-            'a chart is left out',
-            p(`a${frame(`<draw:object xlink:href="./Object 1"/>${image('Pictures/a.png')}`)}`),
-            'p[a]',
-            'objects-dropped',
-        ],
-    ] as const)('%s', (_name, body, shape, code) => {
-        const result = read(body);
-        expect(result.shape).toBe(shape);
-        expect(result.warnings).toEqual([{ code, count: 1 }]);
+    test('an object the file does not hold is left out, with the picture of it', () => {
+        const object = `<draw:object xlink:href="./Object 1"/>${image('Pictures/a.png')}`;
+        const { shape, warnings } = read(p(`a${frame(object)}`));
+        expect(shape).toBe('p[a]');
+        expect(warnings).toEqual([{ code: 'objects-dropped', count: 1 }]);
     });
 
     test.each([

@@ -212,8 +212,6 @@ test('every style the file names is in it but the Frame of a rounded box', () =>
     expect(new Set(named.filter((name) => !defined.has(name)))).toEqual(new Set(['Frame']));
 });
 
-// Word and Google Docs hang a quote's bar and the space beside it, 13.25 pt, left of the paragraph's margin, and
-// LibreOffice does with its InvertBorderSpacing.
 describe('the fonts the file carries', () => {
     const marked = (value: string, ...marks: JSONContent[]): JSONContent => ({
         type: 'text',
@@ -251,6 +249,8 @@ describe('the fonts the file carries', () => {
     });
 });
 
+// Word and Google Docs hang a quote's bar and the space beside it, 13.25 pt, left of the paragraph's margin, and
+// LibreOffice does with its InvertBorderSpacing.
 describe('the margin of a quote is where its text starts', () => {
     const item = (...content: JSONContent[]) => ({ type: 'listItem', content });
     const quote = (...content: JSONContent[]) => ({ type: 'blockquote', content });
@@ -484,7 +484,7 @@ describe('a table of contents', () => {
         const written = write([quote, h(1, 'One'), h(1, 'Two')]);
         const entries = all(present(all(written.content, 'text:index-body')[0], 'body'), 'text:p');
         const spaces = entries.map((entry) => stated(written, odfAttr(entry, 'text:style-name'), 'fo:margin-bottom'));
-        expect(spaces[0]).not.toBe(spaces[1]);
+        expect(spaces).toEqual(['3.3pt', '11pt']);
     });
 
     test('a list closes around one', () => {
