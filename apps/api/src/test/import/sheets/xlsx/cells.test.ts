@@ -139,7 +139,7 @@ describe('a value', () => {
 
     test('a number in a date format is a date serial; an ISO date cell too, which wears a date format', () => {
         const { cell, look } = read(
-            `<row r="1"><c r="A1" s="${DATE}"><v>45000</v></c><c r="B1" s="${CUSTOM_DATE}"><v>45000.5</v></c><c r="C1" t="d"><v>2023-03-15T12:00:00</v></c><c r="D1" t="d"><v>not a date</v></c></row>`,
+            `<row r="1"><c r="A1" s="${DATE}"><v>45000</v></c><c r="B1" s="${CUSTOM_DATE}"><v>45000.5</v></c><c r="C1" t="d"><v>2023-03-15T12:00:00</v></c><c r="D1" t="d"><v>not a date</v></c><c r="E1" t="d"><v>2023-02-30</v></c></row>`,
         );
         expect(cell('A1')).toEqual({ v: 45000 });
         expect(look('A1')).toEqual({ fa: 'MM-dd-yy' });
@@ -148,6 +148,7 @@ describe('a value', () => {
         expect(cell('C1')).toEqual({ v: 45000.5 });
         expect(look('C1')).toEqual({ fa: 'M/d/yyyy' });
         expect(cell('D1')).toBeUndefined();
+        expect(cell('E1')).toBeUndefined();
     });
 
     test("a 1904 workbook's dates move to the 1900 system; its other numbers stay", () => {
