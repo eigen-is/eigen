@@ -9,7 +9,9 @@ export type StylePool = {
     xml(): string;
 };
 
-export function stylePool(): StylePool {
+// `mark` opens each name, such as the M of LibreOffice's own names in styles.xml, for a pool whose names must differ from
+// those of another part of the file.
+export function stylePool(mark = ''): StylePool {
     const names = new Map<string, string>();
     const counts = new Map<string, number>();
     const written: string[] = [];
@@ -20,7 +22,7 @@ export function stylePool(): StylePool {
             if (known) return known;
             const count = (counts.get(prefix) ?? 0) + 1;
             counts.set(prefix, count);
-            const name = `${prefix}${count}`;
+            const name = `${mark}${prefix}${count}`;
             names.set(look, name);
             written.push(write(name));
             return name;

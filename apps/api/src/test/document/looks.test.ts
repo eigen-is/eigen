@@ -28,9 +28,10 @@ import {
     TITLE_LOOKS,
 } from '../../lib/document/looks';
 import { PROSE_CSS, proseValue } from '../../lib/document/prose-css';
+import { codeBlockStyle } from '../../lib/export/doc/docx/styles';
 import { writeDocx } from '../../lib/export/doc/docx/to-docx';
 import { W_NS } from '../../lib/ooxml/ooxml';
-import { codeBlockStyle, headingStyleName, STYLE_NAMES, tocStyleName } from '../../lib/ooxml/wordml';
+import { headingStyleName, STYLE_NAMES, tocStyleName } from '../../lib/ooxml/wordml';
 import { buildAllFeaturesDocJson, buildAllFeaturesDocMedia } from '../fixtures/golden-documents';
 import { present } from '../wait-test-helpers';
 

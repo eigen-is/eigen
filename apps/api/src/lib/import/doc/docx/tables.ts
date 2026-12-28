@@ -4,27 +4,16 @@
 // widths. The paragraph reader calls it for each table it meets.
 
 import type { JSONContent } from '@tiptap/core';
-import { readHexColor } from '@workspace/lib/constants/colors';
-import type { CellBorderAttribute, CellSide } from '@workspace/lib/docs/eigendoc';
-import {
-    borderValue,
-    CELL_BORDER_SIDES,
-    isFigureFrameNode,
-    mmToPx,
-    PROSE_TEXTBLOCKS,
-} from '@workspace/lib/docs/eigendoc';
+import type { CellSide } from '@workspace/lib/docs/eigendoc';
+import { CELL_BORDER_SIDES, isFigureFrameNode, mmToPx } from '@workspace/lib/docs/eigendoc';
 import type { XmlElement } from '../../../core/xml';
 import { hasXmlName, xmlElements } from '../../../core/xml';
-import { CELL_BORDER, HEADER_CELL_LOOK, TABLE_CELL_PADDING } from '../../../document/looks';
+import { TABLE_CELL_PADDING } from '../../../document/looks';
 import { isOn, W_NS } from '../../../ooxml/ooxml';
-import {
-    BORDER_EIGHTHS_PER_PX,
-    MAX_TABLE_COLUMNS,
-    NO_STORED_WIDTH,
-    STYLE_NAMES,
-    TWIPS_PER_PX,
-} from '../../../ooxml/wordml';
-import { isFill, markColor } from '../colors';
+import { MAX_TABLE_COLUMNS, NO_STORED_WIDTH, STYLE_NAMES, TWIPS_PER_PX } from '../../../ooxml/wordml';
+import { isFill } from '../colors';
+import type { CellAttrs } from '../table-cells';
+import { hoistAlignment, storedFill, storedSide } from '../table-cells';
 import { columnWidths, fillerCell, fittedColumns, MAX_MERGED_ROWS } from '../table-grid';
 import type { Item, ParagraphItem } from './assemble';
 import { buildBlocks, inlineText, isWhitespace } from './assemble';
@@ -37,13 +26,6 @@ type Row = { trPr?: XmlElement; cells: XmlElement[] };
 
 // Each table nests three nodes deep, and deep nesting overflows the transform process's stack.
 export const MAX_TABLE_DEPTH = 8;
-
-// A side in Eigen's own look is the side a cell draws without one, so the writer's tables read back with none stored.
-const EIGEN_SIDE = borderValue({
-    width: CELL_BORDER.sz / BORDER_EIGHTHS_PER_PX,
-    style: 'solid',
-    color: markColor(CELL_BORDER.color),
-});
 
 const INSIDE = { top: 'insideH', bottom: 'insideH', left: 'insideV', right: 'insideV' } as const;
 
@@ -87,8 +69,7 @@ export function readTable(reader: Reader, table: XmlElement, scope: Scope): Item
             tableBorders[at] ??
             tableLook?.borders[at] ??
             'none';
-        const value = borderValue(border);
-        return value === EIGEN_SIDE ? undefined : value;
+        return storedSide(border);
     };
     // The fill a cell draws: its own, else its table style's first row's, else the table's.
     const fillOf = (cell: XmlElement, rowIndex: number) =>
@@ -188,12 +169,6 @@ export function readTable(reader: Reader, table: XmlElement, scope: Scope): Item
                       );
             const content = buildBlocks([...own, ...past]);
             const type = header || isMarkedHeader(reader, cell) ? 'tableHeader' : 'tableCell';
-            const fill = fillOf(cell, rowIndex);
-            // A header's gray is the header's own look.
-            const backgroundColor =
-                isFill(fill) && !(type === 'tableHeader' && fill === HEADER_CELL_LOOK.fill)
-                    ? readHexColor(`#${fill}`)
-                    : null;
             const outer = {
                 top: rowIndex === 0,
                 right: index === row.cells.length - 1 || column + colspan >= columns,
@@ -205,7 +180,7 @@ export function readTable(reader: Reader, table: XmlElement, scope: Scope): Item
                 rowspan: 1,
                 colwidth,
                 ...hoistAlignment(content),
-                ...(backgroundColor && { backgroundColor }),
+                ...storedFill(type, fillOf(cell, rowIndex)),
             };
             for (const [name, side] of CELL_BORDER_SIDES) {
                 const border = sideOf(cell, rowIndex, side, outer[side]);
@@ -254,14 +229,6 @@ export function readTable(reader: Reader, table: XmlElement, scope: Scope): Item
 }
 
 const twipsToPx = (width: number) => width / TWIPS_PER_PX;
-
-type CellAttrs = {
-    colspan: number;
-    rowspan: number;
-    colwidth: number[] | null;
-    align?: string;
-    backgroundColor?: string;
-} & Partial<Record<CellBorderAttribute, string>>;
 
 function cellContent(cell: XmlElement): XmlElement[] {
     return xmlElements(cell).filter((child) => !hasXmlName(child, W_NS, 'tcPr'));
@@ -360,15 +327,4 @@ function unsizedColumns(rows: Row[]): Set<number> {
     for (const { column, tcW } of cellsAlone(rows)) (w(tcW, 'type') === NO_STORED_WIDTH ? unsized : sized).add(column);
     for (const column of sized) unsized.delete(column);
     return unsized;
-}
-
-// A cell whose paragraphs share one alignment is an aligned cell.
-function hoistAlignment(content: JSONContent[]): { align?: string } {
-    const aligns = content.map((node) =>
-        PROSE_TEXTBLOCKS.includes(node.type ?? '') ? node.attrs?.['textAlign'] : 'mixed',
-    );
-    const [first] = aligns;
-    if (typeof first !== 'string' || first === 'mixed' || !aligns.every((align) => align === first)) return {};
-    for (const node of content) if (node.attrs) node.attrs['textAlign'] = null;
-    return { align: first };
 }

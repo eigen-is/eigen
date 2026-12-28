@@ -19,7 +19,8 @@ import { useLayout } from './layout-context';
 
 type DetailColumnProps = {
     width: ColumnWidth;
-    // Beside a document or a board, where a line parts the two. Beside a list or the calendar the space alone does.
+    // Beside a document or a board, where a line parts the two. Beside a list, a chat or the calendar the space alone
+    // does.
     rightSlot?: boolean;
     // Only over a list, such as the comments list: an item names itself in its body.
     title?: string;

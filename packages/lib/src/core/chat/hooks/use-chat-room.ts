@@ -1,32 +1,27 @@
 // Everything a chat room view needs, in one hook: the messages in order, the members, the attachments waiting to be
-// sent, and the send handler, which also runs slash commands such as /help or /invite. Such a command leaves the
-// attachments waiting. A whisper or an emote goes out as the box wrote it, its person a mention token, and the server
-// parses it. A chat file and a comment thread on a document both render through it. Its state belongs to one room, so
-// the component that calls it is keyed by the chat's id.
+// sent, the search for the message a file came with, and the send handler, which also runs slash commands such as /help
+// or /invite. Such a command leaves the attachments waiting, and a send that fails takes its files back out of the
+// chat. A whisper or an emote goes out as the box wrote it, its person a mention token, and the server parses it. A chat
+// file and a comment thread on a document both render through it, each keyed by the chat's id, as its state is one room's.
 
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { CONTAINER_MEDIA_FOLDER } from '../../../constants/container';
-import type { ChatAttachment, ChatMessage, RoomMember } from '../../../types/chat';
-import { isAttachmentReference } from '../../../types/chat';
+import type { AttachmentDraft, ChatMessage, RoomMember } from '../../../types/chat';
 import type { DrivePath } from '../../../types/drive';
-import { isContainerType, stripEigenExtension } from '../../../types/drive';
+import { stripEigenExtension } from '../../../types/drive';
 import { readerRefs } from '../../../types/drive-access';
-import { toAttachmentReference } from '../../../types/drive-reference';
 import type { Reference } from '../../../types/owner';
+import { driveApi } from '../../api';
+import { onMutationError } from '../../api-error';
 import { useAuth, useMyReference } from '../../auth';
-import {
-    useCheckPermissions,
-    useCopyToMediaFolder,
-    useEffectiveMembers,
-    useFolderContent,
-    usePathInfo,
-    useUploadFile,
-} from '../../drive';
+import { useCheckPermissions, useEffectiveMembers, useFolderContent, usePathInfo } from '../../drive';
 import { usePeople } from '../../public';
 import { COMMANDS_HELP, getLocalCommand, isUnknownCommand } from '../commands';
 import { useDeleteMessage, useEditMessage, useInviteToChat, useMessages, usePostMessage } from './use-chat';
 import { useAutoMarkChatRead } from './use-chat-unread';
+import { useResolveAttachments, withDrivePicks } from './use-resolve-attachments';
 
 export type ChatRoomState = {
     messages: readonly ChatMessage[];
@@ -44,9 +39,11 @@ export type ChatRoomState = {
     hasOlderMessages: boolean;
     isFetchingOlderMessages: boolean;
     fetchOlderMessages: UseInfiniteQueryResult<InfiniteData<ChatMessage[]>>['fetchNextPage'];
-    driveAttachments: readonly ChatAttachment[];
-    addDriveAttachments: (paths: readonly DrivePath[]) => Promise<void>;
-    removeDriveAttachment: (attachment: ChatAttachment) => void;
+    // The newest message that carries a file of the room's media folder. Null when none does, or the search was dropped.
+    findMessageOf: (fileName: string) => Promise<string | null>;
+    driveAttachments: readonly AttachmentDraft[];
+    addDriveAttachments: (paths: readonly DrivePath[]) => void;
+    removeDriveAttachment: (attachment: AttachmentDraft) => void;
 };
 
 // `containerPathId` is set for a comment thread. It is the document the thread comments on, and the
@@ -61,9 +58,40 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
         const pages = messagesQuery.data?.pages ?? [];
         return [...pages].reverse().flat();
     }, [messagesQuery.data]);
+
+    // The search that runs, so an older one, or one whose room the user left, stops.
+    const searchRef = useRef<symbol | null>(null);
+    useEffect(
+        () => () => {
+            searchRef.current = null;
+        },
+        [],
+    );
+    const findMessageOf = async (fileName: string): Promise<string | null> => {
+        const search = Symbol(fileName);
+        searchRef.current = search;
+        let { data, hasNextPage } = messagesQuery;
+        while (true) {
+            for (const page of data?.pages ?? []) {
+                const newest = page.findLast((msg) => msg.attachments?.includes(fileName));
+                if (newest) return newest.id;
+            }
+            if (data && !hasNextPage) {
+                toast('No message in this chat has this file.');
+                return null;
+            }
+            // Joins a read that already runs, such as the room's first, rather than cancel it.
+            const read = await messagesQuery.fetchNextPage({ cancelRefetch: false });
+            if (searchRef.current !== search) return null;
+            if (read.isError) {
+                onMutationError(read.error);
+                return null;
+            }
+            ({ data, hasNextPage } = read);
+        }
+    };
+
     const postMessage = usePostMessage(ownerId, mountId, chatId);
-    const uploadFile = useUploadFile(ownerId, mountId);
-    const { mutateAsync: copyToMediaFolder } = useCopyToMediaFolder(ownerId, mountId);
     const { data: chatPath } = usePathInfo(ownerId, mountId, chatId);
     const inviteToChat = useInviteToChat(ownerId, mountId, chatId);
     const deleteMessage = useDeleteMessage(ownerId, mountId, chatId);
@@ -73,7 +101,8 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
     const { data: chatContents = [] } = useFolderContent(ownerId, mountId, chatId);
 
     const [localMessages, setLocalMessages] = useState<ChatMessage[]>([]);
-    const [pendingDriveAttachments, setPendingDriveAttachments] = useState<ChatAttachment[]>([]);
+    const [pendingDriveAttachments, setPendingDriveAttachments] = useState<AttachmentDraft[]>([]);
+    const [sending, setSending] = useState(false);
     const lastWhisperFromRef = useRef<Reference | null>(null);
 
     const chatName = chatPath ? stripEigenExtension(chatPath.name) : 'Chat';
@@ -107,7 +136,6 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
                 whisperTo: null,
                 replyTo: null,
                 editedAt: null,
-                deletedAt: null,
                 createdAt: new Date(),
             };
             setLocalMessages((prev) => [...prev, msg]);
@@ -123,40 +151,16 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
         [messages, viewer],
     );
 
-    const mediaFolder = useMemo(
-        () => chatContents.find((item) => item.name === CONTAINER_MEDIA_FOLDER) ?? null,
-        [chatContents],
-    );
+    const mediaFolderId = chatContents.find((item) => item.name === CONTAINER_MEDIA_FOLDER)?.id ?? null;
+    const resolveAttachments = useResolveAttachments(ownerId, mountId, mediaFolderId);
 
     const addDriveAttachments = useCallback(
-        async (paths: readonly DrivePath[]) => {
-            if (!mediaFolder) return;
-            const refs = paths.filter((path) => isContainerType(path.type)).map(toAttachmentReference);
-            const filesToCopy = paths.filter((path) => !isContainerType(path.type));
-            if (refs.length > 0) {
-                setPendingDriveAttachments((prev) => [...prev, ...refs]);
-            }
-
-            if (filesToCopy.length > 0) {
-                const copied = await copyToMediaFolder({ paths: filesToCopy, mediaFolderId: mediaFolder.id }).catch(
-                    () => [],
-                );
-                if (copied.length > 0) {
-                    setPendingDriveAttachments((prev) => [...prev, ...copied.map((p) => p.name)]);
-                }
-            }
-        },
-        [mediaFolder, copyToMediaFolder],
+        (paths: readonly DrivePath[]) => setPendingDriveAttachments((prev) => withDrivePicks(prev, paths)),
+        [],
     );
 
-    const removeDriveAttachment = useCallback((attachment: ChatAttachment) => {
-        setPendingDriveAttachments((prev) =>
-            prev.filter((a) => {
-                if (typeof a === 'string' && typeof attachment === 'string') return a !== attachment;
-                if (isAttachmentReference(a) && isAttachmentReference(attachment)) return a.id !== attachment.id;
-                return true;
-            }),
-        );
+    const removeDriveAttachment = useCallback((attachment: AttachmentDraft) => {
+        setPendingDriveAttachments((prev) => prev.filter((pending) => pending !== attachment));
     }, []);
 
     // Resolves to whether the message took the files. A command that runs here takes nothing, so the composer keeps
@@ -213,31 +217,35 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
             }
 
             setPendingDriveAttachments([]);
+            setSending(true);
+            const landed: string[] = [];
             try {
-                const uploaded: string[] = [];
-                if (files && files.length > 0) {
-                    // The composer is disabled until the folder is known.
-                    if (!mediaFolder) throw new Error('A room takes files only once its media folder is known');
-                    const results = await Promise.all(
-                        files.map((file) => uploadFile.mutateAsync({ parentId: mediaFolder.id, file })),
-                    );
-                    uploaded.push(...results.map((u) => u.name));
-                }
-                const attachments = [...pendingDriveAttachments, ...uploaded];
+                const attachments = await resolveAttachments([...pendingDriveAttachments, ...(files ?? [])], (file) =>
+                    landed.push(file.id),
+                );
                 await postMessage.mutateAsync({
                     ...message,
                     attachments: attachments.length > 0 ? attachments : undefined,
                 });
                 return true;
             } catch (error) {
+                // A document keeps the files of its threads. In a chat of its own the server refuses a file that a stored
+                // message names after all, which the sender need not hear.
+                if (landed.length > 0 && !containerPathId) {
+                    await driveApi({ ownerId })({ mountId }).path.delete.post({ ids: landed });
+                }
                 setPendingDriveAttachments((next) => [...pendingDriveAttachments, ...next]);
                 throw error;
+            } finally {
+                setSending(false);
             }
         },
         [
-            mediaFolder,
+            ownerId,
+            mountId,
+            containerPathId,
+            resolveAttachments,
             pendingDriveAttachments,
-            uploadFile.mutateAsync,
             postMessage.mutateAsync,
             inviteToChat.mutateAsync,
             addLocalMessage,
@@ -269,15 +277,16 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
         roomMembers,
         readOnly,
         // Until the media folder is known, a staged file has nowhere to go.
-        disabled: postMessage.isPending || uploadFile.isPending || !mediaFolder,
+        disabled: sending || !mediaFolderId,
         viewer,
-        mediaFolderId: mediaFolder?.id ?? null,
+        mediaFolderId,
         handleSendMessage,
         handleEditMessage,
         handleDeleteMessage,
         hasOlderMessages: messagesQuery.hasNextPage,
         isFetchingOlderMessages: messagesQuery.isFetchingNextPage,
         fetchOlderMessages: messagesQuery.fetchNextPage,
+        findMessageOf,
         driveAttachments: pendingDriveAttachments,
         addDriveAttachments,
         removeDriveAttachment,

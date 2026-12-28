@@ -25,7 +25,8 @@ export function CommentLifecycleDialogs({
     onDelete,
     noun = 'comment',
 }: CommentLifecycleDialogsProps) {
-    const { deleteCardId, requestDelete, openCard, setOpenCardId } = lifecycle;
+    const { deleteDialog, requestDelete, closeDeleted } = lifecycle;
+    const deleting = deleteDialog.value;
 
     return (
         <>
@@ -37,33 +38,39 @@ export function CommentLifecycleDialogs({
                 onDelete={requestDelete}
             />
 
-            <DeleteCommentDialog
-                open={!!deleteCardId}
-                onOpenChange={(open) => !open && requestDelete(null)}
-                noun={noun}
-                onConfirm={() => {
-                    if (!deleteCardId) return;
-                    onDelete(deleteCardId);
-                    // A host that keeps a deleted card would otherwise show it open in its deleted state.
-                    if (deleteCardId === openCard?.id) setOpenCardId(null);
-                }}
-            />
+            {deleting && (
+                <DeleteCommentDialog
+                    open={deleteDialog.open}
+                    onOpenChange={deleteDialog.setOpen}
+                    title={deleting.title}
+                    noun={noun}
+                    onConfirm={() => {
+                        onDelete(deleting.id);
+                        closeDeleted(deleting.chatName);
+                    }}
+                />
+            )}
         </>
     );
 }
 
 type DeleteCommentDialogProps = Pick<ConfirmDialogProps, 'open' | 'onOpenChange' | 'onConfirm' | 'onCloseAutoFocus'> & {
+    title: string;
     noun?: string;
 };
 
 // The ask before a comment and its replies go, in the words every editor uses. A host that opens it from a menu of
 // its own, such as a sheet's cell menu, mounts it there and says where the focus goes as it closes.
-export function DeleteCommentDialog({ noun = 'comment', ...props }: DeleteCommentDialogProps) {
+export function DeleteCommentDialog({ title, noun = 'comment', ...props }: DeleteCommentDialogProps) {
     return (
         <ConfirmDialog
             {...props}
             title={`Delete ${noun}`}
-            description={`Delete this ${noun} and its replies?`}
+            description={
+                <>
+                    Delete the {noun} <strong>{title}</strong> and its replies?
+                </>
+            }
             confirmText="Delete"
             destructive
         />

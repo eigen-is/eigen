@@ -15,7 +15,7 @@ The first readers of the public repository are self-hosters trying an install. N
 ### Nothing typed or uploaded gets lost
 
 - **The zombie media sweep can remove a peer's upload** (S–M): A tab removes every `pending:` placeholder still there after 60 s (`useZombieMediaSweep`), so a peer's slow upload disappears for everyone. ⌘Z after an upload slower than half a second also brings the placeholder back, over an inserted image or in place of the old picture after Replace image, and the next tab that opens the doc then deletes the figure. The fix (owner): Docs, Slides and Vector store the final file name at once, as Sheets does, and the sweep goes.
-- **The version saved before a replacing import can be gone the same day** (S, maybe a stored mark): `selectSnapshotsToPrune` (`apps/api/src/lib/versioning/retention.ts`) keeps one version per hour, so the way back from an import, a restore or a save by hand can be deleted by the next automatic version. Needs the owner's choice: keep such a version for a set time, or keep every version of the last day.
+- **The version saved before a replacing import can be gone the same day** (S, maybe a stored mark): `selectSnapshotsToPrune` (`apps/api/src/lib/versioning/retention.ts`) keeps one version per hour, so the way back from an import, a restore or a save by hand can be deleted by the next automatic version. A restore saves the current state first, so restoring a version made in the same clock hour for the third time finds it gone (404). Needs the owner's choice: keep such a version for a set time, or keep every version of the last day.
 - **E2E multi-user collab test suite** ([proposal](proposals/PROPOSAL_E2E_COLLAB_TESTING.md)) (M): Playwright with several clients at once, in CI. Phase 1 is four Docs tests. Add a test for two people who split the same paragraph at once ([DOCS.md](DOCS.md#two-people-who-split-one-paragraph-at-once-double-its-end)).
 
 ### Polish for the first visitors
@@ -118,8 +118,8 @@ Calendar does what people do in Google Calendar every day.
 - **Comments: a mention sends no mail** (S): Someone without an account, or a guest who isn't signed in, hears nothing. The mail needs a rate limit of its own.
 - **Mention someone in a card's description** (S–M, stored format): Only messages can mention today. The message box's mention pill can be reused in the description field.
 - **A card shows its column, author and time** (S): An opened sticky doesn't say which column it is in, and a comment card shows its author and time only once opened (owner: that part probably later).
-- **Images in chat show as pictures** ([CHAT.md](CHAT.md)) (S–M): A picture is a small chip now. Show it inline; a view of all media in a room comes later.
-- **Search: full chat history** ([SEARCH.md](SEARCH.md)) (M, migration): Only about the newest 100 KB of a room is searchable.
+- **Images in chat show as pictures** ([CHAT.md](CHAT.md)) (S–M): A picture is a small chip now. Show it inline.
+- **Search: full chat history** ([SEARCH.md](SEARCH.md)) (M, migration): Only about the newest 100 KB of a room is searchable. A result opens the chat at its message, with a window of messages around it (the messages route takes `before` and `after` already) and a button to the newest; the lookup from a file to its message moves to the server and replaces `findMessageOf`, `messageToShow` stays, and virtual rows come only if measured necessary.
 
 ### People and teams
 

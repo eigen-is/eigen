@@ -52,6 +52,11 @@ describe('a style and its parents', () => {
             styles.chain('paragraph', name).direct.property('style:text-properties', 'fo:font-weight'),
         );
         expect(direct).toEqual([undefined, 'normal', undefined]);
+        expect(
+            ['P1', 'P2', 'Top'].map((name) =>
+                styles.chain('paragraph', name).named.property('style:text-properties', 'fo:font-weight'),
+            ),
+        ).toEqual(['bold', 'bold', 'bold']);
     });
 
     test('a style is known by its display name, or by what its name spells', () => {
@@ -155,7 +160,7 @@ describe('a style and its parents', () => {
         const look = () => {
             for (const name of names) styles.chain('paragraph', name);
         };
-        expect(await countCalls(100_000, countOdfWork, look)).toBeGreaterThan(100 * 400);
+        expect(await countCalls(100_000, countOdfWork, look)).toBeGreaterThan(100 * 100);
         expect(await countCalls(100_000, countOdfWork, look)).toBeLessThan(100 * 20);
     });
 
@@ -189,6 +194,8 @@ test('equal looks share one automatic style', () => {
     expect(pool.use('P', (name) => `<left name="${name}"/>`)).toBe('P1');
     expect(pool.use('T', bold)).toBe('T1');
     expect(pool.xml()).toBe('<bold name="T1"/><italic name="T2"/><left name="P1"/>');
+    // One for another part of the file names its styles apart.
+    expect(stylePool('M').use('T', bold)).toBe('MT1');
 });
 
 describe('what a style names', () => {
@@ -208,6 +215,20 @@ describe('what a style names', () => {
         expect([bulletOf('Own', 2), bulletOf('Bare', 2), bulletOf('Own', 1)]).toEqual(['-', '*', undefined]);
     });
 
+    test('the numbering of the headings is one of the common styles', () => {
+        const outline = (prefix: string) =>
+            `<text:outline-style><text:outline-level-style text:level="2" style:num-prefix="${prefix}"/></text:outline-style>`;
+        const prefixOf = (level: number, automatic: string, common: string) => {
+            const found = stylesOf(automatic, common).outlineLevel(level);
+            return found && odfAttr(found, 'style:num-prefix');
+        };
+        expect([prefixOf(2, '', outline('a')), prefixOf(1, '', outline('a')), prefixOf(2, outline('a'), '')]).toEqual([
+            'a',
+            undefined,
+            undefined,
+        ]);
+    });
+
     test('a marker is found by its kind and name', () => {
         const styles = stylesOf('', '<draw:marker draw:name="A" svg:d="m0"/><draw:gradient draw:name="B"/>');
         expect(odfAttr(present(styles.drawing('draw:marker', 'A'), 'the marker'), 'svg:d')).toBe('m0');
@@ -218,5 +239,19 @@ describe('what a style names', () => {
         const face = `<office:font-face-decls><style:font-face style:name="Arial1" svg:font-family="Gone, 'JetBrains Mono', Inter"/></office:font-face-decls>`;
         const styles = odfStyles(parsed(contentPart('').replace('<office:body>', `${face}<office:body>`)), undefined);
         expect(['Arial1', 'Inter', 'Gone'].map(styles.bundledFont)).toEqual(['JetBrains Mono', 'Inter', undefined]);
+    });
+
+    test.each([
+        ['roman', 'variable', 'Source Serif 4'],
+        ['swiss', 'variable', 'Inter'],
+        ['modern', 'fixed', 'JetBrains Mono'],
+        ['system', 'fixed', 'JetBrains Mono'],
+        // Word says roman for a font it doesn't know, with no pitch.
+        ['roman', 'default', undefined],
+        ['script', 'variable', undefined],
+    ])('a font Eigen has no name for is taken by its kind, %s and %s', (generic, pitch, font) => {
+        const face = `<office:font-face-decls><style:font-face style:name="Odd" svg:font-family="Odd" style:font-family-generic="${generic}" style:font-pitch="${pitch}"/></office:font-face-decls>`;
+        const styles = odfStyles(parsed(contentPart('').replace('<office:body>', `${face}<office:body>`)), undefined);
+        expect(styles.bundledFont('Odd')).toBe(font);
     });
 });

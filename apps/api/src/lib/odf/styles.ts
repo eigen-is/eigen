@@ -3,7 +3,8 @@
 // reader resolves its looks here, one resolver per part, since a header's automatic styles live beside it in styles.xml
 // and the body's in content.xml.
 
-import { bundledFontOfStack } from '@workspace/lib/constants/fonts';
+import type { EigenFont } from '@workspace/lib/constants/fonts';
+import { bundledFontOfCategory, bundledFontOfStack } from '@workspace/lib/constants/fonts';
 import type { XmlElement } from '../core/xml';
 import type { OdfName } from './odf';
 import { displayNameOf, firstOf, odfAttr, odfChild, odfElements, odfName, odfWork } from './odf';
@@ -14,8 +15,16 @@ const MAX_CHAIN = 32;
 // A style under the name people see, such as Heading 1.
 export type OdfStyle = { name: string; element: XmlElement };
 
+// The kind of font each category is, for a program that lacks the font itself.
+export const GENERIC_FAMILIES: Record<EigenFont['category'], string> = {
+    'sans-serif': 'swiss',
+    serif: 'roman',
+    monospace: 'modern',
+    'hand-drawn': 'script',
+};
+
 // What a chain and the answers it keeps take, which is mostly memory.
-const CHAIN_WORK = 500;
+const CHAIN_WORK = 125;
 
 type Lookup = {
     // The first value a style states, nearest first, under any of the names, in a group such as style:text-properties.
@@ -29,6 +38,8 @@ export type StyleChain = Lookup & {
     styles: readonly OdfStyle[];
     // What the automatic style alone states: the look somebody gave this one place, past the style they chose by name.
     direct: Lookup;
+    // What it says without that automatic style: the look the chosen style has everywhere.
+    named: Lookup;
     // One level of the list style a drawing's style holds in itself, counted from 1, for a list that names none.
     listLevel(level: number): XmlElement | undefined;
 };
@@ -37,11 +48,14 @@ export type OdfStyles = {
     chain(family: string, name: string | undefined): StyleChain;
     // The definition of one level of a list style, counted from 1.
     listLevel(name: string | undefined, level: number): XmlElement | undefined;
+    // The definition of one level of the headings' own numbering, counted from 1.
+    outlineLevel(level: number): XmlElement | undefined;
     // A number format's style, which is found by its name alone.
     dataStyle(name: string | undefined): XmlElement | undefined;
     // What a style names to draw with: a draw:marker, a draw:stroke-dash, a draw:gradient or a draw:hatch.
     drawing(kind: OdfName, name: string | undefined): XmlElement | undefined;
-    // The font of Eigen's a font face of the file stands for, or a family, as a style may name one.
+    // The font of Eigen's a font face of the file stands for, or a family, as a style may name one. A face of no known
+    // family goes by its kind.
     bundledFont(name: string): string | undefined;
 };
 
@@ -79,12 +93,18 @@ export function odfStyles(
     const automatic = byName(elementsOf(part, 'office:automatic-styles'));
     const common = byName(elementsOf(stylesPart, 'office:styles'));
 
+    const officeStyles = stylesPart && odfChild(stylesPart, 'office:styles');
+    const outline = officeStyles && odfChild(officeStyles, 'text:outline-style');
+
     const families = new Map<string, string>();
+    const kinds = new Map<string, EigenFont['category']>();
     for (const root of [stylesPart, part])
         for (const face of elementsOf(root, 'office:font-face-decls')) {
             const family = odfAttr(face, 'svg:font-family');
             const name = odfAttr(face, 'style:name');
             if (name && family) families.set(name, family);
+            const kind = kindOf(face);
+            if (name && kind) kinds.set(name, kind);
         }
 
     const chainOf = (family: string, own: OdfStyle | undefined, named: OdfStyle | undefined): StyleChain => {
@@ -96,12 +116,14 @@ export function odfStyles(
             at = parent ?? (root && !styles.includes(root) ? root : undefined);
         }
         const elements = styles.map(({ element }) => element);
+        const parents = own ? elements.slice(1) : elements;
         // A span takes what it leaves unsaid from the text around it, never from defaults of its own.
         const last = family === 'text' ? undefined : defaults.get(family);
         return {
             ...lookup(last ? [...elements, last] : elements),
             styles,
             direct: lookup(own ? [own.element] : []),
+            named: lookup(last ? [...parents, last] : parents),
             listLevel: (level) => {
                 const list = firstOf(elements, ownList);
                 return list && levelOf(list, level);
@@ -133,6 +155,7 @@ export function odfStyles(
             const list = lists.get(name ?? '');
             return list && levelOf(list, level);
         },
+        outlineLevel: (level) => outline && levelOf(outline, level),
         dataStyle: (name) => {
             chargeName(name);
             return dataStyles.get(name ?? '');
@@ -144,9 +167,18 @@ export function odfStyles(
         bundledFont: (name) => {
             const stack = families.get(name) ?? name;
             odfWork.charge(stack.length);
-            return bundledFontOfStack(stack);
+            const kind = kinds.get(name);
+            return bundledFontOfStack(stack) ?? (kind && bundledFontOfCategory(kind));
         },
     };
+}
+
+// Word calls a font it doesn't know roman, with no pitch, so a family counts only beside a pitch.
+function kindOf(face: XmlElement): EigenFont['category'] | undefined {
+    const pitch = odfAttr(face, 'style:font-pitch');
+    if (pitch === 'fixed') return 'monospace';
+    const generic = pitch === 'variable' ? odfAttr(face, 'style:font-family-generic') : undefined;
+    return (['serif', 'sans-serif'] as const).find((category) => GENERIC_FAMILIES[category] === generic);
 }
 
 function ownList(style: XmlElement): XmlElement | undefined {
@@ -160,20 +192,18 @@ function levelOf(listStyle: XmlElement, level: number): XmlElement | undefined {
 
 // What these styles state, nearest first, for a caller that leaves some of a chain out.
 export function lookup(styles: readonly XmlElement[]): Lookup {
-    // Most paragraphs of a file ask the same of a few styles.
-    const answers = new Map<string, string | undefined>();
+    // Most paragraphs of a file ask the same of a few styles. The questions are the code's own and come in one order, so
+    // the engine keeps an object of them in a tenth of the memory of a Map.
+    const answers: Record<string, string | undefined> = {};
     return {
         property: (group, ...names) => {
             const question = `${group} ${names.join(' ')}`;
-            if (!answers.has(question))
-                answers.set(
-                    question,
-                    firstOf(styles, (style) => {
-                        const properties = odfChild(style, group);
-                        return properties && firstOf(names, (name) => odfAttr(properties, name));
-                    }),
-                );
-            const answer = answers.get(question);
+            if (!(question in answers))
+                answers[question] = firstOf(styles, (style) => {
+                    const properties = odfChild(style, group);
+                    return properties && firstOf(names, (name) => odfAttr(properties, name));
+                });
+            const answer = answers[question];
             odfWork.charge(1 + names.length + (answer?.length ?? 0));
             return answer;
         },

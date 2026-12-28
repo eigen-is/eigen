@@ -1,10 +1,12 @@
 import { expect, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
 import { FLAT_CHART_LOOK, newChartSpecParts } from '@workspace/lib/charts';
-import { DEFAULT_NORMAL_STYLE } from '@workspace/lib/docs/eigendoc';
+import type { PageSetup } from '@workspace/lib/docs/eigendoc';
+import { DEFAULT_NORMAL_STYLE, DEFAULT_PAGE_SETUP } from '@workspace/lib/docs/eigendoc';
 import type { ChartPresetName } from '@workspace/lib/types/chart';
 import { solidFill } from '@workspace/lib/vector';
 import { MAX_DECOMPRESSED_BYTES } from '../../../../lib/core/zip';
+import type { EigendocBands } from '../../../../lib/document/doc';
 import { docSchema } from '../../../../lib/document/doc-schema';
 import { lossCounter, toTransferableText } from '../../../../lib/document/transform/protocol';
 import { writeOdt } from '../../../../lib/export/doc/odt/to-odt';
@@ -18,6 +20,16 @@ const text = (value: string, ...marks: ('bold' | 'italic')[]): JSONContent => ({
     text: value,
     marks: marks.map((type) => ({ type })),
 });
+const marked = (value: string, ...types: string[]): JSONContent => ({
+    type: 'text',
+    text: value,
+    marks: types.map((type) => ({ type })),
+});
+const styled = (value: string, attrs: JSONContent['attrs']): JSONContent => ({
+    type: 'text',
+    text: value,
+    marks: [{ type: 'textStyle', attrs }],
+});
 const link = (value: string, title: string | null, ...marks: ('bold' | 'italic')[]): JSONContent => ({
     ...text(value),
     marks: [{ type: 'link', attrs: { href: 'https://eigen.is/a?b=1&c=2', title } }, ...marks.map((type) => ({ type }))],
@@ -26,6 +38,19 @@ const p = (...content: (string | JSONContent)[]): JSONContent => ({
     type: 'paragraph',
     content: content.map((item) => (typeof item === 'string' ? text(item) : item)),
 });
+const code = (value: string, language: string | null): JSONContent => ({
+    type: 'codeBlock',
+    attrs: { language },
+    content: value ? [text(value)] : [],
+});
+const tasks = (...content: JSONContent[]): JSONContent => ({ type: 'taskList', content });
+const task = (checked: boolean, ...content: JSONContent[]): JSONContent => ({
+    type: 'taskItem',
+    attrs: { checked },
+    content,
+});
+const BREAK: JSONContent = { type: 'pageBreak' };
+const formatted = (attrs: JSONContent['attrs'], value: string): JSONContent => ({ ...p(value), attrs });
 const h = (level: number, ...content: JSONContent[]): JSONContent => ({ type: 'heading', attrs: { level }, content });
 const li = (...content: JSONContent[]): JSONContent => ({ type: 'listItem', content });
 const ul = (...content: JSONContent[]): JSONContent => ({ type: 'bulletList', content });
@@ -64,12 +89,182 @@ const figure = (attrs: JSONContent['attrs']): JSONContent => ({
     content: [{ type: 'figure', attrs: { mediaName: 'image1.png', width: 200, height: 100, ...attrs } }],
 });
 
+const doc = (...content: JSONContent[]): JSONContent => {
+    const node = docSchema().nodeFromJSON({ type: 'doc', content });
+    node.check();
+    return node.toJSON();
+};
+// A length in mm goes through points.
+const near = (length: number) => expect.closeTo(length, 2);
+const number = (kind: 'page' | 'pages'): JSONContent => ({ type: 'pageNumber', attrs: { kind } });
+
+function roundTrip(json: JSONContent, bands: EigendocBands = {}, page: PageSetup = DEFAULT_PAGE_SETUP) {
+    const { lost, warnings } = lossCounter();
+    const png = toTransferableText('png');
+    const file = writeOdt(
+        { json, bands, page, style: DEFAULT_NORMAL_STYLE },
+        {
+            title: 'A doc',
+            media: [{ name: 'image1.png', contentType: 'image/png', data: png, width: 400, height: 200 }],
+            lost,
+        },
+    );
+    const read = readOdt(Buffer.from(file), { publicOrigin: undefined, maxMediaBytes: MAX_DECOMPRESSED_BYTES });
+    // The import names a picture itself.
+    const names = new Map(read.media.map(({ name }) => [name, 'image1.png']));
+    const named = (node: { toJSON: () => JSONContent }): JSONContent =>
+        JSON.parse(JSON.stringify(node.toJSON(), (_key, value) => names.get(value) ?? value));
+    return {
+        doc: named(read.doc),
+        bands: Object.fromEntries(Object.entries(read.bands).map(([root, band]) => [root, named(band)])),
+        page: read.page,
+        lost: [...warnings(), ...read.warnings],
+    };
+}
+
 test.each<[string, JSONContent[]]>([
     ['paragraphs, an empty one among them', [p('one'), { type: 'paragraph' }, p('two')]],
     ['every heading', [1, 2, 3, 4, 5, 6].map((level) => h(level, text('plain '), text('sloped', 'italic')))],
     [
         'bold and italic, alone, together and in a link',
         [p(text('a', 'bold'), text('b', 'italic'), text('c', 'bold', 'italic'), link('d', null, 'bold'), 'e')],
+    ],
+    [
+        'every other mark, alone and together',
+        [
+            p(marked('a', 'underline'), marked('b', 'strike'), marked('c', 'superscript'), marked('d', 'subscript')),
+            p('see ', marked('code', 'code'), ' and ', marked('all', 'underline', 'strike', 'bold', 'italic')),
+        ],
+    ],
+    [
+        'fonts, sizes, colors and capitals',
+        [
+            p(
+                styled('a', { fontFamily: 'Source Serif 4' }),
+                styled('b', { fontSize: 18.5 }),
+                styled('c', { color: '#c00000' }),
+                styled('d', { caps: 'all' }),
+                styled('e', { caps: 'small', color: '#00aa00', fontSize: 8, fontFamily: 'JetBrains Mono' }),
+            ),
+            h(2, styled('sized', { fontSize: 30 }), marked('code', 'code')),
+        ],
+    ],
+    [
+        'highlights, in the default color and another',
+        [
+            p(
+                { ...text('a'), marks: [{ type: 'highlight', attrs: { color: null } }] },
+                { ...text('b'), marks: [{ type: 'highlight', attrs: { color: '#aabbcc' } }] },
+            ),
+        ],
+    ],
+    [
+        'a title and a subtitle, also in a quote',
+        [
+            { type: 'title', content: [text('One')] },
+            { type: 'subtitle', content: [text('two '), text('sloped', 'italic')] },
+            quote({ type: 'title', content: [text('Three')] }, { type: 'subtitle', content: [text('four')] }),
+        ],
+    ],
+    [
+        'alignments, of a title and in a cell too',
+        [
+            ...['center', 'right', 'justify'].map((textAlign) => formatted({ textAlign }, 'a')),
+            { type: 'title', attrs: { textAlign: 'center' }, content: [text('b')] },
+            table([td(formatted({ textAlign: 'center' }, 'c'), formatted({ textAlign: 'right' }, 'd'))]),
+        ],
+    ],
+    [
+        "a paragraph's lines, spaces and indents",
+        [
+            formatted({ lineSpacing: 2, spaceBefore: 6, spaceAfter: 0 }, 'a'),
+            formatted({ indentLeft: 36, indentRight: 18.5, indentFirstLine: -18 }, 'b'),
+            formatted({ indentFirstLine: 20 }, 'c'),
+            {
+                type: 'heading',
+                attrs: { level: 2, spaceBefore: 0, spaceAfter: 30, lineSpacing: 1 },
+                content: [text('d')],
+            },
+        ],
+    ],
+    [
+        'lines in a list, a quote and a cell, and an indent past an item',
+        [
+            ul(li(formatted({ lineSpacing: 2 }, 'a'), formatted({ indentLeft: 20 }, 'b'))),
+            quote(formatted({ lineSpacing: 1 }, 'c')),
+            table([td(formatted({ lineSpacing: 3, indentLeft: 12 }, 'd'))]),
+        ],
+    ],
+    [
+        'code blocks, touching, with a language, in a list and in a quote',
+        [
+            code('let a = 1;\n\n\tlet  b;\n// end', 'javascript'),
+            code('x\ny', null),
+            code('', null),
+            code('no\nlanguage', null),
+            ul(li(p('a'), code('b', 'css'), p('c'))),
+            quote(p('a'), code('b\n c', 'css')),
+        ],
+    ],
+    [
+        'tasks, nested, in a cell and beside other lists',
+        [
+            tasks(
+                task(true, p('done ', text('bold', 'bold')), p('more')),
+                task(false, p('open'), tasks(task(true, p('in')))),
+            ),
+            ul(li(p('a'), tasks(task(false, p('b')), task(true, { type: 'paragraph' })))),
+            tasks(task(true, p('a'), ul(li(p('b'))))),
+            table([td(tasks(task(false, p('a'))), p('b')), td(tasks(task(true, p('a'))))]),
+        ],
+    ],
+    [
+        'page breaks before every kind of block',
+        [
+            p('a'),
+            BREAK,
+            p('b'),
+            BREAK,
+            h(1, text('c')),
+            BREAK,
+            quote(p('d'), BREAK, p('e')),
+            BREAK,
+            code('f { }', 'css'),
+            BREAK,
+            { type: 'horizontalRule' },
+            BREAK,
+            TABLE,
+            BREAK,
+            table([td(BREAK, p('a'), BREAK, TABLE)]),
+            quote(p('a'), BREAK, TABLE, p('b')),
+            ul(li(p('a'), BREAK, TABLE, BREAK, p('b'))),
+            BREAK,
+            ul(li(p('g'), BREAK), li(p('h'), BREAK, p('i'))),
+            BREAK,
+            ol({}, li(p('j'))),
+            BREAK,
+            { type: 'paragraph' },
+            BREAK,
+            p('k'),
+            BREAK,
+        ],
+    ],
+    [
+        'rules, also in a list and a quote',
+        [
+            { type: 'horizontalRule' },
+            ul(li(p('a'), { type: 'horizontalRule' })),
+            quote(p('b'), { type: 'horizontalRule' }, p('c')),
+        ],
+    ],
+    [
+        'quotes and code blocks that touch',
+        [
+            quote(p('a')),
+            quote(p('b'), quote(p('c')), quote(code('d', 'css'), code('e', 'css'))),
+            code('f', 'css'),
+            quote(ul(li(p('g'), code('h', 'css'), code('i', 'css')))),
+        ],
     ],
     ['links that touch, apart by their title', [p(link('a', null), link('b', 'T & "t"'), link('c', null))]],
     [
@@ -114,6 +309,41 @@ test.each<[string, JSONContent[]]>([
         'the widths of columns',
         [table([spanning({ colwidth: [80] }, td(p('a'))), spanning({ colwidth: [133] }, td(p('b')))])],
     ],
+    [
+        'a column of no width beside one of a width',
+        [table([spanning({ colwidth: [80] }, td(p('a'))), td(p('b')), spanning({ colwidth: [133] }, td(p('c')))])],
+    ],
+    [
+        'the fill of a cell, with light text and a table on it',
+        [
+            table(
+                [
+                    spanning({ backgroundColor: '#1f3864' }, th(p(styled('a', { color: '#ffffff' })))),
+                    spanning({ backgroundColor: '#ffe699', rowspan: 2 }, td(p('b'), TABLE)),
+                ],
+                [td(p('c'))],
+            ),
+        ],
+    ],
+    [
+        'the sides of a cell',
+        [
+            table([
+                spanning({ borderTop: '3px solid #c00000', borderLeft: 'none' }, td(p('a'))),
+                spanning({ borderRight: '0.67px dashed #00aa00', borderBottom: '2px dotted #000000' }, td(p('b'))),
+                spanning({ colspan: 2, borderTop: 'none', borderBottom: '4px double #0000ff' }, th(p('c'))),
+            ]),
+        ],
+    ],
+    [
+        'the alignment of a cell, with one paragraph and with more, and in a header',
+        [
+            table(
+                [spanning({ align: 'center' }, th(p('a'))), spanning({ align: 'justify' }, th(p('b')))],
+                [spanning({ align: 'right' }, td(p('c'), h(2, text('d')))), spanning({ align: 'center' }, td(p()))],
+            ),
+        ],
+    ],
     ['a table and a list in a cell', [table([td(p('a'), TABLE, ul(li(p('b')))), td(p('c'))])]],
     [
         'pictures at every side, with their alternative text',
@@ -129,22 +359,51 @@ test.each<[string, JSONContent[]]>([
     ],
     ['a chart in a quote and one in a cell', [quote(p('a'), chart('line', {})), table([td(chart('area', {}))])]],
 ])('%s', (_name, content) => {
-    const doc = docSchema().nodeFromJSON({ type: 'doc', content });
-    doc.check();
-    const { lost, warnings } = lossCounter();
-    const png = toTransferableText('png');
-    const file = writeOdt(
-        { json: doc.toJSON(), style: DEFAULT_NORMAL_STYLE },
+    const json = doc(...content);
+    const read = roundTrip(json);
+    expect(read.doc).toEqual(json);
+    expect(read.lost).toEqual([]);
+});
+
+// OpenDocument has a header's distance from the edge, and a page 1 of its own, only beside a header.
+test.each<[string, Partial<PageSetup>, EigendocBands]>([
+    [
+        'a page without headers',
+        { width: 300.5, height: 210, margin: { top: 15, right: 0, bottom: 33.3, left: 42 } },
+        {},
+    ],
+    ['no pages', { pageless: true }, {}],
+    [
+        'a header and a footer at their distances',
+        { headerDistance: 5, footerDistance: 25.4, margin: { top: 5.5, right: 20, bottom: 25.4, left: 20 } },
         {
-            title: 'A doc',
-            media: [{ name: 'image1.png', contentType: 'image/png', data: png, width: 400, height: 200 }],
-            lost,
+            header: doc(p('a'), TABLE, figure({ alignment: 'right' }), quote(p('b')), ul(li(p('c')))),
+            footer: doc(p('Page ', number('page'), ' of ', number('pages'))),
         },
-    );
-    const read = readOdt(Buffer.from(file), { publicOrigin: undefined, maxMediaBytes: MAX_DECOMPRESSED_BYTES });
-    // The import names a picture itself.
-    const names = new Map(read.media.map(({ name }) => [name, 'image1.png']));
-    const renamed = JSON.stringify(read.doc.toJSON(), (_key, value) => names.get(value) ?? value);
-    expect(JSON.parse(renamed)).toEqual(doc.toJSON());
-    expect([warnings(), read.warnings]).toEqual([[], []]);
+    ],
+    [
+        "page 1's own beside the others'",
+        { differentFirstPage: true },
+        {
+            header: doc(formatted({ textAlign: 'right', spaceAfter: 6 }, 'a'), p('b')),
+            footer: doc(p(styled('c', { color: '#ff0000' }))),
+            headerFirst: doc(table([td(p('d')), td(p('e'))])),
+            footerFirst: doc(ol({ start: 3 }, li(p('f')))),
+        },
+    ],
+    [
+        'a header on every page but the first',
+        { differentFirstPage: true, footerDistance: 12.7 },
+        { header: doc(p('a')) },
+    ],
+    ['a footer on the first page alone', { differentFirstPage: true }, { footerFirst: doc(p('a')) }],
+])('the page: %s', (_name, setup, bands) => {
+    const page = { ...DEFAULT_PAGE_SETUP, ...setup };
+    const json = doc(p('x', number('page')));
+    const read = roundTrip(json, bands, page);
+    const { margin, ...rest } = page;
+    for (const [side, length] of Object.entries(margin)) expect(read.page.margin).toHaveProperty(side, near(length));
+    for (const [name, value] of Object.entries(rest))
+        expect(read.page).toHaveProperty(name, typeof value === 'number' ? near(value) : value);
+    expect([read.doc, read.bands, read.lost]).toEqual([json, bands, []]);
 });

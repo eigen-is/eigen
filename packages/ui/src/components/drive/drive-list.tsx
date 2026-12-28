@@ -8,7 +8,7 @@ import { useBreadcrumb, useDriveViewPreferences } from '@workspace/lib/drive';
 import { useIsMobile } from '@workspace/lib/media';
 import type { PaletteSelectionAction } from '@workspace/lib/types/command-palette';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import type { DriveViewMode } from '@workspace/lib/types/drive-view';
+import type { DriveViewMode, DriveViewSetting } from '@workspace/lib/types/drive-view';
 import { DRIVE_SORT_KEYS } from '@workspace/lib/types/drive-view';
 import { Button } from '@workspace/ui/components/button';
 import {
@@ -60,10 +60,12 @@ const VIEW_MODES: { value: DriveViewMode; label: ReactNode }[] = [
     },
 ];
 
-type DriveViewControlsProps = { sort?: DriveSortControl; dateLabel?: string };
+type SortMenuProps = { sort?: DriveSortControl; dateLabel?: string };
+// Absent in a listing that follows Drive's own view.
+type ViewSettingProps = { viewSetting?: DriveViewSetting };
 
-function SortMenuItems({ sort, dateLabel }: DriveViewControlsProps) {
-    const { key: sortKey, dir: sortDir, choose } = useDriveSort(sort);
+function SortMenuItems({ sort, dateLabel, viewSetting }: SortMenuProps & ViewSettingProps) {
+    const { key: sortKey, dir: sortDir, choose } = useDriveSort(sort, viewSetting);
 
     return (
         <ChoiceMenuItems
@@ -87,20 +89,25 @@ function SortMenuItems({ sort, dateLabel }: DriveViewControlsProps) {
     );
 }
 
-// The sort menu and the list or grid switch. The layout always follows the shared view preference, and the
-// sort does unless the listing keeps its own.
-export function DriveViewControls({ sort, dateLabel }: DriveViewControlsProps) {
+// The sort menu and the list or grid switch. The layout always follows the listing's view preference, and
+// the sort does unless the listing keeps its own. On a phone, or in a column as narrow as one, both fold into a ⋮.
+export function DriveViewControls({
+    sort,
+    dateLabel,
+    viewSetting,
+    narrow,
+}: SortMenuProps & ViewSettingProps & { narrow?: boolean }) {
     const isMobile = useIsMobile();
-    const { mode, setMode } = useDriveViewPreferences();
-    const { key: sortKey } = useDriveSort(sort);
+    const { mode, setMode } = useDriveViewPreferences(viewSetting);
+    const { key: sortKey } = useDriveSort(sort, viewSetting);
 
-    if (isMobile) {
+    if (isMobile || narrow) {
         return (
             <DropdownMenu>
                 <KebabTrigger title="View options" />
                 <DropdownMenuContent align="end">
                     <DropdownMenuLabel>Sort by</DropdownMenuLabel>
-                    <SortMenuItems sort={sort} dateLabel={dateLabel} />
+                    <SortMenuItems sort={sort} dateLabel={dateLabel} viewSetting={viewSetting} />
                     <DropdownMenuSeparator />
                     <ChoiceMenuItems value={mode} options={VIEW_MODES} onChange={setMode} />
                 </DropdownMenuContent>
@@ -120,7 +127,7 @@ export function DriveViewControls({ sort, dateLabel }: DriveViewControlsProps) {
                         </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                        <SortMenuItems sort={sort} dateLabel={dateLabel} />
+                        <SortMenuItems sort={sort} dateLabel={dateLabel} viewSetting={viewSetting} />
                     </DropdownMenuContent>
                 </DropdownMenu>
             )}
@@ -154,7 +161,7 @@ type DriveListToolbarProps = CreateCallbacks & {
     onRowActivate?: (path: DrivePath) => void;
     // Set by an app that has a Shared with me page; without it the crumb is plain text.
     onOpenSharedWithMe?: () => void;
-} & DriveViewControlsProps;
+} & SortMenuProps;
 
 export function DriveListToolbar({
     ownerId,
@@ -247,6 +254,9 @@ type DriveListProps = CreateCallbacks & {
     // rows' menu draws them and the command palette offers them.
     ownActions?: (items: readonly DrivePath[]) => PaletteSelectionAction[];
     sort?: DriveSortControl;
+    viewSetting?: DriveViewSetting;
+    // Off where another part of the page owns typing, such as a chat beside its files.
+    reclaimFocus?: boolean;
 };
 
 export function DriveList({
@@ -271,9 +281,11 @@ export function DriveList({
     date,
     ownActions,
     sort,
+    viewSetting,
+    reclaimFocus,
 }: DriveListProps) {
     const { data: breadcrumbPaths = [] } = useBreadcrumb(ownerId, mountId, pathId);
-    const { mode } = useDriveViewPreferences();
+    const { mode } = useDriveViewPreferences(viewSetting);
     const { user } = useAuth();
 
     // The selection lives here rather than in each view, so it survives a switch between list and grid.
@@ -310,6 +322,7 @@ export function DriveList({
         ownActions,
         onQuickLook,
         unreadPathIds,
+        reclaimFocus,
     };
 
     // The empty listing's hint names a drop only where a drop uploads, and the New button only where
@@ -344,6 +357,7 @@ export function DriveList({
                     date={date}
                     ancestorBreadcrumb={breadcrumbPaths}
                     sort={sort}
+                    viewSetting={viewSetting}
                 />
             )}
             <DrivePaletteSelection

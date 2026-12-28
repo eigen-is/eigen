@@ -28,7 +28,7 @@ export {
     SERVER_ARCHIVE_EXTENSION,
     SERVER_ARCHIVE_PREFIX,
 } from './backup-names';
-export { validateCommand } from './command';
+export { INSPECT_COMMANDS, validateCommand, WHISPER_COMMANDS } from './command';
 export type { ParsedContactInput } from './contact-input';
 export { parseContactInput } from './contact-input';
 export { validateDomainName } from './domain';

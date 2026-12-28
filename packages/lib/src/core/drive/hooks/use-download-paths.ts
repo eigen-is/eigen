@@ -1,6 +1,6 @@
 // Download a folder or a selection from Drive as one zip, which the browser saves straight to disk while the server
-// streams it. The Drive action runner calls this for its Download row. Documents and chats can't go in a zip, so the
-// ones picked are counted in a toast, as Compress does too; the server's note in the zip names every one left out.
+// streams it. A listing's Download row calls this, such as Drive's or that of a chat's files. Documents and chats can't
+// go in a zip, so the ones picked are counted in a toast, as Compress does too; the server's note in the zip names every one left out.
 
 import { getDriveZipUrl } from '@workspace/lib/api';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -9,7 +9,7 @@ import { useCallback } from 'react';
 import { toast } from 'sonner';
 import { submitDownload } from '../../download';
 
-// The items sit in one drive, as the Download row offers no others.
+// The items must sit in one drive.
 export function useDownloadPaths(): (items: readonly DrivePath[]) => void {
     return useCallback((items) => {
         const [{ ownerId, mountId }] = items;

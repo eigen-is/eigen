@@ -181,6 +181,19 @@ test.each([
     expect(grid.selected()).toBe('A4');
 });
 
+test.each([
+    ['a letter', { key: 'a', keyCode: 65 }, true],
+    ['⌘R', { key: 'r', keyCode: 82, metaKey: true }, false],
+    ['Ctrl+R', { key: 'r', keyCode: 82, ctrlKey: true }, false],
+])('during a pick the grid keeps %s from the browser only when it types', async (_, init, kept) => {
+    const grid = await mount();
+    const key = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+    await act(async () => {
+        grid.find('#sheet-rich-text-editor').dispatchEvent(key);
+    });
+    expect(key.defaultPrevented).toBe(kept);
+});
+
 test('a paste on the grid writes no cells during a pick, and does after it', async () => {
     const written = async (picking: boolean) => {
         const grid = await mount(picking);

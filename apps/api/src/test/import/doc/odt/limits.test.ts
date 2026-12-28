@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
+import type { JSONContent } from '@tiptap/core';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { ApiError } from '../../../../lib/core/errors';
 import { writeZip } from '../../../../lib/core/zip';
 import * as blocks from '../../../../lib/import/doc/blocks';
 import { readOdt } from '../../../../lib/import/doc/odt/from-odt';
+import * as paragraphs from '../../../../lib/import/doc/odt/paragraphs';
 import * as tableGrid from '../../../../lib/import/doc/table-grid';
 import type { OdtParts } from '../../../fixtures/odf';
 import { buildOdt, contentPart, ODT_TYPE, readParts, shapeOfParts } from '../../../fixtures/odf';
@@ -52,6 +54,20 @@ describe('a small file that asks for much is refused before it gets it', () => {
         expect(weighed).not.toHaveBeenCalled();
     });
 
+    test('headings whose numbers are thousands of letters', () => {
+        const levels = Array.from({ length: 10 }, (_, index) => index + 1)
+            .map(
+                (level) =>
+                    `<text:outline-level-style text:level="${level}" style:num-format="a" text:start-value="99999" text:display-levels="${level}"/>`,
+            )
+            .join('');
+        const heading = '<text:h text:style-name="H" text:outline-level="10">a</text:h>';
+        const common = `<style:style style:name="H" style:family="paragraph" style:default-outline-level="1"/><text:outline-style>${levels}</text:outline-style>`;
+        const weighed = spyOn(blocks, 'weighBlocks');
+        expect(refusalOf({ body: heading.repeat(2000), common })).toEqual(TOO_LARGE);
+        expect(weighed).not.toHaveBeenCalled();
+    });
+
     test('a table past a thousand columns, before their widths are fitted', () => {
         const fitted = spyOn(tableGrid, 'fittedColumns');
         expect(refusalOf({ body: table(row(), columns(1001)) })).toEqual(TOO_LARGE);
@@ -67,11 +83,43 @@ describe('a small file that asks for much is refused before it gets it', () => {
             `<text:list text:style-name="${'n'.repeat(100_000)}">${'<text:list-item><text:list/></text:list-item>'.repeat(500)}</text:list>`,
         ],
         [
+            'a long style that the cells of a row take from it',
+            table(row(`table:default-cell-style-name="${'n'.repeat(100_000)}"`, '<table:table-cell/>'.repeat(500))),
+        ],
+        [
+            'a long style that the rows of a column take from it',
+            table(
+                row('', '<table:table-cell/>').repeat(500),
+                `<table:table-column table:default-cell-style-name="${'n'.repeat(100_000)}"/>`,
+            ),
+        ],
+        [
             'a long link that every word spells out',
             `<text:p><text:a xlink:href="https://eigen.is/${'a'.repeat(200_000)}">${'a<text:line-break/>'.repeat(400)}</text:a></text:p>`,
         ],
     ])('%s', (_name, body) => {
         expect(refusalOf({ body })).toEqual(TOO_LARGE);
+    });
+
+    test('a long style name that every word in it is looked up by, as it may be one of code', () => {
+        const name = 'n'.repeat(200_000);
+        const automatic = `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-family="Courier New"/></style:style>`;
+        const body = `<text:p><text:span text:style-name="${name}">${'a<text:line-break/>'.repeat(400)}</text:span></text:p>`;
+        expect(refusalOf({ automatic, body })).toEqual(TOO_LARGE);
+    });
+
+    test('a long border that every cell of a style draws', () => {
+        const border = `fo:border="${' '.repeat(100_000)}1pt solid #000000"`;
+        const automatic = `<style:style style:name="C" style:family="table-cell"><style:table-cell-properties ${border}/></style:style>`;
+        const cells = '<table:table-cell table:style-name="C"/>'.repeat(200);
+        expect(refusalOf({ automatic, body: table(row('', cells)) })).toEqual(TOO_LARGE);
+    });
+
+    test('a share of two billion columns', () => {
+        const automatic = `<style:style style:name="C" style:family="table-column"><style:table-column-properties style:rel-column-width="${HUGE}*"/></style:style>`;
+        const column = '<table:table-column table:style-name="C" table:number-columns-repeated="2"/>';
+        const [read] = readParts({ automatic, body: table(row('', cell + cell), column) }).doc.toJSON().content;
+        expect(read.content[0].content.map((each: JSONContent) => each.attrs?.['colwidth'])).toEqual([[321], [321]]);
     });
 
     test('a span of two billion takes the columns there are', () => {
@@ -90,6 +138,30 @@ test('the items of a list cost the same however long the name of its style', asy
     };
     // About 1, and 35 when each item looks its style up.
     expect(await costRatio(read('n'.repeat(1_000_000)), read('n'))).toBeLessThan(6);
+});
+
+test('of the pages a file names one header is read, once, and weighed as often as the doc shows it', () => {
+    const names = Array.from({ length: 2000 }, (_, index) => `M${index}`);
+    const inside =
+        '<style:header><text:p>a</text:p></style:header><style:footer-first><text:p>b</text:p></style:footer-first>';
+    const read = spyOn(paragraphs, 'readFlow');
+    const weighed = spyOn(blocks, 'weighBlocks');
+    const { bands } = readParts({
+        masters: names.map((name) => `<style:master-page style:name="${name}">${inside}</style:master-page>`).join(''),
+        automatic: names
+            .map(
+                (name) =>
+                    `<style:style style:name="${name}" style:family="paragraph" style:master-page-name="${name}"/>`,
+            )
+            .join(''),
+        body: names.map((name) => `<text:p text:style-name="${name}">a</text:p>`).join(''),
+    });
+    expect(Object.keys(bands).toSorted()).toEqual(['footerFirst', 'header', 'headerFirst']);
+    // The body's flow, the header's and the footer's.
+    expect(read).toHaveBeenCalledTimes(3);
+    // Each paragraph but the first starts a page.
+    expect(weighed.mock.calls.map(([all]) => all.length)).toEqual([2 * names.length - 1 + 3]);
+    mock.restore();
 });
 
 describe('nesting', () => {

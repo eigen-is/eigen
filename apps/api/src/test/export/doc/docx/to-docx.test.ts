@@ -18,8 +18,9 @@ import { cssPt, LIST_LEVEL, QUOTE_LOOK, twips } from '../../../../lib/document/l
 import { proseValue, proseValueIfSet } from '../../../../lib/document/prose-css';
 import type { ExportMedia, TransformWarning } from '../../../../lib/document/transform/protocol';
 import { lossCounter, toTransferableText } from '../../../../lib/document/transform/protocol';
-import { DOCX_FONT_FILES, sfntTables } from '../../../../lib/export/doc/docx/fonts';
+import { sfntTables } from '../../../../lib/export/doc/docx/fonts';
 import { writeDocx } from '../../../../lib/export/doc/docx/to-docx';
+import { FONT_FILES } from '../../../../lib/export/doc/font-files';
 import type { DrawingTheme } from '../../../../lib/ooxml/drawingml';
 import { IDENTITY_COLOR_MAP } from '../../../../lib/ooxml/drawingml';
 import { A_NS, C_NS, EMU_PER_PX, parseOoxml } from '../../../../lib/ooxml/ooxml';
@@ -4189,7 +4190,7 @@ describe('docx writer — fonts', () => {
         );
         const keys: string[] = [];
         for (const font of xmlChildren(await part(zip, 'word/fontTable.xml'), W, 'font')) {
-            const files = DOCX_FONT_FILES.get(w(font, 'name') ?? '');
+            const files = FONT_FILES.get(w(font, 'name') ?? '');
             for (const embed of embeds(font)) {
                 const slot = SLOTS.find((name) => embed.local === `embed${name}`);
                 const file = slot && files?.[slot];
@@ -4234,7 +4235,7 @@ describe('docx writer — fonts', () => {
             '0000019F',
             '00000000',
         ]);
-        for (const [family, files] of DOCX_FONT_FILES) {
+        for (const [family, files] of FONT_FILES) {
             const os2 = sfntTables(fs.readFileSync(files.Regular)).get('OS/2');
             if (!os2) throw new Error(`${family} has no OS/2 table`);
             const hex32 = (offset: number) => os2.readUInt32BE(offset).toString(16).toUpperCase().padStart(8, '0');

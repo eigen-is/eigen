@@ -1,6 +1,6 @@
 // The odt writer's blocks: each eigendoc block as OpenDocument text, with the spacing between them that Eigen draws.
 // Whatever holds blocks writes them through blocksOf, such as the document, a list item or a table cell. A block the
-// writer has no form for yet, such as a code block, keeps its text as paragraphs and is counted.
+// writer has no form for yet, such as a table of contents, keeps its text as paragraphs and is counted.
 
 import type { JSONContent } from '@tiptap/core';
 import type { NormalStyle } from '@workspace/lib/docs/eigendoc';
@@ -9,27 +9,51 @@ import {
     isFigureFrameNode,
     MAX_HEADING_LEVEL,
     readFigureFrameAttrs,
+    readParagraphFormat,
 } from '@workspace/lib/docs/eigendoc';
 import { readIntIn } from '@workspace/lib/guards';
+import { codeTokens } from '../../../document/code-block';
 import { docSchema } from '../../../document/doc-schema';
-import { BLOCK_MARGINS, nodeLook, QUOTE_LOOK, SINGLE_LINE } from '../../../document/looks';
+import {
+    autoLine,
+    BLOCK_MARGINS,
+    CODE_BLOCK_LOOK,
+    nodeLook,
+    ownTextLook,
+    QUOTE_LOOK,
+    SINGLE_LINE,
+    twips,
+} from '../../../document/looks';
+import type { CodeHighlighter } from '../../../document/lowlight';
+import { lowlight } from '../../../document/lowlight';
 import type { LossCounter } from '../../../document/transform/protocol';
 import type { OdfPackageFile } from '../../../odf/package';
 import type { StylePool } from '../../../odf/style-pool';
+import { textXml } from '../../../odf/text';
 import type { PackageImages } from '../../export-image';
-import { listOf } from './numbering';
-import { inlinesXml } from './runs';
-import { paragraphStyle } from './styles';
+import type { Faces } from '../font-files';
+import { checkboxXml, listOf } from './numbering';
+import { inlinesXml, spanXml } from './runs';
+import type { Kind, OwnFormat } from './styles';
+import { faceOf, HORIZONTAL_RULE, PARAGRAPH, paragraphStyle, SPACER } from './styles';
 import { tableOf } from './tables';
 
 type Package = {
     normal: NormalStyle;
     automatic: StylePool;
-    // The styles of the deeper quotes and the quoted headings the doc holds, by name.
-    quoteStyles: Map<string, string>;
+    // The faces its text draws in, whose files it carries.
+    faces: Faces;
+    // The named styles only some docs need, a deeper quote's, a quoted block's and a code language's.
+    ownStyles: Map<string, string>;
+    // Whether a page break waits for the block after it.
+    pageBreak: boolean;
+    // The export's one highlighter, so its code blocks share one budget.
+    highlight: CodeHighlighter;
     images: PackageImages;
     charts: OdfPackageFile[];
     publicOrigin: string | undefined;
+    // The paper's width in px where the doc has no pages, the most a column of its tables takes.
+    pagelessPaperPx: number | undefined;
     lost: LossCounter['lost'];
 };
 
@@ -44,16 +68,24 @@ export type Context = {
     numbered: number;
     // The space the container keeps below its last block, which that block takes where its own is less.
     closing: number;
+    // Whether it is the last of a header or footer, whose last block has no space after.
+    ends?: boolean;
     // The space after each paragraph in a list item, which owns the spacing of what it holds.
     after?: number;
     // Whether it opens its flow, where a heading has no space above.
     first?: boolean;
-    // The type of the block that follows it.
+    // The types of the blocks around it.
+    previous?: string;
     next?: string;
     // The list level that holds it, from 1, and where that level's text starts.
     list?: { level: number; text: number };
-    // The style a table cell gives its paragraphs.
+    // The style a table cell gives its paragraphs, unless they are in a done task.
     cell?: 'Table Contents' | 'Table Heading';
+    // The alignment that cell gives a paragraph that states none.
+    align?: OwnFormat['align'];
+    done?: boolean;
+    // Whether the task that holds it is done, for its first block, which draws the checkbox.
+    checkbox?: boolean;
 };
 
 // `outside` is a table, which can't stand in a list.
@@ -62,8 +94,11 @@ export type Block = { xml: string; outside?: true };
 const BLOCKS = new Map<string, (node: JSONContent, context: Context) => Block[]>([
     ['paragraph', textblockOf],
     ['heading', textblockOf],
+    ['title', textblockOf],
+    ['subtitle', textblockOf],
     ['bulletList', listOf],
     ['orderedList', listOf],
+    ['taskList', listOf],
     ['table', tableOf],
     [
         'blockquote',
@@ -76,13 +111,57 @@ const BLOCKS = new Map<string, (node: JSONContent, context: Context) => Block[]>
                 after: undefined,
             }),
     ],
+    ['horizontalRule', (_node, context) => [{ xml: paragraphXml(paragraphStyle(context, HORIZONTAL_RULE)) }]],
+    ['pageBreak', pageBreakOf],
+    ['codeBlock', (node, context) => [{ xml: codeXml(node, context) }]],
 ]);
 
+const paragraphXml = (style: string, content = '') => `<text:p text:style-name="${style}">${content}</text:p>`;
+
+// A flow whose last block is a page break ends with an empty paragraph that starts the page.
 export function flowXml(nodes: JSONContent[], context: Context): string {
-    return blocksOf(nodes, context)
-        .map(({ xml }) => xml)
-        .join('');
+    const blocks = blocksOf(nodes, context).map(({ xml }) => xml);
+    return blocks.join('') + (context.pkg.pageBreak ? emptyParagraph(context) : '');
 }
+
+const emptyParagraph = (context: Context) => paragraphXml(paragraphStyle(context, PARAGRAPH));
+
+// Nothing stands before a break that opens the doc, nor between two in a row, but the editor shows an empty page there.
+function pageBreakOf(_node: JSONContent, context: Context): Block[] {
+    const { pkg, first, list, quotes, cell } = context;
+    const opensDoc = first && !list && quotes === 0 && !cell;
+    const blocks = opensDoc || pkg.pageBreak ? [{ xml: emptyParagraph(context) }] : [];
+    pkg.pageBreak = true;
+    return blocks;
+}
+
+// Programs draw boxes and quote bars that touch as one, so a spacer stands between them, in the space of the first.
+const BOXED = new Set(['codeBlock', 'blockquote']);
+const touches = ({ previous }: Context) => BOXED.has(previous ?? '');
+
+// One paragraph, so its box is one however many lines it has.
+function codeXml(node: JSONContent, context: Context): string {
+    const { pkg, list } = context;
+    const stored = node.attrs?.['language'];
+    // Only a name lowlight knows is written, as a style's name carries it.
+    const language = typeof stored === 'string' && lowlight.registered(stored) ? stored : undefined;
+    const { indent } = CODE_BLOCK_LOOK;
+    const kind: Kind = { type: 'codeBlock', level: 0, language };
+    const face = faceOf(context, kind);
+    const style = paragraphStyle(context, kind, {
+        ...(list && { left: indent, right: indent }),
+        ...(touches(context) && { before: 0 }),
+    });
+    let collapsing = true;
+    const spans = codeTokens(pkg.highlight(language ?? '', textOf(node))).map(({ text, look }) => {
+        const xml = textXml(text, collapsing);
+        if (text) collapsing = /\s$/.test(text);
+        return spanXml(xml, { ...look, color: look.color && `#${look.color}` }, pkg, face);
+    });
+    return paragraphXml(style, spans.join(''));
+}
+
+const textOf = (node: JSONContent): string => node.text ?? (node.content ?? []).map(textOf).join('');
 
 // Never fails on structure, which no schema checked: inline content where a block belongs gets a paragraph.
 export function blocksOf(nodes: JSONContent[], context: Context): Block[] {
@@ -99,10 +178,19 @@ export function blocksOf(nodes: JSONContent[], context: Context): Block[] {
             continue;
         }
         flush(0);
-        const closing = index === nodes.length - 1 ? context.closing : 0;
+        const last = index === nodes.length - 1;
         const write = BLOCKS.get(node.type ?? '') ?? flattened;
-        for (const block of write(node, { ...context, first: index === 0, next: nodes[index + 1]?.type, closing }))
-            blocks.push(block);
+        const place: Context = {
+            ...context,
+            first: index === 0,
+            previous: nodes[index - 1]?.type,
+            next: nodes[index + 1]?.type,
+            closing: last ? context.closing : 0,
+            ends: last && context.ends,
+        };
+        if (BOXED.has(node.type ?? '') && touches(place))
+            blocks.push({ xml: paragraphXml(paragraphStyle({ ...context, closing: 0 }, SPACER)) });
+        for (const block of write(node, place)) blocks.push(block);
     }
     flush(context.closing);
     return blocks;
@@ -118,23 +206,62 @@ function flattened(node: JSONContent, context: Context): Block[] {
 function textblockOf(node: JSONContent, context: Context): Block[] {
     const content = node.content ?? [];
     if (!content.every(isInline)) return blocksOf(content, context);
-    const level = node.type === 'heading' ? (readIntIn(node.attrs?.['level'], 1, MAX_HEADING_LEVEL) ?? 1) : undefined;
-    const upright = level !== undefined && !!nodeLook('heading', level).italic;
-    const { xml, after } = inlinesXml(content, context, upright);
-    const style = paragraphStyle(context, level, figureLook(content));
+    const kind = kindOf(node);
+    const { type, level } = kind;
+    const sizePt = type === 'paragraph' ? undefined : ownTextLook(type, level, context.pkg.normal, false)?.sizePt;
+    // Before what it holds, whose blocks have styles too.
+    const style = paragraphStyle(context, kind, { ...formatOf(node, context), ...figureLook(content) });
+    const { xml, after } = inlinesXml(content, context, {
+        italic: !!nodeLook(type, level).italic,
+        sizePt,
+        face: faceOf(context, kind),
+    });
+    const checkbox = context.first && context.checkbox !== undefined ? checkboxXml(context.checkbox, context) : '';
     const block =
-        level === undefined
-            ? `<text:p text:style-name="${style}">${xml}</text:p>`
-            : `<text:h text:style-name="${style}" text:outline-level="${level}">${xml}</text:h>`;
+        type === 'heading'
+            ? `<text:h text:style-name="${style}" text:outline-level="${level}">${xml}</text:h>`
+            : paragraphXml(style, checkbox + xml);
     return [{ xml: block }, ...after];
 }
 
+function kindOf({ type, attrs }: JSONContent): Kind {
+    if (type === 'heading') return { type, level: readIntIn(attrs?.['level'], 1, MAX_HEADING_LEVEL) ?? 1 };
+    return type === 'title' || type === 'subtitle' ? { type, level: 0 } : PARAGRAPH;
+}
+
+// A stored left holds in a cell aligned another way.
+export const ALIGNMENTS: ReadonlyMap<unknown, OwnFormat['align']> = new Map([
+    ['left', 'start'],
+    ['center', 'center'],
+    ['right', 'end'],
+    ['justify', 'justify'],
+]);
+
+// What the textblock stores of its own. An item, a quote and a cell own the spacing of what they hold, and an item's
+// first line its indent, as the editor draws it.
+function formatOf(node: JSONContent, { quotes, after, cell, list, first }: Context): OwnFormat {
+    const format = readParagraphFormat(node.attrs ?? {});
+    const { lineSpacing, spaceBefore, spaceAfter, indentLeft, indentRight, indentFirstLine } = format;
+    const twipsOf = (value: number | undefined) => (value === undefined ? undefined : twips(value));
+    return {
+        line: lineSpacing === undefined ? undefined : autoLine(lineSpacing),
+        align: ALIGNMENTS.get(node.attrs?.['textAlign']),
+        ...(quotes === 0 &&
+            after === undefined &&
+            !cell && { before: twipsOf(spaceBefore), after: twipsOf(spaceAfter) }),
+        ...(!(list && first) && {
+            left: twipsOf(indentLeft),
+            right: twipsOf(indentRight),
+            firstLine: twipsOf(indentFirstLine),
+        }),
+    };
+}
+
 // A paragraph that holds figures alone is aligned as the first one is, on a line no taller than they are.
-function figureLook(content: JSONContent[]): { line: number; align?: 'center' | 'end' } | undefined {
+function figureLook(content: JSONContent[]): OwnFormat | undefined {
     const shown = content.filter((node) => node.type !== 'text' || node.text?.trim());
     const [figure] = shown;
     if (!figure || shown.some(({ type }) => !isFigureFrameNode(type))) return undefined;
     const { alignment } = figurePlacement(readFigureFrameAttrs(figure.attrs ?? {}));
-    if (alignment === 'left') return { line: SINGLE_LINE };
-    return { line: SINGLE_LINE, align: alignment === 'center' ? 'center' : 'end' };
+    return { line: SINGLE_LINE, align: ALIGNMENTS.get(alignment) };
 }

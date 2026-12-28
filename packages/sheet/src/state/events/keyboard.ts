@@ -79,14 +79,11 @@ function commitAndSelect(ctx: Context, apply: Apply): boolean {
     return true;
 }
 
-// Whether a key changes an editor's text: Backspace, Space, Delete, a paste, and a key past the system keys that is no
-// function key, NumLock or numpad separator. Safari's plain paste holds Option, so a paste is asked before the modifiers.
-export function typesIntoEditor(e: KeyboardEvent) {
-    const key = e.keyCode;
-    if (key === 8 || key === 32 || key === 46) return true;
-    if (key === 86 && (e.ctrlKey || e.metaKey)) return true;
-    if (e.ctrlKey) return false;
-    return !e.altKey && key > 46 && !(key >= 112 && key <= 123) && key !== 144 && key !== 108;
+// Whether a key types text: a character, a dead key, or a 229, which an IME and an Android keyboard send. Any other text,
+// such as a € typed with Option, opens its cell from the editor's input event.
+function typesIntoEditor(e: KeyboardEvent) {
+    if (e.ctrlKey || e.metaKey) return false;
+    return e.key === 'Dead' || (!e.altKey && (e.key.length === 1 || e.keyCode === 229));
 }
 
 // A key the IME is taking: anything during a composition, or a 229 in an open cell, because Safari fires the Enter that
@@ -368,8 +365,10 @@ export function handleGlobalKeyDown(
         if (ctx.editingCellPosition.length === 0 && !ctx.cellSelectMoving && !ctx.cellSelectExtending) {
             const [direction, step] = arrowStep(key);
             moveHighlightCell(ctx, direction, step);
+            // A viewer's editor takes no text, so the browser would scroll the grid as well. With Alt it goes back a page.
+            if (!e.altKey) e.preventDefault();
         }
-    } else if (typesIntoEditor(e) || e.keyCode === 0 || key === 'Dead') {
+    } else if (typesIntoEditor(e)) {
         const last = ctx.selections?.at(-1);
         if (last?.row_focus != null && last.column_focus != null) {
             openCellEditor(ctx, last.row_focus, last.column_focus, { html: '' });
@@ -380,6 +379,9 @@ export function handleGlobalKeyDown(
             refuseWhileLoading(ctx, editsOnceLoaded);
             e.preventDefault();
         }
+    } else if (ctx.activeObject) {
+        // The focus stays on a selected chart or image, so the Menu key opens its own menu.
+        return;
     }
 
     if (cellInput !== document.activeElement) cellInput.focus();

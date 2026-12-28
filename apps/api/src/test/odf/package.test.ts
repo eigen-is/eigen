@@ -163,6 +163,7 @@ test('a written file names its type first, lists its files and opens again', () 
         content: () => [odfRoot('document-content', ['office'], '<office:body/>')],
         styles: odfRoot('document-styles', ['office'], ''),
         settings: { AddParaTableSpacing: false, PrinterIndependentLayout: 'high-resolution' },
+        view: { InBrowseMode: true },
         files: [
             { name: 'Pictures/a.png', data: new Uint8Array([1]), store: true },
             { name: 'Object 1/', data: '', type: CHART },
@@ -181,6 +182,9 @@ test('a written file names its type first, lists its files and opens again', () 
     expect(text('meta.xml')).toContain('<dc:title>Q&amp;A</dc:title>');
     expect(text('settings.xml')).toContain(
         '<config:config-item config:name="AddParaTableSpacing" config:type="boolean">false</config:config-item><config:config-item config:name="PrinterIndependentLayout" config:type="string">high-resolution</config:config-item>',
+    );
+    expect(text('settings.xml')).toContain(
+        '<config:config-item-set config:name="ooo:view-settings"><config:config-item config:name="InBrowseMode" config:type="boolean">true</config:config-item></config:config-item-set>',
     );
     const root = open(bytes).part('content.xml');
     expect(root && odfAttr(root, 'office:version')).toBe('1.3');

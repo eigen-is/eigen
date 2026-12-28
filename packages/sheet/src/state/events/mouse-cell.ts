@@ -178,7 +178,13 @@ function inSelection(ctx: Context, row: number | null, column: number | null): b
 }
 
 // A real right click and a long press, which has no mouse event, select the same way.
-export type ContextMenuPoint = { clientX: number; clientY: number; metaKey?: boolean; ctrlKey?: boolean };
+export type ContextMenuPoint = {
+    clientX: number;
+    clientY: number;
+    metaKey?: boolean;
+    ctrlKey?: boolean;
+    target?: EventTarget | null;
+};
 
 // What a right click lands on: a cell, a row's or a column's header, or the select-all corner.
 export type SheetMenuArea = 'cell' | 'row' | 'column' | 'corner';
@@ -191,6 +197,8 @@ export function handleContextMenu(
 ) {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet) return;
+    // A menu opened from the cell editor, by a key or on an open text, is for the selected cell, whatever cell lies there.
+    if (point.target instanceof Node && ctx.getRefs().cellInput.current?.contains(point.target)) return;
 
     const { x, y } = sheetPoint(ctx, point, cellArea);
     const row = lineAt(y, ctx.visibledatarow)[2];

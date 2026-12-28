@@ -12,7 +12,7 @@ import type { NOTE_SEPARATORS, StyleId } from '../../../ooxml/wordml';
 import { WEB_VIEW, WORD_SETTINGS_URI } from '../../../ooxml/wordml';
 import type { PackageImages } from '../../export-image';
 import type { OfficeCharts } from '../../office-chart';
-import type { FontSlot } from './fonts';
+import type { Faces } from '../font-files';
 import type { List } from './numbering';
 import type { Block, NumberingRef } from './paragraphs';
 import type { Styles } from './styles';
@@ -50,7 +50,7 @@ export type Package = {
     // The charts the walk wrote, each part under word/charts/ and its workbook under word/embeddings/.
     charts: OfficeCharts;
     lastDrawingId: number;
-    faces: Map<string, Set<FontSlot>>;
+    faces: Faces;
     // The notes the body references, note n at index n - 1.
     footnotes: JSONContent[];
     // The body's headings that a table of contents lists and links to.

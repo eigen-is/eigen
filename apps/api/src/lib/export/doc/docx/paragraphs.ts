@@ -12,6 +12,7 @@ import {
     readParagraphFormat,
 } from '@workspace/lib/docs/eigendoc';
 import { readIntIn } from '@workspace/lib/guards';
+import { codeTokens } from '../../../document/code-block';
 import type { WordBorder } from '../../../document/looks';
 import {
     autoLine,
@@ -20,7 +21,6 @@ import {
     cssPt,
     LIST_LEVEL,
     nodeLook,
-    proseTextLook,
     proseTwips,
     QUOTE_LOOK,
     TITLE_SELECTORS,
@@ -32,14 +32,7 @@ import type { HastNode } from '../../../document/lowlight';
 import { lowlight } from '../../../document/lowlight';
 import { proseValueIfSet } from '../../../document/prose-css';
 import type { StyleId, TabLeader } from '../../../ooxml/wordml';
-import {
-    BODY_TEXT_OUTLINE_LEVEL,
-    BORDER_SIDES,
-    codeBlockStyle,
-    JUSTIFICATION,
-    LIST_FORMATS,
-    LIST_LEVELS,
-} from '../../../ooxml/wordml';
+import { BODY_TEXT_OUTLINE_LEVEL, BORDER_SIDES, JUSTIFICATION, LIST_FORMATS, LIST_LEVELS } from '../../../ooxml/wordml';
 import { anchoredFigure, figureOf } from './drawings';
 import { useFace } from './fonts';
 import { CLEAR_FLOATS, checkboxXml, itemOf, listOf } from './numbering';
@@ -47,7 +40,7 @@ import type { Context } from './package';
 import type { RunProps } from './runs';
 import { INLINES, LINE_BREAK, rPrXml, runsXml, textXml, withQuoteLook } from './runs';
 import type { Styles } from './styles';
-import { HAIRLINE_TWIPS } from './styles';
+import { codeBlockStyle, HAIRLINE_TWIPS } from './styles';
 import { tableOfContentsBlocks, withBookmark } from './table-of-contents';
 import { TABLE_LOOK, tableOf } from './tables';
 import { anchoredTextBox, inlineTextBox } from './text-boxes';
@@ -580,24 +573,18 @@ function textOf(node: JSONContent): string {
 // A token that spans lines is split at each break and keeps its color and italic on every line.
 function codeLines(tree: HastNode, context: Context): string[] {
     const lines = [''];
-    const walk = (node: HastNode, props: RunProps) => {
-        if (node.type === 'text') {
-            for (const [index, segment] of (node.value ?? '').split(LINE_BREAK).entries()) {
-                if (index > 0) lines.push('');
-                const content = textXml(segment);
-                if (!content) continue;
-                useFace(context.pkg, props, 'CodeBlock');
-                const rPr = rPrXml(props);
-                lines[lines.length - 1] += `<w:r>${rPr && `<w:rPr>${rPr}</w:rPr>`}${content}</w:r>`;
-            }
-            return;
+    const base = withQuoteLook({}, context, 'CodeBlock');
+    for (const { text, look } of codeTokens(tree)) {
+        const props: RunProps = { ...base, ...look };
+        for (const [index, segment] of text.split(LINE_BREAK).entries()) {
+            if (index > 0) lines.push('');
+            const content = textXml(segment);
+            if (!content) continue;
+            useFace(context.pkg, props, 'CodeBlock');
+            const rPr = rPrXml(props);
+            lines[lines.length - 1] += `<w:r>${rPr && `<w:rPr>${rPr}</w:rPr>`}${content}</w:r>`;
         }
-        const token = { ...props };
-        for (const name of node.properties?.className ?? [])
-            Object.assign(token, proseTextLook(`.eigen-prose pre .${name}`));
-        for (const child of node.children ?? []) walk(child, token);
-    };
-    walk(tree, withQuoteLook({}, context, 'CodeBlock'));
+    }
     return lines;
 }
 

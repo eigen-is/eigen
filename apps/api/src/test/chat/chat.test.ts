@@ -6,8 +6,9 @@ import { chatActivityTag, chatMentionTag } from '@workspace/lib/notification/tag
 import type { ChatMessage, DrivePath } from '@workspace/lib/types';
 import { DRIVE_MIME_CHAT } from '@workspace/lib/types';
 import type { Notification } from '@workspace/lib/types/notification';
+import { SSEventType } from '@workspace/lib/types/sse';
 import { formatMention } from '@workspace/lib/validation';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { CHAT_ROOM_DB_CONFIG } from '../../lib/chat/db-config';
 import { messages } from '../../lib/chat/schema';
 import { ManagedDatabase } from '../../lib/core';
@@ -15,7 +16,7 @@ import { getHome } from '../../lib/home';
 import * as homeRelay from '../../lib/home/home-relay';
 import * as references from '../../lib/user/references';
 import { testRef } from '../reference-test-helpers';
-import type { TestContext, TestUser } from '../setup';
+import type { SSECollector, TestContext, TestUser } from '../setup';
 import {
     assertJson,
     authedRequest,
@@ -23,8 +24,10 @@ import {
     call,
     chatGet,
     chatPost,
+    collectSSE,
     createTestGuest,
     driveGet,
+    driveGetList,
     drivePost,
     drivePut,
     driveTrash,
@@ -228,13 +231,23 @@ describe('Chat', () => {
             expect(messages.find((m) => m.id === message.id)?.content).toBe('Hello, world!');
         });
 
-        test('delete message (soft delete)', async () => {
+        // The text a message has in the chat's database, where a deleted one keeps its row.
+        async function storedText(chatId: string, messageId: string): Promise<string | undefined> {
+            const { mount, path } = await (await getHome(alice().id)).drive.resolveFile(aliceMountId, chatId);
+            const dataDb = present(await mount.getChildByName(path.id, 'data.db'), "the chat's data.db");
+            return mount.withDatabase(
+                CHAT_ROOM_DB_CONFIG,
+                dataDb.id,
+                async ({ db }) => db.select().from(messages).where(eq(messages.id, messageId)).get()?.content,
+            );
+        }
+
+        test('a deleted message leaves the chat, and its text the database', async () => {
             const { chatId, message } = await chatWithMessage();
             const res = await call(alice(), 'DELETE', messageUrl(chatId, message.id));
             expect(await assertJson<{ success: boolean }>(res)).toEqual({ success: true });
-            const deleted = findOrFail(await messagesFor(alice(), chatId), (m: ChatMessage) => m.id === message.id);
-            expect(deleted.deletedAt).toBeInstanceOf(Date);
-            expect(deleted.content).toBe('');
+            expect(await messagesFor(alice(), chatId)).toEqual([]);
+            expect(await storedText(chatId, message.id)).toBe('');
         });
 
         test('an edit of a deleted message is refused and brings no text back', async () => {
@@ -242,8 +255,8 @@ describe('Chat', () => {
             await assertJson(await call(alice(), 'DELETE', messageUrl(chatId, message.id)));
             const res = await call(alice(), 'PATCH', messageUrl(chatId, message.id), { content: 'Back from the dead' });
             expect(res.status).toBe(404);
-            const messages = await messagesFor(alice(), chatId);
-            expect(messages.find((m) => m.id === message.id)?.content).toBe('');
+            expect(await messagesFor(alice(), chatId)).toEqual([]);
+            expect(await storedText(chatId, message.id)).toBe('');
         });
 
         test('reply to message', async () => {
@@ -312,6 +325,29 @@ describe('Chat', () => {
             seen = [...rows.map((m) => m.content), ...seen];
         }
         expect(seen).toEqual(sent);
+    });
+
+    // A page that counted them would come back short, or empty when the newest are all deleted. A tab may still hold a
+    // message someone else just deleted, so reading on from one works.
+    test('a page holds no deleted message, and reads on from one', async () => {
+        const chatId = await newChat();
+        const sent: string[] = [];
+        for (const content of ['one', 'two', 'three', 'four', 'five', 'six']) {
+            sent.push((await postOk(alice(), chatId, { content })).id);
+        }
+        for (const i of [1, 2, 4, 5]) {
+            await assertJson(await call(alice(), 'DELETE', messageUrl(chatId, sent[i])));
+        }
+        const page = async (query: string) => {
+            const url = `${chatId}/messages?limit=2${query}`;
+            const rows = await chatGet<ChatMessage[]>(alice().sessionToken, alice().id, aliceMountId, url);
+            return rows.map((m) => m.content);
+        };
+        expect(await page('')).toEqual(['one', 'four']);
+        expect(await page(`&before=${sent[3]}`)).toEqual(['one']);
+        expect(await page(`&before=${sent[4]}`)).toEqual(['one', 'four']);
+        expect(await page(`&after=${sent[0]}`)).toEqual(['four']);
+        expect(await page(`&after=${sent[1]}`)).toEqual(['four']);
     });
 
     // A message event makes an open room read only what came after its newest message, so that read masks and orders
@@ -392,6 +428,23 @@ describe('Chat', () => {
         });
     });
 
+    // The ids of the files an open tab heard were deleted from the chat, once it heard of `count` deleted messages.
+    // A message's own event comes after those of its files.
+    async function filesDeletedWith(count: number, sse: SSECollector, chatId: string, mediaFolderId: string) {
+        await eventually(
+            () =>
+                sse.events.filter(
+                    (event) => event.type === SSEventType.CHAT_MESSAGE_DELETED && event.chat.chatId === chatId,
+                ).length >= count,
+            `${count} deleted messages to be told`,
+        );
+        return sse.events.flatMap((event) =>
+            event.type === SSEventType.DRIVE_FILE_DELETED && event.path.parentId === mediaFolderId
+                ? [event.path.id]
+                : [],
+        );
+    }
+
     describe('Attachments', () => {
         const ref = () => ({
             type: 'reference' as const,
@@ -426,14 +479,17 @@ describe('Chat', () => {
 
         // Attachments are stored by file name (matching the client), so the message references
         // the media file by name — deleting the message must clean that file up.
-        test('deleting message also deletes attachment file', async () => {
-            const chatId = await newChat();
+        test('deleting message also deletes attachment file, and tells the members', async () => {
+            const chatId = await newChat([canWrite(ctx.bob.user)]);
             const mediaFolderId = await mediaFolderOf(chatId);
             const uploaded = await uploadTo(mediaFolderId, 'delete-me.txt', 'delete-me');
             const msg = await postOk(alice(), chatId, { content: 'Will be deleted', attachments: [uploaded.name] });
 
+            const sse = await collectSSE(ctx.bob.user.id);
             const deleteRes = await call(alice(), 'DELETE', messageUrl(chatId, msg.id));
             expect(await assertJson<{ success: boolean }>(deleteRes)).toEqual({ success: true });
+            expect(await filesDeletedWith(1, sse, chatId, mediaFolderId)).toEqual([uploaded.id]);
+            sse.stop();
 
             const mediaContents = await driveGet<DrivePath[]>(
                 ctx.alice.user.sessionToken,
@@ -468,8 +524,9 @@ describe('Chat', () => {
                 const res = await call(user, 'DELETE', messageUrl(chatId, messageId));
                 expect(await assertJson<{ success: boolean }>(res)).toEqual({ success: true });
             };
-            await uploadTo(mediaFolderId, 'contract.txt', 'contract');
-            await uploadTo(mediaFolderId, 'own.txt', 'own');
+            const contract = await uploadTo(mediaFolderId, 'contract.txt', 'contract');
+            const own = await uploadTo(mediaFolderId, 'own.txt', 'own');
+            const sse = await collectSSE(ctx.bob.user.id);
             const original = await postOk(alice(), chatId, { content: 'mine', attachments: ['contract.txt', ref()] });
 
             // A lookup by name ignores case, so another spelling finds the same file.
@@ -482,8 +539,74 @@ describe('Chat', () => {
             const last = await postOk(ctx.bob.user, chatId, { content: 'y', attachments: ['contract.txt', 'own.txt'] });
             await remove(alice(), original.id);
             expect((await names()).sort()).toEqual(['contract.txt', 'own.txt']);
+            expect(await filesDeletedWith(3, sse, chatId, mediaFolderId)).toEqual([]);
             await remove(ctx.bob.user, last.id);
             expect(await names()).toEqual([]);
+            expect((await filesDeletedWith(4, sse, chatId, mediaFolderId)).sort()).toEqual(
+                [contract.id, own.id].sort(),
+            );
+            sse.stop();
+        });
+
+        // The browser takes back the files of a send that failed, through the same delete as any other path.
+        describe('a file in media/ that a person deletes', () => {
+            const INSIDE = 'Cannot change the inside of a document';
+            const trash = async (user: TestUser, ids: string[]) =>
+                bulkFailures(await driveTrash(user.sessionToken, alice().id, aliceMountId, ids));
+            const idsIn = async (list: string) =>
+                (await driveGetList(alice().sessionToken, alice().id, aliceMountId, list)).map((item) => item.id);
+
+            test('goes for good, by any writer, when no live message names it', async () => {
+                const chatId = await newChat([canWrite(ctx.bob.user)]);
+                const mediaFolderId = await mediaFolderOf(chatId);
+                const unsent = await uploadTo(mediaFolderId, 'unsent.txt', 'unsent');
+                const respelled = await uploadTo(mediaFolderId, 'respelled.txt', 'respelled');
+                const kept = await uploadTo(mediaFolderId, 'kept.txt', 'kept');
+                await postOk(alice(), chatId, { content: 'x', attachments: ['kept.txt', 'RESPELLED.TXT'] });
+
+                const sse = await collectSSE(alice().id);
+                expect(await trash(ctx.bob.user, [unsent.id, respelled.id, kept.id])).toEqual([INSIDE]);
+                expect(await idsIn(`folder/${mediaFolderId}`)).toEqual([kept.id]);
+                expect(await idsIn('trash')).not.toContain(unsent.id);
+                for (const { id } of [unsent, respelled]) {
+                    await sse.next((event) => event.type === SSEventType.DRIVE_FILE_DELETED && event.path.id === id);
+                }
+                sse.stop();
+            });
+
+            test('stays while a live message names it, and may go once only a deleted one does', async () => {
+                const chatId = await newChat();
+                const mediaFolderId = await mediaFolderOf(chatId);
+                const file = await uploadTo(mediaFolderId, 'named.txt', 'named');
+                const msg = await postOk(alice(), chatId, { content: 'x', attachments: ['named.txt'] });
+                expect(await trash(alice(), [file.id])).toEqual([INSIDE]);
+                expect(await idsIn(`folder/${mediaFolderId}`)).toEqual([file.id]);
+
+                await call(alice(), 'DELETE', messageUrl(chatId, msg.id));
+                // Deleting the message took the file along, so another under its name is one only that message names.
+                const again = await uploadTo(mediaFolderId, 'named.txt', 'again');
+                expect(again.name).toBe('named.txt');
+                expect(await trash(alice(), [again.id])).toEqual([]);
+                expect(await idsIn(`folder/${mediaFolderId}`)).toEqual([]);
+            });
+
+            test('stays when a reader or a stranger asks', async () => {
+                const chatId = await newChat([{ id: ctx.bob.user.email, read: true, write: false }]);
+                const mediaFolderId = await mediaFolderOf(chatId);
+                const file = await uploadTo(mediaFolderId, 'unsent.txt', 'unsent');
+                for (const user of [ctx.bob.user, await createTestGuest('Unsent Stranger')]) {
+                    expect(await trash(user, [file.id])).toEqual(['No write permission']);
+                }
+                expect(await idsIn(`folder/${mediaFolderId}`)).toEqual([file.id]);
+            });
+
+            test('is the only part of the chat that goes', async () => {
+                const chatId = await newChat();
+                const before = await idsIn(`folder/${chatId}`);
+                expect(before).toHaveLength(2);
+                expect(await trash(alice(), before)).toEqual([INSIDE, INSIDE]);
+                expect(await idsIn(`folder/${chatId}`)).toEqual(before);
+            });
         });
 
         test('post message with reference attachment', async () => {

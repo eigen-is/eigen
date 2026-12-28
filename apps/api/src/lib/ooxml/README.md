@@ -211,7 +211,7 @@ Signatures are as the code declares them. Types the signatures name but the modu
 
 ### wordml.ts, spreadsheetml.ts, presentationml.ts
 
-Constants and small functions of one format each, such as `STYLE_NAMES`, `spellNumber`, `BUILTIN_NUMBER_FORMATS`, `MAX_FORMULA_LENGTH`, `SLIDE_TYPE` and `MAX_SLIDE_EMU`. Each module's header lists what it holds.
+Constants and small functions of one format each, such as `STYLE_NAMES`, `tocLevel`, `BUILTIN_NUMBER_FORMATS`, `MAX_FORMULA_LENGTH`, `SLIDE_TYPE` and `MAX_SLIDE_EMU`. Each module's header lists what it holds.
 
 ## Safety model for untrusted files
 

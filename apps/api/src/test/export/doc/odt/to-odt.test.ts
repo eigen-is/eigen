@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
 import { FLAT_CHART_LOOK, newChartSpecParts } from '@workspace/lib/charts';
-import type { NormalStyle } from '@workspace/lib/docs/eigendoc';
-import { DEFAULT_NORMAL_STYLE } from '@workspace/lib/docs/eigendoc';
+import type { NormalStyle, PageSetup } from '@workspace/lib/docs/eigendoc';
+import { DEFAULT_NORMAL_STYLE, DEFAULT_PAGE_SETUP } from '@workspace/lib/docs/eigendoc';
 import type { XmlElement } from '../../../../lib/core/xml';
 import { parseXml, xmlElements } from '../../../../lib/core/xml';
 import { openZip } from '../../../../lib/core/zip';
+import type { EigendocBands } from '../../../../lib/document/doc';
 import { docSchema } from '../../../../lib/document/doc-schema';
 import type { TransformWarning } from '../../../../lib/document/transform/protocol';
 import { lossCounter, toTransferableText } from '../../../../lib/document/transform/protocol';
@@ -22,16 +23,22 @@ type Written = {
     styles: XmlElement;
     settings: XmlElement;
     files: string[];
+    fonts: string[];
     warnings: TransformWarning[];
 };
 
 function write(
     content: JSONContent[],
-    { media = [], normal = DEFAULT_NORMAL_STYLE }: { media?: PackageMedia[]; normal?: NormalStyle } = {},
+    {
+        media = [],
+        normal = DEFAULT_NORMAL_STYLE,
+        page = {},
+        bands = {},
+    }: { media?: PackageMedia[]; normal?: NormalStyle; page?: Partial<PageSetup>; bands?: EigendocBands } = {},
 ): Written {
     const { lost, warnings } = lossCounter();
     const file = writeOdt(
-        { json: { type: 'doc', content }, style: normal },
+        { json: { type: 'doc', content }, bands, page: { ...DEFAULT_PAGE_SETUP, ...page }, style: normal },
         { title: 'Notes.eigendoc', media, publicOrigin: 'https://eigen.test', lost },
     );
     const zip = openZip(Buffer.from(file));
@@ -41,6 +48,7 @@ function write(
         styles: part('styles.xml'),
         settings: part('settings.xml'),
         files: zip.names().filter((name) => name.startsWith('Pictures/')),
+        fonts: zip.names().filter((name) => name.startsWith('Fonts/')),
         warnings: warnings(),
     };
 }
@@ -66,6 +74,7 @@ function stated({ content, styles }: Written, name: string | undefined, attribut
 }
 
 const text = (value: string): JSONContent => ({ type: 'text', text: value });
+const doc = (...content: JSONContent[]): JSONContent => ({ type: 'doc', content });
 const p = (value: string): JSONContent => ({ type: 'paragraph', content: [text(value)] });
 const cell = (value: string, attrs = {}): JSONContent => ({ type: 'tableCell', attrs, content: [p(value)] });
 const table = (...rows: JSONContent[][]): JSONContent => ({
@@ -110,6 +119,59 @@ describe('styles', () => {
     });
 });
 
+describe('formats', () => {
+    const styled = (attrs: JSONContent['attrs']) => (value: JSONContent) => ({ ...value, attrs });
+    const styleOf = (written: Written, name: 'text:p' | 'text:h' | 'text:span') => {
+        const [element] = all(written.content, name);
+        return odfAttr(present(element, name), 'text:style-name');
+    };
+
+    // LibreOffice takes one of the three that a style leaves out for none, and so it does with the two spaces.
+    test('an indent states all three sides, and a space both', () => {
+        const written = write([styled({ indentRight: 20, spaceBefore: 6 })(p('a'))]);
+        const own = (name: OdfName) => stated(written, styleOf(written, 'text:p'), name);
+        expect([own('fo:margin-left'), own('fo:margin-right'), own('fo:text-indent')]).toEqual(['0pt', '20pt', '0pt']);
+        expect([own('fo:margin-top'), own('fo:margin-bottom')]).toEqual([
+            '6pt',
+            stated(written, 'Standard', 'fo:margin-bottom') ?? '',
+        ]);
+    });
+
+    test('an indent in a list counts from the text of its item', () => {
+        const item = { type: 'listItem', content: [p('a'), styled({ indentLeft: 10 })(p('b'))] };
+        const written = write([{ type: 'bulletList', content: [item] }]);
+        const styles = all(written.content, 'text:p').map((element) => odfAttr(element, 'text:style-name'));
+        expect(stated(written, styles[0], 'fo:margin-left')).toBeUndefined();
+        expect(stated(written, styles[1], 'fo:margin-left')).toBe('26.5pt');
+    });
+
+    test('code is in the style LibreOffice has for it, and in a heading in a size of its own', () => {
+        const code = { ...text('a'), marks: [{ type: 'code' }] };
+        expect(styleOf(write([{ type: 'paragraph', content: [code] }]), 'text:span')).toBe('Source_20_Text');
+        const written = write([{ type: 'heading', attrs: { level: 1 }, content: [code] }]);
+        const name = styleOf(written, 'text:span');
+        const style = all(written.content, 'style:style').find((element) => odfAttr(element, 'style:name') === name);
+        expect(style && odfAttr(style, 'style:parent-style-name')).toBe('Source_20_Text');
+        const size = (of: string | undefined) => Number.parseFloat(stated(written, of, 'fo:font-size') ?? '');
+        expect(size(name)).toBeGreaterThan(size('Source_20_Text'));
+    });
+
+    test('each font it names has a face', () => {
+        const marks = [{ type: 'textStyle', attrs: { fontFamily: 'Excalifont' } }];
+        const { content, styles } = write([{ type: 'paragraph', content: [{ ...text('a'), marks }] }]);
+        for (const part of [content, styles])
+            expect(all(part, 'style:font-face').map((face) => odfAttr(face, 'style:name'))).toContain('Excalifont');
+    });
+
+    test('a value of a mark a peer wrote that Eigen has none of is left out', () => {
+        const marks = [
+            { type: 'textStyle', attrs: { color: 'red"/>', fontFamily: '<x>', fontSize: 'big', caps: 'odd' } },
+        ];
+        const written = write([{ type: 'paragraph', content: [{ ...text('a'), marks }] }]);
+        expect(all(written.content, 'text:span')).toEqual([]);
+    });
+});
+
 test('every style the file names is in it', () => {
     const doc = docSchema().nodeFromJSON(buildAllFeaturesDocJson()).toJSON();
     const { content, styles } = write(doc.content, { media: buildAllFeaturesDocMedia() });
@@ -126,6 +188,38 @@ test('every style the file names is in it', () => {
 
 // Word and Google Docs hang a quote's bar and the space beside it, 13.25 pt, left of the paragraph's margin, and
 // LibreOffice does with its InvertBorderSpacing.
+describe('the fonts the file carries', () => {
+    const marked = (value: string, ...marks: JSONContent[]): JSONContent => ({
+        type: 'text',
+        text: value,
+        marks: marks.flatMap(({ type, attrs }) => (type ? [{ type, attrs }] : [])),
+    });
+    const quote = (...content: JSONContent[]): JSONContent => ({ type: 'blockquote', content });
+    const paragraph = (...content: JSONContent[]): JSONContent => ({ type: 'paragraph', content });
+
+    test.each<[string, JSONContent, string[]]>([
+        ['plain text', paragraph(text('a')), []],
+        ['bold', paragraph(marked('a', { type: 'bold' })), ['Inter-Bold']],
+        ['a quote draws italic', quote(paragraph(text('a'))), ['Inter-Italic']],
+        ['bold in a quote', quote(paragraph(marked('a', { type: 'bold' }))), ['Inter-BoldItalic']],
+        ['code in a line', paragraph(marked('a', { type: 'code' })), ['JetBrainsMono-Regular']],
+        [
+            'a font of its own, without a bold file',
+            paragraph(marked('a', { type: 'bold' }, { type: 'textStyle', attrs: { fontFamily: 'Excalifont' } })),
+            ['Excalifont-Regular'],
+        ],
+        ['a mark on no text', paragraph(marked('', { type: 'bold' })), []],
+    ])('%s', (_, block, faces) => {
+        const written = write([block]);
+        const expected = ['Inter-Regular', ...faces].map((face) => `Fonts/${face}.ttf`).toSorted();
+        expect(written.fonts.toSorted()).toEqual(expected);
+        for (const part of [written.content, written.styles]) {
+            const named = all(part, 'svg:font-face-uri').map((uri) => odfAttr(uri, 'xlink:href') ?? '');
+            expect(named.toSorted()).toEqual(expected);
+        }
+    });
+});
+
 describe('the margin of a quote is where its text starts', () => {
     const item = (...content: JSONContent[]) => ({ type: 'listItem', content });
     const quote = (...content: JSONContent[]) => ({ type: 'blockquote', content });
@@ -182,7 +276,7 @@ test('a space after a break is an element, as a program may drop a plain one', (
 });
 
 // LibreOffice reads a setting the file leaves out as its first versions behaved, so each one missing moves text.
-test('LibreOffice is told of the spacings and the borders that are not its own, and the rest as in a new document', () => {
+test('LibreOffice is told of the spacings, borders, tabs and fonts that are not its own, and the rest as in a new document', () => {
     const items = all(write([p('a')]).settings, 'config:config-item');
     expect(Object.fromEntries(items.map((item) => [odfAttr(item, 'config:name'), textOf(item)]))).toEqual({
         AddParaTableSpacing: 'false',
@@ -196,6 +290,7 @@ test('LibreOffice is told of the spacings and the borders that are not its own, 
         DoNotJustifyLinesWithManualBreak: 'false',
         DoNotResetParaAttrsForNumFont: 'false',
         DropCapPunctuation: 'true',
+        EmbedOnlyUsedFonts: 'true',
         EmptyDbFieldHidesPara: 'true',
         FootnoteInColumnToPageEnd: 'true',
         HyphenateURLs: 'false',
@@ -207,6 +302,7 @@ test('LibreOffice is told of the spacings and the borders that are not its own, 
         SmallCapsPercentage66: 'false',
         SubtractFlysAnchoredAtFlys: 'false',
         TabOverflow: 'true',
+        TabsRelativeToIndent: 'false',
         UnxForceZeroExtLeading: 'false',
         UseFormerLineSpacing: 'false',
         UseFormerObjectPositioning: 'false',
@@ -227,6 +323,103 @@ test('a list closes around a table, which stands where the text of its item does
     expect(stated(written, placed && odfAttr(placed, 'table:style-name'), 'fo:margin-left')).toBe(margin);
 });
 
+describe('the page', () => {
+    const SETUP = {
+        width: 297,
+        height: 210,
+        margin: { top: 30, right: 20, bottom: 25, left: 15 },
+        headerDistance: 12.7,
+        footerDistance: 10,
+    };
+    const mm = (value: string | undefined) => (Number.parseFloat(value ?? '') * 25.4) / 72;
+    const layoutOf = ({ styles }: Written) => {
+        const [layout] = all(styles, 'style:page-layout-properties');
+        const edges = (['style:header-style', 'style:footer-style'] as const).map((name) => all(styles, name)[0]);
+        return { layout: present(layout, 'layout'), edges: edges.map((edge) => edge && xmlElements(edge)[0]) };
+    };
+
+    test('is the paper and the margins of the doc', () => {
+        const { layout, edges } = layoutOf(write([p('a')], { page: SETUP }));
+        const lengths = (['fo:page-width', 'fo:page-height', 'fo:margin-top', 'fo:margin-right'] as const).map((name) =>
+            mm(odfAttr(layout, name)),
+        );
+        for (const [index, value] of [297, 210, 30, 20].entries()) expect(lengths[index]).toBeCloseTo(value, 2);
+        expect(odfAttr(layout, 'style:print-orientation')).toBe('landscape');
+        expect(edges.filter(Boolean)).toEqual([]);
+    });
+
+    test('with a header starts at it, and the header keeps the rest of the margin free', () => {
+        const { layout, edges } = layoutOf(write([p('a')], { page: SETUP, bands: { header: doc(p('b')) } }));
+        expect(mm(odfAttr(layout, 'fo:margin-top'))).toBeCloseTo(12.7, 2);
+        expect(mm(odfAttr(layout, 'fo:margin-bottom'))).toBeCloseTo(25, 2);
+        const [header, footer] = edges;
+        expect(mm(header && odfAttr(header, 'fo:min-height'))).toBeCloseTo(17.3, 2);
+        expect(mm(header && odfAttr(header, 'fo:margin-bottom'))).toBeCloseTo(16.3, 2);
+        expect(footer).toBeUndefined();
+    });
+
+    // Another program shows the header of page 1 only beside one of the other pages.
+    test.each<[string, EigendocBands, boolean, string[]]>([
+        ['one on every page', { header: doc(p('a')) }, false, ['style:header a']],
+        [
+            'page 1 without the header of the others',
+            { header: doc(p('a')) },
+            true,
+            ['style:header a', 'style:header-first '],
+        ],
+        ["page 1's own alone", { footerFirst: doc(p('b')) }, true, ['style:footer ', 'style:footer-first b']],
+        ["page 1's own where page 1 is like the others", { headerFirst: doc(p('b')) }, false, []],
+        [
+            'all four, in the order of the schema',
+            { footerFirst: doc(p('d')), footer: doc(p('c')), headerFirst: doc(p('b')), header: doc(p('a')) },
+            true,
+            ['style:header a', 'style:header-first b', 'style:footer c', 'style:footer-first d'],
+        ],
+    ])('prints %s', (_name, bands, differentFirstPage, expected) => {
+        const [master] = all(write([p('x')], { page: { differentFirstPage }, bands }).styles, 'style:master-page');
+        const printed = xmlElements(present(master, 'master')).map((band) => `${odfName(band)} ${textOf(band)}`);
+        expect(printed).toEqual(expected);
+    });
+
+    test('a header has its styles beside it, and no space below its last block', () => {
+        const spaced = { ...p('b'), attrs: { spaceAfter: 30 } };
+        const { styles, content } = write([p('x')], { bands: { header: doc(spaced, spaced) } });
+        const automatic = xmlElements(present(all(styles, 'office:automatic-styles')[0], 'automatic'));
+        const below = automatic
+            .filter((element) => odfName(element) === 'style:style')
+            .map((style) => xmlElements(style).map((properties) => odfAttr(properties, 'fo:margin-bottom')));
+        expect(below).toEqual([['30pt'], ['0pt']]);
+        expect(all(content, 'style:style')).toEqual([]);
+    });
+
+    test('numbers and counts are fields', () => {
+        const number = (kind: string) => ({ type: 'pageNumber', attrs: { kind } });
+        const { content } = write([{ type: 'paragraph', content: [number('page'), text(' of '), number('pages')] }]);
+        const [paragraph] = all(content, 'text:p');
+        expect(xmlElements(present(paragraph, 'paragraph')).map(odfName)).toEqual([
+            'text:page-number',
+            'text:page-count',
+        ]);
+        expect(textOf(present(paragraph, 'paragraph'))).toBe('1 of 1');
+    });
+
+    test.each([
+        ['has none and its tables keep their widths, each column within the paper', true, ['450pt', '595.276pt']],
+        ['has pages, which its tables fit', false, ['192.75pt', '288.75pt']],
+    ])('a doc %s', (_name, pageless, expected) => {
+        const wide = table([cell('a', { colwidth: [600] }), cell('b', { colwidth: [900] })]);
+        const written = write([wide], { page: { pageless } });
+        const item = all(written.settings, 'config:config-item').find(
+            (setting) => odfAttr(setting, 'config:name') === 'InBrowseMode',
+        );
+        expect(item && textOf(item)).toBe(pageless ? 'true' : undefined);
+        const columns = all(written.content, 'table:table-column').map((column) =>
+            stated(written, odfAttr(column, 'table:style-name'), 'style:column-width'),
+        );
+        expect(columns).toEqual(expected);
+    });
+});
+
 describe('tables', () => {
     test.each<[string, number[], string[]]>([
         ['keep the widths they store', [100, 200], ['75pt', '150pt']],
@@ -243,6 +436,54 @@ describe('tables', () => {
         const { content, warnings } = write([table(Array.from({ length: 1001 }, () => cell('a')))]);
         expect(all(content, 'table:table-column')).toHaveLength(1000);
         expect(warnings).toEqual([{ code: 'tables-simplified', count: 1 }]);
+    });
+
+    // What the style of the first cell states in each of its properties that `names` lists.
+    const lookOf = (first: JSONContent, ...names: OdfName[]) => {
+        const written = write([table([first])]);
+        const [element] = all(written.content, 'table:table-cell');
+        return names.map((name) => stated(written, element && odfAttr(element, 'table:style-name'), name));
+    };
+
+    test.each<[string, JSONContent, string | undefined]>([
+        ['its own', cell('a', { backgroundColor: '#ffe699' }), '#FFE699'],
+        ['none', cell('a'), undefined],
+        ["a header's gray", { ...cell('a'), type: 'tableHeader' }, '#F9FAFB'],
+        ['its own in a header', { ...cell('a', { backgroundColor: '#112233' }), type: 'tableHeader' }, '#112233'],
+        ['none where a peer wrote no color', cell('a', { backgroundColor: 'red"/>' }), undefined],
+    ])('a cell has the fill %s', (_name, content, expected) => {
+        expect(lookOf(content, 'fo:background-color')).toEqual([expected]);
+    });
+
+    test('a cell states each side, one it stores none of as the editor draws it', () => {
+        const sides = ['fo:border', 'fo:border-top', 'fo:border-right', 'fo:border-bottom', 'fo:border-left'] as const;
+        const gray = '0.75pt solid #D1D5DB';
+        const none = [undefined, undefined, undefined, undefined];
+        expect(lookOf(cell('a'), ...sides)).toEqual([gray, ...none]);
+        const attrs = { borderTop: 'none', borderBottom: '2px double #0000ff', borderLeft: '1px"/> solid' };
+        expect(lookOf(cell('a', attrs), ...sides)).toEqual([undefined, 'none', gray, '1.5pt double #0000ff', gray]);
+    });
+
+    test('a paragraph takes the alignment of its cell and no other, but for one of its own', () => {
+        const left = { ...p('b'), attrs: { textAlign: 'left' } };
+        const inner = { type: 'tableCell', content: [p('c')] };
+        const outer = {
+            type: 'tableCell',
+            attrs: { align: 'right' },
+            content: [p('a'), left, table([inner]), { type: 'paragraph' }],
+        };
+        const empty = { type: 'tableCell', attrs: { align: 'center' } };
+        const written = write([table([outer, empty])]);
+        const aligns = all(written.content, 'text:p').map((element) =>
+            stated(written, odfAttr(element, 'text:style-name'), 'fo:text-align'),
+        );
+        expect(aligns).toEqual(['end', 'start', undefined, 'end', 'center']);
+    });
+
+    test('a column without a width says none, beside one with one', () => {
+        const { content } = write([table([cell('a', { colwidth: [80] }), cell('b')])]);
+        const styles = all(content, 'table:table-column').map((column) => odfAttr(column, 'table:style-name'));
+        expect(styles).toEqual(['Column1', undefined]);
     });
 
     // Each row's elements, one that repeats with its count.

@@ -2,17 +2,24 @@
 // and an automatic one where a block stands where its named style doesn't fit, such as last in a list. LibreOffice's own
 // names are used where it has one, so its style list shows them and the reader knows a quote or a header cell again.
 
-import type { NormalStyle, PageSetup } from '@workspace/lib/docs/eigendoc';
-import { mmToPt, twipsToPt } from '@workspace/lib/docs/eigendoc';
+import type { NormalStyle, TitleType } from '@workspace/lib/docs/eigendoc';
+import { twipsToPt } from '@workspace/lib/docs/eigendoc';
+import { codeBlockStyleName } from '../../../document/code-block';
 import {
     BODY,
     boxSide,
+    CODE_BLOCK_LOOK,
+    CODE_LOOK,
     cssPt,
     HEADING_LOOKS,
     LINK_LOOK,
+    nodeLook,
     normalTextLook,
     QUOTE_LOOK,
+    RULE_LOOK,
     SINGLE_LINE,
+    TASK_DONE_LOOK,
+    TITLE_SELECTORS,
     textMetrics,
     twips,
 } from '../../../document/looks';
@@ -27,9 +34,15 @@ type ParagraphLook = {
     before?: number;
     after?: number;
     left?: number;
+    right?: number;
+    firstLine?: number;
     line?: number;
-    align?: 'center' | 'end';
+    align?: 'start' | 'center' | 'end' | 'justify';
     bar?: true;
+    // The box of a code block, the line of a rule.
+    box?: true;
+    rule?: true;
+    breakBefore?: true;
     keepNext?: true;
     unbroken?: true;
 };
@@ -46,16 +59,21 @@ type NamedStyle = {
 const length = (value: number) => pt(twipsToPt(value));
 
 function paragraphPropertiesXml(look: ParagraphLook): string {
-    const { before, after, left, line, align, bar, keepNext, unbroken } = look;
+    const { before, after, left, right = 0, firstLine = 0, line, align, bar, box, rule } = look;
     const attributes = [
-        left !== undefined && ` fo:margin-left="${length(left)}" fo:margin-right="0pt" fo:text-indent="0pt"`,
+        // LibreOffice takes one of the three that a style leaves out for none, not for its parent's.
+        left !== undefined &&
+            ` fo:margin-left="${length(left)}" fo:margin-right="${length(right)}" fo:text-indent="${length(firstLine)}"`,
         before !== undefined && ` fo:margin-top="${length(before)}"`,
         after !== undefined && ` fo:margin-bottom="${length(after)}"`,
         line !== undefined && ` fo:line-height="${Math.round((line / SINGLE_LINE) * 100)}%"`,
         align !== undefined && ` fo:text-align="${align}"`,
         bar && ` fo:border-left="${borderValue(QUOTE_LOOK.border)}" fo:padding-left="${pt(QUOTE_LOOK.border.space)}"`,
-        keepNext && ' fo:keep-with-next="always"',
-        unbroken && ' fo:keep-together="always"',
+        box && CODE_BOX,
+        rule && ` fo:border-bottom="${borderValue(RULE_LOOK.border)}"`,
+        look.breakBefore && ' fo:break-before="page"',
+        look.keepNext && ' fo:keep-with-next="always"',
+        look.unbroken && ' fo:keep-together="always"',
     ].filter(Boolean);
     return `<style:paragraph-properties${attributes.join('')}/>`;
 }
@@ -65,13 +83,80 @@ export function borderValue({ sz, color }: { sz: number; color: string }): strin
     return `${pt(sz / 8)} solid #${color}`;
 }
 
-// The style a paragraph, or a heading of the level, takes where it stands.
-function namedStyle(context: Context, level: number | undefined): NamedStyle {
-    const { quotes, cell } = context;
-    if (quotes > 0) return quoteStyle(quotes, level, context.pkg.normal);
-    if (level !== undefined) return headingStyle(level, context.pkg.normal);
-    return cell ? { name: cell, parent: 'Standard', look: { before: 0, after: 0 } } : standardStyle(context.pkg.normal);
+const CODE_BOX = [
+    ` fo:background-color="#${CODE_BLOCK_LOOK.fill}"`,
+    ...Object.entries(CODE_BLOCK_LOOK.borders).map(
+        ([side, border]) => ` fo:border-${side}="${borderValue(border)}" fo:padding-${side}="${pt(border.space)}"`,
+    ),
+].join('');
+
+// The kind of textblock a style is for. The level is a heading's and the language a code block's.
+export type Kind = {
+    type: 'paragraph' | 'heading' | TitleType | 'codeBlock' | 'horizontalRule' | 'spacer';
+    level: number;
+    language?: string;
+};
+
+export const PARAGRAPH: Kind = { type: 'paragraph', level: 0 };
+const CODE_BLOCK: Kind = { type: 'codeBlock', level: 0 };
+export const HORIZONTAL_RULE: Kind = { type: 'horizontalRule', level: 0 };
+// Stands between two boxes that touch, which programs draw as one.
+export const SPACER: Kind = { type: 'spacer', level: 0 };
+
+// The style a textblock takes where it stands.
+function namedStyle({ quotes, cell, done, pkg: { normal } }: Context, kind: Kind): NamedStyle {
+    if (quotes > 0) return quoteStyle(quotes, kind, normal);
+    const own = ownStyle(kind, normal);
+    if (own) return own;
+    if (done) return doneStyle(normal);
+    return cell ? { name: cell, parent: 'Standard', look: { before: 0, after: 0 } } : standardStyle(normal);
 }
+
+function doneStyle(normal: NormalStyle): NamedStyle {
+    const { strike, color } = TASK_DONE_LOOK;
+    return {
+        name: 'Task Done',
+        parent: 'Standard',
+        look: standardStyle(normal).look,
+        text: { strike, color: `#${color}` },
+    };
+}
+
+// The style of every kind but a plain paragraph.
+function ownStyle(kind: Kind, normal: NormalStyle): NamedStyle | undefined {
+    if (kind.type === 'codeBlock') return codeStyle(kind.language);
+    if (kind.type === 'spacer') return SPACER_STYLE;
+    return kind.type === 'horizontalRule' ? RULE_STYLE : displayStyle(kind, normal);
+}
+
+function codeStyle(language: string | undefined): NamedStyle {
+    const { indent, before, after, line, sizePt, color } = CODE_BLOCK_LOOK;
+    return {
+        name: language === undefined ? 'Code Block' : codeBlockStyleName(language),
+        parent: language === undefined ? 'Standard' : 'Code Block',
+        look: { before, after, left: indent, right: indent, line, box: true },
+        text: { font: CODE_LOOK.font, sizePt, color: `#${color}` },
+    };
+}
+
+// A paragraph that holds no text of its own is still a line of it, so that one is as low as it can be.
+const HAIRLINE: TextProperties = { sizePt: 1 };
+
+// LibreOffice's name for one, which its menu inserts.
+const RULE_STYLE: NamedStyle = {
+    name: 'Horizontal Line',
+    parent: 'Standard',
+    next: 'Standard',
+    look: { before: RULE_LOOK.before, after: RULE_LOOK.after, line: SINGLE_LINE, rule: true },
+    text: HAIRLINE,
+};
+
+const SPACER_STYLE: NamedStyle = {
+    name: 'Spacer',
+    parent: 'Standard',
+    look: { before: 0, after: 0, line: SINGLE_LINE },
+    text: HAIRLINE,
+};
 
 function standardStyle(normal: NormalStyle): NamedStyle {
     const { sizePt, before, after, line } = normalTextLook(normal);
@@ -82,14 +167,22 @@ function standardStyle(normal: NormalStyle): NamedStyle {
     };
 }
 
-function headingStyle(level: number, normal: NormalStyle): NamedStyle {
-    const { sizePt, before, after, line, tracking } = textMetrics(`.eigen-prose h${level}`, normal.size);
-    const { color, italic } = HEADING_LOOKS[level - 1] ?? {};
+const DISPLAY_NAMES = { title: 'Title', subtitle: 'Subtitle' };
+
+// A heading's or a title's style, in LibreOffice's name for it. None for any other kind.
+function displayStyle({ type, level }: Kind, normal: NormalStyle): NamedStyle | undefined {
+    if (type !== 'heading' && type !== 'title' && type !== 'subtitle') return undefined;
+    const isHeading = type === 'heading';
+    const { sizePt, before, after, line, tracking } = textMetrics(
+        isHeading ? `.eigen-prose h${level}` : TITLE_SELECTORS[type],
+        normal.size,
+    );
+    const { color, italic } = nodeLook(type, level);
     return {
-        name: `Heading ${level}`,
+        name: isHeading ? `Heading ${level}` : DISPLAY_NAMES[type],
         parent: 'Standard',
         next: 'Standard',
-        outlineLevel: level,
+        outlineLevel: isHeading ? level : undefined,
         look: { before, after, line, keepNext: true, unbroken: true },
         text: {
             sizePt,
@@ -102,45 +195,66 @@ function headingStyle(level: number, normal: NormalStyle): NamedStyle {
 
 const QUOTE_AFTER = twips(cssPt(boxSide(proseValue('.eigen-prose blockquote p', 'margin'), 'bottom'), BODY.sizePt));
 
-// OpenDocument has no quote around a heading or another quote, so a deeper one and a heading in one have styles of
-// their own, which the reader knows by name.
-function quoteStyle(depth: number, level: number | undefined, normal: NormalStyle): NamedStyle {
+// OpenDocument has no quote around a heading or another quote, so a deeper one and any other block in one have styles of
+// their own, which the reader knows by name. Code keeps its box there, and a rule its line, without the bar, and a
+// spacer shows nothing.
+function quoteStyle(depth: number, kind: Kind, normal: NormalStyle): NamedStyle {
     const name = `Quotations${depth > 1 ? ` ${depth}` : ''}`;
     const bar = { left: depth * QUOTE_LOOK.indent, bar: true } as const;
     const text = { color: `#${QUOTE_LOOK.color}`, italic: QUOTE_LOOK.italic };
-    if (level === undefined) return { name, parent: 'Standard', look: { before: 0, after: QUOTE_AFTER, ...bar }, text };
-    const heading = headingStyle(level, normal);
+    const own = ownStyle(kind, normal);
+    if (!own) return { name, parent: 'Standard', look: { before: 0, after: QUOTE_AFTER, ...bar }, text };
+    const { box, rule, left = 0, right } = own.look;
     return {
-        ...heading,
-        name: `${name} ${heading.name}`,
-        parent: heading.name,
-        look: { ...heading.look, ...bar },
-        // A heading with a color of its own keeps it, as in the editor.
-        text: { ...text, color: heading.text?.color ?? text.color },
+        ...own,
+        name: `${name} ${own.name}`,
+        // A code style of a language is written only where a block outside a quote has it.
+        parent: kind.language === undefined ? own.name : own.parent,
+        look: { ...own.look, ...(box || rule || kind.type === 'spacer' ? { left: bar.left + left, right } : bar) },
+        // One with a color of its own keeps it, as in the editor.
+        text: { ...own.text, ...text, color: own.text?.color ?? text.color },
     };
 }
 
-// The name of the style a paragraph takes, or a heading of the level, with what its own place or content changes.
-export function paragraphStyle(
-    context: Context,
-    level: number | undefined,
-    own: Pick<ParagraphLook, 'line' | 'align'> = {},
-): string {
-    const { quotes, closing, after, list, indent, pkg } = context;
-    const named = namedStyle(context, level);
-    if (quotes > 1 || (quotes > 0 && level !== undefined)) pkg.quoteStyles.set(named.name, namedStyleXml(named));
+// OpenDocument has no page break of its own, only a block that starts a page. So a break waits in the package for the
+// next block's style, which is the first one asked for after it.
+export function takePageBreak(pkg: Context['pkg']): true | undefined {
+    const waits = pkg.pageBreak;
+    pkg.pageBreak = false;
+    return waits || undefined;
+}
+
+// What a textblock sets apart from its style. The indents count from the text of what holds it.
+export type OwnFormat = Pick<ParagraphLook, 'before' | 'after' | 'left' | 'right' | 'firstLine' | 'line' | 'align'>;
+
+// What the text of a textblock draws in where its marks say nothing.
+export type Face = { font: string; bold: boolean; italic: boolean };
+
+export function faceOf(context: Context, kind: Kind): Face {
+    const { font = context.pkg.normal.font, bold = false, italic = false } = namedStyle(context, kind).text ?? {};
+    return { font, bold, italic };
+}
+
+// The name of the style a textblock takes, with what its own place, format or content changes.
+export function paragraphStyle(context: Context, kind: Kind, own: OwnFormat = {}): string {
+    const { quotes, closing, ends, after, list, indent, pkg } = context;
+    const named = namedStyle(context, kind);
+    const plain = kind.type === 'paragraph';
+    if (quotes > 1 || (quotes > 0 && !plain) || kind.language) pkg.ownStyles.set(named.name, namedStyleXml(named));
     // A heading keeps its own space in a list item, but takes none above where it opens its flow.
-    const before = level === undefined ? after === undefined : !context.first;
-    const below = Math.max((level === undefined ? after : undefined) ?? named.look.after, closing);
+    const opens = plain ? after !== undefined : kind.type === 'heading' && context.first;
+    const before = own.before ?? (opens ? 0 : named.look.before);
+    const below = ends ? 0 : Math.max(own.after ?? (plain ? after : undefined) ?? named.look.after, closing);
+    const { left, right, firstLine, line, align = context.align } = own;
+    const indented = left !== undefined || right !== undefined || firstLine !== undefined;
     const look: ParagraphLook = {
         // LibreOffice takes the one a style leaves out for none, not for its parent's.
-        ...(((!before && named.look.before !== 0) || below !== named.look.after) && {
-            before: before ? named.look.before : 0,
-            after: below,
-        }),
+        ...((before !== named.look.before || below !== named.look.after) && { before, after: below }),
         // In a list the level places the text, but for a quote in it.
-        ...(list && indent !== list.text && { left: indent }),
-        ...own,
+        ...((indented || (list && indent !== list.text)) && { left: indent + (left ?? 0), right, firstLine }),
+        ...(line !== undefined && line !== named.look.line && { line }),
+        align,
+        breakBefore: takePageBreak(pkg),
     };
     const properties = paragraphPropertiesXml(look);
     const parent = styleNameOf(named.name);
@@ -162,24 +276,44 @@ function namedStyleXml({ name, parent, next, outlineLevel, look, text }: NamedSt
     return `<style:style${attributes.join('')}>${paragraphPropertiesXml(look)}${textPropertiesXml(text ?? {})}</style:style>`;
 }
 
-// `quoteStyles` are the styles the walk needed beyond these.
-export function commonStylesXml(normal: NormalStyle, quoteStyles: ReadonlyMap<string, string>): string {
+const OWN_KINDS: Kind[] = [
+    CODE_BLOCK,
+    HORIZONTAL_RULE,
+    SPACER,
+    { type: 'title', level: 0 },
+    { type: 'subtitle', level: 0 },
+    ...HEADING_LOOKS.map((_look, index): Kind => ({ type: 'heading', level: index + 1 })),
+];
+
+// `ownStyles` are the styles the walk needed beyond these.
+export function commonStylesXml(normal: NormalStyle, ownStyles: ReadonlyMap<string, string>): string {
     const cell = { parent: 'Standard', look: { before: 0, after: 0 } };
     const named: NamedStyle[] = [
         standardStyle(normal),
-        ...HEADING_LOOKS.map((_look, index) => headingStyle(index + 1, normal)),
-        quoteStyle(1, undefined, normal),
+        ...OWN_KINDS.flatMap((kind) => ownStyle(kind, normal) ?? []),
+        doneStyle(normal),
+        quoteStyle(1, PARAGRAPH, normal),
         { ...cell, name: 'Table Contents' },
         { ...cell, name: 'Table Heading' },
     ];
+    const code = textPropertiesXml({
+        font: CODE_LOOK.font,
+        sizePt: CODE_LOOK.sizePt,
+        color: `#${CODE_LOOK.color}`,
+        background: `#${CODE_LOOK.shading}`,
+    });
     const link = textPropertiesXml({ color: `#${LINK_LOOK.color}`, underline: LINK_LOOK.underline });
     return [
         PARAGRAPH_DEFAULTS,
         ...named.map(namedStyleXml),
-        ...quoteStyles.values(),
-        ...[LINK_STYLE, VISITED_LINK_STYLE].map(
-            (name) =>
-                `<style:style style:name="${styleNameOf(name)}" style:display-name="${name}" style:family="text">${link}</style:style>`,
+        ...ownStyles.values(),
+        ...[
+            [CODE_STYLE, code],
+            [LINK_STYLE, link],
+            [VISITED_LINK_STYLE, link],
+        ].map(
+            ([name = '', look]) =>
+                `<style:style style:name="${styleNameOf(name)}" style:display-name="${name}" style:family="text">${look}</style:style>`,
         ),
         // Every picture's style has this parent, or LibreOffice takes a default of its own for what the style leaves out.
         '<style:style style:name="Graphics" style:family="graphic"/>',
@@ -189,12 +323,6 @@ export function commonStylesXml(normal: NormalStyle, quoteStyles: ReadonlyMap<st
 // No line of a paragraph stands alone on a page, and a tab goes as far as in the docx.
 const PARAGRAPH_DEFAULTS = `<style:default-style style:family="paragraph"><style:paragraph-properties fo:orphans="2" fo:widows="2" style:tab-stop-distance="36pt"/></style:default-style>`;
 
+export const CODE_STYLE = 'Source Text';
 export const LINK_STYLE = 'Internet link';
 export const VISITED_LINK_STYLE = 'Visited Internet Link';
-
-export function pageLayoutXml({ width, height, margin }: PageSetup): string {
-    const mm = (value: number) => pt(mmToPt(value));
-    const sides = `fo:margin-top="${mm(margin.top)}" fo:margin-right="${mm(margin.right)}" fo:margin-bottom="${mm(margin.bottom)}" fo:margin-left="${mm(margin.left)}"`;
-    const properties = `<style:page-layout-properties fo:page-width="${mm(width)}" fo:page-height="${mm(height)}" ${sides}/>`;
-    return `<office:automatic-styles><style:page-layout style:name="Page">${properties}</style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="Page"/></office:master-styles>`;
-}

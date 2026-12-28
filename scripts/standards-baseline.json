@@ -189,7 +189,7 @@
     "packages/ui/src/test/components/charts/chart-data-dialog.test.tsx": 1,
     "packages/ui/src/test/components/chat/chat-create-wizard.test.tsx": 2,
     "packages/ui/src/test/components/chat/chat-message-input.test.tsx": 1,
-    "packages/ui/src/test/components/chat/chat-message-list.test.tsx": 3,
+    "packages/ui/src/test/components/chat/chat-message-list.test.tsx": 2,
     "packages/ui/src/test/components/comments/card-people.test.tsx": 1,
     "packages/ui/src/test/components/comments/comment-card-dialog.test.tsx": 1,
     "packages/ui/src/test/components/comments/comment-hover-card.test.tsx": 4,

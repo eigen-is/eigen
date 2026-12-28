@@ -2,10 +2,12 @@
 // edit or remove it. It only draws: the host owns when it shows, places it with a popover anchor and says what each
 // button does. It takes no focus, so typing goes on in the grid or the text.
 
-import type { LucideIcon } from 'lucide-react';
 import { Copy, Pencil, Unlink } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
+import { TooltipButton } from './layout/toolbar/tooltip-button';
 import { Popover, PopoverContent } from './popover';
+
+const ICON_SIZE = 'h-7 w-7 pointer-coarse:h-9 pointer-coarse:w-9';
 
 type LinkCardProps = Omit<ComponentProps<typeof PopoverContent>, 'children' | 'className'> & {
     // A PopoverAnchor, or an element around one.
@@ -19,16 +21,6 @@ type LinkCardProps = Omit<ComponentProps<typeof PopoverContent>, 'children' | 'c
 };
 
 export function LinkCard({ anchor, open, edit, onClose, ...content }: LinkCardProps) {
-    const toolbarButton = (Icon: LucideIcon, label: string, onClick: () => void) => (
-        <button
-            type="button"
-            aria-label={label}
-            className="shrink-0 p-1.5 pointer-coarse:p-2.5 cursor-pointer hover:bg-accent"
-            onClick={onClick}
-        >
-            <Icon className="size-4" aria-hidden="true" />
-        </button>
-    );
     const divider = <div className="w-px h-4 mx-1.5 bg-border shrink-0" />;
 
     return (
@@ -60,10 +52,27 @@ export function LinkCard({ anchor, open, edit, onClose, ...content }: LinkCardPr
                 {edit && (
                     <>
                         {open && divider}
-                        {edit.onCopy && toolbarButton(Copy, 'Copy link', edit.onCopy)}
-                        {toolbarButton(Pencil, 'Edit link', edit.onEdit)}
+                        {edit.onCopy && (
+                            <TooltipButton
+                                icon={Copy}
+                                tooltipText="Copy link"
+                                className={ICON_SIZE}
+                                onClick={edit.onCopy}
+                            />
+                        )}
+                        <TooltipButton
+                            icon={Pencil}
+                            tooltipText="Edit link"
+                            className={ICON_SIZE}
+                            onClick={edit.onEdit}
+                        />
                         {divider}
-                        {toolbarButton(Unlink, 'Remove link', edit.onRemove)}
+                        <TooltipButton
+                            icon={Unlink}
+                            tooltipText="Remove link"
+                            className={ICON_SIZE}
+                            onClick={edit.onRemove}
+                        />
                     </>
                 )}
             </PopoverContent>

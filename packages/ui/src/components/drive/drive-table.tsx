@@ -6,7 +6,7 @@ import { useDriveViewPreferences } from '@workspace/lib/drive';
 import { useIsCoarsePointer } from '@workspace/lib/media';
 import type { PaletteSelectionAction } from '@workspace/lib/types/command-palette';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import type { DriveSort, DriveSortDir, DriveSortKey } from '@workspace/lib/types/drive-view';
+import type { DriveSort, DriveSortDir, DriveSortKey, DriveViewSetting } from '@workspace/lib/types/drive-view';
 import { nextSortDir, SortHeader, SortHeaderRow } from '@workspace/ui/components/sort-header';
 import { cn } from '@workspace/ui/lib/utils';
 import { useRef } from 'react';
@@ -35,10 +35,13 @@ export type DriveSortControl = { value: DriveSort; onChange: (sort: DriveSort) =
 // The date a listing shows and sorts by under its own label, such as Trash's time trashed.
 export type DriveListDate = { label: string; of: (item: DrivePath) => Date | null };
 
-// The sort a listing draws: its own, else the shared view preference. choose is the pick of a column
+// The sort a listing draws: its own, else the one of its view preference. choose is the pick of a column
 // header or a sort menu, and it goes back to where the sort came from.
-export function useDriveSort(sort?: DriveSortControl): DriveSort & { choose: (key: DriveSortKey) => void } {
-    const prefs = useDriveViewPreferences();
+export function useDriveSort(
+    sort?: DriveSortControl,
+    viewSetting?: DriveViewSetting,
+): DriveSort & { choose: (key: DriveSortKey) => void } {
+    const prefs = useDriveViewPreferences(viewSetting);
     const { key, dir } = sort?.value ?? { key: prefs.sortKey, dir: prefs.sortDir };
     const choose = (picked: DriveSortKey) => {
         const next = nextSortDir(picked, key, dir, DEFAULT_DIR);
@@ -66,6 +69,7 @@ export type DriveViewProps = {
     onSelectionChange?: (items: readonly DrivePath[]) => void;
     // The rows of a listing with actions of its own, such as Trash, which its rows' menu draws instead.
     ownActions?: (items: readonly DrivePath[]) => PaletteSelectionAction[];
+    reclaimFocus?: boolean;
 };
 
 export type DriveTableProps = DriveViewProps & {
@@ -81,6 +85,7 @@ export type DriveTableProps = DriveViewProps & {
     // row fetches a chain of its own.
     ancestorBreadcrumb: readonly DrivePath[];
     sort?: DriveSortControl;
+    viewSetting?: DriveViewSetting;
 };
 
 // A first guess only: every row is measured, as a phone's and a picker's can be lower.
@@ -130,12 +135,14 @@ export function DriveTable({
     selection,
     onSelectionChange,
     ownActions,
+    reclaimFocus,
     sort,
+    viewSetting,
 }: DriveTableProps) {
     const containerRef = useRef<HTMLDivElement>(null);
     const listRef = useRef<HTMLDivElement>(null);
 
-    const { key: sortKey, dir: sortDir, choose: onSortHeader } = useDriveSort(sort);
+    const { key: sortKey, dir: sortDir, choose: onSortHeader } = useDriveSort(sort, viewSetting);
 
     // The list's offset in the scroller, measured on the list itself rather than on the sticky header above it. The
     // header covers the view's top by as much, so a row scrolled into view stops below it.
@@ -160,6 +167,7 @@ export function DriveTable({
         onSelectionChange,
         actions,
         hasMenu: !hideActions,
+        reclaimFocus,
     });
 
     // One long-press for the whole list: each row binds it to its item, and a disabled row doesn't.
