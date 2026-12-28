@@ -7,7 +7,8 @@ import path from 'node:path';
 import { EIGEN_FONTS } from '@workspace/lib/constants/fonts';
 import type { FaceWidths } from '@workspace/lib/vector';
 import { TEXT_WIDTH_RANGES } from '@workspace/lib/vector';
-import { DOCX_FONT_FILES, sfntTables } from '../lib/export/doc/docx/fonts';
+import { sfntTables } from '../lib/export/doc/docx/fonts';
+import { FONT_FILES } from '../lib/export/doc/font-files';
 
 const OUT = path.join(import.meta.dir, '../../../../packages/lib/src/vector/text-width-data.ts');
 
@@ -74,7 +75,7 @@ function cmapFormat4(cmap: Buffer): (code: number) => number {
 
 const faces = Object.fromEntries(
     EIGEN_FONTS.map(({ name }) => {
-        const files = DOCX_FONT_FILES.get(name);
+        const files = FONT_FILES.get(name);
         if (!files) throw new Error(`no font files for ${name}`);
         return [name, { regular: faceWidths(files.Regular), bold: files.Bold && faceWidths(files.Bold) }];
     }),
