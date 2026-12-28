@@ -11,17 +11,6 @@ import { packagePath } from '../odf/package';
 import type { MediaFiles, MediaPart } from './media';
 import { mediaPart, PICTURE_TYPES } from './media';
 
-// The part a draw:image links, if it is one of `types` in the package. A picture outside the file is never fetched.
-export function odfMediaPart(
-    zip: ZipReader,
-    href: string | undefined,
-    types: ReadonlySet<string>,
-): MediaPart | undefined {
-    const path = packagePath(href);
-    const extension = path?.slice(path.lastIndexOf('.') + 1).toLowerCase() ?? '';
-    return path === undefined ? undefined : mediaPart(zip, path, IMAGE_MIME_BY_EXTENSION.get(extension), types);
-}
-
 // A media file, and the size it has by itself, in points, where its bytes tell one.
 type OdfPicture = { name: string; natural: { width: number; height: number } | undefined };
 
@@ -47,4 +36,11 @@ export function odfPictures(
         }
         return undefined;
     };
+}
+
+// The part a draw:image links, if it is one of `types` in the package. A picture outside the file is never fetched.
+function odfMediaPart(zip: ZipReader, href: string | undefined, types: ReadonlySet<string>): MediaPart | undefined {
+    const path = packagePath(href);
+    const extension = path?.slice(path.lastIndexOf('.') + 1).toLowerCase() ?? '';
+    return path === undefined ? undefined : mediaPart(zip, path, IMAGE_MIME_BY_EXTENSION.get(extension), types);
 }
