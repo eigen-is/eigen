@@ -64,12 +64,14 @@ export function cellValue(
 type TextRun = { text: string; style?: string };
 
 // A line of a cell is a paragraph. Every run holds the cell's link itself, inside its span, since LibreOffice loses the
-// text of a span in a link. A linked cell without a text holds an empty one.
+// text of a span in a link. It also loses a tab in a span and any element in a link, so those stand between. A linked
+// cell without a text holds an empty link.
 export function paragraphsXml(runs: readonly TextRun[], href: string | undefined): string {
     if (runs.length === 0 && href === undefined) return '';
     const lines = [''];
     const linked = (xml: string) =>
         href === undefined ? xml : `<text:a xlink:type="simple" xlink:href="${escapeXml(href)}">${xml}</text:a>`;
+    const between = href === undefined ? /(<text:tab\/>)/ : /(<[^>]+>)/;
     // White space at the start of a line or after other white space is dropped by a reader unless it is an element.
     let collapsing = true;
     for (const { text, style } of runs)
@@ -79,11 +81,15 @@ export function paragraphsXml(runs: readonly TextRun[], href: string | undefined
                 collapsing = true;
             }
             if (!part) continue;
-            const xml = linked(textXml(part, collapsing));
-            lines[lines.length - 1] += style ? `<text:span text:style-name="${style}">${xml}</text:span>` : xml;
+            const dressed = (xml: string) =>
+                style ? `<text:span text:style-name="${style}">${linked(xml)}</text:span>` : linked(xml);
+            const pieces = textXml(part, collapsing).split(between);
+            lines[lines.length - 1] += pieces
+                .map((piece) => (!piece || between.test(piece) ? piece : dressed(piece)))
+                .join('');
             collapsing = /\s$/.test(part);
         }
-    if (lines.length === 1 && !lines[0]) lines[0] = linked('');
+    if (!lines.some((line) => line.includes('<text:a '))) lines[0] += linked('');
     return lines.map((line) => `<text:p>${line}</text:p>`).join('');
 }
 

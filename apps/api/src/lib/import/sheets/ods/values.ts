@@ -154,9 +154,13 @@ export function runsOf(parts: readonly TextPart[], font: RunStyle, styles: OdfSt
     const runs: Run[] = [];
     for (const { text, properties } of parts) {
         const look = fontLook(properties, styles, font);
-        const last = runs.at(-1);
+        const [before, last] = [runs.at(-2), runs.at(-1)];
         if (last && isSameFont(last, look)) last.v += text;
-        else runs.push({ ...look, v: text });
+        // LibreOffice states no look of a tab, so one between two parts of a run is the run's.
+        else if (before && last && /^\t+$/.test(last.v) && isSameFont(before, look)) {
+            before.v += last.v + text;
+            runs.pop();
+        } else runs.push({ ...look, v: text });
     }
     return runs.length === 1 && isSameFont(runs[0], font) ? undefined : runs;
 }

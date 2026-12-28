@@ -150,6 +150,11 @@ describe('a text of several looks', () => {
             words(`${span('B', 'a')}${span('B', 'b')}</text:p><text:p>${span('B', 'c')}<text:line-break/>d`),
             { s: [{ v: 'ab\nc\n', bl: 1 }, { v: 'd' }] },
         ],
+        [
+            'a tab between two parts of one look is in their run',
+            words(`${span('B', 'a')}<text:tab/>${span('B', 'b')}<text:tab/>c`),
+            { s: [{ v: 'a\tb', bl: 1 }, { v: '\tc' }] },
+        ],
         ['parts in the cell’s own look are plain text', words(span('B', 'a'), 'table:style-name="bold"'), { v: 'a' }],
         ['a number has no parts', cell('office:value-type="float" office:value="12"', span('B', '12')), { v: 12 }],
         ['nor has the result of a formula', words(span('B', 'a'), of('of:=UPPER([.B1])')), { v: 'a', f: '=UPPER(B1)' }],
