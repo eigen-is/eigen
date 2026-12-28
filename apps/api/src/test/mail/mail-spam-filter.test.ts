@@ -105,7 +105,7 @@ async function mailNotificationBodies(): Promise<string[]> {
     return rows.flatMap((n) => (n.tag === 'mail:new' && n.body ? [n.body] : []));
 }
 
-// Read from the Maildir itself, since the index may not take a message the test made too large to parse.
+// Read from the Maildir itself, since the index takes no message with too many parts to parse.
 function filed(mailbox: string, id: string): boolean {
     return ['new', 'cur']
         .flatMap((dir) => readdirSync(join(boxDir(user.id, mailbox), dir)))
