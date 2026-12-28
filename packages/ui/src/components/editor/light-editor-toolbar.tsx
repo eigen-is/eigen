@@ -9,6 +9,7 @@ import type { DocLink } from '@workspace/lib/docs/eigendoc';
 import { webLinkHref } from '@workspace/lib/validation';
 import { Bold, Italic, Link, List, ListChecks, ListOrdered, Quote } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { isImeKey } from '../../hooks/is-ime-key';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
 import { EditorLinkCard } from './editor-link-card';
 
@@ -151,6 +152,7 @@ export function LightEditorToolbar({ editor, taskList }: { editor: Editor; taskL
                     value={linkUrl}
                     onChange={(e) => setLinkUrl(e.target.value)}
                     onKeyDown={(e) => {
+                        if (isImeKey(e.nativeEvent)) return;
                         if (e.key === 'Enter') {
                             e.preventDefault();
                             closeLinkField(linkUrl);

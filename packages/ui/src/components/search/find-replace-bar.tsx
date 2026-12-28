@@ -13,6 +13,7 @@ import {
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar/tooltip-button';
 import { Toggle } from '@workspace/ui/components/toggle';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workspace/ui/components/tooltip';
+import { isImeKey } from '@workspace/ui/hooks/is-ime-key';
 import { undoChord } from '@workspace/ui/lib/undoChord';
 import { cn } from '@workspace/ui/lib/utils';
 import type { LucideIcon } from 'lucide-react';
@@ -147,8 +148,8 @@ export function FindReplaceBar({
                         value={query}
                         onChange={(e) => onQueryChange(e.target.value)}
                         onKeyDown={(e) => {
-                            // Enter/Shift-Enter step; Esc closes. Wired here (not useHotkey) because
-                            // single-key hotkeys ignore focused inputs by @tanstack/hotkeys default.
+                            if (isImeKey(e.nativeEvent)) return;
+                            // Not useHotkey, whose single keys skip a focused input.
                             if (e.key === 'Enter') {
                                 e.preventDefault();
                                 if (e.shiftKey) onPrev();
@@ -213,6 +214,7 @@ export function FindReplaceBar({
                             value={replacement}
                             onChange={(e) => onReplacementChange(e.target.value)}
                             onKeyDown={(e) => {
+                                if (isImeKey(e.nativeEvent)) return;
                                 if (e.key === 'Enter') {
                                     e.preventDefault();
                                     onReplace();

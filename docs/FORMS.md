@@ -39,6 +39,8 @@ Enter in a one-line field submits the form, as the browser does. On a draft page
 
 A rich-text field inside a form passes `submitOnModEnter` to `LightEditor`, which takes Cmd+Enter from its line-break shortcut so the form gets it, and Shift+Enter is the line break. A guest field's Enter adds the address and an open suggestion list picks its row. Plain Enter in a one-line field does not submit in two more places. A sent email can't be taken back, so the Subject of Email collaborators waits for Cmd+Enter or Send, and a drop-down's options in Sheets' rule editor are a list, so Enter there adds the next option. Outside the shells an editor keeps its own Cmd+Enter: a Docs page break, the equation panel's commit, Mail's and Chat's send.
 
+The Enter that finishes a Japanese, Chinese or Korean word belongs to the input method. A browser submits no form on it, but a field that handles Enter itself, such as the guest field's list or a sheet tab's rename, first asks `isImeKey` (`packages/ui/src/hooks/is-ime-key.ts`). ProseMirror and cmdk do this themselves, so the chat box and the command palette need nothing.
+
 A double Enter submits once. `useDialogPending` (`packages/ui/src/hooks/use-dialog-pending.ts`), the one submit lifecycle of every shell, ignores a second submit while one runs, and any submit once its dialog is closing, so an Enter while it fades out doesn't copy twice. A form that navigates after its save awaits the navigation in its submit, so its button stays pending through it, or a second Enter in the gap would create a second contact.
 
 ## A changed form asks "Discard changes?" before it closes

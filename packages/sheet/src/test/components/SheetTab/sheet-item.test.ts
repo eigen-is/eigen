@@ -47,6 +47,18 @@ test('Escape in a rename puts the old name back, saves nothing and gives the key
     expect(toastError).not.toHaveBeenCalled();
 });
 
+test('an Enter that finishes a composed word keeps the rename open', async () => {
+    await renderTabs([sheet('a', 'First'), sheet('b', 'Second')]);
+    await pick('Rename');
+    const name = document.activeElement;
+    const enter = (init: KeyboardEventInit) =>
+        act(async () => name?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, ...init })));
+    await enter({ keyCode: 229 });
+    expect(document.activeElement?.id).toBe('');
+    await enter({});
+    expect(document.activeElement?.id).toBe('sheet-rich-text-editor');
+});
+
 // Picks a row of the first tab's menu, and waits out the tick after which Radix runs its close focus.
 async function pick(row: string) {
     await act(async () => {
