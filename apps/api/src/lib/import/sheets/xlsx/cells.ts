@@ -3,7 +3,7 @@
 // file holds is walked, never the row or column numbers. The xlsx reader calls it for each worksheet, after the links,
 // which land on a cell the grid may not hold.
 
-import { ERROR_LITERALS, parseA1Range } from '@workspace/formula/text';
+import { parseA1Range } from '@workspace/formula/text';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import type { CellLink } from '@workspace/lib/sheets';
 import { columnLabelToIndex, REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
@@ -18,7 +18,7 @@ import { DAYS_1904 } from '../../../ooxml/spreadsheetml';
 import { IMPORT_MESSAGES, TOO_MANY_CELLS } from '../../messages';
 import type { Grid, GridCell, Look, RowLine } from '../grid';
 import { cellKey, showsEmpty, spanAt } from '../grid';
-import { finiteNumber, holdsResult, isoSerial, textLength, valueLength } from '../values';
+import { ERRORS, finiteNumber, holdsResult, isoSerial, textLength, valueLength } from '../values';
 import type { SharedString } from './strings';
 import { readString, sharedStringText } from './strings';
 import type { ThemePalette, XlsxLook } from './styles';
@@ -252,8 +252,6 @@ function formulaOf(
 }
 
 const WHOLE_ROW: Span = [0, REFERENCE_COLUMN_COUNT - 1];
-
-const ERRORS: ReadonlySet<string> = new Set(ERROR_LITERALS);
 
 // The letters of a cell reference, 1-based; the digits are the row's. Four letters are past the last column already,
 // so no more are read.

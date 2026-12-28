@@ -16,6 +16,7 @@ import {
 import type { ConditionalFormatRecord, DefaultRuleRecord, Rect, SheetContent } from '@workspace/lib/sheets/ops';
 import { isWholeRecord } from '@workspace/lib/sheets/ops-validate';
 import type { Lost } from '../../document/transform/protocol';
+import { NUMBER_LITERAL } from './values';
 
 export type SheetRules = Pick<SheetContent['records'], 'conditionalFormat' | 'validation'>;
 
@@ -88,10 +89,6 @@ function literalOf(operand: string): string | null {
     const percent = inner.match(/^(-?\d+(?:\.\d+)?)%$/);
     return percent ? String(Number(percent[1]) / 100) : inner;
 }
-
-// A number as a file writes one in a validation's bound or a scale's stop, such as 1E-7. Anything beside the number
-// makes it a calculation.
-const NUMBER_LITERAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?$/;
 
 // The value of a scale's stop, a number or a formula. A formula is one value for all the scale's cells: its key is read
 // at A1 with every reference absolute. None for a text that is no formula, whose scale could never be drawn.
