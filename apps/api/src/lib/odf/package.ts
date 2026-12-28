@@ -38,7 +38,7 @@ const OBJECT_TYPES = {
     formula: 'application/vnd.oasis.opendocument.formula',
 } as const;
 
-export type ObjectKind = keyof typeof OBJECT_TYPES;
+type ObjectKind = keyof typeof OBJECT_TYPES;
 
 const OBJECT_KINDS: ReadonlyMap<string | undefined, ObjectKind> = new Map([
     [OBJECT_TYPES.chart, 'chart'],
