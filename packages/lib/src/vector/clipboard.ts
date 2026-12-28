@@ -69,18 +69,21 @@ export function reanchorElements(elements: VectorElement[], dx: number, dy: numb
     return elements.map((el) => ({ ...el, x: el.x + dx, y: el.y + dy }));
 }
 
-// One translation of the whole set: in place on another frame only when it touches the page, or it would land unseen.
+// One translation of the whole set, from one frame to another in place. A set that misses the page would land unseen, so
+// it goes to the middle of the view.
 export function pasteAnchorOffset(
     elements: VectorElement[],
     sourceFrameId: string,
     target: VectorFrame | undefined,
     viewportCenter: Point,
 ): { dx: number; dy: number } {
-    if (target && sourceFrameId === target.id) return { dx: DUPLICATE_OFFSET, dy: DUPLICATE_OFFSET };
     const bounds = getElementsBounds(elements);
     const onPage =
         target && bounds.maxX >= 0 && bounds.maxY >= 0 && bounds.minX <= target.width && bounds.minY <= target.height;
-    if (onPage && sourceFrameId !== '') return { dx: 0, dy: 0 };
+    if (onPage && sourceFrameId !== '') {
+        const step = sourceFrameId === target.id ? DUPLICATE_OFFSET : 0;
+        return { dx: step, dy: step };
+    }
     const dx = viewportCenter.x - (bounds.minX + bounds.maxX) / 2;
     const dy = viewportCenter.y - (bounds.minY + bounds.maxY) / 2;
     // Or the copy would land exactly on the original.

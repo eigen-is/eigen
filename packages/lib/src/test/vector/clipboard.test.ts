@@ -192,12 +192,10 @@ describe('pasteAnchorOffset', () => {
         expect(pasteAnchorOffset(tall, 'f1', frame('f2'), { x: 960, y: 540 })).toEqual({ dx: 0, dy: 0 });
     });
 
-    test('a set off the page still takes the duplicate step on its own frame', () => {
+    // The first slide of every new deck has one id, so the same id can be another deck's flatter page.
+    test('a set off the page is centered on a frame of its own id too', () => {
         const below = [shape({ id: 'r', type: 'rectangle', y: 2000 })];
-        expect(pasteAnchorOffset(below, 'f1', frame('f1'), CENTRE)).toEqual({
-            dx: DUPLICATE_OFFSET,
-            dy: DUPLICATE_OFFSET,
-        });
+        expect(pasteAnchorOffset(below, 'f1', frame('f1'), { x: 960, y: 540 })).toEqual({ dx: 910, dy: -1490 });
     });
 
     test('a crossing re-anchors the bounding box on the viewport centre', () => {
