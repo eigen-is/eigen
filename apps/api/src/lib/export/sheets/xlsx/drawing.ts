@@ -6,11 +6,11 @@ import { readChartLook, readChartSpec } from '@workspace/lib/charts';
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
 import { floatingOf, REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT, sheetFloatingBox } from '@workspace/lib/sheets';
 import type { ImageRecord } from '@workspace/lib/sheets/ops';
+import type { Box } from '@workspace/lib/vector';
 import { parseCrop } from '@workspace/lib/vector';
 import type { Book, Sheet } from '@workspace/sheet/engine';
 import { resolveRangeChartData } from '@workspace/sheet/engine';
 import type { Lost } from '../../../document/transform/protocol';
-import type { Box } from '../../../ooxml/drawingml';
 import { anchoredBox, blipXml, cropXml, xfrmAttributes } from '../../../ooxml/drawingml';
 import { A_NS, EMU_PER_PX, pxToEmu, R_NS, XDR_NS } from '../../../ooxml/ooxml';
 import { chartGraphicXml } from '../../../ooxml/ooxml-chart-writer';
@@ -90,18 +90,16 @@ export function drawingOf(
     };
 }
 
-type PlacedBox = Box & { angle: number };
-
 // Where Excel places a floating object: its box, and for a picture turned sideways the box turned a quarter, as Excel
 // and LibreOffice read it (anchoredBox), held to the grid.
-function placedBox(object: FloatingRecordItem['object']): PlacedBox {
+function placedBox(object: FloatingRecordItem['object']): Box {
     const box = sheetFloatingBox(object);
     const { x, y, width, height } = anchoredBox(box, box.angle);
     return { x: Math.max(0, x), y: Math.max(0, y), width, height, angle: box.angle };
 }
 
 // Moves with its cells and keeps its size, as Eigen's floating objects do.
-function anchorXml(sheet: Sheet, { x, y, width, height }: PlacedBox, content: string): string {
+function anchorXml(sheet: Sheet, { x, y, width, height }: Box, content: string): string {
     const columns = sheetAxis(sheet, 'columns');
     const rows = sheetAxis(sheet, 'rows');
     const corner = (tag: string, left: number, top: number) => {
@@ -122,7 +120,7 @@ function chartFrameXml(id: number, rId: string): string {
 
 // The transform states the anchor's box, which LibreOffice sizes the picture by.
 function pictureXml(
-    { x, y, width, height, angle }: PlacedBox,
+    { x, y, width, height, angle }: Box,
     { crop, flipH, flipV }: Readonly<ImageRecord>,
     id: number,
     blip: string,

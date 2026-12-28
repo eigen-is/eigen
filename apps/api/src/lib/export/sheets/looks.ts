@@ -8,7 +8,7 @@ import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import type { Sheet } from '@workspace/sheet/engine';
 
-type Look = Readonly<CellAttrs>;
+export type Look = Readonly<CellAttrs>;
 
 // Columns `first` to `last`, or a run of one row's cells, that wear one look.
 export type LookColumns = { first: number; last: number; look: Look };

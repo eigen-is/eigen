@@ -8,7 +8,7 @@ import { isError } from '@workspace/formula/format';
 import { isLegacy, parseStored, printXlsx, rangeToA1, toA1, xlsxTree } from '@workspace/formula/text';
 import { pxToPt } from '@workspace/lib/docs/eigendoc';
 import { cellFontSize, columnIndexToLabel, REFERENCE_COLUMN_COUNT, sheetDefaultRowHeight } from '@workspace/lib/sheets';
-import type { CellAttrs, CellContent, LineAttrs, Rect } from '@workspace/lib/sheets/ops';
+import type { CellContent, LineAttrs, Rect } from '@workspace/lib/sheets/ops';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Literal, Sheet } from '@workspace/sheet/engine';
 import { wrapsText } from '@workspace/sheet/engine';
@@ -18,7 +18,7 @@ import { SML_NS } from '../../../ooxml/ooxml';
 import { DEFAULT_FONT_SIZE_PT, MAX_FORMULA_LENGTH } from '../../../ooxml/spreadsheetml';
 import { BATCH_CHARS, valueKeys } from '../book';
 import { firstAtOrPast, trackLength } from '../cell-style';
-import type { LookColumns, LookRows } from '../looks';
+import type { Look, LookColumns, LookRows } from '../looks';
 import { lookLayout } from '../looks';
 import type { SharedStringTable } from './strings';
 import { cutText } from './strings';
@@ -39,8 +39,6 @@ export type Grid = {
     columns: readonly LookColumns[];
     rows(): Generator<string>;
 };
-
-type Look = Readonly<CellAttrs>;
 
 const NO_LINE: Readonly<LineAttrs> = {};
 
