@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { sendMail, sendMailOrThrow, trySendMail } from '../../lib/mailer/mailer';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import type { SmtpServer } from '../smtp-test-helpers';
@@ -90,5 +90,19 @@ describe('a send some recipients are refused for', () => {
         process.env['SMTP_PORT'] = '1';
         expect(await trySendMail(message)).toEqual({ sent: false, refused: [] });
         expect(await sendMail(message)).toBe(false);
+    });
+
+    test('leaves the subject out of the server log, refused by some or by all', async () => {
+        const errors = spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            smtp.refuse = new Map([['bbo@test.eigen.is', UNKNOWN]]);
+            await trySendMail(message);
+            smtp.refuse = new Map(everyone.map((address) => [address, UNKNOWN]));
+            await trySendMail(message);
+            expect(errors).toHaveBeenCalledTimes(2);
+            expect(Bun.inspect(errors.mock.calls)).not.toContain(message.subject);
+        } finally {
+            errors.mockRestore();
+        }
     });
 });
