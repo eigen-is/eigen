@@ -157,6 +157,9 @@ test('the label shows on hover and focus, never while the list is open or as it 
         await nextTask();
     };
 
+    await point('pointermove');
+    expect(label()).toBe('Notifications');
+    await point('pointerout');
     await act(async () => bell.focus());
     expect(label()).toBe('Notifications');
     expect(bell.getAttribute('aria-label')).toBe('Notifications, 2 unread');

@@ -39,6 +39,11 @@ async function groupChatsBySection(chats: DrivePath[], teams: { id: string; name
     return { personal, teams: teamSections };
 }
 
+const realFetch = globalThis.fetch;
+afterEach(() => {
+    globalThis.fetch = realFetch;
+});
+
 describe('useChatSections', () => {
     test('separates personal chats from team chats, preserving order', async () => {
         const result = await groupChatsBySection(
@@ -83,7 +88,6 @@ describe('useChatSections', () => {
     });
 
     test('a chat list that fails to load hands on why, also to the list the start page opens from', async () => {
-        const realFetch = globalThis.fetch;
         globalThis.fetch = Object.assign(async () => Response.json({ message: 'Server busy' }, { status: 503 }), {
             preconnect: realFetch.preconnect,
         });
@@ -98,7 +102,6 @@ describe('useChatSections', () => {
         expect(seen.sections?.message).toBe('Server busy');
         expect(seen.all?.message).toBe('Server busy');
         await unmount();
-        globalThis.fetch = realFetch;
     });
 
     test('empty input yields empty sections', async () => {
@@ -112,11 +115,6 @@ describe('useChatSections', () => {
 describe('a new message in an open room', () => {
     const room = { ownerId: 'owner-1', mountId: 'm1', chatId: 'chat-1' };
     const key = chatKeys.messages(room.ownerId, room.mountId, room.chatId);
-    const realFetch = globalThis.fetch;
-    afterEach(() => {
-        globalThis.fetch = realFetch;
-    });
-
     const bob = parseReference('bob00000000000000000000000000000')?.ref;
 
     function message(n: number): ChatMessage {

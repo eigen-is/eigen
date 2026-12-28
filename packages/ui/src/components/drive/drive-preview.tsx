@@ -269,8 +269,7 @@ const INTRINSIC_PAGE: Record<TextPreviewMode, IntrinsicPage | null> = {
     code: { widthPx: DOC_PAGE.widthPx },
 };
 
-// eigen-prose paints code as a dark block, which here fills the hero to its edges and has the docs page's margin inside.
-// The ! is there because eigen-prose stands in no layer.
+// Code fills the hero to its edges, with the docs page's margin inside. The ! beats eigen-prose, which stands in no layer.
 const WRAPPER_CLASS: Record<TextPreviewMode, string> = {
     eigendoc: `eigen-prose tiptap ${DOC_PROSE_CLASS}`,
     eigenslides: '',

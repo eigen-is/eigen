@@ -1,9 +1,8 @@
 // shadcn's DropdownMenu on Radix, and the rows every menu in the app is built from, such as a kebab, a context menu or
-// a bar menu. A row takes the Radix parts of the menu it sits in: a DropdownMenu's by default, the Menubar's inside a
-// bar menu, which MenuRows provides. On a phone a submenu opens as a page of its menu, with a back row, instead of a
-// panel beside it. ChoiceMenuSub and ChoiceMenuItems draw a choice as a submenu with a check at the right of the
-// current option. A closing menu leaves the focus with a dialog its row opened, and otherwise gives it back to its
-// trigger, without a focus ring if a pointer opened it.
+// a bar menu. A row takes the Radix parts of the menu it sits in, the Menubar's inside a bar menu. On a phone a submenu
+// opens as a page of its menu, with a back row, instead of a panel beside it. ChoiceMenuItems draws a choice, its
+// current option checked. A closing menu leaves the focus with a dialog its row opened, and otherwise gives it back to
+// its trigger, without a focus ring if a pointer opened it.
 
 import { useIsMobile } from '@workspace/lib/media';
 import { handFocusReturnTo } from '@workspace/ui/hooks/use-focus-return';
