@@ -8,6 +8,7 @@ import { escapeXml } from '@workspace/lib/xml';
 import type { XmlElement } from '../core/xml';
 import type { OdfName } from './odf';
 import { colorAndOpacity, odfAttr, percentOf, pt, readColor, readLength, readShare } from './odf';
+import type { StylePool } from './style-pool';
 import type { OdfStyles, StyleChain } from './styles';
 
 type Point = { x: number; y: number };
@@ -107,6 +108,15 @@ export function boxAttributes({ x, y, width, height, angle }: Box): string {
         y: y + height / 2 + (width / 2) * sin - (height / 2) * cos,
     };
     return `${size} draw:transform="rotate (${Math.round(turn * 1e7) / 1e7}) translate (${pt(corner.x)} ${pt(corner.y)})"`;
+}
+
+// A frame around something that paints itself, such as a chart. LibreOffice gives one without a style a line and a fill.
+export function plainFrameStyle(pool: StylePool, extra = ''): string {
+    return pool.use(
+        'fr',
+        (name) =>
+            `<style:style style:name="${name}" style:family="graphic"><style:graphic-properties draw:stroke="none" draw:fill="none"${extra}/></style:style>`,
+    );
 }
 
 // ── Pictures ────────────────────────────────────────────────────────────────────────────────────────────────────

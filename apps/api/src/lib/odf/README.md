@@ -1,6 +1,6 @@
 # odf
 
-odf is the OpenDocument core: what Eigen's readers and writers of odt, ods and odp files have in common. It opens an untrusted package and refuses an encrypted one or one of another type, resolves what a style says once its parents are counted, and reads and writes the text of a paragraph and what drawings share. It also writes the package around a format's own parts. It returns Eigen's own shapes and plain values, and knows nothing of docs, sheets or slides: a format's reader and writer live in `import/` and `export/` and build on it. The odt, ods and odp readers and writers are its callers.
+odf is the OpenDocument core: what Eigen's readers and writers of odt, ods and odp files have in common. It opens an untrusted package and refuses an encrypted one or one of another type, resolves what a style says once its parents are counted, and reads and writes the text of a paragraph, what drawings share and charts. It also writes the package around a format's own parts. It returns Eigen's own shapes and plain values, and knows nothing of docs, sheets or slides: a format's reader and writer live in `import/` and `export/` and build on it. The odt, ods and odp readers and writers are its callers.
 
 The zip code, the XML parser and the parse budget are not OpenDocument's own, so they are in `../core`, where the Office core (`../ooxml`) uses them too.
 
@@ -13,6 +13,7 @@ The zip code, the XML parser and the parse budget are not OpenDocument's own, so
 | Number formats | A data style and the styles its conditions pick, as one Excel code | A code, as a style per section |
 | Text | Spaces, tabs, breaks, spans, links, a run's look, fields the caller fills in | Spaces, tabs and breaks, a run's look, font faces |
 | Drawings | Place, size and `draw:transform`, a picture's crop, fill, line and arrowheads | The same, with the markers and dashes a line names |
+| Charts | An object's chart as a `ChartSpec` and a look, or its title and kind where Eigen has none of it | A `ChartSpec` as an object's `content.xml` |
 
 ## Layering
 
@@ -21,6 +22,7 @@ Each module imports only from the ones before it.
 1. `odf.ts`: namespaces, element and attribute names with their usual prefix, lengths, counts and style names.
 2. `package.ts` opens and writes a package, `styles.ts` resolves the styles of a part, and `style-pool.ts` collects the automatic styles a writer makes.
 3. `drawing.ts`: where a drawing lies and how it is painted, both ways, on what `styles.ts` resolves. `text.ts`: a paragraph's text and its look, both ways. `data-styles.ts`: number formats, both ways, on the tokens `@workspace/formula/format` gives.
+4. `odf-chart.ts` reads a chart, on what `../charts` makes of any file's chart, and `odf-chart-writer.ts` writes one with the reader's tables of names.
 
 ## Quick start
 
@@ -136,7 +138,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 - `openPackage(bytes, mimetype, { passwordProtected, tooLarge }): XmlPackage`: `mimetype` is the type the reader takes. A template of it is taken too.
 - `packagePath(href): string | undefined`: the file inside the package a link names.
 - `odfRoot(local, prefixes, xml): string`: a part's root element. `odfRootStart(local, prefixes)` is its start tag alone, for a part written in pieces. A sheet with formulas declares `of` too, the prefix of their text.
-- `writePackage({ mimetype, title, content, styles, settings, files }): Uint8Array`: `content` is whole or a function that gives it in pieces. A file that is no picture states its own `type` for the manifest. `settings` are LibreOffice's own compatibility settings. Once a file states one, LibreOffice reads each it leaves out as its first versions behaved, so a writer states all it relies on.
+- `writePackage({ mimetype, title, content, styles, settings, files }): Uint8Array`: `content` is whole or a function that gives it in pieces. A file that is no picture states its own `type` for the manifest, as does the folder of an object, an entry without data. `settings` are LibreOffice's own compatibility settings. Once a file states one, LibreOffice reads each it leaves out as its first versions behaved, so a writer states all it relies on.
 
 ### styles.ts
 
@@ -168,6 +170,18 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 - `imagesXml(names): string`: the `draw:image` elements of a frame, best first.
 - `readFill(property, styles): ReadFill` and `fillAttributes(color, opacity?): string`. A gradient or a hatch gives its kind and its first color.
 - `readStroke(chain, styles, fallback): OdfStroke | undefined`, `readArrowhead(chain, styles, end): Arrowhead`, and `strokeAttributes(stroke, opacity?, ends?): string`, whose markers and dashes `strokeResourcesXml()` defines in `styles.xml`.
+- `plainFrameStyle(pool, extra?): string`: the style of a frame around something that paints itself.
+
+### odf-chart.ts
+
+- `odfCharts(pkg): OdfCharts`: `isChart(href)` tells a chart from any other object, and `open(href)` gives an `OdfChart`, parsed once, or none when it is missing or damaged. The caller charges its `cost` before each read.
+- `readChart(chart, { data, ptPerPx, spaces }): ChartRead`: the spec, or the title and kind of a chart Eigen can't draw. `data` is `'table'` for the numbers the chart keeps, or `{ ranges }`, which gives a sheet's id by its name.
+- `readChartLook(chart, ptPerPx): Omit<ChartLook, 'seed'>`.
+
+### odf-chart-writer.ts
+
+- `writeChart(spec, { look, frame, ranges?, shown? }): string`: the object's `content.xml`. `ranges` gives the name a sheet is written under, and `shown` what range data shows, whose first series a pie's slices are.
+- `isChartSimplified(spec, look, layer?): boolean`: whether the object draws it plainer than Eigen, for the caller to count.
 
 ## Safety model for untrusted files
 
@@ -175,6 +189,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 - The manifest is read for encryption before any content is parsed.
 - `packagePath` returns nothing for a link that leaves the package, so nothing is ever fetched and no path climbs out.
 - A `text:s` is charged to the caller's budget before its spaces are made.
+- An `OdfChart`'s `cost` counts what its repeats make and its table once for every series. A read builds no more, and an object inside an object is never opened.
 - `odfAttr` reads a value past 4,096 characters as absent, since a value of megabytes is legal XML in a file of a few KB and a style's is read again wherever it is worn. In 2,591 real files no value is over 432 characters but formulas, links, texts, conditions, cell ranges and the points and paths of a shape. A reader asks `odfLongAttr` for those, once an element.
 - A style is linked to the one it builds on, and keeps the answer to each question it was asked. So one huge parent, or a chain of thousands, is searched once a question however many styles build on it, and a loop reads as what the styles in it say. `StyleChain.styles` lists 32 at most.
 
@@ -182,7 +197,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 
 - It reads no encrypted file, no flat XML file (`.fodt`) and no macros.
 - It doesn't read a conditional style or a style's percentage lengths.
-- It holds no page layouts, master pages, header or footer styles, shape geometries or charts. Formulas are `@workspace/formula/text`'s.
+- It holds no page layouts, master pages, header or footer styles or shape geometries. Formulas are `@workspace/formula/text`'s.
 
 ## Tests
 
