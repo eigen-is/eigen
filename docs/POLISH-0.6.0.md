@@ -65,7 +65,6 @@ Found by putting pictures of the apps side by side. Sizes are small, one to ten 
 
 ## Round 8: Clean-ups and tests
 
-- [ ] **The soak's summary can say PASS when it failed** (XS, run): When sign-in fails after the restore, the job is red but `summary.txt` opens with `PASS`. Remove `final-check.json` and `summary.txt` before the round trip in `docker/soak/soak.sh`, 2 lines.
 - [ ] **Docs that contradict each other** (S): CODE-STANDARDS.md forbids a header comment on a test file, hundreds have one, and those we read are useful: allow a short one that says which contract the file holds. TESTING.md bans time limits in tests while CONTRIBUTING.md and FORMULA.md rely on some. FORMULA.md and the sheet suite repeat a law under different variables. TESTING.md and KNOWN-ISSUES.md name a test file by an old or unclear path. COLLAB.md says `collab-membership-revoke.test.ts` pins more ways out than it does.
 
 ## Last, right before the tag
