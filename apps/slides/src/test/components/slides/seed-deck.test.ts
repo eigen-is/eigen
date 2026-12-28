@@ -25,7 +25,7 @@ describe('seedDeck', () => {
         expect(doc.getMap('meta').toJSON()).toEqual({ slideWidth: 960, slideHeight: 540 });
     });
 
-    // A pptx with no slides imports its page and nothing to show. An older build stored that page as a width and a shape.
+    // A pptx with no slides imports its page and nothing to show. An older build stored a width and a shape.
     test.each([
         { slideWidth: 595, slideHeight: 842 },
         { slideWidth: 720, slideSize: '4:3' },

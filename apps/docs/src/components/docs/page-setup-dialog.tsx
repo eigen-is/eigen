@@ -10,7 +10,6 @@ import {
     MIN_TEXT_MM,
     PAPER_SIZES,
     pageRecord,
-    readCm,
     readPageSetup,
 } from '@workspace/lib/docs/eigendoc';
 import type { DocsTextWidth } from '@workspace/lib/types/settings';
@@ -43,9 +42,6 @@ const MARGIN_FIELDS: { side: keyof PageMargin; label: string }[] = [
     { side: 'right', label: 'Right' },
 ];
 
-// Margins to 0.01 cm, as Google shows 0.75 in as 1.91 cm.
-const marginText = (mm: number) => cmText(mm, 2);
-
 // Google Docs' Page setup without Apply to, Page color and Set as default: a doc has one page and no page color.
 export function PageSetupDialog({ open, onOpenChange, onCloseAutoFocus, ...form }: DialogProps & PageSetupFormProps) {
     return (
@@ -64,22 +60,9 @@ function PageSetupForm({ setup, canWrite, onSetupChange, textWidth, onTextWidthC
     const [pageless, setPageless] = useState(initial.pageless);
     const [width, setWidth] = useState(textWidth);
     const [paper, setPaper] = useState({ width: initial.width, height: initial.height });
-    const [text, setText] = useState({
-        top: marginText(initial.margin.top),
-        right: marginText(initial.margin.right),
-        bottom: marginText(initial.margin.bottom),
-        left: marginText(initial.margin.left),
-    });
+    const [margin, setMargin] = useState(initial.margin);
 
-    // An untouched field keeps the stored size, not its rounding.
-    const margin = (side: keyof PageMargin) =>
-        text[side] === marginText(initial.margin[side]) ? initial.margin[side] : readCm(text[side]);
-    const candidate: PageSetup = {
-        ...initial,
-        ...paper,
-        margin: { top: margin('top'), right: margin('right'), bottom: margin('bottom'), left: margin('left') },
-        pageless,
-    };
+    const candidate: PageSetup = { ...initial, ...paper, margin, pageless };
     // Valid is what the stored page would read back unchanged.
     const read = readPageSetup(pageRecord(candidate));
     const invalid = (side: keyof PageMargin) => read.margin[side] !== candidate.margin[side];
@@ -100,7 +83,11 @@ function PageSetupForm({ setup, canWrite, onSetupChange, textWidth, onTextWidthC
             changed={changed}
             readOnly={!editable}
             onSubmit={() => {
-                if (!marginsValid || !isPageSizeInRange(paper, MIN_PAPER_MM, MAX_PAPER_MM)) return false;
+                if (!marginsValid || !isPageSizeInRange(paper, MIN_PAPER_MM, MAX_PAPER_MM)) {
+                    // The wrong field and its message stand on that tab.
+                    setPageless(false);
+                    return false;
+                }
                 if (canWrite) onSetupChange(initial, candidate);
                 if (widthShown && width !== textWidth) onTextWidthChange(width);
             }}
@@ -136,8 +123,8 @@ function PageSetupForm({ setup, canWrite, onSetupChange, textWidth, onTextWidthC
                                     <FieldLabel htmlFor={`page-setup-${side}`}>{label}</FieldLabel>
                                     <CmInput
                                         id={`page-setup-${side}`}
-                                        value={text[side]}
-                                        onValueChange={(value) => setText({ ...text, [side]: value })}
+                                        mm={margin[side]}
+                                        onMmChange={(mm) => setMargin({ ...margin, [side]: mm })}
                                         disabled={!canWrite}
                                         invalid={invalid(side)}
                                         errorId={errorId}
@@ -216,20 +203,13 @@ export function HeadersAndFootersDialog({
 
 function HeadersAndFootersForm({ setup, onSetupChange }: HeadersAndFootersFormProps) {
     const [initial] = useState(setup);
-    const [text, setText] = useState({
-        headerDistance: marginText(initial.headerDistance),
-        footerDistance: marginText(initial.footerDistance),
+    const [distances, setDistances] = useState({
+        headerDistance: initial.headerDistance,
+        footerDistance: initial.footerDistance,
     });
     const [differentFirstPage, setDifferentFirstPage] = useState(initial.differentFirstPage);
 
-    // An untouched field keeps the stored distance, not its rounding.
-    const distance = (key: DistanceKey) => (text[key] === marginText(initial[key]) ? initial[key] : readCm(text[key]));
-    const candidate: PageSetup = {
-        ...initial,
-        headerDistance: distance('headerDistance'),
-        footerDistance: distance('footerDistance'),
-        differentFirstPage,
-    };
+    const candidate: PageSetup = { ...initial, ...distances, differentFirstPage };
     // Valid is what the stored page would read back unchanged: each band between the paper's edge and its margin.
     const read = readPageSetup(pageRecord(candidate));
     const invalid = (key: DistanceKey) => read[key] !== candidate[key];
@@ -256,8 +236,8 @@ function HeadersAndFootersForm({ setup, onSetupChange }: HeadersAndFootersFormPr
                             <FieldLabel htmlFor={`headers-and-footers-${key}`}>{label}</FieldLabel>
                             <CmInput
                                 id={`headers-and-footers-${key}`}
-                                value={text[key]}
-                                onValueChange={(value) => setText({ ...text, [key]: value })}
+                                mm={distances[key]}
+                                onMmChange={(mm) => setDistances({ ...distances, [key]: mm })}
                                 invalid={invalid(key)}
                                 errorId={errorId}
                             />
@@ -265,8 +245,8 @@ function HeadersAndFootersForm({ setup, onSetupChange }: HeadersAndFootersFormPr
                     ))}
                     {!valid && (
                         <FieldError id={errorId}>
-                            The header must be 0 to {marginText(initial.margin.top)} cm from the top and the footer 0 to{' '}
-                            {marginText(initial.margin.bottom)} cm from the bottom, within their margins.
+                            The header must be 0 to {cmText(initial.margin.top, 2)} cm from the top and the footer 0 to{' '}
+                            {cmText(initial.margin.bottom, 2)} cm from the bottom, within their margins.
                         </FieldError>
                     )}
                 </FieldSet>

@@ -97,7 +97,8 @@ The `elements` item keeps stored coordinates: scene coordinates on an infinite c
 | From, to | Where it lands |
 |---|---|
 | A frame, the same frame | One duplicate step down and right, as ⌘D does |
-| A frame, a different frame | In place, the same spot on the other slide |
+| A frame, a different frame whose page the set touches | In place, the same spot on the other slide |
+| A frame, a different frame whose page it misses, such as from the foot of a tall deck to a flat one | Its bounding box centered on the viewport |
 | Anything involving an infinite canvas | Its bounding box centered on the viewport |
 
 A selection already at the viewport center would move by almost nothing and land exactly on the original, and ⌘V would look like a dead key. So a re-anchor under one step in both directions takes the duplicate step instead. The `addElements` wrapper then stamps the active frame, so a paste lands in the frame it is pasted into.

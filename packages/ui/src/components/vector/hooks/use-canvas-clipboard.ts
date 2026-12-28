@@ -25,6 +25,7 @@ import type {
     StyleDefaults,
     VectorElement,
     VectorElementPatch,
+    VectorFrame,
     VectorMeta,
 } from '@workspace/lib/vector';
 import {
@@ -59,8 +60,8 @@ type CanvasClipboardParams = {
     textEditingRef: { current: boolean };
     // The canvas surface. A text run selected outside it, such as in a comment, owns copy and cut.
     containerRef: { current: HTMLDivElement | null };
-    viewport: 'infinite' | 'frame';
-    frameId: string;
+    // The page the canvas shows, such as a slide; none on the infinite canvas.
+    frame: VectorFrame | undefined;
     // What a new element looks like, such as Excalifont 20 in a drawing. A pasted text box is one too.
     styleDefaults: StyleDefaults;
     // The scene in z-order, its background and the selection: what a copy writes.
@@ -85,7 +86,7 @@ type CanvasClipboardParams = {
 };
 
 export function useCanvasClipboard(params: CanvasClipboardParams) {
-    const { canEdit, textEditingRef, containerRef, viewport, frameId, styleDefaults, ordered, meta } = params;
+    const { canEdit, textEditingRef, containerRef, frame, styleDefaults, ordered, meta } = params;
     const { selectedIds, setSelectedIds, addElements, updateElements, updateElementsUntracked } = params;
     const { deleteElements, deleteElementsUntracked, undoManager, viewportCenterScene } = params;
     const { insertImageFiles, mediaFolderId, resolveMediaPath, resolveMediaUrl, uploadFile } = params;
@@ -95,7 +96,8 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
     orderedRef.current = ordered;
 
     // A deck converts a text item's size at its own width, and a drawing at 96 dpi.
-    const slideWidth = viewport === 'frame' ? meta.slideWidth : undefined;
+    const slideWidth = frame && meta.slideWidth;
+    const frameId = frame?.id ?? '';
     const buildData = useCallback(
         () => buildSelectionData(ordered, selectedIds, meta, frameId, resolveMediaPath, slideWidth),
         [ordered, selectedIds, meta, frameId, resolveMediaPath, slideWidth],
@@ -213,16 +215,11 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
                     planForeignPaste(items, viewportCenterScene(), mediaFolderId, styleDefaults, slideWidth),
                 );
             }
-            const { dx, dy } = pasteAnchorOffset(
-                native.elements,
-                native.sourceFrameId,
-                viewport === 'frame' ? frameId : '',
-                viewportCenterScene(),
-            );
+            const { dx, dy } = pasteAnchorOffset(native.elements, native.sourceFrameId, frame, viewportCenterScene());
             const imageItems = items.filter((i): i is EigenClipboardImageItem => i.type === 'image');
             return commitPaste(planElementsPaste(reanchorElements(native.elements, dx, dy), imageItems, mediaFolderId));
         },
-        [commitPaste, viewport, frameId, viewportCenterScene, mediaFolderId, styleDefaults, slideWidth],
+        [commitPaste, frame, viewportCenterScene, mediaFolderId, styleDefaults, slideWidth],
     );
 
     // False for another app's SVG, which the caller inserts as an image.

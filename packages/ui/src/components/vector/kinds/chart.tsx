@@ -17,8 +17,8 @@ import type { KindEditDialogProps, KindPanelSectionProps } from './index';
 const DRAWING_CHART_SIZE = { width: 640, height: 400 };
 const SLIDE_CHART_SIZE = { width: 1200, height: 675 };
 
-// In the host's font, which the spec carries from then on. `page` is the slide it goes on, which a chart too large for it
-// shrinks to.
+// In the host's font, which the spec carries from then on. `page` is the slide it goes on, and a chart too large for
+// it shrinks to fit.
 export function newChartElement(
     preset: ChartPresetName,
     center: Point,

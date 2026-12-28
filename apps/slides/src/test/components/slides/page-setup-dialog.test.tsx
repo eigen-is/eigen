@@ -4,6 +4,7 @@ import { afterEach, expect, mock, test } from 'bun:test';
 import type { SlidePage } from '@workspace/lib/vector';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { pickOption, pressTrigger } from '@workspace/ui/test/pointer-press';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
@@ -13,6 +14,7 @@ const { PageSetupDialog } = await import('../../../components/slides/page-setup-
 
 const WIDESCREEN: SlidePage = { slideWidth: 960, slideHeight: 540 };
 const STANDARD: SlidePage = { slideWidth: 960, slideHeight: 720 };
+const A0 = 'A0 (84.1 cm × 118.9 cm)';
 
 const dialog = () => document.querySelector('[role="dialog"]');
 // A footer button, apart from the corner X, which a screen reader calls Close too.
@@ -26,12 +28,10 @@ const controls = () => [
     ) ?? []),
 ];
 
-const click = (element: Element | null | undefined) =>
+const click = (element: HTMLElement | undefined) =>
     act(async () => {
         if (!element) throw new Error('nothing to click');
-        element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
-        element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
-        element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        element.click();
     });
 
 let unmount = async () => {};
@@ -40,11 +40,6 @@ afterEach(() => unmount());
 const onOpenChange = mock((_open: boolean) => {});
 const onPageChange = mock((_page: SlidePage) => {});
 
-const options = () => [...document.querySelectorAll('[data-slot="select-content"] [role="option"]')];
-async function pick(name: string) {
-    await click(field('Slide size'));
-    await click(options().find((option) => option.textContent?.startsWith(name)));
-}
 const shown = () => field('Slide size').textContent;
 const landscape = () => field('Landscape').getAttribute('aria-checked') === 'true';
 
@@ -102,8 +97,8 @@ test("the sizes are the screen shapes at the deck's long side, the posters, the 
     await render();
     expect(dialog()?.querySelector('h2')?.textContent).toBe('Page setup');
     expect(landscape()).toBe(true);
-    await click(field('Slide size'));
-    expect(options().map((option) => option.textContent)).toEqual([
+    await pressTrigger(field('Slide size'));
+    expect([...document.querySelectorAll('[role="option"]')].map((option) => option.textContent)).toEqual([
         'Widescreen 16:9 (33.9 cm × 19.1 cm)',
         'Standard 4:3 (33.9 cm × 25.4 cm)',
         'Widescreen 16:10 (33.9 cm × 21.2 cm)',
@@ -142,30 +137,32 @@ test.each([
 
 test('a landscape deck switches shape at its own exact width, in one write', async () => {
     await render({ slideWidth: 960.0094488, slideHeight: 540 });
-    await pick('Standard 4:3');
+    await pickOption(field('Slide size'), 'Standard 4:3 (33.9 cm × 25.4 cm)');
     const page = await applied();
-    expect(page.slideWidth).toBe(960.0094488);
+    expect(page.slideWidth).toBeCloseTo(960.0094488, 9);
     expect(page.slideHeight).toBeCloseTo(720.0070866, 6);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
 
-test('a turn swaps the exact stored sides', async () => {
+test('a turn swaps the stored sides', async () => {
     await render({ slideWidth: 1000.123456789, slideHeight: 4032 });
     await click(field('Landscape'));
-    expect(await applied()).toEqual({ slideWidth: 4032, slideHeight: 1000.123456789 });
+    const page = await applied();
+    expect(page.slideWidth).toBeCloseTo(4032, 9);
+    expect(page.slideHeight).toBeCloseTo(1000.123456789, 9);
 });
 
-test('a typed side is stored in pt, and the other keeps its exact stored one', async () => {
+test('a typed side is stored in pt, and the other keeps its stored one', async () => {
     await render({ slideWidth: 1000.123456789, slideHeight: 500 });
     await type('Height', '25.4');
     const page = await applied();
-    expect(page.slideWidth).toBe(1000.123456789);
+    expect(page.slideWidth).toBeCloseTo(1000.123456789, 9);
     expect(page.slideHeight).toBeCloseTo(720, 9);
 });
 
 test('a poster picked on a landscape deck is a landscape poster', async () => {
     await render();
-    await pick('A0');
+    await pickOption(field('Slide size'), A0);
     const page = await applied();
     expect(page.slideWidth).toBeCloseTo((1189 / 25.4) * 72, 9);
     expect(page.slideHeight).toBeCloseTo((841 / 25.4) * 72, 9);
@@ -173,36 +170,49 @@ test('a poster picked on a landscape deck is a landscape poster', async () => {
 
 test('the largest side can be typed', async () => {
     await render();
-    await pick('Custom');
+    await pickOption(field('Slide size'), 'Custom');
     await type('Width', '142.24');
     expect((await applied()).slideWidth).toBeCloseTo(4032, 9);
 });
 
 test('every shape fits the least deck', async () => {
     await render({ slideWidth: 72, slideHeight: 72 });
-    await pick('Widescreen 16:9');
+    await pickOption(field('Slide size'), 'Widescreen 16:9 (4.5 cm × 2.5 cm)');
     expect((await applied()).slideWidth).toBeCloseTo(72, 9);
 });
 
+// A side comes back from mm a float off, such as the largest one and an A4 page's.
 test.each([
-    ['Apply at once', async () => {}],
+    ['Apply at once', 4032, 2268, async () => {}],
     [
         'a turn and back',
+        4032,
+        2268,
         async () => {
             await click(field('Portrait'));
             await click(field('Landscape'));
         },
     ],
     [
-        'another size and back',
+        'another shape and back',
+        4032,
+        2268,
         async () => {
-            await pick('A0');
-            await pick('Widescreen 16:9');
+            await pickOption(field('Slide size'), A0);
+            await pickOption(field('Slide size'), 'Widescreen 16:9 (142.2 cm × 80.0 cm)');
         },
     ],
-])('%s writes nothing', async (_, change) => {
-    // The largest side comes back from mm a float off.
-    await render({ slideWidth: 4032, slideHeight: 2268 });
+    [
+        'another paper and back',
+        (297 / 25.4) * 72,
+        (210 / 25.4) * 72,
+        async () => {
+            await pickOption(field('Slide size'), A0);
+            await pickOption(field('Slide size'), 'A4 (21.0 cm × 29.7 cm)');
+        },
+    ],
+])('%s writes nothing', async (_, slideWidth, slideHeight, change) => {
+    await render({ slideWidth, slideHeight });
     await change();
     await click(button('Apply'));
     expect(onPageChange).not.toHaveBeenCalled();
@@ -222,7 +232,7 @@ test("a typed page outlives a peer's change, its untouched side too", async () =
     await type('Height', '25.4');
     await peerSets(WIDESCREEN);
     const page = await applied();
-    expect(page.slideWidth).toBe(1000.123456789);
+    expect(page.slideWidth).toBeCloseTo(1000.123456789, 9);
     expect(page.slideHeight).toBeCloseTo(720, 9);
 });
 
