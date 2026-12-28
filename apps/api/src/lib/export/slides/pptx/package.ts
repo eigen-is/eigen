@@ -2,15 +2,7 @@
 // the state one export carries from slide to slide.
 
 import type { VectorElement, VectorFrame } from '@workspace/lib/vector';
-import {
-    arrowRoute,
-    elementBounds,
-    FREEDRAW_SIZE_FACTOR,
-    linearLocalToScene,
-    parseBackgroundFill,
-    parsePoints,
-    pointsBounds,
-} from '@workspace/lib/vector';
+import { parseBackgroundFill } from '@workspace/lib/vector';
 import { escapeXml } from '@workspace/lib/xml';
 import type { LossCounter } from '../../../document/transform/protocol';
 import { A_NS, P_NS, R_NS } from '../../../ooxml/ooxml';
@@ -18,6 +10,7 @@ import type { PartRelationships, Relationship } from '../../../ooxml/opc';
 import { partRelationships } from '../../../ooxml/opc';
 import type { OfficeImages } from '../../export-image';
 import type { OfficeCharts } from '../../office-chart';
+import { shownElements } from '../elements';
 import { backgroundXml } from './pictures';
 import { elementXml } from './shapes';
 
@@ -67,17 +60,9 @@ export function slideXml(
         ground: background?.type === 'solid' ? background.color : undefined,
     };
     slide.part.relate('slideLayout', '../slideLayouts/slideLayout1.xml');
-    // The canvas clips a slide to its frame: an element wholly outside draws nothing. A line draws its points, which a
-    // peer may write past its box, and a stroke reaches half its width past them (a freehand stroke's ink is wider).
-    const shown = elements.filter((el) => {
-        const { minX, minY, maxX, maxY } =
-            el.type === 'line' || el.type === 'freedraw'
-                ? pointsBounds(parsePoints(el.points).map((p) => linearLocalToScene(el, p)))
-                : elementBounds(el, arrowRoute(el, deck.byId));
-        const reach = ((el.type === 'freedraw' ? FREEDRAW_SIZE_FACTOR : 1) * el.strokeWidth) / 2;
-        return maxX + reach >= 0 && maxY + reach >= 0 && minX - reach <= frame.width && minY - reach <= frame.height;
-    });
-    const shapes = shown.map((el) => elementXml(el, slide)).join('');
+    const shapes = shownElements(frame, elements, deck.byId)
+        .map((el) => elementXml(el, slide))
+        .join('');
     const name = frame.name ? ` name="${escapeXml(frame.name)}"` : '';
     const xml = `<p:sld ${NAMESPACES}><p:cSld${name}>${backgroundXml(background, frame, slide)}<p:spTree>${GROUP_PROPERTIES}${shapes}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`;
     return { xml, relationships: slide.part.relationships };

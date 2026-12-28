@@ -13,25 +13,26 @@ import type {
     VectorTextualElement,
 } from '@workspace/lib/vector';
 import {
-    capabilitiesOf,
     cornerRadius,
     diamondOutline,
     drawsTextBody,
     isBordered,
-    isTextBox,
     isTransparentFill,
     parseFill,
     parsePoints,
     rectOutline,
+    scaledPathCommands,
 } from '@workspace/lib/vector';
 import { colorXml, DEGREE, drawingAngle, drawingShare, solidFillXml, xfrmAttributes } from '../../../ooxml/drawingml';
 import { pxToEmu } from '../../../ooxml/ooxml';
 import { chartGraphicXml } from '../../../ooxml/ooxml-chart-writer';
 import { addOfficeChart } from '../../office-chart';
+import { plainLookLosses } from '../elements';
+import { paragraphsOf, textBoxOf } from '../text';
 import { arrowXml, freedrawXml, linearXml, lineXml, NO_LINE, pathXml } from './lines';
 import type { Slide } from './package';
 import { pictureXml } from './pictures';
-import { paragraphsOf, textBodyXml } from './text';
+import { textBodyXml } from './text';
 
 // ST_Coordinate's bound, which every offset, extent and path point stays within.
 const MAX_COORDINATE = 27_273_042_316_900;
@@ -46,7 +47,7 @@ function degrees(radians: number): number {
 
 export function elementXml(el: VectorElement, slide: Slide): string {
     const opacity = el.opacity / 100;
-    countPlainLook(el, slide);
+    for (const code of plainLookLosses(el)) slide.deck.lost(code, el);
     // A shape writes a text body only once it holds text. A text box writes one even empty, as PowerPoint does.
     const text = drawsTextBody(el) ? textXml(el, slide, opacity) : '';
     switch (el.type) {
@@ -129,7 +130,12 @@ export function elementXml(el: VectorElement, slide: Slide): string {
         case 'path': {
             // An open path only strokes, as on the canvas.
             const fill = el.closed ? fillXml(parseFill(el.fill), opacity, el) : '<a:noFill/>';
-            const geometry = customXml(slide, el, pathXml(el, slide), el.closed);
+            const geometry = customXml(
+                slide,
+                el,
+                pathXml(slide, scaledPathCommands(el.path, el.width, el.height)),
+                el.closed,
+            );
             return spXml(slide, 'Freeform', el, geometry, fill, lineXml(slide, el, opacity), text);
         }
         case 'chart':
@@ -137,39 +143,11 @@ export function elementXml(el: VectorElement, slide: Slide): string {
     }
 }
 
-// An element's text as a text body, inset by its padding and its border, as the canvas insets it. A top-aligned text
-// box's body grows its shape to its text, as the canvas grows the box. A centered or bottom-aligned one keeps its height,
-// because PowerPoint shrinks a growing shape to its text on the next edit, which would move that text up.
 function textXml(el: VectorTextualElement, slide: Slide, opacity: number): string {
-    const inset = el.padding + (isBordered(el) ? el.strokeWidth : 0);
     const paragraphs = paragraphsOf(el.html);
     // A text body has no paragraph border, so a quote keeps its indent and fade but loses its bar.
     if (paragraphs.some((paragraph) => paragraph.quotes > 0)) slide.deck.lost('text-simplified', el);
-    return textBodyXml(slide, paragraphs, {
-        ...el,
-        bold: el.fontWeight === 'bold',
-        italic: el.fontStyle === 'italic',
-        underline: el.textDecoration === 'underline',
-        strike: el.textDecoration === 'line-through',
-        inset,
-        wrap: true,
-        autoFit: isTextBox(el) && el.verticalAlign === 'top',
-        opacity,
-    });
-}
-
-// DrawingML has no sketch and no hatch. So a rough element draws plain, counted as a shape simplified, and a hatched
-// fill draws solid, counted as a fill simplified. Each counts once per element, and only where the element paints what
-// was lost. A chart's look goes with its chart part.
-function countPlainLook(el: VectorElement, slide: Slide): void {
-    if (el.type === 'chart') return;
-    const capabilities = capabilitiesOf(el);
-    const fill = 'fill' in el && capabilities.fill ? parseFill(el.fill) : undefined;
-    const filled = fill !== undefined && !isTransparentFill(fill);
-    if (filled && capabilities.fillStyle && fill.style !== 'solid') slide.deck.lost('fills-simplified', el);
-    // A freehand stroke's ink is never rough, only the fill of its loop.
-    const outlined = el.type !== 'freedraw' && isBordered(el);
-    if (el.roughness > 0 && (filled || outlined)) slide.deck.lost('shapes-simplified', el);
+    return textBodyXml(slide, paragraphs, textBoxOf(el, opacity));
 }
 
 // A graphic frame showing the chart's own part. The frame can't turn or fade a chart, so the chart is drawn upright and

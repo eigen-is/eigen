@@ -1,17 +1,23 @@
-// An element's HTML as the paragraphs and runs of a DrawingML text body, laid out as the canvas's text stylesheet lays
-// it out: its lists, quotes, links and marks, and its sizes and spacing in the deck's points. Its caller says whether
-// the body grows its shape to its text or leaves the shape its size.
+// An element's paragraphs and runs as a DrawingML text body, laid out as the canvas's text stylesheet lays them out:
+// its lists, quotes, links and marks, and its sizes and spacing in the deck's points. Its caller says whether the body
+// grows its shape to its text or leaves the shape its size.
 
-import { isElement } from '@workspace/lib/html';
-import type { TextAlign, VerticalAlign } from '@workspace/lib/vector';
 import { slidePxToPt } from '@workspace/lib/vector';
 import { escapeXml } from '@workspace/lib/xml';
-import { JSDOM } from 'jsdom';
-import { canvasTextValue } from '../../../document/prose-css';
 import { ALGN_BY_ALIGN, ANCHOR_BY_ALIGN, clampTextSize, solidFillXml } from '../../../ooxml/drawingml';
 import { AHYP_NS } from '../../../ooxml/ooxml';
 import { uriReference } from '../../../ooxml/opc';
 import { MAX_SLIDE_EMU } from '../../../ooxml/presentationml';
+import type { Marks, Paragraph, TextBox } from '../text';
+import {
+    LIST_INDENT_EM,
+    MARKER_EM,
+    NO_MARKS,
+    PARAGRAPH_GAP_EM,
+    QUOTE_BAR_PX,
+    QUOTE_INDENT_EM,
+    QUOTE_OPACITY,
+} from '../text';
 import type { Slide } from './package';
 import { toEmu } from './shapes';
 
@@ -20,106 +26,6 @@ function centipoints(slide: Slide, px: number): number {
     return Math.round(slidePxToPt(px, slide.deck.slideWidth) * 100);
 }
 
-type Marks = { bold: boolean; italic: boolean; underline: boolean; strike: boolean; href?: string };
-
-export const NO_MARKS: Marks = { bold: false, italic: false, underline: false, strike: false };
-
-// A '\n' run is a line break.
-type Run = { text: string; marks: Marks };
-
-type Paragraph = {
-    runs: Run[];
-    // List nesting, and whether this paragraph opens its item and so draws the marker.
-    depth: number;
-    marker?: 'bullet' | 'number';
-    quotes: number;
-    // canvas-text.css's `p + p` margin.
-    spaceBefore: boolean;
-};
-
-// What a text body draws with: the box's typography, which every run and empty line writes in full.
-type TextBox = {
-    fontFamily: string;
-    fontSize: number;
-    color: string;
-    bold: boolean;
-    italic: boolean;
-    underline: boolean;
-    strike: boolean;
-    textAlign: TextAlign;
-    verticalAlign: VerticalAlign;
-    letterSpacing: number;
-    lineHeight: number;
-    inset: number;
-    wrap: boolean;
-    // Whether the body grows its shape to its text (a:spAutoFit). Otherwise the shape keeps its size and the text spills.
-    autoFit: boolean;
-    opacity: number;
-};
-
-// The LightEditor's HTML as paragraphs, read the way canvas-text.css lays it out: whitespace collapses, a list item's
-// first paragraph draws its marker, a quote indents.
-export function paragraphsOf(html: string): Paragraph[] {
-    const paragraphs: Paragraph[] = [];
-    const lists: ('bullet' | 'number')[] = [];
-    let current: Paragraph | undefined;
-    let item = false;
-    let quotes = 0;
-    const open = (spaceBefore: boolean): Paragraph => {
-        current = { runs: [], depth: lists.length, marker: item ? lists.at(-1) : undefined, quotes, spaceBefore };
-        item = false;
-        paragraphs.push(current);
-        return current;
-    };
-    const walk = (node: Node, marks: Marks): void => {
-        if (node.nodeType === 3) {
-            const text = (node.textContent ?? '').replace(/[\t\n\f\r ]+/g, ' ');
-            if (current || text.trim()) (current ?? open(false)).runs.push({ text, marks });
-            return;
-        }
-        if (!isElement(node)) return;
-        const tag = node.localName;
-        const children = (inner: Marks) => {
-            for (const child of node.childNodes) walk(child, inner);
-        };
-        if (tag === 'br') (current ?? open(false)).runs.push({ text: '\n', marks });
-        else if (tag === 'strong') children({ ...marks, bold: true });
-        else if (tag === 'em') children({ ...marks, italic: true });
-        else if (tag === 'u') children({ ...marks, underline: true });
-        else if (tag === 's') children({ ...marks, strike: true });
-        else if (tag === 'a') children({ ...marks, underline: true, href: node.getAttribute('href') ?? undefined });
-        else {
-            current = undefined;
-            if (tag === 'p') open(node.previousElementSibling?.localName === 'p');
-            if (tag === 'li') item = true;
-            if (tag === 'ul' || tag === 'ol') lists.push(tag === 'ol' ? 'number' : 'bullet');
-            if (tag === 'blockquote') quotes++;
-            children(marks);
-            if (tag === 'ul' || tag === 'ol') lists.pop();
-            if (tag === 'blockquote') quotes--;
-            current = undefined;
-        }
-    };
-    for (const node of JSDOM.fragment(html).childNodes) walk(node, NO_MARKS);
-    if (paragraphs.length === 0) return [{ runs: [], depth: 0, quotes: 0, spaceBefore: false }];
-    return paragraphs.map((paragraph) => ({ ...paragraph, runs: trimmed(paragraph.runs) }));
-}
-
-// A length canvas-text.css states, in the unit the writer reads it in. A shorthand gives its first value.
-function canvasTextLength(selector: string, property: string, unit: 'em' | 'px'): number {
-    const [length = ''] = canvasTextValue(selector, property).split(/\s+/);
-    if (!length.endsWith(unit)) throw new Error(`canvas-text.css ${property} on ${selector} is not in ${unit}`);
-    return Number(length.slice(0, -unit.length));
-}
-
-// The canvas's text stylesheet gives a list level's indent, a quote's indent and bar, and the opacity a quote draws at.
-const LIST_INDENT_EM = canvasTextLength('.eigen-canvas-text ul', 'padding-left', 'em');
-// The marker's hang: a disc sits close to its text, a number right-aligned in the list's indent.
-const MARKER_EM = { bullet: 0.75, number: 1.5 };
-const QUOTE_INDENT_EM = canvasTextLength('.eigen-canvas-text blockquote', 'padding-left', 'em');
-const QUOTE_BAR_PX = canvasTextLength('.eigen-canvas-text blockquote', 'border-left', 'px');
-const QUOTE_OPACITY = Number(canvasTextValue('.eigen-canvas-text blockquote', 'opacity'));
-const PARAGRAPH_GAP_EM = canvasTextLength('.eigen-canvas-text p + p', 'margin-top', 'em');
 // ST_TextSpacingPoint's ceiling, which a tall line passes. A deep nesting's margin stops at ST_TextMargin's,
 // MAX_SLIDE_EMU.
 const MAX_SPACING = 158_400;
@@ -167,20 +73,6 @@ export function textBodyXml(slide: Slide, paragraphs: Paragraph[], box: TextBox)
     const wrap = box.wrap ? 'square' : 'none';
     const fit = box.autoFit ? '<a:spAutoFit/>' : '<a:noAutofit/>';
     return `<p:txBody><a:bodyPr wrap="${wrap}" lIns="${inset}" tIns="${inset}" rIns="${inset}" bIns="${inset}" anchor="${ANCHOR_BY_ALIGN[box.verticalAlign]}" rtlCol="0">${fit}</a:bodyPr><a:lstStyle/>${body.join('')}</p:txBody>`;
-}
-
-// CSS drops the collapsed space at a block's start and end, then the block's last break, which starts no line.
-function trimmed(runs: Run[]): Run[] {
-    const first = runs.findIndex((run) => run.text !== '\n');
-    const last = runs.findLastIndex((run) => run.text !== '\n');
-    const out = runs
-        .map((run, i) => {
-            const start = i === first ? run.text.trimStart() : run.text;
-            return { ...run, text: i === last ? start.trimEnd() : start };
-        })
-        .filter((run) => run.text !== '');
-    if (out.at(-1)?.text === '\n') out.pop();
-    return out;
 }
 
 function runPropsXml(slide: Slide, tag: 'a:rPr' | 'a:endParaRPr', box: TextBox, marks: Marks, opacity: number): string {
