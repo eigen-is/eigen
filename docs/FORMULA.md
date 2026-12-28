@@ -269,7 +269,9 @@ Each line is a decided choice. Five more have sections of their own: [the day li
 
 Tests live in `src/test/`, one folder per source folder. Laws with random generators check what no list of examples can. The central one: after any writes, clocks, hidden rows, passes and structural edits, the engine holds the same values as a fresh load of the same cells (`recalc/law.test.ts`, `recalc/edit-law.test.ts`). Others hold that a marking flags exactly what it should (`recalc/marking-law.test.ts`), that `OFFSET` and `INDIRECT` stay right under every edit (`recalc/resolved-law.test.ts`), that every reader of one log ends equal (`recalc/clock.test.ts`), and that the wrapper does what every function's words say (`functions/laws.test.ts`).
 
-The function tests carry Excel's answers as recorded in Excel for the web. A row that differs by a decided pick sits in a pick table with both answers, such as `PICKED` in `functions/search-order.test.ts`. A few timing tests, such as `functions/products.test.ts`, fail the suite on a quadratic shape.
+The function tests carry Excel's answers as recorded in Excel for the web. A row that differs by a decided pick sits in a pick table with both answers, such as `PICKED` in `functions/search-order.test.ts`. A few older timing tests, such as `functions/products.test.ts`, fail the suite on a quadratic shape; a new one bounds a count or a ratio ([TESTING.md](TESTING.md#a-cost-is-bounded-by-its-output-a-count-or-a-ratio-never-by-milliseconds)).
+
+A longer law run takes the variables at the top of that law's file, such as a first seed and a count. They differ per law, and `LAW_TIMES` of the sheet's laws does nothing here.
 
 ```sh
 cd packages/formula
