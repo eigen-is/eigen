@@ -7,11 +7,12 @@ import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { applyPreserveCase, buildSearchRegex } from '@workspace/lib/doc-search';
 import { escapeHtml } from '@workspace/lib/html';
 import type { Op, Placed, Rect } from '@workspace/lib/sheets/ops';
+import { sameRect } from '@workspace/lib/sheets/rect';
 import type { DocSearchOptions } from '@workspace/lib/types/doc-search';
 import { cutsMerge, filteredRows, runsOutside } from '../../engine/book/block-ops';
 import type { Sheet } from '../../engine/book/handle';
 import type { Context } from '../context';
-import { isCovered, rangeLabel, rectOf } from '../modules/cell';
+import { isCovered, mergeOrCell, rangeLabel, rectOf } from '../modules/cell';
 import { openCellEditor } from '../modules/cell-editor';
 import { rangeColor } from '../modules/color';
 import { getCellDataValidation, holdsTickBox, isCheckboxChecked } from '../modules/data-validation';
@@ -213,7 +214,7 @@ export function autosum(ctx: Context, apply: Apply, name: string): void {
             // From an end of the line, though the active cell can be anywhere in it.
             const from = focus === last ? last : first;
             if (numbersStart(from, line, down) === undefined) {
-                const [r, c] = sheet.merge(...cell(focus)) ?? cell(focus);
+                const [r, c] = mergeOrCell(sheet, ...cell(focus));
                 open(r, c);
                 return;
             }
@@ -230,15 +231,13 @@ export function autosum(ctx: Context, apply: Apply, name: string): void {
         // The sum lands on the first free cell past the line, or it would read itself.
         const end = down ? GRID_ROWS : GRID_COLUMNS;
         let at = last + 1;
-        while (at < end && held(...cell(at))) at += 1;
+        while (at < end && (held(...cell(at)) || isCovered(sheet, ...cell(at)))) at += 1;
         if (at < end) write(...cell(at), down ? [first, line, last, line] : [line, first, line, last]);
     };
     for (const { row, column, row_focus, column_focus } of ctx.selections ?? []) {
         const [top, bottom] = row;
         const [left, right] = column;
-        const merge = sheet.merge(top, left);
-        const oneCell = merge ? merge[2] === bottom && merge[3] === right : top === bottom && left === right;
-        if (oneCell) {
+        if (sameRect(mergeOrCell(sheet, top, left), [top, left, bottom, right])) {
             // It sums the numbers above it, unless only the cell to its left holds a number.
             const above = numbersStart(left, top, false);
             const before = numbersStart(top, left, true);

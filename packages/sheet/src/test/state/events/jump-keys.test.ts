@@ -66,6 +66,7 @@ test.each<[string, KeyboardEventInit, string]>([
     ['ArrowRight', { metaKey: true }, 'F2'],
     ['End', {}, 'Z2'],
     ['PageDown', {}, 'B12'],
+    ['ArrowDown', { metaKey: true, shiftKey: true }, 'B2:C7 C3'],
 ])('%s starts from the first cell of a merge that covers the focus', (key, init, to) => {
     const { ctx, input } = grid({ cells: { B7: 'x', C9: 'y', F2: 'x', E3: 'y' }, merges: ['B2:C3'] }, [2, 2]);
     ctx.selections = [{ row: [1, 2], column: [1, 2], row_focus: 2, column_focus: 2 }];
@@ -98,6 +99,13 @@ describe('Home and End', () => {
         expect(selected(ctx)).toBe('B14');
         press(ctx, input, 'Home', { metaKey: true });
         expect(selected(ctx)).toBe('B3');
+    });
+
+    test('⌘ and an arrow are left to the caret in an open text', () => {
+        const { ctx, input } = grid({}, [2, 2], true);
+        ctx.editingCellPosition = [2, 2];
+        expect(press(ctx, input, 'ArrowLeft', { metaKey: true })).toBe(false);
+        expect(selected(ctx)).toBe('C3');
     });
 
     test('a hidden first or last column, and hidden last rows, are stepped over', () => {

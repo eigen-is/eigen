@@ -18,6 +18,7 @@ import {
 } from '@workspace/lib/constants/hotkeys';
 import dayjs from 'dayjs';
 import type { Context } from '../context';
+import { mergeOrCell } from '../modules/cell';
 import { openCellEditor } from '../modules/cell-editor';
 import { getCellDataValidation, placeListAnchor } from '../modules/data-validation';
 import { freezeOf } from '../modules/freeze';
@@ -106,7 +107,6 @@ export function handleGlobalEnter(ctx: Context, apply: Apply, e: KeyboardEvent) 
 // ⌘ and an arrow jump from the selection's side to the next edge of a block of values, or to the grid's end, which is
 // the view's, as Home and End take it. With Shift the range grows there.
 function handleControlPlusArrowKey(ctx: Context, e: KeyboardEvent) {
-    if (ctx.editingCellPosition.length > 0) return;
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const last = ctx.selections?.at(-1);
     const cell = activeCell(ctx);
@@ -114,7 +114,7 @@ function handleControlPlusArrowKey(ctx: Context, e: KeyboardEvent) {
     const [direction, step] = arrowStep(e.key);
     const vertical = direction === 'down';
     const [first, end] = vertical ? last.row : last.column;
-    const { row, column } = e.shiftKey ? focusOf(last) : cell;
+    const { row, column } = cell;
     const across = vertical ? column : row;
     const count = (vertical ? ctx.visibledatarow : ctx.visibledatacolumn).length;
     const value = (line: number) => (vertical ? sheet.value(line, across) : sheet.value(across, line));
@@ -128,7 +128,7 @@ function handleControlPlusArrowKey(ctx: Context, e: KeyboardEvent) {
         return;
     }
     // A move out of a merge counts its steps from the merge's last line, or from its first one back.
-    const [top, left, bottom, right] = sheet.merge(row, column) ?? [row, column, row, column];
+    const [top, left, bottom, right] = mergeOrCell(sheet, row, column);
     const [from, to] = vertical ? [top, bottom] : [left, right];
     moveHighlightCell(ctx, direction, line - (step < 0 ? from : to));
 }
@@ -203,6 +203,8 @@ function handlePage(ctx: Context, e: KeyboardEvent) {
 
 function handleWithCtrlOrMetaKey(ctx: Context, apply: Apply, e: KeyboardEvent) {
     if (ARROW_KEYS.has(e.key)) {
+        // In an open cell the key moves the caret.
+        if (ctx.editingCellPosition.length > 0) return;
         handleControlPlusArrowKey(ctx, e);
     } else if (e.key === ';' || e.key === ':') {
         // Excel's keys: the date, and with Shift, which some layouts report as ':', the time.

@@ -296,6 +296,13 @@ describe('autosum', () => {
         expect([0, 1, 2].map((column) => sheet().formula(1, column))).toEqual(['=SUM(A1)', '=SUM(B1)', null]);
     });
 
+    test('a sum lands past a merge that reaches under the numbers, not in the cell it covers', () => {
+        const { ctx, apply, sheet } = writerGrid({ cells: { B1: 1, B2: 2 }, merges: ['A3:B4'] });
+        select(ctx, 'B1:B2');
+        autosum(ctx, apply, 'sum');
+        expect([2, 3, 4].map((row) => sheet().formula(row, 1))).toEqual([null, null, '=SUM(B1:B2)']);
+    });
+
     test('a blank column with nothing to sum opens at the merge its active cell lies in', () => {
         const { ctx, apply } = writerGrid({ merges: ['B3:B4'] });
         Object.assign(ctx.getRefs().cellInput, { current: document.createElement('div') });
