@@ -12,22 +12,12 @@ import type {
     VectorElement,
     VectorTextualElement,
 } from '@workspace/lib/vector';
-import {
-    cornerRadius,
-    diamondOutline,
-    drawsTextBody,
-    isBordered,
-    isTransparentFill,
-    parseFill,
-    parsePoints,
-    rectOutline,
-    scaledPathCommands,
-} from '@workspace/lib/vector';
+import { cornerRadius, drawsTextBody, parseFill, parsePoints, scaledPathCommands } from '@workspace/lib/vector';
 import { colorXml, DEGREE, drawingAngle, drawingShare, solidFillXml, xfrmAttributes } from '../../../ooxml/drawingml';
 import { pxToEmu } from '../../../ooxml/ooxml';
 import { chartGraphicXml } from '../../../ooxml/ooxml-chart-writer';
 import { addOfficeChart } from '../../office-chart';
-import { plainLookLosses } from '../elements';
+import { drawnAngle, plainLookLosses, roundedOutline } from '../elements';
 import { paragraphsOf, textBoxOf } from '../text';
 import { arrowXml, freedrawXml, linearXml, lineXml, NO_LINE, pathXml } from './lines';
 import type { Slide } from './package';
@@ -55,14 +45,9 @@ export function elementXml(el: VectorElement, slide: Slide): string {
             const fill = fillXml(parseFill(el.fill), opacity, el);
             const line = lineXml(slide, el, opacity);
             if (!el.autoFit) return spXml(slide, 'Rectangle', el, boxGeometry(el), fill, line, text);
-            // A text box is marked txBox. A rounded preset insets its text by its corners, where Eigen's keeps the box,
-            // so a painted rounded text box is its outline, and an unpainted one shows no corners.
-            const outline = rectOutline({ x: 0, y: 0, width: el.width, height: el.height }, cornerRadius(el), 0);
-            const painted = isBordered(el) || !isTransparentFill(parseFill(el.fill));
-            const geometry =
-                painted && outline.kind === 'rounded'
-                    ? outlineGeometry(outline.core, outline.radius, el, slide)
-                    : presetXml('rect');
+            // A text box is marked txBox.
+            const outline = roundedOutline(el);
+            const geometry = outline ? outlineGeometry(outline, el, slide) : presetXml('rect');
             return spXml(slide, 'Text', el, geometry, fill, line, text, true);
         }
         case 'ellipse':
@@ -76,15 +61,8 @@ export function elementXml(el: VectorElement, slide: Slide): string {
                 text,
             );
         case 'diamond': {
-            const outline = diamondOutline(
-                { x: 0, y: 0, width: el.width, height: el.height },
-                cornerRadius(el, 'diamond'),
-                0,
-            );
-            const geometry =
-                outline.kind === 'rounded'
-                    ? outlineGeometry(outline.core, outline.radius, el, slide)
-                    : presetXml('diamond');
+            const outline = roundedOutline(el);
+            const geometry = outline ? outlineGeometry(outline, el, slide) : presetXml('diamond');
             return spXml(
                 slide,
                 'Diamond',
@@ -96,12 +74,8 @@ export function elementXml(el: VectorElement, slide: Slide): string {
             );
         }
         case 'pie': {
-            // Eigen's angles are the box-normalized circle's; DrawingML's pie takes the angles as drawn on the ellipse.
-            const visual = (stored: number) => {
-                const theta = (stored * Math.PI) / 180;
-                return drawingAngle(degrees(Math.atan2(el.height * Math.sin(theta), el.width * Math.cos(theta))));
-            };
-            const [adj1, adj2] = [visual(el.startAngle), visual(el.startAngle + el.sweepAngle)];
+            const adj1 = drawingAngle(drawnAngle(el, el.startAngle));
+            const adj2 = drawingAngle(drawnAngle(el, el.startAngle + el.sweepAngle));
             // A pie whose angles meet draws the whole disc. So a slice that thin draws nothing, and one that full
             // draws the disc. The thin one keeps its text, in its geometry unpainted.
             if (adj1 === adj2 && el.sweepAngle < 180)
@@ -203,7 +177,7 @@ export function boxGeometry(el: Box & { corners: Corners }): string {
 }
 
 // A rounded outline is its core's edges pushed out by the radius, joined by arcs about the core's corners.
-function outlineGeometry(core: Point[], radius: number, box: Box, slide: Slide): string {
+function outlineGeometry({ core, radius }: { core: Point[]; radius: number }, box: Box, slide: Slide): string {
     const pt = (p: Point) => `<a:pt x="${toEmu(slide, p.x)}" y="${toEmu(slide, p.y)}"/>`;
     const r = toEmu(slide, radius);
     if (core.length === 1) {
