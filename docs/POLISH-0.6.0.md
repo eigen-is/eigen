@@ -66,7 +66,6 @@ Found by putting pictures of the apps side by side. Sizes are small, one to ten 
 ## Round 8: Clean-ups and tests
 
 - [ ] **`dayjs` can go** (XS): One line in sheet's `keyboard.ts` uses it, and lib's date helpers do the same.
-- [ ] **A picture address nobody reads or frees** (XS): `localUrl` in `email-draft.tsx`.
 - [ ] **Three cheap checks in `check-standards.ts`** (S): a "one job, one file" table for things a shared helper does (a hand-built `AppError` from an answer, the awareness field `'user'`, `createImageBitmap`, a path segment or regex escaped by hand: 9 hits today, 1 false); a list read with `data = []` and a loading flag but no error (21 hits, about 3 false); lists of literals in a route schema (13 hits, 1 false). The last two start as a ratchet.
 - [ ] **Tests that don't say which or when** (S, proven by breaking the code): `#` and Delete in Mail are never checked for the mail they act on (`mail-route.test.tsx`, 20 lines); a second save with Mod+S while one runs (`code-editor.test.tsx`, 12 lines); the time zone Edit event sends (`edit-event-dialog.test.tsx`, 2 lines).
 - [ ] **The soak's summary can say PASS when it failed** (XS, run): When sign-in fails after the restore, the job is red but `summary.txt` opens with `PASS`. Remove `final-check.json` and `summary.txt` before the round trip in `docker/soak/soak.sh`, 2 lines.
