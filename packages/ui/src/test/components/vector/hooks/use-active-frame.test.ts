@@ -26,6 +26,7 @@ const frame = (id: string, index: string): VectorFrame => ({
     name: id,
     ...SLIDE_SIZES['16:9'],
     background: '',
+    notes: '',
 });
 
 const box = (id: string, frameId: string): VectorElement => ({

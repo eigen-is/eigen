@@ -1,6 +1,6 @@
-// A text body becomes the text of one element, such as a text box or the shape it sits in: its HTML and its
-// typography. It leaves out per-run size, color, font and letter spacing, per-paragraph size and indents, stacked and
-// East Asian vertical text, columns, superscript, subscript and highlight.
+// A text body becomes the text of one element, such as a text box or the shape it sits in, or a slide's speaker notes:
+// its HTML and its typography. It leaves out per-run size, color, font and letter spacing, per-paragraph size and
+// indents, stacked and East Asian vertical text, columns, superscript, subscript and highlight.
 
 import { bundledFont } from '@workspace/lib/constants/fonts';
 import { escapeHtml, LIGHT_EDITOR_HREF } from '@workspace/lib/html';
@@ -68,12 +68,14 @@ type Run = { html: string; style?: RunStyle; href?: string };
 type TextParagraph = { list: 'ul' | 'ol' | undefined; level: number; runs: Run[]; text: boolean; chain: XmlElement[] };
 
 // undefined when the body shows no text: an empty placeholder is not drawn. Each paragraph, its children and each run's
-// characters are charged to the read's work before they are read: a run costs however little it shows.
+// characters are charged to the read's work before they are read: a run costs however little it shows. A caller that
+// keeps only the HTML, such as the speaker notes', asks for every mark in it.
 export function richTextOf(
     source: TextSource,
     theme: SlideTheme,
     deck: Pick<DeckWalk, 'scale' | 'slideWidth'>,
     lost: Lost,
+    marksInHtml = false,
 ): Textual | undefined {
     const pxPerEmu = deck.scale;
     const bodies = bodiesOf(source);
@@ -152,7 +154,7 @@ export function richTextOf(
     )
         lost('text-simplified');
     // A mark is the box's only when every character has it: the editor can't take one off a run.
-    const every = (mark: keyof Marks) => counted.every((style) => style[mark]);
+    const every = (mark: keyof Marks) => !marksInHtml && counted.every((style) => style[mark]);
     const marks: Marks = {
         bold: every('bold'),
         italic: every('italic'),

@@ -5,7 +5,7 @@ type: how-to
 tags: [slides, import, powerpoint, pptx]
 related: [slides/export-slides, slides/add-slides]
 order: 100
-updated: 2026-12-24
+updated: 2026-12-28
 ---
 
 Bring a PowerPoint file (`.pptx`) into Slides in one of two ways: convert it in Drive into a new presentation, or import its slides into a presentation you already have open. The slides come across with their text, shapes, pictures, charts, and backgrounds.
@@ -28,7 +28,7 @@ Eigen creates a new presentation with the same name in the same folder, and open
 
 ## What comes across
 
-Every slide comes across in the same order. Charts stay charts whose [data you can edit](/support/slides/insert-content), and a SmartArt graphic becomes separate shapes you can move and edit.
+Every slide comes across in the same order, with its [speaker notes](/support/slides/create-and-edit#add-speaker-notes). Charts stay charts whose [data you can edit](/support/slides/insert-content), and a SmartArt graphic becomes separate shapes you can move and edit.
 
 A cropped picture stays cropped, and the cut-off part is hidden, not removed. See [Crop an image](/support/slides/insert-content#crop-an-image).
 

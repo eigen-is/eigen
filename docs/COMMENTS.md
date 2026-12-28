@@ -84,6 +84,10 @@ A thread's last write is the newer of its own `createdAt` and the `updatedAt` of
 
 Inside each thread it keeps, the sweep runs again with the thread as the document: a file in the thread's `media/` goes when no message names it and it is past the grace. `ChatRoom.deleteMessage` also deletes the files only the deleted message named ([CHAT.md](CHAT.md#a-delete-removes-the-messages-row)), so a version of a thread can name an attachment that is gone. No screen restores a thread version.
 
+## A thread loads all its replies by itself
+
+Chat opens at its newest message and loads an older page on a scroll up. A comment opens at the top, on its card, with its oldest reply right below, so a missing page would be a gap in view before any scroll, and loading on a scroll up would push the card away from the reader. So a thread asks for 200 replies at once (`THREAD_PAGE_SIZE`, the most the route answers), which is nearly always all of them, and `useChatRoom` loads any older page as soon as the one before it is in. The route has no way to ask for everything: it serves the biggest chat too, a message may hold 50,000 characters, and the read blocks the server.
+
 ## Card attachments are staged until Save
 
 Attachments reuse chat's wire type, `ChatAttachment`: a string names a file in the container's `media/` folder, a reference points at a drive item. The form stages drafts locally and `useResolveAttachments` settles them on Save, so Cancel leaves nothing behind. A device file uploads into `media/`. A regular drive file is copied there, because the container's ACL must cover it for every collaborator, the same rule as chat ([CHAT.md § Attachments live in the room's media folder](CHAT.md#attachments-live-in-the-rooms-media-folder)). A container stays a reference. A failed upload aborts the save, so no card is half-attached. A container without a media folder hides the attachment controls.

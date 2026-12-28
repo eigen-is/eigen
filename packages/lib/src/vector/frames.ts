@@ -72,6 +72,7 @@ export function nearestSlideSize(width: number, height: number): SlideSize {
 
 // `background` is a serialized BackgroundFill ('' = none), the same codec element fills use, so the
 // reader has one validator and the panel one writer. `index` is a fractional index like an element's.
+// `notes` is what the presenter says with the slide, rich text as a text box's `html`, '' for none.
 export type VectorFrame = {
     id: string;
     index: string;
@@ -79,11 +80,12 @@ export type VectorFrame = {
     width: number;
     height: number;
     background: string;
+    notes: string;
 };
 
 // The stored keys a frame writer may set. `width`/`height` come from the deck's slide size, never a
 // frame's own keys, so a writer that tried to persist them would be inventing a second source for it.
-export const FRAME_FIELDS: readonly string[] = ['id', 'index', 'name', 'background'];
+export const FRAME_FIELDS: readonly string[] = ['id', 'index', 'name', 'background', 'notes'];
 
 // White, not '': a background-less frame is invisible against the present-mode backdrop and exports as a hole.
 export const DEFAULT_FRAME_BACKGROUND: string = serializeBackgroundFill({ type: 'solid', color: '#ffffff' });

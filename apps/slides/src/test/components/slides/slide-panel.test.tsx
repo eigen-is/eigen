@@ -11,7 +11,7 @@ const { useContextMenu } = await import('@workspace/ui/components/context-menu')
 const { SlidePanel } = await import('../../../components/slides/slide-panel');
 
 const deck = (size: SlideSize): VectorFrame[] =>
-    ['f1', 'f2'].map((id, i) => ({ id, index: `a${i}`, name: '', ...SLIDE_SIZES[size], background: '' }));
+    ['f1', 'f2'].map((id, i) => ({ id, index: `a${i}`, name: '', ...SLIDE_SIZES[size], background: '', notes: '' }));
 
 // The editor owns the drag id and the slide menu, which a reader doesn't get; this harness owns them the same way, so
 // the overlay mounts on a real drag.

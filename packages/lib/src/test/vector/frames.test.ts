@@ -27,6 +27,7 @@ function frames(...ids: string[]): VectorFrame[] {
         name: '',
         ...SLIDE_SIZES['16:9'],
         background: '',
+        notes: '',
     }));
 }
 
@@ -131,7 +132,7 @@ describe('pointInFrame', () => {
 });
 
 test('FRAME_FIELDS is the stored key allow-list, and excludes the size the deck sets', () => {
-    expect(FRAME_FIELDS).toEqual(['id', 'index', 'name', 'background']);
+    expect(FRAME_FIELDS).toEqual(['id', 'index', 'name', 'background', 'notes']);
 });
 
 describe('nearestFrameId', () => {

@@ -130,8 +130,15 @@ describe('writeFrameInDoc', () => {
         writeFrameInDoc(doc, { id: 'f1', index: 'a0', name: 'Intro', background: '' });
         writeFrameInDoc(doc, { id: 'f2', index: 'a1' });
         expect(readVectorFromDoc(doc).frames).toEqual([
-            { id: 'f1', index: 'a0', name: 'Intro', ...SLIDE_SIZES['16:9'], background: '' },
-            { id: 'f2', index: 'a1', name: '', ...SLIDE_SIZES['16:9'], background: DEFAULT_FRAME_BACKGROUND },
+            { id: 'f1', index: 'a0', name: 'Intro', ...SLIDE_SIZES['16:9'], background: '', notes: '' },
+            {
+                id: 'f2',
+                index: 'a1',
+                name: '',
+                ...SLIDE_SIZES['16:9'],
+                background: DEFAULT_FRAME_BACKGROUND,
+                notes: '',
+            },
         ]);
     });
 

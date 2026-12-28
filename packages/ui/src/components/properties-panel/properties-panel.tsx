@@ -31,13 +31,19 @@ export function PropertiesPanel({ title, children }: PropertiesPanelProps) {
 
 type PropertySectionProps = {
     title?: string;
+    // The title's id, for a field that takes the title as its name.
+    titleId?: string;
     children: ReactNode;
 };
 
-export function PropertySection({ title, children }: PropertySectionProps) {
+export function PropertySection({ title, titleId, children }: PropertySectionProps) {
     return (
         <div className="app-section">
-            {title && <h4 className="eigen-section-label mb-2.5">{title}</h4>}
+            {title && (
+                <h4 id={titleId} className="eigen-section-label mb-2.5">
+                    {title}
+                </h4>
+            )}
             <div className="space-y-2">{children}</div>
         </div>
     );
