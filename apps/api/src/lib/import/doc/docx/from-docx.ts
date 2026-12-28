@@ -3,9 +3,10 @@
 // or convert hands the file to.
 
 import type { JSONContent } from '@tiptap/core';
-import type { BandRoot, NormalStyle, PageSetup } from '@workspace/lib/docs/eigendoc';
+import type { BandRoot } from '@workspace/lib/docs/eigendoc';
 import { BAND_ROOTS } from '@workspace/lib/docs/eigendoc';
 import { MAX_DECOMPRESSED_BYTES } from '../../../core/zip';
+import type { DocContent } from '../../../document/doc';
 import type { TransformWarning } from '../../../document/transform/protocol';
 import { lossCounter } from '../../../document/transform/protocol';
 import type { ImportedMedia } from '../../media';
@@ -50,14 +51,7 @@ export function readDocx(bytes: Uint8Array, options: ReadOptions): ReadDoc {
 export function docxToPmJson(
     bytes: Uint8Array,
     { publicOrigin }: { publicOrigin?: string } = {},
-): {
-    json: JSONContent;
-    bands: Partial<Record<BandRoot, JSONContent>>;
-    page: PageSetup;
-    style: NormalStyle;
-    media: ImportedMedia[];
-    warnings: TransformWarning[];
-} {
+): DocContent & { media: ImportedMedia[]; warnings: TransformWarning[] } {
     const { doc, bands, page, style, media, warnings } = readDocx(bytes, {
         publicOrigin,
         maxMediaBytes: MAX_DECOMPRESSED_BYTES,

@@ -1,14 +1,17 @@
 // What a cell of a spreadsheet file holds, read the one way every format's reader reads it: a number, an ISO date as a
 // serial, the characters its value counts and whether it holds a result someone would take for an answer.
 
-import { serialAt } from '@workspace/formula/text';
+import { ERROR_LITERALS, serialAt } from '@workspace/formula/text';
 import type { CellContent } from '@workspace/lib/sheets/ops';
 
-const DECIMAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+// A number as a file writes one, such as 1E-7.
+export const NUMBER_LITERAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+export const ERRORS: ReadonlySet<string> = new Set(ERROR_LITERALS);
 
 // None for what no spreadsheet computes, such as INF or 1e999. A negative zero is zero.
 export function finiteNumber(text: string): number | undefined {
-    const number = DECIMAL.test(text.trim()) ? Number(text) + 0 : Number.NaN;
+    const number = NUMBER_LITERAL.test(text.trim()) ? Number(text) + 0 : Number.NaN;
     return Number.isFinite(number) ? number : undefined;
 }
 

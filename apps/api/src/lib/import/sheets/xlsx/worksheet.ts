@@ -22,6 +22,7 @@ import {
     DEFAULT_ROW_HEIGHT_PT,
     googleColumnWidthToPx,
 } from '../../../ooxml/spreadsheetml';
+import type { OutputBudget } from '../book';
 import type { GridFrame, Look } from '../grid';
 import { cellKey, mergeList } from '../grid';
 import { placeLink } from '../links';
@@ -47,7 +48,7 @@ type WorksheetContext = {
     // By cellXfs index, which a column's style names.
     looks: readonly Look[];
     // Called with the cells and the characters each part emits; throws past the budget.
-    charge(cells: number, text: number): void;
+    charge: OutputBudget['charge'];
 };
 
 export type Worksheet = GridFrame & {
@@ -57,8 +58,8 @@ export type Worksheet = GridFrame & {
 };
 
 export function readWorksheet(rest: XmlElement | undefined, context: WorksheetContext): Worksheet {
-    const format = rest && xmlChild(rest, SML_NS, 'sheetFormatPr');
-    const sheetWidth = Number.parseFloat((format && xmlAttr(format, '', 'defaultColWidth')) ?? '');
+    const format = xmlChild(rest, SML_NS, 'sheetFormatPr');
+    const sheetWidth = Number.parseFloat(xmlAttr(format, '', 'defaultColWidth') ?? '');
     const worksheet: Worksheet = {
         fields: readDefaults(format, sheetWidth, context),
         columns: [],
@@ -68,18 +69,16 @@ export function readWorksheet(rest: XmlElement | undefined, context: WorksheetCo
     };
     if (!rest) return worksheet;
     const { fields } = worksheet;
-    const properties = xmlChild(rest, SML_NS, 'sheetPr');
-    const color = resolveColor(properties && xmlChild(properties, SML_NS, 'tabColor'), context.palette);
+    const color = resolveColor(xmlChild(xmlChild(rest, SML_NS, 'sheetPr'), SML_NS, 'tabColor'), context.palette);
     if (color) fields.color = color;
     readColumns(rest, sheetWidth, context, worksheet);
     worksheet.merges = readMerges(rest, context);
     readHyperlinks(rest, context, worksheet.links);
-    const views = xmlChild(rest, SML_NS, 'sheetViews');
-    const view = views && xmlChild(views, SML_NS, 'sheetView');
-    if (view && isOn(xmlAttr(view, '', 'showGridLines')) === false) fields.grid = 0;
-    const pane = view && xmlChild(view, SML_NS, 'pane');
-    const state = pane && xmlAttr(pane, '', 'state');
-    if (pane && (state === 'frozen' || state === 'frozenSplit')) {
+    const view = xmlChild(xmlChild(rest, SML_NS, 'sheetViews'), SML_NS, 'sheetView');
+    if (isOn(xmlAttr(view, '', 'showGridLines')) === false) fields.grid = 0;
+    const pane = xmlChild(view, SML_NS, 'pane');
+    const state = xmlAttr(pane, '', 'state');
+    if (state === 'frozen' || state === 'frozenSplit') {
         // ySplit freezes the top rows, xSplit the left columns.
         const xSplit = Number.parseInt(xmlAttr(pane, '', 'xSplit') ?? '', 10) || 0;
         const ySplit = Number.parseInt(xmlAttr(pane, '', 'ySplit') ?? '', 10) || 0;
@@ -88,8 +87,7 @@ export function readWorksheet(rest: XmlElement | undefined, context: WorksheetCo
     }
     // Only the span is read. A column's criteria need the editor's condition model, and a filter without them is what
     // the editor's own new filter holds.
-    const autoFilter = xmlChild(rest, SML_NS, 'autoFilter');
-    const filter = autoFilter && parseA1Range(xmlAttr(autoFilter, '', 'ref') ?? '');
+    const filter = parseA1Range(xmlAttr(xmlChild(rest, SML_NS, 'autoFilter'), '', 'ref') ?? '');
     if (filter) worksheet.filter = [filter.start.row, filter.start.column, filter.end.row, filter.end.column];
     return worksheet;
 }
@@ -101,7 +99,7 @@ function readDefaults(
     sheetWidth: number,
     context: WorksheetContext,
 ): Worksheet['fields'] {
-    const number = (name: string) => Number.parseFloat((format && xmlAttr(format, '', name)) ?? '');
+    const number = (name: string) => Number.parseFloat(xmlAttr(format, '', name) ?? '');
     const base = number('baseColWidth');
     const points = number('defaultRowHeight');
     const fitted = (DEFAULT_ROW_HEIGHT_PT * context.normalSize) / DEFAULT_FONT_SIZE_PT;

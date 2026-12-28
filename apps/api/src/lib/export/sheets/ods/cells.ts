@@ -6,7 +6,7 @@
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT, sheetDefaultRowHeight } from '@workspace/lib/sheets';
 import type { CellAttrs, LineAttrs, Rect, Span } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '@workspace/sheet/engine';
-import { BATCH_CHARS, valueKeys } from '../book';
+import { BATCH_CHARS, lookRows, spanWalk, valueKeys } from '../book';
 import { trackLength } from '../cell-style';
 import type { LookColumns, LookLayout, LookRows } from '../looks';
 import type { CellRules, RuleRow } from './rule-rows';
@@ -28,18 +28,6 @@ export type GridContext = ValueContext & {
     // The validations and the conditional formats the cells are under.
     rules: readonly RuleRow[];
 };
-
-// Walks ascending spans from the start of an axis: what holds a line, and the last line from there that is held alike.
-export function spanWalk<T>(spans: Iterable<readonly [Span, T]>): (at: number) => { held?: T; last: number } {
-    const walk = spans[Symbol.iterator]();
-    let next = walk.next();
-    return (at) => {
-        while (!next.done && next.value[0][1] < at) next = walk.next();
-        if (next.done) return { last: Number.POSITIVE_INFINITY };
-        const [[first, last], held] = next.value;
-        return first <= at ? { held, last } : { last: first - 1 };
-    };
-}
 
 export function* rowsXml(sheet: Sheet, layout: LookLayout, context: GridContext): Generator<string> {
     const values = ownKeys(sheet, new Set([...context.frames.keys(), ...context.links.keys()]));
@@ -141,10 +129,6 @@ export function lineAttributes(
     const px = trackLength(size) ?? defaultHeight;
     const name = styles.row(px, (px !== defaultHeight || isMultiline) && custom !== 1);
     return ` table:style-name="${name}"${hidden ? ' table:visibility="collapse"' : ''}`;
-}
-
-function* lookRows(layout: LookLayout): Generator<readonly [Span, LookRows]> {
-    for (const rows of layout.rows()) yield [[rows.first, rows.last], rows];
 }
 
 // The columns merges take of a row: one merge's first cell, or the cells under any, side by side as one stretch.

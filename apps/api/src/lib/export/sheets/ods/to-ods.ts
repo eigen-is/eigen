@@ -7,12 +7,11 @@
 import { ODS_MIME } from '@workspace/lib/constants/mime';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
 import type { Book } from '@workspace/sheet/engine';
-import type { LossCounter } from '../../../document/transform/protocol';
 import type { OdfPrefix } from '../../../odf/odf';
 import type { OdfPackageFile } from '../../../odf/package';
 import { odfRoot, odfRootStart, writePackage } from '../../../odf/package';
 import { fontFacesXml } from '../../../odf/text';
-import type { PackageMedia } from '../../export-image';
+import type { WriteOptions } from '../../export-image';
 import { packageImages } from '../../export-image';
 import { activeTabOf, sheetNames } from '../book';
 import { anchorLooks, textCells } from './cells';
@@ -42,10 +41,7 @@ const PREFIXES: OdfPrefix[] = [
 const CALCULATION =
     '<table:calculation-settings table:case-sensitive="false" table:automatic-find-labels="false" table:use-regular-expressions="false" table:use-wildcards="true"/>';
 
-export function writeOds(
-    book: Book,
-    { title, media, lost }: { title: string; media: PackageMedia[]; lost: LossCounter['lost'] },
-): Uint8Array {
+export function writeOds(book: Book, { title, media, lost }: WriteOptions): Uint8Array {
     const tabs = book.sheets();
     const names = sheetNames(
         tabs.map(({ fields }) => fields),

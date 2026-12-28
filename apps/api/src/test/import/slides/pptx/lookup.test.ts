@@ -38,6 +38,14 @@ describe('a lookup', () => {
         }
     });
 
+    test('in an absent element finds nothing, so lookups chain', () => {
+        const spPr = parse(`<p:spPr ${NS}><a:ln/></p:spPr>`);
+        const absent = childOf(spPr, A_NS, 'prstGeom');
+        expect(childOf(absent, A_NS, 'avLst')).toBeUndefined();
+        expect(firstChildOf(absent, isFill)).toBeUndefined();
+        expect(prefixedAttrOf(absent, R_NS, 'id')).toBeUndefined();
+    });
+
     test("reads an element's children once, however many lookups follow", () => {
         const level = parse(`<a:lvl1pPr ${NS}>${'<a:x/>'.repeat(1000)}<a:defRPr/><a:buChar/></a:lvl1pPr>`);
         const count = countVisits(level);

@@ -1,9 +1,10 @@
+// XML as a tree with its namespaces resolved, the lookups into it and the way back to text, for the Office and
+// OpenDocument files and the DAV protocols. Bun's tree shape keeps document order but reports names as written. Callers
+// bound their input: a tree costs about 100× the input in memory when the input is all small elements, and
+// 20–40× for text in runs, as in a docx.
+
 import { XML } from 'bun';
 import { ApiError, isOutOfMemory } from './errors';
-
-// Bun's tree shape keeps document order; namespaces are resolved here, since Bun reports names as written.
-// Callers bound their input: a tree costs about 100× the input in memory when the input is all small elements, and
-// 20–40× for text in runs, as in a docx.
 
 export type XmlElement = {
     name: string;
@@ -229,8 +230,10 @@ export function xmlChildren(element: XmlElement, ns: string, local: string): Xml
     );
 }
 
-export function xmlChild(element: XmlElement, ns: string, local: string): XmlElement | undefined {
-    return element.children.find(
+// Nothing for an absent element, so lookups chain. xmlElements and xmlChildren ask for one: an empty list would read as
+// an answer, such as a PROPFIND without a prop.
+export function xmlChild(element: XmlElement | undefined, ns: string, local: string): XmlElement | undefined {
+    return element?.children.find(
         (child): child is XmlElement => isXmlElement(child) && child.ns === ns && child.local === local,
     );
 }
@@ -258,8 +261,8 @@ export function xmlTrimmedText(element: XmlElement | undefined): string {
     return element ? xmlText(element).trim() : '';
 }
 
-export function xmlAttr(element: XmlElement, ns: string, local: string): string | undefined {
-    if (local.includes(':')) return undefined;
+export function xmlAttr(element: XmlElement | undefined, ns: string, local: string): string | undefined {
+    if (!element || local.includes(':')) return undefined;
     if (ns === '') {
         return local === 'xmlns' || !Object.hasOwn(element.attributes, local) ? undefined : element.attributes[local];
     }

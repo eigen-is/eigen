@@ -9,6 +9,7 @@ import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
 import { odfAttr, odfElements, odfName, odfWork, readCount } from '../../../odf/odf';
 import { TOO_MANY_CELLS } from '../../messages';
+import type { OutputBudget } from '../book';
 import type { Grid, GridCell, Look, LookSpan, RowLine } from '../grid';
 import { firstReaching, mergeList, showsEmpty, spanAt } from '../grid';
 import { holdsResult, textLength, valueLength } from '../values';
@@ -36,7 +37,7 @@ type GridContext = ValueContext & {
     // Whether the file has validations for its cells to name.
     isValidated: boolean;
     // Called for each place the grid emits with the characters it writes, and with the characters of each value.
-    charge(cells: number, text: number): void;
+    charge: OutputBudget['charge'];
     chargeValue(text: number): void;
     // The stored key of a file's formula at its cell, or none for one that can't be stored. A plain formula is no
     // array formula.

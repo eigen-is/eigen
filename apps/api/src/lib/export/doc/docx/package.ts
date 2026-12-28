@@ -93,7 +93,7 @@ export type Context = {
     // a note and a band draw one in line.
     positions?: true;
     // An item's first paragraph, which takes the item's number and Word's list indent in place of its own.
-    numbered?: true;
+    opensItem?: true;
 };
 
 export function sectionXml(

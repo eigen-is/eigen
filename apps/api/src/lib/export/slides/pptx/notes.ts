@@ -23,11 +23,7 @@ export function notesParts(frames: VectorFrame[], slideSize: Extent, deck: Deck)
         const part = partRelationships();
         part.relate('notesMaster', '../notesMasters/notesMaster1.xml');
         part.relate('slide', `../slides/slide${i + 1}.xml`);
-        const text = textBodyXml(
-            { deck, part, shapes: 1, ground: undefined },
-            paragraphsOf(notes),
-            notesTextBox(deck.slideWidth),
-        );
+        const text = textBodyXml(paragraphsOf(notes), notesTextBox(deck.slideWidth), { deck, part });
         const xml = `<p:notes ${NAMESPACES}><p:cSld>${pageTree('', '', text)}</p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>`;
         return [
             [`ppt/notesSlides/notesSlide${i + 1}.xml`, xml, NOTES_SLIDE_TYPE],

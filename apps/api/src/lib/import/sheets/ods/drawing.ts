@@ -15,6 +15,7 @@ import { readOdfChart } from '../../../odf/odf-chart';
 import type { OdfPackage } from '../../../odf/package';
 import type { OdfStyles } from '../../../odf/styles';
 import type { odfPictures } from '../../odf-media';
+import type { OutputBudget } from '../book';
 import { floatingBox, linesLength } from '../floating';
 import type { GridFrame } from '../grid';
 
@@ -31,7 +32,7 @@ type DrawingContext = {
     data: ChartSource;
     // Throws past the output budget, which a chart's parts' text and each picture count toward: enough of them refuse the
     // workbook.
-    charge(cells: number, text: number): void;
+    charge: OutputBudget['charge'];
     lost: Lost;
 };
 

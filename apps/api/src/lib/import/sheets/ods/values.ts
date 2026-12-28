@@ -1,7 +1,6 @@
 // What a cell of an ods holds: the value its type states, the formula it comes from, and what its paragraphs say, which
 // is a text, the looks of its parts and the cell's link.
 
-import { ERROR_LITERALS } from '@workspace/formula/text';
 import type { CellLink } from '@workspace/lib/sheets';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { CellContent, Run, RunStyle, Scalar } from '@workspace/lib/sheets/ops';
@@ -12,7 +11,7 @@ import { odfAttr, odfChildren, odfElements, odfName, readCount } from '../../../
 import type { OdfStyles } from '../../../odf/styles';
 import type { TextProperties } from '../../../odf/text';
 import { readText } from '../../../odf/text';
-import { finiteNumber, isoSerial } from '../values';
+import { ERRORS, finiteNumber, isoSerial } from '../values';
 import type { ShownAs } from './styles';
 import { fontLook } from './styles';
 
@@ -38,8 +37,6 @@ type ReadCell = {
     matrix?: { rows: number; columns: number };
     kind?: ShownAs;
 };
-
-const ERRORS: ReadonlySet<string> = new Set(ERROR_LITERALS);
 
 // None when it holds no value, text, formula or link.
 export function readCell(element: XmlElement, context: ValueContext): ReadCell | undefined {

@@ -66,7 +66,7 @@ const MAX_NUMBER_FORMATS = 1000;
 
 export function readLooks(styleSheet: XmlElement | undefined, palette: ThemePalette): XlsxLook[] {
     const list = (group: string, item: string) => {
-        const parent = styleSheet && xmlChild(styleSheet, SML_NS, group);
+        const parent = xmlChild(styleSheet, SML_NS, group);
         return parent ? xmlChildren(parent, SML_NS, item) : [];
     };
     const formats = new Map(BUILTIN_NUMBER_FORMATS);
@@ -123,37 +123,31 @@ export function readLooks(styleSheet: XmlElement | undefined, palette: ThemePale
 
 // The Normal font's size in points, xf 0's font's, which the default row fits: Excel's 11 pt when it names none.
 export function normalFontSize(styleSheet: XmlElement | undefined, palette: ThemePalette): number {
-    const first = (parent: XmlElement | undefined, name: string) => parent && xmlChild(parent, SML_NS, name);
-    const fonts = first(styleSheet, 'fonts');
-    const xf = first(first(styleSheet, 'cellXfs'), 'xf');
-    const font = fonts && xf && xmlChildren(fonts, SML_NS, 'font')[Number(xmlAttr(xf, '', 'fontId'))];
+    const fonts = xmlChild(styleSheet, SML_NS, 'fonts');
+    const xf = xmlChild(xmlChild(styleSheet, SML_NS, 'cellXfs'), SML_NS, 'xf');
+    const font = fonts && xmlChildren(fonts, SML_NS, 'font')[Number(xmlAttr(xf, '', 'fontId'))];
     return cellFontSize(fontLook(font, palette).fs ?? DEFAULT_FONT_SIZE_PT);
 }
 
 // The workbook's default font, the first, whose digit a column width counts.
 export function defaultFontDigitWidth(styleSheet: XmlElement | undefined): number {
-    const fonts = styleSheet && xmlChild(styleSheet, SML_NS, 'fonts');
-    const font = fonts && xmlChild(fonts, SML_NS, 'font');
-    const value = (name: string) => {
-        const child = font && xmlChild(font, SML_NS, name);
-        return child && xmlAttr(child, '', 'val');
-    };
+    const font = xmlChild(xmlChild(styleSheet, SML_NS, 'fonts'), SML_NS, 'font');
+    const value = (name: string) => xmlAttr(xmlChild(font, SML_NS, name), '', 'val');
     return maxDigitWidth(value('name'), Number.parseFloat(value('sz') ?? ''));
 }
 
 export function readDxfs(styleSheet: XmlElement | undefined, palette: ThemePalette): RuleLook[] {
-    const dxfs = styleSheet && xmlChild(styleSheet, SML_NS, 'dxfs');
+    const dxfs = xmlChild(styleSheet, SML_NS, 'dxfs');
     return dxfs ? xmlChildren(dxfs, SML_NS, 'dxf').map((dxf) => dxfLook(dxf, palette)) : [];
 }
 
 // A rule's look turns a key on, never off, so a dxf that turns one off keeps the rest. A solid fill names its color in
 // bgColor, as Excel writes it, or in both, as Google Sheets does.
 export function dxfLook(dxf: XmlElement | undefined, palette: ThemePalette): RuleLook {
-    const { fc, bl, it, un, cl } = fontLook(dxf && xmlChild(dxf, SML_NS, 'font'), palette);
-    const fill = dxf && xmlChild(dxf, SML_NS, 'fill');
-    const pattern = fill && xmlChild(fill, SML_NS, 'patternFill');
-    const color = (name: string) => resolveColor(pattern && xmlChild(pattern, SML_NS, name), palette);
-    const bg = pattern && xmlAttr(pattern, '', 'patternType') !== 'none' && (color('fgColor') ?? color('bgColor'));
+    const { fc, bl, it, un, cl } = fontLook(xmlChild(dxf, SML_NS, 'font'), palette);
+    const pattern = xmlChild(xmlChild(dxf, SML_NS, 'fill'), SML_NS, 'patternFill');
+    const color = (name: string) => resolveColor(xmlChild(pattern, SML_NS, name), palette);
+    const bg = xmlAttr(pattern, '', 'patternType') !== 'none' && (color('fgColor') ?? color('bgColor'));
     return {
         ...(fc && { fc }),
         ...(bg && { bg }),
@@ -179,11 +173,9 @@ export function fontLook(font: XmlElement | undefined, palette: ThemePalette): R
     const underline = child('u');
     if (underline && xmlAttr(underline, '', 'val') !== 'none') look.un = 1;
     if (on('strike')) look.cl = 1;
-    const size = child('sz');
-    const points = size ? Number.parseFloat(xmlAttr(size, '', 'val') ?? '') : Number.NaN;
+    const points = Number.parseFloat(xmlAttr(child('sz'), '', 'val') ?? '');
     if (Number.isFinite(points) && points > 0) look.fs = points;
-    const face = child('name') ?? child('rFont');
-    const name = face && xmlAttr(face, '', 'val');
+    const name = xmlAttr(child('name') ?? child('rFont'), '', 'val');
     const mapped = name && bundledFont(name);
     if (mapped) look.ff = mapped;
     const color = resolveColor(child('color'), palette);
@@ -209,8 +201,8 @@ function alignmentLook(alignment: XmlElement): CellAttrs {
 function bordersOf(border: XmlElement, palette: ThemePalette): CellAttrs {
     const side = (name: string): BorderSide | undefined => {
         const edge = xmlChild(border, SML_NS, name);
-        const style = edge && BORDER_STYLE_MAP.get(xmlAttr(edge, '', 'style') ?? '');
-        if (!edge || style === undefined) return undefined;
+        const style = BORDER_STYLE_MAP.get(xmlAttr(edge, '', 'style') ?? '');
+        if (style === undefined) return undefined;
         return { style, color: resolveColor(xmlChild(edge, SML_NS, 'color'), palette) ?? '#000000' };
     };
     const bdl = side('left');
@@ -225,11 +217,11 @@ function bordersOf(border: XmlElement, palette: ThemePalette): CellAttrs {
 
 // An rgb color, else a theme color, shifted by its tint: ECMA-376 tints a color of any kind. An indexed color is none.
 export function resolveColor(element: XmlElement | undefined, palette: ThemePalette): string | null {
-    const rgb = element && xmlAttr(element, '', 'rgb');
-    const theme = Number.parseInt((element && xmlAttr(element, '', 'theme')) ?? '', 10);
+    const rgb = xmlAttr(element, '', 'rgb');
+    const theme = Number.parseInt(xmlAttr(element, '', 'theme') ?? '', 10);
     const color = rgb ? argbToHex(rgb) : theme >= 0 && theme < palette.length ? palette[theme] : undefined;
     if (color === undefined) return null;
-    const tint = Number.parseFloat((element && xmlAttr(element, '', 'tint')) ?? '');
+    const tint = Number.parseFloat(xmlAttr(element, '', 'tint') ?? '');
     return Number.isFinite(tint) ? tinted(color, tint) : color;
 }
 

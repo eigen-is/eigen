@@ -18,12 +18,15 @@ import {
     QUOTE_INDENT_EM,
     QUOTE_OPACITY,
 } from '../text';
-import type { Slide } from './package';
+import type { Deck, Slide } from './package';
 import { toEmu } from './shapes';
 
+// A slide, or a notes page, whose part names the text's links.
+type TextOwner = Pick<Slide, 'deck' | 'part'>;
+
 // Text sizes and spacing in 100ths of a point, at the deck's scale.
-function centipoints(slide: Slide, px: number): number {
-    return Math.round(slidePxToPt(px, slide.deck.slideWidth) * 100);
+function centipoints(px: number, { slideWidth }: Deck): number {
+    return Math.round(slidePxToPt(px, slideWidth) * 100);
 }
 
 // ST_TextSpacingPoint's ceiling, which a tall line passes. A deep nesting's margin stops at ST_TextMargin's,
@@ -32,18 +35,18 @@ const MAX_SPACING = 158_400;
 // ST_TextIndentLevelType's deepest level.
 const MAX_LEVEL = 8;
 
-export function textBodyXml(slide: Slide, paragraphs: Paragraph[], box: TextBox): string {
-    const em = (n: number) => toEmu(slide, n * box.fontSize);
-    const inset = toEmu(slide, box.inset);
+export function textBodyXml(paragraphs: Paragraph[], box: TextBox, owner: TextOwner): string {
+    const { deck } = owner;
+    const em = (n: number) => toEmu(n * box.fontSize, deck);
+    const inset = toEmu(box.inset, deck);
     // An exact pitch, as CSS sets it, because what a reader takes as a single line varies. LibreOffice, for
     // example, draws 1.2 em for every face.
-    const pitch = Math.min(MAX_SPACING, centipoints(slide, box.lineHeight * box.fontSize));
+    const pitch = Math.min(MAX_SPACING, centipoints(box.lineHeight * box.fontSize, deck));
     const lineSpacing = `<a:lnSpc><a:spcPts val="${pitch}"/></a:lnSpc>`;
     const body = paragraphs.map((paragraph) => {
         const margin = Math.min(
             MAX_SLIDE_EMU,
-            em(paragraph.depth * LIST_INDENT_EM) +
-                paragraph.quotes * (em(QUOTE_INDENT_EM) + toEmu(slide, QUOTE_BAR_PX)),
+            em(paragraph.depth * LIST_INDENT_EM) + paragraph.quotes * (em(QUOTE_INDENT_EM) + toEmu(QUOTE_BAR_PX, deck)),
         );
         const indent = paragraph.marker ? -em(MARKER_EM[paragraph.marker]) : 0;
         const level = Math.min(MAX_LEVEL, Math.max(0, paragraph.depth - 1));
@@ -54,7 +57,7 @@ export function textBodyXml(slide: Slide, paragraphs: Paragraph[], box: TextBox)
             ` algn="${ALGN_BY_ALIGN[box.textAlign]}"`,
         ].join('');
         const spacing = paragraph.spaceBefore
-            ? `<a:spcBef><a:spcPts val="${centipoints(slide, PARAGRAPH_GAP_EM * box.fontSize)}"/></a:spcBef>`
+            ? `<a:spcBef><a:spcPts val="${centipoints(PARAGRAPH_GAP_EM * box.fontSize, deck)}"/></a:spcBef>`
             : '';
         const marker =
             paragraph.marker === 'bullet'
@@ -64,10 +67,10 @@ export function textBodyXml(slide: Slide, paragraphs: Paragraph[], box: TextBox)
                   : '<a:buNone/>';
         const opacity = box.opacity * QUOTE_OPACITY ** paragraph.quotes;
         const runs = paragraph.runs.map((run) => {
-            const props = runPropsXml(slide, 'a:rPr', box, run.marks, opacity);
+            const props = runPropsXml('a:rPr', box, run.marks, opacity, owner);
             return run.text === '\n' ? `<a:br>${props}</a:br>` : `<a:r>${props}<a:t>${escapeXml(run.text)}</a:t></a:r>`;
         });
-        const end = runPropsXml(slide, 'a:endParaRPr', box, NO_MARKS, opacity);
+        const end = runPropsXml('a:endParaRPr', box, NO_MARKS, opacity, owner);
         return `<a:p><a:pPr${attrs}>${lineSpacing}${spacing}${marker}</a:pPr>${runs.join('')}${end}</a:p>`;
     });
     const wrap = box.wrap ? 'square' : 'none';
@@ -75,9 +78,15 @@ export function textBodyXml(slide: Slide, paragraphs: Paragraph[], box: TextBox)
     return `<p:txBody><a:bodyPr wrap="${wrap}" lIns="${inset}" tIns="${inset}" rIns="${inset}" bIns="${inset}" anchor="${ANCHOR_BY_ALIGN[box.verticalAlign]}" rtlCol="0">${fit}</a:bodyPr><a:lstStyle/>${body.join('')}</p:txBody>`;
 }
 
-function runPropsXml(slide: Slide, tag: 'a:rPr' | 'a:endParaRPr', box: TextBox, marks: Marks, opacity: number): string {
-    const size = clampTextSize(centipoints(slide, box.fontSize));
-    const spacing = centipoints(slide, box.letterSpacing);
+function runPropsXml(
+    tag: 'a:rPr' | 'a:endParaRPr',
+    box: TextBox,
+    marks: Marks,
+    opacity: number,
+    { deck, part }: TextOwner,
+): string {
+    const size = clampTextSize(centipoints(box.fontSize, deck));
+    const spacing = centipoints(box.letterSpacing, deck);
     const attrs = [
         ` sz="${size}"`,
         box.bold || marks.bold ? ' b="1"' : '',
@@ -92,7 +101,7 @@ function runPropsXml(slide: Slide, tag: 'a:rPr' | 'a:endParaRPr', box: TextBox, 
     // A link draws in the run's color, as canvas-text.css draws it: PowerPoint's own extension for that.
     const link =
         marks.href && tag === 'a:rPr'
-            ? `<a:hlinkClick r:id="${slide.part.relate('hyperlink', uriReference(marks.href), true)}"><a:extLst><a:ext uri="{A12FA001-AC4F-418D-AE19-62706E023703}"><ahyp:hlinkClr xmlns:ahyp="${AHYP_NS}" val="tx"/></a:ext></a:extLst></a:hlinkClick>`
+            ? `<a:hlinkClick r:id="${part.relate('hyperlink', uriReference(marks.href), true)}"><a:extLst><a:ext uri="{A12FA001-AC4F-418D-AE19-62706E023703}"><ahyp:hlinkClr xmlns:ahyp="${AHYP_NS}" val="tx"/></a:ext></a:extLst></a:hlinkClick>`
             : '';
     return `<${tag}${attrs} dirty="0">${fill}${fonts}${link}</${tag}>`;
 }

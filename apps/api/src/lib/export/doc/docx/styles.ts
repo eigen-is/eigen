@@ -129,43 +129,35 @@ export function styleDefinitions(
     const body = normalTextLook(normal);
     const note = noteTextLook(normal);
     const before = normal.spaceBefore > 0 ? { before: 0 } : {};
-    const titles = TITLE_STYLES.map(({ type, id, uiPriority }): StyleDef => {
-        const { sizePt, before, after, line, tracking } = textMetrics(TITLE_SELECTORS[type], normal.size);
+    // A heading's or a title's, which only a heading's outline level sets apart.
+    const displayStyle = (
+        style: Pick<StyleDef, 'id' | 'name' | 'uiPriority'>,
+        selector: string,
+        look: RunProps,
+        outlineLvl?: number,
+    ): StyleDef => {
+        const { sizePt, before, after, line, tracking } = textMetrics(selector, normal.size);
         return {
             type: 'paragraph',
-            id,
-            name: STYLE_NAMES[id],
+            ...style,
             basedOn: 'Normal',
             next: 'Normal',
-            uiPriority,
             qFormat: true,
-            pPr: {
-                keepNext: true,
-                keepLines: true,
-                spacing: { before, after, line },
-            },
-            rPr: { spacing: tracking, size: halfPoints(sizePt), ...TITLE_LOOKS[type] },
-        };
-    });
-    const headings = HEADING_LOOKS.map((look, index): StyleDef => {
-        const level = index + 1;
-        const { sizePt, before, after, line, tracking } = textMetrics(`.eigen-prose h${level}`, normal.size);
-        return {
-            type: 'paragraph',
-            id: `Heading${level}`,
-            name: headingStyleName(level),
-            basedOn: 'Normal',
-            next: 'Normal',
-            uiPriority: 9,
-            qFormat: true,
-            pPr: {
-                keepNext: true,
-                keepLines: true,
-                spacing: { before, after, line },
-                outlineLvl: level - 1,
-            },
+            pPr: { keepNext: true, keepLines: true, spacing: { before, after, line }, outlineLvl },
             rPr: { spacing: tracking, size: halfPoints(sizePt), ...look },
         };
+    };
+    const titles = TITLE_STYLES.map(({ type, id, uiPriority }) =>
+        displayStyle({ id, name: STYLE_NAMES[id], uiPriority }, TITLE_SELECTORS[type], TITLE_LOOKS[type]),
+    );
+    const headings = HEADING_LOOKS.map((look, index) => {
+        const level = index + 1;
+        return displayStyle(
+            { id: `Heading${level}`, name: headingStyleName(level), uiPriority: 9 },
+            `.eigen-prose h${level}`,
+            look,
+            level - 1,
+        );
     });
     // Word's own, as its Update Table rewrites the entries in them: spaced and indented by level as the editor draws them,
     // in the first table of contents' look.

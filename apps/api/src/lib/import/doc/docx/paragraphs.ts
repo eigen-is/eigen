@@ -5,7 +5,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { JSONContent } from '@tiptap/core';
 import { DOCUMENT_FONT, readFontSize } from '@workspace/lib/constants/fonts';
-import type { NormalStyle, PageSetup } from '@workspace/lib/docs/eigendoc';
+import type { PageSetup } from '@workspace/lib/docs/eigendoc';
 import {
     flattenNestedStories,
     MAX_HEADING_LEVEL,
@@ -33,7 +33,6 @@ import {
     TWIPS_PER_PX,
 } from '../../../document/looks';
 import type { Lost } from '../../../document/transform/protocol';
-import type { DrawingTheme } from '../../../ooxml/drawingml';
 import { drawingTheme } from '../../../ooxml/drawingml';
 import { isAlternateContent, W_NS } from '../../../ooxml/ooxml';
 import type { Part } from '../../../ooxml/opc';
@@ -57,14 +56,11 @@ import { openingCheckbox, trimStart } from '../tasks';
 import { storyParagraphs } from '../text-boxes';
 import type { Item, ParagraphItem } from './assemble';
 import { assembleBlocks, paraOf } from './assemble';
-import type { DocxChart } from './drawings';
-import type { FontTable, Theme } from './fonts';
 import { byFace, fontMark, isMonospaceFont, latinFace, readFontTable, readTheme } from './fonts';
-import type { Numbering } from './numbering';
+import { descendants, twipsOf, w, wChild, wordAlternative } from './lookup';
 import { readNumbering } from './numbering';
-import type { DocxPackage } from './package';
-import { descendants, twipsOf, w, wChild, wordAlternative } from './package';
-import type { Field, OpenToc, Piece, RunContext, TocCut } from './runs';
+import type { DocxPackage, Reader, Scope } from './package';
+import type { OpenToc, Piece, RunContext, TocCut } from './runs';
 import { readInlines } from './runs';
 import type { DocxRunProps, ParaProps, Role } from './styles';
 import { mergePara, mergeRun, readParaProps, readRunProps, Styles } from './styles';
@@ -74,61 +70,6 @@ import { readTable } from './tables';
 // The elements that only wrap content, such as a content control's or a tracked insertion's: their children are read
 // in their place.
 export const WRAPPERS = new Set(['customXml', 'ins', 'moveTo', 'smartTag']);
-
-export type Reader = {
-    pkg: DocxPackage;
-    theme: Theme;
-    fontTable: FontTable;
-    styles: Styles;
-    numbering: Numbering;
-    // Named per import, so a replace's pictures land beside the ones a restored version names.
-    files: MediaFiles;
-    // Each note by type and id, its part beside it, and each as read at its depth: a note is read once per depth
-    // however often it is referenced. The notes being read, outermost first.
-    noteElements: Map<string, { part: Part; note: XmlElement }>;
-    notes: Map<string, { content: JSONContent[]; weight: number }>;
-    openNotes: string[];
-    fields: Field[];
-    // The table of contents whose result the walk is in, and each one the body holds, in document order.
-    openToc: OpenToc | undefined;
-    tocs: OpenToc[];
-    // The parts of a SmartArt's or a band's chart read: each is read once.
-    graphicParts: Set<string>;
-    // The theme's colors a chart's series take, and each chart part as read.
-    colors: DrawingTheme;
-    charts: Map<XmlElement, DocxChart>;
-    // The body's size in half-points, its complex script's, and its color, which no run needs a mark for.
-    bodySize: number;
-    bodySizeCs: number;
-    baseColor: string | undefined;
-    // The docx's Normal as the doc stores it, which a run in its font and a paragraph in its format need no mark for.
-    normal: NormalStyle;
-    // The doc holds one page, the body's final section's; its text column places anchors and caps widths.
-    page: PageSetup;
-    columnTwips: number;
-    columnPx: number;
-    // What the doc can't hold, by kind: SmartArt, whose graphic the schema can't hold, a chart that came in as words, an
-    // earlier section whose page differs from the doc's, a picture a band anchored, which it holds as a block figure,
-    // and what a band drops (a picture behind the text or a VML one, a letterhead or a watermark, a note reference).
-    lost: Lost;
-    publicOrigin: string | undefined;
-};
-
-// Per part: its relationships, the story it tells (only the body's breaks page, and only the body's pictures float), the
-// tables around it, the table style, the cell's width in px, whether the text sits on a fill the schema drops, the
-// cell fill drawn behind it, whether it is a shape's text, and whether a text box's.
-export type Scope = {
-    part: Part;
-    story: 'body' | 'note' | 'band';
-    tables: number;
-    tableRun?: DocxRunProps;
-    room?: number;
-    onFill?: boolean;
-    fill?: string;
-    inShape?: boolean;
-    // Inside a text box, whose paragraphs own no spacing and whose pictures draw in line.
-    box?: boolean;
-};
 
 export function createReader(
     pkg: DocxPackage,
@@ -222,16 +163,16 @@ export function readDocument(reader: Reader): JSONContent[] {
     return placeAnchors(assembleBlocks(items), reader.normal, LIST_LEVELS);
 }
 
-// A header or footer part's blocks, read as the body's are, through the part's own relationships, its lists counting
-// on their own as a band's do in Eigen.
+// A header or footer part's blocks, read as the body's are, through the part's own relationships.
 export function readBand(reader: Reader, part: Part): JSONContent[] {
-    reader.fields.length = 0;
-    reader.openToc = undefined;
-    const { numbering } = reader;
-    reader.numbering = numbering.restarted();
-    const blocks = assembleBlocks(readBlocks(reader, xmlElements(part.root), { part, story: 'band', tables: 0 }));
-    reader.numbering = numbering;
-    return blocks;
+    const scope: Scope = { part, story: 'band', tables: 0 };
+    return assembleBlocks(readBlocks(ownStory(reader), xmlElements(part.root), scope));
+}
+
+// The state a band or a note is read with. A field or a table of contents open in the body around it stays open there,
+// and its lists count on their own, as they do in Eigen.
+function ownStory(reader: Reader): Reader {
+    return { ...reader, fields: [], openToc: undefined, numbering: reader.numbering.restarted() };
 }
 
 // Endnotes are footnotes: Google Docs has none, and Word draws both from one kind of part. The separators and the
@@ -257,8 +198,7 @@ function noteElements(pkg: DocxPackage): Map<string, { part: Part; note: XmlElem
 // A note's paragraphs, read through its part's own relationships, once per depth however often it is referenced: each
 // copy past the first is charged as the pieces no tag counts are. A note referenced in a note is its text there; one
 // referenced deeper, or from inside itself, is dropped, so the walk nests at most twice and a note's text is the same
-// whichever reference reads it first. Its lists count on their own, as a note's do in Eigen. Undefined for a note the
-// file lacks.
+// whichever reference reads it first. Undefined for a note the file lacks.
 export function readNote(reader: Reader, type: 'footnote' | 'endnote', id: string): JSONContent[] | undefined {
     const note = `${type}-${id}`;
     const key = `${note}@${reader.openNotes.length}`;
@@ -269,20 +209,9 @@ export function readNote(reader: Reader, type: 'footnote' | 'endnote', id: strin
     }
     const found = reader.noteElements.get(note);
     if (!found || reader.openNotes.length > 1 || reader.openNotes.includes(note)) return undefined;
-    // A field open in the body around the reference stays open there, a table of contents too, and so do the body's
-    // list counters.
-    const { fields, openToc, numbering } = reader;
-    reader.fields = [];
-    reader.openToc = undefined;
-    reader.numbering = numbering.restarted();
-    reader.openNotes.push(note);
-    const blocks = assembleBlocks(
-        readBlocks(reader, xmlElements(found.note), { part: found.part, story: 'note', tables: 0 }),
-    );
-    reader.openNotes.pop();
-    reader.fields = fields;
-    reader.openToc = openToc;
-    reader.numbering = numbering;
+    const own: Reader = { ...ownStory(reader), openNotes: [...reader.openNotes, note] };
+    const scope: Scope = { part: found.part, story: 'note', tables: 0 };
+    const blocks = assembleBlocks(readBlocks(own, xmlElements(found.note), scope));
     const paragraphs = blocks.flatMap(storyParagraphs);
     trimStart(paragraphs[0]?.content ?? []);
     const content =

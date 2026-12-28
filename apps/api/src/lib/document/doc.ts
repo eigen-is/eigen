@@ -36,6 +36,9 @@ export function readEigendocStyle(doc: Y.Doc): NormalStyle {
 // The bands that print, each as the body's JSON: one with content only, a first-page one only when page 1 differs.
 export type EigendocBands = Partial<Record<BandRoot, JSONContent>>;
 
+// A whole doc as JSON.
+export type DocContent = { json: JSONContent; bands: EigendocBands; page: PageSetup; style: NormalStyle };
+
 // A band's schema holds none of BAND_EXCLUDED_NODES, so only a forged peer writes one, and no render or writer sees it.
 export function readEigendocBands(doc: Y.Doc): EigendocBands {
     const firstPage: readonly BandRoot[] = readEigendocPage(doc).differentFirstPage

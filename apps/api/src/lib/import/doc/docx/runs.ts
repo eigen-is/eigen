@@ -26,8 +26,8 @@ import { MAX_TABLES_OF_CONTENTS } from '../table-of-contents';
 import type { Item, ParagraphItem } from './assemble';
 import { readDrawing, readVml } from './drawings';
 import { byFace, fontMark, isMonospaceFont, symbolOf } from './fonts';
-import { onOff, w, wChild, wordAlternative } from './package';
-import type { Reader, Scope } from './paragraphs';
+import { onOff, w, wChild, wordAlternative } from './lookup';
+import type { Reader, Scope } from './package';
 import { readNote } from './paragraphs';
 import type { DocxRunProps, Role } from './styles';
 import { ABSORBED, mergeRun, readRunProps, TOGGLES } from './styles';
@@ -144,8 +144,7 @@ export function readInlines(reader: Reader, elements: XmlElement[], context: Run
             case 'sdt': {
                 const checkbox = xmlChild(wChild(element, 'sdtPr') ?? element, W14_NS, 'checkbox');
                 if (checkbox) {
-                    const checked = xmlChild(checkbox, W14_NS, 'checked');
-                    const value = checked && xmlAttr(checked, W14_NS, 'val');
+                    const value = xmlAttr(xmlChild(checkbox, W14_NS, 'checked'), W14_NS, 'val');
                     context.pieces.push({ kind: 'checkbox', checked: isOn(value) === true });
                     break;
                 }

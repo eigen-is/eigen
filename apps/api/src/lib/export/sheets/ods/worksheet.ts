@@ -14,12 +14,12 @@ import { resolveWebLink } from '@workspace/lib/validation';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Sheet } from '@workspace/sheet/engine';
 import type { Settings } from '../../../odf/package';
-import { filterArea } from '../book';
+import { filterArea, spanWalk } from '../book';
 import { trackLength } from '../cell-style';
 import type { LookLayout } from '../looks';
 import { lookLayout } from '../looks';
 import type { GridContext } from './cells';
-import { lineAttributes, repeated, rowsXml, rulesOver, spanWalk } from './cells';
+import { lineAttributes, repeated, rowsXml, rulesOver } from './cells';
 import { rangeAddress } from './rules';
 import { PLAIN } from './styles';
 

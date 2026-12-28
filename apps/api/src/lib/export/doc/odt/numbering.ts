@@ -11,7 +11,7 @@ import {
     CHECKBOX_GLYPHS,
     INNER_MARGINS,
     LIST_LEVEL,
-    proseTwips,
+    RUNS_ON_MARGIN,
     untypedListType,
 } from '../../../document/looks';
 import { NUMBER_FORMATS, pt } from '../../../odf/odf';
@@ -24,15 +24,13 @@ import { faceOf, PARAGRAPH, paragraphStyle, SPACER } from './styles';
 // A list style defines ten levels; a list nested deeper indents no further.
 const LEVELS = 10;
 
-// Below a numbered list that another one follows.
-const RUNS_ON = proseTwips('.eigen-prose ol:has(+ ol)', 'margin-bottom');
-
 export function listOf(node: JSONContent, context: Context): Block[] {
-    const { list: outer, indent, numbered, closing, next } = context;
+    const { list: outer, indent, orderedListsAround, closing, next } = context;
     const ordered = node.type === 'orderedList';
     const stored = node.attrs?.['type'];
     const tasks = node.type === 'taskList';
-    const type = ordered ? (NUMBER_FORMATS.has(stored) ? stored : untypedListType(numbered)) : tasks ? '' : undefined;
+    const counted = NUMBER_FORMATS.has(stored) ? stored : untypedListType(orderedListsAround);
+    const type = ordered ? counted : tasks ? '' : undefined;
     const level = Math.min((outer?.level ?? 0) + 1, LEVELS);
     const text = indent + ((outer?.level ?? 0) < LEVELS ? LIST_LEVEL : 0);
     const style = listStyle(context, type, text - LIST_LEVEL * level);
@@ -41,11 +39,11 @@ export function listOf(node: JSONContent, context: Context): Block[] {
         ...context,
         indent: text,
         list: { level, text },
-        numbered: numbered + (ordered ? 1 : 0),
+        orderedListsAround: orderedListsAround + (ordered ? 1 : 0),
         after: INNER_MARGINS[tasks ? 'taskItem' : 'listItem'],
     };
     // Only an outermost list has a margin of its own.
-    const margin = ordered && next === 'orderedList' ? RUNS_ON : BLOCK_MARGINS[ordered ? 'ol' : 'ul'];
+    const margin = ordered && next === 'orderedList' ? RUNS_ON_MARGIN : BLOCK_MARGINS[ordered ? 'ol' : 'ul'];
     const below = Math.max(closing, outer ? 0 : margin);
 
     const blocks: Block[] = [];

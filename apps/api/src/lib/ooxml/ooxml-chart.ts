@@ -363,7 +363,7 @@ function fileSeries({ ser, group }: PlotSeries, id: string, colors: DrawingTheme
         axis: group.axis,
         color: seriesColor(ser, group.type, colors),
         widthPx: seriesWidth(ser, group.type, emuPerPx),
-        unfilled: shape !== undefined && xmlChild(shape, A_NS, 'noFill') !== undefined,
+        unfilled: xmlChild(shape, A_NS, 'noFill') !== undefined,
         smooth: group.type === 'line' && isOnElement(child(ser, 'smooth')) === true,
         marked: group.markers && val(child(child(ser, 'marker'), 'symbol')) !== 'none',
         labeled: labels && group.type !== 'pie' ? showsValues(labels) : group.labeled,
@@ -385,7 +385,7 @@ function seriesWidth(ser: XmlElement, type: ChartType | undefined, emuPerPx: num
 // The color a series draws in: a line's in its line, or in its markers when that is hidden, and any other's in its fill.
 function seriesColor(ser: XmlElement, type: ChartType, colors: DrawingTheme): string {
     const shape = child(ser, 'spPr');
-    const line = type === 'line' ? shape && xmlChild(shape, A_NS, 'ln') : undefined;
+    const line = type === 'line' ? xmlChild(shape, A_NS, 'ln') : undefined;
     const drawn = hidesLine(line) ? child(child(ser, 'marker'), 'spPr') : line;
     return (
         fillColor(type === 'line' ? drawn : shape, colors) ??
@@ -395,8 +395,8 @@ function seriesColor(ser: XmlElement, type: ChartType, colors: DrawingTheme): st
 
 // An unfilled mark shows its color in its outline.
 function fillColor(shape: XmlElement | undefined, colors: DrawingTheme): string | undefined {
-    const paint = shape && (xmlChild(shape, A_NS, 'noFill') ? xmlChild(shape, A_NS, 'ln') : shape);
-    return drawingColor(paint && xmlChild(paint, A_NS, 'solidFill'), colors);
+    const paint = xmlChild(shape, A_NS, 'noFill') ? xmlChild(shape, A_NS, 'ln') : shape;
+    return drawingColor(xmlChild(paint, A_NS, 'solidFill'), colors);
 }
 
 function accentColor(index: number, colors: DrawingTheme): string {
@@ -665,8 +665,8 @@ function refOfFormula(
 // doesn't bundle reads as the default.
 function chartFont(root: XmlElement): string {
     let latin = child(root, 'txPr');
-    for (const local of ['p', 'pPr', 'defRPr', 'latin']) latin = latin && xmlChild(latin, A_NS, local);
-    const typeface = latin && xmlAttr(latin, '', 'typeface');
+    for (const local of ['p', 'pPr', 'defRPr', 'latin']) latin = xmlChild(latin, A_NS, local);
+    const typeface = xmlAttr(latin, '', 'typeface');
     return (typeface && bundledFont(typeface)) ?? DEFAULT_CHART_FONT;
 }
 
@@ -721,8 +721,7 @@ function chartName(groups: readonly XmlElement[]): string {
         case 'scatterChart': {
             // Excel writes lineMarker for every scatter chart it makes, so the series tell which kind it is.
             const style = option('scatterStyle') ?? 'marker';
-            const shape = child(first, 'spPr');
-            const line = shape && xmlChild(shape, A_NS, 'ln');
+            const line = lineOf(first);
             const lines = line ? !xmlChild(line, A_NS, 'noFill') : style !== 'marker' && style !== 'none';
             if (!lines) return 'Scatter';
             const smooth = isOnElement(child(first, 'smooth')) ?? style.startsWith('smooth');
@@ -772,7 +771,6 @@ export function readChartPartLook(
 ): Omit<ChartLook, 'seed'> {
     const colors = chartColors(root, theme);
     const drawn = (shape: XmlElement | undefined): string | undefined => {
-        if (!shape) return undefined;
         if (xmlChild(shape, A_NS, 'noFill')) return TRANSPARENT_COLOR;
         const gradient = xmlChild(shape, A_NS, 'gradFill');
         if (gradient) return gradientMiddle(gradient, colors);
@@ -781,7 +779,7 @@ export function readChartPartLook(
     };
     const px = (emu: number) => lookPx(emu, emuPerPx);
     let text = child(root, 'txPr');
-    for (const local of ['p', 'pPr', 'defRPr']) text = text && xmlChild(text, A_NS, local);
+    for (const local of ['p', 'pPr', 'defRPr']) text = xmlChild(text, A_NS, local);
     const tx1 = colors.map.get('tx1');
     const background = drawn(child(root, 'spPr')) ?? drawn(AUTOMATIC_BACKGROUND[host]);
     const border = lineOf(root);
@@ -796,7 +794,7 @@ export function readChartPartLook(
     // A line series is its line, so its shape's fill says nothing about the fill of bars.
     const filled = series.find(({ group }) => group.type !== 'line')?.ser;
     const shape = child(filled, 'spPr');
-    const outline = shape && xmlChild(shape, A_NS, 'ln');
+    const outline = xmlChild(shape, A_NS, 'ln');
     const unfilled = outline && xmlChild(shape, A_NS, 'noFill') && drawn(outline) !== TRANSPARENT_COLOR;
     const widths = seriesWidths(
         series.map(({ ser, group: { type } }) => ({ type, widthPx: seriesWidth(ser, type, emuPerPx) })),
@@ -842,16 +840,15 @@ function lookPx(emu: number, emuPerPx: number): number {
 }
 
 function lineOf(owner: XmlElement | undefined): XmlElement | undefined {
-    const shape = child(owner, 'spPr');
-    return shape && xmlChild(shape, A_NS, 'ln');
+    return xmlChild(child(owner, 'spPr'), A_NS, 'ln');
 }
 
 function hidesLine(line: XmlElement | undefined): boolean {
-    return line !== undefined && xmlChild(line, A_NS, 'noFill') !== undefined;
+    return xmlChild(line, A_NS, 'noFill') !== undefined;
 }
 
 function emuOf(line: XmlElement | undefined): number | undefined {
-    return lineWidthEmu(line && xmlAttr(line, '', 'w'));
+    return lineWidthEmu(xmlAttr(line, '', 'w'));
 }
 
 // ── Elements ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -881,7 +878,7 @@ function child(element: XmlElement | undefined, local: string): XmlElement | und
 }
 
 function val(element: XmlElement | undefined): string | undefined {
-    return element && xmlAttr(element, '', 'val');
+    return xmlAttr(element, '', 'val');
 }
 
 function nonNegativeInt(value: string | undefined): number | undefined {

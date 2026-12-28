@@ -18,6 +18,7 @@ import { xmlAttr, xmlChild, xmlChildren, xmlText } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
 import { isOn, SML_NS, X14_NS, XM_NS } from '../../../ooxml/ooxml';
 import { DAYS_1904, DUPLICATE_RULE, TOP10_CONDITION } from '../../../ooxml/spreadsheetml';
+import type { OutputBudget } from '../book';
 import { cellKey } from '../grid';
 import type { ReadCondition, ReadFormat, RuleKey, SheetRules } from '../rules';
 import {
@@ -44,7 +45,7 @@ type RulesContext = {
     // A 1904 workbook's date cells, by cellKey.
     dates: ReadonlySet<number>;
     // Throws past the budget. Each range counts as one cell, and text as its characters.
-    charge(cells: number, text: number): void;
+    charge: OutputBudget['charge'];
     // Called with each reference of a sqref before it is parsed, whatever it emits; throws past the budget.
     chargeElements(count: number): void;
     // Counts a rule left out, such as one the engine has no rule for or one past the rules a sheet may hold.
@@ -166,10 +167,8 @@ export function readRules(rest: XmlElement | undefined, context: RulesContext): 
                 xmlChildren(list, X14_NS, 'dataValidation'),
             ),
             sqrefOf: (validation: XmlElement) => elementText(xmlChild(validation, XM_NS, 'sqref')),
-            formulaOf: (validation: XmlElement, name: string) => {
-                const formula = xmlChild(validation, X14_NS, name);
-                return elementText(formula && xmlChild(formula, XM_NS, 'f'));
-            },
+            formulaOf: (validation: XmlElement, name: string) =>
+                elementText(xmlChild(xmlChild(validation, X14_NS, name), XM_NS, 'f')),
         },
     ];
     const placed = placeValidations(context.id, context.lost);

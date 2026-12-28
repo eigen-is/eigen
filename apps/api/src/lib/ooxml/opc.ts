@@ -181,6 +181,11 @@ export type PackagePart = [path: string, xml: string | (() => Iterable<string>),
 
 const XML_DECLARATION = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 
+// A part, and after it the part that holds its relationships, if it has any.
+export function relatedParts(part: PackagePart, relationships: Relationship[]): PackagePart[] {
+    return relationships.length > 0 ? [part, [relsPathOf(part[0]), relationshipsXml(relationships)]] : [part];
+}
+
 // A format's parts as a package. First [Content_Types].xml: the relationships and XML Defaults, the format's own
 // Defaults after them, then an Override for each typed part in order. Then the package relationships to the main part
 // and the core properties, which hold the title. Then the parts, each under the XML declaration, and last the files

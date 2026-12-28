@@ -4,6 +4,7 @@
 
 import { REFERENCE_COLUMN_COUNT } from '@workspace/lib/sheets';
 import type { CellAttrs, CellContent, LineAttrs, Rect, SheetFields, Span } from '@workspace/lib/sheets/ops';
+import type { OutputBudget } from './book';
 
 export type Look = {
     // What every cell of the format wears, its number format in `fa` with month and minute in the Google convention.
@@ -49,7 +50,7 @@ export function cellKey(r: number, c: number): number {
 }
 
 // The merges of a sheet, each charged its cells before they are walked. One that crosses another is left out.
-export function mergeList(charge: (cells: number, text: number) => void): { merges: Rect[]; add(rect: Rect): void } {
+export function mergeList(charge: OutputBudget['charge']): { merges: Rect[]; add(rect: Rect): void } {
     const merges: Rect[] = [];
     const covered = new Set<number>();
     return {

@@ -19,8 +19,6 @@ import {
     BLOCK_MARGINS,
     CODE_BLOCK_LOOK,
     cssPt,
-    INNER_MARGINS,
-    LIST_LEVEL,
     nodeLook,
     QUOTE_LOOK,
     TITLE_SELECTORS,
@@ -31,17 +29,10 @@ import type { HastNode } from '../../../document/lowlight';
 import { lowlight } from '../../../document/lowlight';
 import { proseValueIfSet } from '../../../document/prose-css';
 import type { StyleId, TabLeader } from '../../../ooxml/wordml';
-import {
-    BODY_TEXT_OUTLINE_LEVEL,
-    BORDER_SIDES,
-    JUSTIFICATION,
-    LIST_FORMATS,
-    LIST_LEVELS,
-    untypedListFormat,
-} from '../../../ooxml/wordml';
+import { BODY_TEXT_OUTLINE_LEVEL, BORDER_SIDES, JUSTIFICATION, LIST_LEVELS } from '../../../ooxml/wordml';
 import { anchoredFigureXml, figureOf } from './drawings';
 import { useFace } from './fonts';
-import { CLEAR_FLOATS, checkboxXml, itemOf, listOf } from './numbering';
+import { CLEAR_FLOATS, listItemOf, listOf, taskItemOf } from './numbering';
 import type { Context } from './package';
 import type { RunProps } from './runs';
 import { INLINES, LINE_BREAK, rPrXml, runsXml, textXml, withQuoteLook } from './runs';
@@ -148,16 +139,7 @@ export const TITLE_STYLES = [
 ] as const;
 
 const BLOCKS = new Map<string, (node: JSONContent, context: Context) => Block[]>([
-    [
-        'paragraph',
-        (node, context) =>
-            blocksOf(
-                node.content ?? [],
-                formatted(node, textProps({ jc: justification(node) }, context), context),
-                context,
-                node,
-            ),
-    ],
+    ['paragraph', (node, context) => textblockOf(node, {}, context)],
     [
         'heading',
         (node, context) => {
@@ -166,20 +148,12 @@ const BLOCKS = new Map<string, (node: JSONContent, context: Context) => Block[]>
             const firstMargin = context.firstInFlow
                 ? proseValueIfSet(`.eigen-prose h${level}:first-child`, 'margin-top')
                 : undefined;
-            const props = textProps(
-                {
-                    style: `Heading${level}`,
-                    spacing: firstMargin === undefined ? undefined : { before: twips(cssPt(firstMargin, sizePt)) },
-                    jc: justification(node),
-                },
-                context,
-            );
+            const spacing = firstMargin === undefined ? undefined : { before: twips(cssPt(firstMargin, sizePt)) };
             const upright = !!nodeLook('heading', level).italic;
-            const blocks = blocksOf(
-                node.content ?? [],
-                formatted(node, props, context),
-                { ...context, blockPt: sizePt, upright },
+            const blocks = textblockOf(
                 node,
+                { style: `Heading${level}`, spacing },
+                { ...context, blockPt: sizePt, upright },
             );
             const number = context.pkg.outline.numbers.get(node);
             return number === undefined ? blocks : withBookmark(blocks, number);
@@ -218,55 +192,28 @@ const BLOCKS = new Map<string, (node: JSONContent, context: Context) => Block[]>
             return codeLines(tree, context).map((runs) => ({ props: { style: 'CodeBlock', language, ind }, runs }));
         },
     ],
-    ['bulletList', (node, context) => listOf(node, context, 'ul', { format: 'bullet', start: 1 })],
-    [
-        'orderedList',
-        (node, context) => {
-            const type = node.attrs?.['type'];
-            const format =
-                (typeof type === 'string' && LIST_FORMATS.get(type)) || untypedListFormat(context.orderedListsAround);
-            return listOf(node, context, 'ol', { format, start: readIntIn(node.attrs?.['start'], 0, 32767) ?? 1 });
-        },
-    ],
-    ['taskList', (node, context) => listOf(node, context, 'ul', undefined)],
+    ['bulletList', listOf],
+    ['orderedList', listOf],
+    ['taskList', listOf],
     ['table', (node, context) => tableOf(node.content ?? [], context)],
     ['tableRow', (node, context) => tableOf([node], context)],
     ['tableCell', (node, context) => tableOf([{ type: 'tableRow', content: [node] }], context)],
     ['tableHeader', (node, context) => tableOf([{ type: 'tableRow', content: [node] }], context)],
-    [
-        'listItem',
-        (node, context) =>
-            itemOf(node, context, INNER_MARGINS.listItem, (first) =>
-                context.list ? { ...first, props: { ...first.props, numPr: context.list, ind: undefined } } : first,
-            ),
-    ],
-    [
-        'taskItem',
-        (node, context) => {
-            const checked = node.attrs?.['checked'] === true;
-            const undone = context.style === 'TaskDone' ? context.undone : context.style;
-            const item: Context = checked ? { ...context, style: 'TaskDone', undone } : { ...context, style: undone };
-            context.pkg.checkboxes = true;
-            return itemOf(node, item, INNER_MARGINS.taskItem, (first, inner) => ({
-                ...first,
-                props: { ...first.props, ind: { left: inner.indent, hanging: LIST_LEVEL } },
-                runs: checkboxXml(checked) + first.runs,
-            }));
-        },
-    ],
+    ['listItem', listItemOf],
+    ['taskItem', taskItemOf],
 ]);
+
+// A paragraph, a heading or a title. `own` is what its type sets.
+function textblockOf(node: JSONContent, own: Pick<ParagraphProps, 'style' | 'spacing'>, context: Context): Block[] {
+    const props = textProps({ ...own, jc: justification(node) }, context);
+    return blocksOf(node.content ?? [], formatted(node, props, context), context, node);
+}
 
 function titleOf(type: TitleType, style: StyleId) {
     return (node: JSONContent, context: Context): Block[] => {
-        const props = textProps({ style, jc: justification(node) }, context);
         const { sizePt } = textMetrics(TITLE_SELECTORS[type], context.pkg.normal.size);
         const upright = !!nodeLook(type).italic;
-        return blocksOf(
-            node.content ?? [],
-            formatted(node, props, context),
-            { ...context, blockPt: sizePt, upright },
-            node,
-        );
+        return textblockOf(node, { style }, { ...context, blockPt: sizePt, upright });
     };
 }
 
@@ -341,7 +288,7 @@ export function blocksOf(
         const written = write(node, {
             ...context,
             firstInFlow: !textblock && index === 0,
-            numbered: !textblock && index === 0 && node.type === 'paragraph' ? context.numbered : undefined,
+            opensItem: !textblock && index === 0 && node.type === 'paragraph' ? context.opensItem : undefined,
             next: nodes[index + 1]?.type,
             blockPt: undefined,
             upright: undefined,

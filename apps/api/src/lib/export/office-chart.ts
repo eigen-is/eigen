@@ -13,7 +13,7 @@ import { CHART_CONTENT_TYPE } from '../ooxml/ooxml-chart';
 import type { ChartWriteOptions } from '../ooxml/ooxml-chart-writer';
 import { chartAxesSimplified, embeddedChartBook, writeChart } from '../ooxml/ooxml-chart-writer';
 import type { PackagePart, PartRelationships } from '../ooxml/opc';
-import { partRelationships, relationshipsXml, relsPathOf } from '../ooxml/opc';
+import { partRelationships, relatedParts } from '../ooxml/opc';
 import { writeXlsx } from './sheets/xlsx/to-xlsx';
 
 // The charts of one docx or pptx, or of one sheet of an xlsx. Each part is named `name` and its number. `parts` are the
@@ -69,8 +69,7 @@ export function addOfficeChart(
     const own = partRelationships();
     const rId = own.relate('package', `../embeddings/${workbook}`);
     charts.parts.push(
-        [path, writeChart(spec, { ...options, workbook: rId }), CHART_CONTENT_TYPE],
-        [relsPathOf(path), relationshipsXml(own.relationships)],
+        ...relatedParts([path, writeChart(spec, { ...options, workbook: rId }), CHART_CONTENT_TYPE], own.relationships),
     );
     charts.workbooks.push({
         name: `${charts.folder}/embeddings/${workbook}`,

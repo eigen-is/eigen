@@ -137,13 +137,13 @@ export function figureXml(node: JSONContent, textblock: JSONContent, context: Co
 }
 
 // What stands in a frame is a flow of its own.
-export function contextInside({ pkg, numbered }: Context, widthPx: number): Context {
+export function contextInside({ pkg, orderedListsAround }: Context, widthPx: number): Context {
     return {
         pkg,
         column: Math.max(1, Math.round(ptToTwips(pxToPt(widthPx)))),
         indent: 0,
         quotes: 0,
-        numbered,
+        orderedListsAround,
         closing: 0,
         cell: 'Frame contents',
     };

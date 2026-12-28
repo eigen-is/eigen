@@ -72,9 +72,9 @@ export function richTextOf(
     const bodyAttr = (name: string) => firstOf(bodyPrs, (bodyPr) => xmlAttr(bodyPr, '', name));
     const autofit = firstOf(bodyPrs, (bodyPr) => firstChildOf(bodyPr, isAutofit));
     const normal = autofit?.local === 'normAutofit' ? autofit : undefined;
-    const fontScale = nonNegativePercent(normal && xmlAttr(normal, '', 'fontScale')) ?? 1;
-    const lineReduction = nonNegativePercent(normal && xmlAttr(normal, '', 'lnSpcReduction')) ?? 0;
-    const fontRef = source.style && childOf(source.style, A_NS, 'fontRef');
+    const fontScale = nonNegativePercent(xmlAttr(normal, '', 'fontScale')) ?? 1;
+    const lineReduction = nonNegativePercent(xmlAttr(normal, '', 'lnSpcReduction')) ?? 0;
+    const fontRef = childOf(source.style, A_NS, 'fontRef');
     const context = { theme, pxPerEmu: pxPerEmu * fontScale, fontRef, rels: source.rels, lost };
 
     const text = textBody();
@@ -82,7 +82,7 @@ export function richTextOf(
     let first: XmlElement[] | undefined;
     for (const paragraph of childrenOf(source.body, A_NS, 'p')) {
         const pPr = childOf(paragraph, A_NS, 'pPr');
-        const lvl = Number((pPr && xmlAttr(pPr, '', 'lvl')) ?? 0);
+        const lvl = Number(xmlAttr(pPr, '', 'lvl') ?? 0);
         const level = Number.isInteger(lvl) && lvl >= 0 && lvl < 9 ? lvl : 0;
         const levelsOf = (list: XmlElement) =>
             [childOf(list, A_NS, `lvl${level + 1}pPr`), childOf(list, A_NS, 'defPPr')].filter(
@@ -119,8 +119,8 @@ export function richTextOf(
 
     const levels = first ?? [];
     const lnSpc = firstOf(levels, (pPr) => childOf(pPr, A_NS, 'lnSpc'));
-    const spacing = nonNegativePercent(lnSpc && attrOf(childOf(lnSpc, A_NS, 'spcPct'), 'val'));
-    const points = Number(lnSpc && attrOf(childOf(lnSpc, A_NS, 'spcPts'), 'val'));
+    const spacing = nonNegativePercent(xmlAttr(childOf(lnSpc, A_NS, 'spcPct'), '', 'val'));
+    const points = Number(xmlAttr(childOf(lnSpc, A_NS, 'spcPts'), '', 'val'));
     const inset = (name: string) => {
         const value = emu(bodyAttr(name));
         return value !== undefined && value >= 0 ? value : DEFAULT_SIDE_INSET;
@@ -156,9 +156,9 @@ export function verticalTurnOf(source: TextSource, lost: Lost): number {
     const bodyPr = bodiesOf(source)
         .flatMap((body) => body.bodyPr ?? [])
         .find((found) => xmlAttr(found, '', 'vert') !== undefined);
-    const vert = (bodyPr && xmlAttr(bodyPr, '', 'vert')) ?? 'horz';
+    const vert = xmlAttr(bodyPr, '', 'vert') ?? 'horz';
     const approximate = APPROXIMATE_TURNS.get(vert);
-    if (bodyPr && approximate !== undefined) {
+    if (approximate !== undefined) {
         lost('text-simplified');
         return approximate;
     }
@@ -194,14 +194,14 @@ function runStyleOf(rPr: XmlElement | undefined, inherited: Inherited, context: 
         const value = Number(attr(name));
         return Number.isFinite(value) ? value : undefined;
     };
-    const typefaceIn = (element: XmlElement) => attrOf(childOf(element, A_NS, 'latin'), 'typeface') || undefined;
+    const typefaceIn = (element: XmlElement) => xmlAttr(childOf(element, A_NS, 'latin'), '', 'typeface') || undefined;
     const colorIn = (element: XmlElement) => {
         const paint = paintOf(fillIn(element), theme, { lost: context.lost });
         const color = paint?.type === 'gradient' ? paint.from : paint?.color;
         // A run with no fill keeps its color: text nobody can see is worse than a color that differs.
         return color === TRANSPARENT_COLOR ? undefined : color;
     };
-    const refIdx = fontRef && xmlAttr(fontRef, '', 'idx');
+    const refIdx = xmlAttr(fontRef, '', 'idx');
     const typeface =
         firstOf(chain, typefaceIn) ?? (refIdx === 'major' ? '+mj-lt' : refIdx === 'minor' ? '+mn-lt' : undefined);
     const font = typeface === '+mj-lt' ? theme.fonts.major : typeface === '+mn-lt' ? theme.fonts.minor : typeface;
@@ -227,8 +227,7 @@ function runStyleOf(rPr: XmlElement | undefined, inherited: Inherited, context: 
 
 // An external http, https or mailto target; a slide jump, a macro or a script is plain text.
 function linkOf(rPr: XmlElement | undefined, rels: ReadonlyMap<string, Relationship>): string | undefined {
-    const click = rPr && childOf(rPr, A_NS, 'hlinkClick');
-    const id = click && prefixedAttrOf(click, R_NS, 'id');
+    const id = prefixedAttrOf(childOf(rPr, A_NS, 'hlinkClick'), R_NS, 'id');
     const rel = id === undefined ? undefined : rels.get(id);
     return rel?.external && rel.type.endsWith('/hyperlink') && LIGHT_EDITOR_HREF.test(rel.target)
         ? rel.target
@@ -241,10 +240,6 @@ function firstOf<T>(elements: XmlElement[], read: (element: XmlElement) => T | u
         if (found !== undefined) return found;
     }
     return undefined;
-}
-
-function attrOf(element: XmlElement | undefined, name: string): string | undefined {
-    return element && xmlAttr(element, '', name);
 }
 
 // A percentage as a fraction, no smaller than none: a font scale, a line spacing.

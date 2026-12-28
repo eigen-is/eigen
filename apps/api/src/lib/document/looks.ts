@@ -76,7 +76,7 @@ export const BODY = {
 };
 
 // A length an element in the body text takes, in twips.
-export function proseTwips(selector: string, property: string): number {
+function proseTwips(selector: string, property: string): number {
     return twips(cssPt(proseValue(selector, property), BODY.sizePt));
 }
 
@@ -323,6 +323,9 @@ export const BLOCK_MARGINS = {
     ol: proseTwips('.eigen-prose ol', 'margin-bottom'),
     blockquote: proseTwips('.eigen-prose blockquote', 'margin-bottom'),
 };
+
+// In twips: below a numbered list that another one follows.
+export const RUNS_ON_MARGIN = proseTwips('.eigen-prose ol:has(+ ol)', 'margin-bottom');
 
 // In twips: the space below each paragraph in one.
 export const INNER_MARGINS = {

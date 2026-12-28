@@ -4,15 +4,7 @@
 // holds the deck to its caps.
 
 import { escapeHtml } from '@workspace/lib/html';
-import type {
-    Arrowhead,
-    Box,
-    NewVectorElement,
-    Point,
-    StrokeStyle,
-    StyleDefaults,
-    Textual,
-} from '@workspace/lib/vector';
+import type { Arrowhead, Box, NewVectorElement, Point, Stroke, StyleDefaults, Textual } from '@workspace/lib/vector';
 import {
     isBordered,
     isTransparentColor,
@@ -47,8 +39,6 @@ export const IMPORTED_STYLE: StyleDefaults = {
 };
 
 export const NO_FILL = IMPORTED_STYLE.fill;
-
-export type Stroke = { strokeColor: string; strokeWidth: number; strokeStyle: StrokeStyle };
 
 export const NO_STROKE: Stroke = {
     strokeColor: TRANSPARENT_COLOR,
