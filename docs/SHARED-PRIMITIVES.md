@@ -2128,7 +2128,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `mountMimeContentQueryConfig` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/reads.ts |
 | `movesAcrossDrives` | `@workspace/lib/drive` | packages/lib/src/core/drive/drive-actions.ts |
 | `patchDrivePaths` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/keys.ts |
-| `PENDING_PREFIX` | `@workspace/lib/drive` | packages/lib/src/core/drive/media-resolver.tsx |
+| `pendingMediaName` | `@workspace/lib/drive` | packages/lib/src/core/drive/media-resolver.tsx |
 | `sendByDrive` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/writes.ts |
 | `sortDrivePaths` | `@workspace/lib/drive` | packages/lib/src/core/drive/drive-sort.ts |
 | `toastExportSummary` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/use-export-document.ts |

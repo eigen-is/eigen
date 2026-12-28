@@ -13,17 +13,7 @@ const { createDocUndoManager } = await import('../../../../components/docs/page-
 const { canAnchorComment, commentAnchorText } = await import('../../../../components/docs/extensions/comment-mark');
 const { footnotesInDoc, insertNote } = await import('../../../../components/docs/extensions/footnote');
 const { STORY_EDIT } = await import('../../../../components/docs/extensions/story');
-
-const media = {
-    mediaFolderId: 'media',
-    resolveMediaPath: () => undefined,
-    uploadImage: async () => {},
-    uploadSvg: async () => {},
-    insertFromDrive: async () => {},
-    replaceImage: async () => {},
-    replaceFromDrive: async () => {},
-    pastedMediaName: () => '',
-};
+const { NO_MEDIA } = await import('../../../fixtures/doc-editor');
 
 const editors: InstanceType<typeof Editor>[] = [];
 afterEach(() => {
@@ -44,7 +34,7 @@ function body(content: JSONContent[]) {
             caret: null,
             coarsePointer: false,
             footnote: { onOpen: (pos) => opened.push(pos), onInsert: () => inserting && insertNote(editor) !== null },
-            media: () => media,
+            media: () => NO_MEDIA,
             editor: () => editor,
         }),
     });
@@ -135,7 +125,7 @@ test('a press on a reference opens its note', () => {
     expect(press.defaultPrevented).toBe(true);
 });
 
-test('bold, a colour and a comment across a reference leave the note as it was', () => {
+test('bold, a color and a comment across a reference leave the note as it was', () => {
     const editor = body([
         paragraph(
             text('Claim'),

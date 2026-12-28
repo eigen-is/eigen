@@ -6,7 +6,7 @@
 import type { ChainedCommands, Editor } from '@tiptap/react';
 import type { ClassifiedSvg } from '@workspace/lib/clipboard';
 import { materializeClipboardSvg, needsReUpload, reUploadImage } from '@workspace/lib/clipboard';
-import { PENDING_PREFIX, useCopyToMediaFolder, useMediaResolver, useUploadFile } from '@workspace/lib/drive';
+import { pendingMediaName, useCopyToMediaFolder, useMediaResolver, useUploadFile } from '@workspace/lib/drive';
 import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isCropping, setCropping } from './extensions/figure-frame';
@@ -39,7 +39,7 @@ export function useDocMedia(path: DrivePath): DocMedia {
     const uploadWith =
         (
             place: (chain: ChainedCommands, mediaName: string) => ChainedCommands,
-            swapInHistory: boolean,
+            addToHistory: boolean,
         ): DocMedia['uploadImage'] =>
         async (editor, file, settle = editor) => {
             const target = editor();
@@ -47,7 +47,7 @@ export function useDocMedia(path: DrivePath): DocMedia {
             const { pendingName, promise } = startUpload(file);
             place(target.chain().focus(), pendingName).run();
             const result = await promise;
-            swapFigureMediaName(settle(), pendingName, result?.name ?? null, swapInHistory);
+            swapFigureMediaName(settle(), pendingName, result?.name ?? null, { addToHistory });
         };
     // Out of the history, or undo after a slow upload would bring the pending name back.
     const uploadImage = uploadWith((chain, mediaName) => chain.setFigure({ mediaName }), false);
@@ -93,7 +93,7 @@ export function useDocMedia(path: DrivePath): DocMedia {
         // one's media/, whose figures go when that fails rather than keep a name that resolves nowhere.
         pastedMediaName: (item, settle) => {
             if (!needsReUpload(item.sourceParentId, mediaFolderId) || !mediaFolderId) return item.mediaName;
-            const pendingName = `${PENDING_PREFIX}${crypto.randomUUID()}`;
+            const pendingName = pendingMediaName();
             void reUploadImage(
                 item.sourcePathId,
                 item.sourceOwnerId,
@@ -101,7 +101,9 @@ export function useDocMedia(path: DrivePath): DocMedia {
                 mediaFolderId,
                 uploadFile.mutateAsync,
                 item.mediaName,
-            ).then((stored) => swapFigureMediaName(settle(), pendingName, stored?.mediaName ?? null, false));
+            ).then((stored) =>
+                swapFigureMediaName(settle(), pendingName, stored?.mediaName ?? null, { addToHistory: false }),
+            );
             return pendingName;
         },
     };
@@ -112,7 +114,7 @@ export function swapFigureMediaName(
     editor: Editor | null,
     pendingName: string,
     newName: string | null,
-    addToHistory: boolean,
+    { addToHistory }: { addToHistory: boolean },
 ) {
     if (!editor || editor.isDestroyed) return;
     const positions: number[] = [];

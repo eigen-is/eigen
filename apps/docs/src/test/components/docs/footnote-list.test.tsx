@@ -15,20 +15,10 @@ const { createDocUndoManager } = await import('../../../components/docs/page-set
 const { insertNote } = await import('../../../components/docs/extensions/footnote');
 const { FootnoteList } = await import('../../../components/docs/footnote-list');
 const { useOpenStory } = await import('../../../components/docs/hooks/use-open-story');
+const { NO_MEDIA } = await import('../../fixtures/doc-editor');
 
 type TestEditor = InstanceType<typeof Editor>;
 type Target = Parameters<typeof docEditorOptions>[0]['target'];
-
-const media = {
-    mediaFolderId: 'media',
-    resolveMediaPath: () => undefined,
-    uploadImage: async () => {},
-    uploadSvg: async () => {},
-    insertFromDrive: async () => {},
-    replaceImage: async () => {},
-    replaceFromDrive: async () => {},
-    pastedMediaName: () => '',
-};
 
 const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
@@ -44,7 +34,7 @@ function mount(doc: InstanceType<typeof Y.Doc>, target: Target): TestEditor {
             target,
             caret: null,
             coarsePointer: false,
-            media: () => media,
+            media: () => NO_MEDIA,
             editor: () => editor,
         }),
     });

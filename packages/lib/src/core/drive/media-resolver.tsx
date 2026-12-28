@@ -10,9 +10,13 @@ import { getDrivePreviewUrl, getDriveThumbnailUrl } from '../api';
 import { useFolderLookup } from './hooks/reads';
 import { useUploadFile } from './hooks/writes';
 
-// The start of a media name that exists only in this tab until its upload lands. Every host that shows an image
-// before its upload finishes, such as a paste onto the canvas, writes one.
-export const PENDING_PREFIX = 'pending:';
+const PENDING_PREFIX = 'pending:';
+
+// A media name that exists only in this tab until its upload lands. Every host that shows an image before its upload
+// finishes, such as a paste onto the canvas, writes one.
+export function pendingMediaName(): string {
+    return `${PENDING_PREFIX}${crypto.randomUUID()}`;
+}
 
 export function isPendingMediaName(name: string): boolean {
     return name.startsWith(PENDING_PREFIX);
@@ -96,7 +100,7 @@ export function MediaResolverProvider({
             if (!mediaFolderId) {
                 return { pendingName: '', promise: Promise.resolve(null) };
             }
-            const pendingName = `${PENDING_PREFIX}${crypto.randomUUID()}`;
+            const pendingName = pendingMediaName();
             const blobUrl = URL.createObjectURL(file);
             pendingRef.current.set(pendingName, blobUrl);
 

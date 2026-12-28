@@ -774,11 +774,16 @@ type Media = ReturnType<typeof useDocMedia>;
 const path = drivePath({ name: 'Letter', mimeType: DRIVE_MIME_DOC });
 
 const finishUpload = answerUploads(path);
-const answerEmpty = Object.assign(async () => Response.json(null), { preconnect: fetch.preconnect });
-spyOn(globalThis, 'fetch').mockImplementation(answerEmpty);
+const answerRequests = (answer: (url: unknown, init?: RequestInit) => Promise<Response>) =>
+    spyOn(globalThis, 'fetch').mockImplementation(Object.assign(answer, { preconnect: fetch.preconnect }));
+const answerEmpty = async () => Response.json(null);
+answerRequests(answerEmpty);
 
 let unmount = async () => {};
-afterEach(() => unmount());
+afterEach(async () => {
+    await unmount();
+    answerRequests(answerEmpty);
+});
 
 function render(child: ReturnType<typeof createElement>) {
     return renderInDocument(
@@ -844,14 +849,9 @@ test.each([
     [
         'one from Drive',
         async (media: Media, editor: InstanceType<typeof Editor>) => {
-            const copied = spyOn(globalThis, 'fetch').mockImplementation(
-                Object.assign(async () => Response.json({ copies: [{ ...path, name: 'logo-3.png' }], failed: [] }), {
-                    preconnect: fetch.preconnect,
-                }),
-            );
+            answerRequests(async () => Response.json({ copies: [{ ...path, name: 'logo-3.png' }], failed: [] }));
             const logoPath = drivePath({ name: 'logo.png', mimeType: 'image/png' });
             await act(async () => media.replaceFromDrive(() => editor, [logoPath]));
-            copied.mockImplementation(answerEmpty);
         },
     ],
 ])('Replace image with %s drops the size and the crop and keeps the flips', async (_from, replace) => {
@@ -882,11 +882,7 @@ const INSERTS: [string, (media: Media, editor: InstanceType<typeof Editor>) => v
 test.each(INSERTS)(
     'undo takes out an image %s that took a while to store, and redo brings it back under its stored name',
     async (_from, insert) => {
-        const copied = spyOn(globalThis, 'fetch').mockImplementation(
-            Object.assign(async () => Response.json({ copies: [{ ...path, name: 'logo-5.png' }], failed: [] }), {
-                preconnect: fetch.preconnect,
-            }),
-        );
+        answerRequests(async () => Response.json({ copies: [{ ...path, name: 'logo-5.png' }], failed: [] }));
         const { editor, media, undoManager } = await renderBody();
         act(() => insert(media, editor));
         expect(figureNames(editor.state.doc)).toEqual([expect.stringMatching(/^pending:/)]);
@@ -899,30 +895,22 @@ test.each(INSERTS)(
         expect(figureNames(editor.state.doc)).toEqual([]);
         await act(async () => editor.commands.redo());
         expect(figureNames(editor.state.doc)).toEqual(['logo-5.png']);
-        copied.mockImplementation(answerEmpty);
     },
 );
 
 test('a pasted image whose file is not stored is taken out', async () => {
-    const refused = spyOn(globalThis, 'fetch').mockImplementation(
-        Object.assign(async () => new Response(null, { status: 404 }), { preconnect: fetch.preconnect }),
-    );
+    answerRequests(async () => new Response(null, { status: 404 }));
     const { editor } = await renderBody();
     act(() => pasteLogoItem(editor));
     expect(figureNames(editor.state.doc)).toHaveLength(1);
     await waitUntil(() => figureNames(editor.state.doc).length === 0, 'the figure to go');
-    refused.mockImplementation(answerEmpty);
 });
 
 // The picture writes its width as it loads, which has to fall in the insert's undo step.
 test('one undo takes out an image from Drive whose picture loads right away', async () => {
     const stored = drivePath({ name: 'logo-8.png', mimeType: 'image/png' });
-    const answered = spyOn(globalThis, 'fetch').mockImplementation(
-        Object.assign(
-            async (_url: unknown, init?: RequestInit) =>
-                Response.json(init?.method === 'POST' ? { copies: [stored], failed: [] } : [stored]),
-            { preconnect: fetch.preconnect },
-        ),
+    answerRequests(async (_url, init) =>
+        Response.json(init?.method === 'POST' ? { copies: [stored], failed: [] } : [stored]),
     );
     const { editor, media, undoManager } = await renderBody();
     const unmountBody = unmount;
@@ -943,7 +931,6 @@ test('one undo takes out an image from Drive whose picture loads right away', as
     expect(editor.state.doc.nodeAt(1)?.attrs).toMatchObject({ mediaName: 'logo-8.png', width: 200 });
     await act(async () => editor.commands.undo());
     expect(figureNames(editor.state.doc)).toEqual([]);
-    answered.mockImplementation(answerEmpty);
 });
 
 test('one undo of Replace image brings the old picture back with its size and crop, and redo the new one', async () => {
@@ -1123,15 +1110,10 @@ test.each<[string, (notes: Notes) => Promise<void>]>([
 ])('a pasted image stays in its note when that %s before the file is stored', async (_when, leave) => {
     const { promise: answered, resolve: answer } = Promise.withResolvers<void>();
     const stored = { ...path, name: 'logo-7.png' };
-    const fetched = spyOn(globalThis, 'fetch').mockImplementation(
-        Object.assign(
-            async () => {
-                await answered;
-                return Response.json({ copies: [stored], failed: [] });
-            },
-            { preconnect: fetch.preconnect },
-        ),
-    );
+    answerRequests(async () => {
+        await answered;
+        return Response.json({ copies: [stored], failed: [] });
+    });
     const notes = await renderNotes();
     await act(async () => pasteLogoItem(notes.note));
     await leave(notes);
@@ -1141,7 +1123,6 @@ test.each<[string, (notes: Notes) => Promise<void>]>([
         return notes.notes()[0].figures.includes(stored.name);
     }, 'the stored name in the first note');
     expect(notes.notes().map(({ figures }) => figures)).toEqual([[stored.name], []]);
-    fetched.mockImplementation(answerEmpty);
 });
 
 // An owner who makes a writer a viewer, or a viewer a writer, changes what the open tab can do now: TipTap keeps an

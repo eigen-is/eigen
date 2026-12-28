@@ -4,7 +4,7 @@
 
 import { newChartSpecParts } from '@workspace/lib/charts';
 import { clipboardTextItemHasContent, needsReUpload, readClipboardBox } from '@workspace/lib/clipboard';
-import { PENDING_PREFIX } from '@workspace/lib/drive';
+import { pendingMediaName } from '@workspace/lib/drive';
 import { textToParagraphHtml } from '@workspace/lib/html';
 import { sanitizeToLightEditorHtml } from '@workspace/lib/html-dom';
 import type { EigenClipboardImageItem, EigenClipboardItem } from '@workspace/lib/types/clipboard';
@@ -49,7 +49,7 @@ export function planElementsPaste(
             // An image from another media/ folder, or naming none, is uploaded again here; a failed upload drops it.
             if (needsReUpload(item.sourceParentId, mediaFolderId)) {
                 // Optimistic add under a pending name; the hook swaps the real one in once it lands.
-                partial.mediaName = `${PENDING_PREFIX}${crypto.randomUUID()}`;
+                partial.mediaName = pendingMediaName();
                 plan.crossMount.push({ index: plan.partials.length, item });
             }
         }
@@ -99,7 +99,7 @@ export function planForeignPaste(
                 height,
                 angle,
                 // Added at once under a pending name. The hook swaps the real name in once the upload lands.
-                mediaName: crossMount ? `${PENDING_PREFIX}${crypto.randomUUID()}` : item.mediaName,
+                mediaName: crossMount ? pendingMediaName() : item.mediaName,
                 // The item's box is what shows, stretched or cropped, so the picture fills it.
                 objectFit: 'fill',
                 ...(item.crop && { crop: item.crop }),

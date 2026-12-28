@@ -8,7 +8,7 @@ import { docEditorOptions } from '../../components/docs/doc-editor';
 
 type Options = Parameters<typeof docEditorOptions>[0];
 
-const NO_MEDIA: ReturnType<Options['media']> = {
+export const NO_MEDIA: ReturnType<Options['media']> = {
     mediaFolderId: 'media',
     resolveMediaPath: () => undefined,
     uploadImage: async () => {},

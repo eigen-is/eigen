@@ -13,17 +13,7 @@ const Y = await import('yjs');
 const { Editor } = await import('@tiptap/react');
 const { docEditorOptions } = await import('../../../../components/docs/doc-editor');
 const { createDocUndoManager } = await import('../../../../components/docs/page-setup');
-
-const media = {
-    mediaFolderId: 'media',
-    resolveMediaPath: () => undefined,
-    uploadImage: async () => {},
-    uploadSvg: async () => {},
-    insertFromDrive: async () => {},
-    replaceImage: async () => {},
-    replaceFromDrive: async () => {},
-    pastedMediaName: () => '',
-};
+const { NO_MEDIA } = await import('../../../fixtures/doc-editor');
 
 const editors: InstanceType<typeof Editor>[] = [];
 afterEach(() => {
@@ -47,7 +37,7 @@ function body(doc = new Y.Doc(), editable = true) {
                 onJump: (pos) => jumps.push(pos),
                 onContextMenu: (target, pos) => menus.push([target, pos]),
             },
-            media: () => media,
+            media: () => NO_MEDIA,
             editor: () => editor,
         }),
     });

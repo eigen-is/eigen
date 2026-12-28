@@ -19,22 +19,11 @@ const { CommentMark } = await import('../../../../components/docs/extensions/com
 const { TextBoxContext } = await import('../../../../components/docs/extensions/text-box');
 const { useOpenStory } = await import('../../../../components/docs/hooks/use-open-story');
 const { drawsStory } = await import('../../../../components/docs/extensions/story');
-const { linkedDocs } = await import('../../../fixtures/doc-editor');
+const { linkedDocs, NO_MEDIA } = await import('../../../fixtures/doc-editor');
 
 type TestEditor = InstanceType<typeof Editor>;
 type Target = Parameters<typeof docEditorOptions>[0]['target'];
 type Session = ReturnType<typeof useOpenStory>;
-
-const media = {
-    mediaFolderId: 'media',
-    resolveMediaPath: () => undefined,
-    uploadImage: async () => {},
-    uploadSvg: async () => {},
-    insertFromDrive: async () => {},
-    replaceImage: async () => {},
-    replaceFromDrive: async () => {},
-    pastedMediaName: () => '',
-};
 
 const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
@@ -56,7 +45,7 @@ function mount(
             coarsePointer: false,
             textBox: { onOpen },
             extensions: 'body' in target ? [] : [CommentMark],
-            media: () => media,
+            media: () => NO_MEDIA,
             editor: () => editor,
         }),
     });

@@ -11,7 +11,9 @@ import { renderHook } from '../../render-hook';
 // react-dom needs a DOM to render the provider into.
 installHappyDom();
 
-const { MediaResolverProvider, PENDING_PREFIX, useMediaResolver } = await import('../../../core/drive/media-resolver');
+const { MediaResolverProvider, pendingMediaName, useMediaResolver } = await import(
+    '../../../core/drive/media-resolver'
+);
 
 // A document without a media folder: nothing it names can resolve, and nothing is fetched.
 async function resolverWithoutMediaFolder() {
@@ -31,7 +33,7 @@ describe('isMediaMissing', () => {
 
     test('an upload still pending in this tab never reads missing', async () => {
         const { latest, unmount } = await resolverWithoutMediaFolder();
-        expect(latest.isMediaMissing(`${PENDING_PREFIX}upload-1`)).toBe(false);
+        expect(latest.isMediaMissing(pendingMediaName())).toBe(false);
         await unmount();
     });
 });

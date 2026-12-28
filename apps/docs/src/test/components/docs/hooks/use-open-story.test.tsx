@@ -18,20 +18,10 @@ const { docEditorOptions } = await import('../../../../components/docs/doc-edito
 const { createDocUndoManager } = await import('../../../../components/docs/page-setup');
 const { useOpenStory } = await import('../../../../components/docs/hooks/use-open-story');
 const { CommentMark, updateCommentDecorations } = await import('../../../../components/docs/extensions/comment-mark');
+const { NO_MEDIA } = await import('../../../fixtures/doc-editor');
 
 type TestEditor = InstanceType<typeof Editor>;
 type Target = Parameters<typeof docEditorOptions>[0]['target'];
-
-const media = {
-    mediaFolderId: 'media',
-    resolveMediaPath: () => undefined,
-    uploadImage: async () => {},
-    uploadSvg: async () => {},
-    insertFromDrive: async () => {},
-    replaceImage: async () => {},
-    replaceFromDrive: async () => {},
-    pastedMediaName: () => '',
-};
 
 const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
@@ -52,7 +42,7 @@ function mount(
             caret: null,
             coarsePointer: false,
             extensions,
-            media: () => media,
+            media: () => NO_MEDIA,
             editor: () => editor,
         }),
     });

@@ -25,7 +25,6 @@ import {
     writeCommentCardIds,
 } from '@workspace/lib/docs/eigendoc';
 import type { CommentHover } from '@workspace/lib/types/comments';
-import { truncateText } from '@workspace/lib/validation';
 import { cn } from '@workspace/ui/lib/utils';
 import type React from 'react';
 import { proseMirrorKey } from './prosemirror-key';
@@ -195,7 +194,7 @@ export function commentAnchorText(doc: Node, from: number, to: number): string {
         else if (takesComment(node, parent)) text += node.textBetween(Math.max(0, from - pos), to - pos);
         return !isStoryNode(node.type.name);
     });
-    return truncateText(text.replace(/\s+/g, ' ').trim(), 100);
+    return text.replace(/\s+/g, ' ').trim();
 }
 
 function buildDecorations(doc: Node, { resolvedIds, colorMap, openId }: CommentColors): DecorationSet {
