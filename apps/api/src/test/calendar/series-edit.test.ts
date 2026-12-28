@@ -632,6 +632,185 @@ describe('A rule kept on a series that moves to another day', () => {
     });
 });
 
+describe('A monthly or yearly series moved by one of its dates', () => {
+    // Every date the calendar shows from December 2026 on, as a day in UTC.
+    async function datesOf(o: Organizer): Promise<string[]> {
+        const [from, to] = [new Date('2026-12-01T00:00:00Z'), new Date('2030-01-01T00:00:00Z')];
+        const rows = occurrencesOf(await o.calendar.getEventsInRange(from, to, o.calendarId));
+        return rows.map((row) => recurrenceKeyIn(row.startTime, null));
+    }
+    const at = (day: string) => ({
+        startTime: new Date(`${day}T09:00:00Z`),
+        endTime: new Date(`${day}T10:00:00Z`),
+    });
+
+    test.each([
+        [
+            'every third month on the 28th, to the 1st',
+            '2027-01-28',
+            'FREQ=MONTHLY;INTERVAL=3;BYMONTHDAY=28;COUNT=4',
+            ['2027-04-28', '2027-05-01'],
+            ['2027-02-01', '2027-05-01', '2027-08-01', '2027-11-01'],
+        ],
+        [
+            'on the 1st until the middle of June, to the 28th',
+            '2027-01-01',
+            'FREQ=MONTHLY;BYMONTHDAY=1;UNTIL=20270615T215959Z',
+            ['2027-03-01', '2027-02-28'],
+            ['2026-12-28', '2027-01-28', '2027-02-28', '2027-03-28', '2027-04-28', '2027-05-28'],
+        ],
+        [
+            'on the last Monday, to the first one',
+            '2027-03-29',
+            'FREQ=MONTHLY;BYDAY=-1MO;UNTIL=20270831T215959Z',
+            ['2027-03-29', '2027-03-01'],
+            ['2027-03-01', '2027-04-05', '2027-05-03', '2027-06-07', '2027-07-05', '2027-08-02'],
+        ],
+        [
+            'on the first Tuesday of June, to the last Monday of May',
+            '2027-06-01',
+            'FREQ=YEARLY;BYMONTH=6;BYDAY=+1TU;COUNT=3',
+            ['2028-06-06', '2028-05-29'],
+            ['2027-05-31', '2028-05-29', '2029-05-28'],
+        ],
+        [
+            'on a day its rule leaves out, over the end of a year',
+            '2027-01-01',
+            'FREQ=YEARLY;COUNT=3',
+            ['2028-01-01', '2027-12-30'],
+            ['2026-12-30', '2027-12-30', '2028-12-30'],
+        ],
+        [
+            'in four months of the year',
+            '2027-01-01',
+            'FREQ=MONTHLY;BYMONTH=1,4,7,10;BYMONTHDAY=1;COUNT=4',
+            ['2027-04-01', '2027-03-28'],
+            ['2026-12-28', '2027-03-28', '2027-06-28', '2027-09-28'],
+        ],
+        [
+            'on the second Monday as Outlook writes it, to the third Wednesday',
+            '2026-12-14',
+            'FREQ=MONTHLY;BYDAY=MO;BYSETPOS=2;COUNT=3',
+            ['2026-12-14', '2026-12-16'],
+            ['2026-12-16', '2027-01-20', '2027-02-17'],
+        ],
+        [
+            'to the 31st, which April has not',
+            '2027-01-30',
+            'FREQ=MONTHLY;BYMONTHDAY=30;UNTIL=20270530T215959Z',
+            ['2027-03-30', '2027-03-31'],
+            ['2027-01-31', '2027-03-31', '2027-05-31'],
+        ],
+    ])('%s', async (_, start, rrule, [occurrence, moved], expected) => {
+        const o = await organizer();
+        const { id } = await series(o, { ...at(start), rrule });
+        await update(o, id, { scope: 'all', occurrence, ...at(moved) });
+        expect(await datesOf(o)).toEqual(expected);
+    });
+
+    test('an edited and a deleted date go along in their own months', async () => {
+        const o = await organizer();
+        const rrule = 'FREQ=MONTHLY;BYMONTHDAY=28;COUNT=5';
+        const { id } = await series(o, { ...at('2027-01-28'), timezone: 'UTC', rrule });
+        await update(o, id, { scope: 'this', occurrence: '2027-02-28', title: 'Renamed' });
+        await remove(o, id, 'this', '2027-03-28');
+        await update(o, id, { scope: 'all', occurrence: '2027-04-28', ...at('2027-05-01') });
+        expect(await datesOf(o)).toEqual(['2027-02-01', '2027-03-01', '2027-05-01', '2027-06-01']);
+        const renamed = findOrFail(storedEvents(o.calendar, o.calendarId), (row) => row.title === 'Renamed');
+        expect([renamed.recurrenceDate, renamed.startTime]).toEqual(['2027-03-01', at('2027-03-01').startTime]);
+    });
+
+    test('a date moved by hand before moves the series only as far as it goes now', async () => {
+        const o = await organizer();
+        const { id } = await series(o, { ...at('2027-01-15'), rrule: 'FREQ=MONTHLY;BYMONTHDAY=15;COUNT=4' });
+        await update(o, id, { scope: 'this', occurrence: '2027-03-15', ...at('2027-03-17') });
+        await update(o, id, { scope: 'all', occurrence: '2027-03-15', ...at('2027-03-18') });
+        expect(await datesOf(o)).toEqual(['2027-01-16', '2027-02-16', '2027-03-18', '2027-04-16']);
+    });
+
+    test('the date the user moved stays in a series that ends after a number of times', async () => {
+        const o = await organizer();
+        // March, May, July and August have a 31st, and on the 8th four times end in July.
+        const { id } = await series(o, { ...at('2027-03-31'), rrule: 'FREQ=MONTHLY;BYMONTHDAY=31;COUNT=4' });
+        await update(o, id, { scope: 'this', occurrence: '2027-08-31', title: 'Renamed' });
+        await update(o, id, { scope: 'all', occurrence: '2027-08-31', ...at('2027-09-08') });
+        expect(await datesOf(o)).toEqual([
+            '2027-04-08',
+            '2027-05-08',
+            '2027-06-08',
+            '2027-07-08',
+            '2027-08-08',
+            '2027-09-08',
+        ]);
+        const renamed = findOrFail(storedEvents(o.calendar, o.calendarId), (row) => row.title === 'Renamed');
+        expect(renamed.recurrenceDate).toBe('2027-09-08');
+    });
+
+    test('an edited date the rule does not name moves alone', async () => {
+        const o = await organizer();
+        const { id } = await importedSeries(o, 'FREQ=MONTHLY;BYMONTHDAY=4;COUNT=3', ['20270320']);
+        await update(o, id, { scope: 'all', occurrence: '2027-03-20', ...at('2027-03-21') });
+        expect(await datesOf(o)).toEqual(['2027-01-04', '2027-02-04', '2027-03-04', '2027-03-21']);
+    });
+
+    test('a summer date moved over the end of a month keeps the clock time all year', async () => {
+        const o = await organizer();
+        const { id } = await series(o, { ...at('2027-01-01'), rrule: 'FREQ=MONTHLY;BYMONTHDAY=1;COUNT=8' });
+        const typed = { startTime: new Date('2027-06-28T09:30:00Z'), endTime: new Date('2027-06-28T10:30:00Z') };
+        await update(o, id, { scope: 'all', occurrence: '2027-07-01', ...typed });
+        const rows = occurrencesOf(
+            await o.calendar.getEventsInRange(
+                new Date('2026-12-01T00:00:00Z'),
+                new Date('2028-01-01T00:00:00Z'),
+                o.calendarId,
+            ),
+        );
+        // 11:30 in Amsterdam is 10:30 UTC in winter and 9:30 in summer, which starts on 28 March.
+        expect(rows.map((row) => row.startTime.toISOString().slice(0, 16))).toEqual([
+            '2026-12-28T10:30',
+            '2027-01-28T10:30',
+            '2027-02-28T10:30',
+            '2027-03-28T09:30',
+            '2027-04-28T09:30',
+            '2027-05-28T09:30',
+            '2027-06-28T09:30',
+            '2027-07-28T09:30',
+        ]);
+    });
+
+    test('a move and a switch to all-day in one save keep the dates and the end', async () => {
+        const o = await organizer();
+        const { id } = await series(o, {
+            // 21:00 on the 1st in New York, which is the 2nd in UTC.
+            startTime: new Date('2027-01-02T02:00:00Z'),
+            endTime: new Date('2027-01-02T03:00:00Z'),
+            timezone: NEW_YORK,
+            rrule: 'FREQ=MONTHLY;BYMONTHDAY=1;UNTIL=20270502T035959Z',
+        });
+        await update(o, id, {
+            scope: 'all',
+            occurrence: '2027-03-01',
+            startTime: new Date('2027-02-28T00:00:00Z'),
+            endTime: new Date('2027-03-01T00:00:00Z'),
+            allDay: true,
+            timezone: null,
+        });
+        expect(await datesOf(o)).toEqual(['2026-12-28', '2027-01-28', '2027-02-28', '2027-03-28', '2027-04-28']);
+        expect((await files(o, 'DTSTART', 'RRULE')).flat()).toEqual([
+            'DTSTART;VALUE=DATE:20261228',
+            'RRULE:FREQ=MONTHLY;BYMONTHDAY=28;UNTIL=20270430',
+        ]);
+    });
+
+    test('a series from before 1970 moved by an hour stays on its day', async () => {
+        const o = await organizer();
+        const { id } = await series(o, { ...at('1950-06-15'), rrule: 'FREQ=YEARLY;BYMONTH=6;BYMONTHDAY=15' });
+        const typed = { startTime: new Date('2027-06-15T10:00:00Z'), endTime: new Date('2027-06-15T11:00:00Z') };
+        await update(o, id, { scope: 'all', occurrence: '2027-06-15', ...typed });
+        expect((await files(o, 'DTSTART;TZID')).flat()).toEqual([`DTSTART;TZID=${TZ}:19500615T120000`]);
+    });
+});
+
 describe('A rule picked on one date of a series', () => {
     test('from a date moved to Friday, a COUNT leaves the series its first Thursday', async () => {
         const o = await organizer();

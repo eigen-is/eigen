@@ -2,11 +2,9 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import { occurrencesOf } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent } from '@workspace/lib/types/calendar';
 import type { Calendar } from '../../lib/calendar/calendar';
-import { shiftRRuleDays } from '../../lib/calendar/recurrence';
 import type { CreateEventRequest, EventPatchRequest } from '../../lib/calendar/types';
 import { getHome } from '../../lib/home';
 import { parseIcs } from '../../lib/ical';
-import { seriesDay } from '../../lib/ical/wall-clock';
 import * as mailer from '../../lib/mailer/mailer';
 import type { User } from '../../lib/user';
 import { defaultCalendarId, makeCalendar, putResource, resourceTextOf, storedEvents } from '../calendar-test-helpers';
@@ -112,19 +110,12 @@ async function editedSeries(o: Organizer): Promise<CalendarEvent> {
     return findOrFail(await o.calendar.getEventsByUid(master.uid), (e) => e.id === master.id);
 }
 
-// "All events" as Edit event saves it: the new times, the zone, and the rule moved with the start.
+// "All events" as Edit event saves it: the new times and zone, and a rule only when the user picked one.
 async function moveSeries(o: Organizer, opened: CalendarEvent, to: Partial<CalendarEvent>): Promise<CalendarEvent> {
     const master = findOrFail(await o.calendar.getEventsByUid(opened.uid), (e) => e.id === opened.id);
-    const moved = { ...master, ...to };
-    const rrule = master.rrule && shiftRRuleDays(master.rrule, seriesDay(master), seriesDay(moved), master, moved);
-    const { startTime, endTime, allDay, timezone } = moved;
-    return o.calendar.updateEvent(
-        o.calendarId,
-        master.id,
-        { startTime, endTime, allDay, timezone, rrule },
-        o.user,
-        master.etag,
-    );
+    const { startTime, endTime, allDay, timezone } = { ...master, ...to };
+    const typed = { startTime, endTime, allDay, timezone, rrule: to.rrule };
+    return o.calendar.updateEvent(o.calendarId, master.id, typed, o.user, master.etag);
 }
 
 const TWO_DAYS_LATER = [
@@ -580,6 +571,37 @@ describe("A guest's copy of a moved series holds the organizer's dates", () => {
             for (const message of await requests(1)) await deliver(message);
             expect(await shown(o.calendar, o.calendarId)).toEqual(TWO_DAYS_LATER);
             expect(await shown(guest.calendar, guest.calendarId)).toEqual(TWO_DAYS_LATER);
+        } finally {
+            sent.mockRestore();
+        }
+    });
+
+    test('a mailed guest follows a monthly series over the end of a month', async () => {
+        const { o, guest, sent, requests, deliver } = await mailedPair();
+        try {
+            const monthly = await series(o, {
+                startTime: new Date('2027-01-28T09:00:00Z'),
+                endTime: new Date('2027-01-28T10:00:00Z'),
+                rrule: 'FREQ=MONTHLY;INTERVAL=3;BYMONTHDAY=28;COUNT=4',
+                timezone: 'UTC',
+            });
+            await except(o, monthly, '2027-07-28');
+            await except(o, monthly, '2027-10-28', { status: 'cancelled' });
+            await invite(
+                o,
+                findOrFail(await o.calendar.getEventsByUid(monthly.uid), (e) => e.id === monthly.id),
+            );
+            for (const message of await requests(1)) await deliver(message);
+            const typed = { startTime: new Date('2027-05-01T09:00:00Z'), endTime: new Date('2027-05-01T10:00:00Z') };
+            await o.calendar.updateEvent(o.calendarId, monthly.id, { occurrence: '2027-04-28', ...typed }, o.user);
+            for (const message of await requests(1)) await deliver(message);
+            const dates = [
+                '2027-02-01T09:00:00.000Z Weekly',
+                '2027-05-01T09:00:00.000Z Weekly',
+                '2027-08-01T09:00:00.000Z Renamed',
+            ];
+            expect(await shown(o.calendar, o.calendarId)).toEqual(dates);
+            expect(await shown(guest.calendar, guest.calendarId)).toEqual(dates);
         } finally {
             sent.mockRestore();
         }

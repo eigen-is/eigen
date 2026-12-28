@@ -19,7 +19,7 @@ import {
     seriesDay,
 } from '../ical/wall-clock';
 import { eventForResource, validateEventInput } from './event-input';
-import { daysAlong, isSeriesMove, seriesMoves, settleRule, shiftRRuleDays, truncateRRule } from './recurrence';
+import { isSeriesMove, movedRule, seriesMoves, settleRule, truncateRRule } from './recurrence';
 import { dateOf } from './series';
 import type { CreateEventArgs, Series } from './types';
 
@@ -162,32 +162,39 @@ function seriesEdits(
     const timezone = allDay ? null : to.timezone === date.timezone ? master.timezone : to.timezone;
     const zone = (at: Pick<CalendarEvent, 'allDay'>) => (at.allDay ? 'UTC' : (timezone ?? master.timezone ?? 'UTC'));
     const wall = (at: Pick<CalendarEvent, 'startTime' | 'allDay'>) => wallClockDate(at.startTime, zone(at)).getTime();
+    const dayOf = (time: number) => Math.floor(time / DAY_MS) * DAY_MS;
     const [was, now, held] = [wall(date), wall(to), wall(master)];
-    const clocks = (now - was) % DAY_MS !== 0 || to.allDay !== date.allDay;
-    const typedDays = now - (now % DAY_MS) - (was - (was % DAY_MS));
-    const [fromDay, toDay] = [seriesDay(date), seriesDay(to)];
+    const clockOf = (time: number) => time - dayOf(time);
+    const typedDays = dayOf(now) - dayOf(was);
+    const clock = clockOf(now) !== clockOf(was) || to.allDay !== date.allDay ? clockOf(now) : clockOf(held);
+    const switched = allDay !== master.allDay || timezone !== master.timezone;
     const picked = typed.rrule !== stored.rrule && typed.rrule;
+    // The move of the date's slot, since a date on a day of its own hands on only what the user typed now.
+    const first = seriesDay(master);
+    const slot = key ? { ...master, ...computeOccurrenceTimes(master, key) } : master;
+    const move = { from: key ? new Date(key) : first, to: new Date(dayOf(wall(slot)) + typedDays) };
     // The series' own first date takes the start where the user puts it, whatever days its rule keeps.
     const isFirst = !key || key === occurrenceDateToString(seriesDay(stored));
-    const days =
-        picked || isFirst || !master.rrule ? typedDays : daysAlong(master.rrule, fromDay, typedDays / DAY_MS) * DAY_MS;
-    const shift = days + (clocks ? (now % DAY_MS) - (held % DAY_MS) : 0);
+    const isMoved = typedDays !== 0 || clock !== clockOf(held) || switched;
+    const kept =
+        isMoved && !picked && master.rrule
+            ? movedRule(master.rrule, master, { allDay, timezone }, move, isFirst)
+            : null;
+    const wallStart = (kept ? kept.start.getTime() : dayOf(held) + typedDays) + clock;
     // A series nothing moved keeps its instant, which a wall clock can't always name twice.
     const startTime =
-        shift || allDay !== master.allDay || timezone !== master.timezone
-            ? fromWallClock(new Date(held + shift), zone({ allDay }))
-            : master.startTime;
+        wallStart === held && !switched ? master.startTime : fromWallClock(new Date(wallStart), zone({ allDay }));
     const lengthOf = (event: Pick<CalendarEvent, 'startTime' | 'endTime'>) =>
         event.endTime.getTime() - event.startTime.getTime();
     const typedLength = typed.endTime ? typed.endTime.getTime() - to.startTime.getTime() : lengthOf(date);
     const endTime = new Date(startTime.getTime() + (typedLength === lengthOf(date) ? lengthOf(master) : typedLength));
-    const slot = { startTime, endTime, allDay, timezone };
-    const rrule = picked || (master.rrule && shiftRRuleDays(master.rrule, fromDay, toDay, master, slot));
-    validateEventInput({ startTime, endTime, rrule });
+    const placed = { startTime, endTime, allDay, timezone, rrule: picked || (kept?.rrule ?? master.rrule) };
+    validateEventInput(placed);
     // An imported start its rule leaves out stays where it is until the user moves the series or picks a rule.
-    const after = picked || days ? settleRule({ ...slot, rrule }, !picked) : { ...slot, rrule };
+    const isPlaced = !picked && seriesDay(placed).getTime() === first.getTime();
+    const after = isPlaced ? placed : settleRule(placed);
     const { moves, patches } = isSeriesMove(master, after)
-        ? seriesMoves(series, yields, after, slot, !!picked)
+        ? seriesMoves(series, yields, after, move, !!picked)
         : { moves: new Map<string, string | null>(), patches: new Map<string, EventPatch>() };
     const attendees = typed.data?.attendees;
     const patch = {
