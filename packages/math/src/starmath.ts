@@ -3,10 +3,11 @@
 // MathML, such as an arrow over two letters. ONLYOFFICE reads it too, so only words both know are written. Nothing
 // reads it back, as the MathML holds the equation.
 
+import { MathError } from './error';
 import { LATEX_COMMANDS } from './latex-commands';
 import { ACCENTS, LARGE_OPERATORS, MINUS, PRIME, toAlphanumeric } from './notation';
 import type { MathNode, MathRow, MathSpace, MathToken } from './tree';
-import { casesOf, defaultVariant, hexColor, isCluster } from './tree';
+import { casesOf, defaultVariant, hexColor, isCluster, MATH_LIMITS } from './tree';
 import { checkedXml } from './xml';
 
 // StarMath's word for the character a LaTeX command draws: `same` lists the commands it shares the name of.
@@ -215,9 +216,12 @@ function writeEnclose({ notation, body }: Extract<MathNode, { kind: 'enclose' }>
     return lines + fenced;
 }
 
-// The alignments repeat over the columns. StarMath takes as many cells in every row.
+// The alignments repeat over the columns. StarMath takes as many cells in every row, so a short table with one long row
+// writes far more cells than its tree holds.
 function writeTable({ rows }: Extract<MathNode, { kind: 'table' }>, alignments: readonly string[]): string {
     const columns = Math.max(1, ...rows.map((cells) => cells.length));
+    if (rows.length * columns > MATH_LIMITS.size)
+        throw new MathError(`A table in StarMath holds at most ${MATH_LIMITS.size} cells`);
     const written = rows.map((cells) =>
         Array.from(
             { length: columns },
@@ -282,7 +286,7 @@ function writeNode(node: MathNode): string {
     }
 }
 
-// As every writer, it refuses a character XML can't hold rather than pass it on.
+// As every writer, it refuses a character XML can't hold rather than pass it on, and a table too large once filled.
 export function writeStarMath(row: MathRow): string {
     return checkedXml(writeRow(row));
 }

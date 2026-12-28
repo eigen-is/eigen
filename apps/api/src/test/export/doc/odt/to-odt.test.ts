@@ -414,6 +414,15 @@ describe('an equation', () => {
         expect(objects).toEqual([present(parseXml(xml), 'the equation')]);
     });
 
+    test('a matrix too large once StarMath fills its rows is its MathML alone, beside the rest of the document', () => {
+        const cells = (count: number) => `<mtr>${'<mtd></mtd>'.repeat(count)}</mtr>`;
+        const mathml = `<math xmlns="http://www.w3.org/1998/Math/MathML"><mtable>${cells(1300)}${cells(1).repeat(299)}</mtable></math>`;
+        const written = write([{ type: 'paragraph', content: [text('a'), { type: 'equation', attrs: { mathml } }] }]);
+        expect(lines(written)).toEqual([['a', 1]]);
+        expect(written.objects).toEqual([present(parseXml(mathml), 'the equation')]);
+        expect(written.warnings).toEqual([]);
+    });
+
     test('each object has a folder of its own, whatever it shows', () => {
         const chart = { type: 'chart', attrs: { ...newChartSpecParts(fileSample('line')), ...FLAT_CHART_LOOK } };
         const { content } = write([{ type: 'paragraph', content: [equation(), chart, equation()] }]);

@@ -1,6 +1,6 @@
 # eigen|math⟩
 
-`@workspace/math` reads and writes equations. Every format reads into one tree of math nodes, and every format is written out of that tree: LaTeX, MathML and Word's OMML, plus a plain-text form and LibreOffice's StarMath, which are written only. A conversion is always a reader and then a writer, such as `writeMathml(readLatex(latex))`. The readers take untrusted input, check bounds as they build, and either return a tree every writer can write or throw a `MathError`. The package has no dependencies and uses no DOM, Bun or Node API, so it runs unchanged in a browser, a Worker, Bun and Node.
+`@workspace/math` reads and writes equations. Every format reads into one tree of math nodes, and every format is written out of that tree: LaTeX, MathML and Word's OMML, plus a plain-text form and LibreOffice's StarMath, which are written only. A conversion is always a reader and then a writer, such as `writeMathml(readLatex(latex))`. The readers take untrusted input, check bounds as they build, and either return a tree the writers can write or throw a `MathError`. The package has no dependencies and uses no DOM, Bun or Node API, so it runs unchanged in a browser, a Worker, Bun and Node.
 
 The design and every rule in depth: [MATH.md](../../docs/MATH.md).
 
@@ -171,7 +171,7 @@ Everything `src/index.ts` exports.
 
 ### Plain text
 
-- `writeStarMath(row: MathRow): string`: writes a tree in StarMath, the notation of LibreOffice's formula editor, such as `{a + b} over 2`.
+- `writeStarMath(row: MathRow): string`: writes a tree in StarMath, the notation of LibreOffice's formula editor, such as `{a + b} over 2`. Throws a `MathError` for a table of more than `MATH_LIMITS.size` cells once its rows are filled to the widest one.
 - `writeText(row: MathRow): string`: writes a tree on one line in a small subset of UnicodeMath, Word's linear format, such as `(a+b)/2`, `∑_(i=1)^n i` or `√(x+1)`.
 
 ### XML input
@@ -235,7 +235,7 @@ What is not supported:
 - **Zero dependencies.** The package imports no other package and no runtime API. Its `tsconfig.json` has `lib: ["ESNext"]` and no `types`, so a DOM, Bun or Node call fails the typecheck, and a Biome rule forbids any import from outside the package. The tests alone use Bun's types and happy-dom.
 - **No XML parser.** A reader takes a `MathXmlElement` that its caller parsed, never a string, so the package parses no untrusted bytes. An element from the API's XML parser, built on Bun's, fits as it is. `fromDom` adapts a DOM element, typed by its shape, so the package needs no DOM types. A writer returns a string, escaping every value it writes, text and attribute alike.
 - **It stores nothing.** A caller keeps what a writer returns. When MathML carries a LaTeX annotation, the annotation is the source: a caller shows the tree and edits the annotation.
-- **Bounds.** Every reader counts as it builds. `MATH_LIMITS.depth` (32) caps the levels a reader walks, wrappers included, so deep nesting ends in a `MathError` and never in a stack overflow. `MATH_LIMITS.size` (4,000) caps the nodes, rows and characters. `marks` (30) caps the combining marks one character keeps. The caps `latexLength`, `mathmlLength`, `mathmlTags` and `mathmlQuotes` are set so whatever a reader admits, every writer can write and every reader can read back. Every reader and writer runs in linear time.
+- **Bounds.** Every reader counts as it builds. `MATH_LIMITS.depth` (32) caps the levels a reader walks, wrappers included, so deep nesting ends in a `MathError` and never in a stack overflow. `MATH_LIMITS.size` (4,000) caps the nodes, rows and characters. `marks` (30) caps the combining marks one character keeps. The caps `latexLength`, `mathmlLength`, `mathmlTags` and `mathmlQuotes` are set so whatever a reader admits, every writer can write and every reader can read back. Every reader and writer runs in linear time, but `writeStarMath` fills the rows of a table to the widest one, so it refuses a table that passes `size` cells.
 - **Errors.** `MathError` is the only error. A reader throws one at a bound or on a character XML can't hold. The LaTeX reader also throws on a syntax error and on a command or environment it doesn't know. The XML readers never throw on content they don't know: they read through it. A writer trusts the tree's types and checks no enum, but still throws on a character XML can't hold and when MathML would pass its caps. A caller that catches a refused equation can still show its text, with `readOmmlText` or `readMathmlLatex`.
 
 ### Bounds
