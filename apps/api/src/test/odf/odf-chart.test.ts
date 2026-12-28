@@ -64,9 +64,9 @@ describe('a kind Eigen has none of is refused by its name', () => {
         ['a ring among columns', { plot: series(B) + series(`${C} chart:class="chart:ring"`) }, 'Combo'],
         ['a pie among columns', { plot: series(B) + series(`${C} chart:class="chart:circle"`) }, 'Combo'],
         [
-            'rows of columns behind each other',
-            { styles: plotStyle('chart:three-dimensional="true" chart:deep="true"') },
-            '3-D Column',
+            'stacked lines with depth',
+            { kind: 'chart:line', styles: plotStyle('chart:stacked="true" chart:three-dimensional="true"') },
+            '3-D Stacked Line',
         ],
         ['stacked lines', { kind: 'chart:line', styles: plotStyle('chart:stacked="true"') }, 'Stacked Line'],
         ['shares as lines', { kind: 'chart:line', styles: plotStyle('chart:percentage="true"') }, '100% Stacked Line'],
@@ -102,10 +102,15 @@ describe('a kind Eigen has none of is refused by its name', () => {
         expect(read({ ...parts, title }, sheets)).toEqual({ unsupported: { title, name } });
     });
 
-    test('one series with depth is a flat one', () => {
-        const styles = plotStyle('chart:three-dimensional="true" chart:deep="true"');
-        expect(specOf({ plot: series(B), styles }).data.series).toHaveLength(1);
-    });
+    test.each(['chart:bar', 'chart:line', 'chart:area'])(
+        '%s with its series behind each other in depth is the flat one, and counts nothing',
+        (kind) => {
+            const styles = plotStyle('chart:three-dimensional="true" chart:deep="true"');
+            const deep = read({ kind, styles });
+            expect(deep).toHaveProperty('simplified', false);
+            expect(deep).toEqual(read({ kind }));
+        },
+    );
 });
 
 describe('the numbers a chart keeps', () => {

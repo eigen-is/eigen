@@ -357,12 +357,11 @@ function typeOf({ kind, series }: Parts): ChartType {
     return series.length > 0 ? (series[0].type ?? unsupported()) : own;
 }
 
-// Refuses what the spec can't draw as the file does: a pie beside another type, series one behind the other in depth,
-// bars on their side with anything but bars or on two axes, stacked lines without a column or an area, a value axis that
-// is logarithmic or runs back, and a second category axis that shows or runs the other way.
+// Refuses what the spec can't draw as the file does: a pie beside another type, bars on their side with anything but
+// bars or on two axes, stacked lines without a column or an area, a value axis that is logarithmic or runs back, and a
+// second category axis that shows or runs the other way. A chart with depth is drawn flat, as Office's are.
 function refusePlot({ axes, series, plot }: Parts, type: ChartType): void {
     const types = new Set(series.map((item) => item.type));
-    if (isOn(plot('chart:three-dimensional')) && isOn(plot('chart:deep')) && series.length > 1) unsupported();
     if (types.has(undefined) || (types.size > 1 && types.has('pie'))) unsupported();
     if (type === 'pie') return;
     const second = series.some(({ axis }) => axis === 'y2');
