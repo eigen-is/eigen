@@ -68,7 +68,7 @@ These gaps still have no proposal and no roadmap row:
 
 - **Security and admin:** an Advanced Protection mode, encryption at rest (an operator can encrypt the disk or bucket), end-to-end encryption, more than one mail domain, an org-wide mail log, and alerts on a possible break-in.
 - **Calendar and contacts:** sharing a calendar with outside people, rooms, booking pages, a contact card in Mail, and tasks with due dates.
-- **Sheets and slides:** pivot tables, protected ranges, slide layouts, speaker notes, a presenter view, tables on slides.
+- **Sheets and slides:** pivot tables, protected ranges, slide layouts, a presenter view, tables on slides.
 - **Video meetings:** video in Eigen itself. The calendar pack links events to an outside server instead.
 - **Chat:** threads (the `replyTo` column exists, with no interface), pinning, a list of a chat's files, mute, presence, formatting, code blocks, reactions, calls, custom emoji and retention.
 - **Platforms and integrations:** desktop and mobile apps, push notifications, Eigen as an identity provider, and webhooks into Chat.
@@ -282,15 +282,15 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 | # | Requirement | Eigen | What is there, what is missing | Plan |
 |---|---|---|---|---|
 | 147 | Create and edit presentations | Yes | [SLIDES.md](SLIDES.md) | |
-| 148 | Import, edit and export .pptx | Yes | A pptx table comes in as a placeholder box, and speaker notes are dropped | |
+| 148 | Import, edit and export .pptx | Yes | A pptx table comes in as a placeholder box | |
 | 149 | Import, edit and export .odp | No | | [ROADMAP.md P2](ROADMAP.md#documents-and-drive) "OpenDocument import and export" |
 | 150 | Export to PDF | Yes | | |
 | 151 | Text, images, shapes, tables and charts on slides | Partly | All but tables: slides have no table element | [CANVAS-TODO.md](CANVAS-TODO.md) "Slides: tables on a slide" |
 | 152 | Slide layouts | No | A new slide is blank; a pptx import flattens its layouts onto each slide | None |
-| 153 | Speaker notes | No | | [CANVAS-TODO.md](CANVAS-TODO.md) "Slides: speaker notes" |
+| 153 | Speaker notes | Yes | In the panel with nothing selected, and in pptx both ways | |
 | 154 | Present mode | Yes | Full screen, with click, keyboard and clicker | |
 | 155 | Comments | Yes | | |
-| 156 | A presenter view on a second screen | No | Present mode is one full-screen view | None |
+| 156 | A presenter view on a second screen | No | Present mode is one full-screen view | [CANVAS-TODO.md](CANVAS-TODO.md) "Slides: a presenter view" |
 | 157 | Import and reuse slides from other presentations | Partly | Import inserts the slides of a .pptx; slides can't be copied between Eigen decks | [CANVAS-TODO.md](CANVAS-TODO.md) "Slides: select, copy and paste slides in the rail" |
 
 ## Video meetings

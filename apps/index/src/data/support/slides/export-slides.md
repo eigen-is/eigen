@@ -5,7 +5,7 @@ type: how-to
 tags: [slides, export, powerpoint, pdf, download]
 related: [slides/get-started, slides/present]
 order: 90
-updated: 2026-12-13
+updated: 2026-12-28
 ---
 
 Download a presentation as a PowerPoint file, a PDF, or a web page. Each one includes every slide and the images you've added.
@@ -22,6 +22,6 @@ In Drive, right-click the presentation (or click its **⋮** button) and point t
 
 ## Pick a format
 
-- **PowerPoint** gives you one slide for each slide, with its text, shapes, images, and background. Open and edit it in PowerPoint, Google Slides, or LibreOffice Impress. After the download, a message says if anything was drawn simpler, for example "3 fills and 1 text box were simplified."
-- **PDF** gives you one page for each slide, the size of your slides.
-- **Web page** gives you a single `.html` file with all slides on one page. The images are inside the file, so it opens in any browser without an internet connection.
+- **PowerPoint** gives you one slide for each slide, with its text, shapes, images, background, and [speaker notes](/support/slides/create-and-edit#add-speaker-notes). Open and edit it in PowerPoint, Google Slides, or LibreOffice Impress. After the download, a message says if anything was drawn simpler, for example "3 fills and 1 text box were simplified."
+- **PDF** gives you one page for each slide, the size of your slides, without the speaker notes.
+- **Web page** gives you a single `.html` file with all slides on one page, without the speaker notes. The images are inside the file, so it opens in any browser without an internet connection.
