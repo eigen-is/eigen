@@ -56,8 +56,8 @@ type HomeMessage =
       }
     | { type: 'notification'; notification: NotificationPersistInput };
 
-// Every push still delivering. Most of them run after their request answered, so nobody waits for them. A delivery
-// opens its recipient's home, so a shutdown drains them first.
+// Every push still delivering and every mail handed to trackDelivery. Most run after their request answered, so nobody
+// waits for them. A push opens its recipient's home, so a shutdown drains them first.
 const deliveries = new Set<Promise<void>>();
 
 // Delivers to one home at a time. A failed delivery is logged and the other homes still get the message, so this
@@ -131,8 +131,8 @@ async function deliver(ownerId: string, message: HomeMessage): Promise<void> {
     }
 }
 
-// A caller that holds a push back until something else is done hands that wait in here, so a shutdown also waits for a
-// push that has not started yet.
+// A caller hands in a push it holds back until something else is done, or a mail its request doesn't wait for, so a
+// shutdown waits for those too.
 export function trackDelivery(delivery: Promise<void>): Promise<void> {
     deliveries.add(delivery);
     return delivery.finally(() => deliveries.delete(delivery));
