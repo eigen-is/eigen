@@ -43,8 +43,8 @@ import { declaredImageType } from '../../office-media';
 import { alignedIn, floatSide, inlineText, isFigureOnly, pictureSize, UNSIZED } from '../figures';
 import type { Item, ParagraphItem } from './assemble';
 import { isCaptionLike, paraOf } from './assemble';
-import { descendants, extentOf, loneGraphic, roundedInt, vmlPx, vmlStyle, wordAlternative } from './package';
-import type { Reader, Scope } from './paragraphs';
+import { descendants, extentOf, loneGraphic, roundedInt, vmlPx, vmlStyle, wordAlternative } from './lookup';
+import type { Reader, Scope } from './package';
 import { readBlocks } from './paragraphs';
 import type { RunContext } from './runs';
 import {

@@ -8,7 +8,7 @@ import type { XmlElement } from '../../../core/xml';
 import { hasXmlName, xmlAttr, xmlChild, xmlElements } from '../../../core/xml';
 import { A_NS, W_NS } from '../../../ooxml/ooxml';
 import { FONT_FAMILY } from '../../../ooxml/wordml';
-import { descendants, w, wChild } from './package';
+import { descendants, w, wChild } from './lookup';
 
 const MONOSPACE_FONT = bundledFontOfCategory('monospace');
 

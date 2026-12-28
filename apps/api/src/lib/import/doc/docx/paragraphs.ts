@@ -5,7 +5,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { JSONContent } from '@tiptap/core';
 import { DOCUMENT_FONT, readFontSize } from '@workspace/lib/constants/fonts';
-import type { NormalStyle, PageSetup } from '@workspace/lib/docs/eigendoc';
+import type { PageSetup } from '@workspace/lib/docs/eigendoc';
 import {
     flattenNestedStories,
     MAX_HEADING_LEVEL,
@@ -33,7 +33,6 @@ import {
     TWIPS_PER_PX,
 } from '../../../document/looks';
 import type { Lost } from '../../../document/transform/protocol';
-import type { DrawingTheme } from '../../../ooxml/drawingml';
 import { drawingTheme } from '../../../ooxml/drawingml';
 import { isAlternateContent, W_NS } from '../../../ooxml/ooxml';
 import type { Part } from '../../../ooxml/opc';
@@ -57,14 +56,11 @@ import { openingCheckbox, trimStart } from '../tasks';
 import { storyParagraphs } from '../text-boxes';
 import type { Item, ParagraphItem } from './assemble';
 import { assembleBlocks, paraOf } from './assemble';
-import type { DocxChart } from './drawings';
-import type { FontTable, Theme } from './fonts';
 import { byFace, fontMark, isMonospaceFont, latinFace, readFontTable, readTheme } from './fonts';
-import type { Numbering } from './numbering';
+import { descendants, twipsOf, w, wChild, wordAlternative } from './lookup';
 import { readNumbering } from './numbering';
-import type { DocxPackage } from './package';
-import { descendants, twipsOf, w, wChild, wordAlternative } from './package';
-import type { Field, OpenToc, Piece, RunContext, TocCut } from './runs';
+import type { DocxPackage, Reader, Scope } from './package';
+import type { OpenToc, Piece, RunContext, TocCut } from './runs';
 import { readInlines } from './runs';
 import type { DocxRunProps, ParaProps, Role } from './styles';
 import { mergePara, mergeRun, readParaProps, readRunProps, Styles } from './styles';
@@ -74,61 +70,6 @@ import { readTable } from './tables';
 // The elements that only wrap content, such as a content control's or a tracked insertion's: their children are read
 // in their place.
 export const WRAPPERS = new Set(['customXml', 'ins', 'moveTo', 'smartTag']);
-
-export type Reader = {
-    pkg: DocxPackage;
-    theme: Theme;
-    fontTable: FontTable;
-    styles: Styles;
-    numbering: Numbering;
-    // Named per import, so a replace's pictures land beside the ones a restored version names.
-    files: MediaFiles;
-    // Each note by type and id, its part beside it, and each as read at its depth: a note is read once per depth
-    // however often it is referenced. The notes being read, outermost first.
-    noteElements: Map<string, { part: Part; note: XmlElement }>;
-    notes: Map<string, { content: JSONContent[]; weight: number }>;
-    openNotes: string[];
-    fields: Field[];
-    // The table of contents whose result the walk is in, and each one the body holds, in document order.
-    openToc: OpenToc | undefined;
-    tocs: OpenToc[];
-    // The parts of a SmartArt's or a band's chart read: each is read once.
-    graphicParts: Set<string>;
-    // The theme's colors a chart's series take, and each chart part as read.
-    colors: DrawingTheme;
-    charts: Map<XmlElement, DocxChart>;
-    // The body's size in half-points, its complex script's, and its color, which no run needs a mark for.
-    bodySize: number;
-    bodySizeCs: number;
-    baseColor: string | undefined;
-    // The docx's Normal as the doc stores it, which a run in its font and a paragraph in its format need no mark for.
-    normal: NormalStyle;
-    // The doc holds one page, the body's final section's; its text column places anchors and caps widths.
-    page: PageSetup;
-    columnTwips: number;
-    columnPx: number;
-    // What the doc can't hold, by kind: SmartArt, whose graphic the schema can't hold, a chart that came in as words, an
-    // earlier section whose page differs from the doc's, a picture a band anchored, which it holds as a block figure,
-    // and what a band drops (a picture behind the text or a VML one, a letterhead or a watermark, a note reference).
-    lost: Lost;
-    publicOrigin: string | undefined;
-};
-
-// Per part: its relationships, the story it tells (only the body's breaks page, and only the body's pictures float), the
-// tables around it, the table style, the cell's width in px, whether the text sits on a fill the schema drops, the
-// cell fill drawn behind it, whether it is a shape's text, and whether a text box's.
-export type Scope = {
-    part: Part;
-    story: 'body' | 'note' | 'band';
-    tables: number;
-    tableRun?: DocxRunProps;
-    room?: number;
-    onFill?: boolean;
-    fill?: string;
-    inShape?: boolean;
-    // Inside a text box, whose paragraphs own no spacing and whose pictures draw in line.
-    box?: boolean;
-};
 
 export function createReader(
     pkg: DocxPackage,

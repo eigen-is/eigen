@@ -8,7 +8,7 @@ import { spellListNumber } from '../../../document/list-number';
 import { W_NS } from '../../../ooxml/ooxml';
 import { LIST_LEVELS, LIST_TYPES } from '../../../ooxml/wordml';
 import { symbolOf } from './fonts';
-import { onOff, roundedInt, w, wChild } from './package';
+import { onOff, roundedInt, w, wChild } from './lookup';
 import type { ParaProps, Styles } from './styles';
 import { MAX_CHAIN, readParaProps } from './styles';
 

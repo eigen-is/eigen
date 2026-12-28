@@ -29,8 +29,8 @@ import type { BoxLook } from '../text-boxes';
 import { meanPadding, textBoxNode } from '../text-boxes';
 import type { Item } from './assemble';
 import { assembleBlocks } from './assemble';
-import { descendants, extentOf, loneGraphic, roundedInt, vmlPx, vmlStyle } from './package';
-import type { Reader, Scope } from './paragraphs';
+import { descendants, extentOf, loneGraphic, roundedInt, vmlPx, vmlStyle } from './lookup';
+import type { Reader, Scope } from './package';
 
 // VML's v-text-anchor names the line first, as in middle-center: only that word is the box's vertical alignment.
 const VML_TEXT_ANCHORS = new Map<string, BoxLook['verticalAlign']>([

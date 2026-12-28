@@ -19,8 +19,8 @@ import { hoistAlignment, storedFill, storedSide } from '../table-cells';
 import { columnWidths, fillerCell, fittedColumns, MAX_MERGED_ROWS } from '../table-grid';
 import type { Item, ParagraphItem } from './assemble';
 import { assembleBlocks } from './assemble';
-import { onOff, roundedInt, twipsOf, w, wChild } from './package';
-import type { Reader, Scope } from './paragraphs';
+import { onOff, roundedInt, twipsOf, w, wChild } from './lookup';
+import type { Reader, Scope } from './package';
 import { readBlocks, WRAPPERS } from './paragraphs';
 import { mergeRun, shadingOf, tableBordersOf } from './styles';
 

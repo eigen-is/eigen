@@ -1,34 +1,32 @@
-// The docx package as the reader reads it: the document part and the parts it names, such as the styles, the
-// numbering and the final section's headers and footers. It also holds the caps a crafted file is held to, and the
-// helpers the reader's files share, such as WordprocessingML's attribute readers and VML's length reader.
+// The docx reader's frame: the package as it is read, which is the document part and the parts it names, such as the
+// styles and the final section's headers and footers, and the state one read carries. It also holds the caps a crafted
+// file is held to.
 
-import type { BandRoot } from '@workspace/lib/docs/eigendoc';
-import { BAND_ROOTS, bandEdge, FIRST_PAGE_BAND, TWIPS_PER_POINT } from '@workspace/lib/docs/eigendoc';
+import type { JSONContent } from '@tiptap/core';
+import type { BandRoot, NormalStyle, PageSetup } from '@workspace/lib/docs/eigendoc';
+import { BAND_ROOTS, bandEdge, FIRST_PAGE_BAND } from '@workspace/lib/docs/eigendoc';
 import type { Budget } from '../../../core/budget';
 import { budget, CHARS_PER_UNIT } from '../../../core/budget';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
-import { hasXmlName, xmlAttr, xmlChild, xmlElements } from '../../../core/xml';
+import { xmlAttr, xmlElements } from '../../../core/xml';
 import { optional } from '../../../core/xml-package';
 import type { ZipReader } from '../../../core/zip';
 import type { Lost } from '../../../document/transform/protocol';
-import {
-    A_NS,
-    alternativeFor,
-    EMU_PER_PX,
-    emu,
-    isAlternateContent,
-    isOnElement,
-    MAX_MEASURE_CHARS,
-    measure,
-    R_NS,
-    W_NS,
-} from '../../../ooxml/ooxml';
+import type { DrawingTheme } from '../../../ooxml/drawingml';
+import { R_NS, W_NS } from '../../../ooxml/ooxml';
 import type { OoxmlPackage, Part } from '../../../ooxml/opc';
 import { openPackage, relOfType } from '../../../ooxml/opc';
 import { WEB_VIEW } from '../../../ooxml/wordml';
+import type { MediaFiles } from '../../media';
 import { IMPORT_MESSAGES } from '../../messages';
 import { MAX_DOC_WEIGHT } from '../blocks';
+import type { DocxChart } from './drawings';
+import type { FontTable, Theme } from './fonts';
+import { descendants, onOff, w, wChild } from './lookup';
+import type { Numbering } from './numbering';
+import type { Field, OpenToc } from './runs';
+import type { DocxRunProps, Styles } from './styles';
 
 // A piece past a run's first is a node no tag counts, about 600 bytes held before the output is weighed; the corpus's
 // most is 1,055.
@@ -65,6 +63,61 @@ export type DocxPackage = {
     // A chart's read cost (chartCost), spent only when the allowance left covers it: one it can't is left out. Its spec
     // string still weighs in the output budget, so enough charts can refuse the document.
     charts: Budget;
+};
+
+export type Reader = {
+    pkg: DocxPackage;
+    theme: Theme;
+    fontTable: FontTable;
+    styles: Styles;
+    numbering: Numbering;
+    // Named per import, so a replace's pictures land beside the ones a restored version names.
+    files: MediaFiles;
+    // Each note by type and id, its part beside it, and each as read at its depth: a note is read once per depth
+    // however often it is referenced. The notes being read, outermost first.
+    noteElements: Map<string, { part: Part; note: XmlElement }>;
+    notes: Map<string, { content: JSONContent[]; weight: number }>;
+    openNotes: string[];
+    fields: Field[];
+    // The table of contents whose result the walk is in, and each one the body holds, in document order.
+    openToc: OpenToc | undefined;
+    tocs: OpenToc[];
+    // The parts of a SmartArt's or a band's chart read: each is read once.
+    graphicParts: Set<string>;
+    // The theme's colors a chart's series take, and each chart part as read.
+    colors: DrawingTheme;
+    charts: Map<XmlElement, DocxChart>;
+    // The body's size in half-points, its complex script's, and its color, which no run needs a mark for.
+    bodySize: number;
+    bodySizeCs: number;
+    baseColor: string | undefined;
+    // The docx's Normal as the doc stores it, which a run in its font and a paragraph in its format need no mark for.
+    normal: NormalStyle;
+    // The doc holds one page, the body's final section's; its text column places anchors and caps widths.
+    page: PageSetup;
+    columnTwips: number;
+    columnPx: number;
+    // What the doc can't hold, by kind: SmartArt, whose graphic the schema can't hold, a chart that came in as words, an
+    // earlier section whose page differs from the doc's, a picture a band anchored, which it holds as a block figure,
+    // and what a band drops (a picture behind the text or a VML one, a letterhead or a watermark, a note reference).
+    lost: Lost;
+    publicOrigin: string | undefined;
+};
+
+// Per part: its relationships, the story it tells (only the body's breaks page, and only the body's pictures float), the
+// tables around it, the table style, the cell's width in px, whether the text sits on a fill the schema drops, the
+// cell fill drawn behind it, whether it is a shape's text, and whether a text box's.
+export type Scope = {
+    part: Part;
+    story: 'body' | 'note' | 'band';
+    tables: number;
+    tableRun?: DocxRunProps;
+    room?: number;
+    onFill?: boolean;
+    fill?: string;
+    inShape?: boolean;
+    // Inside a text box, whose paragraphs own no spacing and whose pictures draw in line.
+    box?: boolean;
 };
 
 // Counts in `lost` the bands the file names that no doc holds: an even page's, which Word draws only with
@@ -138,112 +191,3 @@ const BAND_REFERENCES = new Map([
     ['headerReference', 'header'],
     ['footerReference', 'footer'],
 ]);
-
-// Requires names prefixes, not namespaces: Word's spellings of the namespaces this reader reads.
-const WORD_PREFIXES = new Set([
-    'w',
-    'w14',
-    'w15',
-    'wp',
-    'wp14',
-    'wps',
-    'wpg',
-    'wpc',
-    'a',
-    'a14',
-    'asvg',
-    'pic',
-    'v',
-    'o',
-    'w10',
-    'm',
-    'mc',
-    'r',
-]);
-
-export const wordAlternative = alternativeFor(WORD_PREFIXES);
-
-// ── WordprocessingML attributes ─────────────────────────────────────────────────────────────────────────────────
-
-export function w(element: XmlElement | undefined, local: string): string | undefined {
-    return element && xmlAttr(element, W_NS, local);
-}
-
-export function wChild(element: XmlElement | undefined, local: string): XmlElement | undefined {
-    return element && xmlChild(element, W_NS, local);
-}
-
-export function onOff(element: XmlElement | undefined): boolean | undefined {
-    return isOnElement(element, W_NS);
-}
-
-// A number attribute rounded to a whole one. Word writes integers, but a generator may write a fraction. A value longer
-// than any real number is none, unread, as emu() refuses one, so a drawing's offset or size has the bound every other
-// length has.
-export function roundedInt(value: string | undefined): number | undefined {
-    if (value === undefined || value.length > MAX_MEASURE_CHARS) return undefined;
-    const number = Number.parseFloat(value);
-    return Number.isFinite(number) ? Math.round(number) : undefined;
-}
-
-// A drawing's size, a wp:extent's or an a:ext's, in whole EMU. A side that is missing, no number or not positive is 0,
-// which every caller reads as no size.
-export function extentOf(ext: XmlElement | undefined): { cx: number; cy: number } {
-    const side = (name: string) => Math.max(0, roundedInt(ext && xmlAttr(ext, '', name)) ?? 0);
-    return { cx: side('cx'), cy: side('cy') };
-}
-
-// What a drawing's graphic holds, when it holds one thing alone, such as a picture, a chart or a wps shape.
-export function loneGraphic(frame: XmlElement): XmlElement | undefined {
-    const graphic = xmlChild(frame, A_NS, 'graphic');
-    const data = graphic && xmlChild(graphic, A_NS, 'graphicData');
-    const [first, ...others] = data ? xmlElements(data) : [];
-    return others.length === 0 ? first : undefined;
-}
-
-export function twipsOf(value: string | undefined): number | undefined {
-    return measure(value, TWIPS_PER_POINT);
-}
-
-export function halfPointsOf(value: string | undefined): number | undefined {
-    return measure(value, 2);
-}
-
-// Document order; a match's own content and a text box's are not searched, and of an mc:AlternateContent only the
-// branch Word reads.
-export function descendants(root: XmlElement, ns: string, local: string): XmlElement[] {
-    const found: XmlElement[] = [];
-    const stack = xmlElements(root).reverse();
-    for (let element = stack.pop(); element; element = stack.pop()) {
-        if (hasXmlName(element, ns, local)) found.push(element);
-        else if (!hasXmlName(element, W_NS, 'txbxContent')) {
-            const children = isAlternateContent(element) ? wordAlternative(element) : xmlElements(element);
-            for (let index = children.length - 1; index >= 0; index--) stack.push(children[index]);
-        }
-    }
-    return found;
-}
-
-// ── VML ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-// A VML element's CSS style, its names and values in lower case.
-export function vmlStyle(element: XmlElement): Map<string, string> {
-    return new Map(
-        (xmlAttr(element, '', 'style') ?? '')
-            .split(';')
-            .map((part) => part.split(':').map((side) => side.trim().toLowerCase()))
-            .filter((pair): pair is [string, string] => pair.length === 2 && !!pair[0] && !!pair[1]),
-    );
-}
-
-// A VML length in px. A number with no unit is px in the CSS style, as a browser reads it, and EMU in an attribute such
-// as an inset or a stroke weight, as LibreOffice reads them. A value longer than any real length is none, unread, as
-// emu() and measure() refuse one.
-export function vmlPx(value: string | undefined, unitless: 'px' | 'emu'): number | null {
-    if (value === undefined || value.length > MAX_MEASURE_CHARS) return null;
-    const text = value.trim().toLowerCase();
-    const [, number, px] = /^(-?(?:\d+(?:\.\d+)?|\.\d+))(px)?$/.exec(text) ?? [];
-    if (number !== undefined && (px || unitless === 'px')) return Number(number);
-    const length = emu(text);
-    return length === undefined ? null : length / EMU_PER_PX;
-}

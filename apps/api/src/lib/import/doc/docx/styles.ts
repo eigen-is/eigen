@@ -22,7 +22,7 @@ import { CODE_CHARACTER_STYLES, CODE_PARAGRAPH_STYLES } from '../code-styles';
 import { hexColor, markColor } from '../colors';
 import type { Fonts, Script, Theme } from './fonts';
 import { FONT_SLOTS } from './fonts';
-import { halfPointsOf, onOff, roundedInt, twipsOf, w, wChild } from './package';
+import { halfPointsOf, onOff, roundedInt, twipsOf, w, wChild } from './lookup';
 
 // '' is an explicit none (auto color, no highlight), undefined inherits.
 export type DocxRunProps = {
