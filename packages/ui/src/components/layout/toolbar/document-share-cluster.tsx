@@ -56,10 +56,10 @@ export function DocumentShareCluster(props: DocumentShareClusterProps) {
 
     if (isMobile) {
         return (
-            <>
+            <div className="flex items-center gap-1">
                 {offlineBadge}
                 <MobileClusterKebab {...props} />
-            </>
+            </div>
         );
     }
 
@@ -76,7 +76,7 @@ export function DocumentShareCluster(props: DocumentShareClusterProps) {
     } = props;
 
     return (
-        <>
+        <div className="flex items-center gap-1">
             {offlineBadge}
             {onRename && <TooltipButton icon={Pencil} tooltipText="Edit" onClick={onRename} />}
             <FindInDocumentButton />
@@ -107,7 +107,7 @@ export function DocumentShareCluster(props: DocumentShareClusterProps) {
             ) : (
                 <DocumentModeButton />
             )}
-        </>
+        </div>
     );
 }
 

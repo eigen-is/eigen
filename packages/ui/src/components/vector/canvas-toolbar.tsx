@@ -229,20 +229,18 @@ export function CanvasToolbar({
                     </>
                 }
                 right={
-                    <div className="flex items-center gap-1">
-                        <DocumentShareCluster
-                            canWrite={canWrite}
-                            offline={offline}
-                            storageUnavailable={storageUnavailable}
-                            onAccessDialogOpen={onAccessDialogOpen}
-                            watchTarget={{ ownerId: path.ownerId, mountId: path.mountId, pathId: path.id }}
-                            onToggleComments={onToggleComments}
-                            commentsOpen={commentsOpen}
-                            assignedCommentCount={assignedCommentCount}
-                            onToggleActivity={onToggleActivity}
-                            activityOpen={activityOpen}
-                        />
-                    </div>
+                    <DocumentShareCluster
+                        canWrite={canWrite}
+                        offline={offline}
+                        storageUnavailable={storageUnavailable}
+                        onAccessDialogOpen={onAccessDialogOpen}
+                        watchTarget={{ ownerId: path.ownerId, mountId: path.mountId, pathId: path.id }}
+                        onToggleComments={onToggleComments}
+                        commentsOpen={commentsOpen}
+                        assignedCommentCount={assignedCommentCount}
+                        onToggleActivity={onToggleActivity}
+                        activityOpen={activityOpen}
+                    />
                 }
             />
             <ExportProgressDialog open={isExporting} />

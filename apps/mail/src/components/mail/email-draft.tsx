@@ -70,7 +70,7 @@ export function EmailDraftToolbar({
                     <Send className="h-4 w-4" />
                     Send
                 </Button>
-                <TooltipButton icon={Paperclip} tooltipText="Attach file" onClick={onAttach} disabled={isSending} />
+                <TooltipButton icon={Paperclip} tooltipText="Add attachment" onClick={onAttach} disabled={isSending} />
             </div>
             {hasId && <TooltipButton icon={Trash2} tooltipText="Delete" onClick={onDelete} disabled={isSending} />}
         </Toolbar>

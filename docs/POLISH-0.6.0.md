@@ -58,8 +58,6 @@ The document first stores a temporary name, so a second write must follow. Each 
 
 Found by putting pictures of the apps side by side. Sizes are small, one to ten lines unless a row says more.
 
-- [ ] **People stand 4 pixels left of "Me" and "Unassigned"** (XS, run): The list in `MemberCommandList` lacks the padding its pinned rows have.
-- [ ] **Small ones** (XS, run): the paperclip's label in Mail, "Attach file", becomes "Add attachment" as in Chat (the dialog's title stays, other apps share it); the buttons of `DocumentShareCluster` get the 4 pixels between them that most bars have (check where Docs and Sheets fold theirs away); a label's dot in `sidebar-item.tsx` takes the place of a 16 pixel icon, so the names line up.
 - [ ] **Chat's sidebar draws its own row of people** (XS, read): with smaller pictures, not `AvatarStack`. Use it, or write down why not.
 - [ ] **The checkmark of a menu stands at the right** (S, run, the owner's idea): Selects and the lists of people have it at the right, menus and submenus at the left, where every row keeps an empty place for it and a choice's icon starts further in than the icons around it. Move it in `DropdownMenuCheckboxItem` and `DropdownMenuRadioItem`. "Show outline" in Docs and "Keep selected tool" in Slides and Vector then need an icon to stay in line, and the second keeps its shortcut beside the mark.
 - [ ] **Pale colors in the card form of Stickies** (XS, run, chosen by the owner): The form shows the same strong dots as the filter row and the right-click menu, not the pale paper colors, which are hard to tell apart in dark mode. About 5 lines in `card-form.tsx` and `color-picker.tsx`; the card itself keeps its color.
