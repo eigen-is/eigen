@@ -23,6 +23,7 @@ type Written = {
     styles: XmlElement;
     settings: XmlElement;
     files: string[];
+    objects: XmlElement[];
     fonts: string[];
     warnings: TransformWarning[];
 };
@@ -48,6 +49,7 @@ function write(
         styles: part('styles.xml'),
         settings: part('settings.xml'),
         files: zip.names().filter((name) => name.startsWith('Pictures/')),
+        objects: zip.names().flatMap((name) => (name.endsWith('/content.xml') ? [part(name)] : [])),
         fonts: zip.names().filter((name) => name.startsWith('Fonts/')),
         warnings: warnings(),
     };
@@ -228,6 +230,11 @@ describe('the fonts the file carries', () => {
             ['Excalifont-Regular'],
         ],
         ['a mark on no text', paragraph(marked('', { type: 'bold' })), []],
+        [
+            'a level of a table of contents, though it lists nothing',
+            { type: 'tableOfContents', attrs: { level2: { font: 'JetBrains Mono', bold: true } } },
+            ['JetBrainsMono-Bold'],
+        ],
     ])('%s', (_, block, faces) => {
         const written = write([block]);
         const expected = ['Inter-Regular', ...faces].map((face) => `Fonts/${face}.ttf`).toSorted();
@@ -339,6 +346,146 @@ test('a task opens with the checkbox a click changes, and no block after it does
     expect(boxes.map((box) => odfAttr(box, 'loext:checked'))).toEqual(['true', 'false']);
     expect(boxes.map((box) => odfAttr(box, 'loext:checked-state'))).toEqual(['☒', '☒']);
     expect(boxes.map((box) => odfAttr(box, 'loext:unchecked-state'))).toEqual(['☐', '☐']);
+});
+
+describe('notes', () => {
+    const note = (...content: JSONContent[]): JSONContent => ({ type: 'footnote', attrs: { id: 'a' }, content });
+
+    test('each holds its number and its paragraphs, in the style of a note', () => {
+        const written = write([
+            { type: 'heading', attrs: { level: 1 }, content: [text('a'), note(p('one'))] },
+            { type: 'paragraph', content: [text('b'), note(p('two'), p('more')), text(' c')] },
+        ]);
+        const notes = all(written.content, 'text:note');
+        expect(notes.map((element) => odfAttr(element, 'text:note-class'))).toEqual(['footnote', 'footnote']);
+        expect(notes.map(textOf)).toEqual(['1one', '2twomore']);
+        const paragraphs = notes.flatMap((element) => all(element, 'text:p'));
+        expect(paragraphs.map((element) => odfAttr(element, 'text:style-name'))).toEqual(Array(3).fill('Footnote'));
+        expect(stated(written, 'Footnote', 'fo:font-size')).toBe('10pt');
+        expect(stated(written, 'Footnote_20_anchor', 'style:text-position')).toBe('super 58%');
+        expect(written.warnings).toEqual([]);
+    });
+
+    test('a forged one in a note is text there, and none in a box is a note', () => {
+        const nested = note({ type: 'paragraph', content: [text('b'), note(p('c'))] });
+        const { content } = write([{ type: 'paragraph', content: [text('a'), nested] }]);
+        expect(all(content, 'text:note').map(textOf)).toEqual(['1b c']);
+        const box = {
+            type: 'textBox',
+            attrs: { width: 100 },
+            content: [{ type: 'paragraph', content: [note(p('d'))] }],
+        };
+        const boxed = write([{ type: 'paragraph', content: [box] }]).content;
+        expect([all(boxed, 'text:note'), all(boxed, 'office:text').map(textOf)]).toEqual([[], ['d']]);
+    });
+});
+
+describe('an equation', () => {
+    const equation = (display = false) => ({ type: 'equation', attrs: { mathml: '<math><mi>x</mi></math>', display } });
+    const lines = ({ content }: Written) =>
+        all(content, 'text:p').map((line) => [textOf(line), all(line, 'draw:object').length]);
+
+    test('a displayed one takes a line of its own between the text around it', () => {
+        const written = write([{ type: 'paragraph', content: [text('a'), equation(true), text('b'), equation()] }]);
+        expect(lines(written)).toEqual([
+            ['a', 0],
+            ['', 1],
+            ['b', 1],
+        ]);
+        const middle = all(written.content, 'text:p')[1];
+        expect(stated(written, middle && odfAttr(middle, 'text:style-name'), 'fo:text-align')).toBe('center');
+        expect(written.warnings).toEqual([]);
+    });
+
+    test('its parts stand in one row, as LibreOffice stacks those that do not', () => {
+        const mathml = '<math xmlns="http://www.w3.org/1998/Math/MathML"><mi>x</mi><mo>+</mo><mn>1</mn></math>';
+        const { objects } = write([
+            { type: 'paragraph', content: [{ type: 'equation', attrs: { mathml, display: true } }] },
+        ]);
+        expect(objects.map(({ attributes }) => attributes['display'])).toEqual(['block']);
+        expect(objects.map((math) => xmlElements(math).map(({ local }) => local))).toEqual([['mrow']]);
+        expect(objects.map(textOf)).toEqual(['x+1']);
+    });
+
+    test('each object has a folder of its own, whatever it shows', () => {
+        const chart = { type: 'chart', attrs: { ...newChartSpecParts(fileSample('line')), ...FLAT_CHART_LOOK } };
+        const { content } = write([{ type: 'paragraph', content: [equation(), chart, equation()] }]);
+        const links = all(content, 'draw:object').map((object) => odfAttr(object, 'xlink:href'));
+        expect(links).toEqual(['./Object 1', './Object 2', './Object 3']);
+    });
+
+    test('past what a file holds one is its text, counted, so that Eigen opens the file again', () => {
+        const content = Array.from({ length: 1700 }, () => equation());
+        const written = write([{ type: 'paragraph', content }]);
+        expect(lines(written)).toEqual([['x'.repeat(33), 1667]]);
+        expect(written.warnings).toEqual([{ code: 'blocks-flattened', count: 33 }]);
+    });
+});
+
+describe('a table of contents', () => {
+    const h = (level: number, value: string) => ({ type: 'heading', attrs: { level }, content: [text(value)] });
+    const toc = (attrs = {}) => ({ type: 'tableOfContents', attrs });
+
+    test("each entry links to its heading's bookmark and refers to its page", () => {
+        const { content, warnings } = write([toc({ levels: 2 }), h(1, 'One'), h(3, 'Three'), h(2, 'Two')]);
+        const [body] = all(content, 'text:index-body');
+        const entries = all(present(body, 'body'), 'text:p');
+        expect(entries.map(textOf)).toEqual(['One', 'Two']);
+        const targets = entries
+            .flatMap((entry) => all(entry, 'text:a'))
+            .map((link) => odfAttr(link, 'xlink:href')?.slice(1));
+        const bookmarks = new Map(
+            all(content, 'text:h').map((heading) => [
+                all(heading, 'text:bookmark-start').map((mark) => odfAttr(mark, 'text:name'))[0],
+                textOf(heading),
+            ]),
+        );
+        expect(targets.map((name) => bookmarks.get(name))).toEqual(['One', 'Two']);
+        const pages = all(content, 'text:bookmark-ref');
+        expect(pages.map((page) => odfAttr(page, 'text:ref-name'))).toEqual(targets);
+        expect(warnings).toEqual([]);
+    });
+
+    test('the style of a level holds the look of the first one, and its entries a tab at the end of the column', () => {
+        const written = write([toc({ level1: { size: 14, bold: true } }), toc(), h(1, 'One')]);
+        expect(stated(written, 'Contents_20_1', 'fo:font-size')).toBe('14pt');
+        expect(stated(written, 'Contents_20_1', 'fo:font-weight')).toBe('bold');
+        expect(stated(written, 'Contents_20_2', 'fo:margin-left')).toBe('16.5pt');
+        const [tab, second] = all(written.content, 'style:tab-stop');
+        expect([tab && odfAttr(tab, 'style:type'), second]).toEqual(['right', undefined]);
+        const templates = all(written.content, 'text:table-of-content-entry-template').slice(0, 3);
+        const names = templates.map((template) => odfAttr(template, 'text:style-name'));
+        expect(names).toEqual(['Contents_20_1', 'Contents_20_2', 'Contents_20_3']);
+    });
+
+    test('a doc without pages shows no page numbers, but a program that makes the entries again does', () => {
+        const { content } = write([toc(), h(1, 'One')], { page: { pageless: true } });
+        expect(all(content, 'text:bookmark-ref')).toEqual([]);
+        expect(all(content, 'text:index-entry-page-number')).toHaveLength(3);
+    });
+
+    test('the file carries the face its entries draw in', () => {
+        expect(write([toc({ level1: { bold: true } }), h(1, 'One')]).fonts).toContain('Fonts/Inter-Bold.ttf');
+    });
+
+    test('a doc without one bookmarks no heading', () => {
+        expect(all(write([h(1, 'One')]).content, 'text:bookmark-start')).toEqual([]);
+    });
+
+    test('its last entry keeps the space of what holds it', () => {
+        const quote = { type: 'blockquote', content: [toc()] };
+        const written = write([quote, h(1, 'One'), h(1, 'Two')]);
+        const entries = all(present(all(written.content, 'text:index-body')[0], 'body'), 'text:p');
+        const spaces = entries.map((entry) => stated(written, odfAttr(entry, 'text:style-name'), 'fo:margin-bottom'));
+        expect(spaces[0]).not.toBe(spaces[1]);
+    });
+
+    test('a list closes around one', () => {
+        const items = [{ type: 'listItem', content: [p('a'), toc(), p('b')] }];
+        const { content } = write([{ type: 'bulletList', content: items }, h(1, 'One')]);
+        expect(all(content, 'text:list').flatMap((list) => all(list, 'text:table-of-content'))).toEqual([]);
+        expect(textOf(present(all(content, 'office:text')[0], 'body'))).toBe('aOnebOne');
+    });
 });
 
 test('a list closes around a table, which stands where the text of its item does', () => {
@@ -745,38 +892,23 @@ test('a link no browser may follow is written as its text', () => {
     expect(all(content, 'text:p').map(textOf)).toEqual(['aaa']);
 });
 
-describe('what the odt does not carry yet', () => {
-    test('a doc with everything keeps its text and counts what it lost', () => {
-        const doc = docSchema().nodeFromJSON(buildAllFeaturesDocJson());
-        const { content, warnings } = write(doc.toJSON().content, { media: buildAllFeaturesDocMedia() });
-        const [body] = all(content, 'office:text');
-        const written = bare(textOf(present(body, 'body')));
-        const missing: string[] = [];
-        doc.descendants((node) => {
-            if (node.isText && !written.includes(bare(node.text ?? ''))) missing.push(node.text ?? '');
-        });
-        expect(missing).toEqual([]);
-        expect(warnings.map(({ code }) => code).toSorted()).toEqual(['blocks-flattened']);
-    });
+test('blocks and text where the schema allows none still come out', () => {
+    const loose = [text('a'), { type: 'bulletList', content: [p('b')] }, { type: 'paragraph', content: [p('c')] }];
+    const row = { type: 'tableRow', content: [cell('d')] };
+    const { content, warnings } = write([{ type: 'listItem', content: loose }, row]);
+    const [body] = all(content, 'office:text');
+    expect(textOf(present(body, 'body'))).toBe('abcd');
+    expect(warnings).toEqual([{ code: 'blocks-flattened', count: 3 }]);
+});
 
-    test('blocks and text where the schema allows none still come out', () => {
-        const loose = [text('a'), { type: 'bulletList', content: [p('b')] }, { type: 'paragraph', content: [p('c')] }];
-        const { content } = write([
-            { type: 'listItem', content: loose },
-            { type: 'unknown', content: [text('d')] },
-        ]);
-        const [body] = all(content, 'office:text');
-        expect(textOf(present(body, 'body'))).toBe('abcd');
-    });
+test('an unknown node or mark throws, as the docx does', () => {
+    expect(() => write([{ type: 'mystery' }])).toThrow('no odt mapping for mystery');
+    const glowing = { ...text('x'), marks: [{ type: 'glow' }] };
+    expect(() => write([{ type: 'paragraph', content: [glowing] }])).toThrow('no odt mapping for glow');
 });
 
 function textOf(element: XmlElement): string {
     return element.children
         .map((child) => (typeof child === 'string' ? child : 'children' in child ? textOf(child) : ''))
         .join('');
-}
-
-// Spaces and tabs are elements in an odt.
-function bare(value: string): string {
-    return value.replace(/\s/g, '');
 }

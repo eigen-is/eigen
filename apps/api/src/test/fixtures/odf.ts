@@ -117,6 +117,8 @@ export function shapeOf(node: JSONContent): string {
             return `h${attrs['level']}[${inner}]`;
         case 'hardBreak':
             return '/';
+        case 'footnote':
+            return `(${inner})`;
         case 'blockquote':
             return `q[${inner}]`;
         case 'bulletList':

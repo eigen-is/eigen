@@ -119,7 +119,7 @@ export function paragraphRole(element: XmlElement, { styles }: StyleChain): Role
     return { ...node, quote: roles.find((role) => role.quote !== undefined)?.quote ?? 0 };
 }
 
-const textOf = perStyle(readTextProperties);
+export const textOf = perStyle(readTextProperties);
 
 // What a file draws its body in. The chain is the style's, for what a paragraph sets apart from it.
 export type Normal = { style: NormalStyle; chain: StyleChain; color: string | undefined };
@@ -128,6 +128,10 @@ export type Normal = { style: NormalStyle; chain: StyleChain; color: string | un
 const DEFAULT_SIZE_PT = 12;
 
 export const fontSizeOf = ({ sizePt }: TextProperties) => readFontSize(sizePt ?? DEFAULT_SIZE_PT) ?? DEFAULT_SIZE_PT;
+
+// The font of Eigen's that stands for one, as text of no font draws in the editor's own.
+export const fontOf = (styles: OdfStyles, font: string | undefined) =>
+    (font && styles.bundledFont(font)) ?? DOCUMENT_FONT;
 
 export function readNormal(styles: OdfStyles, body: XmlElement): Normal {
     const chain = normalChain(styles, body);
@@ -138,7 +142,7 @@ export function readNormal(styles: OdfStyles, body: XmlElement): Normal {
         chain,
         color,
         style: readNormalStyle({
-            font: (text.font && styles.bundledFont(text.font)) ?? DOCUMENT_FONT,
+            font: fontOf(styles, text.font),
             size: fontSizeOf(text),
             lineSpacing: line,
             spaceBefore: before,
@@ -186,15 +190,20 @@ export type TextLook = {
 
 // The node draws a heading's bold and size, a title's size, and a quote's italic and color. There only what somebody gave
 // the one place counts.
-export function textLook(chain: StyleChain, { type, level, quote }: Role, normal: NormalStyle): TextLook {
+export function textLook(
+    chain: StyleChain,
+    { type, level, quote }: Role,
+    normal: NormalStyle,
+    inNote: boolean,
+): TextLook {
     const full = textOf(chain);
     const direct = textOf(chain.direct);
     const node = nodeLook(type, level);
     const italic = !!node.italic;
     // An element that names no style is all the node's.
     const slant = quote > 0 ? (direct.italic ?? italic) : (full.italic ?? (chain.styles.length === 0 && italic));
-    const own = ownTextLook(type, level, normal, false);
-    const named = type === 'paragraph' ? normal.size : fontSizeOf(textOf(chain.named));
+    const own = ownTextLook(type, level, normal, inNote);
+    const named = type === 'paragraph' && !inNote ? normal.size : fontSizeOf(textOf(chain.named));
     return {
         around: {
             ...full,
@@ -249,8 +258,9 @@ const readFormat = perStyle((chain: Pick<StyleChain, 'property'>): Format => {
 export const spaceBeforeOf = (chain: StyleChain) => readFormat(chain).before;
 
 // Where a paragraph stands: whether it opens the document, whether nothing around it owns its spacing, whether it is the
-// first of a list item, whose indent holds its number, and where the text around it starts, in points.
-export type Place = { first: boolean; free: boolean; opensItem: boolean; edge: number };
+// first of a list item, whose indent holds its number, where the text around it starts, in points, and whether it is a
+// note's, whose own style sets its look.
+export type Place = { first: boolean; free: boolean; opensItem: boolean; edge: number; inNote: boolean };
 
 // Closer to the text around it than this, an indent is that text's own.
 const INDENT_TOLERANCE_PT = 3;
@@ -259,12 +269,12 @@ const INDENT_TOLERANCE_PT = 3;
 export function formatAttrs(
     chain: StyleChain,
     { type, level, quote }: Role,
-    { first, free, opensItem, edge }: Place,
+    { first, free, opensItem, edge, inNote }: Place,
     normal: Normal,
 ): Record<string, string | number | null> {
     const format = readFormat(chain);
-    const base = readFormat(type === 'paragraph' && quote === 0 ? normal.chain : chain.named);
-    const own = ownTextLook(type, level, normal.style, false);
+    const base = readFormat(type === 'paragraph' && quote === 0 && !inNote ? normal.chain : chain.named);
+    const own = ownTextLook(type, level, normal.style, inNote);
     const apart = (value: number, ...drawn: (number | undefined)[]) =>
         drawn.some((other) => other !== undefined && Math.abs(value - other) < 0.05) ? undefined : value;
     const line = format.line && Math.round(format.line * 100);

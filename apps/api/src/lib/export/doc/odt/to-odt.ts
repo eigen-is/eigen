@@ -20,6 +20,7 @@ import type { WriteOptions } from '../../export-image';
 import { packageImages } from '../../export-image';
 import type { FontSlot } from '../font-files';
 import { faceFiles } from '../font-files';
+import { bodyOutline } from '../outline';
 import type { BandContent, Context } from './package';
 import { pageStylesXml } from './package';
 import { flowXml } from './paragraphs';
@@ -75,6 +76,7 @@ export function writeOdt(
 ): Uint8Array {
     const images = packageImages(media, 'Pictures');
     const automatic = stylePool();
+    const column = pageColumnWidth(pageTwips(page));
     const flow: Context = {
         pkg: {
             normal,
@@ -84,12 +86,15 @@ export function writeOdt(
             pageBreak: false,
             highlight: codeHighlighter(),
             images,
-            charts: [],
+            objects: [],
+            outline: bodyOutline(json),
+            notes: 0,
+            column,
             publicOrigin,
             pageless: page.pageless,
             lost,
         },
-        column: pageColumnWidth(pageTwips(page)),
+        column,
         indent: 0,
         quotes: 0,
         numbered: 0,
@@ -138,6 +143,6 @@ export function writeOdt(
         ),
         settings: SETTINGS,
         view: page.pageless ? { InBrowseMode: true } : {},
-        files: [...images.files, ...flow.pkg.charts, ...embedded],
+        files: [...images.files, ...flow.pkg.objects, ...embedded],
     });
 }

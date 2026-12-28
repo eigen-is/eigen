@@ -28,17 +28,19 @@ export type Reader = {
     page: PageSetup;
     // The text column's width.
     columnPx: number;
+    // What each table of contents lists by its depth, and what the file saved in it.
+    tocs: { levels: number; saved: string[] }[];
     // Charged for what a repeated column, cell or row adds to the doc, before it is made.
     repeats: Budget;
     publicOrigin: string | undefined;
     lost: Lost;
 };
 
-// Whether a flow is the document's or a header's or footer's, the tables and the flows of any kind around it, the width in
-// px and the fill of the cell or box that holds it, whether that is a text box or a frame, and the space in px before the
-// paragraph a drawing hangs from.
+// Whether a flow is the document's, a note's or a header's or footer's, the tables and the flows of any kind around it,
+// the width in px and the fill of the cell or box that holds it, whether that is a text box or a frame, and the space
+// in px before the paragraph a drawing hangs from.
 export type Scope = {
-    story: 'body' | 'band';
+    story: 'body' | 'note' | 'band';
     tables: number;
     flows: number;
     room: number | undefined;

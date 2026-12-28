@@ -108,7 +108,8 @@ function backgroundIn(fill: ReadFill, look: PageLook, deck: DeckWalk, lost: Lost
     const sides = [covers('draw:fill-image-width', width), covers('draw:fill-image-height', height)];
     const repeat = look('style:repeat') ?? 'repeat';
     // Tiles, or one picture smaller than the slide.
-    if (repeat === 'repeat' || (repeat === 'no-repeat' && !sides.includes(true))) lost('fills-simplified');
+    if (repeat === 'repeat' ? sides.includes(false) : repeat === 'no-repeat' && !sides.includes(true))
+        lost('fills-simplified');
     const fit = repeat === 'no-repeat' && sides.includes(false) ? 'contain' : 'cover';
     return { type: 'image', mediaName: picture.name, fit };
 }

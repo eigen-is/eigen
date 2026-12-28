@@ -16,13 +16,14 @@ import type { PackageMedia } from '../../export-image';
 import { OFFICE_IMAGE_CONTENT_TYPES, packageImages } from '../../export-image';
 import { officeChartContentTypes, officeCharts } from '../../office-chart';
 import type { FontSlot } from '../font-files';
+import { bodyOutline } from '../outline';
 import { embeddedFonts, fontTableXml } from './fonts';
 import { numberingXml } from './numbering';
 import type { Context, Package } from './package';
 import { BAND_TAGS, DOCUMENT_NAMESPACES, sectionXml, separatorXml, settingsXml, withNoteNumber } from './package';
 import { blocksOf, blocksXml, withoutAfter } from './paragraphs';
 import { styleDefinitions, stylesXml } from './styles';
-import { docxOutline, tocStyleLook } from './table-of-contents';
+import { tocStyleLook } from './table-of-contents';
 
 // Every look comes from eigen-prose.css. No schema checked the CRDT's JSON, so attrs are checked where they are used.
 export function writeDocx(
@@ -41,7 +42,7 @@ export function writeDocx(
 ): Uint8Array {
     const page = pageTwips(setup);
     const column = pageColumnWidth(page);
-    const outline = docxOutline(json);
+    const outline = bodyOutline(json);
     const document = partRelationships();
     for (const type of ['styles', 'numbering', 'settings', 'fontTable']) document.relate(type, `${type}.xml`);
     const pkg: Package = {

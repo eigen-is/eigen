@@ -1,8 +1,8 @@
-// The odt reader's walk through a flow of blocks: the body, a header, a table cell or a text box. Each paragraph,
+// The odt reader's walk through a flow of blocks: the body, a header, a table cell, a note or a text box. Each paragraph,
 // heading, list and table becomes a block, and what only wraps blocks, such as a section, is read through.
 
 import type { JSONContent } from '@tiptap/core';
-import { isFigureFrameNode, ptToPx } from '@workspace/lib/docs/eigendoc';
+import { isFigureFrameNode, newStoryId, ptToPx } from '@workspace/lib/docs/eigendoc';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
 import { CODE_LOOK, TASK_DONE_LOOK } from '../../../document/looks';
@@ -16,12 +16,14 @@ import { MAX_INLINE_NODES } from '../blocks';
 import { isLightNeutral, markColor } from '../colors';
 import { isFigureOnly, isFrameOnly, isInFlowFigure } from '../figures';
 import { dropOwn, isSmallPrint } from '../marks';
+import { MAX_TABLES_OF_CONTENTS } from '../table-of-contents';
 import { openingCheckbox, trimStart } from '../tasks';
+import { storyParagraphs } from '../text-boxes';
 import type { Block, ParagraphBlock } from './assemble';
 import { assembleBlocks, captionOf, isPageBreak, placePageBreak, placeTable, placeTask, quoteBlock } from './assemble';
 import { readDrawing } from './drawings';
 import type { Around } from './numbering';
-import { outlineLabel, readList, UNLISTED } from './numbering';
+import { freshCounts, outlineLabel, readList, UNLISTED } from './numbering';
 import type { Reader, Scope } from './package';
 import { FIELDS, readInlines } from './runs';
 import type { Edges, Place, Role, TextLook } from './styles';
@@ -35,6 +37,7 @@ import {
     spaceBeforeOf,
     textLook,
 } from './styles';
+import { readTableOfContents } from './table-of-contents';
 import { marginOf, readTable } from './tables';
 
 // Each flow hands its blocks to the one around it, so every level costs a file its whole length again. Real files stop
@@ -70,6 +73,21 @@ export function readFlow(reader: Reader, elements: XmlElement[], scope: Scope): 
     return assembleBlocks(blocks);
 }
 
+// An endnote is a footnote too: Google Docs has none. A note holds paragraphs alone.
+export function readNote(reader: Reader, elements: XmlElement[], scope: Scope): JSONContent {
+    const { flows } = scopeInside(scope);
+    const blocks = readFlow({ ...reader, ...freshCounts() }, elements, {
+        story: 'note',
+        tables: 0,
+        flows,
+        room: undefined,
+    });
+    const paragraphs = blocks.flatMap(storyParagraphs);
+    trimStart(paragraphs[0]?.content ?? []);
+    const content = paragraphs.length > 0 ? paragraphs : [{ type: 'paragraph' }];
+    return { type: 'footnote', attrs: { id: newStoryId() }, content };
+}
+
 // Reads the elements onto the end of `into`. Anything else a flow may hold, such as a tracked deletion, is left out.
 export function readBlocks(
     reader: Reader,
@@ -84,7 +102,8 @@ export function readBlocks(
             const opensItem = around.level > 0 && !around.continues && index === 0;
             readParagraph(reader, element, into, scope, {
                 first: into.length === 0 && scope.flows === 0,
-                free: around.level === 0 && scope.flows === 0,
+                free: around.level === 0 && scope.tables === 0 && !scope.box,
+                inNote: scope.story === 'note',
                 opensItem,
                 edge: around.text,
             });
@@ -107,14 +126,23 @@ export function readBlocks(
             if (figures.length > MAX_INLINE_NODES) throw new ApiError(413, IMPORT_MESSAGES.odt.tooLarge);
             if (figures.length > 0) into.push({ kind: 'block', node: figureParagraph(figures, null, {}), quote: 0 });
             for (const block of after) into.push(block);
-        } else if (INDEXES.has(name)) {
-            // Eigen reads no table of contents from an odt yet, so its entries stand as text.
+        } else if (
+            name === 'text:table-of-content' &&
+            isBetweenBodyBlocks(scope) &&
+            reader.tocs.length < MAX_TABLES_OF_CONTENTS
+        )
+            readTableOfContents(reader, element, into, scope);
+        else if (INDEXES.has(name)) {
+            // The doc has no node for any other index, nor for one in a cell, so its entries stand as text.
             reader.lost('blocks-flattened');
             readBlocks(reader, odfElements(element), into, scope, around);
         } else if (WRAPPERS.has(name) && odfAttr(element, 'text:display') !== 'none')
             readBlocks(reader, odfElements(element), into, scope, around);
     }
 }
+
+// Where the editor puts a table of contents.
+const isBetweenBodyBlocks = (scope: Scope) => scope.story === 'body' && scope.flows === 0;
 
 function readParagraph(reader: Reader, element: XmlElement, into: Block[], scope: Scope, place: Place): void {
     const chain = reader.styles.chain('paragraph', odfAttr(element, 'text:style-name'));
@@ -127,7 +155,7 @@ function readParagraph(reader: Reader, element: XmlElement, into: Block[], scope
     if (paged && edges.breaks.before && !place.first) placePageBreak(role.quote, into);
     // An item's text takes its look from the list.
     const fill = place.opensItem ? undefined : edges.fill;
-    const code = codeOf(reader, pieces, textLook(chain, role, reader.normal.style), role, fill);
+    const code = codeOf(reader, pieces, textLook(chain, role, reader.normal.style, place.inNote), role, fill);
     // Its break ends what floats beside the text above.
     if (role.type === 'spacer' && pieces.every(({ kind }) => kind === 'break'))
         into.push({ kind: 'spacer', quote: role.quote });
@@ -153,7 +181,7 @@ function readTextblock(
     const isBody = !isListed && !label && UNLISTED.has(stated.type) && isBodySized(pieces, chain, normal.style.size);
     const role: Role =
         isBody || stated.type === 'codeBlock' || stated.type === 'spacer' ? { ...stated, type: 'paragraph' } : stated;
-    const look = textLook(chain, role, normal.style);
+    const look = textLook(chain, role, normal.style, place.inNote);
     const { inlines, after } = readInlines(reader, pieces, look, {
         ...scope,
         spaceBefore: ptToPx(spaceBeforeOf(chain)),
@@ -163,13 +191,22 @@ function readTextblock(
     const task = takeCheckbox(inlines);
     if (task || role.done) for (const node of inlines) dropDoneLook(node);
     const shown = inlines.filter((node) => node.type !== 'text' || node.text?.trim());
+    // LibreOffice calls a formula in a line of text displayed too. A figure or a box beside one is no text.
+    const [only, second] = shown.filter((node) => !isFigureFrameNode(node.type));
+    if (second) for (const node of shown) if (node.type === 'equation') node.attrs = { ...node.attrs, display: false };
+    const isDisplayed = only?.type === 'equation' && only.attrs?.['display'] === true;
     // A paragraph that only anchors a text box draws an empty line, which its text now fills.
     if (inlines.length > 0 || after.length === 0) {
         // An empty heading is the blank line the file draws, not one of a heading's height, and a task is no heading.
         const isPlain = role.type === 'heading' && (shown.length === 0 || task !== undefined);
         const type = isPlain ? 'paragraph' : role.type;
         const at = task === undefined ? place : { ...place, free: false, opensItem: true };
-        const attrs = { ...(type === 'heading' && { level: role.level }), ...formatAttrs(chain, role, at, normal) };
+        const attrs = {
+            ...(type === 'heading' && { level: role.level }),
+            ...formatAttrs(chain, role, at, normal),
+            // It takes the middle of its line by itself, and draws the line no taller than it is.
+            ...(isDisplayed && { textAlign: null, lineSpacing: null }),
+        };
         const node = isFrameOnly(inlines)
             ? figureParagraph(inlines, textAlignOf(chain), attrs)
             : edges.ruled && shown.length === 0 && after.length === 0

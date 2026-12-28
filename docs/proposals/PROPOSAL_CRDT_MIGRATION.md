@@ -128,8 +128,8 @@ types decode concretely; only roots need this. The migration runner below does i
 **Versioning mechanics.** `snapshotContainerDataDb` (`../../apps/api/src/lib/versioning/snapshot.ts`)
 copies `data.db` to `versions/<iso-ts>.db`, **self-locked on the container** via
 `mount.withPathLock` — manual save and a restore's pre-restore snapshot block on that lock, while
-the periodic timer/close path goes through the twin `trySnapshotContainerDataDb` (skip-if-contended
-via `tryWithPathLock`, so a close can never park on a held container lock — a 2026-07 storage-audit
+the periodic timer/close path goes through the twin `trySnapshotContainerDataDb` (skipped when a
+version of the last ten minutes exists, or when contended, via `tryWithPathLock`, so a close can never park on a held container lock — a 2026-07 storage-audit
 change). Both paths contend on the same lock, so anything holding it excludes every snapshot taker. `restoreContainer` (`versioning/restore.ts`) grabs the target into the OS temp
 dir first, takes a pre-restore snapshot, then does Yjs surgery via
 `readYjsStateFromFile` + `applySnapshotState` — never holding a lock across steps. Retention
@@ -482,8 +482,8 @@ Everything here is **additive**, done through the sanctioned migration mechanism
 
 ## Open questions
 
-**OQ1 — Should pre-migration snapshots be exempt from retention pruning?** Retention keeps ≤47
-timestamped snapshots and the pre-migration one competes in its hour bucket; months later it may be
+**OQ1 — Should pre-migration snapshots be exempt from retention pruning?** Retention keeps every
+snapshot for 24 hours and ≤47 older ones, where the pre-migration one competes in its hour bucket; months later it may be
 pruned. Grounded alternative: `selectSnapshotsToPrune` and `listVersions` both ignore names that
 don't match `SNAPSHOT_NAME_FORMAT`, so a distinguished name (e.g. `pre-format-2.db`) would be
 retention-immune — but also invisible in the version-history UI and un-restorable without teaching

@@ -17,7 +17,7 @@ import type { ReadDoc, ReadOptions } from './blocks';
 import { readDocx } from './docx/from-docx';
 import { readOdt } from './odt/from-odt';
 
-const READERS: Record<ImportFormat<'eigendoc'>, (data: Buffer, options: ReadOptions) => ReadDoc> = {
+const READERS: Record<ImportFormat<'eigendoc'>, (bytes: Uint8Array, options: ReadOptions) => ReadDoc> = {
     docx: readDocx,
     odt: readOdt,
 };
@@ -26,7 +26,7 @@ export function importToEigendocUpdate(
     data: ArrayBuffer,
     job: Pick<DocImportJob, 'sourceFormat' | 'publicOrigin' | 'maxMediaBytes'>,
 ): DocImportResult {
-    const { doc, bands, page, style, media, warnings } = READERS[job.sourceFormat](Buffer.from(data), job);
+    const { doc, bands, page, style, media, warnings } = READERS[job.sourceFormat](new Uint8Array(data), job);
     const { tooLarge } = IMPORT_MESSAGES[job.sourceFormat];
     let update: Uint8Array;
     try {

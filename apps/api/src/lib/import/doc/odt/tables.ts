@@ -189,15 +189,17 @@ function readRow(
 const CELL_PADDING_PX = ptToPx(twipsToPt(2 * TABLE_CELL_PADDING.horizontal));
 
 // LibreOffice's style for a header cell, by which the writer marks one in a row that also holds a body cell.
-function isMarkedHeader(reader: Reader, cell: XmlElement): boolean {
-    return odfElements(cell).some(
-        (child) =>
-            odfName(child) === 'text:p' &&
-            reader.styles
-                .chain('paragraph', odfAttr(child, 'text:style-name'))
-                .styles.some(({ name }) => name === 'Table Heading'),
-    );
+function isMarkedHeader(reader: Reader, holder: XmlElement): boolean {
+    return odfElements(holder).some((child) => {
+        const name = odfName(child) ?? '';
+        if (LISTS.has(name)) return isMarkedHeader(reader, child);
+        if (name !== 'text:p') return false;
+        const chain = reader.styles.chain('paragraph', odfAttr(child, 'text:style-name'));
+        return chain.styles.some((style) => style.name === 'Table Heading');
+    });
 }
+
+const LISTS = new Set(['text:list', 'text:list-item', 'text:list-header']);
 
 // The rows on the doc's grid, where every column of a row is one cell's: a merge stops at the cells it runs into, at the
 // last row and where a long table splits, and a column no cell takes gets an empty one.

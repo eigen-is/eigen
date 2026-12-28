@@ -23,10 +23,11 @@ import {
     TASK_DONE_LOOK,
     TITLE_LOOKS,
     TITLE_SELECTORS,
+    TOC_ENTRY_LOOKS,
     textMetrics,
     twips,
 } from '../../../document/looks';
-import { proseValue, proseValueIfSet } from '../../../document/prose-css';
+import { proseValue } from '../../../document/prose-css';
 import { W_NS } from '../../../ooxml/ooxml';
 import type { StyleId } from '../../../ooxml/wordml';
 import { headingStyleName, JUSTIFICATION, STYLE_NAMES, tocStyleName } from '../../../ooxml/wordml';
@@ -87,8 +88,6 @@ function styleXml(style: StyleDef): string {
         .filter(Boolean)
         .join('');
 }
-
-const TOC_ENTRY = '.eigen-prose nav[data-type="table-of-contents"]';
 
 // A code block's language is kept in a hidden style of its own, based on Code Block.
 export function codeBlockStyle(language: string): { id: `CodeBlock-${string}`; name: string } {
@@ -170,10 +169,8 @@ export function styleDefinitions(
     });
     // Word's own, as its Update Table rewrites the entries in them: spaced and indented by level as the editor draws them,
     // in the first table of contents' look.
-    const entryPadding = proseValue(`${TOC_ENTRY} > [data-level]`, 'padding');
-    const tocs = (contents ? HEADING_LOOKS : []).map((_look, index): StyleDef => {
+    const tocs = (contents ? TOC_ENTRY_LOOKS : []).map(({ after, left }, index): StyleDef => {
         const level = index + 1;
-        const indent = proseValueIfSet(`${TOC_ENTRY} > [data-level="${level}"]`, 'padding-left');
         return {
             type: 'paragraph',
             id: `TOC${level}`,
@@ -184,8 +181,8 @@ export function styleDefinitions(
             unhideWhenUsed: true,
             pPr: {
                 ...(contents?.tab && { rightTab: contents.tab }),
-                spacing: { before: 0, after: twips(2 * cssPt(boxSide(entryPadding, 'top'), BODY.sizePt)) },
-                ...(indent && { ind: { left: twips(cssPt(indent, BODY.sizePt)) } }),
+                spacing: { before: 0, after },
+                ...(left && { ind: { left } }),
             },
             rPr: contents?.runs[index],
         };

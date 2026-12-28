@@ -38,7 +38,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Spreadsheets after the update (breaking)** — a spreadsheet converts to a new format once someone opens it, and an older Eigen then shows it as unreadable. A recent edit from before the update that touched a rule or a link is lost whole, its cell changes too, also in an older version you restore
 - **Chats on S3 storage (breaking)** — an older Eigen can't open a chat or comment thread that someone opened after the update, until you update again. No message is lost
 - **No Eigen password with SSO (breaking)** — a member's SSO sign-in removes their Eigen password and 2FA. The update does so for members who already use SSO, and signs them out. Delete an unused sign-in provider first, or its members need a password reset. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Speed** — big workbooks, long chats, big folders in Drive, big drawings, long decks and long docs are smoother to work in, long docs also while others type. Mail and Drive build up in fewer steps, and menus open at once, without a fade
+- **Speed** — big workbooks, long chats, big folders in Drive, big drawings, long decks and long docs are smoother to work in, long docs also while others type. Mail and Drive build up in fewer steps, menus open at once, without a fade, and a yes/no question closes at once too
 - **Previews in Drive** — the details beside the list no longer go blank between two files. In Quick preview, an arrow key shows the next photo sooner, and seeks in a film or sound you clicked
 - **Filtering cards and comments** — the filter in Stickies, and on comments in Docs, Sheets, Slides and Vector, shows how many match and what you filter by
 - **Typed amounts and dates in Sheets** — €5, (5), 15 Jun 2024 and 25:00 become numbers a formula can add up, also in an older cell once you type them again. Type decimals with a point: €12,50 stays text
@@ -55,6 +55,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 ### Fixed
 
 - **Comments that overlap in Docs** — text or an image with a comment can take another, where the new one silently removed the older. Right-click the selected text or the image for **Add comment**. A resolved comment on text opens from the comments column, no longer with a click
+- **Typing around comments** — once you add a comment in Docs, the cursor stands behind the words, so typing on no longer replaces them. In Docs, Sheets, Slides and Vector, text you type no longer lands in a comment's reply when a colleague brings that comment back
 - **Right-clicking commented text in Docs** — a link inside it shows the link's rows too, where only the comment's showed. **Add comment** shows only on the words you selected, where it could land on an older selection elsewhere
 - **Going back to another text file in Drive** — with the editor open, the browser's Back and Forward could leave one file's text under another file's name, and a save could overwrite that file. It no longer happens
 - **Text files in Drive** — after a save, the page shows the new text, where the old one could stay on screen, and Windows line endings stay. A file that isn't UTF-8, such as an old Windows export, shows its text instead of an error
@@ -105,6 +106,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **A drive that can't open** — the owner of the server gets a notification that names it, at most once a day, and the team's other drives stay in the sidebar. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Backups that miss a file** — a backup that can't read a file on the server fails or names what it left out, where it ended as a success without it
 - **Restoring a server with S3 drives** — `./eigen restore` no longer puts an older version over a file that finished uploading while the restore was being prepared
+- **Version history** — every version of the last 24 hours stays, where one you saved, or one from before a restore or an import, could be gone within the hour. While you work, Eigen saves one at most every ten minutes
 - **Servers that host no mail** — Eigen no longer gives mail apps its own address as the mail server, which could keep Thunderbird from finding your real provider
 - **Getting edit access back** — what you typed offline while someone took your edit access away is saved once you get it back, if the document was still shared with you and you kept it open
 - **Documents on a slow connection** — a large document opens on a slow connection, where it could keep loading forever. Closing a tab that is still reconnecting warns you about edits that aren't saved yet

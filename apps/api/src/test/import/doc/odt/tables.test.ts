@@ -312,3 +312,21 @@ test('a long table that merges is split where the editor would open it slowly', 
     const tables: JSONContent[] = readParts({ body: table(rows.join('')) }).doc.toJSON().content;
     expect(tables.map(({ content }) => content?.length)).toEqual([MAX_MERGED_ROWS, 2]);
 });
+
+test('cells that repeat each number their list by the item the table stands in', () => {
+    const numbers = (name: string, format: string) =>
+        `<text:list-style style:name="${name}"><text:list-level-style-number text:level="1" style:num-format="${format}"><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment fo:margin-left="36pt"/></style:list-level-properties></text:list-level-style-number></text:list-style>`;
+    const indented =
+        '<style:style style:name="In" style:family="table"><style:table-properties fo:margin-left="36pt"/></style:style>';
+    const list = (name: string, content: string) =>
+        `<text:list text:style-name="${name}"><text:list-item>${content}</text:list-item></text:list>`;
+    const repeated = `<table:table-cell table:number-columns-repeated="3">${list('Letters', '<text:p>b</text:p>')}</table:table-cell>`;
+    const body = `${list('Numbers', '<text:p>a</text:p>')}<table:table table:style-name="In"><table:table-row>${repeated}</table:table-row></table:table>`;
+    const automatic = numbers('Numbers', '1') + numbers('Letters', 'a') + indented;
+    const types: unknown[] = [];
+    readParts({ body, automatic }).doc.descendants((node) => {
+        if (node.type.name === 'orderedList') types.push(node.attrs['type']);
+    });
+    // Letters are what a list in a numbered one draws by itself.
+    expect(types).toEqual([null, null, null, null]);
+});

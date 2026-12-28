@@ -124,7 +124,7 @@ afterAll(() => {
 });
 
 const { act } = await import('react');
-const { QueryClient } = await import('@tanstack/react-query');
+const { QueryClient, useQuery } = await import('@tanstack/react-query');
 const { adminKeys } = await import('../../../../core/admin/hooks/keys');
 const { teamKeys } = await import('../../../../core/team/hooks/keys');
 const { wasToasted } = await import('../../../../core/api-error');
@@ -313,8 +313,42 @@ test('Deactivate and Reactivate each send one write, toast nothing, and read the
     expect(failed.failure).toMatchObject({ status: 400 });
     expect(wasToasted(failed.failure)).toBe(true);
     for (const { invalidated } of [deactivated, reactivated, failed]) {
-        expect(hasKey(invalidated, adminKeys.users())).toBe(true);
+        expect(hasKey(invalidated, adminKeys.usersList())).toBe(true);
+        expect(hasKey(invalidated, adminKeys.guests())).toBe(true);
     }
+});
+
+// The question closes as the write settles and gives the focus to the button the new row draws, such as Edit.
+test('Deactivate settles once the shown list has been read again, and leaves the stored sizes alone', async () => {
+    const queryClient = new QueryClient();
+    let answer = (_rows: unknown[]) => {};
+    let sizings = 0;
+    const { latest, unmount } = await renderHook(() => {
+        useQuery({
+            queryKey: adminKeys.usersList(),
+            queryFn: () => new Promise<unknown[]>((resolve) => (answer = resolve)),
+            initialData: [],
+            staleTime: Number.POSITIVE_INFINITY,
+        });
+        useQuery({
+            queryKey: adminKeys.usersUsage(),
+            queryFn: () => ++sizings,
+            initialData: 0,
+            staleTime: Number.POSITIVE_INFINITY,
+        });
+        return useSetUserActive();
+    }, queryClient);
+    let settled = false;
+    const write = latest.mutateAsync({ userId: 'u1', active: false }).then(() => (settled = true));
+    await waitUntil(() => queryClient.isFetching() > 0, 'the list to be read again');
+    await act(async () => {});
+    expect(settled).toBe(false);
+    await act(async () => {
+        answer([]);
+        await write;
+    });
+    await unmount();
+    expect(sizings).toBe(0);
 });
 
 // The settings say whether any active member has a mailbox here, and a person may be in any team.

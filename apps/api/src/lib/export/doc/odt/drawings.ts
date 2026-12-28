@@ -1,6 +1,6 @@
-// The odt writer's pictures and charts: a figure as a frame in a line of its own, beside the text, or in front of or
-// behind it, at the size and with the space around it that the editor draws. One with a caption is a frame that holds
-// the two, as LibreOffice captions a picture. An SVG goes beside its PNG, for a reader that draws none.
+// The odt writer's pictures, charts and equations: a figure as a frame in a line of its own, beside the text, or in
+// front of or behind it, at the size and with the space around it that the editor draws. One with a caption is a frame
+// that holds the two, as LibreOffice captions a picture. An SVG goes beside its PNG, for a reader that draws none.
 
 import type { JSONContent } from '@tiptap/core';
 import { readChartSpec } from '@workspace/lib/charts';
@@ -19,6 +19,8 @@ import {
 import { parseCrop } from '@workspace/lib/vector';
 import { escapeXmlText } from '@workspace/lib/xml';
 import { naturalSize } from '../../../core/image-size';
+import { MAX_ZIP_ENTRIES } from '../../../core/zip';
+import { readStoredEquation } from '../../../document/equation';
 import {
     anchorIndentPx,
     anchorPaddingPx,
@@ -29,14 +31,16 @@ import {
 } from '../../../document/looks';
 import { clipAttribute, imagesXml, mirroredCrop, plainFrameStyle } from '../../../odf/drawing';
 import { pt } from '../../../odf/odf';
+import { addObject } from '../../../odf/package';
 import { textXml } from '../../../odf/text';
 import { addChartObject } from '../../odf-chart';
+import { equationMathml } from '../equations';
 import { addFace } from '../font-files';
 import { figureMediaKey } from '../pasted-media';
 import type { Context } from './package';
 import { ALIGNMENTS } from './paragraphs';
 import { spanXml } from './runs';
-import { CAPTION, faceOf, PARAGRAPH, paragraphStyle } from './styles';
+import { CAPTION, FORMULA_STYLE, faceOf, PARAGRAPH, paragraphStyle } from './styles';
 
 // Where a drawing stands: the properties its style places it with, the attributes its frame does, and the most px it
 // may be wide, also where it stores no width.
@@ -68,12 +72,12 @@ export function isInFlow({ layout }: FigureFrameAttrs, { positions }: Context): 
 // Eigen places a frame from the box of the paragraph that holds it, and OpenDocument from the text column and the first
 // line, so the paragraph's indents go into X and the padding above its text into Y.
 export function standOf(frame: FigureFrameAttrs, textblock: JSONContent, context: Context): Stand {
-    const { column, indent, positions, list, first, quotes, pkg } = context;
+    const { column, indent, positions, opensItem, list, quotes, pkg } = context;
     const room = Math.max(1, Math.floor(ptToPx(twipsToPt(column - indent))));
     if (isInFlow(frame, context))
         return { ...IN_LINE, properties: BLOCK_MARGINS + IN_LINE.properties, room, unsized: room };
     // The first line of a list item has no indent of its own in the file.
-    const start = anchorIndentPx(indent, list && first ? undefined : textblock);
+    const start = anchorIndentPx(indent, opensItem ? undefined : textblock);
     const at = (x: number, y?: number) =>
         ` text:anchor-type="paragraph" svg:x="${pt(pxToPt(x))}"${y === undefined ? '' : ` svg:y="${pt(pxToPt(y))}"`}`;
     const fromLeft = ' style:horizontal-pos="from-left" style:horizontal-rel="paragraph"';
@@ -194,7 +198,7 @@ function drawnChart(node: JSONContent, { room }: Stand, { pkg }: Context): Drawn
     const { width: ownWidth, height } = chartBox(attrs);
     const width = Math.max(1, Math.min(ownWidth, room));
     const frame = { width: ownWidth, height, ptPerPx: pxToPt(width) / ownWidth };
-    const object = addChartObject(pkg.charts, spec, { look: attrs, frame }, pkg.lost);
+    const object = addChartObject(pkg.objects, spec, { look: attrs, frame }, pkg.lost);
     if (!object || !spec) return undefined;
     // Its labels draw in the font of the chart, and its title in the bold of it.
     const font = spec.chart.fontFamily;
@@ -206,6 +210,21 @@ function drawnChart(node: JSONContent, { room }: Stand, { pkg }: Context): Drawn
         xml: (stand) =>
             frameXml(plainFrameStyle(pkg.automatic, stand.properties), stand, size, object, spec.title.text),
     };
+}
+
+// An object is three entries, and Eigen opens no file of more than MAX_ZIP_ENTRIES, which the pictures count in too.
+const MAX_OBJECT_ENTRIES = MAX_ZIP_ENTRIES / 2;
+
+// None past the most objects a file takes. A program sizes a formula itself.
+export function equationXml(node: JSONContent, { pkg }: Context): string | undefined {
+    if (pkg.objects.length >= MAX_OBJECT_ENTRIES) return undefined;
+    const { row, display } = readStoredEquation(node.attrs ?? {});
+    // LibreOffice stacks the parts of a formula that no row holds.
+    const math = equationMathml(row, display)
+        .replace(/^<math[^>]*>/, '$&<mrow>')
+        .replace(/<\/math>$/, '</mrow>$&');
+    const object = addObject(pkg.objects, 'formula', math);
+    return `<draw:frame draw:style-name="${FORMULA_STYLE}" text:anchor-type="as-char">${object}</draw:frame>`;
 }
 
 // One without a height grows with what it holds.

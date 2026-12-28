@@ -21,7 +21,8 @@ import { LAST_MARK } from '../../upright-jpeg';
 import type { ReadDoc, ReadOptions } from '../blocks';
 import { bandBlocks, checkedBands, checkedDoc, MAX_DOC_WEIGHT, shownMedia, weighBlocks } from '../blocks';
 import { placeAnchors } from '../figures';
-import { LIST_LEVELS, listCounts } from './numbering';
+import { countChangedEntries } from '../table-of-contents';
+import { freshCounts, LIST_LEVELS } from './numbering';
 import type { Reader } from './package';
 import { isPageless, readPage } from './package';
 import { readFlow } from './paragraphs';
@@ -51,10 +52,10 @@ export function readOdt(bytes: Uint8Array, options: ReadOptions): ReadDoc {
             styles,
             normal,
             picture: odfPictures(pkg.zip, files, IMAGE_TYPES),
-            counts: listCounts(),
-            outline: listCounts()(undefined),
+            ...freshCounts(),
             page,
             columnPx: Math.floor(pageColumnWidth(pagePx(page))),
+            tocs: [],
             repeats: budget(MAX_DOC_WEIGHT, messages.tooLarge),
             publicOrigin: options.publicOrigin,
             lost: losses.lost,
@@ -71,12 +72,7 @@ export function readOdt(bytes: Uint8Array, options: ReadOptions): ReadDoc {
             if (!element || !bandStyles) return [];
             const known = shared.get(element);
             if (known) return [[root, known]];
-            const own: Reader = {
-                ...reader,
-                styles: bandStyles,
-                counts: listCounts(),
-                outline: listCounts()(undefined),
-            };
+            const own: Reader = { ...reader, styles: bandStyles, ...freshCounts() };
             const band = readFlow(own, odfElements(element), { ...flow, story: 'band' });
             const kept = bandBlocks(band, losses.lost);
             shared.set(element, kept);
@@ -84,6 +80,7 @@ export function readOdt(bytes: Uint8Array, options: ReadOptions): ReadDoc {
         });
         weighBlocks([...blocks, ...bandContent.flatMap(([, band]) => band)], messages.tooLarge);
         const doc = checkedDoc(blocks, losses.lost);
+        countChangedEntries(doc, reader.tocs, losses.lost);
         const bands = checkedBands(bandContent, losses.lost);
         return {
             doc,

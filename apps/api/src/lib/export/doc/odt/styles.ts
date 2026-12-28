@@ -2,8 +2,9 @@
 // and an automatic one where a block stands where its named style doesn't fit, such as last in a list. LibreOffice's own
 // names are used where it has one, so its style list shows them and the reader knows a quote or a header cell again.
 
+import type { JSONContent } from '@tiptap/core';
 import type { Border, NormalStyle, TitleType } from '@workspace/lib/docs/eigendoc';
-import { pxToPt, twipsToPt } from '@workspace/lib/docs/eigendoc';
+import { pxToPt, readTocLevelStyle, twipsToPt } from '@workspace/lib/docs/eigendoc';
 import { codeBlockStyleName } from '../../../document/code-block';
 import {
     CAPTION_LOOK,
@@ -15,6 +16,7 @@ import {
     LINK_LOOK,
     nodeLook,
     normalTextLook,
+    noteTextLook,
     OWN_STYLES,
     QUOTE_LOOK,
     quoteStyleName,
@@ -22,6 +24,7 @@ import {
     SINGLE_LINE,
     TASK_DONE_LOOK,
     TITLE_SELECTORS,
+    TOC_ENTRY_LOOKS,
     textMetrics,
     twips,
 } from '../../../document/looks';
@@ -48,6 +51,8 @@ type ParagraphLook = {
     breakBefore?: true;
     keepNext?: true;
     unbroken?: true;
+    // Its position counts from the start of the column.
+    rightTab?: { position: number; leader: 'dot' | 'none' };
 };
 
 type NamedStyle = {
@@ -62,7 +67,7 @@ type NamedStyle = {
 const length = (value: number) => pt(twipsToPt(value));
 
 function paragraphPropertiesXml(look: ParagraphLook): string {
-    const { before, after, left, right = 0, firstLine = 0, line, align, bar, box, rule } = look;
+    const { before, after, left, right = 0, firstLine = 0, line, align, bar, box, rule, rightTab } = look;
     const attributes = [
         // LibreOffice takes one of the three that a style leaves out for none, not for its parent's.
         left !== undefined &&
@@ -78,7 +83,11 @@ function paragraphPropertiesXml(look: ParagraphLook): string {
         look.keepNext && ' fo:keep-with-next="always"',
         look.unbroken && ' fo:keep-together="always"',
     ].filter(Boolean);
-    return `<style:paragraph-properties${attributes.join('')}/>`;
+    const leader = rightTab?.leader === 'dot' ? ' style:leader-style="dotted" style:leader-text="."' : '';
+    const tabs = rightTab
+        ? `<style:tab-stops><style:tab-stop style:position="${length(rightTab.position)}" style:type="right"${leader}/></style:tab-stops>`
+        : '';
+    return `<style:paragraph-properties${attributes.join('')}>${tabs}</style:paragraph-properties>`;
 }
 
 // A border's width is in eighths of a point.
@@ -98,9 +107,9 @@ const CODE_BOX = [
     ),
 ].join('');
 
-// The kind of textblock a style is for. The level is a heading's and the language a code block's.
+// The kind of textblock a style is for. The level is a heading's or an entry's and the language a code block's.
 export type Kind = {
-    type: 'paragraph' | 'heading' | TitleType | 'codeBlock' | 'horizontalRule' | 'caption' | 'spacer';
+    type: 'paragraph' | 'heading' | TitleType | 'codeBlock' | 'horizontalRule' | 'caption' | 'spacer' | 'tocEntry';
     level: number;
     language?: string;
 };
@@ -113,10 +122,12 @@ export const CAPTION: Kind = { type: 'caption', level: 0 };
 export const SPACER: Kind = { type: 'spacer', level: 0 };
 
 // The style a textblock takes where it stands.
-function namedStyle({ quotes, cell, done, pkg: { normal } }: Context, kind: Kind): NamedStyle {
+function namedStyle({ quotes, cell, done, note, pkg: { normal, outline } }: Context, kind: Kind): NamedStyle {
+    if (kind.type === 'tocEntry') return tocEntryStyle(kind.level, outline.first?.attrs);
     if (quotes > 0) return quoteStyle(quotes, kind, normal);
     const own = ownStyle(kind, normal);
     if (own) return own;
+    if (note) return noteStyle(normal);
     if (done) return doneStyle(normal);
     return cell ? { name: cell, parent: 'Standard', look: { before: 0, after: 0 } } : standardStyle(normal);
 }
@@ -129,6 +140,31 @@ function doneStyle(normal: NormalStyle): NamedStyle {
         look: standardStyle(normal).look,
         text: { strike, color: `#${color}` },
     };
+}
+
+// LibreOffice's own names, so the first table of contents' look is every one's, as in Word.
+function tocEntryStyle(level: number, attrs: JSONContent['attrs'] = {}): NamedStyle {
+    const { after, left } = TOC_ENTRY_LOOKS[level - 1] ?? { after: 0 };
+    const { font, size, bold, italic } = readTocLevelStyle(attrs[`level${level}`]) ?? {};
+    return {
+        name: `Contents ${level}`,
+        parent: 'Standard',
+        look: { before: 0, after, ...(left && { left }) },
+        // Off is what the text around it is.
+        text: { font, sizePt: size, bold: bold || undefined, italic: italic || undefined },
+    };
+}
+
+export function tocStyleName(level: number, context: Context): string {
+    const named = namedStyle(context, { type: 'tocEntry', level });
+    context.pkg.ownStyles.set(named.name, namedStyleXml(named));
+    return styleNameOf(named.name);
+}
+
+// LibreOffice's own name.
+function noteStyle(normal: NormalStyle): NamedStyle {
+    const { sizePt, before, after, line } = noteTextLook(normal);
+    return { name: 'Footnote', parent: 'Standard', look: { before, after, line }, text: { sizePt } };
 }
 
 // The style of every kind but a plain paragraph.
@@ -241,7 +277,10 @@ export function takePageBreak(pkg: Context['pkg']): true | undefined {
 }
 
 // What a textblock sets apart from its style. The indents count from the text of what holds it.
-export type OwnFormat = Pick<ParagraphLook, 'before' | 'after' | 'left' | 'right' | 'firstLine' | 'line' | 'align'>;
+export type OwnFormat = Pick<
+    ParagraphLook,
+    'before' | 'after' | 'left' | 'right' | 'firstLine' | 'line' | 'align' | 'rightTab'
+>;
 
 // What the text of a textblock draws in where its marks say nothing.
 export type Face = { font: string; bold: boolean; italic: boolean };
@@ -275,7 +314,7 @@ export function paragraphStyle(context: Context, kind: Kind, own: OwnFormat = {}
         pkg.ownStyles.set(named.name, namedStyleXml(named));
     const { before, after } = spacingOf(context, kind, own);
     const below = ends ? 0 : Math.max(after, closing);
-    const { left, right, firstLine, line, align = context.align } = own;
+    const { left, right, firstLine, line, align = context.align, rightTab } = own;
     const indented = left !== undefined || right !== undefined || firstLine !== undefined;
     const look: ParagraphLook = {
         // LibreOffice takes the one a style leaves out for none, not for its parent's.
@@ -285,6 +324,7 @@ export function paragraphStyle(context: Context, kind: Kind, own: OwnFormat = {}
         ...(line !== undefined && line !== named.look.line && { line }),
         align,
         breakBefore: takePageBreak(pkg),
+        rightTab,
     };
     const properties = paragraphPropertiesXml(look);
     const parent = styleNameOf(named.name);
@@ -323,6 +363,7 @@ export function commonStylesXml(normal: NormalStyle, ownStyles: ReadonlyMap<stri
         standardStyle(normal),
         ...OWN_KINDS.flatMap((kind) => ownStyle(kind, normal) ?? []),
         doneStyle(normal),
+        noteStyle(normal),
         quoteStyle(1, PARAGRAPH, normal),
         { ...cell, name: 'Table Contents' },
         { ...cell, name: 'Table Heading' },
@@ -334,9 +375,11 @@ export function commonStylesXml(normal: NormalStyle, ownStyles: ReadonlyMap<stri
         color: `#${CODE_LOOK.color}`,
         background: `#${CODE_LOOK.shading}`,
     });
+    const raised = textPropertiesXml({ position: 'superscript' });
     const link = textPropertiesXml({ color: `#${LINK_LOOK.color}`, underline: LINK_LOOK.underline });
     return [
         PARAGRAPH_DEFAULTS,
+        NOTES_CONFIGURATION,
         strokeResourcesXml(),
         ...named.map(namedStyleXml),
         ...ownStyles.values(),
@@ -344,6 +387,8 @@ export function commonStylesXml(normal: NormalStyle, ownStyles: ReadonlyMap<stri
             [CODE_STYLE, code],
             [LINK_STYLE, link],
             [VISITED_LINK_STYLE, link],
+            [NOTE_NUMBER_STYLE, raised],
+            [TOC_LINK_STYLE, ''],
         ].map(
             ([name = '', look]) =>
                 `<style:style style:name="${styleNameOf(name)}" style:display-name="${name}" style:family="text">${look}</style:style>`,
@@ -351,13 +396,26 @@ export function commonStylesXml(normal: NormalStyle, ownStyles: ReadonlyMap<stri
         // Every picture's style has the first as its parent and every text box's the second, or LibreOffice takes a
         // default of its own for what the style leaves out.
         '<style:style style:name="Graphics" style:family="graphic"/>',
+        // Its middle stands at the middle of the text.
+        `<style:style style:name="${FORMULA_STYLE}" style:family="graphic"><style:graphic-properties text:anchor-type="as-char" style:vertical-pos="middle" style:vertical-rel="text"/></style:style>`,
         '<style:style style:name="Frame" style:family="graphic"><style:graphic-properties draw:stroke="none" draw:fill="none" fo:border="none" fo:padding="0pt"/></style:style>',
     ].join('');
 }
 
+// LibreOffice's own name.
+export const FORMULA_STYLE = 'Formula';
+
 // No line of a paragraph stands alone on a page, and a tab goes as far as in the docx.
 const PARAGRAPH_DEFAULTS = `<style:default-style style:family="paragraph"><style:paragraph-properties fo:orphans="2" fo:widows="2" style:tab-stop-distance="36pt"/></style:default-style>`;
 
+// LibreOffice's own name.
+const NOTE_NUMBER_STYLE = 'Footnote anchor';
+
+// The number is raised in the text and at the note, where a space follows it.
+const NOTES_CONFIGURATION = `<text:notes-configuration text:note-class="footnote" text:citation-style-name="${styleNameOf(NOTE_NUMBER_STYLE)}" text:citation-body-style-name="${styleNameOf(NOTE_NUMBER_STYLE)}" text:default-style-name="Footnote" style:num-format="1" style:num-suffix=" " text:start-value="0" text:footnotes-position="page" text:start-numbering-at="document"/>`;
+
 export const CODE_STYLE = 'Source Text';
+// A link that draws as the text around it.
+export const TOC_LINK_STYLE = 'Index Link';
 export const LINK_STYLE = 'Internet link';
 export const VISITED_LINK_STYLE = 'Visited Internet Link';

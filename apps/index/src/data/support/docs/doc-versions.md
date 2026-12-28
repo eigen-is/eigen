@@ -1,11 +1,11 @@
 ---
 title: "Restore a previous version of a document"
-description: "Save a named version of your document at any point and restore it later if you need to go back."
+description: "Save a version of your document at any point and restore it later if you need to go back."
 type: how-to
 tags: [docs, versions, history, restore]
 related: [docs/create-and-edit, docs/comments]
 order: 130
-updated: 2026-12-13
+updated: 2026-12-28
 ---
 
 Save a version of a document at any point, and go back to it later. Anyone who can edit the document can save and restore versions.

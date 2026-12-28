@@ -4,7 +4,7 @@
 
 import type { JSONContent } from '@tiptap/core';
 import type { BandRoot, NormalStyle, PageSetup } from '@workspace/lib/docs/eigendoc';
-import { BAND_ROOTS, readOutline } from '@workspace/lib/docs/eigendoc';
+import { BAND_ROOTS } from '@workspace/lib/docs/eigendoc';
 import { MAX_DECOMPRESSED_BYTES } from '../../../core/zip';
 import type { TransformWarning } from '../../../document/transform/protocol';
 import { lossCounter } from '../../../document/transform/protocol';
@@ -14,6 +14,7 @@ import { IMPORT_MESSAGES, importError } from '../../messages';
 import { LAST_MARK } from '../../upright-jpeg';
 import type { ReadDoc, ReadOptions } from '../blocks';
 import { bandBlocks, checkedBands, checkedDoc, shownMedia, weighBlocks } from '../blocks';
+import { countChangedEntries } from '../table-of-contents';
 import { readDocxPackage } from './package';
 import { createReader, readBand, readDocument } from './paragraphs';
 
@@ -35,15 +36,7 @@ export function readDocx(bytes: Uint8Array, options: ReadOptions): ReadDoc {
         });
         weighBlocks([...content, ...bandContent.flatMap(([, blocks]) => blocks)], IMPORT_MESSAGES.docx.tooLarge);
         const doc = checkedDoc(content, losses.lost);
-        // Each table of contents lists the doc's headings now, which differ from the entries Word saved when the file
-        // lists other styles (\t), outline levels set by hand (\u), or headings renamed since Word last updated it.
-        // A numbered heading's number is set off by a tab in Word's entry and by a space in the heading's text.
-        const words = (texts: string[]) => texts.map((text) => text.replace(/\s+/g, ' ').trim()).join('\n');
-        const outline = readOutline(doc);
-        for (const toc of reader.tocs) {
-            const derived = outline.filter(({ level }) => level <= toc.levels).map(({ text }) => text);
-            if (words(derived) !== words(toc.saved)) losses.lost('toc-entries-changed');
-        }
+        countChangedEntries(doc, reader.tocs, losses.lost);
         const bands = checkedBands(bandContent, losses.lost);
         const media = shownMedia([doc, ...Object.values(bands)], files.media, losses.lost);
         return { doc, bands, page: reader.page, style: reader.normal, media, warnings: losses.warnings() };

@@ -1,5 +1,6 @@
 // The odp writer's frame: the page layout, a page around its drawings and the master page it shows, and the state one
-// export carries from slide to slide. A background is its master's, since PowerPoint draws none a slide states itself.
+// export carries from slide to slide. A background is its master's, since PowerPoint draws none a slide states itself,
+// and a gradient the slide's over the color halfway on its master, since Google Slides draws none.
 
 import { mixOklab } from '@workspace/lib/background';
 import type { BackgroundFill, FillPaint } from '@workspace/lib/types/background';
@@ -66,9 +67,13 @@ export function slideXml(frame: VectorFrame, elements: VectorElement[], number: 
     const background = parseBackgroundFill(frame.background);
     const ground = background?.type === 'solid' ? overPaper(background.color) : undefined;
     const shapes = shownElements(frame, elements, deck.byId).map((el) => elementXml(el, { deck, ground }));
-    const style = automatic.use('dp', (name) => pageStyleXml(name, ''));
     const picture = background?.type === 'image' ? backgroundAttributes(background, frame, deck) : undefined;
-    const fill = picture ?? paintAttributes(pagePaint(background), deck);
+    const paint = pagePaint(background);
+    const gradient = paint.type === 'gradient' ? paint : undefined;
+    const own = gradient ? paintAttributes(gradient, deck) : '';
+    const style = automatic.use('dp', (name) => pageStyleXml(name, own));
+    const under = gradient ? ({ type: 'solid', color: mixOklab(gradient.from, gradient.to, 0.5) } as const) : paint;
+    const fill = picture ?? paintAttributes(under, deck);
     const master = masters.get(fill) ?? `Master${masters.size + 1}`;
     masters.set(fill, master);
     const name = frame.name ? ` draw:name="${escapeXml(frame.name)}"` : '';

@@ -12,8 +12,8 @@ import { XMLNS } from './odf';
 // and one opened as each format's reader opens it.
 
 // The manifest entry that says a folder holds a chart.
-export const chartEntry = (folder = 'Object 1/') =>
-    `<manifest:file-entry manifest:full-path="${folder}" manifest:media-type="application/vnd.oasis.opendocument.chart"/>`;
+export const chartEntry = (folder = 'Object 1/', kind = 'chart') =>
+    `<manifest:file-entry manifest:full-path="${folder}" manifest:media-type="application/vnd.oasis.opendocument.${kind}"/>`;
 
 export const manifestPart = (entries: string) => `<manifest:manifest${XMLNS}>${entries}</manifest:manifest>`;
 
