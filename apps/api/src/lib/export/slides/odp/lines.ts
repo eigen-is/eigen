@@ -1,10 +1,10 @@
 // The odp writer's lines, such as a line, an arrow or a freehand stroke. A line of two points is a draw:line and one of
-// more an open path, both with their arrowheads, and a freehand stroke is the outline of its ink, filled.
+// more a shape with an open path, both with their arrowheads, and a freehand stroke is the outline of its ink, filled.
 
 import type { FillPaint } from '@workspace/lib/types/background';
 import type { Arrowhead, Point, VectorArrowElement, VectorLinearElement } from '@workspace/lib/vector';
 import { arrowRoute, linearLocalToScene, parseFill, parsePoints } from '@workspace/lib/vector';
-import { boxAttributes, fillAttributes, strokeAttributes } from '../../../odf/drawing';
+import { fillAttributes, strokeAttributes } from '../../../odf/drawing';
 import { pt } from '../../../odf/odf';
 import type { BoxedPath } from '../lines';
 import { arrowLabel, barHeads, freedrawPaths, linearPath } from '../lines';
@@ -12,17 +12,14 @@ import type { Deck, Slide } from './package';
 import {
     freeformXml,
     graphicStyle,
-    inPoints,
     inUnits,
     NO_FILL,
     NO_STROKE,
     paintAttributes,
-    pathData,
     RECTANGLE,
     shapeXml,
     strokeOf,
     textBoxXml,
-    VIEW_BOX,
 } from './shapes';
 import { textBody } from './text';
 
@@ -40,12 +37,9 @@ export function linearXml(
         return segmentXml(from, to, stroke, deck);
     }
     const path = linearPath(el, points);
-    if (path.fill) {
-        const fill = paintAttributes(path.fill, deck, opacity, path.box);
-        return shapeXml(path.box, freeformXml(inUnits(path.commands, path.box), true), { fill, stroke }, deck);
-    }
-    const style = graphicStyle({ fill: NO_FILL, stroke }, deck);
-    return `<draw:path draw:style-name="${style}"${boxAttributes(inPoints(path.box, deck))} svg:viewBox="${VIEW_BOX}" svg:d="${pathData(inUnits(path.commands, path.box))}"/>`;
+    const fill = path.fill ? paintAttributes(path.fill, deck, opacity, path.box) : NO_FILL;
+    const geometry = freeformXml(inUnits(path.commands, path.box), path.fill !== undefined);
+    return shapeXml(path.box, geometry, { fill, stroke }, deck);
 }
 
 function segmentXml(from: Point, to: Point, stroke: string, deck: Deck): string {

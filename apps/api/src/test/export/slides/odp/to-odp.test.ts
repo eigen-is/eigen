@@ -196,6 +196,21 @@ describe('a shape', () => {
     });
 });
 
+// ONLYOFFICE throws a draw:path off the slide, and LibreOffice one that is flat.
+test.each<[string, Partial<NewVectorElement>]>([
+    ['an elbow', { points: '[[0,0],[200,0],[200,200],[400,200]]', elbow: true, roundness: 'sharp' }],
+    ['a curve', { points: '[[0,0],[200,200],[400,0]]', roundness: 'round' }],
+    ['a flat line of three points', { points: '[[0,0],[200,0],[400,0]]', height: 0, roundness: 'sharp' }],
+])('%s is a shape with an open path', (_name, line) => {
+    const { content } = written([{ ...AT, ...line, type: 'arrow', endArrowhead: 'triangle' }]);
+    const shape = only(content, 'draw:custom-shape');
+    expect(shapesOf(content)).toEqual(['draw:custom-shape']);
+    const path = odfAttr(only(shape, 'draw:enhanced-geometry'), 'draw:enhanced-path');
+    expect(path).toMatch(/^F M [^Z]* N$/);
+    expect(styled(content, shape, 'draw:fill')).toBe('none');
+    expect(styled(content, shape, 'draw:marker-end')).toBe('msArrowEnd_20_9');
+});
+
 test('an arrow with a label is its line, a mask in the color of the slide and the words', () => {
     const arrow = { ...AT, type: 'arrow', points: '[[0,0],[400,200]]', text: 'to', endArrowhead: 'bar' } as const;
     // No mask, as the slide has no color, and a bar is a line of its own.
