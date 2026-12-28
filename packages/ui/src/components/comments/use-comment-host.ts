@@ -2,13 +2,14 @@
 // its open state in the page's URL, the list level as ?panel= and the open thread as ?chat=, under the detail history
 // rule. It reads that search itself and writes every open and close, and a landing's ?card= becomes its card's ?chat=.
 // A caller such as the comments column builds on it. It hands the components the bundle they take, the lifecycle with
-// its opens.
+// its opens and the card a delete is asked for.
 
 import { useNavigate } from '@tanstack/react-router';
 import { findCardIdByChatName, useCommentLifecycle } from '@workspace/lib/comments';
-import type { DocumentPanel } from '@workspace/lib/types/comments';
+import type { CommentCard, DocumentPanel } from '@workspace/lib/types/comments';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useDetailHistory } from '../../hooks/use-detail-history';
+import { useDialogValue } from '../../hooks/use-dialog-value';
 import type { EigenDocEditorSearch } from '../drive/eigendoc-config';
 import { useEigenDocEditorSearch } from '../drive/eigendoc-config';
 
@@ -27,6 +28,11 @@ export type CommentLifecycleBundle = ReturnType<typeof useCommentLifecycle> & {
     openCardEditing: boolean;
     setOpenCardEditing: (editing: boolean) => void;
     setHasDraft: (hasDraft: boolean) => void;
+    // Closes a comment's thread, if it is open, after you deleted the comment.
+    closeDeleted: (chatName: string) => void;
+    // Asks before the card goes, in the dialog CommentLifecycleDialogs mounts.
+    requestDelete: (cardId: string) => void;
+    deleteDialog: ReturnType<typeof useDialogValue<CommentCard>>;
 };
 
 type Opener = 'click' | 'follow';
@@ -57,15 +63,16 @@ export function useCommentHost({ listPanel, ...lifecycleArgs }: CommentHostArgs)
     const lifecycle = useCommentLifecycle({ ...lifecycleArgs, chat });
     const { cards, allComments, openCard, chatMissing } = lifecycle;
     const [opened, setOpened] = useState<{ chat: string; by: Opener } | null>(null);
-    // A thread keeps what opened it until it closes, so forward to it again is a landing.
-    const [shownChat, setShownChat] = useState(chat);
-    if (chat !== shownChat) {
-        setShownChat(chat);
+    const [shown, setShown] = useState({ chat, deleted: false });
+    if (chat !== shown.chat) {
+        setShown({ chat, deleted: false });
+        // A thread keeps what opened it until it closes, so forward to it again is a landing.
         if (!chat) setOpened(null);
     }
     // Edit mode is pinned to a card id, so Edit can name a card before the URL opens it.
     const [editCardId, setEditCardId] = useState<string | null>(null);
     const [hasDraft, setHasDraft] = useState(false);
+    const deleteDialog = useDialogValue<CommentCard>();
 
     const openThread = (chatName: string, by: Opener = 'click') => {
         setOpened({ chat: chatName, by });
@@ -82,11 +89,12 @@ export function useCommentHost({ listPanel, ...lifecycleArgs }: CommentHostArgs)
     openCardRef.current = openCardNow;
     const setOpenCardId = useCallback((cardId: string | null) => openCardRef.current(cardId), []);
 
-    // A chat that names nothing closes as its thread would, so back never lands on it.
-    const closeMissing = useEffectEvent(closeThread);
+    // Your delete can be both, and a back lands later, so a close for each would go back twice and leave the page.
+    const gone = chatMissing || shown.deleted;
+    const closeGone = useEffectEvent(closeThread);
     useEffect(() => {
-        if (chatMissing) closeMissing();
-    }, [chatMissing]);
+        if (gone) closeGone();
+    }, [gone]);
 
     // A card id names only a card, so it waits for the cards alone.
     const resolveCard = useEffectEvent((cardId: string) =>
@@ -118,9 +126,14 @@ export function useCommentHost({ listPanel, ...lifecycleArgs }: CommentHostArgs)
                 setEditCardId(cardId);
                 setOpenCardId(cardId);
             },
-            openCardEditing: !!openCardId && openCardId === editCardId,
+            // A deleted card can stay active for a moment, and its changed form would ask before the thread closes.
+            openCardEditing: !gone && !!openCardId && openCardId === editCardId,
             setOpenCardEditing: (editing) => setEditCardId(editing ? openCardId : null),
             setHasDraft,
+            closeDeleted: (chatName) =>
+                setShown((prev) => (prev.chat === chatName ? { chat: chatName, deleted: true } : prev)),
+            requestDelete: (cardId) => deleteDialog.openDialog(cards[cardId]),
+            deleteDialog,
         },
         hasDraft,
         openedBy: chat && chat === opened?.chat ? opened.by : undefined,

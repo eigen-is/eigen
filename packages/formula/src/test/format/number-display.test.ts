@@ -76,9 +76,34 @@ const PERCENT_SCALES = [
     [1, '0%,', '100%,'],
 ] as const;
 
+// Where only the first of three sections states a condition, the second is for numbers below zero and the third for the
+// rest. Excel for the web, 28 Dec 2026.
+const FIRST_CONDITION_ONLY = [
+    [-5, '[>0.5]#,##0;-#,##0;-', '-5'],
+    [0, '[>0.5]#,##0;-#,##0;-', '-'],
+    [0.4, '[>0.5]#,##0;-#,##0;-', '-'],
+    [-5, '[>100]0;"b"0;"c"0', 'b5'],
+    [0, '[>100]0;"b"0;"c"0', 'c0'],
+    [5, '[>100]0;"b"0;"c"0', 'c5'],
+    [-5, '[<-2]"a"0;"b"0;"c"0', 'a5'],
+] as const;
+
+// Two sections, or a second condition. Excel's rows of the same day.
+const OTHER_CONDITIONS = [
+    [-5, '[>100]0;[>50]"b"0;"c"0', '-c5'],
+    [-5, '[>100]0;[<-2]"b"0;"c"0', 'b5'],
+    [-1, '[>100]0;[<-2]"b"0;"c"0', '-c1'],
+    [-1, '[>2]0;"b"0', '-b1'],
+    [-5, '[<100]0;"b"0', '-5'],
+    [0, '[>0]0;"b"0', 'b0'],
+] as const;
+
 // numfmt defects, each with what it answers today and Excel's row. Half a second whose double lies under the half
 // rounds up.
-const NUMFMT_DEFECTS = [[0.5 + 0.5 / 86400, 'hh:mm:ss', '12:00:01', '12:00:00']] as const;
+const NUMFMT_DEFECTS = [
+    [0.5 + 0.5 / 86400, 'hh:mm:ss', '12:00:01', '12:00:00'],
+    [-5, '[>0]0;"b"0', '-b5', 'b5'],
+] as const;
 
 describe('a number is shown as its 15 digit decimal', () => {
     test.each(TIES)('%p under %s rounds its half away from zero', (value, fa, right) => {
@@ -124,6 +149,29 @@ describe('a number is shown as its 15 digit decimal', () => {
             expect([typed, numberDisplay(value, `#,##0${zeros}`)]).toEqual([typed, sign + grouped(rounded)]);
             expect([typed, valueAsText(value, `$#,##0${zeros};($#,##0${zeros})`)]).toEqual([typed, money]);
         }
+    });
+});
+
+describe('a format with a condition', () => {
+    test.each([...FIRST_CONDITION_ONLY, ...OTHER_CONDITIONS])('%p under %s', (value, fa, right) => {
+        expect(numberDisplay(value, fa)).toBe(right);
+        expect(valueAsText(value, fa)).toBe(right);
+    });
+
+    test('a bracket or a semicolon in a quoted text starts no section', () => {
+        expect(numberDisplay(5, '[>100]0;"b;[<0]"0;"c"0')).toBe('c5');
+        expect(numberDisplay(-5, '"[>1];;"0')).toBe('-[>1];;5');
+    });
+
+    test('a third section for text leaves the second the rest', () => {
+        expect(numberDisplay(5, '[>100]0;"b"0;@')).toBe('b5');
+    });
+
+    // The format of three real workbooks.
+    test('a share up to 100% takes the third section, and its color', () => {
+        const fa = '[Red][>1]">100 %";[Red]\\(0.0%\\);0.0_)%';
+        expect([2, 0.05, -0.05].map((value) => numberDisplay(value, fa))).toEqual(['>100 %', '5.0 %', '(5.0%)']);
+        expect([2, 0.05, -0.05].map((value) => numberColor(value, fa))).toEqual(['#ff0000', undefined, '#ff0000']);
     });
 });
 

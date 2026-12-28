@@ -128,6 +128,8 @@ async function openBoard(entries: string[]) {
         component: Board,
     });
     const history = router.createMemoryHistory({ initialEntries: entries });
+    const { back } = history;
+    history.back = () => heldBacks.push(back);
     const memory = router.createRouter({ routeTree: root.addChildren([page]), history });
     await memory.load();
     const rendered = await renderInDocument(
@@ -151,8 +153,13 @@ async function openBoard(entries: string[]) {
     };
 }
 
+// A browser's back lands in a later task, where a memory history's lands at once, so a back waits for its action to end.
+const heldBacks: (() => void)[] = [];
 async function run(action: () => void) {
     await act(async () => action());
+    await act(async () => {
+        for (const back of heldBacks.splice(0)) back();
+    });
     // A navigate commits a tick later, and a back on the history's next tick.
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
 }
@@ -225,6 +232,39 @@ test('a delete runs the host delete and closes the card as a close does: back ov
     await run(() => confirmButton('Delete').click());
     expect(linked.chat()).toBeNull();
     expect(linked.index()).toBe(1);
+});
+
+test('a delete of an open card with no row yet goes back once, to the board', async () => {
+    const board = await openBoard(['/', '/']);
+    board.onDelete.mockImplementation((id) => board.doc.getMap('tasks').delete(id));
+    await run(() => board.lifecycle().setOpenCardId('card-3'));
+    expect(board.index()).toBe(2);
+    await run(() => board.lifecycle().requestDelete('card-3'));
+    await run(() => confirmButton('Delete').click());
+    expect(board.chat()).toBeNull();
+    expect(board.index()).toBe(1);
+    expect(seen.open).toBe(false);
+});
+
+test('a card you deleted opens again as deleted and stays', async () => {
+    const board = await openBoard(['/', '/?chat=ship.eigenchat']);
+    board.onDelete.mockImplementation((id) => board.doc.getMap('tasks').delete(id));
+    await run(() => board.lifecycle().requestDelete('card-1'));
+    await run(() => confirmButton('Delete').click());
+    expect(seen.open).toBe(false);
+    await run(() => board.lifecycle().openChat('ship.eigenchat'));
+    expect(board.chat()).toBe('ship.eigenchat');
+    expect(board.lifecycle().openCardDeleted).toBe(true);
+});
+
+test('a card a peer deletes while you are asked closes on your Delete too', async () => {
+    const board = await openBoard(['/', '/?chat=ship.eigenchat']);
+    await run(() => board.lifecycle().requestDelete('card-1'));
+    await run(() => board.doc.getMap('tasks').delete('card-1'));
+    expect(board.lifecycle().openCardDeleted).toBe(true);
+    await run(() => confirmButton('Delete').click());
+    expect(board.chat()).toBeNull();
+    expect(seen.open).toBe(false);
 });
 
 test('a delete of a card that is not open leaves the open one', async () => {

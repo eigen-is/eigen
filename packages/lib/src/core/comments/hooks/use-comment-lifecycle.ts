@@ -1,10 +1,9 @@
 // What every editor that shows comments shares, such as docs and stickies: the cards in the Y.Doc, the server's index
-// rows, create, update, resolve and assign, the card a delete is asked for, and the rule that says a comment is
-// deleted. From the host's ?chat= it derives the open comment, whether it is deleted, and whether the chat names
-// nothing. It opens and closes nothing: the URL does, which the host's comment hook writes.
+// rows, create, update, resolve and assign, and the rule that says a comment is deleted. From the host's ?chat= it
+// derives the open comment, whether it is deleted, and whether the chat names nothing. It opens and closes nothing: the
+// URL does, which the host's comment hook writes.
 
 import { useAuth, useMyReference } from '@workspace/lib/auth';
-import { useState } from 'react';
 import type * as Y from 'yjs';
 import type { CommentEntry } from '../../../types/chat';
 import type { CommentCard, CommentMapName } from '../../../types/comments';
@@ -33,8 +32,6 @@ type CommentLifecycle = {
     openCardDeleted: boolean;
     chatMissing: boolean;
     isCardDeleted: (card: CommentCard) => boolean;
-    deleteCardId: string | null;
-    requestDelete: (cardId: string | null) => void;
 };
 
 // A host passes `ready` once its cards first synced and its active set is computed, and keeps it through a disconnect,
@@ -62,8 +59,6 @@ export function useCommentLifecycle({
     mapName?: CommentMapName;
     ready: boolean;
 }): CommentLifecycle {
-    const [deleteCardId, requestDelete] = useState<string | null>(null);
-
     const { user } = useAuth();
     const me = useMyReference();
     // A visitor, with no login, reads the cards in the document and not the server's index rows or members.
@@ -99,7 +94,5 @@ export function useCommentLifecycle({
         openCardDeleted: openCard ? isCardDeleted(openCard) : !!openEntry,
         chatMissing: !!shown && !openCard && !openEntry,
         isCardDeleted,
-        deleteCardId,
-        requestDelete,
     };
 }

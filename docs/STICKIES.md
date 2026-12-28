@@ -95,7 +95,7 @@ A click on someone's picture follows them ([COLLAB.md § A view is shared as a p
 
 Most of `board.tsx` wires shared comment modules rather than board code:
 
-- `CommentLifecycleDialogs` for the card dialog, edit form, resolve and delete flows.
+- `CommentCardDialog` for the open card and its edit form, and `CommentLifecycleDialogs` for a card's right-click menu and the delete question.
 - `colorSurface(color)` draws a colored card, as `CardTile` on the board and as `CardBody` when open, in the same soft tone as a calendar event in its family's 500 ([LAYOUT.md](LAYOUT.md#an-item-is-one-square-block-and-an-opened-item-reads-block-meta-sections)).
 - `.eigen-block` is the square shape of a card on the board, its drag overlay, a comment card and a calendar event, so cards and events look like one app ([LAYOUT.md](LAYOUT.md#an-item-is-one-square-block-and-an-opened-item-reads-block-meta-sections)).
 - `useCommentFilter('all')` drives column contents, so resolved cards stay on the board. The toolbar adds a color row and the filter menu, whose trigger counts the cards that pass while a filter is on ([COMMENTS.md](COMMENTS.md#the-filter-lives-on-the-surface-it-filters)).

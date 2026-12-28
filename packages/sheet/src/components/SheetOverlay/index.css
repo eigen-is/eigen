@@ -397,6 +397,8 @@
 
 .sheet-cell-input {
     width: 100%;
+    /* A viewer's editor is empty and not editable, so without a height the Menu key opens at the window's corner. */
+    min-height: 1lh;
     margin: 0;
     outline: none;
     cursor: text;
