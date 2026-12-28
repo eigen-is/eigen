@@ -39,4 +39,4 @@ Many emotes take a person, and that changes what everyone sees. Anouk reads "You
 
 The paperclip [attaches a file](/support/chat/share-files) from Drive or your computer, and you can paste an image straight in. A document, sheet or deck goes as a link, so whoever opens it needs access to it. When Nour adds three people to the crew roster, she posts the roster in the volunteers room, and everyone opens the same document.
 
-A file you receive opens in a preview, saves to Drive, or turns into a sheet, document or deck if it came as Excel, Word or PowerPoint.
+A file you receive opens in a preview, saves to Drive, or turns into a sheet, document or deck if it came as an Excel, Word, PowerPoint or OpenDocument file.
