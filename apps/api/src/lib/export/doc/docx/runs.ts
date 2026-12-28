@@ -81,7 +81,7 @@ export const INLINES = new Map<
         (node, linked, context, style) => {
             const run = (content: string) => runXml(content, {}, linked, context, style);
             const instruction = PAGE_NUMBER_FIELDS[readPageNumberKind(node.attrs?.['kind'])];
-            return fieldStart(instruction, { run }) + run(textXml('1')) + fieldEnd(run);
+            return fieldStartXml(instruction, { run }) + run(textXml('1')) + fieldEndXml(run);
         },
     ],
     // Word's reference, numbered as met, which is footnotesInOrder's order; its note is written to the notes part after
@@ -108,9 +108,9 @@ export const INLINES = new Map<
 ]);
 
 // The runs that open a complex field, as Word writes one: begin, the instruction and separate. The field's result
-// follows, and fieldEnd closes it. That can be in a later paragraph, as in a table of contents. `run` wraps each part
-// in a run, so a caller can give the runs a look. Word updates a dirty field when it opens the file.
-export function fieldStart(instruction: string, { dirty = false, run = bareRun } = {}): string {
+// follows, and fieldEndXml closes it. That can be in a later paragraph, as in a table of contents. `run` wraps each
+// part in a run, so a caller can give the runs a look. Word updates a dirty field when it opens the file.
+export function fieldStartXml(instruction: string, { dirty = false, run = bareRun } = {}): string {
     return [
         `<w:fldChar w:fldCharType="begin"${dirty ? ' w:dirty="true"' : ''}/>`,
         `<w:instrText xml:space="preserve"> ${instruction} </w:instrText>`,
@@ -120,7 +120,7 @@ export function fieldStart(instruction: string, { dirty = false, run = bareRun }
         .join('');
 }
 
-export function fieldEnd(run = bareRun): string {
+export function fieldEndXml(run = bareRun): string {
     return run('<w:fldChar w:fldCharType="end"/>');
 }
 

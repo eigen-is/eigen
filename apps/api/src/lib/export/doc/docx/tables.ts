@@ -84,7 +84,7 @@ export function tableOf(rowNodes: JSONContent[], context: Context): Block[] {
                 ? `<w:tcW w:w="0" w:type="${NO_STORED_WIDTH}"/>`
                 : `<w:tcW w:w="${width}" w:type="dxa"/>`;
             // A merge's covered cells draw its sides too, as Word reads the bottom of its last.
-            const sides = ownSides && owner ? tcBorders(owner.node) : '';
+            const sides = ownSides && owner ? tcBordersXml(owner.node) : '';
             const tcPr = (merge: string) =>
                 `<w:tcPr>${tcW}${colspan > 1 ? `<w:gridSpan w:val="${colspan}"/>` : ''}${merge}${sides}${fill ? `<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>` : ''}</w:tcPr>`;
             if (cell) {
@@ -117,7 +117,7 @@ export function tableOf(rowNodes: JSONContent[], context: Context): Block[] {
 }
 
 // A cell's four sides, in tcBorders' order: a side it stores none of is Eigen's gray, and none is nil.
-function tcBorders(node: JSONContent): string {
+function tcBordersXml(node: JSONContent): string {
     const sideXml = (side: (typeof BORDER_SIDES)[number], value: unknown) => {
         const border = readBorder(value);
         if (border === 'none') return `<w:${side} w:val="nil"/>`;

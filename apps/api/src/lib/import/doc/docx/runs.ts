@@ -1,4 +1,4 @@
-// The docx reader's runs: walkInline turns a paragraph's runs, fields, hyperlinks, notes and equations into pieces,
+// The docx reader's runs: readInlines turns a paragraph's runs, fields, hyperlinks, notes and equations into pieces,
 // each text with the marks Word draws it in as far as the Normal and the node don't already. The paragraph reader
 // calls it and sorts the pieces into blocks.
 
@@ -98,10 +98,10 @@ export type RunContext = {
 // nothing, so they walk to nothing; a comment's text lives in comments.xml, which is never read.
 const SKIPPED_INLINE = new Set(['del', 'moveFrom', 'pPr', 'rPr', 'sdtPr', 'sdtEndPr']);
 
-export function walkInline(reader: Reader, elements: XmlElement[], context: RunContext): void {
+export function readInlines(reader: Reader, elements: XmlElement[], context: RunContext): void {
     for (const element of elements) {
         if (isAlternateContent(element)) {
-            walkInline(reader, wordAlternative(element), context);
+            readInlines(reader, wordAlternative(element), context);
             continue;
         }
         if (element.ns === M_NS && (element.local === 'oMath' || element.local === 'oMathPara')) {
@@ -114,7 +114,7 @@ export function walkInline(reader: Reader, elements: XmlElement[], context: RunC
             continue;
         }
         if (element.ns !== W_NS) {
-            walkInline(reader, xmlElements(element), context);
+            readInlines(reader, xmlElements(element), context);
             continue;
         }
         if (SKIPPED_INLINE.has(element.local)) continue;
@@ -129,7 +129,7 @@ export function walkInline(reader: Reader, elements: XmlElement[], context: RunC
                 break;
             case 'hyperlink': {
                 const link = linkOf(reader, element, context.scope);
-                walkInline(reader, xmlElements(element), link ? { ...context, link } : context);
+                readInlines(reader, xmlElements(element), link ? { ...context, link } : context);
                 break;
             }
             case 'fldSimple': {
@@ -141,7 +141,7 @@ export function walkInline(reader: Reader, elements: XmlElement[], context: RunC
                     break;
                 }
                 const link = hyperlinkField(reader, instr);
-                walkInline(reader, xmlElements(element), link ? { ...context, link } : context);
+                readInlines(reader, xmlElements(element), link ? { ...context, link } : context);
                 break;
             }
             case 'sdt': {
@@ -152,12 +152,12 @@ export function walkInline(reader: Reader, elements: XmlElement[], context: RunC
                     context.pieces.push({ kind: 'checkbox', checked: isOn(value) === true });
                     break;
                 }
-                walkInline(reader, xmlElements(wChild(element, 'sdtContent') ?? element), context);
+                readInlines(reader, xmlElements(wChild(element, 'sdtContent') ?? element), context);
                 break;
             }
             default:
                 // ins, moveTo, smartTag, customXml, dir, bdo, sdtContent and the unknown: their content counts.
-                walkInline(reader, xmlElements(element), context);
+                readInlines(reader, xmlElements(element), context);
         }
     }
 }
@@ -195,7 +195,7 @@ function readRunContent(reader: Reader, children: XmlElement[], direct: DocxRunP
         const link = field?.link ?? context.link;
         const linked = link ? { ...context, link } : context;
         if (child.ns !== W_NS) {
-            if (child.ns === M_NS) walkInline(reader, [child], linked);
+            if (child.ns === M_NS) readInlines(reader, [child], linked);
             continue;
         }
         switch (child.local) {
@@ -261,7 +261,7 @@ function readRunContent(reader: Reader, children: XmlElement[], direct: DocxRunP
                 break;
             }
             case 'ruby':
-                walkInline(reader, xmlElements(wChild(child, 'rubyBase') ?? child), linked);
+                readInlines(reader, xmlElements(wChild(child, 'rubyBase') ?? child), linked);
                 break;
         }
     }
