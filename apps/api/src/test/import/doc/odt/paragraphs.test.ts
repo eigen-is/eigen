@@ -57,6 +57,11 @@ describe('paragraphs and headings', () => {
             'p[b]',
         ],
         [
+            'such a field hides its paragraph from inside a span or a link too',
+            '<text:p>a<text:a><text:span><text:hidden-paragraph text:is-hidden="true"/></text:span></text:a></text:p><text:p>b</text:p>',
+            'p[b]',
+        ],
+        [
             'a tracked insertion is its text, and a comment is none',
             '<text:p>a<text:change-start text:change-id="c"/>b<text:change-end text:change-id="c"/><office:annotation office:name="n"><text:p>note</text:p></office:annotation>c<office:annotation-end office:name="n"/></text:p>',
             'p[abc]',
