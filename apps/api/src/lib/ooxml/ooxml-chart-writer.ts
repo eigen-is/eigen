@@ -36,11 +36,18 @@ import type {
     RangeChartData,
     RangeChartSeries,
 } from '@workspace/lib/types/chart';
-import { isBordered, isTransparentFill, parseFill, TRANSPARENT_COLOR } from '@workspace/lib/vector';
+import { TRANSPARENT_COLOR } from '@workspace/lib/vector';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Book } from '@workspace/sheet/engine';
 import { BLANK_SHEET_ID, engineBook, loadBook } from '@workspace/sheet/engine';
-import { gapWidth, PERCENT_AXIS_FORMAT, plainBackground, seriesFormat, writtenAxes } from '../charts/written-chart';
+import {
+    gapWidth,
+    inverted,
+    PERCENT_AXIS_FORMAT,
+    plainBackground,
+    seriesFormat,
+    writtenAxes,
+} from '../charts/written-chart';
 import { clampTextSize, DEGREE, solidFillXml } from './drawingml';
 import { A_NS, C_NS, EMU_PER_POINT, R_NS } from './ooxml';
 import { LEGEND_BY_POSITION, PLACEMENT_BY_CROSS_BETWEEN, STACKING_BY_GROUPING } from './ooxml-chart';
@@ -71,8 +78,6 @@ const VALUE_AXIS: Record<ChartValueAxisId, number> = { y: 2, y2: 4 };
 const CATEGORY_AXIS = 1;
 const HIDDEN_CATEGORY_AXIS = 3;
 
-// The reader's tables, inverted. Where two spellings read the same, the reader's first is the one written:
-// clustered rather than standard, r rather than tr.
 const GROUPING_BY_STACKING = inverted(STACKING_BY_GROUPING);
 const POSITION_BY_LEGEND = inverted(LEGEND_BY_POSITION);
 const CROSS_BETWEEN_BY_PLACEMENT = inverted(PLACEMENT_BY_CROSS_BETWEEN);
@@ -81,21 +86,6 @@ const CROSS_BETWEEN_BY_PLACEMENT = inverted(PLACEMENT_BY_CROSS_BETWEEN);
 // writes it, so no host part has to.
 export function chartGraphicXml(rId: string): string {
     return `<a:graphic><a:graphicData uri="${C_NS}"><c:chart xmlns:c="${C_NS}" xmlns:r="${R_NS}" r:id="${rId}"/></a:graphicData></a:graphic>`;
-}
-
-// Whether the part draws the look plainer than Eigen does: a sketch, hatch, dash or gradient goes plain. A host whose
-// frame turns or fades the chart passes that as `layer`, since no chart part carries either.
-export function chartLookSimplified(look: ChartLook, layer?: { angle: number; opacity: number }): boolean {
-    const background = parseFill(look.fill);
-    return (
-        look.roughness > 0 ||
-        look.axisStyle !== 'solid' ||
-        (look.strokeStyle !== 'solid' && isBordered(look)) ||
-        (look.seriesFillStyle !== 'solid' && look.seriesFillStyle !== 'none') ||
-        background.type === 'gradient' ||
-        (background.style !== 'solid' && !isTransparentFill(background)) ||
-        (layer !== undefined && (layer.angle !== 0 || layer.opacity !== 100))
-    );
 }
 
 // Whether Office draws the chart's values differently, or the reader reads them back so: columns on both value axes,
@@ -498,8 +488,4 @@ function titleXml(
 
 function legendXml(position: Exclude<LegendPosition, 'none'>): string {
     return `<c:legend><c:legendPos val="${POSITION_BY_LEGEND.get(position)}"/><c:overlay val="0"/></c:legend>`;
-}
-
-function inverted<K, V>(read: ReadonlyMap<K, V>): Map<V, K> {
-    return new Map([...read].reverse().map(([key, value]) => [value, key]));
 }

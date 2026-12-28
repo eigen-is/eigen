@@ -23,6 +23,7 @@ import type {
 } from '@workspace/lib/types/chart';
 import { CHART_STACKINGS } from '@workspace/lib/types/chart';
 import { serializeFill, solidFill, TRANSPARENT_COLOR } from '@workspace/lib/vector';
+import { chartLookSimplified } from '../../lib/charts/written-chart';
 import type { XmlElement } from '../../lib/core/xml';
 import { hasXmlName, xmlAttr, xmlElements, xmlTrimmedText } from '../../lib/core/xml';
 import type { DrawingTheme } from '../../lib/ooxml/drawingml';
@@ -33,7 +34,6 @@ import { readChart, readChartPartLook } from '../../lib/ooxml/ooxml-chart';
 import {
     chartAxesSimplified,
     chartGraphicXml,
-    chartLookSimplified,
     embeddedChartBook,
     writeChart,
 } from '../../lib/ooxml/ooxml-chart-writer';
