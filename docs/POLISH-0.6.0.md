@@ -1,10 +1,14 @@
 # Polish before 0.6.0
 
-No new features until 0.6.0 ships: we make what is there solid, consistent and simple. This list comes from audits of everything that changed since 0.5.2, done on 28 December 2026 at `52aac3614b`. What waits until right after the release is in [POLISH-AFTER-0.6.0.md](POLISH-AFTER-0.6.0.md), the design for sign-in in [its proposal](proposals/PROPOSAL_SIGN_IN.md).
+No new features until 0.6.0 ships: we make what is there solid, consistent and simple. This list comes from audits of everything that changed since 0.5.2, done on 28 December 2026 at `52aac3614b` and `b4bfc224e7`. What waits until right after the release is in [POLISH-AFTER-0.6.0.md](POLISH-AFTER-0.6.0.md), the design for sign-in in [its proposal](proposals/PROPOSAL_SIGN_IN.md).
 
 **One round is one subject**: a branch of its own, all reviews of the [orchestrate skill](../.claude/skills/orchestrate/SKILL.md), and the owner's yes before it lands, so `develop` can ship at any moment. The rounds are in order: first what loses someone's work, then what people see, then the clean-ups. A finished row goes in the commit that finishes it, a finished round goes whole, and the file goes with the release.
 
 **How sure a row is** stands in it. *Run* means it was reproduced against the real code, *read* means nobody ran it, so reproduce it first. A fix named here is a hint, not a spec. Line counts are estimates. Effort is XS / S / M / L.
+
+## Right away
+
+- [ ] **A second `/reply` in Chat can go to the wrong person** (XS, run in a hook test, in 0.5.2 too): Bob whispers and you `/reply`; then Jan whispers and you `/reply` again, and Bob gets it. `findLastWhisperFrom` in `use-chat-room.ts` puts the person you last answered before the newest whisper, while the help article and CHAT.md promise the last whisper you received. Drop `lastWhisperFromRef`, 4 lines less, and test who gets the reply.
 
 ## Round 1: Sheets, what you type lands where you type it
 
@@ -15,6 +19,7 @@ About twenty fixes since 0.5.2 are about the open cell. Its address is kept twic
 - [ ] **One address for the open cell** (M, design tried in part): Draw the text where it is saved, and let `Session.step` save the open text before any edit that needs it, so the 12 `saveEditThen` places go. About +20 lines. It touches every edit, so it comes after the two rows above, with all sheet tests on it.
 - [ ] **A drag held while a colleague deletes the sheet writes to the next sheet** (XS, run): Clear the drag in `changeSheet` (`state/view.ts`), about 5 lines. Rare.
 - [ ] **Small ones** (XS, read): `usePresence` copies the shared `useAwarenessIdentity` (-8 lines). The filter by color lists one color twice, in capitals and small letters (`toHexColor`).
+- [ ] **A lost test for picking a cell in a formula** (XS, proven by breaking the code): Nothing checks any more that the caret ends behind a reference you replace, so the next key could land in front of it. Two lines in `formula-pick.test.tsx`. The code is right today.
 
 ## Round 2: Calendar, moving a series keeps every date
 
@@ -35,6 +40,7 @@ The document first stores a temporary name, so a second write must follow. Each 
 - [ ] **A file can stay out of search until its next change** (XS, run): `ContentReindexQueue` missed the fix its twin `UploadQueue` got in e2c0d3f755. Copy the `await null` too, or the queue hangs. Rare, and nothing stored is lost.
 - [ ] **Three copies of "read the size of a closed database" become one** (XS, read): about -15 lines.
 - [ ] **Tests for what guards stored data** (S, each proven by breaking the code): two timed-out uploads of one document may leave the older bytes in the bucket (`storage/upload-queue-chaos.test.ts`, the guard on `orphan.count` in `upload-queue.ts`); a backup that skips an unreadable calendar database passes (`backup/snapshot-modes.test.ts`, one row); the restore's guard against a path in a pending upload's row (`cli/restore.test.ts`, 10 lines); the race in `versioning/restore.test.ts` ([KNOWN-ISSUES.md](KNOWN-ISSUES.md#code-and-tests)), where waiting for the reindex queue before closing the database is the likely fix, though nobody could reproduce it.
+- [ ] **Test the converter of 0.5.2 spreadsheets** (S, proven by breaking the code): 7 of the 12 old condition words, "does not contain", the fill of a highlight and a formula with a dead link have no test. The converter reads right, but a later slip would change people's workbooks without a word. A table and a larger fixture in `sheets/book-codec.test.ts`, 35 lines.
 
 ## Round 5: Accounts and access
 
@@ -71,6 +77,8 @@ Found by putting pictures of the apps side by side. Sizes are small, one to ten 
 - [ ] **A picture address nobody reads or frees** (XS): `localUrl` in `email-draft.tsx`.
 - [ ] **Three cheap checks in `check-standards.ts`** (S): a "one job, one file" table for things a shared helper does (a hand-built `AppError` from an answer, the awareness field `'user'`, `createImageBitmap`, a path segment or regex escaped by hand: 9 hits today, 1 false); a list read with `data = []` and a loading flag but no error (21 hits, about 3 false); lists of literals in a route schema (13 hits, 1 false). The last two start as a ratchet.
 - [ ] **Mail folder tests** (S, proven by breaking the code): a delete cut off by a crash finishes when the Home opens again; deleting `Projects` leaves `ProjectsOld`; a delete stops when the Home closes (`mail/mail-folder-routes.test.ts`, `mail/mail-folders.test.ts`, 15 lines).
+- [ ] **Tests that don't say which or when** (S, proven by breaking the code): `#` and Delete in Mail are never checked for the mail they act on (`mail-route.test.tsx`, 20 lines); a second save with Mod+S while one runs (`code-editor.test.tsx`, 12 lines); the time zone Edit event sends (`edit-event-dialog.test.tsx`, 2 lines).
+- [ ] **The soak's summary can say PASS when it failed** (XS, run): When sign-in fails after the restore, the job is red but `summary.txt` opens with `PASS`. Remove `final-check.json` and `summary.txt` before the round trip in `docker/soak/soak.sh`, 2 lines.
 - [ ] **`preview/preview.test.ts` counts other tests' jobs** (XS, run): Four tests turn red when another test left a job. Count only their own.
 - [ ] **Docs that contradict each other** (S): CODE-STANDARDS.md forbids a header comment on a test file, 278 have one, and those we read are useful: allow a short one that says which contract the file holds. TESTING.md bans time limits in tests while CONTRIBUTING.md and FORMULA.md rely on some. FORMULA.md and the sheet suite repeat a law under different variables. TESTING.md and KNOWN-ISSUES.md name a test file by an old or unclear path. COLLAB.md says `collab-membership-revoke.test.ts` pins more ways out than it does.
 
@@ -78,4 +86,5 @@ Found by putting pictures of the apps side by side. Sizes are small, one to ten 
 
 - [ ] **Update a copy of a real 0.5.2 server**: spreadsheets, chats on S3 and SSO passwords change for good, so look at real data after the update, and at a restore of the backup the update makes.
 - [ ] **Run the MinIO tests by hand** (`scripts/s3-local/README.md`): CI never runs them.
+- [ ] **Drag cards and columns on a Stickies board**, also with a colleague in it: no test drops one, and that code changed since 0.5.2.
 - [ ] **By hand on real devices**: hold and drag a slide on an iPad, follow someone on a Stickies board on an iPhone, and open an exported Excel, Word and PowerPoint file in Office.

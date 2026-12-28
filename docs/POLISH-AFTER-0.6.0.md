@@ -58,10 +58,15 @@ Looks double and should stay two: the row and the column header; the upload and 
 
 **For the whole suite**
 
+- [ ] **Drag and drop on a Stickies board** (M, 100 lines): `use-drag-and-drop.ts` has no test, and a dropped card that ends in no column goes unnoticed. With a real document: a move, a column, Alt-copy, one undo step and a colleague's edit.
+- [ ] **Pictures and turning on a canvas** (M, 120 lines): what happens once an upload lands or fails, and a rotate while a colleague moves the shape.
+- [ ] **Calendar** (S, 23 lines): an all-day event opened west of UTC, and the warning that moving an invitation makes the organizer see a decline.
+- [ ] **Docs** (S, 36 lines): Replace on a match that a colleague's edit moved, Replace image with another image selected meanwhile, and a footnote put in only once its menu has closed.
+- [ ] **Small ones in the apps** (S, about 50 lines): a held slide dragged up; Download your version and Reload server version in the code editor; a paste in Sheets that never enters the page; an undo step in Sheets with a formula that grew too long; an editor who doesn't see "Editors can share"; the login page with an address that is no text; the switch in Admin's server settings.
 - [ ] **A walk over the routes that proves each one uses its access check** (S, about 40 lines): `team-mailbox-routes.test.ts` does it for mail. The same for SCIM and Drive's content routes would have caught four findings. `shared-drive-gating.test.ts` calls every method as a stranger; a second pass as a reader proves the write checks.
 - [ ] **Share `present()`** (S), which only the API's helpers have, then a ratchet on `if (!x) throw` in tests: 917 now, 159 new since 0.5.2.
 - [ ] **A ratchet on casts and `!` in tests** (XS): 352 and 115, hardly any new.
-- [ ] **One line in the write-tests skill** (XS): a test for a refusal must be able to tell which guard refused.
+- [ ] **One line in the write-tests skill** (XS): a test for a refusal must be able to tell which guard refused, and a mock records who and which, not only what.
 - [ ] **101 test helpers stand in more than one file** (M): such as `bookOf` in 9 and `appPasswordOf` in 5.
 
 ## A habit to keep
