@@ -8,7 +8,7 @@ import { stripEigenExtension } from '@workspace/lib/types/drive';
 import type { DocContent } from '../../../document/doc';
 import { codeHighlighter } from '../../../document/lowlight';
 import type { PackagePart } from '../../../ooxml/opc';
-import { partRelationships, relationshipsXml, relsPathOf, writePackage } from '../../../ooxml/opc';
+import { partRelationships, relatedParts, relationshipsXml, writePackage } from '../../../ooxml/opc';
 import { NOTE_SEPARATORS, WML } from '../../../ooxml/wordml';
 import type { WriteOptions } from '../../export-image';
 import { OFFICE_IMAGE_CONTENT_TYPES, packageImages } from '../../export-image';
@@ -70,13 +70,10 @@ export function writeDocx(
             const blocks = blocksOf(flattenNestedStories(node).content ?? [], {}, note);
             return `<w:footnote w:id="${index + 1}">${blocksXml(withNoteNumber(blocks), pkg.styles)}</w:footnote>`;
         });
-        noteParts.push([
-            'word/footnotes.xml',
-            `<w:footnotes ${DOCUMENT_NAMESPACES}>${NOTE_SEPARATORS.slice(0, 2).map(separatorXml).join('')}${notes.join('')}</w:footnotes>`,
-            `${WML}.footnotes+xml`,
-        ]);
-        if (pkg.partRels.relationships.length > 0)
-            noteParts.push([relsPathOf('word/footnotes.xml'), relationshipsXml(pkg.partRels.relationships)]);
+        const xml = `<w:footnotes ${DOCUMENT_NAMESPACES}>${NOTE_SEPARATORS.slice(0, 2).map(separatorXml).join('')}${notes.join('')}</w:footnotes>`;
+        noteParts.push(
+            ...relatedParts(['word/footnotes.xml', xml, `${WML}.footnotes+xml`], pkg.partRels.relationships),
+        );
         document.relate('footnotes', 'footnotes.xml');
     }
 
@@ -95,13 +92,8 @@ export function writeDocx(
             const content = band
                 ? blocksXml(withoutAfter(blocksOf(band.content ?? [], {}, flow)), pkg.styles)
                 : '<w:p/>';
-            bandParts.push([
-                path,
-                `<${BAND_TAGS[edge]} ${DOCUMENT_NAMESPACES}>${content}</${BAND_TAGS[edge]}>`,
-                `${WML}.${edge}+xml`,
-            ]);
-            if (pkg.partRels.relationships.length > 0)
-                bandParts.push([relsPathOf(path), relationshipsXml(pkg.partRels.relationships)]);
+            const xml = `<${BAND_TAGS[edge]} ${DOCUMENT_NAMESPACES}>${content}</${BAND_TAGS[edge]}>`;
+            bandParts.push(...relatedParts([path, xml, `${WML}.${edge}+xml`], pkg.partRels.relationships));
             const rId = document.relate(edge, path.slice('word/'.length));
             references.push(`<w:${edge}Reference w:type="${type}" r:id="${rId}"/>`);
         }

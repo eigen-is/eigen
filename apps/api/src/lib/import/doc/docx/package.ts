@@ -132,9 +132,8 @@ export function readDocxPackage(bytes: Uint8Array, lost: Lost): DocxPackage {
     const document = pkg.part(documentPath);
     if (!document) throw new ApiError(400, IMPORT_MESSAGES.docx.invalid);
     const xml = (type: string) => optional(() => pkg.part(located(type)));
-    const part = (type: string) =>
+    const part = (path: string) =>
         optional((): Part | undefined => {
-            const path = located(type);
             const root = pkg.part(path);
             return root && { path, root, rels: pkg.relationships(path) };
         });
@@ -155,10 +154,7 @@ export function readDocxPackage(bytes: Uint8Array, lost: Lost): DocxPackage {
         const id = references.get(`${edge}:${first ? 'first' : 'default'}`);
         const rel = id ? documentRels.get(id) : undefined;
         if (!rel || rel.external || !rel.type.endsWith(`/${edge}`) || (first && !titlePg)) continue;
-        const band = optional((): Part | undefined => {
-            const tree = pkg.part(rel.target);
-            return tree && { path: rel.target, root: tree, rels: pkg.relationships(rel.target) };
-        });
+        const band = part(rel.target);
         if (band) bands[root] = band;
         else lost('band-content-dropped');
     }
@@ -173,8 +169,8 @@ export function readDocxPackage(bytes: Uint8Array, lost: Lost): DocxPackage {
         numbering: xml('numbering'),
         theme: xml('theme'),
         fontTable: xml('fontTable'),
-        footnotes: part('footnotes'),
-        endnotes: part('endnotes'),
+        footnotes: part(located('footnotes')),
+        endnotes: part(located('endnotes')),
         bands,
         titlePg,
         webView: w(wChild(settings, 'view'), 'val') === WEB_VIEW,

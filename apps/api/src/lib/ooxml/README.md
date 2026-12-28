@@ -166,6 +166,7 @@ Signatures are as the code declares them. Types the signatures name but the modu
 - `relOfType(rels: ReadonlyMap<string, Relationship>, type: string): string | undefined`, `relTarget(rels: ReadonlyMap<string, Relationship>, id: string | undefined, type: string): string | undefined`: a type is matched by its last segment.
 - `isEncryptedPackage(bytes: Uint8Array): boolean`.
 - `writePackage({ main, title, defaults, parts, files })`: `parts` are `PackagePart`s, `[path, xml, contentType?]`, with the XML whole or as chunks. `files` are written as given.
+- `relatedParts(part: PackagePart, relationships: Relationship[]): PackagePart[]`: a part with its relationships part beside it.
 - `relationshipsXml(relationships: Relationship[]): string`, `partRelationships(): PartRelationships`: `relate(type, target, external?)` returns the same `rId` for the same type and target.
 - `uriReference(href: string): string`: a relationship target with what a URI can't hold percent-encoded.
 

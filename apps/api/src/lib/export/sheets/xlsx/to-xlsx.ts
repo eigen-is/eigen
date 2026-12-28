@@ -9,7 +9,7 @@ import { stripEigenExtension } from '@workspace/lib/types/drive';
 import type { Book } from '@workspace/sheet/engine';
 import { THEME_TYPE, themeXml } from '../../../ooxml/drawingml';
 import type { PackagePart } from '../../../ooxml/opc';
-import { partRelationships, relationshipsXml, relsPathOf, writePackage } from '../../../ooxml/opc';
+import { partRelationships, relatedParts, relationshipsXml, writePackage } from '../../../ooxml/opc';
 import { SPREADSHEETML } from '../../../ooxml/spreadsheetml';
 import type { WriteOptions } from '../../export-image';
 import { OFFICE_IMAGE_CONTENT_TYPES, packageImages } from '../../export-image';
@@ -47,8 +47,7 @@ export function writeXlsx(book: Book, { title, media, lost }: WriteOptions): Uin
             strings,
             lost,
         });
-        parts.push([path, part.xml, `${SPREADSHEETML}.worksheet+xml`]);
-        if (part.relationships.length > 0) parts.push([relsPathOf(path), relationshipsXml(part.relationships)]);
+        parts.push(...relatedParts([path, part.xml, `${SPREADSHEETML}.worksheet+xml`], part.relationships));
         if (drawing) parts.push(...drawing.parts);
     }
     const workbook = partRelationships();
