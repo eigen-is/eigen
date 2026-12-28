@@ -9,6 +9,7 @@ import type { SheetsImportJob } from '../../../../lib/document/transform/protoco
 import { toTransferableBuffer } from '../../../../lib/document/transform/protocol';
 import { importXlsxBook, insertXlsxBatch } from '../../../../lib/import/sheets/transform';
 import { styleSheet, xlsxFixture } from '../../../fixtures/xlsx';
+import { seededRandom } from '../../../seeded-random';
 import { runSlow } from '../../../test-env';
 
 // The peer law over xlsx bytes: a file of what an xlsx may write, odd or forged, is refused with an import's 4xx or
@@ -31,14 +32,7 @@ const SEED_BLOCKS = [0, 1, 2, 3].map((block): [number, number] => [block * SEEDS
 type Random = { int(below: number): number; pick<T>(list: readonly T[]): T };
 
 function random(seed: number): Random {
-    let state = seed >>> 0;
-    const next = () => {
-        state = (state + 0x6d2b79f5) >>> 0;
-        let t = state;
-        t = Math.imul(t ^ (t >>> 15), t | 1);
-        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-        return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
-    };
+    const next = seededRandom(seed);
     return {
         int: (below) => Math.floor(next() * below),
         pick: (list) => list[Math.floor(next() * list.length)],
