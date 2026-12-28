@@ -713,13 +713,7 @@ const TiptapEditor = ({
         </>
     );
     const commentDelete = (item: DocMenuItem) => (
-        <CommentLifecycleMenuItems
-            lifecycle={lifecycle}
-            item={item.comment}
-            canWrite={canWrite}
-            onDelete={lifecycle.requestDelete}
-            part="delete"
-        />
+        <CommentLifecycleMenuItems lifecycle={lifecycle} item={item.comment} canWrite={canWrite} part="delete" />
     );
     const tableItem = tableContextMenu.item;
     const tableRows = tableItem && tableMenuSections(tableItem.editor, tableItem.cells);

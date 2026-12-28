@@ -8,7 +8,7 @@ export { CommentColorFilterRow } from './comment-filter-button';
 export { CommentFilterMenuItems } from './comment-filter-menu-items';
 export { CommentHoverCard } from './comment-hover-card';
 export { CommentIndicator } from './comment-indicator';
-export { CommentLifecycleDialogs, DeleteCommentDialog } from './comment-lifecycle-dialogs';
+export { CommentLifecycleDialogs } from './comment-lifecycle-dialogs';
 export { CommentLifecycleMenuItems } from './comment-lifecycle-menu-items';
 export { type CommentContextMenuItem, CommentMenuItems } from './comment-menu-items';
 export { CommentPanel } from './comment-panel';

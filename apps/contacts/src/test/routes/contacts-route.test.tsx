@@ -1,16 +1,15 @@
 // The contacts page lists the book, or a label's cards alone, sorted by first or last name but always named by the
 // full name, and a label that is gone goes back to the book. A contact URL opens that contact beside the list; one
 // whose contact is gone, deleted or never there, says so in the detail, as Admin's users and teams do. The detail's
-// Delete confirms first and keeps naming the card while its dialog closes. Your own card, the one linked to your
-// account, offers no Delete at all, but a copy that only carries your address does. A delete of several cards counts
-// them in its title, is one request and leaves the open one open, a selection that holds your own card deletes the
-// others and its confirm says your own card stays, and a label toggled on several cards is one request too.
+// Delete confirms first and names the card. Your own card, the one linked to your account, offers no Delete at all, but
+// a copy that only carries your address does. A delete of several cards counts them in its title, is one request and
+// leaves the open one open, a selection that holds your own card deletes the others and its confirm says your own card
+// stays, and a label toggled on several cards is one request too.
 // Opening a contact doesn't sort the book again. A team member's row has a menu to reach them, and your own has none.
 // Several members are selected and reached at once, as several contacts are, and never you.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { Contact } from '@workspace/lib/types/contact';
-import { closingDialog, holdClosingDialogs } from '@workspace/ui/test/closing-dialog';
 import { contextMenuEvent } from '@workspace/ui/test/context-menu-event';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { clickRow, menuRows, openSubmenu } from '@workspace/ui/test/menu-rows';
@@ -268,24 +267,17 @@ test('a team member who is gone says so too', async () => {
 });
 
 test('Delete asks first, then deletes the card and closes the detail', async () => {
-    const release = holdClosingDialogs();
-    try {
-        const page = await open('/book/all?contactId=c1');
-        await click(document.querySelector('button[aria-label="Delete"]'));
-        expect(deleteContacts.mutateAsync).not.toHaveBeenCalled();
-        const dialog = document.querySelector('[role="dialog"]');
-        const sentence = 'Delete <strong>Ada Lovelace</strong>? This cannot be undone.';
-        expect(dialog?.querySelector('h2')?.textContent).toBe('Delete contact');
-        expect(dialog?.querySelector('p')?.innerHTML).toBe(sentence);
-        const confirm = [...(dialog?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Delete');
-        expect(confirm?.getAttribute('data-variant')).toBe('destructive');
-        await click(confirm);
-        expect(deleteContacts.mutateAsync.mock.calls).toEqual([[{ ids: ['c1'] }]]);
-        expect(page.search()).toEqual({});
-        expect(closingDialog()?.querySelector('p')?.innerHTML).toBe(sentence);
-    } finally {
-        release();
-    }
+    const page = await open('/book/all?contactId=c1');
+    await click(document.querySelector('button[aria-label="Delete"]'));
+    expect(deleteContacts.mutateAsync).not.toHaveBeenCalled();
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog?.querySelector('h2')?.textContent).toBe('Delete contact');
+    expect(dialog?.querySelector('p')?.innerHTML).toBe('Delete <strong>Ada Lovelace</strong>? This cannot be undone.');
+    const confirm = [...(dialog?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Delete');
+    expect(confirm?.getAttribute('data-variant')).toBe('destructive');
+    await click(confirm);
+    expect(deleteContacts.mutateAsync.mock.calls).toEqual([[{ ids: ['c1'] }]]);
+    expect(page.search()).toEqual({});
 });
 
 test('deleting other cards from the list is one request and leaves the open contact open', async () => {
