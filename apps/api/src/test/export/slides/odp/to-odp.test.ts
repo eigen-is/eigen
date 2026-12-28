@@ -264,6 +264,24 @@ describe('a picture', () => {
         expect(zip.names()).toEqual(expect.arrayContaining(links.map(String)));
     });
 
+    test('whose crop has no size to count in is whole, and only one that cuts something is a loss', () => {
+        const image = { ...AT, type: 'image', mediaName: 'a.svg', corners: 'straight' } as const;
+        const { content, losses } = written(
+            [
+                { ...image, crop: '0.25 0 0 0' },
+                { ...image, objectFit: 'cover' },
+                { ...image, width: 100, height: 100 },
+            ],
+            [svg],
+        );
+        expect(all(content, 'draw:frame').map((frame) => styled(content, frame, 'fo:clip'))).toEqual([
+            undefined,
+            undefined,
+            undefined,
+        ]);
+        expect(losses).toEqual(['crops-dropped 2']);
+    });
+
     test('is mirrored across alone, as LibreOffice mirrors no other way', () => {
         const image = { ...AT, type: 'image', mediaName: 'a.svg', corners: 'straight' } as const;
         const flips = [

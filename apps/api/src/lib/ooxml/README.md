@@ -19,7 +19,7 @@ Each module imports only from the layers before it, with one exception: `opc.ts`
 1. `opc.ts`: a package's content types and relationships, on the parts `openXmlPackage` reads.
 2. `ooxml.ts`: the XML every format shares: namespaces, `parseOoxml`, markup compatibility, units, on/off values.
 3. `drawingml.ts`, and the format vocabularies `wordml.ts`, `spreadsheetml.ts` and `presentationml.ts`.
-4. `ooxml-chart.ts` reads a chart part, and `ooxml-chart-writer.ts` writes one. What any office file's chart says, whatever its markup, is in `../charts`: `file-chart.ts` makes the spec out of the facts a reader found, and has the words for a chart left out, and `written-chart.ts` says what a writer asks of a spec.
+4. `ooxml-chart.ts` reads a chart part, and `ooxml-chart-writer.ts` writes one. What any office file's chart says, whatever its markup, is in `../charts`: `file-chart.ts` makes the spec out of the facts a reader found, and has the words for a chart left out, and `written-chart.ts` says what a writer asks of a spec and its look.
 
 Four modules it builds on are in `../core`: `xml-package.ts` opens a zip and parses each part once under a budget, `budget.ts` is the counter that budget is kept in, `zip.ts` turns bytes into entries and back, and `parseXml` in `xml.ts` is the XML parser, which this folder calls through `parseOoxml`.
 

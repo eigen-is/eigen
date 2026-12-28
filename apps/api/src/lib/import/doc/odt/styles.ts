@@ -12,7 +12,7 @@ import type { OdfName } from '../../../odf/odf';
 import { odfAttr, odfElements, odfName, readCount, readLength } from '../../../odf/odf';
 import type { OdfStyle, OdfStyles, StyleChain } from '../../../odf/styles';
 import type { TextPiece, TextProperties } from '../../../odf/text';
-import { readTextProperties } from '../../../odf/text';
+import { readTextProperties, textAlignOf } from '../../../odf/text';
 import { CODE_PARAGRAPH_STYLES } from '../code-styles';
 import { isBodySizedRun } from '../marks';
 
@@ -282,15 +282,6 @@ export function formatAttrs(
             }),
         }),
     };
-}
-
-// The editor's unset alignment is left, which start is unless the text runs from the right.
-export function textAlignOf(chain: StyleChain): 'center' | 'right' | 'justify' | null {
-    const property = (name: OdfName) => chain.property('style:paragraph-properties', name);
-    const align = property('fo:text-align') ?? 'start';
-    if (align === 'center' || align === 'right' || align === 'justify') return align;
-    const fromRight = property('style:writing-mode')?.startsWith('rl');
-    return align === (fromRight ? 'start' : 'end') ? 'right' : null;
 }
 
 // The page a paragraph or a table starts, and whether it is the last on its own. A style that names a page style starts

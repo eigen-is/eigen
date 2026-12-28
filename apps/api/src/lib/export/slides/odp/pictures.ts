@@ -2,7 +2,7 @@
 // border on it, so the odp reader reads back one element. A frame has square corners.
 
 import type { VectorImageElement } from '@workspace/lib/vector';
-import { cornerRadius, fitCrop, isBordered, parseCrop } from '@workspace/lib/vector';
+import { cornerRadius, fitCrop, isBordered, parseCrop, serializeCrop } from '@workspace/lib/vector';
 import { naturalSize } from '../../../core/image-size';
 import { boxAttributes, imagesXml, pictureLook, strokeAttributes } from '../../../odf/drawing';
 import { percentOf } from '../../../odf/odf';
@@ -20,7 +20,10 @@ export function pictureXml(el: VectorImageElement, deck: Deck, opacity: number):
         return isBordered(el) ? shapeXml(el, RECTANGLE, { fill: NO_FILL, stroke }, deck) : '';
     }
     const crop = parseCrop(el.crop) ?? fitCrop(el.objectFit, image.media, el);
-    const { angle, properties } = pictureLook(el, crop, naturalSize(new Uint8Array(image.media.data)));
+    const natural = naturalSize(new Uint8Array(image.media.data));
+    // A crop is a length here, so a picture without a size of its own, such as some SVGs, shows whole.
+    if (crop && !natural && serializeCrop(crop) !== '') deck.lost('crops-dropped', el);
+    const { angle, properties } = pictureLook(el, crop, natural);
     const opacityAttribute = opacity < 1 ? ` draw:image-opacity="${percentOf(opacity)}"` : '';
     const style = graphicStyle({ fill: NO_FILL, stroke }, deck, `${properties}${opacityAttribute}`);
     return `<draw:frame draw:style-name="${style}"${boxAttributes({ ...inPoints(el, deck), angle })}>${imagesXml([image.svgPart, image.part])}</draw:frame>`;

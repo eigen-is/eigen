@@ -1,6 +1,6 @@
 // What reading a deck takes and gives, whatever the file's format: the slides and their pictures, the page they take,
-// where a slide of the file's size lands in it, and what a walk over the deck shares. Each format's
-// reader opens its file with these, and the import step writes what comes back as a Yjs update.
+// where a slide of the file's size lands in it, and what a walk over the deck shares. Each format's reader opens its
+// file with these, and the import step writes what comes back as a Yjs update.
 
 import type { BackgroundFill } from '@workspace/lib/types/background';
 import type { Box, NewVectorElement, SlidePage } from '@workspace/lib/vector';
