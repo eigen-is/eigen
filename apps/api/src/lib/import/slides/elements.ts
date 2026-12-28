@@ -1,11 +1,20 @@
-// The canvas elements a deck's reader makes, whatever the file's format: the look an imported element starts from, a
-// geometry's paths in a shape's fill and line, a line between two points and the box that says what was left out. A
-// reader works out where a shape lands and how it paints, and adds what comes back through addElement, which holds the
-// deck to its caps.
+// The canvas elements a deck's reader makes, whatever the file's format. A reader works out what a shape is, such as an
+// ellipse or the paths it draws, where it lands, how it paints and what it says, and shapeElements makes the elements of
+// that. What the canvas has no element for leaves a box that says so. The reader adds each through addElement, which
+// holds the deck to its caps.
 
 import { escapeHtml } from '@workspace/lib/html';
-import type { Arrowhead, Box, NewVectorElement, Point, StrokeStyle, StyleDefaults } from '@workspace/lib/vector';
+import type {
+    Arrowhead,
+    Box,
+    NewVectorElement,
+    Point,
+    StrokeStyle,
+    StyleDefaults,
+    Textual,
+} from '@workspace/lib/vector';
 import {
+    isBordered,
     isTransparentColor,
     normalizeAngle,
     parseFill,
@@ -14,8 +23,12 @@ import {
     snapSlideFontSize,
     TRANSPARENT_COLOR,
 } from '@workspace/lib/vector';
+import { CHART_NOT_IMPORTED } from '../../charts/file-chart';
 import type { Budget } from '../../core/budget';
 import { budget, CHARS_PER_UNIT } from '../../core/budget';
+import type { CountedWarningCode } from '../../document/transform/protocol';
+import { PICTURE_NOT_IMPORTED } from '../media';
+import { connectorArrow, freeformArrow } from './connector';
 import type { GeometryPath } from './geometry';
 import { closedPath } from './geometry';
 
@@ -62,6 +75,98 @@ export function addElement(elements: NewVectorElement[], element: NewVectorEleme
     size.weight.charge(weight);
     elements.push(element);
 }
+
+// What a shape draws.
+export type Figure =
+    // One of the canvas's kinds, a text box being a rectangle with autoFit.
+    | { kind: NewVectorElement }
+    | { line: [start: Point, end: Point] }
+    // Undefined past the path caps or the read's budget. An open path with a route may be an arrow.
+    | { outline: GeometryPath[] | undefined; route?: 'bent' | 'curved' | 'freeform' };
+
+export type DrawnShape = {
+    figure: Figure;
+    box: Box;
+    paint: { fill: string } & Stroke;
+    // The heads at the start and the end of its line.
+    ends: Arrowhead[];
+    text?: Textual;
+    // Where the text stands, when not in the shape's own box.
+    textBox?: Box;
+};
+
+// `simplified` when the canvas can't draw all of it: an outline past the caps, or the heads of a path.
+export function shapeElements(shape: DrawnShape): { elements: NewVectorElement[]; simplified: boolean } {
+    const { box, text, textBox } = shape;
+    const { elements, holder, simplified = false } = withoutText(shape);
+    if (!text) return { elements, simplified };
+    // A shape holding its text is drawn even unpainted. The canvas insets the text past the border too, where a file's
+    // inset runs from the edge.
+    if (holder && (holder.autoFit || !textBox)) {
+        const border = isBordered(holder) ? holder.strokeWidth : 0;
+        const held = { ...holder, ...text, padding: Math.max(0, text.padding - border) };
+        return { elements: [held], simplified };
+    }
+    const onTop: NewVectorElement = {
+        type: 'rectangle',
+        autoFit: true,
+        ...(textBox ?? box),
+        ...text,
+        ...NO_STROKE,
+        fill: NO_FILL,
+        corners: 'straight',
+    };
+    return { elements: [...elements, onTop], simplified };
+}
+
+// The elements of a shape that says nothing, and the one its text would go in.
+function withoutText({ figure, box, paint, ends, textBox = box }: DrawnShape): {
+    elements: NewVectorElement[];
+    holder?: NewVectorElement & Stroke;
+    simplified?: boolean;
+} {
+    const stroked = paint.strokeColor !== TRANSPARENT_COLOR;
+    const painted = stroked || paint.fill !== NO_FILL;
+    if ('kind' in figure) {
+        const { kind } = figure;
+        const holder = { ...kind, ...(kind.autoFit ? textBox : box), ...paint };
+        return { elements: painted ? [holder] : [], holder };
+    }
+    if ('line' in figure) {
+        const line = { ...lineBetween(...figure.line, paint, ends), fill: paint.fill };
+        return { elements: stroked ? [line] : [] };
+    }
+    const { outline, route } = figure;
+    if (!outline) return { elements: [], simplified: painted };
+    const [first, ...more] = outline;
+    // Office and LibreOffice draw heads only on an open line, such as an arc, and a path has none.
+    const headed = stroked && ends.some((end) => end !== 'none') && outline.some((g) => g.stroked && !g.closed);
+    if (headed && route) {
+        const alone = more.length === 0 && (!first.filled || paint.fill === NO_FILL);
+        const arrow =
+            route !== 'freeform'
+                ? connectorArrow(route, first.path, box, paint, ends)
+                : alone && freeformArrow(first.path, box, paint, ends);
+        if (arrow) return { elements: [arrow] };
+    }
+    const elements = pathsOf(outline, box, paint);
+    // One closed path holds its text, as a kind does, and so does an outline of one that paints nothing.
+    const { path, closed } = first;
+    const unpainted = { type: 'path', ...box, path, closed, fill: NO_FILL, ...NO_STROKE } as const;
+    const holder = elements.length === 1 ? elements[0] : more.length === 0 ? unpainted : undefined;
+    return { elements, holder: holder?.closed ? holder : undefined, simplified: headed };
+}
+
+// What an object the canvas has no element for says in its place, and the warning that counts it.
+export const DROPPED = {
+    table: { label: 'Table not imported', code: 'tables-dropped' },
+    chart: { label: CHART_NOT_IMPORTED, code: 'charts-dropped' },
+    diagram: { label: 'SmartArt not imported', code: 'diagrams-dropped' },
+    embedded: { label: 'Embedded object not imported', code: 'objects-dropped' },
+    object: { label: 'Object not imported', code: 'objects-dropped' },
+    picture: { label: PICTURE_NOT_IMPORTED, code: 'images-dropped' },
+} satisfies Record<string, { label: string; code: CountedWarningCode }>;
+export type Dropped = keyof typeof DROPPED;
 
 // A dashed box in an object's place with a line for each thing to say about it. `color` is the slide's text color.
 export function droppedBox(lines: string[], box: Box, color: string, slideWidth: number): NewVectorElement {

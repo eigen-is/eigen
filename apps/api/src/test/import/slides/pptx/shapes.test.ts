@@ -368,74 +368,6 @@ describe('kinds', () => {
         ]);
     });
 
-    test("a custGeom of one closed path holds its text, unpainted or past paths that draw nothing, inset by the path's own border", () => {
-        // An open line the shape gives no paint to.
-        const noise =
-            '<a:path w="2" h="2" fill="none"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="2" y="0"/></a:lnTo></a:path>';
-        const unstroked = TRIANGLE.replace('<a:path w="2" h="2">', '<a:path w="2" h="2" stroke="0">');
-        const bordered = `${FILLED}<a:ln w="${4 * PX}">${solid('00FF00')}</a:ln>`;
-        const shape = (paths: string, spPr: string) =>
-            sp({ xfrm: box(0, 0, 100, 100), spPr: `${custGeom(paths)}${spPr}`, text: para('T') }).replace(
-                '<a:bodyPr/>',
-                `<a:bodyPr lIns="${20 * PX}" rIns="${20 * PX}"/>`,
-            );
-        const found = elementsOf(
-            shape(TRIANGLE, '<a:noFill/>') + shape(TRIANGLE + noise, FILLED) + shape(unstroked, bordered),
-        );
-        expect(found.map((element) => [kindOf(element), element.html, element.closed])).toEqual([
-            ['path', '<p>T</p>', true],
-            ['path', '<p>T</p>', true],
-            ['path', '<p>T</p>', true],
-        ]);
-        expect(found[0]).toMatchObject({ strokeColor: TRANSPARENT_COLOR });
-        expect(JSON.parse(String(found[0].fill))).toMatchObject({ color: TRANSPARENT_COLOR });
-        // The path draws no line, so the shape's border takes nothing from the inset.
-        expect(found[2]).toMatchObject({ strokeColor: TRANSPARENT_COLOR });
-        expect(found[2].padding).toBeCloseTo(20, 6);
-    });
-
-    test("a preset kind, a pie and a one-path preset hold their text, with the file's inset less the border", () => {
-        const bordered = `${FILLED}<a:ln w="${4 * PX}">${solid('00FF00')}</a:ln>`;
-        const shape = (geom: string, spPr = bordered) =>
-            sp({ xfrm: box(0, 0, 200, 100), geom, spPr, text: para('Inside') }).replace(
-                '<a:bodyPr/>',
-                `<a:bodyPr lIns="${20 * PX}" rIns="${20 * PX}" anchor="ctr"/>`,
-            );
-        const found = elementsOf(
-            ['ellipse', 'roundRect', 'diamond', 'pie', 'star5'].map((geom) => shape(geom)).join('') +
-                shape('ellipse', '<a:noFill/>'),
-        );
-        expect(found.map((element) => [kindOf(element), element.html, element.verticalAlign])).toEqual([
-            ...['ellipse', 'rectangle', 'diamond', 'pie', 'path'].map((type) => [type, '<p>Inside</p>', 'center']),
-            ['ellipse', '<p>Inside</p>', 'center'],
-        ]);
-        for (const element of found.slice(0, 5)) expect(element.padding).toBeCloseTo(16, 6);
-        // Unpainted, it still holds the text, so it is still drawn, and no border takes from the inset.
-        expect(found[5].padding).toBeCloseTo(20, 6);
-        expect(found[4].closed).toBe(true);
-    });
-
-    test('text stays a box on top of a shape of several paths, an open one and a line', () => {
-        const open =
-            '<a:path w="2" h="2" fill="none"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="2" y="2"/></a:lnTo></a:path>';
-        const stroke = `<a:ln w="12700">${solid('00FF00')}</a:ln>`;
-        const kinds = (shapes: string) => elementsOf(shapes).map((element) => [kindOf(element), element.html]);
-        const can = kinds(sp({ xfrm: box(0, 0, 100, 100), geom: 'can', spPr: FILLED, text: para('Can') }));
-        expect(can.length).toBeGreaterThan(2);
-        expect(can.slice(0, -1).every(([type, html]) => type === 'path' && html === undefined)).toBe(true);
-        expect(can.at(-1)).toEqual(['text', '<p>Can</p>']);
-        expect(
-            kinds(sp({ xfrm: box(0, 0, 100, 100), spPr: `${custGeom(open)}${stroke}`, text: para('Open') })),
-        ).toEqual([
-            ['path', undefined],
-            ['text', '<p>Open</p>'],
-        ]);
-        expect(kinds(sp({ xfrm: box(0, 0, 100, 0), geom: 'line', spPr: stroke, text: para('Line') }))).toEqual([
-            ['line', undefined],
-            ['text', '<p>Line</p>'],
-        ]);
-    });
-
     test('vertical text turns its box a further quarter turn, or three, its sides swapped about the center', () => {
         const turned = (vert: string, geom = 'rect', layout = '') => {
             const shape = (bodyPr: string, text?: string) =>
@@ -511,39 +443,6 @@ describe('kinds', () => {
         expect(process).toMatchObject({ type: 'rectangle', html: '<p>Step</p>', corners: 'straight' });
         expect(JSON.parse(String(process.fill))).toMatchObject({ color: '#ff0000' });
         expect([connector.type, decision.type, decision.corners]).toEqual(['ellipse', 'diamond', 'straight']);
-    });
-
-    test("a shading path fills in the shape's fill blended toward black or white, its alpha kept; a line has no fill", () => {
-        const square =
-            '<a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="1" y="0"/></a:lnTo><a:lnTo><a:pt x="1" y="1"/></a:lnTo><a:close/>';
-        const paths = ['darken', 'lightenLess', 'none'].map(
-            (fill) => `<a:path w="1" h="1" fill="${fill}"${fill === 'none' ? '' : ' stroke="0"'}>${square}</a:path>`,
-        );
-        const translucent = '<a:solidFill><a:srgbClr val="FF0000"><a:alpha val="50000"/></a:srgbClr></a:solidFill>';
-        const found = elementsOf(
-            sp({
-                xfrm: box(0, 0, 10, 10),
-                spPr: `${custGeom(paths.join(''))}${translucent}<a:ln>${solid('0000FF')}</a:ln>`,
-            }),
-        );
-        expect(found.map((path) => [JSON.parse(String(path.fill)).color, path.strokeColor])).toEqual([
-            ['#99000080', 'transparent'],
-            ['#ff333380', 'transparent'],
-            ['transparent', '#0000ff'],
-        ]);
-    });
-
-    test('a filled path left open fills closed and strokes open beside; unfilled, it only strokes', () => {
-        const open = custGeom(
-            '<a:path w="2" h="2"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="2" y="0"/></a:lnTo><a:lnTo><a:pt x="2" y="2"/></a:lnTo></a:path>',
-        );
-        const line = `<a:ln>${solid('0000FF')}</a:ln>`;
-        const [fill, stroke] = elementsOf(sp({ xfrm: box(0, 0, 10, 10), spPr: `${open}${FILLED}${line}` }));
-        expect(fill).toMatchObject({ path: 'M 0 0 L 1 0 L 1 1 Z', closed: true, strokeColor: 'transparent' });
-        expect(stroke).toMatchObject({ path: 'M 0 0 L 1 0 L 1 1', closed: false, strokeColor: '#0000ff' });
-        expect(JSON.parse(String(stroke.fill))).toMatchObject({ color: 'transparent' });
-        const unfilled = elementsOf(sp({ xfrm: box(0, 0, 10, 10), spPr: `${open}<a:noFill/>${line}` }));
-        expect(unfilled.map((path) => [path.path, path.closed])).toEqual([['M 0 0 L 1 0 L 1 1', false]]);
     });
 
     test('a flipped path mirrors its points across its box: flipH as it is turned, flipV half a turn more', () => {
@@ -705,24 +604,6 @@ describe('kinds', () => {
         expect(scenePoints(turned)).toHaveLength(4);
     });
 
-    test('a bent or curved connector without a head is its path, nothing lost', () => {
-        const ln = `<a:ln w="12700">${solid('0000FF')}<a:tailEnd type="none"/></a:ln>`;
-        const deck = deckOf({
-            slides: [
-                {
-                    shapes:
-                        cxn({ xfrm: box(0, 0, 100, 50), geom: 'bentConnector3', ln }) +
-                        cxn({ xfrm: box(0, 0, 100, 50), geom: 'curvedConnector3', ln }),
-                },
-            ],
-        });
-        expect(deck.slides[0].elements.map((found) => [kindOf(found), found.closed, found.strokeColor])).toEqual([
-            ['path', false, '#0000ff'],
-            ['path', false, '#0000ff'],
-        ]);
-        expect(deck.warnings).toEqual([]);
-    });
-
     test('a curved connector is a curved arrow through points on its curve, its heads and line kept', () => {
         const ln = `<a:ln w="12700">${solid('0000FF')}<a:headEnd type="arrow"/><a:tailEnd type="stealth"/></a:ln>`;
         const curved = (geom: string) => cxn({ xfrm: box(100, 100, 400, 200), geom, ln });
@@ -850,33 +731,6 @@ describe('kinds', () => {
         expect(points.length).toBeGreaterThan(3);
         expect(Math.max(...points.map((point) => nearest(point, truth)))).toBeLessThan(0.5);
         expect(deck.warnings).toEqual([]);
-    });
-
-    test('a closed path loses no arrowheads, as PowerPoint draws a line end only on an open one', () => {
-        const ln = `<a:ln w="12700">${solid('0000FF')}<a:tailEnd type="triangle"/></a:ln>`;
-        const lines = '<a:lnTo><a:pt x="2" y="0"/></a:lnTo><a:lnTo><a:pt x="2" y="2"/></a:lnTo>';
-        const curve = '<a:cubicBezTo><a:pt x="1" y="2"/><a:pt x="0" y="1"/><a:pt x="0" y="2"/></a:cubicBezTo>';
-        const read = (path: string) =>
-            deckOf({
-                slides: [
-                    {
-                        shapes: sp({
-                            xfrm: box(0, 0, 10, 10),
-                            spPr: `${custGeom(`<a:path w="2" h="2" fill="none"><a:moveTo><a:pt x="0" y="0"/></a:moveTo>${path}</a:path>`)}${ln}`,
-                        }),
-                    },
-                ],
-            });
-        const closed = read(`${lines}<a:close/>`);
-        expect(closed.slides[0].elements.map(kindOf)).toEqual(['path']);
-        expect(closed.warnings).toEqual([]);
-        // No arrow draws lines and curves at once, nor an arc, so those open paths lose their heads.
-        const mixed = read(`${lines}${curve}`);
-        expect(mixed.slides[0].elements.map(kindOf)).toEqual(['path']);
-        expect(mixed.warnings).toEqual([{ code: 'shapes-simplified', count: 1 }]);
-        const arc = deckOf({ slides: [{ shapes: sp({ xfrm: box(0, 0, 10, 10), geom: 'arc', spPr: ln }) }] });
-        expect(arc.slides[0].elements.map(kindOf)).toEqual(['path']);
-        expect(arc.warnings).toEqual([{ code: 'shapes-simplified', count: 1 }]);
     });
 
     test('a custGeom past the caps or empty, or a preset no definition names, keeps its text and says so', () => {

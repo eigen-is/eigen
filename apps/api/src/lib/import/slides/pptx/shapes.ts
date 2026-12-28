@@ -5,12 +5,12 @@
 
 import { truncateText } from '@workspace/lib/validation';
 import type { Arrowhead, Box, NewVectorElement } from '@workspace/lib/vector';
-import { isBordered, serializeFill, TRANSPARENT_COLOR } from '@workspace/lib/vector';
-import { CHART_NOT_IMPORTED, droppedChart } from '../../../charts/file-chart';
+import { serializeFill, TRANSPARENT_COLOR } from '@workspace/lib/vector';
+import { droppedChart } from '../../../charts/file-chart';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
 import { xmlAttr, xmlElements } from '../../../core/xml';
-import type { CountedWarningCode, Lost } from '../../../document/transform/protocol';
+import type { Lost } from '../../../document/transform/protocol';
 import {
     ARROWHEAD_BY_LINE_END,
     DEFAULT_LINE_WIDTH_EMU,
@@ -35,12 +35,19 @@ import {
     TBL_NS,
 } from '../../../ooxml/ooxml';
 import type { Part } from '../../../ooxml/opc';
-import { PICTURE_NOT_IMPORTED } from '../../media';
 import { IMPORT_MESSAGES } from '../../messages';
-import { connectorArrow, freeformArrow } from '../connector';
 import { onSlide, turned } from '../deck';
-import type { Stroke } from '../elements';
-import { addElement, droppedBox, HAIRLINE_PX, lineBetween, NO_FILL, NO_STROKE, pathsOf, pieBetween } from '../elements';
+import type { Dropped, Figure, Stroke } from '../elements';
+import {
+    addElement,
+    DROPPED,
+    droppedBox,
+    HAIRLINE_PX,
+    NO_FILL,
+    NO_STROKE,
+    pieBetween,
+    shapeElements,
+} from '../elements';
 import type { GeometryPath } from '../geometry';
 import { frameChart } from './chart';
 import { customGeometry } from './custom-geometry';
@@ -70,22 +77,11 @@ import { richTextOf, verticalTurnOf } from './text';
 
 const MAX_GROUP_DEPTH = 32;
 
-// What a dropped object leaves on the slide in its place, and the warning that counts it.
-const DROPPED = {
-    table: { label: 'Table not imported', code: 'tables-dropped' },
-    chart: { label: CHART_NOT_IMPORTED, code: 'charts-dropped' },
-    diagram: { label: 'SmartArt not imported', code: 'diagrams-dropped' },
-    ole: { label: 'Embedded object not imported', code: 'objects-dropped' },
-    object: { label: 'Object not imported', code: 'objects-dropped' },
-    picture: { label: PICTURE_NOT_IMPORTED, code: 'images-dropped' },
-} satisfies Record<string, { label: string; code: CountedWarningCode }>;
-type Dropped = keyof typeof DROPPED;
-
 const GRAPHIC_KINDS = new Map<string, Dropped>([
     [TBL_NS, 'table'],
     [C_NS, 'chart'],
     [DGM_NS, 'diagram'],
-    [OLE_NS, 'ole'],
+    [OLE_NS, 'embedded'],
 ]);
 
 // The title's text, one line, for the frame's name.
@@ -213,11 +209,7 @@ function readShape(walk: Walk, leaf: Leaf): void {
     const { theme } = walk.inheritance;
     const shaped = chain.find((link) => link.geometry !== undefined);
     const geometry = shaped?.geometry ?? 'rect';
-    const kind = PRESET_KINDS.get(geometry);
-    const native = kind !== undefined || geometry === 'pie';
-    const linear = LINES.has(geometry);
-    const connector = CONNECTORS.get(geometry);
-    const outline = native || linear ? undefined : outlineOf(shaped?.geom, geometry, placed);
+    const figure = figureOf(geometry, shaped?.geom, placed);
     const body = childOf(shape, shape.ns, 'txBody');
     const lines = linesOf(chain, walk, style);
     const source = body && {
@@ -233,106 +225,32 @@ function readShape(walk: Walk, leaf: Leaf): void {
     if (text && body && own && placeholderKind(own.type) === 'title' && !walk.copied) walk.out.title ||= titleOf(body);
     const { box } = placed;
     const turn = text && source ? verticalTurnOf(source, lost) : 0;
-    const textBox = turned(textAt ?? box, turn);
     // What the canvas never draws loses nothing: a line's fill, a dropped outline's paint, a path's unpainted part.
     const lostIf = (drawn: boolean) => (drawn ? lost : UNDRAWN);
-    const fill = fillOf(chain, walk, { group, style, box, lost: lostIf(native || !!outline?.some((g) => g.filled)) });
-    const stroke = strokeOf(lines, walk, lostIf(native || linear || !!outline?.some((g) => g.stroked)));
-    const paint = { fill, ...stroke };
-    const ends = [arrowheadOf(lines.lns, 'headEnd'), arrowheadOf(lines.lns, 'tailEnd')];
-    const painted = paint.fill !== NO_FILL || paint.strokeColor !== TRANSPARENT_COLOR;
-    // The canvas insets a bordered element's text past its border too, where PowerPoint's inset runs from the edge.
-    const framedBy = (stroke: Stroke) =>
-        text && {
-            ...text,
-            padding: isBordered(stroke) ? Math.max(0, text.padding - stroke.strokeWidth) : text.padding,
-        };
-    const framed = framedBy(paint);
-    // txBox marks a text box. A marked straight rectangle is one, and any other marked shape keeps its text in a box
-    // on top.
+    const outline = 'outline' in figure ? figure.outline : undefined;
+    const filled = 'kind' in figure || !!outline?.some((g) => g.filled);
+    const stroked = !('outline' in figure) || !!outline?.some((g) => g.stroked);
+    const fill = fillOf(chain, walk, { group, style, box, lost: lostIf(filled) });
+    const paint = { fill, ...strokeOf(lines, walk, lostIf(stroked)) };
+    // A straight rectangle is a text box where txBox marks it, and with text as a placeholder, such as a title, or where
+    // its body grows it. Any other marked shape has its text in a box on top.
     const cNvSpPr = childOf(nonVisualOf(shape) ?? shape, shape.ns, 'cNvSpPr');
     const marked = isOn(cNvSpPr && xmlAttr(cNvSpPr, '', 'txBox'));
-    // Text in the shape's own box and level goes into the shape. Text with a box of its own, or turned, sits on top.
-    const inside = !textAt && turn === 0 && !marked ? framed : undefined;
-    const textOnTop = () =>
-        text &&
-        push(walk, {
-            type: 'rectangle',
-            autoFit: true,
-            ...textBox,
-            ...text,
-            ...NO_STROKE,
-            fill: NO_FILL,
-            corners: 'straight',
-        });
-    // A shape holding its text is drawn even unpainted.
-    const shapeAndText = (drawn: NewVectorElement) => {
-        if (inside) push(walk, { ...box, ...paint, ...drawn, ...inside });
-        else {
-            if (painted) push(walk, { ...box, ...paint, ...drawn });
-            textOnTop();
-        }
-    };
-    // A placeholder such as a title or a footer is a text box too, and so is a body that grows its shape to its text.
-    // A text box grows with its text, where a rectangle lets it spill.
     const bodyPr = body && childOf(body, A_NS, 'bodyPr');
     const grows = bodyPr !== undefined && childOf(bodyPr, A_NS, 'spAutoFit') !== undefined;
-    // An empty one marked txBox comes back too while it paints, since the export marks every text box.
-    const textBoxed = framed ? own !== undefined || marked || grows : marked && painted;
-    if (textBoxed && !textAt && kind?.type === 'rectangle' && kind.corners === 'straight')
-        push(walk, { type: 'rectangle', autoFit: true, ...textBox, ...framed, ...paint, corners: 'straight' });
-    else if (kind) shapeAndText(kind);
-    else if (geometry === 'pie') shapeAndText(pieOf(shaped?.geom, placed));
-    else if (linear) {
-        if (paint.strokeColor !== TRANSPARENT_COLOR)
-            push(walk, { ...lineBetween(placed.start, placed.end, stroke, ends), fill });
-        textOnTop();
-    } else if (outline) {
-        const headed = ends.some((end) => end !== 'none') && paint.strokeColor !== TRANSPARENT_COLOR;
-        // A connector with a head is the arrow that draws it, and so is an open freeform line with one, which is how
-        // the pptx export writes an arrow of more than two points. One without a head stays a path.
-        const [line, ...more] = outline;
-        const freeform =
-            geometry === 'custGeom' && more.length === 0 && line.stroked && (!line.filled || paint.fill === NO_FILL);
-        const arrow = !headed
-            ? undefined
-            : connector
-              ? connectorArrow(connector, line.path, box, stroke, ends)
-              : freeform
-                ? freeformArrow(line.path, box, stroke, ends)
-                : undefined;
-        if (arrow) push(walk, arrow);
-        else {
-            const paths = pathsOf(outline, box, paint);
-            // A path has no arrowheads, and PowerPoint draws a line's ends only on an open one, such as an arc's.
-            if (headed && outline.some((g) => g.stroked && !g.closed)) lost('shapes-simplified');
-            // A shape drawn as one closed path holds its text, as a kind does, and so does one that paints nothing.
-            // The text is inset past the border that path draws, which a path marked stroke="0" does not.
-            const holder: (NewVectorElement & Stroke) | undefined =
-                paths.length === 1
-                    ? paths[0]
-                    : more.length === 0
-                      ? {
-                            type: 'path',
-                            ...box,
-                            path: line.path,
-                            closed: line.closed,
-                            fill: NO_FILL,
-                            ...NO_STROKE,
-                        }
-                      : undefined;
-            if (inside && holder?.closed) {
-                push(walk, { ...holder, ...framedBy(holder) });
-                return;
-            }
-            for (const element of paths) push(walk, element);
-        }
-        textOnTop();
-    } else {
-        // A custGeom or preset past the path caps or the read's budget, or a preset no definition names.
-        if (painted) lost('shapes-simplified');
-        textOnTop();
-    }
+    const fits = !textAt && (marked || (text !== undefined && (own !== undefined || grows)));
+    const kind = 'kind' in figure ? figure.kind : undefined;
+    const isTextBox = fits && kind?.type === 'rectangle' && kind.corners === 'straight';
+    const { elements, simplified } = shapeElements({
+        figure: isTextBox ? { kind: { ...kind, autoFit: true } } : figure,
+        box,
+        paint,
+        ends: [arrowheadOf(lines.lns, 'headEnd'), arrowheadOf(lines.lns, 'tailEnd')],
+        text,
+        textBox: textAt || turn !== 0 || marked ? turned(textAt ?? box, turn) : undefined,
+    });
+    if (simplified) lost('shapes-simplified');
+    for (const element of elements) push(walk, element);
 }
 
 function readPicture(
@@ -484,6 +402,16 @@ const CONNECTORS: ReadonlyMap<string, 'bent' | 'curved'> = new Map([
     ['curvedConnector4', 'curved'],
     ['curvedConnector5', 'curved'],
 ]);
+
+// What a shape of this geometry draws where it lands.
+function figureOf(geometry: string, geom: XmlElement | undefined, placed: Placed): Figure {
+    const kind = PRESET_KINDS.get(geometry);
+    if (kind) return { kind };
+    if (geometry === 'pie') return { kind: pieOf(geom, placed) };
+    if (LINES.has(geometry)) return { line: [placed.start, placed.end] };
+    const route = CONNECTORS.get(geometry) ?? (geometry === 'custGeom' ? 'freeform' : undefined);
+    return { outline: outlineOf(geom, geometry, placed), route };
+}
 
 const outlines = cachedBy<string, GeometryPath[] | undefined>();
 
