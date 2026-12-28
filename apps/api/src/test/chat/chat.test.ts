@@ -8,7 +8,7 @@ import { DRIVE_MIME_CHAT } from '@workspace/lib/types';
 import type { Notification } from '@workspace/lib/types/notification';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { formatMention } from '@workspace/lib/validation';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { CHAT_ROOM_DB_CONFIG } from '../../lib/chat/db-config';
 import { messages } from '../../lib/chat/schema';
 import { ManagedDatabase } from '../../lib/core';
@@ -231,13 +231,23 @@ describe('Chat', () => {
             expect(messages.find((m) => m.id === message.id)?.content).toBe('Hello, world!');
         });
 
-        test('delete message (soft delete)', async () => {
+        // The text a message has in the chat's database, where a deleted one keeps its row.
+        async function storedText(chatId: string, messageId: string): Promise<string | undefined> {
+            const { mount, path } = await (await getHome(alice().id)).drive.resolveFile(aliceMountId, chatId);
+            const dataDb = present(await mount.getChildByName(path.id, 'data.db'), "the chat's data.db");
+            return mount.withDatabase(
+                CHAT_ROOM_DB_CONFIG,
+                dataDb.id,
+                async ({ db }) => db.select().from(messages).where(eq(messages.id, messageId)).get()?.content,
+            );
+        }
+
+        test('a deleted message leaves the chat, and its text the database', async () => {
             const { chatId, message } = await chatWithMessage();
             const res = await call(alice(), 'DELETE', messageUrl(chatId, message.id));
             expect(await assertJson<{ success: boolean }>(res)).toEqual({ success: true });
-            const deleted = findOrFail(await messagesFor(alice(), chatId), (m: ChatMessage) => m.id === message.id);
-            expect(deleted.deletedAt).toBeInstanceOf(Date);
-            expect(deleted.content).toBe('');
+            expect(await messagesFor(alice(), chatId)).toEqual([]);
+            expect(await storedText(chatId, message.id)).toBe('');
         });
 
         test('an edit of a deleted message is refused and brings no text back', async () => {
@@ -245,8 +255,8 @@ describe('Chat', () => {
             await assertJson(await call(alice(), 'DELETE', messageUrl(chatId, message.id)));
             const res = await call(alice(), 'PATCH', messageUrl(chatId, message.id), { content: 'Back from the dead' });
             expect(res.status).toBe(404);
-            const messages = await messagesFor(alice(), chatId);
-            expect(messages.find((m) => m.id === message.id)?.content).toBe('');
+            expect(await messagesFor(alice(), chatId)).toEqual([]);
+            expect(await storedText(chatId, message.id)).toBe('');
         });
 
         test('reply to message', async () => {
@@ -315,6 +325,29 @@ describe('Chat', () => {
             seen = [...rows.map((m) => m.content), ...seen];
         }
         expect(seen).toEqual(sent);
+    });
+
+    // A page that counted them would come back short, or empty when the newest are all deleted. A tab may still hold a
+    // message someone else just deleted, so reading on from one works.
+    test('a page holds no deleted message, and reads on from one', async () => {
+        const chatId = await newChat();
+        const sent: string[] = [];
+        for (const content of ['one', 'two', 'three', 'four', 'five', 'six']) {
+            sent.push((await postOk(alice(), chatId, { content })).id);
+        }
+        for (const i of [1, 2, 4, 5]) {
+            await assertJson(await call(alice(), 'DELETE', messageUrl(chatId, sent[i])));
+        }
+        const page = async (query: string) => {
+            const url = `${chatId}/messages?limit=2${query}`;
+            const rows = await chatGet<ChatMessage[]>(alice().sessionToken, alice().id, aliceMountId, url);
+            return rows.map((m) => m.content);
+        };
+        expect(await page('')).toEqual(['one', 'four']);
+        expect(await page(`&before=${sent[3]}`)).toEqual(['one']);
+        expect(await page(`&before=${sent[4]}`)).toEqual(['one', 'four']);
+        expect(await page(`&after=${sent[0]}`)).toEqual(['four']);
+        expect(await page(`&after=${sent[1]}`)).toEqual(['four']);
     });
 
     // A message event makes an open room read only what came after its newest message, so that read masks and orders

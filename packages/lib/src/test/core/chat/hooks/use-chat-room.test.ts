@@ -433,7 +433,6 @@ const posted = (id: string, over: Partial<ChatMessage> = {}): ChatMessage => ({
     whisperTo: null,
     replyTo: null,
     editedAt: null,
-    deletedAt: null,
     createdAt: new Date(0),
     ...over,
 });
@@ -483,13 +482,12 @@ async function renderPagedRoom(newest?: ChatMessage[]) {
     return { asked, find, unmount };
 }
 
-test('the message of a file is the newest that names it and is not deleted, without a read when it is at hand', async () => {
+test('the message of a file is the newest that names it, without a read when it is at hand', async () => {
     const { asked, find, unmount } = await renderPagedRoom(
         page(
             'new',
             posted('older', { attachments: ['plan.pdf'] }),
             posted('newer', { attachments: ['photo.png', 'plan.pdf'] }),
-            posted('gone', { attachments: ['plan.pdf'], deletedAt: new Date(0) }),
         ),
     );
     expect(await find('plan.pdf')).toEqual({ id: 'newer' });

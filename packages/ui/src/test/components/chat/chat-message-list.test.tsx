@@ -92,7 +92,6 @@ const MINE: ChatMessage = {
     whisperTo: null,
     replyTo: null,
     editedAt: null,
-    deletedAt: null,
     createdAt: new Date('2026-11-02T09:00:00Z'),
 };
 
@@ -411,36 +410,6 @@ test("an inspect card shows the person's name and address, and the company on th
     expect(container.textContent).toContain('ada@example.com');
 });
 
-test('a deleted message between two of one author keeps them in one group', async () => {
-    const at = (id: string, minutes: number, deletedAt: Date | null = null): ChatMessage => ({
-        ...MINE,
-        id,
-        content: `from ${id}`,
-        deletedAt,
-        createdAt: new Date(Date.UTC(2026, 10, 2, 9, minutes)),
-    });
-    const { container } = await renderInDocument(
-        createElement(
-            PreviewContext.Provider,
-            { value: NO_PREVIEW },
-            createElement(ChatMessageList, {
-                messages: [at('first', 0), at('gone', 1, new Date()), at('third', 2)],
-                isLoading: false,
-                viewer: ME,
-                roomMembers: [],
-                onEditMessage: () => {},
-                onDeleteMessage: () => {},
-            }),
-        ),
-    );
-    for (let i = 0; i < 50 && !container.textContent?.includes('Me Myself'); i++) {
-        await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
-    }
-    expect(container.textContent).toContain('from third');
-    expect(container.textContent).not.toContain('from gone');
-    expect(container.querySelectorAll('span.font-medium')).toHaveLength(1);
-});
-
 // happy-dom lays nothing out, so a test sets the list's box, gives each message 100 px, and tells the list that the box
 // changed, as a browser does.
 const ROW_HEIGHT = 100;
@@ -554,6 +523,16 @@ test('an edit or a fresh read moves nobody, not even a reader a little above the
     await scrollTo(1440);
     await setProps({ messages: messages.map((message) => ({ ...message })) });
     expect(list.scrollTop).toBe(1440);
+});
+
+// The message before the deleted one is then the newest, and here the viewer's own.
+test('a newest message that is deleted moves nobody further up', async () => {
+    const { list, scrollTo, setProps } = await mountInBox({
+        messages: [...saysMany(0, 20), says('anna', 30, { author: ANNA })],
+    });
+    await scrollTo(700);
+    await setProps({ messages: saysMany(0, 20) });
+    expect(list.scrollTop).toBe(700);
 });
 
 test('a reply to a thread whose reader is at its top leaves them there', async () => {

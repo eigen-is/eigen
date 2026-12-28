@@ -109,7 +109,6 @@ describe('a new message in an open room', () => {
             whisperTo: null,
             replyTo: null,
             editedAt: null,
-            deletedAt: null,
             createdAt: new Date(n * 1000),
         };
     }

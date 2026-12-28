@@ -101,7 +101,6 @@ test('the messages sit under an Activity caption, a section under the card', asy
             whisperTo: null,
             replyTo: null,
             editedAt: null,
-            deletedAt: null,
             createdAt: new Date('2026-11-25T09:00:00Z'),
         },
     ];
@@ -215,7 +214,6 @@ test('an incoming message and the window coming back leave the focus where it is
             whisperTo: null,
             replyTo: null,
             editedAt: null,
-            deletedAt: null,
             createdAt: new Date('2026-11-25T09:00:00Z'),
         },
     ];
@@ -278,7 +276,6 @@ test('Up in an empty reply box edits the last own message, and Esc ends the edit
         whisperTo: null,
         replyTo: null,
         editedAt: null,
-        deletedAt: null,
         createdAt: new Date('2026-11-25T09:00:00Z'),
     });
     room.messages = [own('m1', 'First'), own('m2', 'Second'), own('m3', 'You wave.', 'emote')];

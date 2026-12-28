@@ -40,7 +40,6 @@ export type ChatMessage = {
     whisperTo: Reference | null;
     replyTo: string | null;
     editedAt: Date | null;
-    deletedAt: Date | null;
     createdAt: Date;
 };
 

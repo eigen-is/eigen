@@ -122,7 +122,6 @@ export class ChatRoom {
             whisperTo: reader,
             replyTo: replyTo ?? null,
             editedAt: null,
-            deletedAt: null,
             createdAt: new Date(),
         };
 
@@ -267,19 +266,21 @@ export class ChatRoom {
         return message;
     }
 
-    // A page in reading order: the newest messages, those before a message, or those after it. An unknown message
-    // to read after is a 404, since an empty answer would read as nothing new.
+    // A page of live messages in reading order: the newest, those before a message, or those after it. That message may
+    // be deleted, since a tab can still hold it. An unknown one to read after is a 404, since an empty answer would read
+    // as nothing new.
     public async getMessagesForUser(
         viewer: Caller,
         limit: number,
         cursor?: { before: string } | { after: string },
     ): Promise<ChatMessage[]> {
         const rows = await this.withDb(async (db) => {
+            const isLive = isNull(schema.messages.deletedAt);
             const newest = (where?: SQL) =>
                 db
                     .select()
                     .from(schema.messages)
-                    .where(where)
+                    .where(and(isLive, where))
                     .orderBy(...schema.NEWEST_FIRST)
                     .limit(limit)
                     .all()
@@ -295,7 +296,7 @@ export class ChatRoom {
             return db
                 .select()
                 .from(schema.messages)
-                .where(schema.newerThan(anchor))
+                .where(and(isLive, schema.newerThan(anchor)))
                 .orderBy(...schema.OLDEST_FIRST)
                 .limit(limit)
                 .all();
@@ -319,7 +320,7 @@ export class ChatRoom {
                     attachments: null,
                 };
             }
-            if (row.type === 'emote' && !row.deletedAt) {
+            if (row.type === 'emote') {
                 return { ...row, content: emoteSentence(row.content, row.author, isViewer) };
             }
             return row;

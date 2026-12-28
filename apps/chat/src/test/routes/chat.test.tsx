@@ -57,7 +57,6 @@ const message = (id: string, content: string): ChatMessage => ({
     whisperTo: null,
     replyTo: null,
     editedAt: null,
-    deletedAt: null,
     createdAt: new Date('2026-10-27T09:00:00Z'),
 });
 const sent: string[] = [];

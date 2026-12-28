@@ -163,11 +163,13 @@ export function ChatMessageList({
         else if (place.row.isConnected) container.scrollTop = place.row.offsetTop + place.into;
     }, [messageToShow]);
 
-    const newestIdRef = useRef('');
+    const seenRef = useRef<readonly ChatMessage[]>([]);
     useLayoutEffect(() => {
         const newest = messages.at(-1);
-        const isNew = newestIdRef.current !== '' && newest?.id !== newestIdRef.current;
-        newestIdRef.current = newest?.id ?? '';
+        const seen = seenRef.current;
+        seenRef.current = messages;
+        // Once the newest message is deleted, the one before it is the newest, and that one is not new.
+        const isNew = seen.length > 0 && !seen.some(({ id }) => id === newest?.id);
         const follows = newest?.author === viewer || (placeRef.current && 'toEnd' in placeRef.current);
         if (isNew && follows) placeRef.current = { toEnd: 0 };
         settle();
@@ -212,8 +214,6 @@ export function ChatMessageList({
         );
     }
 
-    // A deleted message shows nothing, so the messages around it group as if it was never there.
-    const shownMessages = messages.filter((message) => !message.deletedAt);
     const menuMessage = menuTarget?.message;
     const menuActions = menuMessage ? getMessageActions(menuMessage) : null;
 
@@ -227,8 +227,8 @@ export function ChatMessageList({
                     </div>
                 </div>
             )}
-            {shownMessages.map((message, i) => {
-                const prev = i > 0 ? shownMessages[i - 1] : null;
+            {messages.map((message, i) => {
+                const prev = i > 0 ? messages[i - 1] : null;
                 return (
                     <div key={message.id} data-message-id={message.id}>
                         <MessageRow

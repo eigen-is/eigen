@@ -47,7 +47,6 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 - **Following someone on a Stickies board is not tried on an iPhone** (S): Follow turns the board's snap off while it moves the board (`useBoardFollow`). If Safari on iOS keeps snapping, the board jumps between two columns.
 - **⌘K and ⌘A in a list ignore a non-Latin layout** (S): On a layout such as Russian, Ctrl+K doesn't open the search and Ctrl+A doesn't select every row, as both compare the typed letter (`use-palette-shortcuts.ts`, `use-keyboard-list-navigation.ts`). Match them with `matchesKeyboardEvent`, as undo does. Then only the system's own key counts, and ⇧⌘K no longer opens the search, which DOCS.md names.
 - **Two people without a photo can look the same in the top bar** (S, a UI choice): Each is a plain circle in a color of their own. The ring in their cursor color and the name on hover help. A first letter in the circle would help everywhere in Eigen.
-- **A chat whose newest messages are all deleted looks empty** (S): When the newest 50 are, the room is blank and older messages never load, because the list hides deleted rows (`chat-message-list.tsx`) and asks for an older page only on a scroll. Load the next page while the rows don't fill the list.
 
 ## Code and tests
 

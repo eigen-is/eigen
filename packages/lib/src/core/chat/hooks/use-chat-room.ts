@@ -73,7 +73,7 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
         let { data, hasNextPage } = messagesQuery;
         while (true) {
             for (const page of data?.pages ?? []) {
-                const newest = page.findLast((msg) => !msg.deletedAt && msg.attachments?.includes(fileName));
+                const newest = page.findLast((msg) => msg.attachments?.includes(fileName));
                 if (newest) return newest.id;
             }
             if (data && !hasNextPage) {
@@ -136,7 +136,6 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
                 whisperTo: null,
                 replyTo: null,
                 editedAt: null,
-                deletedAt: null,
                 createdAt: new Date(),
             };
             setLocalMessages((prev) => [...prev, msg]);
