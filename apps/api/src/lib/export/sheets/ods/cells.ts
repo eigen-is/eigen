@@ -4,21 +4,29 @@
 // that repeats, and so are the empty cells of a row, so a look over the whole grid is a few lines of XML.
 
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT, sheetDefaultRowHeight } from '@workspace/lib/sheets';
-import type { LineAttrs, Rect, Span } from '@workspace/lib/sheets/ops';
+import type { CellAttrs, LineAttrs, Rect, Span } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '@workspace/sheet/engine';
 import { BATCH_CHARS, valueKeys } from '../book';
 import { trackLength } from '../cell-style';
 import type { LookColumns, LookLayout, LookRows } from '../looks';
+import type { CellRules, RuleRow } from './rule-rows';
 import type { OdsStyles } from './styles';
 import type { ValueContext } from './values';
 import { cellValue } from './values';
 
 export type GridContext = ValueContext & {
-    styles: OdsStyles;
     // The frames that float over the sheet, under the key of the cell their corner is in, as valueKeys gives one.
     frames: ReadonlyMap<number, string>;
+    // The targets of the cells' links, under the same keys.
+    links: ReadonlyMap<number, string>;
     // The cells whose text holds a line break, under the same keys.
     multiline: ReadonlySet<number>;
+    // The cells whose text is in runs, under the same keys.
+    rich: ReadonlySet<number>;
+    // The looks of the merges' first cells that differ from the cell's own, under the same keys.
+    anchors: ReadonlyMap<number, Readonly<CellAttrs>>;
+    // The validations and the conditional formats the cells are under.
+    rules: readonly RuleRow[];
 };
 
 // Walks ascending spans from the start of an axis: what holds a line, and the last line from there that is held alike.
@@ -34,10 +42,11 @@ export function spanWalk<T>(spans: Iterable<readonly [Span, T]>): (at: number) =
 }
 
 export function* rowsXml(sheet: Sheet, layout: LookLayout, context: GridContext): Generator<string> {
-    const values = ownKeys(sheet, context.frames);
+    const values = ownKeys(sheet, new Set([...context.frames.keys(), ...context.links.keys()]));
     const lineAt = spanWalk(sheet.lines('rows'));
     const looksAt = spanWalk(lookRows(layout));
     const mergesAt = spanWalk(mergeRows([...sheet.records('merge').values()].map(({ rect }) => rect)));
+    const rulesAt = spanWalk(context.rules);
     // The last column whose look an empty cell must be there to wear.
     const lastStyled = layout.columns.at(-1)?.last ?? 0;
     const defaultHeight = sheetDefaultRowHeight(sheet.fields);
@@ -49,16 +58,19 @@ export function* rowsXml(sheet: Sheet, layout: LookLayout, context: GridContext)
         const line = lineAt(row);
         const looks = looksAt(row);
         const merges = mergesAt(row);
+        const rules = rulesAt(row);
         const last =
             valueRow === row
                 ? row
-                : Math.min(line.last, looks.last, merges.last, valueRow - 1, REFERENCE_ROW_COUNT - 1);
+                : Math.min(line.last, looks.last, merges.last, rules.last, valueRow - 1, REFERENCE_ROW_COUNT - 1);
         const start = next;
         while (next < values.length && values[next] < (row + 1) * REFERENCE_COLUMN_COUNT) next++;
         const cells = rowCells(sheet, row, {
             columns: values.subarray(start, next).map((key) => key - row * REFERENCE_COLUMN_COUNT),
             looks: looks.held,
             merged: merges.held ?? [],
+            rules: rules.held ?? [],
+            columnLooks: layout.columns,
             lastStyled,
             context,
         });
@@ -74,23 +86,43 @@ export function* rowsXml(sheet: Sheet, layout: LookLayout, context: GridContext)
     yield batch;
 }
 
-export function multilineCells(sheet: Sheet): GridContext['multiline'] {
+// The cells of a sheet whose text holds a line break, and those whose text is in runs.
+export function textCells(sheet: Sheet): Pick<GridContext, 'multiline' | 'rich'> {
     const multiline = new Set<number>();
+    const rich = new Set<number>();
     for (const { r, c } of sheet.values()) {
         const value = sheet.value(r, c);
-        if (typeof value === 'string' && value.includes('\n')) multiline.add(r * REFERENCE_COLUMN_COUNT + c);
+        if (typeof value !== 'string') continue;
+        const key = r * REFERENCE_COLUMN_COUNT + c;
+        if (value.includes('\n')) multiline.add(key);
+        if (sheet.content(r, c)?.s) rich.add(key);
     }
-    return multiline;
+    return { multiline, rich };
 }
 
-// The cells written on their own, for a value or for the frames they hold, as valueKeys gives those of the values.
-function ownKeys(sheet: Sheet, frames: GridContext['frames']): Float64Array {
+// A program draws the border round a merge as its first cell states it, where Eigen draws each side from the cells along
+// it. So the first cell takes its far sides from the cells there.
+export function anchorLooks(sheet: Sheet): GridContext['anchors'] {
+    const anchors = new Map<number, Readonly<CellAttrs>>();
+    for (const { rect } of sheet.records('merge').values()) {
+        const [top, left, bottom, right] = rect;
+        const look = sheet.look(top, left);
+        const { bdr } = sheet.look(top, right);
+        const { bdb } = sheet.look(bottom, left);
+        if (bdr !== look.bdr || bdb !== look.bdb)
+            anchors.set(top * REFERENCE_COLUMN_COUNT + left, { ...look, bdr, bdb });
+    }
+    return anchors;
+}
+
+// The cells written on their own, for a value or for what else they hold, as valueKeys gives those of the values.
+function ownKeys(sheet: Sheet, others: ReadonlySet<number>): Float64Array {
     const values = valueKeys(sheet);
-    if (frames.size === 0) return values;
-    const others = values.filter((key) => !frames.has(key));
-    const keys = new Float64Array(others.length + frames.size);
-    keys.set(others);
-    keys.set([...frames.keys()], others.length);
+    if (others.size === 0) return values;
+    const rest = values.filter((key) => !others.has(key));
+    const keys = new Float64Array(rest.length + others.size);
+    keys.set(rest);
+    keys.set([...others], rest.length);
     return keys.sort();
 }
 
@@ -154,13 +186,19 @@ type Row = {
     columns: Float64Array;
     looks: LookRows | undefined;
     merged: readonly Merged[];
+    rules: RuleRow[1];
+    columnLooks: readonly LookColumns[];
     lastStyled: number;
     context: GridContext;
 };
 
-function rowCells(sheet: Sheet, row: number, { columns, looks, merged, lastStyled, context }: Row): string {
-    const lookAt = spanWalk((looks?.cells ?? []).map(({ first, last, look }: LookColumns) => [[first, last], look]));
+function rowCells(sheet: Sheet, row: number, options: Row): string {
+    const { columns, looks, merged, rules, columnLooks, lastStyled, context } = options;
+    const lookAt = spanWalk(lookSpans(looks?.cells ?? []));
     const mergeAt = spanWalk(merged);
+    const ruleAt = spanWalk(rules);
+    // A style that holds a format holds its cells' look too, which they would else take from their column.
+    const columnAt = spanWalk(lookSpans(rules.length > 0 && !looks?.style ? columnLooks : []));
     const end = looks?.style ? REFERENCE_COLUMN_COUNT - 1 : lastStyled;
     let xml = '';
     let next = 0;
@@ -169,8 +207,10 @@ function rowCells(sheet: Sheet, row: number, { columns, looks, merged, lastStyle
         const valueColumn = next < columns.length ? columns[next] : Number.POSITIVE_INFINITY;
         const look = lookAt(column);
         const merge = mergeAt(column);
+        const rule = ruleAt(column);
+        const under = columnAt(column);
         const anchor = merge.held?.anchor;
-        let last = isValue ? column : Math.min(valueColumn - 1, look.last, merge.last);
+        let last = isValue ? column : Math.min(valueColumn - 1, look.last, merge.last, rule.last, under.last);
         // Past everything the row holds, only the columns' looks are left to show.
         if (last === Number.POSITIVE_INFINITY) {
             if (column > end && xml) return xml;
@@ -179,22 +219,49 @@ function rowCells(sheet: Sheet, row: number, { columns, looks, merged, lastStyle
         const tag = merge.held && !anchor ? 'table:covered-table-cell' : 'table:table-cell';
         const key = row * REFERENCE_COLUMN_COUNT + column;
         const wraps = context.multiline.has(key);
-        const worn = wraps ? sheet.look(row, column) : (look.held ?? looks?.style);
+        const { maps = '', validation } = rule.held ?? {};
+        const stated = look.held ?? looks?.style;
+        const worn =
+            context.anchors.get(key) ??
+            (wraps ? sheet.look(row, column) : maps ? (stated ?? under.held ?? PLAIN_LOOK) : stated);
         const attributes = [
-            worn && ` table:style-name="${context.styles.cell(worn, wraps)}"`,
+            validation && ` table:content-validation-name="${validation}"`,
+            worn && ` table:style-name="${context.styles.cell(worn, wraps, maps)}"`,
             anchor && spanned(anchor),
             repeated('columns', last - column + 1),
         ]
             .filter(Boolean)
             .join('');
         if (isValue) {
-            const value = cellValue(sheet, row, column, context);
+            const value = cellValue(sheet, row, column, context, context.links.get(key));
             const frames = context.frames.get(key) ?? '';
             xml += `<${tag}${attributes}${value.attributes}>${frames}${value.text}</${tag}>`;
             next++;
         } else xml += `<${tag}${attributes}/>`;
         column = last + 1;
         if (column >= REFERENCE_COLUMN_COUNT) return xml;
+    }
+}
+
+const PLAIN_LOOK: Readonly<CellAttrs> = {};
+
+function* lookSpans(looks: readonly LookColumns[]): Generator<readonly [Span, Readonly<CellAttrs>]> {
+    for (const { first, last, look } of looks) yield [[first, last], look];
+}
+
+// The rules over each of the cells, given ascending.
+export function* rulesOver(
+    rows: readonly RuleRow[],
+    keys: Iterable<number>,
+): Generator<[number, CellRules | undefined]> {
+    const rowAt = spanWalk(rows);
+    let row = -1;
+    let columnAt = spanWalk<CellRules>([]);
+    for (const key of keys) {
+        const next = Math.floor(key / REFERENCE_COLUMN_COUNT);
+        if (next !== row) columnAt = spanWalk(rowAt(next).held ?? []);
+        row = next;
+        yield [key, columnAt(key % REFERENCE_COLUMN_COUNT).held];
     }
 }
 

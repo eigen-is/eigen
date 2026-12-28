@@ -1,11 +1,10 @@
 // The ods writer's entry: a workbook's book to the bytes of an OpenDocument spreadsheet, run in the transform process.
 // The sheets are written as the zip takes them, so a book of millions of cells is never held as text. Its automatic
-// styles stand before them in the file, so they are collected first. What the file can't hold, or this writer doesn't
-// write as yet, is counted through `lost`.
+// styles stand before them in the file, so they are collected first. `media` is the sheets' images as the main thread's
+// media prep made them, an SVG beside its PNG. What the file can't hold, or this writer doesn't write as yet, is counted
+// through `lost`.
 
 import { ODS_MIME } from '@workspace/lib/constants/mime';
-import { SHEET_DEFAULT_FONT } from '@workspace/lib/sheets';
-import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
 import type { Book } from '@workspace/sheet/engine';
 import type { LossCounter } from '../../../document/transform/protocol';
@@ -13,12 +12,15 @@ import type { OdfPrefix } from '../../../odf/odf';
 import type { OdfPackageFile } from '../../../odf/package';
 import { odfRoot, odfRootStart, writePackage } from '../../../odf/package';
 import { fontFacesXml } from '../../../odf/text';
+import type { PackageMedia } from '../../export-image';
+import { packageImages } from '../../export-image';
 import { activeTabOf, sheetNames } from '../book';
-import { multilineCells } from './cells';
+import { anchorLooks, textCells } from './cells';
 import { framesOf } from './drawing';
+import { sheetRules, validationsXml } from './rules';
 import { commonStylesXml, odsStyles } from './styles';
 import type { WorksheetContext } from './worksheet';
-import { collectStyles, worksheetXml } from './worksheet';
+import { collectStyles, filtersXml, linkTargets, viewSettings, worksheetXml } from './worksheet';
 
 const PREFIXES: OdfPrefix[] = [
     'calcext',
@@ -40,13 +42,10 @@ const PREFIXES: OdfPrefix[] = [
 const CALCULATION =
     '<table:calculation-settings table:case-sensitive="false" table:automatic-find-labels="false" table:use-regular-expressions="false" table:use-wildcards="true"/>';
 
-const NOT_WRITTEN = [
-    ['image', 'images-dropped'],
-    ['conditionalFormat', 'conditional-formats-dropped'],
-    ['validation', 'validations-dropped'],
-] as const;
-
-export function writeOds(book: Book, { title, lost }: { title: string; lost: LossCounter['lost'] }): Uint8Array {
+export function writeOds(
+    book: Book,
+    { title, media, lost }: { title: string; media: PackageMedia[]; lost: LossCounter['lost'] },
+): Uint8Array {
     const tabs = book.sheets();
     const names = sheetNames(
         tabs.map(({ fields }) => fields),
@@ -57,34 +56,46 @@ export function writeOds(book: Book, { title, lost }: { title: string; lost: Los
     const styles = odsStyles(lost);
     const sheetName = (id: string) => written.get(id);
     const charts: OdfPackageFile[] = [];
-    const contexts = tabs.map(
-        (sheet, index): WorksheetContext => ({
+    const pictures = packageImages(media, 'Pictures');
+    const validations: string[] = [];
+    const contexts = tabs.map((sheet, index): WorksheetContext => {
+        const { formats, rows } = sheetRules(sheet, { name: names[index], sheetName, styles, validations, lost });
+        return {
             name: names[index],
             isShown: sheet.fields.hide !== 1 || index === active,
             sheetName,
-            frames: framesOf(sheet, { book, sheetName, frameStyle: styles.frame, charts, lost }),
-            multiline: multilineCells(sheet),
+            frames: framesOf(sheet, { book, sheetName, frameStyle: styles.frame, charts, pictures, lost }),
+            links: linkTargets(sheet, { sheetName, lost }),
+            ...textCells(sheet),
+            anchors: anchorLooks(sheet),
+            formats,
+            rules: rows,
             styles,
             lost,
-        }),
-    );
-    for (const [index, sheet] of tabs.entries()) {
-        collectStyles(sheet, contexts[index]);
-        for (const [type, code] of NOT_WRITTEN) for (const _ of sheet.records(type).keys()) lost(code);
-        for (const _ of sheet.links(WHOLE_GRID)) lost('links-dropped');
-    }
-    const fonts = fontFacesXml([SHEET_DEFAULT_FONT.name]);
+        };
+    });
+    for (const [index, sheet] of tabs.entries()) collectStyles(sheet, contexts[index]);
+    const fonts = fontFacesXml(styles.fonts());
     function* content(): Generator<string> {
-        yield `${odfRootStart('document-content', PREFIXES)}${fonts}<office:automatic-styles>${styles.xml()}</office:automatic-styles><office:body><office:spreadsheet>${CALCULATION}`;
+        yield `${odfRootStart('document-content', PREFIXES)}${fonts}<office:automatic-styles>${styles.xml()}</office:automatic-styles><office:body><office:spreadsheet>${CALCULATION}${validationsXml(validations)}`;
         for (const [index, sheet] of tabs.entries()) yield* worksheetXml(sheet, contexts[index]);
-        yield '</office:spreadsheet></office:body></office:document-content>';
+        yield `${filtersXml(tabs, names)}</office:spreadsheet></office:body></office:document-content>`;
     }
     return writePackage({
         mimetype: ODS_MIME,
         title: stripEigenExtension(title),
         content,
-        styles: odfRoot('document-styles', PREFIXES, `${fonts}${commonStylesXml()}`),
+        styles: odfRoot('document-styles', PREFIXES, `${fonts}${commonStylesXml(styles)}`),
         settings: {},
-        files: charts,
+        view: {
+            Views: [
+                {
+                    ViewId: 'view1',
+                    Tables: new Map(tabs.map((sheet, index) => [names[index], viewSettings(sheet)])),
+                    ActiveTable: names[active],
+                },
+            ],
+        },
+        files: [...pictures.files, ...charts],
     });
 }

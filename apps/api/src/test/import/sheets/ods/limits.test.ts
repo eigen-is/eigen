@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
+import { countCalls } from '@workspace/lib/test/count-calls';
 import { ApiError } from '../../../../lib/core/errors';
 import { writeZip } from '../../../../lib/core/zip';
 import { MAX_CELLS } from '../../../../lib/import/sheets/limits';
 import { readOds } from '../../../../lib/import/sheets/ods/from-ods';
 import { importedBook } from '../../../fixtures/imported-sheets';
+import { countOdfWork } from '../../../fixtures/odf-work';
 import {
     buildOds,
     cell,
@@ -40,6 +42,7 @@ function refusal(read: () => unknown): [number, string] {
 const HUGE = '2000000000';
 const rowsRepeated = (count: number | string) => `table:number-rows-repeated="${count}"`;
 const columnsRepeated = (count: number | string) => `table:number-columns-repeated="${count}"`;
+const COLUMNS = 16_384;
 const RED = filled('red', '#ff0000');
 
 // Each would cost gigabytes or minutes, were it made before it is counted.
@@ -56,6 +59,14 @@ describe('a small file that asks for much is refused before it gets it', () => {
             row(cell(`table:number-columns-spanned="2" ${columnsRepeated(16_384)}`), rowsRepeated(1000)),
         ],
         [
+            'a border round a merge, for each cell at its edge',
+            row(
+                cell(
+                    `table:style-name="boxed" table:number-rows-spanned="1000000" table:number-columns-spanned="${COLUMNS}"`,
+                ),
+            ),
+        ],
+        [
             'array formulas that fill far',
             row(
                 float(
@@ -64,11 +75,26 @@ describe('a small file that asks for much is refused before it gets it', () => {
                 ),
             ),
         ],
+        [
+            'the parts of a repeated text',
+            row(
+                words('<text:span text:style-name="b">a</text:span>b'.repeat(20), columnsRepeated(16_384)),
+                rowsRepeated(10),
+            ),
+        ],
     ])('%s', (_name, rows) => {
-        expect(refusal(() => readParts({ body: table(rows) }))).toEqual(TOO_MANY);
+        const automatic =
+            '<style:style style:name="b" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>';
+        expect(refusal(() => readParts({ body: table(rows), automatic }))).toEqual(TOO_MANY);
     });
 
-    test.each([['a text repeated', row(words('x'.repeat(30_000), columnsRepeated(16_384)))]])('%s', (_name, rows) => {
+    test.each([
+        ['a text repeated', row(words('x'.repeat(30_000), columnsRepeated(16_384)))],
+        [
+            'a link repeated',
+            row(words(`<text:a xlink:href="${'x'.repeat(30_000)}">a</text:a>`, columnsRepeated(16_384))),
+        ],
+    ])('%s', (_name, rows) => {
         expect(refusal(() => readParts({ body: table(rows) }))[0]).toBe(413);
     });
 
@@ -93,6 +119,65 @@ describe('a small file that asks for much is refused before it gets it', () => {
     test('more sheets than a workbook holds', () => {
         expect(refusal(() => readParts({ body: table('').repeat(1001) }))).toEqual(TOO_LARGE);
     });
+});
+
+test('each look a merge’s border makes with the look of a covered cell is paid for', async () => {
+    const count = 20;
+    const names = Array.from({ length: count }, (_, index) => `s${index}`);
+    const styles = names.map((name, index) => {
+        const side = `fo:border="${index + 1}pt solid #0000${(index + 16).toString(16)}"`;
+        return cellStyle(name, `<style:table-cell-properties fo:background-color="#0000${index + 10}" ${side}/>`);
+    });
+    const covered = names.map((name) => `<table:covered-table-cell table:style-name="c${name}"/>`);
+    const fills = names.map((name, index) => filled(`c${name}`, `#00${index + 10}00`));
+    const rows = names.map((name) =>
+        row(cell(`table:style-name="${name}" table:number-columns-spanned="${count + 1}"`) + covered.join('')),
+    );
+    const work = await countCalls(Number.POSITIVE_INFINITY, countOdfWork, () =>
+        readParts({ body: table(rows.join('')), automatic: [...styles, ...fills].join('') }),
+    );
+    expect(work).toBeGreaterThan(count * count * 500);
+});
+
+const workOf = (parts: Parameters<typeof readParts>[0]) =>
+    countCalls(Number.POSITIVE_INFINITY, countOdfWork, () => readParts(parts));
+
+test('each column whose formats an empty cell wears is paid for in every row', async () => {
+    const map = '<style:map style:condition="cell-content()&gt;1" style:apply-style-name="red"/>';
+    const [columns, rows] = [400, 50];
+    const column = (index: number) => `<table:table-column table:default-cell-style-name="m${index % 2}"/>`;
+    const work = await workOf({
+        body: table(
+            Array.from({ length: columns }, (_, index) => column(index)).join('') +
+                row(cell(columnsRepeated(columns))).repeat(rows),
+        ),
+        automatic: RED + cellStyle('m0', map) + cellStyle('m1', map),
+    });
+    expect(work).toBeGreaterThan(columns * rows * 2);
+});
+
+test('a formula of a conditional format is paid for as a cell’s is, on each style that takes it', async () => {
+    const [styles, length] = [20, 2000];
+    const names = Array.from({ length: styles }, (_, index) => `s${index}`);
+    const formula = `${'1+'.repeat(length / 2)}1`;
+    const map = `<style:map style:condition="is-true-formula(${formula})" style:apply-style-name="red"/>`;
+    const work = await workOf({
+        body: table(row(names.map((name) => cell(`table:style-name="${name}"`)).join(''))),
+        automatic: RED + names.map((name) => cellStyle(name, '', 'style:parent-style-name="P"')).join(''),
+        common: cellStyle('P', map),
+    });
+    expect(work).toBeGreaterThan(styles * length * 7);
+});
+
+test('each column a criterion is looked for in is paid for', async () => {
+    const [columns, cells] = [500, 50];
+    const formula = 'table:formula="of:=COUNTIF([.A1];[.A9:.ZZ9])"';
+    const work = await workOf({
+        body: table(
+            row(words('a.c', columnsRepeated(columns))) + row(float(1, `${formula} ${columnsRepeated(cells)}`)),
+        ),
+    });
+    expect(work).toBeGreaterThan(columns * cells * 3);
 });
 
 test('the cells of a row cost the same however long the name of the style it gives them', async () => {

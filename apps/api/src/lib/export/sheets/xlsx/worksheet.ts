@@ -12,7 +12,7 @@ import {
     sheetDefaultColWidth,
     sheetDefaultRowHeight,
 } from '@workspace/lib/sheets';
-import type { LineAttrs, Rect } from '@workspace/lib/sheets/ops';
+import type { LineAttrs } from '@workspace/lib/sheets/ops';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import { resolveWebLink } from '@workspace/lib/validation';
 import { escapeXml } from '@workspace/lib/xml';
@@ -21,6 +21,7 @@ import { R_NS, SML_NS } from '../../../ooxml/ooxml';
 import type { Relationship } from '../../../ooxml/opc';
 import { uriReference } from '../../../ooxml/opc';
 import { MAX_SHEET_LINKS, pxToColumnWidth } from '../../../ooxml/spreadsheetml';
+import { filterArea } from '../book';
 import { trackLength } from '../cell-style';
 import type { LookColumns } from '../looks';
 import type { GridContext } from './cells';
@@ -34,12 +35,6 @@ export type WorksheetContext = GridContext & {
     // The drawing relationship's target, when the sheet floats anything.
     drawing?: string;
 };
-
-// The area a sheet's filter spans.
-export function filterArea(sheet: Sheet): Rect | undefined {
-    const [filter] = sheet.records('filter').values();
-    return filter?.rect;
-}
 
 const PAGE_MARGINS = '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>';
 

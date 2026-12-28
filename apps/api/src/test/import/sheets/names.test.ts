@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { lossCounter } from '../../../../lib/document/transform/protocol';
-import { nameInliner } from '../../../../lib/import/sheets/xlsx/names';
-import type { DefinedName } from '../../../../lib/import/sheets/xlsx/package';
-import { MAX_FORMULA_LENGTH } from '../../../../lib/ooxml/spreadsheetml';
+import { MAX_STORED_LENGTH } from '@workspace/formula/text';
+import { costRatio } from '@workspace/lib/test/cost-ratio';
+import { lossCounter } from '../../../lib/document/transform/protocol';
+import type { DefinedName } from '../../../lib/import/sheets/names';
+import { nameInliner } from '../../../lib/import/sheets/names';
 
 // A workbook's defined names inlined into the formulas that use them, on the sheet each formula sits on.
 
@@ -12,8 +13,9 @@ function inliner(names: DefinedName[]) {
     const charge = (chars: number) => {
         walked += chars;
     };
+    const inlineOn = nameInliner(names, losses.lost, charge);
     return {
-        inline: nameInliner(names, losses.lost, charge),
+        inline: (formula: string, sheet: string) => inlineOn(sheet)(formula),
         warnings: () => losses.warnings(),
         walked: () => walked,
     };
@@ -70,7 +72,7 @@ describe('a defined name', () => {
     });
 
     test('that makes the formula longer than Excel allows stays, counted', () => {
-        const { inline, warnings } = inliner([{ name: 'Long', text: `"${'x'.repeat(MAX_FORMULA_LENGTH / 2)}"` }]);
+        const { inline, warnings } = inliner([{ name: 'Long', text: `"${'x'.repeat(MAX_STORED_LENGTH / 2)}"` }]);
         expect(inline('=Long&Long&Long', 'Data')).toBe('=Long&Long&Long');
         expect(warnings()).toEqual([{ code: 'names-dropped', count: 1 }]);
     });
@@ -162,5 +164,17 @@ describe('the walk over a formula', () => {
         const using = `${plain}+${names[19_999].name}`;
         expect(inline(using, 'Data')).toBe(`${plain}+0.2`);
         expect(walked()).toBe(using.length + '0.2'.length);
+    });
+
+    // About 1, and over 20 when each name a formula uses makes the key of its sheet anew.
+    test('costs the same on a sheet with a name as long as a file', async () => {
+        const formula = `=${Array(1_600).fill('Rate').join('+')}`;
+        const onSheet = (sheet: string) => ({
+            run: () => {
+                const inline = nameInliner([{ name: 'Rate', text: '0.2' }], lossCounter().lost, () => {})(sheet);
+                for (let i = 0; i < 40; i++) inline(formula);
+            },
+        });
+        expect(await costRatio(onSheet('x'.repeat(100_000)), onSheet('x'))).toBeLessThan(7);
     });
 });

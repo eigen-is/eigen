@@ -10,7 +10,6 @@ import type { CellLink } from '@workspace/lib/sheets';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import { MAX_LINE_SIZE, MAX_ROW_HEIGHT_PT } from '@workspace/lib/sheets/limits';
 import type { Rect } from '@workspace/lib/sheets/ops';
-import { unquoteSheetName } from '@workspace/sheet/engine/a1-notation';
 import type { XmlElement } from '../../../core/xml';
 import { xmlAttr, xmlChild, xmlChildren } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
@@ -25,6 +24,7 @@ import {
 } from '../../../ooxml/spreadsheetml';
 import type { GridFrame, Look } from '../grid';
 import { cellKey, mergeList } from '../grid';
+import { placeLink } from '../links';
 import type { ThemePalette } from './styles';
 import { resolveColor } from './styles';
 
@@ -178,7 +178,9 @@ function readHyperlinks(rest: XmlElement, context: WorksheetContext, links: Work
         const web = target !== undefined && !target.startsWith('#');
         const written = web ? `${target}${location ? `#${location}` : ''}` : (location ?? target)?.replace(/^#/, '');
         if (written === undefined || written.trim().length === 0) continue;
-        const link = web ? { type: 'webpage' as const, address: written } : placeLink(written, context);
+        const link = web
+            ? { type: 'webpage' as const, address: written }
+            : placeLink(written, parseRangeText(written, context.findSheet), context);
         if (!link) {
             context.lost('links-dropped');
             continue;
@@ -187,14 +189,4 @@ function readHyperlinks(rest: XmlElement, context: WorksheetContext, links: Work
         context.charge(links.has(key) ? 0 : 1, written.length);
         links.set(key, link);
     }
-}
-
-// A place in the workbook by its sheet's id: a sheet by its name, quoted or not, else a range, on this sheet when it
-// names none. A web address's scheme is checked where it is followed or exported, by resolveWebLink.
-function placeLink(location: string, { id, findSheet }: WorksheetContext): CellLink | undefined {
-    const sheet = findSheet(unquoteSheetName(location));
-    if (sheet) return { type: 'sheet', sheet: sheet.id };
-    const range = parseRangeText(location, findSheet);
-    if (range === null || range.missing !== undefined) return undefined;
-    return { type: 'range', ref: { sheet: range.sheet ?? id, rect: range.rect } };
 }

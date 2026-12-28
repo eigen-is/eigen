@@ -293,7 +293,12 @@ export function isValueCondition(value: unknown): value is ValueCondition {
     return typeof value === 'string' && Object.hasOwn(VALUE_COUNT, value);
 }
 
-// A list's options from one text, as written between commas with their spaces, the empty and repeated ones left out.
-export function listOptions(text: string): ListOption[] {
-    return [...new Set(text.split(','))].filter((option) => option !== '').map((option) => ({ text: option }));
+// Whether a rule's operand is a number, as a comparison holds one. Any other is a text.
+export function isRuleNumber(operand: string): boolean {
+    return /^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(operand);
+}
+
+// A list's options from their texts, as written with their spaces, the empty and repeated ones left out.
+export function listOptions(texts: readonly string[]): ListOption[] {
+    return [...new Set(texts)].filter((option) => option !== '').map((option) => ({ text: option }));
 }

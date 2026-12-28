@@ -45,6 +45,10 @@ describe('a code and its style', () => {
         '0,,"M"',
         '000-00-0000',
         '(000) 000-0000',
+        '0 "m".00',
+        '#,##0"k".0#"x"#',
+        '0."a"0 0',
+        '0"a".0"b"0E+00',
         '$#,##0.00',
         '0.00 €',
         '[$€-407] #,##0',
@@ -106,6 +110,7 @@ describe('a code and its style', () => {
             '### ### ##0',
             '.00',
             '"nr. "0" of "0',
+            '0[$€].00',
             'yyyy"年"m"月"d"日"',
             '0*-',
             '0"%"',
@@ -122,7 +127,7 @@ describe('a code and its style', () => {
         );
     });
 
-    test.each(['[DBNum1]0', 'B1yyyy', '0;0;0;0;0', '@;0', '"open', '[Red', '0.0" "0', 'aaa'])(
+    test.each(['[DBNum1]0', 'B1yyyy', '0;0;0;0;0', '@;0', '"open', '[Red', '0_).00', 'aaa'])(
         'no style says %p, so there is none',
         (code) => {
             expect(dataStyle(code)).toBeUndefined();
@@ -133,6 +138,17 @@ describe('a code and its style', () => {
 describe('a style as other programs write it', () => {
     test('a number with no decimals named is General', () => {
         expect(codeOf(number('number:min-integer-digits="1"'))).toBe('General');
+    });
+
+    test.each([
+        ['before the point', 2, 0, '0a.00'],
+        ['behind a number without one', 0, 0, '0a'],
+        ['before the second decimal', 2, -2, '0.0a0'],
+    ])('a text stands %s by its place', (_name, decimals, place, code) => {
+        const text = `<number:embedded-text number:position="${place}">a</number:embedded-text>`;
+        const digits = `number:decimal-places="${decimals}" number:min-integer-digits="1"`;
+        const style = `<number:number-style style:name="N"><number:number ${digits}>${text}</number:number></number:number-style>`;
+        expect(numberDisplay(1.25, codeOf(style))).toBe(numberDisplay(1.25, code.replace('a', '"a"')));
     });
 
     test('decimals that are left open need no least count', () => {

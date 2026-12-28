@@ -130,7 +130,8 @@ export function addObject(files: OdfPackageFile[], kind: ObjectKind, content: st
     return `<draw:object xlink:href="./${folder}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>`;
 }
 
-type Settings = Record<string, boolean | string>;
+// Settings by name: a value, or others in a list or by names of the file's own, such as a sheet's.
+export type Settings = { [name: string]: boolean | number | string | Settings[] | ReadonlyMap<string, Settings> };
 
 type OdfFile = {
     mimetype: string;
@@ -140,7 +141,7 @@ type OdfFile = {
     styles: string;
     // LibreOffice's compatibility settings by name, where its own default would draw the file another way.
     settings: Settings;
-    // How LibreOffice opens the file, such as in its web view.
+    // How a program shows the file when it opens it, by LibreOffice's names.
     view?: Settings;
     files: OdfPackageFile[];
 };
@@ -150,7 +151,7 @@ export function writePackage({ mimetype, title, content, styles, settings, view 
         ['content.xml', content],
         ['styles.xml', styles],
         ['meta.xml', metaXml(title)],
-        ['settings.xml', settingsXml({ 'view-settings': view, 'configuration-settings': settings })],
+        ['settings.xml', settingsXml({ 'ooo:view-settings': view, 'ooo:configuration-settings': settings })],
     ];
     const listed = [
         ['/', mimetype],
@@ -190,16 +191,35 @@ function metaXml(title: string): string {
     );
 }
 
+// The schema takes no empty set.
 function settingsXml(sets: Record<string, Settings>): string {
-    const written = Object.entries(sets).flatMap(([name, settings]) => {
-        const items = Object.entries(settings).map(
-            ([item, value]) =>
-                `<config:config-item config:name="${item}" config:type="${typeof value}">${value}</config:config-item>`,
-        );
-        // The schema takes no empty set.
-        if (items.length === 0) return [];
-        return [`<config:config-item-set config:name="ooo:${name}">${items.join('')}</config:config-item-set>`];
-    });
-    const settings = written.length === 0 ? '' : `<office:settings>${written.join('')}</office:settings>`;
-    return odfRoot('document-settings', ['office', 'config', 'ooo'], settings);
+    const items = Object.entries(sets).flatMap(([name, settings]) =>
+        Object.keys(settings).length === 0
+            ? []
+            : `<config:config-item-set config:name="${name}">${itemsXml(settings)}</config:config-item-set>`,
+    );
+    const xml = items.length === 0 ? '' : `<office:settings>${items.join('')}</office:settings>`;
+    return odfRoot('document-settings', ['office', 'config', 'ooo'], xml);
 }
+
+function itemsXml(settings: Settings): string {
+    const entry = (held: Settings, name = '') =>
+        `<config:config-item-map-entry${name}>${itemsXml(held)}</config:config-item-map-entry>`;
+    const items = Object.entries(settings).map(([key, value]) => {
+        const name = ` config:name="${key}"`;
+        if (value instanceof Map) {
+            const entries = [...value].map(([own, held]) => entry(held, ` config:name="${escapeXml(own)}"`));
+            return `<config:config-item-map-named${name}>${entries.join('')}</config:config-item-map-named>`;
+        }
+        if (Array.isArray(value)) {
+            const entries = value.map((held) => entry(held));
+            return `<config:config-item-map-indexed${name}>${entries.join('')}</config:config-item-map-indexed>`;
+        }
+        // LibreOffice takes a short where it asks for an int, and nothing longer than a short for a mode.
+        const type = typeof value === 'number' ? (value <= MAX_SHORT ? 'short' : 'int') : typeof value;
+        return `<config:config-item${name} config:type="${type}">${escapeXml(String(value))}</config:config-item>`;
+    });
+    return items.join('');
+}
+
+const MAX_SHORT = 32_767;
