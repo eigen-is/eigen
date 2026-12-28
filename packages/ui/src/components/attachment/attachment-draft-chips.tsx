@@ -1,19 +1,17 @@
 // The chips for files staged in a composer before they are sent, such as a chat message or a new card.
 // Every kind a draft can hold renders here, each with an optional remove button.
 
-import type { CardAttachmentDraft } from '@workspace/lib/types/comments';
+import type { AttachmentDraft } from '@workspace/lib/types/chat';
 import { AttachmentStrip } from './attachment-strip';
 import { ReferenceAttachmentChip } from './reference-attachment-chip';
 import { SimpleAttachmentChip } from './simple-attachment-chip';
 
 type AttachmentDraftChipsProps = {
-    items: CardAttachmentDraft[];
+    items: AttachmentDraft[];
     onRemove?: (index: number) => void;
     className?: string;
 };
 
-// Renders any mix of staged attachment drafts: device Files, drive picks, settled
-// filenames, and references. Pure — resolution/upload is the caller's concern.
 export function AttachmentDraftChips({ items, onRemove, className }: AttachmentDraftChipsProps) {
     if (items.length === 0) return null;
     return (

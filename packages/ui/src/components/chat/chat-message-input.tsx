@@ -1,10 +1,10 @@
 // The composer under a chat room or a comment thread: the message box, the files staged with it and the buttons
 // beside it. It clears as soon as a message goes, and the room's send handler decides where it goes. If that send
 // fails, the text, its pills and the files come back, and a slash command that runs in the browser leaves the files
-// it had no use for.
+// it had no use for. A whisper with files waits until they are removed.
 
 import { rethrowUntoasted } from '@workspace/lib/api-error';
-import type { ChatAttachment, RoomMember } from '@workspace/lib/types/chat';
+import type { AttachmentDraft, RoomMember } from '@workspace/lib/types/chat';
 import type { Reference } from '@workspace/lib/types/owner';
 import { Paperclip, Send } from 'lucide-react';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
@@ -12,6 +12,7 @@ import { useFileDropTarget } from '../../hooks/use-file-drop-target';
 import { useFilePasteTarget } from '../../hooks/use-file-paste-target';
 import { AttachmentDraftChips } from '../attachment/attachment-draft-chips';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
+import { isWhisper } from './chat-utils';
 import type { MessageEditorHandle } from './message-editor';
 import { MessageEditor } from './message-editor';
 
@@ -31,8 +32,8 @@ type ChatMessageInputProps = {
     focusTrigger: number;
     onKeyDown?: (e: KeyboardEvent, content: string) => boolean | undefined;
     onAttachClick: () => void;
-    driveAttachments: readonly ChatAttachment[];
-    onRemoveDriveAttachment: (attachment: ChatAttachment) => void;
+    driveAttachments: readonly AttachmentDraft[];
+    onRemoveDriveAttachment: (attachment: AttachmentDraft) => void;
     // On, the box takes the focus as it opens. Off, it does so only after the user's own send or edit, such as in a
     // comment thread a link opened beside a document.
     autoFocus?: boolean;
@@ -66,8 +67,10 @@ export const ChatMessageInput = forwardRef<ChatMessageInputHandle, ChatMessageIn
 
     useImperativeHandle(ref, () => ({ addFiles: stageFiles }), [stageFiles]);
 
-    const hasDraft = content.trim() !== '' || files.length > 0 || driveAttachments.length > 0;
-    const canSend = hasDraft && !disabled;
+    const hasAttachments = files.length > 0 || driveAttachments.length > 0;
+    const hasDraft = content.trim() !== '' || hasAttachments;
+    const whispersFiles = hasAttachments && isWhisper(content);
+    const canSend = hasDraft && !whispersFiles && !disabled;
 
     useEffect(() => {
         if (!hasDraft || !onDraftChange) return;
@@ -125,6 +128,11 @@ export const ChatMessageInput = forwardRef<ChatMessageInputHandle, ChatMessageIn
                     else setFiles((prev) => prev.filter((_, f) => f !== i - driveAttachments.length));
                 }}
             />
+            {whispersFiles && (
+                <p role="alert" className="mb-1 text-xs text-destructive">
+                    A whisper can't carry files. Remove them to send it.
+                </p>
+            )}
             <div className="flex items-end gap-2 relative">
                 {/* mb-1 centers it on a one-line box, 40px tall, and it stays at the bottom as the box grows. */}
                 <TooltipButton

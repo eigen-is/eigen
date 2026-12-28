@@ -11,6 +11,8 @@ export type DriveSortKey = (typeof DRIVE_SORT_KEYS)[number];
 export type DriveSortDir = 'asc' | 'desc';
 export type DriveSort = { key: DriveSortKey; dir: DriveSortDir };
 export type DriveViewPreferences = { mode: DriveViewMode; sortKey: DriveSortKey; sortDir: DriveSortDir };
+// The user setting a listing keeps its view in: Drive's own, or the one of the files of a chat.
+export type DriveViewSetting = 'driveView' | 'chatFilesView';
 
 // What a Drive view lets the user do. Each view declares its whole set as one value, such as a preset
 // spread with overrides, and every Drive action reads its gate from it.

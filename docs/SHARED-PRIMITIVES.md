@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2932 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2937 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -525,6 +525,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useInviteToChat` | `@workspace/lib/chat` | packages/lib/src/core/chat/hooks/use-chat.ts |
 | `useMessages` | `@workspace/lib/chat` | packages/lib/src/core/chat/hooks/use-chat.ts |
 | `usePostMessage` | `@workspace/lib/chat` | packages/lib/src/core/chat/hooks/use-chat.ts |
+| `useResolveAttachments` | `@workspace/lib/chat` | packages/lib/src/core/chat/hooks/use-resolve-attachments.ts |
 | `useResolveComment` | `@workspace/lib/chat` | packages/lib/src/core/chat/hooks/use-comments.ts |
 | `useStartChatWith` | `@workspace/lib/chat` | packages/lib/src/core/chat/hooks/use-chat.ts |
 | `useUnreadChatIds` | `@workspace/lib/chat` | packages/lib/src/core/chat/hooks/use-chat-unread.ts |
@@ -545,7 +546,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useCommentHover` | `@workspace/lib/comments` | packages/lib/src/core/comments/hooks/use-comment-hover.ts |
 | `useCommentLifecycle` | `@workspace/lib/comments` | packages/lib/src/core/comments/hooks/use-comment-lifecycle.ts |
 | `useCreateCommentCard` | `@workspace/lib/comments` | packages/lib/src/core/comments/hooks/use-create-comment-card.ts |
-| `useResolveCardAttachments` | `@workspace/lib/comments` | packages/lib/src/core/comments/hooks/use-resolve-card-attachments.ts |
 | `useUpdateCommentCard` | `@workspace/lib/comments` | packages/lib/src/core/comments/hooks/use-update-comment-card.ts |
 | `useAddContact` | `@workspace/lib/contacts` | packages/lib/src/core/contacts/hooks/use-contacts.ts |
 | `useAddLabel` | `@workspace/lib/contacts` | packages/lib/src/core/contacts/hooks/use-labels.ts |
@@ -790,7 +790,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (570)
+## Types (571)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -914,6 +914,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `AdminUserRow` | `@workspace/lib/types` | packages/lib/src/types/admin.ts |
 | `AssignableRole` | `@workspace/lib/types` | packages/lib/src/types/admin.ts |
 | `Attachment` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
+| `AttachmentDraft` | `@workspace/lib/types` | packages/lib/src/types/chat.ts |
 | `AttachmentMeta` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
 | `Attendee` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `AuthContextType` | `@workspace/lib/types` | packages/lib/src/types/auth.ts |
@@ -979,6 +980,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `DriveSortKey` | `@workspace/lib/types` | packages/lib/src/types/drive-view.ts |
 | `DriveViewMode` | `@workspace/lib/types` | packages/lib/src/types/drive-view.ts |
 | `DriveViewPreferences` | `@workspace/lib/types` | packages/lib/src/types/drive-view.ts |
+| `DriveViewSetting` | `@workspace/lib/types` | packages/lib/src/types/drive-view.ts |
 | `DriveVisibility` | `@workspace/lib/types` | packages/lib/src/types/drive-access.ts |
 | `EditorSaveResult` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `EffectiveMember` | `@workspace/lib/types` | packages/lib/src/types/drive-access.ts |
@@ -1181,7 +1183,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PaletteSelectionActions` | `@workspace/lib/types/command-palette` | packages/lib/src/types/command-palette.ts |
 | `Sections` | `@workspace/lib/types/command-palette` | packages/lib/src/types/command-palette.ts |
 | `ActiveComments` | `@workspace/lib/types/comments` | packages/lib/src/types/comments.ts |
-| `CardAttachmentDraft` | `@workspace/lib/types/comments` | packages/lib/src/types/comments.ts |
 | `CardFormPatch` | `@workspace/lib/types/comments` | packages/lib/src/types/comments.ts |
 | `CommentCard` | `@workspace/lib/types/comments` | packages/lib/src/types/comments.ts |
 | `CommentHover` | `@workspace/lib/types/comments` | packages/lib/src/types/comments.ts |
@@ -1365,7 +1366,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1603)
+## Utilities & constants (1607)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1715,6 +1716,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `peopleInChatPreview` | `@workspace/lib/chat` | packages/lib/src/core/chat/format-preview.ts |
 | `resolveEmoteKey` | `@workspace/lib/chat` | packages/lib/src/core/chat/emotes.ts |
 | `SLASH_COMMANDS` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
+| `withDrivePicks` | `@workspace/lib/chat` | packages/lib/src/core/chat/hooks/use-resolve-attachments.ts |
 | `BUILT_IN_EMOTES` | `@workspace/lib/chat/built-in-emotes` | packages/lib/src/core/chat/built-in-emotes.ts |
 | `EMOTE_COMMANDS` | `@workspace/lib/chat/emotes` | packages/lib/src/core/chat/emotes.ts |
 | `buildChartClipboardItem` | `@workspace/lib/clipboard` | packages/lib/src/core/clipboard/clipboard.ts |
@@ -2461,6 +2463,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `fitName` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
 | `formatMention` | `@workspace/lib/validation` | packages/lib/src/validation/mention-token.ts |
 | `incompleteReason` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
+| `INSPECT_COMMANDS` | `@workspace/lib/validation` | packages/lib/src/validation/command.ts |
 | `isCompleteArchive` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
 | `isPersonRefusal` | `@workspace/lib/validation` | packages/lib/src/validation/person-refusals.ts |
 | `isSafeFileName` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
@@ -2512,6 +2515,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `validateTeamLocalPart` | `@workspace/lib/validation` | packages/lib/src/validation/username.ts |
 | `validateUsername` | `@workspace/lib/validation` | packages/lib/src/validation/username.ts |
 | `webLinkHref` | `@workspace/lib/validation` | packages/lib/src/validation/web-link.ts |
+| `WHISPER_COMMANDS` | `@workspace/lib/validation` | packages/lib/src/validation/command.ts |
 | `wholeNumberProblem` | `@workspace/lib/validation` | packages/lib/src/validation/number.ts |
 | `wireAddress` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `activeCommentCardIds` | `@workspace/lib/vector` | packages/lib/src/vector/comments.ts |
@@ -2838,6 +2842,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `downloadChartImage` | `@workspace/ui/components/charts` | packages/ui/src/components/charts/download-chart-image.ts |
 | `NEWER_CHART_DATA_NOTICE` | `@workspace/ui/components/charts` | packages/ui/src/components/charts/chart-data-dialog.tsx |
 | `getSlashTargetQuery` | `@workspace/ui/components/chat` | packages/ui/src/components/chat/chat-utils.ts |
+| `isWhisper` | `@workspace/ui/components/chat` | packages/ui/src/components/chat/chat-utils.ts |
 | `takesPerson` | `@workspace/ui/components/chat` | packages/ui/src/components/chat/chat-utils.ts |
 | `FOLLOW_SEND_MS` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/use-follow.ts |
 | `peerStates` | `@workspace/ui/components/collab` | packages/ui/src/components/collab/use-awareness-value.ts |
