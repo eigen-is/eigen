@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { chatActivityTag } from '@workspace/lib/notification/tags';
 import type { ChatMatch, ChatMessage } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import { DRIVE_MIME_DOC } from '@workspace/lib/types/drive';
 import type { DriveACL } from '@workspace/lib/types/drive-access';
 import type { Notification } from '@workspace/lib/types/notification';
 import { formatMention } from '@workspace/lib/validation';
@@ -327,6 +328,30 @@ describe('The target of a whisper or an emote', () => {
             { content: 'whispers to you: hi', whisperTo: testRef(guest.email) },
             { content: 'whispers to you: hello', whisperTo: testRef(guest.email) },
         ]);
+    });
+
+    test('a whisper with a file or a drive reference is refused and stores nothing', async () => {
+        const bob = ctx.bob.user;
+        const chatId = await chatWith(bob.email);
+        const doc = {
+            type: 'reference',
+            ownerId: alice().id,
+            mountId,
+            id: 'plan',
+            name: 'Plan.eigendoc',
+            driveType: 'doc',
+            mimeType: DRIVE_MIME_DOC,
+        };
+        const field = { content: 'hi', type: 'whisper', whisperTo: bob.id };
+        const attempts: Record<string, object> = {
+            'typed, with a file': { content: `/whisper <@${bob.id}> hi`, attachments: ['photo.png'] },
+            'by field, with a file': { ...field, attachments: ['photo.png'] },
+            'by field, with a drive reference': { ...field, attachments: [doc] },
+        };
+        for (const [what, body] of Object.entries(attempts)) {
+            expect({ what, status: (await post(alice(), chatId, body)).status }).toEqual({ what, status: 400 });
+        }
+        expect(await messagesFor(alice(), chatId)).toEqual([]);
     });
 
     test("a member's address as a whisper or emote target is refused by the server", async () => {
