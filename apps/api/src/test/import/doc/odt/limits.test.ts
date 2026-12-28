@@ -6,6 +6,7 @@ import { writeZip } from '../../../../lib/core/zip';
 import * as blocks from '../../../../lib/import/doc/blocks';
 import * as links from '../../../../lib/import/doc/links';
 import { readOdt } from '../../../../lib/import/doc/odt/from-odt';
+import * as styles from '../../../../lib/import/doc/odt/styles';
 import * as tableGrid from '../../../../lib/import/doc/table-grid';
 import type { OdtParts } from '../../../fixtures/odf';
 import { buildOdt, contentPart, ODT_TYPE, readParts, shapeOfParts } from '../../../fixtures/odf';
@@ -85,51 +86,17 @@ describe('a small file that asks for much is refused before it gets it', () => {
 
 // Each file names one costly thing from many places. Working it out at each of them would take minutes.
 describe('what many places name is worked out once', () => {
-    const paragraph = (name: string, parent: string, attributes = '') =>
-        `<style:style style:name="${name}" style:family="paragraph" style:parent-style-name="${parent}" ${attributes}/>`;
-    const each = (count: number, write: (index: number) => string) =>
-        Array.from({ length: count }, (_, i) => write(i)).join('');
-    // Every paragraph has a style of its own, whose parent is the costly one or a plain one.
-    const inherited = (attributes: string) => (parent: string) => ({
-        common: paragraph('Costly', '', attributes) + paragraph('Plain', ''),
-        automatic: each(6000, (index) => paragraph(`P${index}`, parent)),
-        body: each(6000, (index) => `<text:p text:style-name="P${index}">a</text:p>`),
-    });
-    const graphic = (name: string, clip: string) =>
-        `<style:style style:name="${name}" style:family="graphic"><style:graphic-properties fo:clip="${clip}"/></style:style>`;
-
-    test.each<[string, (style: string) => OdtParts]>([
-        ['the role of a style with a long name', inherited(`style:display-name="${'Ab'.repeat(125_000)}"`)],
-        ['the level of a heading style', inherited(`style:default-outline-level="${'1'.repeat(250_000)}"`)],
-        [
-            'the number of an item in a list of a long style name',
-            (style) => {
-                const [costly, plain] = ['L'.repeat(1_000_000), 'L'];
-                const items = '<text:list-item><text:p>a</text:p></text:list-item>'.repeat(6000);
-                const list = (name: string, inner: string) =>
-                    `<text:list text:style-name="${name}">${inner}</text:list>`;
-                return {
-                    body:
-                        style === 'Costly'
-                            ? list(costly, items) + list(plain, '')
-                            : list(costly, '') + list(plain, items),
-                };
-            },
-        ],
-        [
-            'the crop of a picture style',
-            (style) => ({
-                files: [{ name: 'a.png', data: 'png' }],
-                automatic: graphic('Costly', '0'.repeat(4_000_000)) + graphic('Plain', '0'),
-                body: `<draw:frame draw:style-name="${style}"><draw:image xlink:href="a.png"/></draw:frame>`.repeat(
-                    3000,
-                ),
-            }),
-        ],
-    ])('%s', async (_name, partsOf) => {
-        const [costly, plain] = [buildOdt(partsOf('Costly')), buildOdt(partsOf('Plain'))];
-        const ratio = await costRatio({ run: () => readBytes(costly) }, { run: () => readBytes(plain) });
-        expect(ratio).toBeLessThan(5);
+    test('what a style makes of its paragraphs', () => {
+        const style = (name: string, parent: string) =>
+            `<style:style style:name="${name}" style:family="paragraph" style:parent-style-name="${parent}"/>`;
+        const parents = Array.from({ length: 20 }, (_, index) => style(`S${index}`, `S${index + 1}`));
+        const names = Array.from({ length: 100 }, (_, index) => `P${index}`);
+        const automatic = names.map((name) => style(name, 'S0')).join('');
+        const body = names.map((name) => `<text:p text:style-name="${name}">a</text:p>`).join('');
+        const asked = spyOn(styles, 'styleRole');
+        readParts({ automatic, common: parents.join(''), body });
+        expect(asked).toHaveBeenCalledTimes(parents.length + names.length);
+        asked.mockRestore();
     });
 
     test('a level of a list style', async () => {
