@@ -1,8 +1,10 @@
 // What a reader of spreadsheet files takes and makes, whatever the format, and the parts of a workbook every reader
-// settles alike: the ids and the names its sheets get, the sheet a formula means by a name, and what the book may weigh.
+// settles alike: the ids and the names its sheets get, the sheet a formula means by a name, the key a formula is stored
+// under, and what the book may weigh.
 
-import type { SheetFinder } from '@workspace/formula/text';
-import { MOST_TEXT, sheetNameKey } from '@workspace/formula/text';
+import { FUNCTIONS, staysFixed } from '@workspace/formula';
+import type { FormulaNode, SheetFinder } from '@workspace/formula/text';
+import { intersect, MOST_TEXT, sheetNameKey, storedKey } from '@workspace/formula/text';
 import { legalSheetNames } from '@workspace/lib/sheets';
 import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
 import type { SheetContent } from '@workspace/lib/sheets/ops';
@@ -43,6 +45,25 @@ export function identifySheets(
     for (const [index, name] of written.entries())
         if (!byKey.has(sheetNameKey(name))) byKey.set(sheetNameKey(name), { id: ids[index] });
     return { ids, names: legalSheetNames(written, reserved), findSheet: (name) => byKey.get(sheetNameKey(name)) };
+}
+
+// The keys a file's formulas are stored under.
+export function storedKeys() {
+    const fixed = new Set<string>();
+    return {
+        // Whether the cells of a key keep the value they came with.
+        fixed: (key: string) => fixed.has(key),
+        // None for a formula too long to store. A plain cell's gets the @ where a program without dynamic arrays read
+        // one cell of a range.
+        keyOf: (formula: FormulaNode, plain: boolean): string | undefined => {
+            const intersected = plain ? intersect(formula, FUNCTIONS) : formula;
+            const tree = 'reason' in intersected ? formula : intersected;
+            const key = storedKey(tree);
+            if (typeof key !== 'string') return undefined;
+            if (staysFixed(tree, FUNCTIONS)) fixed.add(key);
+            return key;
+        },
+    };
 }
 
 export type OutputBudget = {
