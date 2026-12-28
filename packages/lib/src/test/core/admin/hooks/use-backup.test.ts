@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, mock, spyOn, test } from 'bun:test';
+import { afterAll, afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { BACKUP_UPLOAD_MAX_BYTES, BACKUP_UPLOAD_MAX_LABEL } from '@workspace/lib/constants/backup';
 import type { BackupJob } from '@workspace/lib/types/backup';
@@ -39,6 +39,8 @@ afterAll(() => {
     mock.module('../../../../core/api', () => realApiModule);
     mock.module('../../../../core/auth/auth-context', () => realAuthContextModule);
 });
+
+afterEach(() => mock.restore());
 
 // Record every queryKey passed to invalidateQueries so we can assert which caches a call touches.
 function trackingClient(): { queryClient: QueryClient; invalidated: readonly unknown[][] } {
@@ -157,9 +159,8 @@ describe('useUploadBackup', () => {
 
 test("an archive the server refuses says the server's message, not the JSON around it", async () => {
     const refused = Response.json({ type: 'validation', message: 'Not an archive' }, { status: 422 });
-    const fetchSpy = spyOn(globalThis, 'fetch').mockResolvedValue(refused);
+    spyOn(globalThis, 'fetch').mockResolvedValue(refused);
     expect(await uploadRefusal(new File(['x'], `home-${OWNER}-20260909-120000.tar.zst`))).toBe('Not an archive');
-    fetchSpy.mockRestore();
 });
 
 describe('useBackupJobs', () => {

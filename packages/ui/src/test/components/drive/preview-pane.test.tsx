@@ -30,8 +30,9 @@ const path = drivePath({ name: 'Autumn market.ics', mimeType: 'text/calendar', s
 
 const contents = [VCardPreviewContent, EmlPreviewContent, IcsPreviewContent];
 
-async function renderAll(): Promise<string[]> {
-    const texts: string[] = [];
+// What each of the three shows, in words, and how many loaders.
+async function renderAll(): Promise<{ text: string; loaders: number }[]> {
+    const shown: { text: string; loaders: number }[] = [];
     for (const Content of contents) {
         const container = document.createElement('div');
         document.body.append(container);
@@ -39,20 +40,26 @@ async function renderAll(): Promise<string[]> {
         await act(async () => {
             root.render(createElement(Content, { path }));
         });
-        texts.push(container.textContent ?? '');
+        const loaders = container.querySelectorAll('[aria-label="Loading"]').length;
+        shown.push({ text: container.textContent ?? '', loaders });
         await act(async () => root.unmount());
         container.remove();
     }
-    return texts;
+    return shown;
 }
 
 test('a query that has not answered yet reads as loading, not as a failed load', async () => {
     served.result = { data: undefined, error: null };
-    for (const text of await renderAll()) expect(text).not.toContain('Could not load');
+    for (const { text, loaders } of await renderAll()) {
+        expect(text).not.toContain('Could not load');
+        expect(loaders).toBe(1);
+    }
 });
 
 test('a query that failed says that the preview did not load, and why', async () => {
     served.result = { data: undefined, error: new Error('Could not read this file') };
-    for (const text of await renderAll())
+    for (const { text, loaders } of await renderAll()) {
         expect(text).toContain('Could not load the preview. Could not read this file');
+        expect(loaders).toBe(0);
+    }
 });

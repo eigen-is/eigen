@@ -27,7 +27,7 @@ const shared: SharedCalendar = {
 
 const { act } = await import('react');
 const { useAllSharedCalendarEvents, useEvents } = await import('../../../../core/calendar/hooks/use-calendar');
-const { invalidateEventList } = await import('../../../../core/calendar/hooks/keys');
+const { calendarKeys, invalidateEventList } = await import('../../../../core/calendar/hooks/keys');
 
 // A zone behind UTC, where a day made into a Date and read with local getters would come out one early.
 describe('the occurrence date a read hook hands out', () => {
@@ -224,5 +224,24 @@ describe('shared calendars of which one fails to load', () => {
         await unmount();
         expect(seen.events?.failed).toEqual([broken]);
         expect(seen.events?.data.map((event) => event.id)).toEqual(['s1']);
+    });
+
+    test('one whose later fetch failed keeps its events and is not named', async () => {
+        spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ message: 'Server busy' }, { status: 500 }));
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const key = calendarKeys.calendarEvents(OWNER, shared.calendarId, 1, 2);
+        const loaded: CalendarEventOccurrence[] = [];
+        queryClient.setQueryData(key, loaded);
+        const seen: { failed?: SharedCalendar[]; renders: number } = { renders: 0 };
+        const { unmount } = await renderHook(() => {
+            seen.failed = useAllSharedCalendarEvents([shared], 1, 2).failed;
+            seen.renders += 1;
+        }, queryClient);
+        const before = seen.renders;
+        await queryClient.refetchQueries({ queryKey: key });
+        expect(queryClient.getQueryState(key)?.status).toBe('error');
+        await waitUntil(() => seen.renders > before, 'the hook to hear of it');
+        expect(seen.failed).toEqual([]);
+        await unmount();
     });
 });

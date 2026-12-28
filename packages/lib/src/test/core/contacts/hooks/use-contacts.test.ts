@@ -1,6 +1,7 @@
 // A contact update that meets a 412 says the card changed elsewhere and reloads the list, instead of the generic error
 // toast. That toast counts as shown, so a dialog that awaits the write drops the rejection instead of logging it. The
-// profile's Save leaves its page, so it says "Profile saved", and a plain contact save says nothing. A refused photo toasts the server's words.
+// profile's Save leaves its page, so it says "Profile saved", and a plain contact save says nothing. A refused photo
+// toasts the server's words.
 import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test';
 import { renderHook } from '../../../render-hook';
 import { hasKey, installTransferHarness, OWNER, served, toasts, trackingClient } from '../../../transfer-harness';

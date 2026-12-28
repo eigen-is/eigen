@@ -333,6 +333,8 @@ test.each([
     fail();
     const { container } = await open(`${OCTOBER}?eventId=e1`);
     expect(container.textContent).toContain('Could not load your calendar. Server error (500)');
+    const sidebarSays = container.textContent?.includes('Could not load calendars.');
+    expect(sidebarSays).toBe(calendars.isLoadingError);
     expect(container.textContent).not.toContain("This event isn't in this view");
     expect(pills(container)).toEqual([]);
 });

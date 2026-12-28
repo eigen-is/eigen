@@ -32,11 +32,7 @@ const mutation = () => ({
     isPending: false,
 });
 const reject = mutation();
-const waitlist: { data: WaitlistEntry[] | undefined; isLoading: boolean; error: Error | null } = {
-    data: [entry],
-    isLoading: false,
-    error: null,
-};
+const waitlist: { data: WaitlistEntry[] | undefined; error: Error | null } = { data: [entry], error: null };
 const failed = { data: undefined, error: new Error('Server error (500)') };
 // The signed-in user's role in the organization, which the Admin app's guard reads, and whether that read still runs
 // or failed.
@@ -109,7 +105,7 @@ beforeEach(() => {
     refetchRole.mockClear();
     myRole = 'owner';
     roleRead = 'done';
-    Object.assign(waitlist, { data: [entry], isLoading: false, error: null });
+    Object.assign(waitlist, { data: [entry], error: null });
 });
 
 async function open(url: string) {
@@ -207,15 +203,16 @@ test.each([
     { url: '/waitlist?entryId=w1', what: 'the waitlist', wrong: ['Entry not found', 'No pending entries'] },
     { url: '/teams?teamId=t1', what: 'teams', wrong: ['Team not found', 'No teams yet.'] },
     { url: '/sso?providerId=p1', what: 'sign-in providers', wrong: ['Provider not found'] },
-])('$url says why it failed to load, and calls nothing missing', async ({ url, what, wrong }) => {
+])('$what: a failed load says why, and calls nothing missing', async ({ url, what, wrong }) => {
     Object.assign(waitlist, failed);
     await open(url);
     expect(document.body.textContent).toContain(`Could not load ${what}. Server error (500)`);
     for (const words of wrong) expect(document.body.textContent).not.toContain(words);
+    expect(document.querySelector('[aria-label="Loading"]')).toBeNull();
 });
 
 test('while a tab of the waitlist loads the tabs stay, so another can be opened', async () => {
-    Object.assign(waitlist, { data: undefined, isLoading: true });
+    waitlist.data = undefined;
     await open('/waitlist');
     expect(document.querySelectorAll('[role="tab"]')).toHaveLength(4);
 });

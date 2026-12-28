@@ -312,10 +312,12 @@ test('an empty day and an empty kind say so', async () => {
     expect(text()).toContain('Nothing of this kind was logged on this day.');
 });
 
-test('a failed read shows the error state', async () => {
+test('a failed read says why, and not that the line a link names is gone', async () => {
     read = { error: new Error('Server error (500)') };
-    await open(`/security-log?day=${DAY}`);
+    await open(`/security-log?day=${DAY}&line=0`);
     expect(text()).toContain('Could not load the security log. Server error (500)');
+    expect(text()).not.toContain('Line not found');
+    expect(document.querySelector('[aria-label="Loading"]')).toBeNull();
 });
 
 test('a cut day, lines that could not be read and a log the server cannot write are said above the list', async () => {

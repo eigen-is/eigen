@@ -413,6 +413,16 @@ test('a later fetch of the calendars overwrites neither the chosen target nor th
     await cleanup();
 });
 
+test('calendars whose later fetch failed can still be picked', async () => {
+    served.error = new Error('Server error (500)');
+    const { button, cleanup, dialog, trigger } = await open();
+    expect(dialog().textContent).not.toContain('Could not load');
+    expect(trigger().textContent).toContain('Home');
+    expect(button('Import')).toBeDefined();
+    served.error = null;
+    await cleanup();
+});
+
 test('a calendar list that would not load offers a retry instead of loading for ever', async () => {
     served.calendars = undefined;
     served.error = new Error('Server error (500)');

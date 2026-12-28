@@ -129,7 +129,7 @@ test('while an add runs its team row is busy, a click adds nothing more, and the
 test('teams that fail to load say so, not that there are none', async () => {
     Object.assign(teams, { data: undefined, error: new Error('Server error (500)') });
     await renderDialog(true);
-    expect(document.body.textContent).toContain('Could not load teams.');
+    expect(document.body.textContent).toContain('Could not load teams. Server error (500)');
     expect(document.body.textContent).not.toContain('There are no teams yet.');
 });
 
