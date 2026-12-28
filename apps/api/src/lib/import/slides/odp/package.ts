@@ -14,7 +14,9 @@ import { optional } from '../../../core/xml-package';
 import type { CountedWarningCode } from '../../../document/transform/protocol';
 import type { OdfName } from '../../../odf/odf';
 import { odfAttr, odfChild, odfChildren, odfName, readLength } from '../../../odf/odf';
-import { openPackage, packagePath } from '../../../odf/package';
+import type { OdfCharts } from '../../../odf/odf-chart';
+import { odfCharts } from '../../../odf/odf-chart';
+import { openPackage } from '../../../odf/package';
 import type { OdfStyles } from '../../../odf/styles';
 import { odfStyles } from '../../../odf/styles';
 import type { MediaPart } from '../../media';
@@ -36,8 +38,7 @@ export type OdpPackage = Pick<XmlPackage, 'zip' | 'readMedia'> & {
     slide: { width: number; height: number };
     // The words of a presentation:footer-decl or a presentation:date-time-decl, by its name.
     declared(kind: OdfName, name: string | undefined): string | undefined;
-    // Whether the object a draw:object links is a chart, which only the manifest says.
-    isChart(href: string | undefined): boolean;
+    charts: OdfCharts;
 };
 
 // What a master shows on a slide: an element read once, or a drawing whose text each slide fills in.
@@ -65,8 +66,6 @@ const DEFAULT_SLIDE = { width: 793.7, height: 595.3 };
 
 // A slide's side is an inch at least, as in PowerPoint.
 const MIN_SIDE_PT = 72;
-
-const CHART_TYPE = 'application/vnd.oasis.opendocument.chart';
 
 export function readOdpPackage(bytes: Uint8Array): OdpPackage {
     const messages = IMPORT_MESSAGES.odp;
@@ -96,8 +95,6 @@ export function readOdpPackage(bytes: Uint8Array): OdpPackage {
             ...odfChildren(presentation, 'presentation:date-time-decl'),
         ].map((element) => [`${odfName(element)} ${odfAttr(element, 'presentation:name')}`, xmlTrimmedText(element)]),
     );
-    const manifest = optional(() => pkg.part('META-INF/manifest.xml'));
-    const files = byName(manifest ? odfChildren(manifest, 'manifest:file-entry') : [], 'manifest:full-path');
     return {
         zip: pkg.zip,
         readMedia: pkg.readMedia,
@@ -108,10 +105,7 @@ export function readOdpPackage(bytes: Uint8Array): OdpPackage {
         onHiddenLayer: (shape) => hidden.has(odfAttr(shape, 'draw:layer') ?? 'layout'),
         slide: slideSize(common, pages[0] && masterOf(pages[0])),
         declared: (kind, name) => declarations.get(`${kind} ${name}`),
-        isChart: (href) => {
-            const entry = files.get(`${packagePath(href)?.replace(/\/$/, '')}/`);
-            return entry !== undefined && odfAttr(entry, 'manifest:media-type') === CHART_TYPE;
-        },
+        charts: odfCharts(pkg),
     };
 }
 

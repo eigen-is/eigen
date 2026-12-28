@@ -11,6 +11,7 @@ import { namespaceDeclarations } from '../../lib/odf/odf';
 export const ODT_TYPE = 'application/vnd.oasis.opendocument.text';
 
 const PREFIXES: OdfPrefix[] = [
+    'chart',
     'draw',
     'drawooo',
     'fo',

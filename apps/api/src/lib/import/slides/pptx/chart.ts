@@ -4,10 +4,10 @@
 
 import { newChartSpecParts } from '@workspace/lib/charts';
 import type { ChartLook } from '@workspace/lib/types/chart';
+import type { ChartPartRead, ChartRead } from '../../../charts/file-chart';
 import type { XmlElement } from '../../../core/xml';
 import type { DrawingTheme } from '../../../ooxml/drawingml';
 import { C_NS, R_NS } from '../../../ooxml/ooxml';
-import type { ChartPartRead, ChartRead } from '../../../ooxml/ooxml-chart';
 import { chartCost, readChart, readChartPartLook } from '../../../ooxml/ooxml-chart';
 import type { Part } from '../../../ooxml/opc';
 import { affords, cachedBy, charge, childOf, prefixedAttrOf } from './lookup';

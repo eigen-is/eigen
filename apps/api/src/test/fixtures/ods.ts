@@ -13,7 +13,19 @@ import type { OdfPrefix } from '../../lib/odf/odf';
 import { namespaceDeclarations } from '../../lib/odf/odf';
 import { importedBook } from './imported-sheets';
 
-const PREFIXES: OdfPrefix[] = ['calcext', 'draw', 'fo', 'manifest', 'number', 'office', 'style', 'table', 'text'];
+const PREFIXES: OdfPrefix[] = [
+    'calcext',
+    'draw',
+    'fo',
+    'manifest',
+    'number',
+    'office',
+    'style',
+    'svg',
+    'table',
+    'text',
+    'xlink',
+];
 const XMLNS = namespaceDeclarations(PREFIXES);
 
 type OdsParts = {

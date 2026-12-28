@@ -1,0 +1,309 @@
+import { describe, expect, test } from 'bun:test';
+import { chartColor, DEFAULT_CHART_SERIES_STYLE, FLAT_CHART_LOOK, parseChartSpec } from '@workspace/lib/charts';
+import type { CellRangeRef, ChartLook, ChartSeriesStyle, ChartSpec, ChartType } from '@workspace/lib/types/chart';
+import { CHART_STACKINGS } from '@workspace/lib/types/chart';
+import { serializeFill, solidFill, TRANSPARENT_COLOR } from '@workspace/lib/vector';
+import { readChart, readChartLook } from '../../lib/odf/odf-chart';
+import { isChartSimplified, writeChart } from '../../lib/odf/odf-chart-writer';
+import { fileSample, openChart, spaces } from '../fixtures/odf-charts';
+import { present } from '../wait-test-helpers';
+
+const FRAME = { width: 600, height: 371, ptPerPx: 0.75 };
+const NAMES = new Map([
+    ['s1', 'Data'],
+    ['s2', "Bob's <sheet>"],
+]);
+
+const parsed = (spec: unknown): ChartSpec => present(parseChartSpec(JSON.stringify(spec)), 'the parsed spec');
+
+function styled(spec: ChartSpec, id: string, style: Partial<ChartSeriesStyle>): ChartSpec {
+    return parsed({
+        ...spec,
+        series: { ...spec.series, [id]: { ...DEFAULT_CHART_SERIES_STYLE, ...spec.series[id], ...style } },
+    });
+}
+
+const ref = (row: [number, number], column: [number, number], sheetId = 's1'): CellRangeRef => ({
+    sheetId,
+    row,
+    column,
+});
+
+function inSheet(spec: ChartSpec): ChartSpec {
+    const [first, second] = spec.data.series.map(({ id }) => id);
+    return parsed({
+        ...spec,
+        data: {
+            source: 'range',
+            categories: ref([1, 3], [0, 0]),
+            series: [
+                { id: first, name: ref([0, 0], [1, 1]), values: ref([1, 3], [1, 1]) },
+                ...(second ? [{ id: second, name: 'Plan & "more"', values: ref([1, 3], [2, 2], 's2') }] : []),
+            ],
+        },
+    });
+}
+
+function xmlOf(spec: ChartSpec, look = FLAT_CHART_LOOK): string {
+    const shown = { categories: ['a', 'b', 'c'], series: [{ id: 'x-0', name: 'n', values: [1, 2, 3] }] };
+    return writeChart(spec, { look, frame: FRAME, ranges: (id) => NAMES.get(id), shown });
+}
+
+function back(spec: ChartSpec) {
+    const ranges = (name: string) => [...NAMES].find(([, written]) => written === name)?.[0];
+    return readChart(openChart(xmlOf(spec)), {
+        data: spec.data.source === 'inline' ? 'table' : { ranges },
+        ptPerPx: FRAME.ptPerPx,
+        spaces: spaces(),
+    });
+}
+
+// Each through the parser, as a stored one is.
+const fields = (specs: [name: string, spec: object][]) =>
+    specs.map(([name, spec]): [string, ChartSpec] => [name, parsed(spec)]);
+
+const column = fileSample('column');
+const { x, y } = column.axes;
+
+const FIELDS = fields([
+    ...(['column', 'bar', 'line', 'area', 'pie', 'combo'] as const).map((preset): [string, object] => [
+        preset,
+        fileSample(preset),
+    ]),
+    ...(['column', 'area'] as const).flatMap((type) =>
+        CHART_STACKINGS.map((stacking): [string, object] => {
+            const spec = fileSample(type);
+            const plots = { ...spec.plots, [type]: { ...spec.plots[type], stacking } };
+            return [`${type} stacked ${stacking}`, { ...spec, plots }];
+        }),
+    ),
+    ['a title', { ...column, title: { text: 'Sales  & <costs>' } }],
+    ...(['top', 'bottom', 'left', 'right', 'none'] as const)
+        .filter((position) => position !== 'top')
+        .map((position): [string, object] => [`legend ${position}`, { ...column, legend: { position } }]),
+    ...(['gap', 'zero', 'span'] as const).map((blanks): [string, object] => [
+        `blanks ${blanks}`,
+        { ...column, chart: { ...column.chart, blanks } },
+    ]),
+    ['a font', { ...column, chart: { ...column.chart, fontFamily: 'Source Serif' } }],
+    [
+        'the category axis',
+        {
+            ...column,
+            axes: {
+                ...column.axes,
+                x: {
+                    ...x,
+                    title: { text: 'Region' },
+                    visible: false,
+                    scale: { ...x.scale, reversed: true, placement: 'onTicks' },
+                },
+            },
+        },
+    ],
+    [
+        'the value axis',
+        {
+            ...column,
+            axes: {
+                ...column.axes,
+                y: {
+                    ...y,
+                    title: { text: 'Euro' },
+                    visible: false,
+                    gridlines: { visible: false },
+                    scale: { ...y.scale, min: -5, max: 12.5 },
+                    labels: { format: '#,##0.00' },
+                },
+            },
+        },
+    ],
+    ['a color with alpha', styled(column, 'x-1', { color: '#11223380' })],
+    ['labels', styled(column, 'x-1', { labels: { visible: true } })],
+    ['markers', styled(fileSample('line'), 'x-0', { marker: { visible: true } })],
+    [
+        'curves',
+        parsed({
+            ...fileSample('line'),
+            series: Object.fromEntries(
+                fileSample('line').data.series.map(({ id }) => [
+                    id,
+                    { ...DEFAULT_CHART_SERIES_STYLE, line: { smooth: true, widthPx: null } },
+                ]),
+            ),
+        }),
+    ],
+    ['a width of its own', styled(fileSample('line'), 'x-1', { line: { smooth: false, widthPx: 6 } })],
+    [
+        'a hidden line',
+        styled(fileSample('line'), 'x-1', {
+            color: '#112233',
+            line: { smooth: false, widthPx: 0 },
+            marker: { visible: true },
+        }),
+    ],
+    ['two axes', styled(fileSample('combo'), 'x-0', { yAxis: 'y2' })],
+    [
+        'every series on the second axis',
+        {
+            ...column,
+            axes: { ...column.axes, y: { ...y, title: { text: '' } } },
+            series: Object.fromEntries(
+                column.data.series.map(({ id }) => [id, { ...DEFAULT_CHART_SERIES_STYLE, yAxis: 'y2' }]),
+            ),
+        },
+    ],
+    ['slices', { ...fileSample('pie'), points: { 'x-0': { 1: { color: '#abcdef' } } } }],
+    [
+        'a series without values',
+        {
+            ...column,
+            data: {
+                ...column.data,
+                series: column.data.series.map((item, i) => (i > 0 ? item : { ...item, values: [] })),
+            },
+        },
+    ],
+    ['no series', parsed({ ...column, data: { source: 'inline', categories: ['a'], series: [] }, series: {} })],
+    [
+        'a pie without series',
+        { ...fileSample('pie'), data: { source: 'inline', categories: [], series: [] }, series: {} },
+    ],
+]);
+
+describe('writeChart', () => {
+    test.each(FIELDS)('%s reads back as itself', (_, spec) => {
+        expect(back(spec)).toEqual({ spec: parsed(spec), simplified: false });
+    });
+
+    test.each(FIELDS.filter(([, { data }]) => data.series.length > 0))(
+        "%s of a sheet's cells reads back as itself",
+        (_, spec) => {
+            const ofCells = inSheet(spec);
+            expect(back(ofCells)).toEqual({ spec: ofCells, simplified: false });
+        },
+    );
+
+    test('numbers of its own read back, blanks and uneven lengths too, a point past the categories under a blank one', () => {
+        const spec = parsed({
+            ...column,
+            data: {
+                source: 'inline',
+                categories: ['North  ', ' a & <b>'],
+                series: [
+                    { id: 'x-0', name: 'One', values: [1.5, null, -6e-7] },
+                    { id: 'x-1', name: '', values: [2] },
+                ],
+            },
+        });
+        const read = back(spec);
+        expect('spec' in read && read.spec.data).toEqual({
+            source: 'inline',
+            categories: ['North  ', ' a & <b>', ''],
+            series: [
+                { id: 'x-0', name: 'One', values: [1.5, null, -6e-7] },
+                { id: 'x-1', name: 'Series2', values: [2] },
+            ],
+        });
+    });
+
+    test('the cells of a sheet the file has none of read back as deleted, and a chart in a sheet has no table', () => {
+        const spec = inSheet(column);
+        const xml = writeChart(spec, {
+            look: FLAT_CHART_LOOK,
+            frame: FRAME,
+            ranges: (id) => (id === 's1' ? 'Data' : undefined),
+        });
+        const read = readChart(openChart(xml), {
+            data: { ranges: () => 's1' },
+            ptPerPx: FRAME.ptPerPx,
+            spaces: spaces(),
+        });
+        expect('spec' in read && read.spec.data.series[1]).toMatchObject({ name: 'Plan & "more"', values: null });
+        expect(xml).not.toContain('table:table');
+    });
+
+    test("a pie names the slices of a sheet's cells by the palette", () => {
+        const xml = xmlOf(inSheet(fileSample('pie')));
+        expect(xml.match(/<chart:data-point /g)).toHaveLength(3);
+        for (const i of [0, 1, 2]) expect(xml).toContain(`draw:fill-color="${chartColor(i)}"`);
+    });
+});
+
+describe('the look', () => {
+    const lookOf = (type: ChartType, look: ChartLook) =>
+        readChartLook(openChart(xmlOf(fileSample(type), look)), FRAME.ptPerPx);
+    const own: ChartLook = {
+        ...FLAT_CHART_LOOK,
+        fill: solidFill('#ffeedd80'),
+        strokeColor: '#112233',
+        strokeWidth: 3,
+        color: '#445566',
+        axisColor: '#778899',
+        axisWidth: 1.5,
+        seriesFillStyle: 'none',
+        seriesStrokeWidth: 4,
+    };
+
+    test.each([
+        ['flat', FLAT_CHART_LOOK],
+        ['its own', own],
+        ['hidden axes', { ...own, axisColor: TRANSPARENT_COLOR }],
+        ['solid with a width no bar draws', { ...own, seriesFillStyle: 'solid' as const }],
+    ])('%s reads back as itself', (_, look) => {
+        const { seed: _seed, ...rest } = look;
+        expect(lookOf('column', look)).toEqual(rest);
+    });
+});
+
+describe('isChartSimplified', () => {
+    const mixed = fileSample('combo');
+    const formatted = (format: string) => ({ ...column, axes: { ...column.axes, y: { ...y, labels: { format } } } });
+    test.each([
+        ['a flat chart', column, FLAT_CHART_LOOK, false],
+        ['a plain format', formatted('#,##0.00'), FLAT_CHART_LOOK, false],
+        ['a format OpenDocument has none of', formatted('0;0;0;0;0'), FLAT_CHART_LOOK, true],
+        [
+            'some lines curved',
+            styled(fileSample('line'), 'x-0', { line: { smooth: true, widthPx: null } }),
+            FLAT_CHART_LOOK,
+            true,
+        ],
+        [
+            'the only line curved',
+            styled(mixed, 'x-1', { line: { smooth: true, widthPx: null } }),
+            FLAT_CHART_LOOK,
+            false,
+        ],
+        ['a sketch', column, { ...FLAT_CHART_LOOK, roughness: 1 }, true],
+        ['round corners nothing shows', column, { ...FLAT_CHART_LOOK, corners: 'curved' as const }, false],
+        ['round corners', column, { ...FLAT_CHART_LOOK, corners: 'curved' as const, fill: solidFill('#ffffff') }, true],
+        [
+            'a gradient',
+            column,
+            {
+                ...FLAT_CHART_LOOK,
+                fill: serializeFill({ type: 'gradient', from: '#ffffff', to: '#000000', angle: 0, style: 'solid' }),
+            },
+            true,
+        ],
+        ['dashed axes', column, { ...FLAT_CHART_LOOK, axisStyle: 'dashed' as const }, true],
+    ])('%s', (_, spec, look, expected) => {
+        expect(isChartSimplified(spec, look)).toBe(expected);
+    });
+
+    test('columns and areas stacked two ways', () => {
+        const spec = styled({ ...column, plots: { ...column.plots, column: { stacking: 'stacked' } } }, 'x-1', {
+            type: 'area',
+        });
+        expect(isChartSimplified(spec, FLAT_CHART_LOOK)).toBe(true);
+    });
+
+    test.each([
+        [{ angle: 0, opacity: 100 }, false],
+        [{ angle: 10, opacity: 100 }, true],
+        [{ angle: 0, opacity: 50 }, true],
+    ])('a layer of %p', (layer, expected) => {
+        expect(isChartSimplified(column, FLAT_CHART_LOOK, layer)).toBe(expected);
+    });
+});

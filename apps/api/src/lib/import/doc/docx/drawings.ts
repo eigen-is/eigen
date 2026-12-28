@@ -14,6 +14,8 @@ import {
     readFrameSide,
 } from '@workspace/lib/docs/eigendoc';
 import { normalizeAngle } from '@workspace/lib/vector';
+import type { ChartPartRead } from '../../../charts/file-chart';
+import { CHART_NOT_IMPORTED, droppedChart } from '../../../charts/file-chart';
 import { IMAGE_MIME_BY_EXTENSION } from '../../../core/image-types';
 import type { XmlElement } from '../../../core/xml';
 import { hasXmlName, xmlAttr, xmlChild, xmlChildren, xmlElements, xmlText } from '../../../core/xml';
@@ -34,15 +36,7 @@ import {
     WP_NS,
     WPG_NS,
 } from '../../../ooxml/ooxml';
-import type { ChartPartRead } from '../../../ooxml/ooxml-chart';
-import {
-    CHART_NOT_IMPORTED,
-    chartCost,
-    chartPart,
-    droppedChart,
-    readChart,
-    readChartPartLook,
-} from '../../../ooxml/ooxml-chart';
+import { chartCost, chartPart, readChart, readChartPartLook } from '../../../ooxml/ooxml-chart';
 import { EMU_PER_TWIP, FLOATING_WRAPS } from '../../../ooxml/wordml';
 import { IMAGE_TYPES, mediaPart, PICTURE_NOT_IMPORTED } from '../../media';
 import { declaredImageType } from '../../office-media';

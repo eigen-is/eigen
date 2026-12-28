@@ -384,13 +384,13 @@ describe('caps', () => {
     });
 
     test("a path's arcs are spent once the path before it is charged, so not past one the budget can't cover", () => {
-        // 500 curves, whose chords the budget can't cover, then 100 arcs: only the nodes of both are charged.
+        // 500 curves of a closed line, whose chords the budget can't cover, then 100 arcs: only the nodes of both are charged.
         let waves = moveTo(0, 50);
         for (let i = 0; i < 500; i++)
             waves += `<a:cubicBezTo>${pt(i / 5, 0)}${pt(i / 5, 100)}${pt((i + 1) / 5, 50)}</a:cubicBezTo>`;
         const arcs = moveTo(100, 50) + arcTo(50, 50, 0, 10).repeat(100);
-        const left = leftAfter(8000, () => expect(geometry(path(waves) + path(arcs))).toBeUndefined());
-        expect(left).toBe(8000 - (1 + 501 + 1501) - (1 + 101 + 1));
+        const left = leftAfter(8000, () => expect(geometry(path(waves + CLOSE) + path(arcs))).toBeUndefined());
+        expect(left).toBe(8000 - (1 + 502 + 1501) - (1 + 101 + 1));
     });
 
     test("charges the read's work budget for its guides, commands and outline, and is undrawn where it can't cover them", () => {

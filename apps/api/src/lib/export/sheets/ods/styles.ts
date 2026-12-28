@@ -8,6 +8,7 @@ import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import { cssColorToHex } from '../../../document/colors';
 import type { Lost } from '../../../document/transform/protocol';
 import { dataStyle } from '../../../odf/data-styles';
+import { plainFrameStyle } from '../../../odf/drawing';
 import { pt } from '../../../odf/odf';
 import { stylePool } from '../../../odf/style-pool';
 import { textPropertiesXml } from '../../../odf/text';
@@ -25,6 +26,8 @@ export type OdsStyles = {
     // One that `fits` its text is measured again by a program that opens the file.
     row(px: number, fits: boolean): string;
     table(isShown: boolean): string;
+    // The frame of a chart.
+    frame(): string;
     xml(): string;
 };
 
@@ -92,6 +95,7 @@ export function odsStyles(lost: Lost): OdsStyles {
                 (name) =>
                     `<style:style style:name="${name}" style:family="table" style:master-page-name="${PLAIN}"><style:table-properties table:display="${isShown}"/></style:style>`,
             ),
+        frame: () => plainFrameStyle(pool),
         xml: pool.xml,
     };
 }

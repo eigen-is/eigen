@@ -125,7 +125,7 @@ export function formatLanguage(locale: string): string | undefined {
 
 // Finds Windows' number for a language's tag, as an Excel format holds it, such as 413 for nl-NL. None for a language
 // numfmt doesn't know, and for plain English, which a format without a language shows. numfmt lists no numbers, so every
-// one is asked for its language here: a reader makes one finder a file.
+// one is asked for its language here, which takes a few milliseconds: keep the finder.
 export function formatLanguageNumbers(): (tag: string) => string | undefined {
     const numbers = new Map<LocaleData, string>();
     for (let number = 1; number <= 0x7fff; number++) {

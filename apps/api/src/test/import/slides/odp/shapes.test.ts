@@ -127,7 +127,7 @@ describe('any other shape is the path it draws', () => {
     });
 
     test('an arc by A goes against the clock, where W goes with it', () => {
-        const under = 'M 1 0.5 C 1 0.7761 0.7761 1 0.5 1 C 0.2239 1 0 0.7761 0 0.5 Z';
+        const under = 'M 0 0.5 C 0 0.7761 0.2239 1 0.5 1 C 0.7761 1 1 0.7761 1 0.5 Z';
         expect(elementsOf(path('A 0 0 100 100 0 50 100 50 N'))).toMatchObject([{ path: under }]);
     });
 

@@ -13,6 +13,7 @@ import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home/get-home';
 import { convertToDocument, importIntoDocument } from '../../lib/import/import-document';
 import { getUserById } from '../../lib/user';
+import { chartContent, chartEntry, chartFile } from '../fixtures/odf-charts';
 import { at, buildOdp, masterPage, page as odpPage, p as odpText } from '../fixtures/odp';
 import { box, buildPptx, graphicFrame, PIXEL_PNG, para, pic, rel, solid, sp, xfrm } from '../fixtures/pptx';
 import { rejectionOf } from '../rejection-test-helpers';
@@ -25,6 +26,7 @@ import {
     drivePost,
     drivePut,
     driveUpload,
+    exportRequest,
     getTestContext,
     listVersions,
     restoreVersion,
@@ -219,6 +221,27 @@ describe('an .odp', () => {
         expect(scene.frames.map((frame) => frame.name)).toEqual(['Welcome']);
         expect(scene.meta.slideSize).toBe('4:3');
         expect((await versionNames(deck.id)).length).toBe(1);
+    });
+
+    test('its chart is the same one after Convert, Download as and Import', async () => {
+        const shape = `<draw:frame ${at(50, 50, 400, 300)}><draw:object xlink:href="./Object 1"/></draw:frame>`;
+        const file = buildOdp({
+            pages: odpPage(shape),
+            manifest: chartEntry(),
+            files: [chartFile(chartContent({ title: 'Sales' }))],
+        });
+        const uploaded = await upload(toTransferableBuffer(file), 'chart.odp');
+        const { path: source, summary } = await assertJson<ConvertResult>(await convertRequest(uploaded.id));
+        const download = await exportRequest(ctx.alice.user, mountId, source.id, 'odp');
+        const target = await createDeck('odp-chart-target');
+        const body = await download.arrayBuffer();
+        const result = await assertJson<ImportResult>(await importRequest(target.id, body, 'mode=replace', 'odp'));
+        expect([summary, result]).toEqual([null, { success: true, summary: null }]);
+        const chartsOf = async (id: string) =>
+            (await readDeck(id)).elements.map(({ id: _id, frameId: _frameId, seed: _seed, ...element }) => element);
+        const charts = await chartsOf(source.id);
+        expect(charts).toMatchObject([{ type: 'chart' }]);
+        expect(await chartsOf(target.id)).toEqual(charts);
     });
 
     test('that is a .pptx by its content is refused, and the deck left as it was', async () => {

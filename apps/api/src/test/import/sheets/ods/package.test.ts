@@ -90,6 +90,23 @@ describe('rows cut out of the bytes', () => {
         expect(rowNames(contentXml(table(mark + row('', named('a')) + mark))).flat()).toHaveLength(1);
     });
 
+    test('marks a file writes itself have no batch parsed twice', async () => {
+        const count = 40;
+        // Half of the runs fill the first batch, and the marks before them go from one batch to the other and back.
+        const run = row(cell('', 'x'.repeat((2 * BATCH_BYTES) / count)));
+        const marks = Array.from({ length: count }, (_, index) => {
+            const other = index % 2 === 0 ? index / 2 : count - (index + 1) / 2;
+            return `<rows xmlns="urn:eigen:cut-rows" run="${other}"/>`;
+        });
+        const forged = contentXml(table(marks.join('')) + table(`${run}<table:x/>`.repeat(count)));
+        const parsed = await countCalls(
+            100 * forged.length,
+            (counter) => counter(spyOn(xml, 'parseXml'), ([input]) => input.length),
+            () => rowNames(forged),
+        );
+        expect(parsed).toBeLessThan(1.5 * forged.length);
+    });
+
     test('rows of several tables and batches stay in their table and in order', () => {
         const wide = 'x'.repeat(BATCH_BYTES / 40);
         const rows = (prefix: string, count: number) =>
@@ -145,6 +162,16 @@ describe('rows cut out of the bytes', () => {
         const budget = readBudget(TOO_LARGE);
         budget.elements.charge(MAX_ELEMENTS - 3);
         expect(() => contentOf(contentXml(table(row(cell() + cell() + cell()))), budget)).toThrow(TOO_LARGE);
+    });
+
+    test.each([
+        ['a column', (wide: string) => `<table:table-column ${wide}/>${row('')}`],
+        ['a row', (wide: string) => row('', wide)],
+    ])('%s of more attributes than any real one has is refused', (_name, rows) => {
+        const read = (count: number) =>
+            rowNames(contentXml(table(rows(Array.from({ length: count }, (_, i) => `table:a${i}=""`).join(' ')))));
+        expect(read(256)).toEqual([[undefined]]);
+        expect(() => read(257)).toThrow('Too many attributes');
     });
 
     test('a row longer than a batch may be is refused', () => {

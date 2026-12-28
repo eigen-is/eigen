@@ -6,6 +6,7 @@
 import { truncateText } from '@workspace/lib/validation';
 import type { Arrowhead, Box, NewVectorElement } from '@workspace/lib/vector';
 import { isBordered, serializeFill, TRANSPARENT_COLOR } from '@workspace/lib/vector';
+import { CHART_NOT_IMPORTED, droppedChart } from '../../../charts/file-chart';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
 import { xmlAttr, xmlElements } from '../../../core/xml';
@@ -33,7 +34,6 @@ import {
     R_NS,
     TBL_NS,
 } from '../../../ooxml/ooxml';
-import { CHART_NOT_IMPORTED, droppedChart } from '../../../ooxml/ooxml-chart';
 import type { Part } from '../../../ooxml/opc';
 import { PICTURE_NOT_IMPORTED } from '../../media';
 import { IMPORT_MESSAGES } from '../../messages';

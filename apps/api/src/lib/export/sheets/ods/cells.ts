@@ -13,7 +13,11 @@ import type { OdsStyles } from './styles';
 import type { ValueContext } from './values';
 import { cellValue } from './values';
 
-export type GridContext = ValueContext & { styles: OdsStyles };
+export type GridContext = ValueContext & {
+    styles: OdsStyles;
+    // The frames that float over the sheet, under the key of the cell their corner is in, as valueKeys gives one.
+    frames: ReadonlyMap<number, string>;
+};
 
 // Walks ascending spans from the start of an axis: what holds a line, and the last line from there that is held alike.
 export function spanWalk<T>(spans: Iterable<readonly [Span, T]>): (at: number) => { held?: T; last: number } {
@@ -28,7 +32,7 @@ export function spanWalk<T>(spans: Iterable<readonly [Span, T]>): (at: number) =
 }
 
 export function* rowsXml(sheet: Sheet, layout: LookLayout, context: GridContext): Generator<string> {
-    const values = valueKeys(sheet);
+    const values = ownKeys(sheet, context.frames);
     const lineAt = spanWalk(sheet.lines('rows'));
     const looksAt = spanWalk(lookRows(layout));
     const mergesAt = spanWalk(mergeRows([...sheet.records('merge').values()].map(({ rect }) => rect)));
@@ -65,6 +69,17 @@ export function* rowsXml(sheet: Sheet, layout: LookLayout, context: GridContext)
         row = last + 1;
     }
     yield batch;
+}
+
+// The cells written on their own, for a value or for the frames they hold, as valueKeys gives those of the values.
+function ownKeys(sheet: Sheet, frames: GridContext['frames']): Float64Array {
+    const values = valueKeys(sheet);
+    if (frames.size === 0) return values;
+    const others = values.filter((key) => !frames.has(key));
+    const keys = new Float64Array(others.length + frames.size);
+    keys.set(others);
+    keys.set([...frames.keys()], others.length);
+    return keys.sort();
 }
 
 export function repeated(lines: 'rows' | 'columns', count: number): string {
@@ -117,7 +132,7 @@ function mergedColumns(held: readonly Rect[], row: number): Merged[] {
 }
 
 type Row = {
-    // The columns of the cells that hold a value.
+    // The columns of the cells written on their own.
     columns: Float64Array;
     looks: LookRows | undefined;
     merged: readonly Merged[];
@@ -154,7 +169,8 @@ function rowCells(sheet: Sheet, row: number, { columns, looks, merged, lastStyle
             .join('');
         if (isValue) {
             const value = cellValue(sheet, row, column, context);
-            xml += `<${tag}${attributes}${value.attributes}>${value.text}</${tag}>`;
+            const frames = context.frames.get(row * REFERENCE_COLUMN_COUNT + column) ?? '';
+            xml += `<${tag}${attributes}${value.attributes}>${frames}${value.text}</${tag}>`;
             next++;
         } else xml += `<${tag}${attributes}/>`;
         column = last + 1;

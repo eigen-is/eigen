@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
+import { FLAT_CHART_LOOK, newChartSpecParts } from '@workspace/lib/charts';
 import type { NormalStyle } from '@workspace/lib/docs/eigendoc';
 import { DEFAULT_NORMAL_STYLE } from '@workspace/lib/docs/eigendoc';
 import type { XmlElement } from '../../../../lib/core/xml';
@@ -13,6 +14,7 @@ import type { OfficeMedia } from '../../../../lib/export/export-image';
 import type { OdfName } from '../../../../lib/odf/odf';
 import { odfAttr, odfName } from '../../../../lib/odf/odf';
 import { buildAllFeaturesDocJson, buildAllFeaturesDocMedia } from '../../../fixtures/golden-documents';
+import { fileSample } from '../../../fixtures/odf-charts';
 import { present } from '../../../wait-test-helpers';
 
 type Written = {
@@ -322,6 +324,32 @@ describe('pictures', () => {
     });
 });
 
+describe('charts', () => {
+    const chart = (attrs: JSONContent['attrs'] = {}): JSONContent => ({
+        type: 'paragraph',
+        content: [
+            { type: 'chart', attrs: { ...newChartSpecParts(fileSample('column')), ...FLAT_CHART_LOOK, ...attrs } },
+        ],
+    });
+
+    test('one stands in its line in a frame that draws nothing itself, no wider than the page', () => {
+        const written = write([chart({ width: 1284, height: 642, caption: 'Below' })]);
+        const [frame] = all(written.content, 'draw:frame');
+        expect([odfAttr(frame, 'svg:width'), odfAttr(frame, 'svg:height')]).toEqual(['481.5pt', '240.75pt']);
+        const style = odfAttr(frame, 'draw:style-name');
+        expect([stated(written, style, 'draw:stroke'), stated(written, style, 'draw:fill')]).toEqual(['none', 'none']);
+        expect(all(written.content, 'text:p').map(textOf)).toContain('Below');
+        expect(written.warnings).toEqual([{ code: 'blocks-flattened', count: 1 }]);
+    });
+
+    test("one of a workbook's cells, or that does not parse, is left out and counted", () => {
+        const data = { source: 'range', categories: null, series: [] };
+        const written = write([chart({ specData: JSON.stringify(data) }), chart({ specData: '{' })]);
+        expect(all(written.content, 'draw:frame')).toEqual([]);
+        expect(written.warnings).toEqual([{ code: 'charts-dropped', count: 2 }]);
+    });
+});
+
 test('a link no browser may follow is written as its text', () => {
     const linked = (href: string) => ({ ...text('a'), marks: [{ type: 'link', attrs: { href } }] });
     const { content } = write([
@@ -345,7 +373,7 @@ describe('what the odt does not carry yet', () => {
             if (node.isText && !written.includes(bare(node.text ?? ''))) missing.push(node.text ?? '');
         });
         expect(missing).toEqual([]);
-        expect(warnings.map(({ code }) => code).toSorted()).toEqual(['blocks-flattened', 'charts-dropped']);
+        expect(warnings.map(({ code }) => code).toSorted()).toEqual(['blocks-flattened']);
     });
 
     test('blocks and text where the schema allows none still come out', () => {

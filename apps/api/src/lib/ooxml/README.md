@@ -19,7 +19,7 @@ Each module imports only from the layers before it, with one exception: `opc.ts`
 1. `opc.ts`: a package's content types and relationships, on the parts `openXmlPackage` reads.
 2. `ooxml.ts`: the XML every format shares: namespaces, `parseOoxml`, markup compatibility, units, on/off values.
 3. `drawingml.ts`, and the format vocabularies `wordml.ts`, `spreadsheetml.ts` and `presentationml.ts`.
-4. `ooxml-chart.ts` reads a chart part, and `ooxml-chart-writer.ts` writes one.
+4. `ooxml-chart.ts` reads a chart part, and `ooxml-chart-writer.ts` writes one. What any office file's chart says, whatever its markup, is in `../charts`: `file-chart.ts` makes the spec out of the facts a reader found, and has the words for a chart left out, and `written-chart.ts` says what a writer asks of a spec.
 
 Four modules it builds on are in `../core`: `xml-package.ts` opens a zip and parses each part once under a budget, `budget.ts` is the counter that budget is kept in, `zip.ts` turns bytes into entries and back, and `parseXml` in `xml.ts` is the XML parser, which this folder calls through `parseOoxml`.
 
@@ -198,9 +198,7 @@ Signatures are as the code declares them. Types the signatures name but the modu
 - `chartPart(pkg, rels, id, folder): XmlElement | undefined`: the chart part an r:id names, or nothing.
 - `chartCost(root: XmlElement): number`: what to charge before `readChart`.
 - `readChart(root, { theme, data, emuPerPx }): ChartRead`: `data` is `'cache'` or `{ ranges: (sheetName) => sheetId | undefined }`, and `emuPerPx` is the EMU per px of the chart's box, which its lines' own widths are read at. The result is `{ spec, simplified }`, `simplified` when Eigen draws the chart simpler than the file, or `{ unsupported: { title, name } }`.
-- `ChartPartRead`: a chart as each importer stores it, its spec's `parts` and the `simplified` of its read.
 - `readChartPartLook(root, { theme, emuPerPx, host }): Omit<ChartLook, 'seed'>`: the whole look but its seed, with Office's automatic look per host where the part states none. The sketch and dashes read flat.
-- `droppedChart({ title, name }): string[]`, `CHART_NOT_IMPORTED`, `KIND_NOT_IMPORTED`: what a format shows in place of an unsupported chart. A chart past the spec's caps names no kind.
 - `CHART_CONTENT_TYPE`, `STACKING_BY_GROUPING`, `PLACEMENT_BY_CROSS_BETWEEN`, `LEGEND_BY_POSITION`, `ChartHost`.
 
 ### ooxml-chart-writer.ts

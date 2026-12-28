@@ -2,8 +2,16 @@
 // program knows by name is spelled exactly as LibreOffice spells it, because LibreOffice draws one spelled otherwise
 // wrong, and every other outline is a path of its own.
 
+import { readChartLook, readChartSpec } from '@workspace/lib/charts';
 import type { FillPaint } from '@workspace/lib/types/background';
-import type { Box, PathCommand, Point, VectorElement, VectorTextualElement } from '@workspace/lib/vector';
+import type {
+    Box,
+    PathCommand,
+    Point,
+    VectorChartElement,
+    VectorElement,
+    VectorTextualElement,
+} from '@workspace/lib/vector';
 import {
     cornerRadius,
     diamondOutline,
@@ -16,7 +24,8 @@ import {
     scaledPathCommands,
 } from '@workspace/lib/vector';
 import type { OdfStroke } from '../../../odf/drawing';
-import { boxAttributes, fillAttributes, strokeAttributes } from '../../../odf/drawing';
+import { boxAttributes, fillAttributes, plainFrameStyle, strokeAttributes } from '../../../odf/drawing';
+import { addChartObject } from '../../chart-object';
 import { plainLookLosses } from '../elements';
 import { paragraphsOf, textBoxOf } from '../text';
 import { arrowXml, freedrawXml, linearXml } from './lines';
@@ -45,8 +54,7 @@ export function elementXml(el: VectorElement, slide: Slide): string {
         case 'arrow':
             return arrowXml(el, slide, opacity);
         case 'chart':
-            deck.lost('charts-dropped', el);
-            return '';
+            return chartXml(el, deck);
     }
     const look: Look = {
         fill: fillOf(parseFill(el.fill), opacity, () => deck.lost('fills-simplified', el)),
@@ -93,6 +101,22 @@ export function elementXml(el: VectorElement, slide: Slide): string {
             return shapeXml(el, freeform(commands, el.closed), el.closed ? look : { ...look, fill: NO_FILL }, deck);
         }
     }
+}
+
+// A frame can't turn or fade a chart, so the chart is drawn upright and opaque. A chart addChartObject leaves out draws
+// nothing, as the canvas draws only its placeholder.
+function chartXml(el: VectorChartElement, deck: Deck): string {
+    const frame = { width: el.width, height: el.height, ptPerPx: deck.scale };
+    const object = addChartObject(
+        deck.charts,
+        readChartSpec(el).spec,
+        { look: readChartLook(el), frame },
+        (code) => deck.lost(code, el),
+        el,
+    );
+    if (!object) return '';
+    const box = boxAttributes(inPoints({ ...el, angle: 0 }, deck));
+    return `<draw:frame draw:style-name="${plainFrameStyle(deck.automatic)}"${box}>${object}</draw:frame>`;
 }
 
 function textOf(el: VectorTextualElement, deck: Deck, opacity: number): TextBody {

@@ -4,11 +4,17 @@
 
 import type { JSONContent } from '@tiptap/core';
 import type { NormalStyle } from '@workspace/lib/docs/eigendoc';
-import { figurePlacement, MAX_HEADING_LEVEL, readFigureFrameAttrs } from '@workspace/lib/docs/eigendoc';
+import {
+    figurePlacement,
+    isFigureFrameNode,
+    MAX_HEADING_LEVEL,
+    readFigureFrameAttrs,
+} from '@workspace/lib/docs/eigendoc';
 import { readIntIn } from '@workspace/lib/guards';
 import { docSchema } from '../../../document/doc-schema';
 import { BLOCK_MARGINS, nodeLook, QUOTE_LOOK, SINGLE_LINE } from '../../../document/looks';
 import type { LossCounter } from '../../../document/transform/protocol';
+import type { OdfPackageFile } from '../../../odf/package';
 import type { StylePool } from '../../../odf/style-pool';
 import type { OfficeImages } from '../../export-image';
 import { listOf } from './numbering';
@@ -22,6 +28,7 @@ type Package = {
     // The styles of the deeper quotes and the quoted headings the doc holds, by name.
     quoteStyles: Map<string, string>;
     images: OfficeImages;
+    charts: OdfPackageFile[];
     publicOrigin: string | undefined;
     lost: LossCounter['lost'];
 };
@@ -126,7 +133,7 @@ function textblockOf(node: JSONContent, context: Context): Block[] {
 function figureLook(content: JSONContent[]): { line: number; align?: 'center' | 'end' } | undefined {
     const shown = content.filter((node) => node.type !== 'text' || node.text?.trim());
     const [figure] = shown;
-    if (!figure || shown.some(({ type }) => type !== 'figure')) return undefined;
+    if (!figure || shown.some(({ type }) => !isFigureFrameNode(type))) return undefined;
     const { alignment } = figurePlacement(readFigureFrameAttrs(figure.attrs ?? {}));
     if (alignment === 'left') return { line: SINGLE_LINE };
     return { line: SINGLE_LINE, align: alignment === 'center' ? 'center' : 'end' };

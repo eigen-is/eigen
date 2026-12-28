@@ -3,6 +3,7 @@
 // the file gives it, and goes on in the list before it where the file says that it continues.
 
 import type { JSONContent } from '@tiptap/core';
+import { isFigureFrameNode } from '@workspace/lib/docs/eigendoc';
 import type { Budget } from '../../../core/budget';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
@@ -10,6 +11,7 @@ import { xmlElements } from '../../../core/xml';
 import type { ZipReader } from '../../../core/zip';
 import type { LossCounter } from '../../../document/transform/protocol';
 import { odfAttr, odfName } from '../../../odf/odf';
+import type { OdfCharts } from '../../../odf/odf-chart';
 import type { OdfStyle, OdfStyles } from '../../../odf/styles';
 import type { MediaFiles } from '../../media';
 import { IMPORT_MESSAGES } from '../../messages';
@@ -31,6 +33,9 @@ export type Reader = {
     counts: ListCounts;
     roleOf: (style: OdfStyle) => StyleRole;
     listLevel: (level: XmlElement | undefined) => ListLevel | undefined;
+    charts: OdfCharts;
+    // Spent by each chart before it is read. One it can't cover is left out.
+    chartWork: Budget;
     // The text column's width.
     columnPx: number;
     // Charged for each element and character of the text before it is read, and for a repeated column, cell or row
@@ -41,8 +46,18 @@ export type Reader = {
     lost: LossCounter['lost'];
 };
 
-// The tables around a flow, and the width in px of the cell that holds it.
-export type Scope = { tables: number; room: number | undefined };
+// The tables and the flows of any kind around a flow, and the width in px of the cell that holds it.
+export type Scope = { tables: number; flows: number; room: number | undefined };
+
+// Each flow hands its blocks to the one around it, so every level costs a file its whole length again. Real files stop
+// at 10.
+const MAX_FLOWS = 50;
+
+// For the flow of a cell, a list item, a note or a text box in this one.
+export function scopeInside(scope: Scope): Scope {
+    if (scope.flows >= MAX_FLOWS) throw new ApiError(413, IMPORT_MESSAGES.odt.tooLarge);
+    return { ...scope, flows: scope.flows + 1 };
+}
 
 // The list a nested one stands in. `continues` says that the first list in it goes on in the one before it.
 type Around = { level: number; style: string | undefined; continues: boolean };
@@ -84,8 +99,9 @@ export function readBlocks(
             readList(reader, element, into, scope, { ...around, continues: around.continues && index === 0 });
         else if (name === 'table:table') placeTable(readTable(reader, element, scope), marginOf(reader, element), into);
         else if (name.startsWith('draw:')) {
+            const figures: JSONContent[] = [];
             const after: Block[] = [];
-            const figures = readDrawing(reader, element, after, scope);
+            readDrawing(reader, element, figures, after, scope);
             if (figures.length > 0) into.push({ kind: 'block', node: figureParagraph(figures, undefined), quote: 0 });
             for (const block of after) into.push(block);
         } else if (INDEXES.has(name)) {
@@ -107,7 +123,7 @@ function readParagraph(reader: Reader, element: XmlElement, into: Block[], scope
     // A paragraph that only anchors a text box draws an empty line, which its text now fills.
     if (inlines.length > 0 || after.length === 0) {
         const node =
-            shown.length > 0 && shown.every(({ type }) => type === 'figure')
+            shown.length > 0 && shown.every(({ type }) => isFigureFrameNode(type))
                 ? figureParagraph(inlines, chain.property('style:paragraph-properties', 'fo:text-align'))
                 : level !== undefined && shown.length > 0
                   ? { type: 'heading', attrs: { level }, content: inlines }
@@ -120,14 +136,14 @@ function readParagraph(reader: Reader, element: XmlElement, into: Block[], scope
     }
 }
 
-// A figure alone in its paragraph stands where the paragraph's text would.
+// A figure or a chart alone in its paragraph stands where the paragraph's text would.
 function figureParagraph(inlines: JSONContent[], textAlign: string | undefined): JSONContent {
     const side = textAlign === 'end' ? 'right' : textAlign;
     const alignment = side === 'center' || side === 'right' ? side : 'left';
     return {
         type: 'paragraph',
         content: inlines.map((node) =>
-            node.type === 'figure' ? { ...node, attrs: { ...node.attrs, alignment } } : node,
+            isFigureFrameNode(node.type) ? { ...node, attrs: { ...node.attrs, alignment } } : node,
         ),
     };
 }
@@ -163,7 +179,7 @@ function readList(reader: Reader, element: XmlElement, into: Block[], scope: Sco
             continue;
         }
         const blocks: Block[] = [];
-        readBlocks(reader, children, blocks, scope, { level, style, continues: false });
+        readBlocks(reader, children, blocks, scopeInside(scope), { level, style, continues: false });
         const [first] = blocks;
         // A heading keeps being one, which the doc's lists hold none of, and a level that draws no label is no list.
         const hoisted = first?.kind === 'block' && first.node.type === 'heading';

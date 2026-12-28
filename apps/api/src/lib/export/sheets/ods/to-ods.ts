@@ -10,14 +10,29 @@ import { stripEigenExtension } from '@workspace/lib/types/drive';
 import type { Book } from '@workspace/sheet/engine';
 import type { LossCounter } from '../../../document/transform/protocol';
 import type { OdfPrefix } from '../../../odf/odf';
+import type { OdfPackageFile } from '../../../odf/package';
 import { odfRoot, odfRootStart, writePackage } from '../../../odf/package';
 import { fontFacesXml } from '../../../odf/text';
 import { activeTabOf, sheetNames } from '../book';
+import { framesOf } from './drawing';
 import { commonStylesXml, odsStyles } from './styles';
 import type { WorksheetContext } from './worksheet';
 import { collectStyles, worksheetXml } from './worksheet';
 
-const PREFIXES: OdfPrefix[] = ['calcext', 'fo', 'loext', 'number', 'of', 'office', 'style', 'svg', 'table', 'text'];
+const PREFIXES: OdfPrefix[] = [
+    'calcext',
+    'draw',
+    'fo',
+    'loext',
+    'number',
+    'of',
+    'office',
+    'style',
+    'svg',
+    'table',
+    'text',
+    'xlink',
+];
 
 // How Excel and Google Sheets match a criterion, as the engine does: `*` and `?` stand for characters, a pattern is no
 // regular expression, and the whole cell counts.
@@ -26,7 +41,6 @@ const CALCULATION =
 
 const NOT_WRITTEN = [
     ['image', 'images-dropped'],
-    ['chart', 'charts-dropped'],
     ['conditionalFormat', 'conditional-formats-dropped'],
     ['validation', 'validations-dropped'],
 ] as const;
@@ -40,11 +54,14 @@ export function writeOds(book: Book, { title, lost }: { title: string; lost: Los
     const written = new Map(tabs.map(({ id }, index) => [id, names[index]]));
     const active = activeTabOf(tabs);
     const styles = odsStyles(lost);
+    const sheetName = (id: string) => written.get(id);
+    const charts: OdfPackageFile[] = [];
     const contexts = tabs.map(
-        ({ fields }, index): WorksheetContext => ({
+        (sheet, index): WorksheetContext => ({
             name: names[index],
-            isShown: fields.hide !== 1 || index === active,
-            sheetName: (id) => written.get(id),
+            isShown: sheet.fields.hide !== 1 || index === active,
+            sheetName,
+            frames: framesOf(sheet, { book, sheetName, frameStyle: styles.frame, charts, lost }),
             styles,
             lost,
         }),
@@ -66,6 +83,6 @@ export function writeOds(book: Book, { title, lost }: { title: string; lost: Los
         content,
         styles: odfRoot('document-styles', PREFIXES, `${fonts}${commonStylesXml()}`),
         settings: {},
-        files: [],
+        files: charts,
     });
 }
