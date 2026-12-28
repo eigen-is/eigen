@@ -1,6 +1,6 @@
 # eigen|math⟩
 
-`@workspace/math` reads and writes equations. Every format reads into one tree of math nodes, and every format is written out of that tree: LaTeX, MathML and Word's OMML, plus a plain-text form that is written only. A conversion is always a reader and then a writer, such as `writeMathml(readLatex(latex))`. The readers take untrusted input, check bounds as they build, and either return a tree every writer can write or throw a `MathError`. The package has no dependencies and uses no DOM, Bun or Node API, so it runs unchanged in a browser, a Worker, Bun and Node.
+`@workspace/math` reads and writes equations. Every format reads into one tree of math nodes, and every format is written out of that tree: LaTeX, MathML and Word's OMML, plus a plain-text form and LibreOffice's StarMath, which are written only. A conversion is always a reader and then a writer, such as `writeMathml(readLatex(latex))`. The readers take untrusted input, check bounds as they build, and either return a tree every writer can write or throw a `MathError`. The package has no dependencies and uses no DOM, Bun or Node API, so it runs unchanged in a browser, a Worker, Bun and Node.
 
 The design and every rule in depth: [MATH.md](../../docs/MATH.md).
 
@@ -171,6 +171,7 @@ Everything `src/index.ts` exports.
 
 ### Plain text
 
+- `writeStarMath(row: MathRow): string`: writes a tree in StarMath, the notation of LibreOffice's formula editor, such as `{a + b} over 2`.
 - `writeText(row: MathRow): string`: writes a tree on one line in a small subset of UnicodeMath, Word's linear format, such as `(a+b)/2`, `∑_(i=1)^n i` or `√(x+1)`.
 
 ### XML input
@@ -214,6 +215,7 @@ A picture can be written as more than one tree: `12` as one number or two, `sin`
 | LaTeX | `readLatex` | `writeLatex` | A TeX subset: the 388 commands in `LATEX_COMMANDS`, and the environments `matrix`, `pmatrix`, `bmatrix`, `Bmatrix`, `vmatrix`, `Vmatrix`, `cases` and `aligned` |
 | MathML | `readMathml` | `writeMathml` | Eigen's own output, plus the MathML that KaTeX, Temml, MathJax, Word for the web, Microsoft's OMML2MML and Wikipedia write, read as the picture it draws |
 | OMML | `readOmml` | `writeOmml` | Word's equation objects, read as Word shows them, tracked changes included |
+| StarMath | none | `writeStarMath` | LibreOffice's notation, in words ONLYOFFICE reads too |
 | Text | none | `writeText` | A one-line subset of UnicodeMath |
 
 LaTeX follows TeX where a user would notice: `%` starts a comment, `~` is a space, `\frac12` is ½, and `\left`, `\middle`, `\right`, `\big` and its family, `\not`, `\operatorname`, `\limits`, `\text`, `\color` and `\textcolor` all work. A colour is a hex value, `#RRGGBB`, or one of 22 names that CSS and LaTeX share.
