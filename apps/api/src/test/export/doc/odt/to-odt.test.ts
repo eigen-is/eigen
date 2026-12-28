@@ -197,7 +197,7 @@ describe('formats', () => {
     });
 });
 
-test('every style the file names is in it', () => {
+test('every style the file names is in it but the Frame of a rounded box', () => {
     const doc = docSchema().nodeFromJSON(buildAllFeaturesDocJson()).toJSON();
     const { content, styles } = write(doc.content, { media: buildAllFeaturesDocMedia() });
     const elements = [content, styles].flatMap(everyElement);
@@ -208,7 +208,8 @@ test('every style the file names is in it', () => {
             .map(([, value]) => value),
     );
     expect(named).toContain('Graphics');
-    expect(named.filter((name) => !defined.has(name))).toEqual([]);
+    // LibreOffice knows its own Frame.
+    expect(new Set(named.filter((name) => !defined.has(name)))).toEqual(new Set(['Frame']));
 });
 
 // Word and Google Docs hang a quote's bar and the space beside it, 13.25 pt, left of the paragraph's margin, and
@@ -875,6 +876,19 @@ describe('text boxes', () => {
             ['true', true],
             ['false', true],
         ]);
+    });
+
+    // LibreOffice draws the text of a shape in its styles only under a parent of its own name, Frame.
+    test('no style defines the Frame a rounded box names, as Google Docs opens no file where one does', () => {
+        const written = write([box({}, p('a')), box({ rounded: true }, p('b'))]);
+        const styles = [...all(written.content, 'style:style'), ...all(written.styles, 'style:style')];
+        const shape = present(all(written.content, 'draw:custom-shape')[0], 'shape');
+        const style = styles.find((each) => odfAttr(each, 'style:name') === odfAttr(shape, 'draw:style-name'));
+        expect(odfAttr(present(style, 'style'), 'style:parent-style-name')).toBe('Frame');
+        expect(styles.map((each) => odfAttr(each, 'style:name'))).not.toContain('Frame');
+        // A square one has a parent the file defines, without the border LibreOffice's Frame has.
+        const [frame] = all(written.content, 'draw:frame');
+        expect(stated(written, frame && odfAttr(frame, 'draw:style-name'), 'fo:border')).toBe('none');
     });
 
     test('the double outline of a rounded box is a single one, and counted', () => {
