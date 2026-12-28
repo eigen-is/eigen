@@ -435,13 +435,12 @@ function digitsCode(part: XmlElement, name: string | undefined): string | undefi
     const places = digitCount(part, 'number:decimal-places');
     const least = digitCount(part, 'number:min-integer-digits') ?? 0;
     const isGrouped = odfAttr(part, 'number:grouping') === 'true';
-    // Each text by the digits that follow it.
-    const texts = new Map(
-        odfChildren(part, 'number:embedded-text').map((text) => [
-            digitCount(text, 'number:position') ?? 0,
-            literalCode(xmlText(text)),
-        ]),
-    );
+    // The texts by the digits that follow them. A writer may state several for one place, which stand in order.
+    const texts = new Map<number, string>();
+    for (const text of odfChildren(part, 'number:embedded-text')) {
+        const position = digitCount(text, 'number:position') ?? 0;
+        texts.set(position, (texts.get(position) ?? '') + literalCode(xmlText(text)));
+    }
     if (name === 'number:number' && places === undefined && least <= 1 && !isGrouped && texts.size === 0)
         return 'General';
     const interval = digitCount(part, 'number:exponent-interval') ?? 1;
