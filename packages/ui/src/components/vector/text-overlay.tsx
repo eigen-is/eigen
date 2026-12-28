@@ -7,6 +7,7 @@ import { getFontFamily } from '@workspace/lib/constants/fonts';
 import type { Box } from '@workspace/lib/vector';
 import { getLineHeightPx, labelText, MAX_ARROW_LABEL_BYTES } from '@workspace/lib/vector';
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { isImeKey } from '../../hooks/is-ime-key';
 import { loadVectorFont } from './text-measure';
 
 type TextOverlayProps = {
@@ -149,8 +150,8 @@ export function TextOverlay({
                 loadFont(valueRef.current);
             }}
             onKeyDown={(e) => {
-                // Stopped, so the canvas doesn't also deselect. An Escape while an IME composes only ends that.
-                if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
+                // Stopped, so the canvas doesn't also deselect.
+                if (e.key === 'Escape' && !isImeKey(e.nativeEvent)) {
                     e.preventDefault();
                     e.stopPropagation();
                     commit();

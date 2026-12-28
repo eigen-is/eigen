@@ -38,6 +38,7 @@ import { FileDropOverlay } from '@workspace/ui/components/file-drop-overlay';
 import { Input } from '@workspace/ui/components/input';
 import { Toolbar, TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { OptionSelect } from '@workspace/ui/components/option-select';
+import { isImeKey } from '@workspace/ui/hooks/is-ime-key';
 import { useDialogOpen, useMenuOpen } from '@workspace/ui/hooks/use-dialog-open';
 import { useFileDropTarget } from '@workspace/ui/hooks/use-file-drop-target';
 import { useFilePasteTarget } from '@workspace/ui/hooks/use-file-paste-target';
@@ -493,10 +494,9 @@ export function EmailDraft({
                 // Enter would submit the form, which sends, with any modifier, and on a Mac Ctrl+Enter is not the send
                 // hotkey. Mod+Enter still sends, as the hotkey ignores defaultPrevented.
                 onKeyDown={(e) => {
-                    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
-                    if (!(e.target instanceof HTMLInputElement)) return;
+                    if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement)) return;
                     e.preventDefault();
-                    if (e.target.id === 'subject') focusBodyEditor(e.currentTarget);
+                    if (e.target.id === 'subject' && !isImeKey(e.nativeEvent)) focusBodyEditor(e.currentTarget);
                 }}
             >
                 <div className="space-y-1 app-gutter-x py-2 shrink-0">

@@ -173,6 +173,11 @@ test.each([
     const input = field(placeholder);
 
     await type(input, value);
+    // The Enter that finishes a Japanese word, as Safari sends it.
+    await act(async () =>
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true })),
+    );
+    expect(editor.state.doc.nodeAt(2)?.attrs[attribute]).not.toBe(value);
     await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
 
     expect(editor.state.doc.nodeAt(2)?.attrs[attribute]).toBe(value);
