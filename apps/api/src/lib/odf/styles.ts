@@ -22,7 +22,8 @@ type Lookup = {
     property(group: OdfName, ...names: OdfName[]): string | undefined;
 };
 
-// A style, its parents and the defaults of its family, nearest first. A name no style has gives the defaults alone.
+// A style, its parents and the defaults of its family, nearest first. A name no style has gives the root of the family,
+// if it has one, and the defaults.
 export type StyleChain = Lookup & {
     // The style and its parents, without the defaults, which have no name.
     styles: readonly OdfStyle[];
@@ -44,7 +45,12 @@ export type OdfStyles = {
     bundledFont(name: string): string | undefined;
 };
 
-export function odfStyles(part: XmlElement, stylesPart: XmlElement | undefined): OdfStyles {
+// `roots` names, by family, the common style that one without a parent builds on, where the format's programs have one.
+export function odfStyles(
+    part: XmlElement,
+    stylesPart: XmlElement | undefined,
+    roots: Readonly<Record<string, string>> = {},
+): OdfStyles {
     const elementsOf = (root: XmlElement | undefined, group: OdfName) => {
         const found = root && odfChild(root, group);
         return found ? odfElements(found) : [];
@@ -83,9 +89,11 @@ export function odfStyles(part: XmlElement, stylesPart: XmlElement | undefined):
 
     const chainOf = (family: string, own: OdfStyle | undefined, named: OdfStyle | undefined): StyleChain => {
         const styles: OdfStyle[] = [];
-        for (let at = own ?? named; at && styles.length < MAX_CHAIN; ) {
+        const root = common.get(`${family} ${roots[family]}`);
+        for (let at = own ?? named ?? root; at && styles.length < MAX_CHAIN; ) {
             styles.push(at);
-            at = common.get(`${family} ${odfAttr(at.element, 'style:parent-style-name')}`);
+            const parent = common.get(`${family} ${odfAttr(at.element, 'style:parent-style-name')}`);
+            at = parent ?? (root && !styles.includes(root) ? root : undefined);
         }
         const elements = styles.map(({ element }) => element);
         // A span takes what it leaves unsaid from the text around it, never from defaults of its own.

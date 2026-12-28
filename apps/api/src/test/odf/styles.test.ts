@@ -63,6 +63,25 @@ describe('a style and its parents', () => {
         expect(names).toEqual(['Heading 1', 'Kop 1']);
     });
 
+    test('one without a parent the file has builds on the root of its family, before the defaults', () => {
+        const common =
+            `<style:default-style style:family="paragraph">${weight('100')}</style:default-style>` +
+            style('Base', undefined, weight('bold')) +
+            style('Loose', undefined);
+        const names = ['P1', 'P2', 'P3', 'Loose', 'Base', 'missing'];
+        const automatic = style('P1', 'Loose') + style('P2', undefined) + style('P3', 'missing');
+        const parts = [parsed(contentPart('', automatic)), parsed(stylesPart(common))] as const;
+        const rooted = odfStyles(...parts, { paragraph: 'Base' });
+        expect(names.map((name) => weightOf(rooted, name))).toEqual(names.map(() => 'bold'));
+        expect(names.map((name) => weightOf(odfStyles(...parts), name))).toEqual([
+            ...['100', '100', '100', '100'],
+            'bold',
+            '100',
+        ]);
+        expect(rooted.chain('paragraph', 'Base').styles).toHaveLength(1);
+        expect(rooted.chain('text', 'P1').styles).toEqual([]);
+    });
+
     test('styles of another family are not found', () => {
         expect(stylesOf(style('P1', undefined), '').chain('text', 'P1').styles).toEqual([]);
     });
