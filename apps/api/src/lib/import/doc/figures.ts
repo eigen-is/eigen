@@ -39,11 +39,9 @@ export function pictureSize(
 export function placeAnchors(blocks: JSONContent[], normal: NormalStyle, levels: number): JSONContent[] {
     const walk = (node: JSONContent, indent: number, depth: number, quotes: number) => {
         if (PROSE_TEXTBLOCKS.includes(node.type ?? '')) {
-            const anchored = node.content?.filter(
-                (child) =>
-                    isFigureFrameNode(child.type) && isPositioned(readFigureFrameAttrs(child.attrs ?? {}).layout),
-            );
-            if (!anchored || anchored.length === 0) return;
+            const content = node.content ?? [];
+            const anchored = content.filter(isAnchored);
+            if (anchored.length === 0) return;
             const contained = depth > 0 || quotes > 0;
             for (const { attrs } of anchored) {
                 if (!attrs) continue;
@@ -55,7 +53,7 @@ export function placeAnchors(blocks: JSONContent[], normal: NormalStyle, levels:
                 attrs['offsetX'] = placed.offsetX;
                 attrs['offsetY'] = placed.offsetY;
             }
-            node.content = [...anchored, ...(node.content ?? []).filter((child) => !anchored.includes(child))];
+            node.content = [...anchored, ...content.filter((child) => !isAnchored(child))];
             return;
         }
         const item = node.type === 'listItem' || node.type === 'taskItem';
@@ -67,6 +65,9 @@ export function placeAnchors(blocks: JSONContent[], normal: NormalStyle, levels:
     for (const block of blocks) walk(block, 0, 0, 0);
     return blocks;
 }
+
+const isAnchored = (node: JSONContent): boolean =>
+    isFigureFrameNode(node.type) && isPositioned(readFigureFrameAttrs(node.attrs ?? {}).layout);
 
 // Never -0, which a stored doc would keep apart from 0.
 function wholePx(px: number): number {
@@ -98,8 +99,7 @@ const holdsOnlyFrames = (inlines: JSONContent[]): boolean =>
 // one beside text keeps its role.
 export const isInFlowFigure = (node: JSONContent): boolean => node.type !== 'textBox' && isInFlowFrame(node);
 
-const isInFlowFrame = (node: JSONContent): boolean =>
-    isFigureFrameNode(node.type) && !isPositioned(readFigureFrameAttrs(node.attrs ?? {}).layout);
+const isInFlowFrame = (node: JSONContent): boolean => isFigureFrameNode(node.type) && !isAnchored(node);
 
 // An equation is set off from the text and equations beside it by a space where none is.
 export function inlineText(nodes: JSONContent[]): string {
