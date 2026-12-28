@@ -2,7 +2,7 @@
 // border on it, so the odp reader reads back one element. A frame has square corners.
 
 import type { VectorImageElement } from '@workspace/lib/vector';
-import { cornerRadius, fitCrop, isBordered, normalizeAngle, parseCrop } from '@workspace/lib/vector';
+import { cornerRadius, fitCrop, isBordered, normalizeAngle, parseCrop, serializeCrop } from '@workspace/lib/vector';
 import { naturalSize } from '../../../core/image-size';
 import { boxAttributes, clipAttribute, imagesXml, strokeAttributes } from '../../../odf/drawing';
 import { percentOf } from '../../../odf/odf';
@@ -21,6 +21,8 @@ export function pictureXml(el: VectorImageElement, deck: Deck, opacity: number):
     }
     const crop = parseCrop(el.crop) ?? fitCrop(el.objectFit, image.media, el);
     const natural = naturalSize(new Uint8Array(image.media.data));
+    // A crop is a length here, so a picture without a size of its own, such as some SVGs, shows whole.
+    if (crop && !natural && serializeCrop(crop) !== '') deck.lost('crops-dropped', el);
     // LibreOffice mirrors a picture across alone, so one upside down is half a turn of one mirrored across.
     const mirrored = el.flipH !== el.flipV;
     const box = { ...inPoints(el, deck), angle: normalizeAngle(el.angle + (el.flipV ? 180 : 0)) };
