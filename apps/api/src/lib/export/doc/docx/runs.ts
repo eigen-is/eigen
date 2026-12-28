@@ -3,18 +3,17 @@
 // paragraph writes its runs through runsXml. Any complex field is built here too, such as a table of contents.
 
 import type { JSONContent } from '@tiptap/core';
-import { EIGEN_FONT_NAMES, getFontName, readFontSize } from '@workspace/lib/constants/fonts';
 import { readPageNumberKind } from '@workspace/lib/docs/eigendoc';
 import { escapeXml, escapeXmlText } from '@workspace/lib/xml';
 import { writeOmml } from '@workspace/math';
-import { cssColorToHex, isTransparentCssColor } from '../../../document/colors';
 import { readStoredEquation } from '../../../document/equation';
-import { cssPt, DEFAULT_HIGHLIGHT, halfPoints, QUOTE_LOOK, SMALL_LOOK, twips } from '../../../document/looks';
+import { cssPt, halfPoints, QUOTE_LOOK, SMALL_LOOK, twips } from '../../../document/looks';
 import { proseValue } from '../../../document/prose-css';
 import { uriReference } from '../../../ooxml/opc';
 import type { StyleId } from '../../../ooxml/wordml';
 import { PAGE_NUMBER_FIELDS } from '../../../ooxml/wordml';
 import { exportedLink } from '../links';
+import { highlightFill, storedTextStyle } from '../marks';
 import { useFace } from './fonts';
 import type { Context } from './package';
 
@@ -211,27 +210,19 @@ const MARKS = new Map<string, (attrs: Record<string, unknown>, context: Context)
     ],
     [
         'textStyle',
-        ({ color, fontFamily, fontSize, caps }) => {
-            const name = typeof fontFamily === 'string' ? getFontName(fontFamily) : undefined;
-            const size = readFontSize(fontSize);
+        (attrs) => {
+            const { color, font, sizePt, caps } = storedTextStyle(attrs);
             return {
-                color: colorOf(color),
-                font: name && EIGEN_FONT_NAMES.includes(name) ? name : undefined,
+                color,
+                font,
                 caps: caps === 'all' || undefined,
                 smallCaps: caps === 'small' || undefined,
                 // Only a size of its own, or it would unset Small's before it.
-                ...(size !== undefined && { size: halfPoints(size) }),
+                ...(sizePt !== undefined && { size: halfPoints(sizePt) }),
             };
         },
     ],
-    // A transparent color shades nothing; no color, or one Office can't spell (a named one), is the UA's yellow <mark>.
-    [
-        'highlight',
-        ({ color }) =>
-            typeof color === 'string' && isTransparentCssColor(color)
-                ? {}
-                : { shading: colorOf(color) ?? DEFAULT_HIGHLIGHT },
-    ],
+    ['highlight', (attrs) => ({ shading: highlightFill(attrs) })],
     // The w:hyperlink around the runs carries it.
     ['link', () => ({})],
     // A comment writes nothing; its text stays.
@@ -246,8 +237,4 @@ function runProps(marks: NonNullable<JSONContent['marks']>, linked: boolean, con
         props = { ...props, ...write(mark.attrs ?? {}, context) };
     }
     return props;
-}
-
-function colorOf(value: unknown): string | undefined {
-    return typeof value === 'string' ? cssColorToHex(value) : undefined;
 }
