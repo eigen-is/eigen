@@ -29,10 +29,6 @@ The document first stores a temporary name, so a second write must follow. Each 
 - [ ] **Store the final file name at once and drop the sweep** (M, read, decided by the owner in [ROADMAP.md](ROADMAP.md#nothing-typed-or-uploaded-gets-lost)): The sweep removes a colleague's upload that takes over a minute, for everyone. About -115 lines in Docs, Slides and Vector. Three things to solve in the plan: a download must keep the original file name, a colleague sees "missing" during the upload and may delete the picture, and a failed upload must still be removed. The way out if that gets big: insert the picture after its upload, as Sheets does, where it appears later and is lost when its footnote closes first.
 - [ ] **If that has to wait, delete only the sweep** (S, read): `use-zombie-media-sweep.ts`, its two callers and its test, about -180 lines. A tab closed during an upload then leaves a loader or an empty box until someone deletes it, which is better than losing a colleague's picture.
 
-## Round 4: Storage, backup and search
-
-- [ ] **Three copies of "read the size of a closed database" become one** (XS, read): about -15 lines.
-
 ## Round 5: Accounts and access
 
 - [ ] **SCIM and SSO know a person by the same id** (S–M, tried in part): Step 2 of [the sign-in proposal](proposals/PROPOSAL_SIGN_IN.md). SCIM is new in 0.6.0. Where the login system sends the same id to both, this closes two of the three cases in the roadmap's row about a leaver whose account stays active; a domain that is no longer proven and Entra stay open. Pocket ID would also need a real answer to `GET /scim/v2/Users` to find the people it deleted. That list is empty on purpose, so that the key can't read who is on the server ([SSO.md](SSO.md)), so it is the owner's choice.

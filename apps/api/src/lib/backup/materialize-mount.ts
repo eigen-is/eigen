@@ -14,6 +14,7 @@ import { PATHS } from '../config/paths';
 import { ApiError } from '../core/errors';
 import { isGone } from '../core/local-filesystem';
 import type { DatabaseConfig, SchemaType } from '../core/managed-database';
+import { openToCheck } from '../core/managed-database';
 import { eventLoopTurn } from '../core/stream';
 import { MOUNT_DB_CONFIG } from '../mount/db-config';
 import { buildStorageKey } from '../mount/names';
@@ -225,14 +226,6 @@ export function containerDatabasesIn(homeDir: string, mountIds: readonly string[
 export function movePath(from: string, to: string): void {
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.renameSync(from, to);
-}
-
-// Read-write because a closed WAL database has no -shm and a read-only open fails.
-// It waits out a writer as long as the API does, so a busy database is not read as damaged.
-export function openToCheck(filePath: string): Database {
-    const db = new Database(filePath, { readwrite: true, create: false });
-    db.run('PRAGMA busy_timeout = 5000;');
-    return db;
 }
 
 // A file SQLite cannot read throws, and that is a verdict, returned as what SQLite said.

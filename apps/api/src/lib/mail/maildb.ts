@@ -2,8 +2,6 @@
 // over it. The message itself stays in the maildir. The index keeps what lists and search need, such as the sender,
 // the subject, the flags and the text. The Maildir store uses it for everything it reads and writes there.
 
-import { Database } from 'bun:sqlite';
-import * as fs from 'node:fs';
 import { MAIL_PREVIEW_MAX_LENGTH } from '@workspace/lib/constants/mail';
 import { MAILBOX_JUNK, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
 import type { EmailFlags, EmailSummary } from '@workspace/lib/types/mail';
@@ -13,6 +11,7 @@ import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { PATHS } from '../config/paths';
 import { sanitizeFtsQuery } from '../core';
 import type { ManagedDatabase } from '../core/managed-database';
+import { sizeUnopenedDatabase } from '../core/managed-database';
 import type { Home } from '../home';
 import { MAIL_DB_CONFIG } from './db-config';
 import type { MailSearchOptions } from './mail-store';
@@ -20,18 +19,9 @@ import * as schema from './schema';
 
 const TOTAL_SIZE = 'SELECT COALESCE(SUM(size), 0) AS total FROM emails';
 
-// What MailDB.size() answers, for a mail.db nobody has opened. Read-write on purpose: a WAL database nobody holds open
-// has no -shm beside it, and a read-only open of one fails outright.
+// What MailDB.size() answers, for a mail.db nobody has opened.
 export function readMailIndexSize(dbPath: string): number {
-    if (!fs.existsSync(dbPath)) return 0;
-    const db = new Database(dbPath, { readwrite: true, create: false });
-    try {
-        db.run('PRAGMA busy_timeout = 5000;');
-        const row = db.query<{ total: number }, []>(TOTAL_SIZE).get();
-        return row?.total ?? 0;
-    } finally {
-        db.close();
-    }
+    return sizeUnopenedDatabase(dbPath, (db) => db.query<{ total: number }, []>(TOTAL_SIZE).get()?.total ?? 0);
 }
 
 // Left out of a default search. A search can still name them.

@@ -12,7 +12,7 @@ import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { user } from '../../../auth-schema';
 import { describeError } from '../backup/errors';
-import { mountIdsIn, openToCheck, schemaVersionOf } from '../backup/materialize-mount';
+import { mountIdsIn, schemaVersionOf } from '../backup/materialize-mount';
 import { isRestoreStagingName, parseSafetyCopyName } from '../backup/paths';
 import { CALENDAR_DB_CONFIG } from '../calendar/db-config';
 import { calendars } from '../calendar/schema';
@@ -28,7 +28,7 @@ import {
 import { changedMailDomain, getMailDomain, isMemberDomainAddress } from '../config/server-config';
 import { isGone } from '../core/local-filesystem';
 import type { DatabaseConfig, SchemaType } from '../core/managed-database';
-import { openLocalDatabase } from '../core/managed-database';
+import { openLocalDatabase, openToCheck } from '../core/managed-database';
 import { mountDbConfig } from '../mount/db-config';
 import { oldSheets, paths } from '../mount/schema';
 import { notificationCenterDbConfig } from '../notification-center/db-config';
