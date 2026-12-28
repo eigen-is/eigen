@@ -35,6 +35,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 ### Changed
 
 - **Spreadsheets after the update (breaking)** — a spreadsheet converts to a new format once someone opens it, and an older Eigen then shows it as unreadable. A recent edit from before the update that touched a rule or a link is lost whole, its cell changes too, also in an older version you restore
+- **Chats on S3 storage (breaking)** — an older Eigen can't open a chat or comment thread that someone opened after the update, until you update again. No message is lost
 - **No Eigen password with SSO (breaking)** — a member's SSO sign-in removes their Eigen password and 2FA. The update does so for members who already use SSO, and signs them out. Delete an unused sign-in provider first, or its members need a password reset. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Speed** — big workbooks, long chats, big folders in Drive, big drawings, long decks and long docs are smoother to work in, long docs also while others type. Mail and Drive build up in fewer steps, and menus open at once, without a fade
 - **Previews in Drive** — the details beside the list no longer go blank between two files. In Quick preview, an arrow key shows the next photo sooner, and seeks in a film or sound you clicked

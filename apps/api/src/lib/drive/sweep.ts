@@ -102,8 +102,8 @@ async function sweepParts(
     for (const thread of keptThreads) await sweepParts(drive, mount, thread, cutoff, written);
 }
 
-// The files a thread's messages name, a deleted message's included. An attachment is a file in the thread's media
-// folder when it is a string, and a Drive reference otherwise.
+// The files a thread's messages name. An attachment is a file in the thread's media folder when it is a string, and a
+// Drive reference otherwise.
 async function attachmentNames(mount: Mount, thread: DrivePath): Promise<string[]> {
     const dataDb = await mount.getChildByName(thread.id, CONTAINER_DATA_DB);
     if (!dataDb) throw new Error(`${thread.id}: data.db missing`);
