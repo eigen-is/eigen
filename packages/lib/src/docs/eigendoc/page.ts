@@ -35,8 +35,6 @@ export const PAPER_SIZES = [
     { name: 'B5', width: 176, height: 250 },
 ] as const;
 
-type PaperSizeName = (typeof PAPER_SIZES)[number]['name'];
-
 export const DEFAULT_PAGE_SETUP: PageSetup = {
     width: A4.width,
     height: A4.height,
@@ -48,22 +46,12 @@ export const DEFAULT_PAGE_SETUP: PageSetup = {
     pageless: false,
 };
 
-// The paper a page is cut from, either way round. Within 1 mm, because Word stores the page in twips.
-export function matchPaperSize({ width, height }: Pick<PageSetup, 'width' | 'height'>): PaperSizeName | undefined {
-    const near = (a: number, b: number) => Math.abs(a - b) <= 1;
-    return PAPER_SIZES.find(
-        (paper) =>
-            (near(width, paper.width) && near(height, paper.height)) ||
-            (near(width, paper.height) && near(height, paper.width)),
-    )?.name;
-}
-
 // The doc's Y.Map root holding its page, one number in mm per key, so two people changing different margins merge.
 export const PAGE_ROOT = 'page';
 
 // Word's largest page is 22 inches. A page sized from collaborator data or a docx would otherwise reach the editor's
 // layout math, WeasyPrint's @page and the docx unbounded.
-const MIN_PAPER_MM = 50;
+export const MIN_PAPER_MM = 50;
 export const MAX_PAPER_MM = 558.8;
 // The least text column and text height the margins leave.
 export const MIN_TEXT_MM = 25;

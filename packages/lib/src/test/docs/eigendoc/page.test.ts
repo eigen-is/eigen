@@ -6,7 +6,6 @@ import {
     cmText,
     DEFAULT_PAGE_SETUP,
     MIN_TEXT_MM,
-    matchPaperSize,
     mmToPx,
     PAGE_ROOT,
     PAPER_SIZES,
@@ -124,18 +123,6 @@ describe('page setup', () => {
             ['B4', 250, 353],
             ['B5', 176, 250],
         ]);
-        expect(matchPaperSize(DEFAULT_PAGE_SETUP)).toBe('A4');
-    });
-
-    test('a page matches its paper within 1 mm, either way round, and a custom size matches none', () => {
-        const page = (width: number, height: number): PageSetup => ({ ...DEFAULT_PAGE_SETUP, width, height });
-        expect(matchPaperSize(page(215.9, 279.4))).toBe('Letter');
-        expect(matchPaperSize(LANDSCAPE)).toBe('A4');
-        // Word stores Letter as 12240 × 15840 twips, A4 as 11906 × 16838: neither is exact in mm.
-        expect(matchPaperSize(page(215.9 + 0.9, 279.4 - 0.9))).toBe('Letter');
-        expect(matchPaperSize(page(210.02, 297.04))).toBe('A4');
-        expect(matchPaperSize(page(211.1, 297))).toBeUndefined();
-        expect(matchPaperSize(page(148, 105))).toBeUndefined();
     });
 });
 

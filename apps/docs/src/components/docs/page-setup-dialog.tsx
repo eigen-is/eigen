@@ -5,8 +5,9 @@
 import type { PageMargin, PageSetup } from '@workspace/lib/docs/eigendoc';
 import {
     cmText,
+    MAX_PAPER_MM,
+    MIN_PAPER_MM,
     MIN_TEXT_MM,
-    matchPaperSize,
     PAPER_SIZES,
     pageRecord,
     readCm,
@@ -15,13 +16,12 @@ import {
 import type { DocsTextWidth } from '@workspace/lib/types/settings';
 import { DOCS_TEXT_WIDTHS } from '@workspace/lib/types/settings';
 import { Checkbox } from '@workspace/ui/components/checkbox';
+import { CmInput } from '@workspace/ui/components/cm-input';
 import { Field, FieldDescription, FieldError, FieldLabel, FieldLegend, FieldSet } from '@workspace/ui/components/field';
 import type { DialogProps } from '@workspace/ui/components/form-dialog';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
-import { Input } from '@workspace/ui/components/input';
 import { Label } from '@workspace/ui/components/label';
-import { OptionSelect } from '@workspace/ui/components/option-select';
-import { numberAtStep } from '@workspace/ui/components/properties-panel';
+import { isPageSizeInRange, PageSizeFields } from '@workspace/ui/components/page-size-fields';
 import { RadioGroup, RadioGroupItem } from '@workspace/ui/components/radio-group';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@workspace/ui/components/tabs';
 import { useId, useState } from 'react';
@@ -43,18 +43,8 @@ const MARGIN_FIELDS: { side: keyof PageMargin; label: string }[] = [
     { side: 'right', label: 'Right' },
 ];
 
-const CUSTOM = 'Custom';
-
-// The cm fields step by 0.01 and show that many decimals while nobody types in them, as Google's 2.00 cm. What is
-// typed stays as typed until the field is left.
-const CM_STEP = 0.01;
-const CM_DECIMALS = 2;
-
 // Margins to 0.01 cm, as Google shows 0.75 in as 1.91 cm.
-const marginText = (mm: number) => cmText(mm, CM_DECIMALS);
-// Portrait first, as Google lists every paper.
-const paperLabel = (name: string, width: number, height: number) =>
-    `${name} (${(Math.min(width, height) / 10).toFixed(1)} cm × ${(Math.max(width, height) / 10).toFixed(1)} cm)`;
+const marginText = (mm: number) => cmText(mm, 2);
 
 // Google Docs' Page setup without Apply to, Page color and Set as default: a doc has one page and no page color.
 export function PageSetupDialog({ open, onOpenChange, onCloseAutoFocus, ...form }: DialogProps & PageSetupFormProps) {
@@ -81,14 +71,6 @@ function PageSetupForm({ setup, canWrite, onSetupChange, textWidth, onTextWidthC
         left: marginText(initial.margin.left),
     });
 
-    const papers = [
-        ...PAPER_SIZES.map(({ name, width, height }) => ({ value: name, label: paperLabel(name, width, height) })),
-        ...(matchPaperSize(initial)
-            ? []
-            : [{ value: CUSTOM, label: paperLabel(CUSTOM, initial.width, initial.height), disabled: true }]),
-    ];
-
-    const landscape = paper.width > paper.height;
     // An untouched field keeps the stored size, not its rounding.
     const margin = (side: keyof PageMargin) =>
         text[side] === marginText(initial.margin[side]) ? initial.margin[side] : readCm(text[side]);
@@ -101,7 +83,7 @@ function PageSetupForm({ setup, canWrite, onSetupChange, textWidth, onTextWidthC
     // Valid is what the stored page would read back unchanged.
     const read = readPageSetup(pageRecord(candidate));
     const invalid = (side: keyof PageMargin) => read.margin[side] !== candidate.margin[side];
-    const valid = !MARGIN_FIELDS.some(({ side }) => invalid(side));
+    const marginsValid = !MARGIN_FIELDS.some(({ side }) => invalid(side));
     const errorId = useId();
     const changed =
         pageless !== initial.pageless ||
@@ -112,20 +94,13 @@ function PageSetupForm({ setup, canWrite, onSetupChange, textWidth, onTextWidthC
     const widthShown = pageless && width !== undefined && onTextWidthChange !== undefined;
     const editable = canWrite || widthShown;
 
-    const turn = (size: { width: number; height: number }, toLandscape: boolean) =>
-        setPaper(
-            size.width > size.height === toLandscape
-                ? { width: size.width, height: size.height }
-                : { width: size.height, height: size.width },
-        );
-
     return (
         <FormDialogForm
             submitLabel="Apply"
             changed={changed}
             readOnly={!editable}
             onSubmit={() => {
-                if (!valid) return false;
+                if (!marginsValid || !isPageSizeInRange(paper, MIN_PAPER_MM, MAX_PAPER_MM)) return false;
                 if (canWrite) onSetupChange(initial, candidate);
                 if (widthShown && width !== textWidth) onTextWidthChange(width);
             }}
@@ -144,40 +119,15 @@ function PageSetupForm({ setup, canWrite, onSetupChange, textWidth, onTextWidthC
                 </p>
                 <TabsContent value={PAGES} className="pt-4">
                     <div className="grid gap-6 sm:grid-cols-2">
-                        <div className="flex flex-col gap-6">
-                            <FieldSet>
-                                <FieldLegend>Orientation</FieldLegend>
-                                <RadioGroup
-                                    value={landscape ? 'landscape' : 'portrait'}
-                                    onValueChange={(value) => turn(paper, value === 'landscape')}
-                                    disabled={!canWrite}
-                                >
-                                    <div className="flex items-center gap-2">
-                                        <RadioGroupItem value="portrait" id="page-setup-portrait" />
-                                        <Label htmlFor="page-setup-portrait">Portrait</Label>
-                                    </div>
-                                    <div className="flex items-center gap-2">
-                                        <RadioGroupItem value="landscape" id="page-setup-landscape" />
-                                        <Label htmlFor="page-setup-landscape">Landscape</Label>
-                                    </div>
-                                </RadioGroup>
-                            </FieldSet>
-
-                            <Field>
-                                <FieldLabel htmlFor="page-setup-paper">Paper size</FieldLabel>
-                                <OptionSelect
-                                    id="page-setup-paper"
-                                    value={matchPaperSize(paper) ?? CUSTOM}
-                                    onChange={(name) => {
-                                        const size = PAPER_SIZES.find((p) => p.name === name);
-                                        if (size) turn(size, landscape);
-                                    }}
-                                    options={papers}
-                                    disabled={!canWrite}
-                                    className="w-full"
-                                />
-                            </Field>
-                        </div>
+                        <PageSizeFields
+                            label="Paper size"
+                            size={paper}
+                            onSizeChange={setPaper}
+                            presets={PAPER_SIZES}
+                            min={MIN_PAPER_MM}
+                            max={MAX_PAPER_MM}
+                            disabled={!canWrite}
+                        />
 
                         <FieldSet className="gap-3">
                             <FieldLegend>Margins (centimeters)</FieldLegend>
@@ -194,7 +144,7 @@ function PageSetupForm({ setup, canWrite, onSetupChange, textWidth, onTextWidthC
                                     />
                                 </Field>
                             ))}
-                            {!valid && (
+                            {!marginsValid && (
                                 <FieldError id={errorId}>
                                     Margins must be 0 cm or more and leave at least {cmText(MIN_TEXT_MM, 1)} cm for the
                                     text.
@@ -336,38 +286,5 @@ function HeadersAndFootersForm({ setup, onSetupChange }: HeadersAndFootersFormPr
                 </FieldSet>
             </div>
         </FormDialogForm>
-    );
-}
-
-type CmInputProps = {
-    id: string;
-    value: string;
-    onValueChange: (value: string) => void;
-    disabled?: boolean;
-    invalid: boolean;
-    // The message under the fields that says why.
-    errorId: string;
-};
-
-function CmInput({ id, value, onValueChange, disabled, invalid, errorId }: CmInputProps) {
-    const [typing, setTyping] = useState(false);
-    const number = Number(value);
-    const shown = typing || value.trim() === '' || !Number.isFinite(number) ? value : numberAtStep(number, CM_STEP);
-    return (
-        <Input
-            id={id}
-            type="number"
-            step={CM_STEP}
-            className="w-24"
-            value={shown}
-            onChange={(e) => {
-                setTyping(true);
-                onValueChange(e.target.value);
-            }}
-            onBlur={() => setTyping(false)}
-            disabled={disabled}
-            aria-invalid={invalid || undefined}
-            aria-describedby={invalid ? errorId : undefined}
-        />
     );
 }
