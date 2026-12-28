@@ -373,6 +373,38 @@ describe('notes', () => {
     });
 });
 
+describe('an equation', () => {
+    const equation = (display = false) => ({ type: 'equation', attrs: { mathml: '<math><mi>x</mi></math>', display } });
+    const lines = ({ content }: Written) =>
+        all(content, 'text:p').map((line) => [textOf(line), all(line, 'draw:object').length]);
+
+    test('a displayed one takes a line of its own between the text around it', () => {
+        const written = write([{ type: 'paragraph', content: [text('a'), equation(true), text('b'), equation()] }]);
+        expect(lines(written)).toEqual([
+            ['a', 0],
+            ['', 1],
+            ['b', 1],
+        ]);
+        const middle = all(written.content, 'text:p')[1];
+        expect(stated(written, middle && odfAttr(middle, 'text:style-name'), 'fo:text-align')).toBe('center');
+        expect(written.warnings).toEqual([]);
+    });
+
+    test('each object has a folder of its own, whatever it shows', () => {
+        const chart = { type: 'chart', attrs: { ...newChartSpecParts(fileSample('line')), ...FLAT_CHART_LOOK } };
+        const { content } = write([{ type: 'paragraph', content: [equation(), chart, equation()] }]);
+        const links = all(content, 'draw:object').map((object) => odfAttr(object, 'xlink:href'));
+        expect(links).toEqual(['./Object 1', './Object 2', './Object 3']);
+    });
+
+    test('past what a file holds one is its text, counted, so that Eigen opens the file again', () => {
+        const content = Array.from({ length: 1700 }, () => equation());
+        const written = write([{ type: 'paragraph', content }]);
+        expect(lines(written)).toEqual([['x'.repeat(33), 1667]]);
+        expect(written.warnings).toEqual([{ code: 'blocks-flattened', count: 33 }]);
+    });
+});
+
 describe('a table of contents', () => {
     const h = (level: number, value: string) => ({ type: 'heading', attrs: { level }, content: [text(value)] });
     const toc = (attrs = {}) => ({ type: 'tableOfContents', attrs });
@@ -831,38 +863,18 @@ test('a link no browser may follow is written as its text', () => {
     expect(all(content, 'text:p').map(textOf)).toEqual(['aaa']);
 });
 
-describe('what the odt does not carry yet', () => {
-    test('a doc with everything keeps its text and counts what it lost', () => {
-        const doc = docSchema().nodeFromJSON(buildAllFeaturesDocJson());
-        const { content, warnings } = write(doc.toJSON().content, { media: buildAllFeaturesDocMedia() });
-        const [body] = all(content, 'office:text');
-        const written = bare(textOf(present(body, 'body')));
-        const missing: string[] = [];
-        doc.descendants((node) => {
-            if (node.isText && !written.includes(bare(node.text ?? ''))) missing.push(node.text ?? '');
-        });
-        expect(missing).toEqual([]);
-        expect(warnings.map(({ code }) => code).toSorted()).toEqual(['blocks-flattened']);
-    });
-
-    test('blocks and text where the schema allows none still come out', () => {
-        const loose = [text('a'), { type: 'bulletList', content: [p('b')] }, { type: 'paragraph', content: [p('c')] }];
-        const { content } = write([
-            { type: 'listItem', content: loose },
-            { type: 'unknown', content: [text('d')] },
-        ]);
-        const [body] = all(content, 'office:text');
-        expect(textOf(present(body, 'body'))).toBe('abcd');
-    });
+test('blocks and text where the schema allows none still come out', () => {
+    const loose = [text('a'), { type: 'bulletList', content: [p('b')] }, { type: 'paragraph', content: [p('c')] }];
+    const { content } = write([
+        { type: 'listItem', content: loose },
+        { type: 'unknown', content: [text('d')] },
+    ]);
+    const [body] = all(content, 'office:text');
+    expect(textOf(present(body, 'body'))).toBe('abcd');
 });
 
 function textOf(element: XmlElement): string {
     return element.children
         .map((child) => (typeof child === 'string' ? child : 'children' in child ? textOf(child) : ''))
         .join('');
-}
-
-// Spaces and tabs are elements in an odt.
-function bare(value: string): string {
-    return value.replace(/\s/g, '');
 }

@@ -514,3 +514,72 @@ describe('charts', () => {
         expect(() => readParts({ body: p(frame(object)).repeat(600), ...parts })).toThrow('too large');
     });
 });
+
+describe('equations', () => {
+    const X = '<mi>x</mi>';
+    const math = (content: string, attributes = '') =>
+        `<math xmlns="http://www.w3.org/1998/Math/MathML"${attributes}>${content}</math>`;
+    const formula = frame('<draw:object xlink:href="./Object 1"/>');
+    const partsOf = (content: string): OdtParts => ({
+        manifest: chartEntry('Object 1/', 'formula'),
+        files: [chartFile(content)],
+    });
+    // Each paragraph's inline nodes: its text, and an equation as its MathML, in brackets where it is displayed.
+    const shown = (body: string, content = math(X)) => {
+        const { doc, warnings } = readParts({ body, automatic: AUTOMATIC, ...partsOf(content) });
+        const json: JSONContent = doc.toJSON();
+        const lines = (json.content ?? []).map(({ content = [] }) =>
+            content.map(({ text, attrs }) => {
+                const mathml = String(attrs?.['mathml']).replace(/<math[^>]*>|<\/math>/g, '');
+                return text ?? (attrs?.['display'] ? `[${mathml}]` : mathml);
+            }),
+        );
+        return { lines, attrs: json.content?.[0]?.attrs, warnings };
+    };
+
+    test.each([
+        ['a prefix of its own', '<m:math xmlns:m="http://www.w3.org/1998/Math/MathML"><m:mi>x</m:mi></m:math>'],
+        [
+            "LibreOffice's own notation beside it",
+            math(`<semantics>${X}<annotation encoding="StarMath 5.0">x</annotation></semantics>`),
+        ],
+    ])('one stands in its line: %s', (_name, content) => {
+        expect(shown(p(`a ${formula} b`), content)).toMatchObject({ lines: [['a ', X, ' b']], warnings: [] });
+    });
+
+    test('one called displayed is so where it is alone in its paragraph, which centers it', () => {
+        const displayed = math(X, ' display="block"');
+        expect(shown(p(` ${formula}`, 'Middle'), displayed)).toMatchObject({
+            lines: [[`[${X}]`]],
+            attrs: { textAlign: null },
+        });
+        expect(shown(p(`a ${formula}`), displayed).lines).toEqual([['a ', X]]);
+        expect(shown(p(formula + formula), displayed).lines).toEqual([[X, X]]);
+        expect(shown(p(formula, 'Middle'))).toMatchObject({ lines: [[X]], attrs: { textAlign: 'center' } });
+    });
+
+    test('one of more parts than an equation holds is its text', () => {
+        const content = math(
+            `<semantics><mrow>${'<mi>xy</mi> '.repeat(2001)}</mrow><annotation>gone</annotation></semantics>`,
+        );
+        const { lines, warnings } = shown(p(`a ${formula} b`), content);
+        expect([lines, warnings]).toEqual([[[`a ${'xy '.repeat(2001)}b`]], []]);
+    });
+
+    test.each([
+        ['that is damaged', '<math'],
+        ['that holds something else', chartContent()],
+        ['nested past what an equation holds, without text', math('<mrow>'.repeat(40) + '</mrow>'.repeat(40))],
+    ])('one %s is left out and counted', (_name, content) => {
+        const { lines, warnings } = shown(p(`a${formula}b`), content);
+        expect([lines, warnings]).toEqual([[['ab']], [{ code: 'objects-dropped', count: 1 }]]);
+    });
+
+    test.each([
+        ['a large one', math(X.repeat(3000)), 1500],
+        ['one of parts nobody shows', math(`<mrow>${'<none/>'.repeat(100_000)}</mrow>`), 1500],
+    ])('%s in many frames refuses the file before each is read', (_name, content, frames) => {
+        const body = p(formula.repeat(100)).repeat(frames / 100);
+        expect(() => readParts({ body, ...partsOf(content) })).toThrow('too large');
+    });
+});

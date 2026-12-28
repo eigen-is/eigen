@@ -26,7 +26,8 @@ type Package = {
     // The export's one highlighter, so its code blocks share one budget.
     highlight: CodeHighlighter;
     images: PackageImages;
-    charts: OdfPackageFile[];
+    // The objects its frames show, its charts and its equations.
+    objects: OdfPackageFile[];
     // What its tables of contents list.
     outline: BodyOutline;
     // How many notes it wrote.

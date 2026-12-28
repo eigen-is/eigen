@@ -163,20 +163,20 @@ function textblockOf(node: JSONContent, context: Context): Block[] {
     const { before, after: below } = spacingOf(context, kind, format);
     const pieces = piecesOf(content, context);
     // A heading that a figure splits is one in the navigator.
-    const headed = type === 'heading' ? pieces.findIndex((piece) => !frameInFlow(piece, context)) : -1;
+    const headed = type === 'heading' ? pieces.findIndex((piece) => !aloneIn(piece, context)) : -1;
     const number = context.pkg.outline.numbers.get(node);
     return pieces.map((piece, index) => {
         const [first, last] = [index === 0, index === pieces.length - 1];
-        const figure = frameInFlow(piece, context);
+        const alone = aloneIn(piece, context);
         // The pieces share the space around the textblock, with none between them, and its first line its indent. The
         // style comes before what the piece holds, whose blocks have styles too.
         const style = paragraphStyle(
             { ...context, closing: last ? context.closing : 0, ends: last && context.ends },
-            figure ? (isHanging(figure) ? SPACER : PARAGRAPH) : kind,
+            alone ? (isHanging(alone) ? SPACER : PARAGRAPH) : kind,
             {
                 ...format,
                 ...(!first && { firstLine: undefined }),
-                ...(figure && figureLook(figure)),
+                ...(alone && aloneLook(alone)),
                 before: first ? before : 0,
                 after: last ? below : 0,
             },
@@ -190,18 +190,21 @@ function textblockOf(node: JSONContent, context: Context): Block[] {
     });
 }
 
-const isFrameInFlow = ({ type, attrs }: JSONContent, context: Context) =>
-    isFigureFrameNode(type) && isInFlow(readFigureFrameAttrs(attrs ?? {}), context);
+// A figure in the flow or a displayed equation, which the editor gives a line of its own.
+const isAlone = ({ type, attrs }: JSONContent, context: Context) =>
+    isFigureFrameNode(type) ? isInFlow(readFigureFrameAttrs(attrs ?? {}), context) : isDisplayed({ type, attrs });
 
-const frameInFlow = (piece: JSONContent[], context: Context) => piece.find((node) => isFrameInFlow(node, context));
+const isDisplayed = ({ type, attrs }: JSONContent) => type === 'equation' && attrs?.['display'] === true;
 
-// The paragraphs that write a textblock: a figure in the flow has one of its own, as the editor gives it a line. What
-// floats beside or over the text stays with the text, or goes with the figure where there is none.
+const aloneIn = (piece: JSONContent[], context: Context) => piece.find((node) => isAlone(node, context));
+
+// The paragraphs that write a textblock: what has a line of its own has one. What floats beside or over the text stays
+// with the text, or goes with the figure where there is none.
 function piecesOf(content: JSONContent[], context: Context): JSONContent[][] {
     const pieces: JSONContent[][] = [];
     const piece: JSONContent[] = [];
     for (const node of content) {
-        if (isFrameInFlow(node, context)) {
+        if (isAlone(node, context)) {
             if (!piece.every(({ type }) => isFigureFrameNode(type))) pieces.push(piece.splice(0));
             pieces.push([...piece.splice(0), node]);
         } else piece.push(node);
@@ -245,8 +248,9 @@ function formatOf(node: JSONContent, { quotes, after, cell, list, first }: Conte
     };
 }
 
-// A figure's line is no taller than it is, and starts where the paragraph does.
-function figureLook({ attrs }: JSONContent): OwnFormat {
-    const { alignment } = figurePlacement(readFigureFrameAttrs(attrs ?? {}));
+// A figure's line is no taller than it is, and starts where the paragraph does. An equation's is the same, with the
+// equation in the middle.
+function aloneLook(node: JSONContent): OwnFormat {
+    const alignment = isDisplayed(node) ? 'center' : figurePlacement(readFigureFrameAttrs(node.attrs ?? {})).alignment;
     return { line: SINGLE_LINE, align: ALIGNMENTS.get(alignment), firstLine: undefined };
 }

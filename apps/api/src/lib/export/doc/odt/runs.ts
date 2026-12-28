@@ -13,7 +13,7 @@ import { PAGE_NUMBER_FIELDS, textPropertiesXml, textXml } from '../../../odf/tex
 import { addFace } from '../font-files';
 import { linkedRuns } from '../links';
 import { highlightFill, storedTextStyle } from '../marks';
-import { figureXml } from './drawings';
+import { equationXml, figureXml } from './drawings';
 import type { Context } from './package';
 import { flowXml } from './paragraphs';
 import type { Face } from './styles';
@@ -28,10 +28,15 @@ export function runsXml(nodes: JSONContent[], context: Context, textblock: Textb
     // A space at the start, or after a break or a picture, is one a reader drops unless it is an element.
     let collapsing = true;
     const inlineXml = (node: JSONContent): string => {
-        const equation = node.type === 'equation' ? readStoredEquation(node.attrs ?? {}).text : undefined;
-        if (node.type === 'text' || equation !== undefined) {
-            if (equation !== undefined) context.pkg.lost('blocks-flattened');
-            const text = equation ?? node.text ?? '';
+        const isEquation = node.type === 'equation';
+        const equation = isEquation && equationXml(node, context);
+        if (equation) {
+            collapsing = false;
+            return equation;
+        }
+        if (node.type === 'text' || isEquation) {
+            if (isEquation) context.pkg.lost('blocks-flattened');
+            const text = (isEquation ? readStoredEquation(node.attrs ?? {}).text : node.text) ?? '';
             const xml = textXml(text, collapsing);
             if (text) collapsing = /\s$/.test(text);
             const marks = node.marks ?? [];

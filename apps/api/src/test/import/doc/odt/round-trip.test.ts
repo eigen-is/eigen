@@ -5,13 +5,18 @@ import type { PageSetup } from '@workspace/lib/docs/eigendoc';
 import { DEFAULT_NORMAL_STYLE, DEFAULT_PAGE_SETUP } from '@workspace/lib/docs/eigendoc';
 import type { ChartPresetName } from '@workspace/lib/types/chart';
 import { solidFill } from '@workspace/lib/vector';
+import { writeMathml } from '@workspace/math';
 import { MAX_DECOMPRESSED_BYTES } from '../../../../lib/core/zip';
 import type { EigendocBands } from '../../../../lib/document/doc';
 import { docSchema } from '../../../../lib/document/doc-schema';
 import { lossCounter } from '../../../../lib/document/transform/protocol';
 import { writeOdt } from '../../../../lib/export/doc/odt/to-odt';
 import { readOdt } from '../../../../lib/import/doc/odt/from-odt';
+import { byPlace, expected, sourceNames, stored, withSourceNames } from '../../../fixtures/doc-round-trip';
+import { buildAllFeaturesDocJson, buildAllFeaturesDocMedia } from '../../../fixtures/golden-documents';
 import { fileSample } from '../../../fixtures/odf-charts';
+
+const ORIGIN = 'https://eigen.test';
 
 // Eigen → odt → Eigen loses nothing of what the odt carries so far, whatever stands in whatever.
 
@@ -96,6 +101,17 @@ const layer = (attrs: JSONContent['attrs'], ...content: JSONContent[]): JSONCont
 });
 
 const note = (...content: JSONContent[]): JSONContent => ({ type: 'footnote', attrs: { id: 'a' }, content });
+
+// As the reader writes it again: without the LaTeX, which no odt holds.
+const equation = (display = false): JSONContent => ({
+    type: 'equation',
+    attrs: {
+        mathml: writeMathml([
+            { kind: 'scripts', base: [{ kind: 'identifier', text: 'x' }], sup: [{ kind: 'number', text: '2' }] },
+        ]),
+        display,
+    },
+});
 
 const toc = (attrs: JSONContent['attrs'] = {}): JSONContent => ({ type: 'tableOfContents', attrs });
 
@@ -501,6 +517,21 @@ test.each<[string, JSONContent[]]>([
     ['one without page numbers or a leader', [toc({ pageNumbers: false, leader: 'none' }), h(1, text('One'))]],
     ['one that lists nothing', [p('a'), BREAK, toc(), p('b')]],
     [
+        'equations in a line, on their own and displayed, beside a chart',
+        [
+            p(' a ', equation(), equation(), ' b '),
+            chart('line', {}),
+            p(equation()),
+            { ...p(equation()), attrs: { textAlign: 'center' } },
+            p(equation(true)),
+            ul(li(p(equation(true)), p('a'))),
+            quote(p('a ', equation())),
+            table([td(p(equation(true)))]),
+            p('a', note(p('b ', equation()), p(equation(true)))),
+            p('a', layer({ layout: 'wrap-right' }, p('c ', equation()))),
+        ],
+    ],
+    [
         'charts at every side',
         [
             chart('combo', { fill: solidFill('#ffeedd'), strokeColor: '#112233', strokeWidth: 2 }),
@@ -557,4 +588,17 @@ test.each<[string, Partial<PageSetup>, EigendocBands]>([
     for (const [name, value] of Object.entries(rest))
         expect(read.page).toHaveProperty(name, typeof value === 'number' ? near(value) : value);
     expect([read.doc, read.bands, read.lost]).toEqual([json, bands, []]);
+});
+
+test('the all-features doc comes back as it was written, but for the differences a docx has too', () => {
+    const { lost, warnings } = lossCounter();
+    const file = writeOdt(
+        { json: buildAllFeaturesDocJson(), bands: {}, page: DEFAULT_PAGE_SETUP, style: DEFAULT_NORMAL_STYLE },
+        { title: 'All features', media: buildAllFeaturesDocMedia(), publicOrigin: ORIGIN, lost },
+    );
+    const read = readOdt(file, { publicOrigin: ORIGIN, maxMediaBytes: MAX_DECOMPRESSED_BYTES });
+    const source = docSchema().nodeFromJSON(buildAllFeaturesDocJson()).toJSON();
+    const imported = withSourceNames(read.doc.toJSON(), sourceNames(read.media));
+    expect(stored(byPlace(imported))).toEqual(stored(byPlace(expected(source, imported, 'odt'))));
+    expect([warnings(), read.warnings]).toEqual([[], []]);
 });

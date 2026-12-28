@@ -192,13 +192,22 @@ function readTextblock(
     const task = takeCheckbox(inlines);
     if (task || role.done) for (const node of inlines) dropDoneLook(node);
     const shown = inlines.filter((node) => node.type !== 'text' || node.text?.trim());
+    const [only, second] = shown;
+    // LibreOffice calls a formula in a line of text displayed too.
+    if (second) for (const node of shown) if (node.type === 'equation') node.attrs = { ...node.attrs, display: false };
+    const isDisplayed = only?.type === 'equation' && only.attrs?.['display'] === true;
     // A paragraph that only anchors a text box draws an empty line, which its text now fills.
     if (inlines.length > 0 || after.length === 0) {
         // An empty heading is the blank line the file draws, not one of a heading's height, and a task is no heading.
         const isPlain = role.type === 'heading' && (shown.length === 0 || task !== undefined);
         const type = isPlain ? 'paragraph' : role.type;
         const at = task === undefined ? place : { ...place, free: false, opensItem: true };
-        const attrs = { ...(type === 'heading' && { level: role.level }), ...formatAttrs(chain, role, at, normal) };
+        const attrs = {
+            ...(type === 'heading' && { level: role.level }),
+            ...formatAttrs(chain, role, at, normal),
+            // It takes the middle of its line by itself, and draws the line no taller than it is.
+            ...(isDisplayed && { textAlign: null, lineSpacing: null }),
+        };
         const node = isFrameOnly(inlines)
             ? figureParagraph(inlines, textAlignOf(chain), attrs)
             : edges.ruled && shown.length === 0 && after.length === 0

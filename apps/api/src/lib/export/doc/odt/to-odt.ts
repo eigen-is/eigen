@@ -86,7 +86,7 @@ export function writeOdt(
             pageBreak: false,
             highlight: codeHighlighter(),
             images,
-            charts: [],
+            objects: [],
             outline: bodyOutline(json),
             notes: 0,
             column,
@@ -143,6 +143,6 @@ export function writeOdt(
         ),
         settings: SETTINGS,
         view: page.pageless ? { InBrowseMode: true } : {},
-        files: [...images.files, ...flow.pkg.charts, ...embedded],
+        files: [...images.files, ...flow.pkg.objects, ...embedded],
     });
 }
