@@ -208,8 +208,9 @@ When a master's start, zone, all-day, length or rule changes, its edited and can
 
 For the organizer's save `seriesMoves` (`recurrence.ts`) decides, and each edited date's new times travel as ordinary patches in the same write:
 
-- A date stays on its day while the new rule yields it. Else it goes along with its series: to the new rule's date as many months on when both rules name one day a month, so the second Monday of June becomes its second Wednesday, and otherwise as many days on as the kept rule goes, or as the start goes under a new one.
-- Without such a date it goes, and its guests hear it cancelled, such as an edit of a month that lacks the new day. An edit never jumps to a neighbour, or a deleted week would delete another one. Under a rule the user picked, a date never goes to a day the old rule had too, or a deleted Monday would delete the Tuesday a new rule keeps.
+- A date goes along with its series, also when its old day is still a date, or a series moved by a week would leave its edits a week behind. It goes to the new rule's date as many months on when both rules name one day a month, so the second Monday of June becomes its second Wednesday, and otherwise as many days on as the kept rule goes, or as the start goes under a new one.
+- Without such a date it goes, and its guests hear it cancelled, such as an edit of a month that lacks the new day. An edit never jumps to a neighbour, or a deleted week would delete another one.
+- Under a rule the user picked, a date stays on its day while the new rule yields it, and never goes to a day the old rule had too, or a deleted Monday would delete the Tuesday a new rule keeps.
 - A date the old rule didn't yield, such as an `RDATE`'s, stays. A date that stays keeps its day when another would land on it, and the other goes.
 - A date at its old slot takes the new slot, a date the user moved keeps its own clock time and moves in days, and a date as long as the series follows the series' new length. A cancelled week stays cancelled.
 

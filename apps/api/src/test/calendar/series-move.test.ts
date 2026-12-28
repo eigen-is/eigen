@@ -268,15 +268,15 @@ describe('A series that moves takes its edited and cancelled dates along', () =>
         ]);
     });
 
-    test('two dates that land on one day keep the one that stayed', async () => {
+    test('two edited dates of a daily series both go a day on', async () => {
         const o = await organizer();
         const master = await series(o, { rrule: 'FREQ=DAILY;COUNT=5' });
         await except(o, master, '2027-01-04', { title: 'First' });
         await except(o, master, '2027-01-05', { title: 'Second' });
         await moveSeries(o, master, later(master, DAY));
         expect(await shown(o.calendar, o.calendarId)).toEqual([
-            '2027-01-05T09:00:00.000Z Second',
-            '2027-01-06T09:00:00.000Z Weekly',
+            '2027-01-05T09:00:00.000Z First',
+            '2027-01-06T09:00:00.000Z Second',
             '2027-01-07T09:00:00.000Z Weekly',
             '2027-01-08T09:00:00.000Z Weekly',
             '2027-01-09T09:00:00.000Z Weekly',

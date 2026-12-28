@@ -601,6 +601,36 @@ describe('A rule kept on a series that moves to another day', () => {
         expect(renamed.recurrenceDate).toBe('2027-02-02');
     });
 
+    // A week on, every Monday but the first is still a date of the series.
+    describe('by a whole step', () => {
+        const mondays = async () => {
+            const o = await organizer();
+            return { o, ...(await series(o, { rrule: 'FREQ=WEEKLY;BYDAY=MO;COUNT=5' })) };
+        };
+        const monday = (day: string) => ({
+            startTime: new Date(`2027-${day}T09:00:00Z`),
+            endTime: new Date(`2027-${day}T10:00:00Z`),
+        });
+
+        test.each<[RecurrenceScope, [string, string], string[]]>([
+            ['all', ['01-18', '01-25'], ['01-11', '01-18', '01-25 Renamed', '02-01', '02-08']],
+            // The earlier half ends on 18 January, a date of its own.
+            ['this-and-following', ['01-25', '01-18'], ['01-04', '01-11', '01-18 Renamed', '01-18', '01-25']],
+        ])('%s: an edited date the user moves is on its new day once', async (scope, [from, to], expected) => {
+            const { o, id } = await mondays();
+            await update(o, id, { scope: 'this', occurrence: `2027-${from}`, title: 'Renamed' });
+            await update(o, id, { scope, occurrence: `2027-${from}`, ...monday(to) });
+            expect((await shown(o)).map((line) => line.replace(/T09:00( Weekly)?/, ''))).toEqual(expected);
+        });
+
+        test('a date the user moves to a deleted one shows there, and the deleted one goes along', async () => {
+            const { o, id } = await mondays();
+            await remove(o, id, 'this', '2027-01-25');
+            await update(o, id, { scope: 'all', occurrence: '2027-01-18', ...monday('01-25') });
+            expect(await days(o)).toEqual(['2027-01-11', '2027-01-18', '2027-01-25', '2027-02-08']);
+        });
+    });
+
     test('a series imported with its start in the week of its first date moves in its own weeks', async () => {
         const o = await organizer();
         const { id } = await importedSeries(o, 'FREQ=WEEKLY;INTERVAL=2;BYDAY=TU;COUNT=4', []);

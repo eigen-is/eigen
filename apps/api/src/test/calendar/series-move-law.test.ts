@@ -141,13 +141,10 @@ test.each([0, 50, 100, 150, 200])('a moved series keeps its dates and its edits:
             const nths = Math.min(new Set(now.map(nthOf)).size, new Set(now.map(nthFromEnd)).size);
             expect({ about, names: names.size, nths }).toEqual({ about, names: 1, nths: 1 });
         }
-        // An edited date stays while its day is still a date of the series, and else goes along, unless that place is
-        // taken by one that stayed.
-        const staying = keys.filter((key) => now.includes(key));
+        // An edited date goes along with its series, or goes when the series has no such date.
         const goes = keys.map((key): [string, string | null] => {
             const place = placeOf(key, drawn);
-            if (staying.includes(key)) return [key, key];
-            return [key, place && now.includes(place) && !staying.includes(place) ? place : null];
+            return [key, place && now.includes(place) ? place : null];
         });
         expect({ about, moves }).toEqual({ about, moves: goes });
     }

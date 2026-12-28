@@ -92,7 +92,7 @@ export function seriesMoves(
     const yields = ruleYields(after.rrule, after.startTime, after.timezone, ahead);
     // A date of its own that a new rule keeps is not the place for an edit of a day it drops.
     const wasDate = picked ? ruleYields(from.rrule, from.startTime, from.timezone, ahead) : () => false;
-    const staying = new Set(held.flatMap(({ key }) => (!yielded(key) || yields(key) ? [key] : [])));
+    const staying = new Set(held.flatMap(({ key }) => (!yielded(key) || (picked && yields(key)) ? [key] : [])));
     const moves = new Map<string, string | null>();
     const patches = new Map<string, EventPatch>();
     for (const { date, key, place } of held) {
