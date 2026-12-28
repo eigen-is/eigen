@@ -245,12 +245,20 @@ export function textPropertiesXml(properties: TextProperties): string {
     return attributes.length === 0 ? '' : `<style:text-properties${attributes.join('')}/>`;
 }
 
-// The fonts a part's styles name. A computer without one goes by its kind.
-export function fontFacesXml(fonts: string[]): string {
+// The fonts a part's styles name. A computer without one draws in the files the package carries for it, by their paths,
+// or else goes by its kind.
+export function fontFacesXml(fonts: string[], files?: ReadonlyMap<string, readonly string[]>): string {
     const faces = fonts.map((font) => {
         const { category = 'sans-serif' } = EIGEN_FONTS.find(({ name }) => name === font) ?? {};
         const name = escapeXml(font);
-        return `<style:font-face style:name="${name}" svg:font-family="'${name}'" style:font-family-generic="${GENERIC_FAMILIES[category]}"/>`;
+        const attributes = `style:name="${name}" svg:font-family="'${name}'" style:font-family-generic="${GENERIC_FAMILIES[category]}"`;
+        const uris = (files?.get(font) ?? []).map(
+            (path) =>
+                `<svg:font-face-uri xlink:href="${path}" xlink:type="simple"><svg:font-face-format svg:string="truetype"/></svg:font-face-uri>`,
+        );
+        return uris.length > 0
+            ? `<style:font-face ${attributes}><svg:font-face-src>${uris.join('')}</svg:font-face-src></style:font-face>`
+            : `<style:font-face ${attributes}/>`;
     });
     return `<office:font-face-decls>${faces.join('')}</office:font-face-decls>`;
 }

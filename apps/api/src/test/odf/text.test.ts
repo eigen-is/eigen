@@ -210,6 +210,17 @@ describe('writing text', () => {
         ]);
     });
 
+    test('a font the package carries names its files', () => {
+        const faces = fontFacesXml(['Inter', 'Excalifont'], new Map([['Inter', ['Fonts/a.ttf', 'Fonts/b.ttf']]]));
+        expect([...faces.matchAll(/xlink:href="([^"]*)"/g)].map(([, path]) => path)).toEqual([
+            'Fonts/a.ttf',
+            'Fonts/b.ttf',
+        ]);
+        expect(faces).toContain(
+            'style:name="Excalifont" svg:font-family="\'Excalifont\'" style:font-family-generic="script"/>',
+        );
+    });
+
     test('a look is written for all three scripts', () => {
         expect(textPropertiesXml({ bold: true, italic: false, sizePt: 11 })).toBe(
             '<style:text-properties fo:font-size="11pt" style:font-size-asian="11pt" style:font-size-complex="11pt" fo:font-weight="bold" style:font-weight-asian="bold" style:font-weight-complex="bold" fo:font-style="normal" style:font-style-asian="normal" style:font-style-complex="normal"/>',
