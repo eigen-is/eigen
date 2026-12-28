@@ -11,7 +11,6 @@ No new features until 0.6.0 ships: we make what is there solid, consistent and s
 About twenty fixes since 0.5.2 are about the open cell. Its address is kept twice: the text is drawn at the selection and saved to another field, and every menu row must remember to save it first (`saveEditThen`, 12 places).
 
 - [ ] **One address for the open cell** (M, design tried in part): Draw the text where it is saved, and let `Session.step` save the open text before any edit that needs it, so the 12 `saveEditThen` places go. About +20 lines. It touches every edit, so it needs all sheet tests on it.
-- [ ] **Small ones** (XS, read): `usePresence` does what the shared `useAwarenessIdentity` does (-8 lines), but its header says Sheets waits for the first sync: find out why first, and leave it when the reason holds. The filter by color lists one color twice, in capitals and small letters (`toHexColor`).
 
 ## Round 2: Calendar, moving a series keeps every date
 
