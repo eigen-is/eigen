@@ -66,7 +66,12 @@ export function openPackage(bytes: Uint8Array, mimetype: string, messages: Packa
     const entries = manifest ? odfChildren(manifest, 'manifest:file-entry') : [];
     if (
         pkg.zip.entry('encrypted-package') ||
-        entries.some((entry) => odfChild(entry, 'manifest:encryption-data') !== undefined)
+        // A password on the macros alone leaves the document readable.
+        entries.some(
+            (entry) =>
+                odfAttr(entry, 'manifest:full-path') === 'content.xml' &&
+                odfChild(entry, 'manifest:encryption-data') !== undefined,
+        )
     )
         throw new ApiError(400, messages.passwordProtected);
     const actual = DOCUMENT_KINDS.get(declaredType(pkg, entries)?.replace(/-template$/, '') ?? '');
