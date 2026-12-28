@@ -1,7 +1,7 @@
-// Reorders slides by a drag in the slide rail, for the slides editor. dnd-kit says the dragged slide landed where
-// another one is, and the frame writer wants the slide to put it after. So the hook looks up the destination in the deck
-// without the dragged slide, the order the writer computes its fractional index against. One key is written, so a
-// peer's concurrent rename of either slide survives the move.
+// Reorders slides by a drag, for the slide rail. dnd-kit says the dragged slide landed where another one is, and the
+// frame writer wants the slide to put it after. So the hook looks up the destination in the deck without the dragged
+// slide, the order the writer computes its fractional index against. One key is written, so a peer's concurrent rename
+// of either slide survives the move.
 
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core';
 import type { VectorFrame } from '@workspace/lib/vector';

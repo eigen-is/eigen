@@ -108,10 +108,7 @@ export function swapFigureMediaName(editor: Editor | null, pendingName: string, 
     if (!editor || editor.isDestroyed) return;
     const positions: number[] = [];
     editor.state.doc.descendants((node, pos) => {
-        if (node.type.name === 'figure' && node.attrs.mediaName === pendingName) {
-            positions.push(pos);
-        }
-        return true;
+        if (node.type.name === 'figure' && node.attrs.mediaName === pendingName) positions.push(pos);
     });
     if (positions.length === 0) return;
     editor.commands.command(({ tr, dispatch }) => {

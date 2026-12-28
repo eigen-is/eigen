@@ -408,7 +408,6 @@ export function useDocEditor({ media, provider, editing = true, ...options }: Us
                 ) {
                     names.push(node.attrs.mediaName);
                 }
-                return true;
             });
             return names;
         },
