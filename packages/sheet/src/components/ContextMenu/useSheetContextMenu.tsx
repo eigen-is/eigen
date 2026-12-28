@@ -100,7 +100,7 @@ export function useSheetContextMenu(area: SheetMenuArea): {
                 contextMenu={contextMenu}
                 onCloseAutoFocus={(event) => {
                     refocusCellEditor(event);
-                    // A dialog of the host's that a row opened, such as Delete comment, keeps the focus until it closes.
+                    // A host's dialog that a row opened, such as Delete comment, gives the focus to the grid.
                     if (refs.cellInput.current) handFocusReturnTo(refs.cellInput.current);
                 }}
             >
@@ -386,7 +386,6 @@ function CommentItems({ part }: { part: 'rows' | 'delete' }) {
             item={item}
             canWrite={allowEdit}
             onAddComment={onAddComment && (() => hooks.current.onAddComment?.(row, col))}
-            onDelete={commentLifecycle.requestDelete}
             part={part}
         />
     );

@@ -12,10 +12,9 @@ type CommentContextMenuProps = {
     lifecycle: CommentLifecycleBundle;
     canWrite: boolean;
     noun?: string;
-    onDelete: (cardId: string) => void;
 };
 
-export function CommentContextMenu({ contextMenu, lifecycle, canWrite, noun, onDelete }: CommentContextMenuProps) {
+export function CommentContextMenu({ contextMenu, lifecycle, canWrite, noun }: CommentContextMenuProps) {
     return (
         <ContextMenuAnchor contextMenu={contextMenu}>
             <CommentLifecycleMenuItems
@@ -23,7 +22,6 @@ export function CommentContextMenu({ contextMenu, lifecycle, canWrite, noun, onD
                 item={contextMenu.item ?? null}
                 canWrite={canWrite}
                 noun={noun}
-                onDelete={onDelete}
             />
         </ContextMenuAnchor>
     );

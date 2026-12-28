@@ -19,8 +19,8 @@ mock.module('@workspace/lib/auth', () => ({
     useAuth: () => ({ user: { id: 'ada'.padEnd(32, '0'), email: 'ada@example.com' } }),
 }));
 mock.module('../../../components/comments/comment-context-menu', () => ({
-    CommentContextMenu: (props: { onDelete: (cardId: string) => void }) => {
-        seen.menuDelete = props.onDelete;
+    CommentContextMenu: ({ lifecycle }: { lifecycle: { requestDelete: (cardId: string) => void } }) => {
+        seen.menuDelete = lifecycle.requestDelete;
         return null;
     },
 }));

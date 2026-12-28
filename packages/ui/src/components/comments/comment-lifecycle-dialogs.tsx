@@ -1,7 +1,7 @@
 // The comment right-click menu and the delete confirm every editor mounts, driven by the comment lifecycle bundle. The
 // editor owns the context menu's state and supplies the delete that strips its own anchor, such as a mark in docs or a
-// cell's card ids in sheets. A delete from the card's edit form or that menu asks first, in the same words in
-// every editor, and then the comment, if open, closes as its host closes a thread.
+// cell's card ids in sheets. A delete from a menu or the card's edit form asks first, in the same words in every
+// editor, and then the comment, if open, closes as its host closes a thread.
 
 import { ConfirmDialog } from '../confirm-dialog';
 import type { useContextMenu } from '../context-menu';
@@ -24,7 +24,7 @@ export function CommentLifecycleDialogs({
     onDelete,
     noun = 'comment',
 }: CommentLifecycleDialogsProps) {
-    const { deleteDialog, requestDelete, closeDeleted } = lifecycle;
+    const { deleteDialog, closeDeleted } = lifecycle;
     const deleting = deleteDialog.value;
 
     return (
@@ -34,7 +34,6 @@ export function CommentLifecycleDialogs({
                 lifecycle={lifecycle}
                 canWrite={canWrite}
                 noun={noun}
-                onDelete={requestDelete}
             />
 
             {deleting && (

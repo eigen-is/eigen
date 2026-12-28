@@ -23,6 +23,10 @@ const { useDialogValue } = await import('@workspace/ui/hooks/use-dialog-value');
 const { useSheetContextMenu } = await import('../../../components/ContextMenu/useSheetContextMenu');
 
 const card = { id: 'card', title: 'A card', chatName: 'card.eigenchat' };
+const cards = new Map([
+    [card.id, card],
+    ['other', { id: 'other', title: 'Another card', chatName: 'other.eigenchat' }],
+]);
 const lifecycle = {
     setOpenCardId: () => {},
     openCardForEdit: () => {},
@@ -45,7 +49,11 @@ beforeEach(() => {
 function CellMenu() {
     const { refs } = useContext(WorkbookContext);
     const deleteDialog = useDialogValue<typeof card>();
-    const bundle = { ...lifecycle, deleteDialog, requestDelete: () => deleteDialog.openDialog(card) } as never;
+    const requestDelete = (cardId: string) => {
+        const asked = cards.get(cardId);
+        if (asked) deleteDialog.openDialog(asked);
+    };
+    const bundle = { ...lifecycle, deleteDialog, requestDelete } as never;
     refs.hooks.current = {
         commentLifecycle: bundle,
         getCommentInfo: () => ({ card, entry: undefined }) as never,
