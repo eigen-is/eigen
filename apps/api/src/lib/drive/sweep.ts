@@ -1,6 +1,6 @@
 // Deletes the parts of a document that its current state does not name, such as an image deleted from a doc or the
 // thread of a deleted comment. It runs only when a change asks for it, such as Delete history or a copy. Inside each
-// thread it keeps, a file no message names goes too. A part younger than the grace stays, because an upload lands
+// thread it keeps, a file no message names goes too. A part younger than the grace stays, because an upload can land
 // before the edit that names it. A copy deletes only parts it wrote itself. A failure is logged and deletes nothing
 // more in that document.
 

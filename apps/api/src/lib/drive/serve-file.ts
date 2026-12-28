@@ -51,8 +51,8 @@ export async function serveFile(
     });
 }
 
-// A file goes by the name Drive shows. Inside a document nobody can rename the stored name, which an upload may
-// have numbered or a picture marked, so a file there keeps the name it was uploaded with.
+// A file downloads under the name Drive shows. Inside a document nobody chose the stored name, which can have a number
+// or a new picture's mark added to it, so a file there downloads under the name the person's own file had.
 export async function downloadName(mount: Mount, path: DrivePath): Promise<string> {
     const uploadedAs = originalMediaName(path.details?.originalName ?? path.name);
     if (uploadedAs === path.name) return path.name;

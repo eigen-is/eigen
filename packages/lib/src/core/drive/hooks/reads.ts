@@ -71,8 +71,8 @@ export function useFolderContent(ownerId: string, mountId: string, pathId: strin
 
 const UPLOAD_REFRESH_MS = 30_000;
 
-// A collaborator's upload reaches a document's Yjs state before this cache, so a name that misses refetches
-// the folder once, and isMissing turns true when that refetch settled without it.
+// A collaborator's edit can name a file before this cache holds it, so a name that misses refetches the folder. It is
+// missing when that refetch settled without it, and while it may still be uploading, the folder is asked again.
 export function useFolderLookup(
     ownerId: string,
     mountId: string,
@@ -82,17 +82,14 @@ export function useFolderLookup(
     isMissing: (name: string) => boolean;
     refetch: () => Promise<QueryObserverResult<DrivePath[]>>;
 } {
-    const attemptedRef = useRef(new Set<string>());
+    const [missing, setMissing] = useState<ReadonlySet<string>>(() => new Set());
     const { data = [], refetch } = useQuery({
         ...folderContentQueryConfig(ownerId, mountId, folderId || ''),
         // An event tells most tabs that an upload landed. A visitor's gets none, so it asks while it waits for one.
-        refetchInterval: ({ state }) => {
-            const waits = (name: string) => mayStillUpload(name) && !state.data?.some((f) => f.name === name);
-            return [...attemptedRef.current].some(waits) && UPLOAD_REFRESH_MS;
-        },
+        refetchInterval: () => [...missing].some(mayStillUpload) && UPLOAD_REFRESH_MS,
     });
+    const attemptedRef = useRef(new Set<string>());
     const refetchQueuedRef = useRef(false);
-    const [missing, setMissing] = useState<ReadonlySet<string>>(() => new Set());
 
     useEffect(() => {
         for (const name of attemptedRef.current) {

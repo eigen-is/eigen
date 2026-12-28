@@ -167,28 +167,27 @@ export const useCanvasDoc = (ownerId: string, mountId: string, pathId: string, d
         [updateElementsUntracked],
     );
 
-    const deleteElements = useCallback((ids: readonly string[], origin: unknown = null) => {
+    const deleteElements = useCallback((ids: readonly string[]) => {
         const doc = docRef.current;
         if (!doc) return;
         doc.transact(() => {
             const elementsMap = doc.getMap('elements');
             for (const id of ids) elementsMap.delete(id);
-        }, origin);
+        });
     }, []);
 
     // Every image of a file whose upload failed, on any frame and copies included. ⌘Z must not bring them back as a step
     // of its own, and peers still get the delete.
-    const deleteImagesUntracked = useCallback(
-        (mediaName: string) => {
-            const elements = docRef.current ? [...docRef.current.getMap('elements')] : [];
-            const named = elements.filter(([, el]) => el instanceof Y.Map && el.get('mediaName') === mediaName);
-            deleteElements(
-                named.map(([id]) => id),
-                UNTRACKED_ORIGIN,
-            );
-        },
-        [deleteElements],
-    );
+    const deleteImagesUntracked = useCallback((mediaName: string) => {
+        const doc = docRef.current;
+        if (!doc) return;
+        doc.transact(() => {
+            const elementsMap = doc.getMap('elements');
+            for (const [id, element] of elementsMap) {
+                if (element instanceof Y.Map && element.get('mediaName') === mediaName) elementsMap.delete(id);
+            }
+        }, UNTRACKED_ORIGIN);
+    }, []);
 
     const duplicateElements = useCallback(
         (ids: readonly string[], dx: number, dy: number): string[] =>
