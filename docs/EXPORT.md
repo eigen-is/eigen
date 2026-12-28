@@ -148,7 +148,7 @@ An odt carries paragraphs, headings, bold and italic, links, lists, quotes, tabl
 
 ## An odt states every LibreOffice setting it relies on
 
-`settings.xml` holds switches for how LibreOffice lays a file out, and Eigen needs one of them: of two spacings that meet beside a table LibreOffice draws the sum, where Eigen draws the larger (`AddParaTableSpacing`). But once a file states one setting, LibreOffice reads each it leaves out as its first versions behaved. Table rows then lose the line spacing of their text and the layout follows the printer. So `writeOdt` (`export/doc/odt/to-odt.ts`) states the 25 others whose old value differs from a new document's, each as a new document has it.
+`settings.xml` holds switches for how LibreOffice lays a file out, and Eigen needs two of them. Of two spacings that meet beside a table LibreOffice draws the sum, where Eigen draws the larger (`AddParaTableSpacing`). And it hangs a paragraph's border and padding inside the margin, where Word and Google Docs hang them outside, in an odt too: with `InvertBorderSpacing`, which LibreOffice itself writes for a docx it saves as an odt, the margin of a quote is where its text starts in all three. But once a file states one setting, LibreOffice reads each it leaves out as its first versions behaved. Table rows then lose the line spacing of their text and the layout follows the printer. So `writeOdt` (`export/doc/odt/to-odt.ts`) states the 25 others whose old value differs from a new document's, each as a new document has it.
 
 ## A quote, a header cell and a table in a list come back from an odt by style and margin
 

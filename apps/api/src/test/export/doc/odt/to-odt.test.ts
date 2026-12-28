@@ -124,22 +124,27 @@ test('every style the file names is in it', () => {
     expect(named.filter((name) => !defined.has(name))).toEqual([]);
 });
 
-// The bar of a quote and the space beside it stand inside the margin of a paragraph, so the margin is that much less.
-describe('the text of a quote lines up with what is around it', () => {
+// Word and Google Docs hang a quote's bar and the space beside it, 13.25 pt, left of the paragraph's margin, and
+// LibreOffice does with its InvertBorderSpacing.
+describe('the margin of a quote is where its text starts', () => {
     const item = (...content: JSONContent[]) => ({ type: 'listItem', content });
+    const quote = (...content: JSONContent[]) => ({ type: 'blockquote', content });
+    const marginOf = (written: Written, words: string) => {
+        const paragraph = all(written.content, 'text:p').find((element) => textOf(element) === words);
+        return stated(written, paragraph && odfAttr(paragraph, 'text:style-name'), 'fo:margin-left');
+    };
 
-    test('in a list, its bar stands where the text of the item does', () => {
-        const written = write([
-            { type: 'bulletList', content: [item(p('a'), { type: 'blockquote', content: [p('b')] })] },
-        ]);
-        const [, quoted] = all(written.content, 'text:p');
-        expect(stated(written, quoted && odfAttr(quoted, 'text:style-name'), 'fo:margin-left')).toBe('16.5pt');
+    test('in the body, and in another quote', () => {
+        const written = write([quote(p('a'), quote(p('b'), p('c')))]);
+        expect(['a', 'b'].map((words) => marginOf(written, words))).toEqual(['13.25pt', '26.5pt']);
     });
 
-    test('a list in it is indented from its text', () => {
-        const written = write([{ type: 'blockquote', content: [{ type: 'bulletList', content: [item(p('a'))] }] }]);
-        const [level] = all(written.content, 'style:list-level-label-alignment');
-        expect(level && odfAttr(level, 'fo:margin-left')).toBe('16.5pt');
+    test('in a list, and around one', () => {
+        const inList = write([{ type: 'bulletList', content: [item(p('a'), quote(p('b')))] }]);
+        const around = write([quote({ type: 'bulletList', content: [item(p('a'))] })]);
+        const [level] = all(around.content, 'style:list-level-label-alignment');
+        expect(level && odfAttr(level, 'fo:margin-left')).toBe('29.75pt');
+        expect(marginOf(inList, 'b')).toBe('29.75pt');
     });
 });
 
@@ -177,10 +182,11 @@ test('a space after a break is an element, as a program may drop a plain one', (
 });
 
 // LibreOffice reads a setting the file leaves out as its first versions behaved, so each one missing moves text.
-test('LibreOffice is told to take the larger of two spacings that meet, and the rest as in a new document', () => {
+test('LibreOffice is told of the spacings and the borders that are not its own, and the rest as in a new document', () => {
     const items = all(write([p('a')]).settings, 'config:config-item');
     expect(Object.fromEntries(items.map((item) => [odfAttr(item, 'config:name'), textOf(item)]))).toEqual({
         AddParaTableSpacing: 'false',
+        InvertBorderSpacing: 'true',
         AddExternalLeading: 'true',
         AddParaLineSpacingToTableCells: 'true',
         AddParaSpacingToTableCells: 'true',

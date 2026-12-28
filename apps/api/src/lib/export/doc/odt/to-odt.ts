@@ -21,10 +21,12 @@ import { commonStylesXml, pageLayoutXml } from './styles';
 
 const PREFIXES: OdfPrefix[] = ['draw', 'fo', 'office', 'style', 'svg', 'table', 'text', 'xlink'];
 
-// LibreOffice adds up two spacings that meet, where Eigen takes the larger. The rest is what a new document of its own
-// has: once a file states one setting, it lays the file out as its first versions did in each the file leaves out.
+// LibreOffice adds up two spacings that meet, where Eigen takes the larger, and hangs a border inside the margin, where
+// Word hangs it outside. The rest is what a new document of its own has: once a file states one setting, it lays the
+// file out as its first versions did in each the file leaves out.
 const SETTINGS = {
     AddParaTableSpacing: false,
+    InvertBorderSpacing: true,
     AddExternalLeading: true,
     AddParaLineSpacingToTableCells: true,
     AddParaSpacingToTableCells: true,
