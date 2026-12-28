@@ -30,6 +30,8 @@ const work: CalendarItem = {
 const session = { user: { id: 'u1', email: 'me@test.eigen.is', name: 'Me' } };
 // Stable across renders, as React Query's results are.
 const loaded = { data: [work] };
+const refetch = mock(() => {});
+const failed = { data: undefined, error: new Error('Server error (500)'), refetch };
 const loading = { data: undefined };
 let calendars: { data: CalendarItem[] | undefined } = loaded;
 const sharedCalendars = { data: [] };
@@ -404,4 +406,12 @@ test('there is no form until the calendars have loaded', async () => {
     await open();
     expect(dialog()?.querySelector('input')).toBeNull();
     expect(button('Create')).toBeUndefined();
+});
+
+test('calendars that fail to load say why, with a way to try again', async () => {
+    calendars = failed;
+    await open();
+    expect(dialog()?.textContent).toContain('Could not load your calendars. Server error (500)');
+    await act(async () => button('Try again')?.click());
+    expect(refetch).toHaveBeenCalledTimes(1);
 });

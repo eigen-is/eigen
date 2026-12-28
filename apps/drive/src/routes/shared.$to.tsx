@@ -33,15 +33,15 @@ function SharedRoute() {
     const { uid, pid, mid } = Route.useSearch();
     const { user } = useAuth();
     const ownerId = user?.id ?? '';
-    const { data: selectedPath = null, isLoading: isSelectedPathLoading } = usePathInfo(
-        uid || '',
-        mid || DEFAULT_MOUNT_ID,
-        pid,
-    );
+    const {
+        data: selectedPath = null,
+        isLoading: isSelectedPathLoading,
+        error: selectedPathError,
+    } = usePathInfo(uid || '', mid || DEFAULT_MOUNT_ID, pid);
     const {
         data: sharedPaths = [],
         isLoading: isSharedLoading,
-        error,
+        error: sharedError,
     } = useSharedPaths(ownerId, to === 'by-me' ? 'by-me' : 'with-me');
 
     // A visitor has no shared lists: the page lists the one file their link names, with no list to go back to.
@@ -49,6 +49,7 @@ function SharedRoute() {
         ? {
               folderContents: sharedPaths,
               isLoading: isSharedLoading,
+              error: sharedError,
               // The with-me feed says nothing about the viewer's access to each row, so only the by-me side writes.
               capabilities: { ...DRIVE_CAPABILITIES.listing, canWrite: to === 'by-me' },
               title: to === 'by-me' ? 'Shared by me' : 'Shared with me',
@@ -56,6 +57,7 @@ function SharedRoute() {
         : {
               folderContents: selectedPath ? [selectedPath] : [],
               isLoading: isSelectedPathLoading,
+              error: selectedPathError,
               capabilities: DRIVE_CAPABILITIES.readOnly,
               title: selectedPath ? stripEigenExtension(selectedPath.name) : undefined,
           };
@@ -79,7 +81,6 @@ function SharedRoute() {
             selectedPath={selectedPath}
             ownerId={uid || ownerId}
             mountId={mid || DEFAULT_MOUNT_ID}
-            error={error}
             onRowSelect={onRowSelect}
             onRowActivate={onRowActivate}
             onClose={user ? onClose : undefined}

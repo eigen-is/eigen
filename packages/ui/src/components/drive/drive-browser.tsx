@@ -9,6 +9,7 @@ import {
     useCreateFolder,
     useFolderContent,
     useResolvedDriveLocation,
+    useRootFolder,
 } from '@workspace/lib/drive';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isFolderType } from '@workspace/lib/types/drive';
@@ -18,6 +19,7 @@ import { cn } from '@workspace/ui/lib/utils';
 import { FolderPlus } from 'lucide-react';
 import { useMemo } from 'react';
 import { ContextMenuAnchor, useContextMenu } from '../context-menu';
+import { LoadErrorState } from '../layout/app/error-state';
 import { DriveBreadcrumb } from './drive-breadcrumb';
 import { DriveItemNameDialog } from './drive-item-name-dialog';
 import { DriveMountList, DriveMountSelect, useMountLabel } from './drive-mount-list';
@@ -66,10 +68,13 @@ export function DriveBrowser({
 
     const { ownerId, mountId, folderId } = useResolvedDriveLocation(value);
     const mountLabel = useMountLabel(ownerId, mountId);
-    const { data: folderContents = [] } = useFolderContent(ownerId, mountId, folderId);
+    const { error: rootError } = useRootFolder(ownerId, mountId);
+    const { data: folderContents, error: folderError } = useFolderContent(ownerId, mountId, folderId);
+    // Without its root there is no folder to read.
+    const loadError = folderId ? folderError : rootError;
     const { key: sortKey, dir: sortDir } = useDriveSort(sort);
     const sortedContents = useMemo(
-        () => sortDrivePaths(folderContents, sortKey, sortDir),
+        () => sortDrivePaths(folderContents ?? [], sortKey, sortDir),
         [folderContents, sortKey, sortDir],
     );
     const { data: breadcrumbPaths = [] } = useBreadcrumb(ownerId, mountId, folderId);
@@ -126,20 +131,24 @@ export function DriveBrowser({
                         />
                     </div>
                 )}
-                <DriveTable
-                    items={sortedContents}
-                    activeItemId={selectedId}
-                    onItemClick={handleItemClick}
-                    clicksOnMove={(item) => !isFolderType(item.type)}
-                    isItemDisabled={isItemDisabled}
-                    hideModified
-                    hideOwner
-                    hideActions
-                    hideHeader={hideHeader}
-                    onSelectionChange={onSelectionChange}
-                    ancestorBreadcrumb={breadcrumbPaths}
-                    sort={sort}
-                />
+                {!folderContents && loadError ? (
+                    <LoadErrorState what="this folder" error={loadError} />
+                ) : (
+                    <DriveTable
+                        items={sortedContents}
+                        activeItemId={selectedId}
+                        onItemClick={handleItemClick}
+                        clicksOnMove={(item) => !isFolderType(item.type)}
+                        isItemDisabled={isItemDisabled}
+                        hideModified
+                        hideOwner
+                        hideActions
+                        hideHeader={hideHeader}
+                        onSelectionChange={onSelectionChange}
+                        ancestorBreadcrumb={breadcrumbPaths}
+                        sort={sort}
+                    />
+                )}
             </div>
             {newFolder && (
                 <ContextMenuAnchor contextMenu={newFolderMenu} className="min-w-48">

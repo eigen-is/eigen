@@ -1,7 +1,8 @@
 // The folder browser inside the pickers, drawn for real under its real hosts: a folder picker such as Move to, the
 // Location field alone, and the file picker. Each opens where its host says, or at the drive's root, a folder or a
 // mount click moves it and the host's confirm gets that place, a host that moves moves the browser, and New folder
-// creates in the folder shown. A phone's drive select offers the mount column's drives. Only the Drive reads are faked, by a small tree held here.
+// creates in the folder shown. A folder or a drive that fails to load says why, and never that it is empty. A phone's
+// drive select offers the mount column's drives. Only the Drive reads are faked, by a small tree held here.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_FOLDER } from '@workspace/lib/types/drive';
@@ -34,11 +35,14 @@ const TREE = [
 let tree: DrivePath[] = [];
 // The mounts whose root has not loaded yet.
 const loadingRoots = new Set<string>();
+// The folders, and the mounts by their root, that can't be read.
+const broken = new Set<string>();
 const created: unknown[] = [];
 const rootReads: string[] = [];
 beforeEach(() => {
     tree = [...TREE];
     loadingRoots.clear();
+    broken.clear();
     created.length = 0;
     rootReads.length = 0;
 });
@@ -65,12 +69,13 @@ mock.module('@workspace/lib/drive', () => ({
     useRootFolder: (ownerId: string, mountId: string) => {
         // As the real hook, which reads nothing without an owner.
         if (ownerId) rootReads.push(`${ownerId}/${mountId}`);
-        return {
-            data: loadingRoots.has(mountId) ? undefined : inDrive(ownerId, mountId).find((p) => p.parentId === null),
-        };
+        const root = inDrive(ownerId, mountId).find((p) => p.parentId === null);
+        if (broken.has(mountId)) return { data: undefined, error: new Error('Storage is gone') };
+        return { data: loadingRoots.has(mountId) ? undefined : root, error: null };
     },
     useFolderContent: (ownerId: string, mountId: string, id: string) => ({
-        data: id ? inDrive(ownerId, mountId).filter((p) => p.parentId === id) : undefined,
+        data: id && !broken.has(id) ? inDrive(ownerId, mountId).filter((p) => p.parentId === id) : undefined,
+        error: broken.has(id) ? new Error('Storage is gone') : null,
     }),
     useBreadcrumb: (ownerId: string, mountId: string, id: string | undefined) => ({
         data: id ? chain(ownerId, mountId, id) : undefined,
@@ -202,6 +207,17 @@ test('a click on a mount opens that drive at its root, and the picker confirms t
     expect(await confirmed()).toEqual([{ ownerId: TEAM, mountId: TEAM_MOUNT, folderId: 'design-root' }]);
     await clickRow('Briefs');
     expect(await confirmed()).toEqual([{ ownerId: TEAM, mountId: TEAM_MOUNT, folderId: 'briefs' }]);
+});
+
+test.each([
+    { what: 'folder', id: 'docs', defaults: { defaultFolderId: 'docs' } },
+    { what: "drive's root", id: 'default', defaults: {} },
+])('a $what that fails to load says why, and another drive still opens', async ({ id, defaults }) => {
+    broken.add(id);
+    await openFolderPicker(defaults);
+    expect(document.body.textContent).toContain('Could not load this folder. Storage is gone');
+    await click(buttonNamed('Design drive'));
+    expect(rowNames()).toEqual(['Briefs']);
 });
 
 test('a click on the mount the browser is in goes back to its root', async () => {

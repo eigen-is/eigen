@@ -110,6 +110,7 @@ afterAll(() => {
 });
 
 const { act } = await import('react');
+const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
 const { createMemoryHistory, createRouter, RouterProvider } = await import('@tanstack/react-router');
 const { CommandPaletteProvider } = await import('@workspace/ui/components/layout/app');
 const { PreviewProvider } = await import('@workspace/ui/components/preview-provider');
@@ -137,14 +138,18 @@ async function open(url: string) {
         context: { auth: sessionAuth() },
     });
     await router.load();
+    // A refused read is an error at once, without the seconds between tries.
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const rendered = await renderInDocument(
-        <UploadProvider>
-            <PreviewProvider>
-                <CommandPaletteProvider>
-                    <RouterProvider router={router} />
-                </CommandPaletteProvider>
-            </PreviewProvider>
-        </UploadProvider>,
+        <QueryClientProvider client={client}>
+            <UploadProvider>
+                <PreviewProvider>
+                    <CommandPaletteProvider>
+                        <RouterProvider router={router} />
+                    </CommandPaletteProvider>
+                </PreviewProvider>
+            </UploadProvider>
+        </QueryClientProvider>,
     );
     unmount = rendered.unmount;
     await settle();
@@ -197,6 +202,16 @@ test('a visitor on a lone public file sees one read-only row, the file open besi
     expect(container.querySelector('h2')?.textContent).toBe('report.pdf');
     expect(closeButton()).toBeNull();
     expect(outsideTheLink()).toEqual([]);
+});
+
+test('a visitor on a lone public file that fails to load is told why, not that there is nothing', async () => {
+    refuse = (pathname) =>
+        pathname === `/drive/${OWNER}/default/path/report`
+            ? Response.json({ message: 'Storage is gone' }, { status: 500 })
+            : undefined;
+    const { container } = await open(`/shared/with-me?pid=report&uid=${OWNER}&mid=default`);
+    await waitUntil(() => !!container.textContent?.includes('Could not load files.'), 'the error');
+    expect(container.textContent).not.toContain('Within this void');
 });
 
 test('a visitor gets no Share button on a row, in a public folder or on a lone file', async () => {
