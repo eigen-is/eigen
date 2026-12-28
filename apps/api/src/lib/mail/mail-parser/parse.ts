@@ -18,8 +18,8 @@ import { splitMime } from './split';
 // Parts rendered into the message body when inline; everything else is an attachment.
 const TEXT_TYPES = new Set(['text/plain', 'text/html', 'message/delivery-status']);
 
-// What each conversion between text and HTML reads of one message. Both run on the event loop at every delivery and every
-// open, so the parts of a message share it.
+// What each conversion between text and HTML reads of one message, and the slow decodings together. They run on the event
+// loop at every delivery and every open, so the parts of a message share it.
 const CONVERTED_MAX_LENGTH = 2 * 1024 * 1024;
 
 // RFC 2045 token: the sender writes the charset and it ends up in a Content-Type header.
@@ -35,6 +35,16 @@ function sharedLimit(max: number): (text: string) => string {
     };
 }
 
+// Whether a text still fits in one length for all of them. One that doesn't takes nothing.
+function sharedBudget(max: number): (size: number) => boolean {
+    let left = max;
+    return (size) => {
+        if (size > left) return false;
+        left -= size;
+        return true;
+    };
+}
+
 export function parseMail(bytes: Buffer): ParsedMail {
     return timeSync('parseMail', () => parseBytes(bytes));
 }
@@ -44,6 +54,7 @@ function parseBytes(bytes: Buffer): ParsedMail {
     const attachments: Attachment[] = [];
     const calendarBodies: Attachment[] = [];
     const bodies = new Map<MimePart, string>();
+    const fitsSlow = sharedBudget(CONVERTED_MAX_LENGTH);
     let hasText = false;
     let hasHtml = false;
 
@@ -54,7 +65,7 @@ function parseBytes(bytes: Buffer): ParsedMail {
             const inline = declared ? declared === 'inline' : TEXT_TYPES.has(contentType);
 
             if (inline && TEXT_TYPES.has(contentType)) {
-                bodies.set(part, decodeText(part.body, headers));
+                bodies.set(part, decodeText(part.body, headers, fitsSlow));
                 if (contentType === 'text/html') hasHtml = true;
                 else hasText = true;
             } else {
