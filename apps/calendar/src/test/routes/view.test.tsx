@@ -11,7 +11,8 @@
 // the calendar lists at full width, marks the view's days, browses months on its own, and opens a clicked day in the
 // current view. With an event open, a click on it opens Edit event, one on empty grid only closes it and a drag still
 // creates, a save that re-keys it moves the URL with it or closes it when nothing is left, every view navigation keeps
-// it, and the view keys stand down while the focus is in its column.
+// it, and the view keys stand down while the focus is in its column. Own calendars or events that fail to load show why in
+// place of the grid, and a shared calendar that fails is named above it.
 import { afterAll, afterEach, beforeEach, expect, mock, setSystemTime, test } from 'bun:test';
 import type {
     CalendarEventOccurrence,
@@ -92,10 +93,16 @@ const shared: SharedCalendar = {
 const session = { user: { id: ME, email: 'me@test.eigen.is', name: 'Me' } };
 // Work is the default calendar but not the first, so a new event that lands in it was put there on purpose.
 const calendars = {
+    isLoadingError: false,
+    error: new Error('Server error (500)'),
     data: [calendar('personal', 'Personal', true), calendar('work', 'Work', true), calendar('hidden', 'Hidden', false)],
 };
-const sharedCalendars = { data: [shared] };
-let ownEvents: { data: CalendarEventOccurrence[]; isLoading: boolean } = { data: [], isLoading: false };
+const sharedCalendars = { data: [shared], isLoadingError: false };
+let failedShared: SharedCalendar[] = [];
+let ownEvents: { data?: CalendarEventOccurrence[]; isLoading: boolean; isLoadingError?: boolean; error?: Error } = {
+    data: [],
+    isLoading: false,
+};
 // A refetch: the route reads the lists through a store, so a new answer renders it again.
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
@@ -155,7 +162,10 @@ mock.module('@workspace/lib/calendar', () => ({
     useCalendars: () => calendars,
     useSharedCalendars: () => sharedCalendars,
     useEvents: () => useSyncExternalStore(subscribe, () => ownEvents),
-    useAllSharedCalendarEvents: () => useSyncExternalStore(subscribe, () => sharedEvents),
+    useAllSharedCalendarEvents: () => ({
+        ...useSyncExternalStore(subscribe, () => sharedEvents),
+        failed: failedShared,
+    }),
     useCreateEvent: (ownerId: string) => {
         createOwners.push(ownerId);
         return createEvent;
@@ -191,6 +201,9 @@ beforeEach(() => {
     savedSettings.length = 0;
     ownEvents = { data: [], isLoading: false };
     sharedEvents = { data: [teamSync], isLoading: false };
+    calendars.isLoadingError = false;
+    sharedCalendars.isLoadingError = false;
+    failedShared = [];
     createEvent.mutateAsync.mockClear();
     updateEvent.mutateAsync.mockClear();
     deleteEvent.mutateAsync.mockClear();
@@ -301,6 +314,35 @@ test('while the events load the grid waits', async () => {
     ownEvents.isLoading = true;
     const { container } = await open();
     expect(container.textContent).not.toContain('MON');
+});
+
+test.each([
+    {
+        what: 'events',
+        fail: () => void (ownEvents = { isLoading: false, isLoadingError: true, error: calendars.error }),
+    },
+    { what: 'calendars', fail: () => void (calendars.isLoadingError = true) },
+])('$what of my own that fail to load show why in place of the grid, and call no event missing', async ({ fail }) => {
+    fail();
+    const { container } = await open(`${OCTOBER}?eventId=e1`);
+    expect(container.textContent).toContain('Could not load your calendar. Server error (500)');
+    expect(container.textContent).not.toContain("This event isn't in this view");
+    expect(pills(container)).toEqual([]);
+});
+
+test('a shared calendar that fails to load is named above the grid, which keeps the events that did load', async () => {
+    failedShared = [shared];
+    ownEvents.data = [event({ title: 'Standup', startTime: at(13, 9) })];
+    const { container } = await open(`${OCTOBER}?eventId=elsewhere`);
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe('Could not load Team');
+    expect(pills(container)).toContain('Standup');
+    expect(container.textContent).not.toContain("This event isn't in this view");
+});
+
+test('shared calendars whose list fails to load are said to be missing above the grid', async () => {
+    sharedCalendars.isLoadingError = true;
+    await open();
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe('Could not load the calendars shared with you');
 });
 
 test('the previous and next buttons are named for the view', async () => {

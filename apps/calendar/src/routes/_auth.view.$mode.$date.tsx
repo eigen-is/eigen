@@ -3,6 +3,8 @@
 // unknown mode or day is the not-found page. A click on an event opens its detail column, which `?eventId=` and, for
 // an occurrence of a series, `?occurrence=` name; on a phone it covers the grid. A click on the open event edits it. A
 // click on empty time opens New event there, or only closes an open event, and a drawn range opens it either way.
+// When the user's own calendars fail to load the page says why. When only shared ones do, a line above the grid names
+// them.
 
 import { createFileRoute, notFound } from '@tanstack/react-router';
 import {
@@ -13,16 +15,19 @@ import {
     useAllSharedCalendarEvents,
     useCalendars,
     useEvents,
+    useSharedCalendarLabel,
     useSharedCalendars,
     viewDays,
     viewRange,
 } from '@workspace/lib/calendar';
 import type { CalendarEventOccurrence } from '@workspace/lib/types/calendar';
+import { Alert, AlertDescription } from '@workspace/ui/components/alert';
 import {
     Column,
     ColumnLayout,
     DetailColumn,
     EmptyState,
+    LoadErrorState,
     LoadingState,
     PhoneDetail,
     useLayout,
@@ -64,17 +69,34 @@ function CalendarView() {
     // What New event opens at while it is open: a clicked day, a picked range, or neither for the next quarter hour.
     const [creating, setCreating] = useState<{ date?: Date; times?: NewEventTimes } | null>(null);
 
-    const { data: calendars = [], isLoading: calendarsLoading } = useCalendars(ownerId);
-    const { data: sharedCalendars = [], isLoading: sharedLoading } = useSharedCalendars(ownerId);
+    const {
+        data: calendars = [],
+        isLoading: calendarsLoading,
+        isLoadingError: calendarsFailed,
+        error: calendarsError,
+    } = useCalendars(ownerId);
+    const {
+        data: sharedCalendars = [],
+        isLoading: sharedLoading,
+        isLoadingError: sharedFailed,
+    } = useSharedCalendars(ownerId);
 
     const days = useMemo(() => viewDays(mode, focus), [mode, focus]);
     const { from, to } = viewRange(mode, focus);
-    const { data: ownEvents = [], isLoading } = useEvents(ownerId, from, to);
-    const { data: sharedEvents = [], isLoading: sharedEventsLoading } = useAllSharedCalendarEvents(
-        sharedCalendars,
-        from,
-        to,
-    );
+    const {
+        data: ownEvents = [],
+        isLoading,
+        isLoadingError: eventsFailed,
+        error: eventsError,
+    } = useEvents(ownerId, from, to);
+    const {
+        data: sharedEvents,
+        isLoading: sharedEventsLoading,
+        failed: failedShared,
+    } = useAllSharedCalendarEvents(sharedCalendars, from, to);
+    const ownError = (calendarsFailed && calendarsError) || (eventsFailed && eventsError) || null;
+    const sharedLabel = useSharedCalendarLabel(failedShared);
+    const notLoaded = sharedFailed ? 'the calendars shared with you' : failedShared.map(sharedLabel).join(', ');
 
     const allEvents = useMemo(() => {
         const visibleCalendarIds = new Set(calendars.filter((c) => c.visible).map((c) => c.id));
@@ -124,19 +146,26 @@ function CalendarView() {
         if (!openEvent || drawn) setCreating(picked);
     };
 
-    const detail = !openEvent ? null : shown ? (
-        <EventDetail
-            key={`${openEvent.eventId}@${openEvent.occurrence ?? ''}`}
-            ref={detailRef}
-            {...detailState}
-            event={shown}
-            onClose={detailHistory.close}
-        />
-    ) : (
-        <DetailColumn width="detail" onClose={detailHistory.close}>
-            {listsLoading ? <LoadingState /> : <EmptyState message="This event isn't in this view" />}
-        </DetailColumn>
-    );
+    const detail =
+        !openEvent || (ownError && !shown) ? null : shown ? (
+            <EventDetail
+                key={`${openEvent.eventId}@${openEvent.occurrence ?? ''}`}
+                ref={detailRef}
+                {...detailState}
+                event={shown}
+                onClose={detailHistory.close}
+            />
+        ) : (
+            <DetailColumn width="detail" onClose={detailHistory.close}>
+                {listsLoading ? (
+                    <LoadingState />
+                ) : (
+                    <EmptyState
+                        message={notLoaded ? `Could not load ${notLoaded}.` : "This event isn't in this view"}
+                    />
+                )}
+            </DetailColumn>
+        );
 
     return (
         <ColumnLayout>
@@ -147,42 +176,51 @@ function CalendarView() {
                     onBack="sidebar"
                     toolbar={<CalendarToolbar mode={mode} focus={focus} onCreateEvent={() => setCreating({})} />}
                 >
-                    {isLoading ? (
+                    {ownError ? (
+                        <LoadErrorState what="your calendar" error={ownError} />
+                    ) : isLoading ? (
                         <LoadingState />
                     ) : (
-                        <div className="h-full">
-                            {mode === 'month' ? (
-                                <MonthView
-                                    focus={focus}
-                                    events={allEvents}
-                                    calendars={calendars}
-                                    sharedCalendars={sharedCalendars}
-                                    onDayClick={(date) => pickNew({ date }, false)}
-                                    onEventClick={handleEventClick}
-                                    openKey={openKey}
-                                    onSaved={detailState.onSaved}
-                                />
-                            ) : mode === 'schedule' ? (
-                                <ScheduleView
-                                    days={days}
-                                    events={allEvents}
-                                    calendars={calendars}
-                                    sharedCalendars={sharedCalendars}
-                                    onEventClick={handleEventClick}
-                                    openKey={openKey}
-                                />
-                            ) : (
-                                <TimeGrid
-                                    days={days}
-                                    events={allEvents}
-                                    calendars={calendars}
-                                    sharedCalendars={sharedCalendars}
-                                    onEventClick={handleEventClick}
-                                    openKey={openKey}
-                                    onSaved={detailState.onSaved}
-                                    onCreateEvent={(times, drawn) => pickNew({ times }, drawn)}
-                                />
+                        <div className="flex h-full flex-col">
+                            {notLoaded && (
+                                <Alert variant="warning" className="shrink-0 rounded-none border-x-0 border-t-0">
+                                    <AlertDescription>Could not load {notLoaded}</AlertDescription>
+                                </Alert>
                             )}
+                            <div className="min-h-0 flex-1">
+                                {mode === 'month' ? (
+                                    <MonthView
+                                        focus={focus}
+                                        events={allEvents}
+                                        calendars={calendars}
+                                        sharedCalendars={sharedCalendars}
+                                        onDayClick={(date) => pickNew({ date }, false)}
+                                        onEventClick={handleEventClick}
+                                        openKey={openKey}
+                                        onSaved={detailState.onSaved}
+                                    />
+                                ) : mode === 'schedule' ? (
+                                    <ScheduleView
+                                        days={days}
+                                        events={allEvents}
+                                        calendars={calendars}
+                                        sharedCalendars={sharedCalendars}
+                                        onEventClick={handleEventClick}
+                                        openKey={openKey}
+                                    />
+                                ) : (
+                                    <TimeGrid
+                                        days={days}
+                                        events={allEvents}
+                                        calendars={calendars}
+                                        sharedCalendars={sharedCalendars}
+                                        onEventClick={handleEventClick}
+                                        openKey={openKey}
+                                        onSaved={detailState.onSaved}
+                                        onCreateEvent={(times, drawn) => pickNew({ times }, drawn)}
+                                    />
+                                )}
+                            </div>
                         </div>
                     )}
 

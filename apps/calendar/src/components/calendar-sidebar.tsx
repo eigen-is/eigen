@@ -65,7 +65,11 @@ type CalendarSidebarProps = {
 export function CalendarSidebar({ condensed = false }: CalendarSidebarProps) {
     const { user } = useAuth();
     const ownerId = user?.id ?? '';
-    const { data: calendars = [], isLoading: calendarsLoading } = useCalendars(ownerId);
+    const {
+        data: calendars = [],
+        isLoading: calendarsLoading,
+        isLoadingError: calendarsFailed,
+    } = useCalendars(ownerId);
     const { data: sharedCalendars = [] } = useSharedCalendars(ownerId);
     const updateCalendar = useUpdateCalendar(ownerId);
     const updateSharedCalendar = useUpdateSharedCalendar(ownerId);
@@ -152,6 +156,7 @@ export function CalendarSidebar({ condensed = false }: CalendarSidebarProps) {
                         condensed={condensed}
                         title="My calendars"
                         loading={calendarsLoading}
+                        error={calendarsFailed ? 'Could not load calendars.' : undefined}
                         action={
                             <TooltipButton
                                 icon={Plus}

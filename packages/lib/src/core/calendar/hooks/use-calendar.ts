@@ -217,11 +217,12 @@ export function useCalendarAccess(ownerId: string, calendarId: string, enabled =
     });
 }
 
+// The calendars whose events failed to load are in `failed`, so the ones that did load still show.
 export function useAllSharedCalendarEvents(
     sharedCalendars: readonly SharedCalendar[],
     from: number,
     to: number,
-): { data: CalendarEventOccurrence[]; isLoading: boolean } {
+): { data: CalendarEventOccurrence[]; isLoading: boolean; failed: SharedCalendar[] } {
     const visibleShared = sharedCalendars.filter((sc) => sc.visible);
 
     const results = useQueries({
@@ -273,8 +274,9 @@ export function useAllSharedCalendarEvents(
 
     const allEvents = results.flatMap((r) => r.data ?? []);
     const isLoading = results.some((r) => r.isLoading);
+    const failed = visibleShared.filter((_, i) => results[i].error && !results[i].data);
 
-    return { data: allEvents, isLoading };
+    return { data: allEvents, isLoading, failed };
 }
 
 export function useSharedCalendars(ownerId: string, enabled = true) {

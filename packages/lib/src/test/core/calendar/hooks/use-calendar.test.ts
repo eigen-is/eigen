@@ -188,3 +188,41 @@ describe('a range before 1970', () => {
         expect(urls.some((url) => url.includes(`event-range/${from}/${to}`))).toBe(true);
     });
 });
+
+describe('shared calendars of which one fails to load', () => {
+    afterEach(() => {
+        mock.restore();
+    });
+
+    test('the one that failed is named and the other keeps its events', async () => {
+        spyOn(globalThis, 'fetch').mockImplementation(
+            Object.assign(
+                async (input: URL | RequestInfo) =>
+                    String(input instanceof Request ? input.url : input).includes('/broken/')
+                        ? Response.json({ message: 'Server busy' }, { status: 500 })
+                        : Response.json([
+                              {
+                                  id: 's1',
+                                  etag: 'v1',
+                                  startTime: '2026-10-09T14:00:00.000Z',
+                                  endTime: '2026-10-09T15:00:00.000Z',
+                                  dates: [{ startTime: '2026-10-09T14:00:00.000Z', occurrenceDate: '2026-10-09' }],
+                              },
+                          ]),
+                { preconnect: fetch.preconnect },
+            ),
+        );
+        const broken = { ...shared, id: 'share2', calendarId: 'broken' };
+        const seen: { events?: ReturnType<typeof useAllSharedCalendarEvents> } = {};
+        const { unmount } = await renderHook(
+            () => {
+                seen.events = useAllSharedCalendarEvents([shared, broken], 1, 2);
+            },
+            new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+        );
+        await waitUntil(() => seen.events?.isLoading === false, 'both calendars to settle');
+        await unmount();
+        expect(seen.events?.failed).toEqual([broken]);
+        expect(seen.events?.data.map((event) => event.id)).toEqual(['s1']);
+    });
+});
