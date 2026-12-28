@@ -581,8 +581,13 @@ describe('a small chart that asks for much', () => {
         ['empty rows without end', { plot: series(), table: chartTable(row('', rows)) }, 2001],
         [
             'a point without end',
-            { kind: 'chart:circle', plot: series(B, `<chart:data-point chart:repeated="${HUGE}"/>`) },
-            2000,
+            {
+                kind: 'chart:circle',
+                plot: series(B, `<chart:data-point chart:style-name="red" chart:repeated="${HUGE}"/>`),
+                styles: chartStyle('red', '', 'draw:fill="solid" draw:fill-color="#ff0000"'),
+            },
+            // A color costs as much to store as many looks into the file.
+            40 * 2000,
         ],
         [
             'every series over the same rows',
