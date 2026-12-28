@@ -11,7 +11,7 @@ import type { ListLevel } from './numbering';
 
 // `level` counts from 1. Each item holds the blocks of its own flow, and `done` says of each whether it is, in a list of
 // tasks.
-export type ListBlock = ListLevel & {
+type ListBlock = ListLevel & {
     kind: 'list';
     style: string | undefined;
     level: number;

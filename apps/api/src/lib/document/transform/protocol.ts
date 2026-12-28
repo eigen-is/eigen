@@ -176,6 +176,7 @@ export const COUNTED_WARNING_CODES = [
     'diagrams-dropped',
     'diagrams-flattened',
     'objects-dropped',
+    'shapes-dropped',
     'shapes-simplified',
     'fills-simplified',
     'text-simplified',

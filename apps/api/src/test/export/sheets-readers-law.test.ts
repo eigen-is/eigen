@@ -8,6 +8,7 @@ import { batchOf, randomAnyOp, randomBookContent } from '../../../../../packages
 import { randomOf } from '../../../../../packages/sheet/src/test/engine/book/book-fixtures';
 import { modelOf } from '../../../../../packages/sheet/src/test/engine/book/model';
 import { ApiError } from '../../lib/core/errors';
+import { openZip } from '../../lib/core/zip';
 import { readBook } from '../../lib/document/sheets';
 import type { SheetExportFormat } from '../../lib/document/transform/protocol';
 import { renderEigensheetsExport } from '../../lib/export/sheets/transform';
@@ -38,10 +39,18 @@ async function exported(doc: Y.Doc, format: SheetExportFormat): Promise<Uint8Arr
     }
 }
 
-const READERS: { name: string; read: (doc: Y.Doc) => Promise<unknown>; refused: string }[] = [
-    { name: 'html', read: (doc) => exported(doc, 'html'), refused: 'refused' },
-    { name: 'pdf-html', read: (doc) => exported(doc, 'pdf-html'), refused: 'refused' },
-    { name: 'xlsx', read: (doc) => exported(doc, 'xlsx'), refused: 'refused' },
+type Read = (doc: Y.Doc) => Promise<unknown>;
+
+// By their format, so a new one is no export until it has a row.
+const EXPORTS: Record<SheetExportFormat, Read> = {
+    html: (doc) => exported(doc, 'html'),
+    'pdf-html': (doc) => exported(doc, 'pdf-html'),
+    xlsx: (doc) => exported(doc, 'xlsx'),
+    ods: (doc) => exported(doc, 'ods'),
+};
+
+const READERS: { name: string; read: Read; refused: string }[] = [
+    ...Object.entries(EXPORTS).map(([name, read]) => ({ name, read, refused: 'refused' })),
     { name: 'preview', read: async (doc) => renderEigensheetsPreviewBody(doc, new Map()).body, refused: '' },
     { name: 'search', read: async (doc) => (await extractCollabText('eigensheets', doc)).text, refused: '' },
 ];
@@ -85,4 +94,17 @@ test.each(runSlow ? [1, 2, 6, 12] : [1, 6, 12])("seed %i: the xlsx holds the boo
         }
         for (const { r, c } of sheet.values()) expect(xml).toContain(` r="${columnIndexToLabel(c)}${r + 1}"`);
     }
+});
+
+// The styles stand before the sheets in the file, so the writer asks for them before it writes the first cell.
+test.each(runSlow ? [1, 2, 6, 12] : [1, 6, 12])('seed %i: the ods holds every style its sheets name', async (seed) => {
+    const ods = await exported(randomDoc(seed, false), 'ods');
+    const content = ods === 'refused' ? undefined : openZip(ods).read('content.xml');
+    const xml = new TextDecoder().decode(content);
+    const held = new Set(['Default', ...[...xml.matchAll(/ style:name="([^"]*)"/g)].map(([, name]) => name)]);
+    const named = new Set(
+        [...xml.matchAll(/ (?:table|text|draw):(?:default-cell-)?style-name="([^"]*)"/g)].map(([, name]) => name),
+    );
+    expect(named.size).toBeGreaterThan(5);
+    expect([...named].filter((name) => !held.has(name))).toEqual([]);
 });

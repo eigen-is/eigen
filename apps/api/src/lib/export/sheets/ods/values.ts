@@ -16,13 +16,13 @@ import { escapeXml } from '@workspace/lib/xml';
 import type { Sheet } from '@workspace/sheet/engine';
 import type { Lost } from '../../../document/transform/protocol';
 import { textXml } from '../../../odf/text';
-import type { OdsStyles } from './styles';
+import type { StyleRegistry } from './styles';
 
 export type ValueContext = {
     lost: Lost;
     // The name a formula writes a sheet under, by the sheet's id.
     sheetName: (id: string) => string | undefined;
-    styles: OdsStyles;
+    styles: StyleRegistry;
 };
 
 export function cellValue(
@@ -35,13 +35,13 @@ export function cellValue(
     const value = sheet.value(row, column);
     const stored = sheet.hasFormula(row, column) ? sheet.content(row, column)?.f : undefined;
     const formula = stored === undefined ? '' : formulaAttributes(stored, row, column, context);
-    if (value === null) return { attributes: formula, text: paragraphs([], href) };
+    if (value === null) return { attributes: formula, text: paragraphsXml([], href) };
     if (isError(value)) {
         // The format has no type for an error, so a constant one is a formula of nothing else, as LibreOffice writes it.
         const written = formula || ` table:formula="of:=${escapeXml(value.text)}"`;
         return {
             attributes: `${written} office:value-type="string" office:string-value="" calcext:value-type="error"`,
-            text: paragraphs([{ text: value.text }], href),
+            text: paragraphsXml([{ text: value.text }], href),
         };
     }
     const type =
@@ -52,19 +52,19 @@ export function cellValue(
               : ' office:value-type="string"';
     const attributes = `${formula}${type}`;
     if (typeof value !== 'string')
-        return { attributes, text: paragraphs([{ text: sheet.display(row, column) }], href) };
+        return { attributes, text: paragraphsXml([{ text: sheet.display(row, column) }], href) };
     const runs = sheet.content(row, column)?.s?.map((run) => ({
         text: run.v,
         style: context.styles.run(run, sheet.look(row, column)),
     }));
-    return { attributes, text: paragraphs(runs ?? [{ text: value }], href) };
+    return { attributes, text: paragraphsXml(runs ?? [{ text: value }], href) };
 }
 
 type TextRun = { text: string; style?: string };
 
 // A line of a cell is a paragraph. Every run holds the cell's link itself, inside its span, since LibreOffice loses the
 // text of a span in a link. A linked cell without a text holds an empty one.
-export function paragraphs(runs: readonly TextRun[], href: string | undefined): string {
+export function paragraphsXml(runs: readonly TextRun[], href: string | undefined): string {
     if (runs.length === 0 && href === undefined) return '';
     const lines = [''];
     const linked = (xml: string) =>

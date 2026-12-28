@@ -1,6 +1,6 @@
-// What both writers of a workbook read, the HTML renderer and the xlsx writer, such as the alignment codes and a
-// sheet's rows or columns laid out as pixels by one rule. It lives apart from the HTML renderer so the xlsx writer,
-// which loads alone, never pulls in the sanitizer behind it.
+// What every writer of a workbook reads, the HTML renderer and those of the spreadsheet files, such as the alignment
+// codes and a sheet's rows or columns laid out as pixels by one rule. It lives apart from the HTML renderer so a file's
+// writer, which loads alone, never pulls in the sanitizer behind it.
 
 import { SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
 import type { CellAttrs, LineAttrs, Span } from '@workspace/lib/sheets/ops';

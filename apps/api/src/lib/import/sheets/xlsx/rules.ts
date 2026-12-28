@@ -351,6 +351,6 @@ function mapDataValidation(
     if (type !== 'whole' && type !== 'decimal' && type !== 'textLength' && type !== 'date') return undefined;
     const condition = xmlAttr(validation, '', 'operator') ?? 'between';
     if (!isValueCondition(condition)) return undefined;
-    const shift = type === 'date' && date1904 ? DAYS_1904 : 0;
-    return boundsRule(type === 'textLength' ? 'length' : type, condition, [formula1, formula2], { note, shift });
+    const days = type === 'date' && date1904 ? DAYS_1904 : 0;
+    return boundsRule(type === 'textLength' ? 'length' : type, condition, [formula1, formula2], { note, days });
 }

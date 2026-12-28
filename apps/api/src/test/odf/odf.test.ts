@@ -18,6 +18,7 @@ import {
     styleNameOf,
 } from '../../lib/odf/odf';
 import { countOdfWork, withOdfWork } from '../fixtures/odf-work';
+import { present } from '../wait-test-helpers';
 
 describe('lengths', () => {
     test.each([
@@ -96,11 +97,12 @@ test('a style name keeps what an XML name cannot hold', () => {
     }
 });
 
+const parsed = (xml: string): XmlElement => present(parseXml(xml), 'a root');
+
 test('names are the standard ones whatever prefixes the file declares', () => {
-    const root = parseXml(
+    const root = parsed(
         '<a:p xmlns:a="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:b="urn:example" a:style-name="P1"><b:p/><a:span/></a:p>',
     );
-    if (!root) throw new Error('no root');
     expect(odfName(root)).toBe('text:p');
     expect(odfAttr(root, 'text:style-name')).toBe('P1');
     expect(odfChild(root, 'text:p')).toBeUndefined();
@@ -109,11 +111,6 @@ test('names are the standard ones whatever prefixes the file declares', () => {
 
 describe('a look into an element is charged', () => {
     const TEXT = 'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"';
-    const parsed = (xml: string): XmlElement => {
-        const root = parseXml(xml);
-        if (!root) throw new Error('no root');
-        return root;
-    };
     const many = parsed(`<text:p ${TEXT}>${'<text:s/>'.repeat(1000)}</text:p>`);
     const long = parsed(`<text:p ${TEXT} text:style-name="${'x'.repeat(1000)}">${'y'.repeat(1000)}</text:p>`);
     const crowded = parsed(

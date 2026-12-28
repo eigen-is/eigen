@@ -5,7 +5,7 @@
 
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
-import { odfElements, odfName, parseOdf } from '../../../odf/odf';
+import { NAMESPACES, odfElements, odfName, parseOdf } from '../../../odf/odf';
 import { IMPORT_MESSAGES } from '../../messages';
 import type { ReadBudget } from '../batches';
 import { BATCH_BYTES, LESS_THAN, MAX_BATCH_BYTES, NAME_ENDS, rootStart, SLASH, skipPast, startTag } from '../batches';
@@ -122,7 +122,6 @@ type Cut = {
     closing: Buffer;
 };
 
-const TABLE_NS = 'urn:oasis:names:tc:opendocument:xmlns:table:1.0';
 const EXCLAMATION = 0x21;
 const QUESTION = 0x3f;
 
@@ -132,7 +131,7 @@ function cutRows(text: Buffer): Cut | undefined {
     const root = startTag(text, rootStart(text));
     if (!root || root.isEmpty) return undefined;
     const declared = text.toString('utf8', root.at, root.end).match(/\sxmlns:([^\s=]+)\s*=\s*["']([^"']*)["']/g) ?? [];
-    const prefix = declared.find((each) => each.includes(TABLE_NS))?.match(/xmlns:([^\s=]+)/)?.[1];
+    const prefix = declared.find((each) => each.includes(NAMESPACES.table))?.match(/xmlns:([^\s=]+)/)?.[1];
     if (prefix === undefined) return undefined;
     const open = Buffer.from(`<${prefix}:table-row`);
     const close = Buffer.from(`</${prefix}:table-row`);

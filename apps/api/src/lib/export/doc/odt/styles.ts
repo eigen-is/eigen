@@ -6,18 +6,18 @@ import type { Border, NormalStyle, TitleType } from '@workspace/lib/docs/eigendo
 import { pxToPt, twipsToPt } from '@workspace/lib/docs/eigendoc';
 import { codeBlockStyleName } from '../../../document/code-block';
 import {
-    BODY,
-    boxSide,
     CAPTION_LOOK,
     CODE_BLOCK_LOOK,
-    CODE_BLOCK_STYLE,
     CODE_LOOK,
     cssPt,
     HEADING_LOOKS,
+    INNER_MARGINS,
     LINK_LOOK,
     nodeLook,
     normalTextLook,
+    OWN_STYLES,
     QUOTE_LOOK,
+    quoteStyleName,
     RULE_LOOK,
     SINGLE_LINE,
     TASK_DONE_LOOK,
@@ -30,7 +30,7 @@ import { strokeResourcesXml } from '../../../odf/drawing';
 import { pt, styleNameOf } from '../../../odf/odf';
 import type { TextProperties } from '../../../odf/text';
 import { textPropertiesXml } from '../../../odf/text';
-import type { Context } from './paragraphs';
+import type { Context } from './package';
 
 // Lengths in twips, as every look in the export is, and the line in 240ths of the font's own.
 type ParagraphLook = {
@@ -71,9 +71,9 @@ function paragraphPropertiesXml(look: ParagraphLook): string {
         after !== undefined && ` fo:margin-bottom="${length(after)}"`,
         line !== undefined && ` fo:line-height="${Math.round((line / SINGLE_LINE) * 100)}%"`,
         align !== undefined && ` fo:text-align="${align}"`,
-        bar && ` fo:border-left="${borderValue(QUOTE_LOOK.border)}" fo:padding-left="${pt(QUOTE_LOOK.border.space)}"`,
+        bar && ` fo:border-left="${borderOf(QUOTE_LOOK.border)}" fo:padding-left="${pt(QUOTE_LOOK.border.space)}"`,
         box && CODE_BOX,
-        rule && ` fo:border-bottom="${borderValue(RULE_LOOK.border)}"`,
+        rule && ` fo:border-bottom="${borderOf(RULE_LOOK.border)}"`,
         look.breakBefore && ' fo:break-before="page"',
         look.keepNext && ' fo:keep-with-next="always"',
         look.unbroken && ' fo:keep-together="always"',
@@ -82,7 +82,7 @@ function paragraphPropertiesXml(look: ParagraphLook): string {
 }
 
 // A border's width is in eighths of a point.
-export function borderValue({ sz, color }: { sz: number; color: string }): string {
+export function borderOf({ sz, color }: { sz: number; color: string }): string {
     return `${pt(sz / 8)} solid #${color}`;
 }
 
@@ -94,7 +94,7 @@ export function pxBorder({ width, style, color }: Exclude<Border, 'none'>): stri
 const CODE_BOX = [
     ` fo:background-color="#${CODE_BLOCK_LOOK.fill}"`,
     ...Object.entries(CODE_BLOCK_LOOK.borders).map(
-        ([side, border]) => ` fo:border-${side}="${borderValue(border)}" fo:padding-${side}="${pt(border.space)}"`,
+        ([side, border]) => ` fo:border-${side}="${borderOf(border)}" fo:padding-${side}="${pt(border.space)}"`,
     ),
 ].join('');
 
@@ -124,7 +124,7 @@ function namedStyle({ quotes, cell, done, pkg: { normal } }: Context, kind: Kind
 function doneStyle(normal: NormalStyle): NamedStyle {
     const { strike, color } = TASK_DONE_LOOK;
     return {
-        name: 'Task Done',
+        name: OWN_STYLES.taskDone,
         parent: 'Standard',
         look: standardStyle(normal).look,
         text: { strike, color: `#${color}` },
@@ -142,8 +142,8 @@ function ownStyle(kind: Kind, normal: NormalStyle): NamedStyle | undefined {
 function codeStyle(language: string | undefined): NamedStyle {
     const { indent, before, after, line, sizePt, color } = CODE_BLOCK_LOOK;
     return {
-        name: language === undefined ? CODE_BLOCK_STYLE : codeBlockStyleName(language),
-        parent: language === undefined ? 'Standard' : CODE_BLOCK_STYLE,
+        name: language === undefined ? OWN_STYLES.codeBlock : codeBlockStyleName(language),
+        parent: language === undefined ? 'Standard' : OWN_STYLES.codeBlock,
         look: { before, after, left: indent, right: indent, line, box: true },
         text: { font: CODE_LOOK.font, sizePt, color: `#${color}` },
     };
@@ -162,7 +162,7 @@ const RULE_STYLE: NamedStyle = {
 };
 
 const SPACER_STYLE: NamedStyle = {
-    name: 'Spacer',
+    name: OWN_STYLES.spacer,
     parent: 'Standard',
     look: { before: 0, after: 0, line: SINGLE_LINE },
     text: HAIRLINE,
@@ -211,21 +211,19 @@ function displayStyle({ type, level }: Kind, normal: NormalStyle): NamedStyle | 
     };
 }
 
-const QUOTE_AFTER = twips(cssPt(boxSide(proseValue('.eigen-prose blockquote p', 'margin'), 'bottom'), BODY.sizePt));
-
 // OpenDocument has no quote around a heading or another quote, so a deeper one and any other block in one have styles of
 // their own, which the reader knows by name. Code keeps its box there, and a rule its line, without the bar, and a
 // spacer shows nothing.
 function quoteStyle(depth: number, kind: Kind, normal: NormalStyle): NamedStyle {
-    const name = `Quotations${depth > 1 ? ` ${depth}` : ''}`;
     const bar = { left: depth * QUOTE_LOOK.indent, bar: true } as const;
     const text = { color: `#${QUOTE_LOOK.color}`, italic: QUOTE_LOOK.italic };
     const own = ownStyle(kind, normal);
-    if (!own) return { name, parent: 'Standard', look: { before: 0, after: QUOTE_AFTER, ...bar }, text };
+    const name = quoteStyleName(depth, own?.name);
+    if (!own) return { name, parent: 'Standard', look: { before: 0, after: INNER_MARGINS.blockquote, ...bar }, text };
     const { box, rule, left = 0, right } = own.look;
     return {
         ...own,
-        name: `${name} ${own.name}`,
+        name,
         // A code style of a language is written only where a block outside a quote has it.
         parent: kind.language === undefined ? own.name : own.parent,
         look: { ...own.look, ...(box || rule || kind.type === 'spacer' ? { left: bar.left + left, right } : bar) },

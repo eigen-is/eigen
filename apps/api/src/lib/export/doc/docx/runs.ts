@@ -12,7 +12,7 @@ import { proseValue } from '../../../document/prose-css';
 import { uriReference } from '../../../ooxml/opc';
 import type { StyleId } from '../../../ooxml/wordml';
 import { PAGE_NUMBER_FIELDS } from '../../../ooxml/wordml';
-import { exportedLink } from '../links';
+import { linkedRuns } from '../links';
 import { highlightFill, storedTextStyle } from '../marks';
 import { useFace } from './fonts';
 import type { Context } from './package';
@@ -81,7 +81,7 @@ export const INLINES = new Map<
         (node, linked, context, style) => {
             const run = (content: string) => runXml(content, {}, linked, context, style);
             const instruction = PAGE_NUMBER_FIELDS[readPageNumberKind(node.attrs?.['kind'])];
-            return fieldStart(instruction, { run }) + run(textXml('1')) + fieldEnd(run);
+            return fieldStartXml(instruction, { run }) + run(textXml('1')) + fieldEndXml(run);
         },
     ],
     // Word's reference, numbered as met, which is footnotesInOrder's order; its note is written to the notes part after
@@ -108,9 +108,9 @@ export const INLINES = new Map<
 ]);
 
 // The runs that open a complex field, as Word writes one: begin, the instruction and separate. The field's result
-// follows, and fieldEnd closes it. That can be in a later paragraph, as in a table of contents. `run` wraps each part
-// in a run, so a caller can give the runs a look. Word updates a dirty field when it opens the file.
-export function fieldStart(instruction: string, { dirty = false, run = bareRun } = {}): string {
+// follows, and fieldEndXml closes it. That can be in a later paragraph, as in a table of contents. `run` wraps each
+// part in a run, so a caller can give the runs a look. Word updates a dirty field when it opens the file.
+export function fieldStartXml(instruction: string, { dirty = false, run = bareRun } = {}): string {
     return [
         `<w:fldChar w:fldCharType="begin"${dirty ? ' w:dirty="true"' : ''}/>`,
         `<w:instrText xml:space="preserve"> ${instruction} </w:instrText>`,
@@ -120,7 +120,7 @@ export function fieldStart(instruction: string, { dirty = false, run = bareRun }
         .join('');
 }
 
-export function fieldEnd(run = bareRun): string {
+export function fieldEndXml(run = bareRun): string {
     return run('<w:fldChar w:fldCharType="end"/>');
 }
 
@@ -153,13 +153,11 @@ export function withQuoteLook(props: RunProps, { pkg, quotes }: Context, style: 
 
 // Runs that share a link share one w:hyperlink.
 export function runsXml(nodes: JSONContent[], context: Context, style: StyleId | undefined): string {
-    const links = nodes.map((node) => exportedLink(node, context.pkg.publicOrigin));
     let xml = '';
-    for (let i = 0; i < nodes.length; ) {
-        const link = links[i];
-        let runs = '';
-        do runs += INLINES.get(nodes[i].type ?? '')?.(nodes[i], link !== undefined, context, style) ?? '';
-        while (++i < nodes.length && links[i]?.href === link?.href && links[i]?.title === link?.title);
+    for (const { link, nodes: linked } of linkedRuns(nodes, context.pkg.publicOrigin)) {
+        const runs = linked
+            .map((node) => INLINES.get(node.type ?? '')?.(node, link !== undefined, context, style))
+            .join('');
         if (!link) {
             xml += runs;
             continue;

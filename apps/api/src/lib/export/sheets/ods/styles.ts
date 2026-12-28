@@ -39,7 +39,7 @@ const PLAIN_TEXT = {
 // OpenDocument names the sides by the direction of the text.
 const TEXT_ALIGN = { left: 'start', center: 'center', right: 'end' };
 
-export type OdsStyles = {
+export type StyleRegistry = {
     // One that `wraps` shows a line break in its text, which Excel leaves out of any other. `maps` are the conditional
     // formats it holds.
     cell(look: Readonly<CellAttrs>, wraps?: boolean, maps?: string): string;
@@ -61,7 +61,7 @@ export type OdsStyles = {
     commonXml(): string;
 };
 
-export function odsStyles(lost: Lost): OdsStyles {
+export function styleRegistry(lost: Lost): StyleRegistry {
     const pool = stylePool();
     const common = stylePool();
     // By what each holds beside its look.
@@ -225,7 +225,7 @@ function bordersXml({ t, b, l, r, s }: CellBorderSides): string {
 
 // The style every other one builds on, in the workbook's own font, and a page without the name and number LibreOffice
 // prints around a sheet that states none.
-export function commonStylesXml(styles: OdsStyles): string {
+export function commonStylesXml(styles: StyleRegistry): string {
     const text = textPropertiesXml({ font: SHEET_DEFAULT_FONT.name, sizePt: SHEET_DEFAULT_FONT_SIZE });
     return [
         `<office:styles><style:style style:name="${PLAIN}" style:family="table-cell">${text}</style:style>${styles.commonXml()}</office:styles>`,

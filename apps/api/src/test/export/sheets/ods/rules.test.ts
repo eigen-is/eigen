@@ -75,6 +75,13 @@ describe('conditional formats', () => {
         expect(unordered(sheets[0].records.conditionalFormat)).toEqual(RULES);
     });
 
+    test('with no rule in a file are counted', () => {
+        const { warnings } = exportOds(
+            formatsBook([styled('occurrenceDate', ['1']), { type: 'dataBar', color: 'no color', ranges }]),
+        );
+        expect(warnings).toEqual([{ code: 'conditional-formats-dropped', count: 2 }]);
+    });
+
     test('come back from the styles of the cells too, where those can hold them', () => {
         const content = writtenContent(formatsBook([greater('1', [0, 0, 9, 1]), greater('2', [0, 1, 0, 2])]));
         const styles = Object.fromEntries(

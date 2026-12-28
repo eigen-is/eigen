@@ -26,7 +26,7 @@ export type ValueContext = {
 // A part of a text, with what its spans state of its look.
 type TextPart = { text: string; properties: TextProperties };
 
-export type ReadCell = {
+type ReadCell = {
     cell: CellContent;
     // The parts of a text whose spans state a look.
     parts?: TextPart[];

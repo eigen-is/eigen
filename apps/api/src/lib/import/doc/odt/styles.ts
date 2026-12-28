@@ -14,21 +14,17 @@ import {
 } from '@workspace/lib/docs/eigendoc';
 import type { XmlElement } from '../../../core/xml';
 import { codeBlockLanguage } from '../../../document/code-block';
-import { nodeLook, ownTextLook, SINGLE_LINE } from '../../../document/looks';
+import { nodeLook, OWN_STYLES, ownTextLook, quoteOfStyle, SINGLE_LINE } from '../../../document/looks';
 import type { OdfName } from '../../../odf/odf';
 import { odfAttr, odfElements, odfName, readBorder, readCount, readLength } from '../../../odf/odf';
 import type { OdfStyle, OdfStyles, StyleChain } from '../../../odf/styles';
 import type { TextPiece, TextProperties } from '../../../odf/text';
 import { readTextProperties, textAlignOf } from '../../../odf/text';
+import { MAX_QUOTE_DEPTH } from '../blocks';
 import { CODE_PARAGRAPH_STYLES } from '../code-styles';
 import { isBodySizedRun } from '../marks';
 
-// Each quote nests a node, and deep nesting overflows the transform process's stack.
-const MAX_QUOTE_DEPTH = 8;
-
-// LibreOffice's Quotations, whose deeper levels and what is in them Eigen's own files add, and Word's two quotes, which
-// it writes in the language it runs in.
-const QUOTATIONS = /^quotations(?: (\d+))?(?: (.+))?$/;
+// Word's two quotes, which it writes in the language it runs in.
 const QUOTES = new Set([
     'quote',
     'intense quote',
@@ -75,13 +71,13 @@ const CODE_BLOCK: RoleNode = { type: 'codeBlock', level: 0 };
 
 const STYLED = new Map<string, RoleNode>([
     ...[...TITLES].map(([name, type]): [string, RoleNode] => [name, { type, level: 0 }]),
-    ...['Code Block', 'Preformatted Text', ...CODE_PARAGRAPH_STYLES].map((name): [string, RoleNode] => [
+    ...[OWN_STYLES.codeBlock, 'Preformatted Text', ...CODE_PARAGRAPH_STYLES].map((name): [string, RoleNode] => [
         name.toLowerCase(),
         CODE_BLOCK,
     ]),
-    ['task done', { ...PLAIN, done: true }],
+    [OWN_STYLES.taskDone.toLowerCase(), { ...PLAIN, done: true }],
     ...CAPTIONS.map((name): [string, RoleNode] => [name, { ...PLAIN, caption: true }]),
-    ['spacer', { type: 'spacer', level: 0 }],
+    [OWN_STYLES.spacer.toLowerCase(), { type: 'spacer', level: 0 }],
 ]);
 
 // Most paragraphs of a file share a few styles, so what one says is read once.
@@ -97,13 +93,13 @@ function perStyle<Style extends object, Value>(read: (style: Style) => Value): (
 // How deep a style quotes its paragraphs and the node it makes them, each undefined where its parent decides.
 const styleRole = perStyle(({ name, element }: OdfStyle): { quote: number | undefined; node: RoleNode | undefined } => {
     const own = name.toLowerCase();
-    const quotations = own.match(QUOTATIONS);
-    const key = quotations?.[2] ?? own;
+    const quotation = quoteOfStyle(own);
+    const key = quotation?.inner ?? own;
     const level = odfAttr(element, 'style:default-outline-level') ?? key.match(/^heading (\d+)$/)?.[1];
     const language = codeBlockLanguage(key);
     const node = language ? { ...CODE_BLOCK, language } : STYLED.get(key);
     return {
-        quote: quotations ? Math.min(Number(quotations[1] ?? 1), MAX_QUOTE_DEPTH) : QUOTES.has(key) ? 1 : undefined,
+        quote: quotation ? Math.min(quotation.depth, MAX_QUOTE_DEPTH) : QUOTES.has(key) ? 1 : undefined,
         node: node ?? (level === undefined ? undefined : heldLevel(level)),
     };
 });
@@ -252,9 +248,9 @@ const readFormat = perStyle((chain: Pick<StyleChain, 'property'>): Format => {
 
 export const spaceBeforeOf = (chain: StyleChain) => readFormat(chain).before;
 
-// Where a paragraph stands: whether it opens the document, whether nothing around it owns its spacing, and where the
-// text around it starts in points, undefined for the first of a list item, whose indent holds its number.
-export type Place = { first: boolean; free: boolean; edge: number | undefined };
+// Where a paragraph stands: whether it opens the document, whether nothing around it owns its spacing, whether it is the
+// first of a list item, whose indent holds its number, and where the text around it starts, in points.
+export type Place = { first: boolean; free: boolean; opensItem: boolean; edge: number };
 
 // Closer to the text around it than this, an indent is that text's own.
 const INDENT_TOLERANCE_PT = 3;
@@ -263,7 +259,7 @@ const INDENT_TOLERANCE_PT = 3;
 export function formatAttrs(
     chain: StyleChain,
     { type, level, quote }: Role,
-    { first, free, edge }: Place,
+    { first, free, opensItem, edge }: Place,
     normal: Normal,
 ): Record<string, string | number | null> {
     const format = readFormat(chain);
@@ -274,7 +270,7 @@ export function formatAttrs(
     const line = format.line && Math.round(format.line * 100);
     const drawnLines = [base.line ?? 1, own && own.line / SINGLE_LINE];
     const { left, right, firstLine } = format;
-    const past = edge === undefined || quote > 0 ? undefined : left - edge;
+    const past = opensItem || quote > 0 ? undefined : left - edge;
     return {
         textAlign: textAlignOf(chain),
         ...readParagraphFormat({

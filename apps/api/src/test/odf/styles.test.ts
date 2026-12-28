@@ -10,11 +10,7 @@ import { contentPart, stylesPart } from '../fixtures/odf';
 import { countOdfWork } from '../fixtures/odf-work';
 import { present } from '../wait-test-helpers';
 
-function parsed(xml: string): XmlElement {
-    const root = parseXml(xml);
-    if (!root) throw new Error('no root');
-    return root;
-}
+const parsed = (xml: string): XmlElement => present(parseXml(xml), 'a root');
 
 const stylesOf = (automatic: string, common: string): OdfStyles =>
     odfStyles(parsed(contentPart('', automatic)), parsed(stylesPart(common)));

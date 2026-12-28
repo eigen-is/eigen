@@ -1,8 +1,8 @@
 // A text box as Word's own: a wps shape holding its paragraphs, in front of or behind the text at its offsets, wrapped
-// on one side, or in its own line. The paragraph walker calls anchoredTextBox or inlineTextBox for each box it meets.
-// The shape sits in mc:AlternateContent with no VML fallback, as Word for the web writes one, and its fill, outline,
-// insets, vertical alignment and rounded corners are the box's. A box whose text may run past its height grows, as it
-// does in Eigen.
+// on one side, or in its own line. The paragraph walker calls anchoredTextBoxXml or inlineTextBox for each box it
+// meets. The shape sits in mc:AlternateContent with no VML fallback, as Word for the web writes one, and its fill,
+// outline, insets, vertical alignment and rounded corners are the box's. A box whose text may run past its height
+// grows, as it does in Eigen.
 
 import type { JSONContent } from '@tiptap/core';
 import type { TextBoxAttrs } from '@workspace/lib/docs/eigendoc';
@@ -25,13 +25,13 @@ import type { Paragraph } from './paragraphs';
 import { blocksOf, blocksXml, indentOf, quoteBar } from './paragraphs';
 
 // The anchor run a box in front of or behind the text, or wrapped beside it, opens its paragraph with.
-export function anchoredTextBox(node: JSONContent, textblock: JSONContent, context: Context): string {
+export function anchoredTextBoxXml(node: JSONContent, textblock: JSONContent, context: Context): string {
     const attrs = readTextBoxAttrs(node.attrs ?? {});
     if (isPositioned(attrs.layout)) {
-        return textBoxRun(node, attrs, context, positionedPlacement(attrs, textblock, context));
+        return textBoxRunXml(node, attrs, context, positionedPlacement(attrs, textblock, context));
     }
     const side = attrs.layout === 'wrap-right' ? 'right' : 'left';
-    return textBoxRun(node, attrs, context, { side, fromText: wrapGap(side, (pt) => pxToEmu(ptToPx(pt))) });
+    return textBoxRunXml(node, attrs, context, { side, fromText: wrapGap(side, (pt) => pxToEmu(ptToPx(pt))) });
 }
 
 // A box in the flow: a paragraph of its own, aligned as the box is, with a figure's margin as its inset.
@@ -44,12 +44,12 @@ export function inlineTextBox(node: JSONContent, context: Context): Paragraph {
             ind: indentOf(undefined, context),
             jc: attrs.alignment ?? 'center',
         },
-        runs: textBoxRun(node, attrs, context),
+        runs: textBoxRunXml(node, attrs, context),
         inset: { top: FIGURE_MARGIN.top, bottom: FIGURE_MARGIN.bottom },
     };
 }
 
-function textBoxRun(node: JSONContent, attrs: TextBoxAttrs, context: Context, placement?: Placement): string {
+function textBoxRunXml(node: JSONContent, attrs: TextBoxAttrs, context: Context, placement?: Placement): string {
     const { pkg } = context;
     const n = ++pkg.lastDrawingId;
     const padding = textBoxPadding(attrs);

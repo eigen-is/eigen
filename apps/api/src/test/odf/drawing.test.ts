@@ -14,6 +14,7 @@ import {
     readClip,
     readFill,
     readStroke,
+    rectangleCorners,
     strokeAttributes,
     strokeResourcesXml,
 } from '../../lib/odf/drawing';
@@ -111,6 +112,25 @@ describe('where a drawing lies', () => {
         for (const side of ['x', 'y', 'width', 'height', 'angle'] as const)
             expect(read[side]).toBeCloseTo(box[side], 1);
     });
+});
+
+test.each<[string, string, string, string, 'straight' | 'curved' | undefined]>([
+    ['of a name', 'ooxml-roundRect', '', '', 'curved'],
+    ['of an empty button', 'ooxml-actionButtonBlank', '0 0 0 0', 'M 0 0 L ?f0 0 ?f0 ?f3 0 ?f3 Z N', 'straight'],
+    ['of a path', 'non-primitive', '0 0 40 30', 'M 0 0 L 40 0 40 30 0 30 Z N', 'straight'],
+    ['with an L for each point', 'non-primitive', '0 0 40 30', 'M 0 0 L 40 0 L 40 30 L 0 30 Z N', 'straight'],
+    [
+        'Office rounds apart from its view box',
+        'non-primitive',
+        '0 0 397274 323909',
+        'M 0 0 L 397274 0 397274 323910 0 323910 Z N',
+        'straight',
+    ],
+    ['that fills half its view box', 'non-primitive', '0 0 40 30', 'M 0 0 L 20 0 20 30 0 30 Z N', undefined],
+    ['with a slanted side', 'non-primitive', '0 0 40 30', 'M 0 0 L 40 0 30 30 0 30 Z N', undefined],
+])('the corners of a rectangle %s', (_name, type, viewBox, path, corners) => {
+    const geometry = drawing(`draw:type="${type}" svg:viewBox="${viewBox}" draw:enhanced-path="${path}"`);
+    expect(rectangleCorners(geometry)).toBe(corners);
 });
 
 describe('a crop', () => {

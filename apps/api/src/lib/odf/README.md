@@ -147,7 +147,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 
 - `readText(paragraph, styles, whiteSpace?, fields?): TextPiece[]`: the paragraph as pieces in order: text with its look, its link and the styles of its spans, one piece until one changes, a break, or an object such as a drawing, which each format reads its own way. White space collapses as the standard says, except in a spreadsheet's cell (`'kept'`), where LibreOffice writes it raw and reads it raw. `fields` is what a field shows here, such as a slide's number, or null for one the reader gets as an object. Any other shows the text it holds.
 - `readTextProperties(chain): TextProperties`: what a chain says of a run's look.
-- `readTextColor(chain): string | undefined`: the color of a run as `#RRGGBB`, or none for the program's own text color.
+- `readTextColor(chain): string | undefined`: the color of a run, or none for the program's own text color.
 - `textAlignOf(chain): 'center' | 'right' | 'justify' | null`: the side a paragraph's text stands on in Writer and Impress, none for the left. Calc reads `start` otherwise, so an ods doesn't use it.
 - `textXml(text, collapsing): string`, `textPropertiesXml(properties): string`, `fontFacesXml(fonts, files?): string`. `files` are the font files the package carries for a font, by their paths in it.
 
@@ -159,14 +159,15 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 ### drawing.ts
 
 - `placedBox(drawing, size?): Placed | undefined`: the box in points, its angle with the clock, and whether its transform mirrors or skews it. None without a size. `placedPoint(drawing, point)` puts a line's end through the same transform.
+- `textTurn(drawing, chain): number`: the quarter turns its text takes over the drawing's own, by a writing mode or an angle.
 - `boxAttributes(box): string`: the attributes that place it, with a transform only for one that is turned.
 - `readClip(value, natural): ImageCrop | undefined` and `clipAttribute(crop, natural): string`: a crop as shares of the picture and as `fo:clip`, `natural` being `naturalSize` of the picture's bytes.
 - `readPictureLook(chain, placed, natural): PictureLook` and `pictureLook(picture, crop, natural)`: the turn, the mirror and the crop of a picture, from a frame's style and transform and as what the frame states. A picture upside down is half a turn of one mirrored across, the one way LibreOffice mirrors.
 - `mirroredCrop(crop, flips): ImageCrop`: a crop in a text document's order, which mirrors before it cuts, as Eigen's, which cuts first, and back.
 - `imagesXml(names): string`: the `draw:image` elements of a frame, best first.
-- `readFill(property, styles): ReadFill` and `fillAttributes(color, opacity?): string`. A gradient gives its two ends and its CSS angle beside its first color, a hatch its kind and its first color, and a bitmap the `draw:fill-image` that links its picture. `gradientAttributes(common, gradient, opacity?)` names a gradient whose definition it puts in the pool of the common styles.
+- `graphic(chain, ...names): string | undefined`: a property of a drawing's style. `readFill(property, styles): ReadFill` and `fillAttributes(color, opacity?): string`. A gradient gives its two ends and its CSS angle beside its first color, a hatch its kind and its first color, and a bitmap the `draw:fill-image` that links its picture. `gradientAttributes(common, gradient, opacity?)` names a gradient whose definition it puts in the pool of the common styles.
 - `readStroke(chain, styles, fallback): OdfStroke | undefined`, `readArrowhead(chain, styles, end): Arrowhead`, and `strokeAttributes(stroke, opacity?, ends?): string`, whose markers and dashes `strokeResourcesXml()` defines in `styles.xml`.
-- `roundRectangleXml(size, radius): string`: the geometry of a rounded rectangle, for a `draw:custom-shape`.
+- `rectangleCorners(geometry): 'straight' | 'curved' | undefined`: whether a `draw:enhanced-geometry` is a rectangle, by its name or its path, and which corners it has. `roundRectangleXml(size, radius): string` writes a rounded one.
 - `plainFrameStyle(pool, extra?): string`: the style of a frame around something that paints itself.
 
 ### odf-chart.ts
@@ -191,11 +192,17 @@ A biome rule keeps the parser and the finders of `core/xml` out of the OpenDocum
 - An object's reader gets its parts and not the package, so an object inside an object is never opened. Each part is parsed once however many frames show it, but read for each frame, and charged for each.
 - A style chain keeps the answer to each question, since most paragraphs of a real file ask the same of a few styles: without it the largest odt spends two and a half times as much. A chain is charged 125 units when it is made, for the memory it keeps: a file may hold a million styles. A chain holds 32 styles at most, so a loop ends.
 
+## What belongs here
+
+- A fact of the standard or a habit of a program, such as the ways LibreOffice and Office turn a text, moves here once a second format meets it. Before you read an attribute in one format, search the other two readers for it.
+- An exception of one program that only one format meets stays in that format, with its reason.
+- What Eigen can't hold is counted where it is dropped, so in the format's reader: a function here says what the file holds and counts nothing.
+
 ## What it does not do
 
 - It reads no encrypted file, no flat XML file (`.fodt`) and no macros.
 - It doesn't read a conditional style or a style's percentage lengths.
-- It holds no page layouts, master pages, header or footer styles or shape geometries. Formulas are `@workspace/formula/text`'s.
+- It holds no page layouts, master pages, header or footer styles, and of the shape geometries only the rectangles. Formulas are `@workspace/formula/text`'s.
 
 ## Tests
 

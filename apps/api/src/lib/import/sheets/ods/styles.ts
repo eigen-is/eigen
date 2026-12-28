@@ -55,7 +55,7 @@ const VERTICAL_ALIGN = new Map<string, 0 | 1 | 2>([
     ['bottom', 2],
 ]);
 
-export function odsLooks(styles: OdfStyles, lost: Lost): OdsLooks {
+export function readLooks(styles: OdfStyles, lost: Lost): OdsLooks {
     // By data style, so one a file's looks share is counted once when Eigen can't show it.
     const formatOf = memo((style: XmlElement): { code?: string } => {
         const code = numberFormat(style, styles.dataStyle);

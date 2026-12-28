@@ -16,7 +16,7 @@ import type { TransformWarning } from '../../lib/document/transform/protocol';
 import { lossCounter } from '../../lib/document/transform/protocol';
 import type { PackageMedia } from '../../lib/export/export-image';
 import { writeOdp } from '../../lib/export/slides/odp/to-odp';
-import type { DeckOptions, ReadDeck } from '../../lib/import/slides/deck';
+import type { ReadDeck, ReadOptions } from '../../lib/import/slides/deck';
 import { readOdp } from '../../lib/import/slides/odp/from-odp';
 import { XMLNS } from './odf';
 
@@ -74,7 +74,7 @@ export function buildOdp({
     );
 }
 
-export function readParts(parts: OdpParts, deck?: DeckOptions['deck']): ReadDeck {
+export function readParts(parts: OdpParts, deck?: ReadOptions['deck']): ReadDeck {
     return readOdp(buildOdp(parts), { maxMediaBytes: MAX_DECOMPRESSED_BYTES, deck });
 }
 

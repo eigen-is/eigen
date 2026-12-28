@@ -181,10 +181,10 @@ function readPosition(value: string | undefined): TextProperties['position'] {
     return by > 0 ? 'superscript' : 'subscript';
 }
 
-// The color of text as a hex, or none for what a program draws in its own text color.
+// The color of text, or none for what a program draws in its own text color.
 export function readTextColor(chain: Pick<StyleChain, 'property'>): string | undefined {
     const color = statedColor(chain);
-    return color === AUTO_COLOR ? undefined : color?.toUpperCase();
+    return color === AUTO_COLOR ? undefined : color;
 }
 
 function statedColor(chain: Pick<StyleChain, 'property'>): string | undefined {

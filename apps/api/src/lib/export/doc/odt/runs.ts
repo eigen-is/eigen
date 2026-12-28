@@ -12,10 +12,11 @@ import { styleNameOf } from '../../../odf/odf';
 import type { TextProperties } from '../../../odf/text';
 import { PAGE_NUMBER_FIELDS, textPropertiesXml, textXml } from '../../../odf/text';
 import { addFace } from '../font-files';
-import { exportedLink } from '../links';
+import { linkedRuns } from '../links';
 import { highlightFill, storedTextStyle } from '../marks';
 import { figureXml } from './drawings';
-import type { Block, Context } from './paragraphs';
+import type { Context } from './package';
+import type { Block } from './paragraphs';
 import { blocksOf } from './paragraphs';
 import type { Face } from './styles';
 import { CODE_STYLE, LINK_STYLE, VISITED_LINK_STYLE } from './styles';
@@ -23,9 +24,9 @@ import { textBoxXml } from './text-boxes';
 
 // What the textblock around the text decides: whether it draws italic by itself, where the italic mark draws upright,
 // a heading's or a title's size, which sizes the code in it, and the face it draws in. `node` is that textblock.
-export type TextblockLook = { node: JSONContent; italic: boolean; sizePt: number | undefined; face: Face };
+type TextblockLook = { node: JSONContent; italic: boolean; sizePt: number | undefined; face: Face };
 
-export function inlinesXml(
+export function runsXml(
     nodes: JSONContent[],
     context: Context,
     textblock: TextblockLook,
@@ -62,13 +63,9 @@ export function inlinesXml(
         return '';
     };
 
-    const links = nodes.map((node) => exportedLink(node, context.pkg.publicOrigin));
     let xml = '';
-    for (let i = 0; i < nodes.length; ) {
-        const link = links[i];
-        let run = '';
-        do run += inlineXml(nodes[i] ?? {});
-        while (++i < nodes.length && links[i]?.href === link?.href && links[i]?.title === link?.title);
+    for (const { link, nodes: linked } of linkedRuns(nodes, context.pkg.publicOrigin)) {
+        const run = linked.map(inlineXml).join('');
         if (!link) {
             xml += run;
             continue;

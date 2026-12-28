@@ -33,14 +33,14 @@ import { textXml } from '../../../odf/text';
 import { addChartObject } from '../../odf-chart';
 import { addFace } from '../font-files';
 import { figureMediaKey } from '../pasted-media';
-import type { Context } from './paragraphs';
+import type { Context } from './package';
 import { ALIGNMENTS } from './paragraphs';
 import { spanXml } from './runs';
 import { CAPTION, faceOf, PARAGRAPH, paragraphStyle } from './styles';
 
 // Where a drawing stands: the properties its style places it with, the attributes its frame does, and the most px it
 // may be wide, also where it stores no width.
-export type Stand = { properties: string; attributes: string; room: number; unsized: number };
+type Stand = { properties: string; attributes: string; room: number; unsized: number };
 
 // The figure or chart as a frame of `width` px.
 type Drawn = { width: number; xml: (stand: Pick<Stand, 'properties' | 'attributes'>) => string };
@@ -79,12 +79,13 @@ export function standOf(frame: FigureFrameAttrs, textblock: JSONContent, context
     const fromLeft = ' style:horizontal-pos="from-left" style:horizontal-rel="paragraph"';
     if (positions !== undefined && isPositioned(frame.layout)) {
         const y = (frame.offsetY ?? 0) - anchorPaddingPx(textblock, !!list || quotes > 0, pkg.normal);
+        const paper = Math.floor(positions);
         const layer = frame.layout === 'behind' ? 'background' : 'foreground';
         return {
             properties: ` style:wrap="run-through" style:run-through="${layer}"${fromLeft} style:vertical-pos="from-top" style:vertical-rel="paragraph-content"`,
             attributes: at((frame.offsetX ?? 0) + start, y),
-            room: positions,
-            unsized: positions,
+            room: paper,
+            unsized: paper,
         };
     }
     const side = frame.layout === 'wrap-right' ? 'right' : 'left';

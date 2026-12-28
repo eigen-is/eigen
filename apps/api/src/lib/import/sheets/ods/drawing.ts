@@ -8,8 +8,8 @@ import { generateKeyBetween, normalizeAngle, round4 } from '@workspace/lib/vecto
 import type { XmlElement } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
 import type { Placed } from '../../../odf/drawing';
-import { placedBox, readPictureLook } from '../../../odf/drawing';
-import { odfAttr, odfChild, odfChildren, odfElements, odfName, odfWork } from '../../../odf/odf';
+import { graphic, placedBox, readFill, readPictureLook, readStroke } from '../../../odf/drawing';
+import { odfAttr, odfChild, odfChildren, odfElements, odfName, odfText, odfWork } from '../../../odf/odf';
 import type { ChartSource } from '../../../odf/odf-chart';
 import { readOdfChart } from '../../../odf/odf-chart';
 import type { OdfPackage } from '../../../odf/package';
@@ -38,18 +38,57 @@ type DrawingContext = {
 const PT_PER_PX = pxToPt(1);
 
 // Hands on the frames inside a cell or over a sheet, at any depth, that hold an object, which may be a chart, or a
-// picture. Any other object is counted, and a picture in a group, which the xlsx reader doesn't read either.
-export function readFrames(element: XmlElement, lost: Lost, onObject: (frame: XmlElement) => void): void {
+// picture. Any other object is counted, as is a shape, and a picture in a group, which the xlsx reader doesn't read
+// either.
+export function readFrames(
+    element: XmlElement,
+    context: { styles: OdfStyles; lost: Lost },
+    onObject: (frame: XmlElement) => void,
+): void {
+    const { styles, lost } = context;
     for (const child of odfElements(element)) {
-        const name = odfName(child);
+        const name = odfName(child) ?? '';
         // An object carries a picture of itself for programs that can't show it.
         if (name === 'draw:frame' && odfChild(child, 'draw:object')) onObject(child);
         else if (name === 'draw:frame' && odfChild(child, 'draw:object-ole')) lost('objects-dropped');
         else if (name === 'draw:frame' && odfChild(child, 'draw:image')) {
             if (odfName(element) === 'draw:g') lost('images-dropped');
             else onObject(child);
-        } else readFrames(child, lost, onObject);
+        } else {
+            const isShape =
+                SHAPES.has(name) || (name === 'draw:frame' && odfChild(child, 'draw:text-box') !== undefined);
+            if (name === 'draw:control' || (isShape && isSeen(child, styles))) lost('shapes-dropped');
+            readFrames(child, context, onObject);
+        }
     }
+}
+
+const SHAPES: ReadonlySet<string> = new Set([
+    'draw:caption',
+    'draw:circle',
+    'draw:connector',
+    'draw:custom-shape',
+    'draw:ellipse',
+    'draw:line',
+    'draw:measure',
+    'draw:path',
+    'draw:polygon',
+    'draw:polyline',
+    'draw:rect',
+    'draw:regular-polygon',
+]);
+
+// Whether a shape or a text box shows a text, a fill or a line. A shape that states no paint has both.
+function isSeen(shape: XmlElement, styles: OdfStyles): boolean {
+    if (holdsText(shape)) return true;
+    const chain = styles.chain('graphic', odfAttr(shape, 'draw:style-name'));
+    const paint = odfName(shape) === 'draw:frame' ? 'none' : 'solid';
+    const fill = readFill((...names) => graphic(chain, ...names), styles);
+    return (fill.kind ?? paint) !== 'none' || readStroke(chain, styles, paint) !== undefined;
+}
+
+function holdsText(element: XmlElement): boolean {
+    return odfText(element).trim() !== '' || odfElements(element).some(holdsText);
 }
 
 // One the reader can't place or draw is left out and counted, as is an object that is no chart.

@@ -1,5 +1,5 @@
-// The pptx reader's speaker notes: the text of the notes page a slide names, as LightEditor HTML. The deck reader calls
-// it once per slide. The size, color and font of notes are left out, and no loss is counted for them.
+// The pptx reader's speaker notes: the text of the notes page a slide names, as LightEditor HTML. readSlide calls it once
+// per slide. The size, color and font of notes are left out, and no loss is counted for them.
 
 import { CHARS_PER_UNIT } from '../../../core/budget';
 import type { XmlElement } from '../../../core/xml';

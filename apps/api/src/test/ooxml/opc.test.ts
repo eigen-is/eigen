@@ -14,6 +14,7 @@ import {
     writePackage,
 } from '../../lib/ooxml/opc';
 import { build, deflated } from '../fixtures/raw-zip';
+import { refusal } from '../fixtures/refusal';
 import { present } from '../wait-test-helpers';
 
 const MESSAGES = { passwordProtected: 'Locked', tooLarge: 'Too large' };
@@ -184,15 +185,6 @@ describe("a package's parse budget", () => {
     const comment = (bytes: number) => `<a><!--${'x'.repeat(bytes)}--></a>`;
     const pkg = (files: Record<string, string>) =>
         openPackage(build(Object.entries(files).map(([name, data]) => deflated(name, data))), MESSAGES);
-    const refusal = (run: () => unknown) => {
-        try {
-            run();
-        } catch (error) {
-            return error instanceof ApiError ? [error.status, error.message] : error;
-        }
-        return undefined;
-    };
-
     test('[Content_Types].xml and the relationships parts are charged too', () => {
         const types = `<Types xmlns="${CONTENT_TYPES_NS}">${comment(MAX_PACKAGE_XML_BYTES - 1000)}</Types>`;
         const opened = pkg({ '[Content_Types].xml': types, '_rels/.rels': comment(1000), 'a.xml': '<a/>' });

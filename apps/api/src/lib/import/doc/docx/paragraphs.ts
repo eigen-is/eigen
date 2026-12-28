@@ -1,6 +1,6 @@
 // The docx reader's block walk: it turns every paragraph into items in document order, so Word's counters run in
-// order across tables, text boxes and notes, and buildBlocks turns the items into blocks. A paragraph keeps what it sets
-// apart from the docx's Normal or its style.
+// order across tables, text boxes and notes, and assembleBlocks turns the items into blocks. A paragraph keeps what it
+// sets apart from the docx's Normal or its style.
 
 import { isDeepStrictEqual } from 'node:util';
 import type { JSONContent } from '@tiptap/core';
@@ -56,7 +56,7 @@ import { dropOwn, isBodySizedRun } from '../marks';
 import { openingCheckbox, trimStart } from '../tasks';
 import { storyParagraphs } from '../text-boxes';
 import type { Item, ParagraphItem } from './assemble';
-import { buildBlocks, paraOf } from './assemble';
+import { assembleBlocks, paraOf } from './assemble';
 import type { DocxChart } from './drawings';
 import type { FontTable, Theme } from './fonts';
 import { byFace, fontMark, isMonospaceFont, latinFace, readFontTable, readTheme } from './fonts';
@@ -65,7 +65,7 @@ import { readNumbering } from './numbering';
 import type { DocxPackage } from './package';
 import { descendants, twipsOf, w, wChild, wordAlternative } from './package';
 import type { Field, OpenToc, Piece, RunContext, TocCut } from './runs';
-import { walkInline } from './runs';
+import { readInlines } from './runs';
 import type { DocxRunProps, ParaProps, Role } from './styles';
 import { mergePara, mergeRun, readParaProps, readRunProps, Styles } from './styles';
 import { entryLeads, tableOfContentsAttrs } from './table-of-contents';
@@ -219,7 +219,7 @@ export function readDocument(reader: Reader): JSONContent[] {
     // A table of contents the file never ends would take the rest of the doc with it.
     const items = [...readBlocks(reader, xmlElements(body), scope), ...abandonToc(reader)];
     for (const toc of reader.tocs) toc.node.attrs = tableOfContentsAttrs(reader, toc);
-    return placeAnchors(buildBlocks(items), reader.normal, LIST_LEVELS);
+    return placeAnchors(assembleBlocks(items), reader.normal, LIST_LEVELS);
 }
 
 // A header or footer part's blocks, read as the body's are, through the part's own relationships, its lists counting
@@ -229,7 +229,7 @@ export function readBand(reader: Reader, part: Part): JSONContent[] {
     reader.openToc = undefined;
     const { numbering } = reader;
     reader.numbering = numbering.restarted();
-    const blocks = buildBlocks(readBlocks(reader, xmlElements(part.root), { part, story: 'band', tables: 0 }));
+    const blocks = assembleBlocks(readBlocks(reader, xmlElements(part.root), { part, story: 'band', tables: 0 }));
     reader.numbering = numbering;
     return blocks;
 }
@@ -276,7 +276,7 @@ export function readNote(reader: Reader, type: 'footnote' | 'endnote', id: strin
     reader.openToc = undefined;
     reader.numbering = numbering.restarted();
     reader.openNotes.push(note);
-    const blocks = buildBlocks(
+    const blocks = assembleBlocks(
         readBlocks(reader, xmlElements(found.note), { part: found.part, story: 'note', tables: 0 }),
     );
     reader.openNotes.pop();
@@ -355,7 +355,7 @@ function readParagraph(reader: Reader, p: XmlElement, scope: Scope): Item[] {
         leftOut: [],
         tocCuts: between ? (carried ? [carried] : []) : undefined,
     };
-    walkInline(
+    readInlines(
         reader,
         xmlElements(p).filter((child) => child.ns !== W_NS || child.local !== 'pPr'),
         context,

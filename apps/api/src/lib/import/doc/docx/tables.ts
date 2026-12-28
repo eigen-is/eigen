@@ -11,22 +11,20 @@ import { hasXmlName, xmlElements } from '../../../core/xml';
 import { TABLE_CELL_PADDING, TWIPS_PER_PX } from '../../../document/looks';
 import { isOn, W_NS } from '../../../ooxml/ooxml';
 import { MAX_TABLE_COLUMNS, NO_STORED_WIDTH, STYLE_NAMES } from '../../../ooxml/wordml';
+import { MAX_TABLE_DEPTH } from '../blocks';
 import { isFill } from '../colors';
 import { floatSide, inlineText, isWhitespace } from '../figures';
 import type { CellAttrs } from '../table-cells';
 import { hoistAlignment, storedFill, storedSide } from '../table-cells';
 import { columnWidths, fillerCell, fittedColumns, MAX_MERGED_ROWS } from '../table-grid';
 import type { Item, ParagraphItem } from './assemble';
-import { buildBlocks } from './assemble';
+import { assembleBlocks } from './assemble';
 import { onOff, roundedInt, twipsOf, w, wChild } from './package';
 import type { Reader, Scope } from './paragraphs';
 import { readBlocks, WRAPPERS } from './paragraphs';
 import { mergeRun, shadingOf, tableBordersOf } from './styles';
 
 type Row = { trPr?: XmlElement; cells: XmlElement[] };
-
-// Each table nests three nodes deep, and deep nesting overflows the transform process's stack.
-export const MAX_TABLE_DEPTH = 8;
 
 const INSIDE = { top: 'insideH', bottom: 'insideH', left: 'insideV', right: 'insideV' } as const;
 
@@ -168,7 +166,7 @@ export function readTable(reader: Reader, table: XmlElement, scope: Scope): Item
                     : cellItems(cell, rowIndex, colwidth, row.cells.slice(index + 1).flatMap(cellContent)).filter(
                           (item) => item.kind !== 'para' || !item.empty,
                       );
-            const content = buildBlocks([...own, ...past]);
+            const content = assembleBlocks([...own, ...past]);
             const type = header || isMarkedHeader(reader, cell) ? 'tableHeader' : 'tableCell';
             const outer = {
                 top: rowIndex === 0,

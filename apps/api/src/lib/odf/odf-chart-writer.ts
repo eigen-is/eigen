@@ -108,7 +108,7 @@ export function writeChart(spec: ChartSpec, options: ChartWriteOptions): string 
         styles: stylePool(),
     };
     const { categories, series } =
-        data.source === 'inline' ? tableAddresses(data) : sheetAddresses(data, options.ranges ?? (() => undefined));
+        data.source === 'inline' ? tableAddresses(data) : sheetAddresses(data, options.ranges);
     const slices = (data.source === 'inline' ? data : options.shown)?.series[0]?.values.length ?? 0;
     const { color, opacity } = plainBackground(look.fill);
     const background = styleOf(chart, {
@@ -397,12 +397,9 @@ function pointsOf({ categories, series }: InlineChartData): number {
 // The cells of a deleted sheet. LibreOffice reads any other spelling, or no address at all, as cells of the first sheet.
 const NO_CELLS = '#REF!.#REF!#REF!';
 
-function sheetAddresses(
-    { categories, series }: RangeChartData,
-    ranges: NonNullable<ChartWriteOptions['ranges']>,
-): Addresses {
+function sheetAddresses({ categories, series }: RangeChartData, ranges: ChartWriteOptions['ranges']): Addresses {
     const cells = (ref: CellRangeRef) => {
-        const name = ranges(ref.sheetId);
+        const name = ranges?.(ref.sheetId);
         return name === undefined ? NO_CELLS : rangeAddress(inQuotes(name), ref);
     };
     return addressesOf(

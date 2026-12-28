@@ -152,8 +152,21 @@ function codeBlockLook() {
     };
 }
 
-// The paragraph style that holds a code block, by its name in every document file.
-export const CODE_BLOCK_STYLE = 'Code Block';
+// The paragraph styles of Eigen's own that a reader knows again by name, the same in every document file.
+export const OWN_STYLES = { codeBlock: 'Code Block', spacer: 'Spacer', taskDone: 'Task Done' } as const;
+
+// LibreOffice's name for the style of a quote. A deeper one, and what stands in one, have names of Eigen's own after it,
+// such as Quotations 2 Code Block.
+export function quoteStyleName(depth: number, inner?: string): string {
+    return `Quotations${depth > 1 ? ` ${depth}` : ''}${inner ? ` ${inner}` : ''}`;
+}
+
+const QUOTE_STYLE = /^Quotations(?: (\d+))?(?: (.+))?$/i;
+
+export function quoteOfStyle(styleName: string): { depth: number; inner: string | undefined } | undefined {
+    const [found, depth = '1', inner] = QUOTE_STYLE.exec(styleName) ?? [];
+    return found === undefined ? undefined : { depth: Number(depth), inner };
+}
 
 export const CODE_BLOCK_LOOK = codeBlockLook();
 
@@ -306,9 +319,16 @@ export const TABLE_MARGIN = twips(cssPt(boxSide(proseValue('.eigen-prose table',
 // In twips: the margin the writer gives an outermost list's and a quote's last block, and to a table that ends one, so
 // the block after it.
 export const BLOCK_MARGINS = {
-    ul: twips(cssPt(proseValue('.eigen-prose ul', 'margin-bottom'), BODY.sizePt)),
-    ol: twips(cssPt(proseValue('.eigen-prose ol', 'margin-bottom'), BODY.sizePt)),
-    blockquote: twips(cssPt(proseValue('.eigen-prose blockquote', 'margin-bottom'), BODY.sizePt)),
+    ul: proseTwips('.eigen-prose ul', 'margin-bottom'),
+    ol: proseTwips('.eigen-prose ol', 'margin-bottom'),
+    blockquote: proseTwips('.eigen-prose blockquote', 'margin-bottom'),
+};
+
+// In twips: the space below each paragraph in one.
+export const INNER_MARGINS = {
+    listItem: proseTwips('.eigen-prose li', 'margin-bottom'),
+    taskItem: proseTwips('.eigen-prose ul[data-type="taskList"] li', 'margin-bottom'),
+    blockquote: twips(cssPt(boxSide(proseValue('.eigen-prose blockquote p', 'margin'), 'bottom'), BODY.sizePt)),
 };
 
 // In twips: the indent a list level adds to the text of its items.

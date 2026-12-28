@@ -20,14 +20,18 @@ import {
     documentTransformRunner,
     TRANSFORM_LIMITS,
 } from '../../../../lib/document/transform/runner';
-import { MAX_DOC_TEXT, MAX_DOC_WEIGHT, MAX_INLINE_NODES } from '../../../../lib/import/doc/blocks';
+import {
+    MAX_DOC_TEXT,
+    MAX_DOC_WEIGHT,
+    MAX_INLINE_NODES,
+    MAX_QUOTE_DEPTH,
+    MAX_TABLE_DEPTH,
+} from '../../../../lib/import/doc/blocks';
 import * as assemble from '../../../../lib/import/doc/docx/assemble';
-import { MAX_QUOTE_DEPTH } from '../../../../lib/import/doc/docx/assemble';
 import { docxToPmJson } from '../../../../lib/import/doc/docx/from-docx';
 import { MAX_DOCX_CHART_WORK, MAX_DOCX_PIECES } from '../../../../lib/import/doc/docx/package';
 import { Styles } from '../../../../lib/import/doc/docx/styles';
 import * as tables from '../../../../lib/import/doc/docx/tables';
-import { MAX_TABLE_DEPTH } from '../../../../lib/import/doc/docx/tables';
 import { MAX_MERGED_ROWS } from '../../../../lib/import/doc/table-grid';
 import { PICTURE_NOT_IMPORTED } from '../../../../lib/import/media';
 import { IMPORT_MESSAGES } from '../../../../lib/import/messages';
@@ -99,7 +103,7 @@ const TOO_LARGE = { status: 413, message: IMPORT_MESSAGES.docx.tooLarge };
 // note again for each reference fails at once.
 const MAX_STORIES = 20;
 const storiesBuilt = (read: () => unknown) =>
-    countCalls(MAX_STORIES, (count) => count(spyOn(assemble, 'buildBlocks')), read);
+    countCalls(MAX_STORIES, (count) => count(spyOn(assemble, 'assembleBlocks')), read);
 const storiesRefused = (docx: ArrayBuffer) =>
     storiesBuilt(async () => expect(await rejection(() => docxToPmJson(Buffer.from(docx)))).toMatchObject(TOO_LARGE));
 

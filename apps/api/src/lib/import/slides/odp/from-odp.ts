@@ -7,14 +7,14 @@ import { importMedia } from '../../media';
 import { IMPORT_MESSAGES, importError } from '../../messages';
 import { odfPictures } from '../../odf-media';
 import { LAST_MARK } from '../../upright-jpeg';
-import type { DeckOptions, ReadDeck } from '../deck';
+import type { ReadDeck, ReadOptions } from '../deck';
 import { fitSlide } from '../deck';
 import { deckSize } from '../elements';
 import type { DeckWalk } from './package';
 import { readOdpPackage } from './package';
 import { readSlide } from './shapes';
 
-export function readOdp(bytes: Uint8Array, options: DeckOptions): ReadDeck {
+export function readOdp(bytes: Uint8Array, options: ReadOptions): ReadDeck {
     try {
         const messages = IMPORT_MESSAGES.odp;
         const pkg = readOdpPackage(bytes);

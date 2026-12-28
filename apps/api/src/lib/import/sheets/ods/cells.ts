@@ -84,7 +84,7 @@ export function readGrid(
             const left = right;
             const repeated = readCount(odfAttr(element, 'table:number-columns-repeated'), REFERENCE_COLUMN_COUNT);
             right = Math.min(left + repeated, REFERENCE_COLUMN_COUNT);
-            readFrames(element, lost, (frame) => context.onObject({ frame, row: top, column: left }));
+            readFrames(element, context, (frame) => context.onObject({ frame, row: top, column: left }));
             const read = readCell(element, context);
             const copies = (bottom - top) * (right - left);
             if (copies === 0) {
