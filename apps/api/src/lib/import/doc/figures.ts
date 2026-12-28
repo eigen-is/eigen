@@ -1,8 +1,22 @@
-// A document file's picture as the doc sizes it, from the size the file draws it at. The document readers call it for
-// each picture they bring in.
+// A document file's figures as the doc holds them, whatever its format: the size of a picture off the size the file draws
+// it at, the side a float wraps on, the figure an unpainted box holds, and the place of one in front of or behind the
+// text. The document readers call these for each drawing they bring in, and placeAnchors on the blocks they built.
 
-import type { FigureAttrs } from '@workspace/lib/docs/eigendoc';
-import { fitFrame } from '@workspace/lib/docs/eigendoc';
+import type { JSONContent } from '@tiptap/core';
+import type { FigureAttrs, FigureFrameAttrs, NormalStyle } from '@workspace/lib/docs/eigendoc';
+import {
+    fitFrame,
+    heightAtWidth,
+    isFigureFrameNode,
+    isPositioned,
+    MAX_PAPER_PX,
+    PROSE_TEXTBLOCKS,
+    readFigureFrameAttrs,
+    readFrameSide,
+} from '@workspace/lib/docs/eigendoc';
+import { readStoredEquation } from '../../document/equation';
+import { anchorIndentPx, anchorPaddingPx, LIST_LEVEL, QUOTE_LOOK } from '../../document/looks';
+import { LIST_LEVELS } from '../../ooxml/wordml';
 
 // A picture whose size the file leaves out takes its own once it loads.
 export const UNSIZED: Pick<FigureAttrs, 'width' | 'height'> = { width: null, height: null };
@@ -20,3 +34,96 @@ export function pictureSize(
         height: height ? Math.max(1, Math.round(fitted.height)) : null,
     };
 }
+
+// The figure or chart an unpainted box holds, at the box's place and width, in px, and in its own shape. A picture of no
+// known size takes its height once it loads.
+export function figureInBox(
+    figure: JSONContent,
+    layout: FigureFrameAttrs,
+    boxWidth: number | undefined,
+    caption: string | null,
+): JSONContent {
+    const { attrs } = figure;
+    if (boxWidth === undefined) return { ...figure, attrs: { ...attrs, ...layout, caption } };
+    const ownWidth = readFrameSide(attrs?.['width']);
+    const ownHeight = readFrameSide(attrs?.['height']);
+    const own = ownWidth && ownHeight ? { width: ownWidth, height: ownHeight } : undefined;
+    // A tall node at the box's width could be taller than the largest paper, so it gets only the width that keeps it
+    // within that height.
+    const width = own ? Math.min(boxWidth, (own.width * MAX_PAPER_PX) / own.height) : boxWidth;
+    const height = own ? heightAtWidth(own, width) : null;
+    const size = {
+        width: readFrameSide(Math.round(width)),
+        height: readFrameSide(height && Math.max(1, Math.round(height))),
+    };
+    return { ...figure, attrs: { ...attrs, ...layout, ...size, caption } };
+}
+
+// The body's figures in front of or behind the text, which the reader placed as Word does, from the text column and
+// from the paragraph's first line, are placed from their paragraph's box as Eigen draws it: past the indents of the
+// lists and quotes around it and its own, and below the padding above its text. Each leads its paragraph, as the
+// editor keeps it. The writer converts the other way through the same looks.
+export function placeAnchors(blocks: JSONContent[], normal: NormalStyle): JSONContent[] {
+    const walk = (node: JSONContent, indent: number, depth: number, quotes: number) => {
+        if (PROSE_TEXTBLOCKS.includes(node.type ?? '')) {
+            const anchored = node.content?.filter(
+                (child) =>
+                    isFigureFrameNode(child.type) && isPositioned(readFigureFrameAttrs(child.attrs ?? {}).layout),
+            );
+            if (!anchored || anchored.length === 0) return;
+            const contained = depth > 0 || quotes > 0;
+            for (const { attrs } of anchored) {
+                if (!attrs) continue;
+                const { offsetX, offsetY } = readFigureFrameAttrs(attrs);
+                const x = (offsetX ?? 0) - anchorIndentPx(indent, node);
+                const y = offsetY == null ? 0 : offsetY + anchorPaddingPx(node, contained, normal);
+                // The indent and the padding can move an offset past the largest paper, so it is held to it again.
+                const placed = readFigureFrameAttrs({ offsetX: wholePx(x), offsetY: wholePx(y) });
+                attrs['offsetX'] = placed.offsetX;
+                attrs['offsetY'] = placed.offsetY;
+            }
+            node.content = [...anchored, ...(node.content ?? []).filter((child) => !anchored.includes(child))];
+            return;
+        }
+        // As the writer indents them, no deeper than Word's levels.
+        const item = node.type === 'listItem' || node.type === 'taskItem';
+        const quote = node.type === 'blockquote';
+        const inner =
+            indent +
+            (item && depth < LIST_LEVELS ? LIST_LEVEL : 0) +
+            (quote && quotes < LIST_LEVELS ? QUOTE_LOOK.indent : 0);
+        for (const child of node.content ?? []) walk(child, inner, depth + Number(item), quotes + Number(quote));
+    };
+    for (const block of blocks) walk(block, 0, 0, 0);
+    return blocks;
+}
+
+// Never -0, which a stored doc would keep apart from 0.
+function wholePx(px: number): number {
+    return Math.round(px) || 0;
+}
+
+// An equation is set off from the text and equations beside it by a space where none is.
+export function inlineText(nodes: JSONContent[]): string {
+    let text = '';
+    let spaceNext = false;
+    for (const node of nodes) {
+        const equation = node.type === 'equation';
+        const part =
+            node.type === 'hardBreak' ? '\n' : equation ? readStoredEquation(node.attrs ?? {}).text : (node.text ?? '');
+        if (part && text && !/\s$/.test(text) && !/^\s/.test(part) && (spaceNext || equation)) text += ' ';
+        text += part;
+        if (part) spaceNext = equation;
+    }
+    return text;
+}
+
+// The side a floating drawing or table wraps on: the one its alignment names, where it names one, else the half of the
+// column its center is in. Outside counts as the right, as on an odd page. Any other value names no side, such as
+// VML's absolute, which Word writes for a box its margin places.
+export function floatSide(named: string | undefined, center: number, column: number): 'left' | 'right' {
+    if (named && ALIGNED_SIDES.has(named)) return named === 'right' || named === 'outside' ? 'right' : 'left';
+    return center > column / 2 ? 'right' : 'left';
+}
+
+const ALIGNED_SIDES = new Set(['left', 'right', 'center', 'inside', 'outside']);

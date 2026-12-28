@@ -5,14 +5,7 @@
 import type { JSONContent } from '@tiptap/core';
 import { CHART_DEFAULT_SIZE, CHART_MAX_SIDE, newChartSpecParts } from '@workspace/lib/charts';
 import type { FigureAttrs, FigureFrameAttrs } from '@workspace/lib/docs/eigendoc';
-import {
-    heightAtWidth,
-    isFigureFrameNode,
-    MAX_PAPER_PX,
-    mmToPx,
-    pageTwips,
-    readFrameSide,
-} from '@workspace/lib/docs/eigendoc';
+import { isFigureFrameNode, mmToPx, pageTwips } from '@workspace/lib/docs/eigendoc';
 import { normalizeAngle } from '@workspace/lib/vector';
 import type { ChartPartRead } from '../../../charts/file-chart';
 import { CHART_NOT_IMPORTED, droppedChart } from '../../../charts/file-chart';
@@ -40,10 +33,10 @@ import { chartCost, chartPart, readChart, readChartPartLook } from '../../../oox
 import { EMU_PER_TWIP, FLOATING_WRAPS } from '../../../ooxml/wordml';
 import { IMAGE_TYPES, mediaPart, PICTURE_NOT_IMPORTED } from '../../media';
 import { declaredImageType } from '../../office-media';
-import { pictureSize, UNSIZED } from '../figures';
+import { figureInBox, floatSide, inlineText, pictureSize, UNSIZED } from '../figures';
 import type { Item, ParagraphItem } from './assemble';
-import { inlineText, isCaptionLike, isFigureOnly, paraOf } from './assemble';
-import { descendants, extentOf, floatSide, loneGraphic, roundedInt, vmlPx, vmlStyle, wordAlternative } from './package';
+import { isCaptionLike, isFigureOnly, paraOf } from './assemble';
+import { descendants, extentOf, loneGraphic, roundedInt, vmlPx, vmlStyle, wordAlternative } from './package';
 import type { Reader, Scope } from './paragraphs';
 import { readBlocks } from './paragraphs';
 import type { RunContext } from './runs';
@@ -146,26 +139,11 @@ export function readDrawing(reader: Reader, drawing: XmlElement, context: RunCon
             tail.every(isCaptionLike) &&
             !(shape && paintsBox(reader, shape))
         ) {
-            // An unpainted box around a picture or a chart is that node, at the box's place and width and in its own
-            // shape. A picture of no known size takes its height once it loads.
+            // An unpainted box around a picture or a chart is that node.
             if (shape) reader.lost('text-simplified');
             const caption =
                 tail.map((para) => inlineText(para.inlines)).join('\n') || boxedFigure.attrs?.['caption'] || null;
-            const ownWidth = readFrameSide(boxedFigure.attrs?.['width']);
-            const ownHeight = readFrameSide(boxedFigure.attrs?.['height']);
-            const own = ownWidth && ownHeight ? { width: ownWidth, height: ownHeight } : undefined;
-            // A tall node at the box's width could be taller than the largest paper, so it gets only the width that
-            // keeps it within that height.
-            const boxWidth = textBoxWidth(extent, room);
-            const width = own ? Math.min(boxWidth, (own.width * MAX_PAPER_PX) / own.height) : boxWidth;
-            const height = own ? heightAtWidth(own, width) : null;
-            const size = shape
-                ? {
-                      width: readFrameSide(Math.round(width)),
-                      height: readFrameSide(height && Math.max(1, Math.round(height))),
-                  }
-                : {};
-            figures.push({ ...boxedFigure, attrs: { ...boxedFigure.attrs, ...layout, ...size, caption } });
+            figures.push(figureInBox(boxedFigure, layout, shape && textBoxWidth(extent, room), caption));
         } else if (shape) {
             const box = readTextBox(reader, shape, extent, layout, room, boxed);
             if (box) figures.push(box);

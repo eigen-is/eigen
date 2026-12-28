@@ -9,7 +9,6 @@ import type { NormalStyle, PageSetup } from '@workspace/lib/docs/eigendoc';
 import {
     flattenNestedStories,
     MAX_HEADING_LEVEL,
-    PROSE_TEXTBLOCKS,
     pageColumnWidth,
     pagePx,
     pageTwips,
@@ -52,10 +51,12 @@ import type { MediaFiles } from '../../media';
 import { IMPORT_MESSAGES } from '../../messages';
 import { MAX_INLINE_NODES } from '../blocks';
 import { isFill, isLightNeutral, markColor } from '../colors';
+import { placeAnchors } from '../figures';
 import { dropOwn, isBodySizedRun } from '../marks';
 import { openingCheckbox, trimStart } from '../tasks';
+import { storyParagraphs } from '../text-boxes';
 import type { Item, ParagraphItem } from './assemble';
-import { buildBlocks, isFigureOnly, isWhitespace, paraOf, placeAnchors } from './assemble';
+import { buildBlocks, isFigureOnly, isWhitespace, paraOf } from './assemble';
 import type { DocxChart } from './drawings';
 import type { FontTable, Theme } from './fonts';
 import { byFace, fontMark, isMonospaceFont, latinFace, readFontTable, readTheme } from './fonts';
@@ -291,15 +292,6 @@ export function readNote(reader: Reader, type: 'footnote' | 'endnote', id: strin
         }).content ?? [];
     reader.notes.set(key, { content, weight: weightOf(content) });
     return content;
-}
-
-// A note or a text box holds paragraphs: a heading's or a code block's text is one, and a list's, a quote's or a table's
-// paragraphs are its own. A rule or a break holds none.
-export function storyParagraphs(block: JSONContent): JSONContent[] {
-    if (block.type === 'paragraph') return [block];
-    if (PROSE_TEXTBLOCKS.includes(block.type ?? '') || block.type === 'codeBlock')
-        return [{ type: 'paragraph', ...(block.content && { content: block.content }) }];
-    return (block.content ?? []).flatMap(storyParagraphs);
 }
 
 function weightOf(nodes: JSONContent[]): number {

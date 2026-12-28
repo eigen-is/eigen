@@ -1,31 +1,26 @@
 // Turns the paragraph reader's items into the doc's blocks: floats and captions join their paragraph, quotes nest by
 // depth, lists by level, and code lines join into code blocks. The body, a band, a note and a table cell each go
-// through it. The body's figures in front of or behind the text then take their place from their paragraph's box.
+// through it.
 
 import type { JSONContent } from '@tiptap/core';
-import type { NormalStyle } from '@workspace/lib/docs/eigendoc';
 import {
     isFigureFrameNode,
     isPositioned,
-    PROSE_TEXTBLOCKS,
     ptToTwips,
     readFigureFrameAttrs,
     readParagraphFormat,
     twipsToPt,
 } from '@workspace/lib/docs/eigendoc';
-import { readStoredEquation } from '../../../document/equation';
 import {
-    anchorIndentPx,
-    anchorPaddingPx,
     BLOCK_MARGINS,
     CODE_BLOCK_LOOK,
     FIGURE_MARGIN,
-    LIST_LEVEL,
     QUOTE_LOOK,
     TABLE_MARGIN,
     untypedListFormat,
 } from '../../../document/looks';
 import { LIST_FORMATS, LIST_LEVELS, LIST_TYPES } from '../../../ooxml/wordml';
+import { inlineText } from '../figures';
 import type { ListRef } from './numbering';
 import type { Role } from './styles';
 
@@ -95,65 +90,6 @@ export function buildBlocks(raw: Item[]): JSONContent[] {
     const items = attachFloatsAndCaptions(joinDeletedMarks(raw));
     assignQuotes(items);
     return buildLevel(items, 0);
-}
-
-// The body's figures in front of or behind the text, which the reader placed as Word does, from the text column and
-// from the paragraph's first line, are placed from their paragraph's box as Eigen draws it: past the indents of the
-// lists and quotes around it and its own, and below the padding above its text. Each leads its paragraph, as the
-// editor keeps it. The writer converts the other way through the same looks.
-export function placeAnchors(blocks: JSONContent[], normal: NormalStyle): JSONContent[] {
-    const walk = (node: JSONContent, indent: number, depth: number, quotes: number) => {
-        if (PROSE_TEXTBLOCKS.includes(node.type ?? '')) {
-            const anchored = node.content?.filter(
-                (child) =>
-                    isFigureFrameNode(child.type) && isPositioned(readFigureFrameAttrs(child.attrs ?? {}).layout),
-            );
-            if (!anchored || anchored.length === 0) return;
-            const contained = depth > 0 || quotes > 0;
-            for (const { attrs } of anchored) {
-                if (!attrs) continue;
-                const { offsetX, offsetY } = readFigureFrameAttrs(attrs);
-                const x = (offsetX ?? 0) - anchorIndentPx(indent, node);
-                const y = offsetY == null ? 0 : offsetY + anchorPaddingPx(node, contained, normal);
-                // The indent and the padding can move an offset past the largest paper, so it is held to it again.
-                const placed = readFigureFrameAttrs({ offsetX: wholePx(x), offsetY: wholePx(y) });
-                attrs['offsetX'] = placed.offsetX;
-                attrs['offsetY'] = placed.offsetY;
-            }
-            node.content = [...anchored, ...(node.content ?? []).filter((child) => !anchored.includes(child))];
-            return;
-        }
-        // As the writer indents them, no deeper than Word's levels.
-        const item = node.type === 'listItem' || node.type === 'taskItem';
-        const quote = node.type === 'blockquote';
-        const inner =
-            indent +
-            (item && depth < LIST_LEVELS ? LIST_LEVEL : 0) +
-            (quote && quotes < LIST_LEVELS ? QUOTE_LOOK.indent : 0);
-        for (const child of node.content ?? []) walk(child, inner, depth + Number(item), quotes + Number(quote));
-    };
-    for (const block of blocks) walk(block, 0, 0, 0);
-    return blocks;
-}
-
-// Never -0, which a stored doc would keep apart from 0.
-function wholePx(px: number): number {
-    return Math.round(px) || 0;
-}
-
-// An equation is set off from the text and equations beside it by a space where none is.
-export function inlineText(nodes: JSONContent[]): string {
-    let text = '';
-    let spaceNext = false;
-    for (const node of nodes) {
-        const equation = node.type === 'equation';
-        const part =
-            node.type === 'hardBreak' ? '\n' : equation ? readStoredEquation(node.attrs ?? {}).text : (node.text ?? '');
-        if (part && text && !/\s$/.test(text) && !/^\s/.test(part) && (spaceNext || equation)) text += ' ';
-        text += part;
-        if (part) spaceNext = equation;
-    }
-    return text;
 }
 
 // Word's Caption style, or a short line of small text, as Google Docs flattens the style.
