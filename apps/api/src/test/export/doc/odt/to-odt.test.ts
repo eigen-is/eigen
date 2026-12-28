@@ -704,20 +704,17 @@ describe('tables', () => {
             ),
         );
 
-    test('a merged cell covers each other place it takes, neighbors as one element', () => {
+    test('a merged cell covers each other place it takes, one element each', () => {
         const written = write([table([cell('a', { colspan: 2, rowspan: 2 }), cell('b')], [cell('c')])]);
         expect(rowsOf(written)).toEqual([
             ['cell', 'covered', 'cell'],
-            ['covered2', 'cell'],
+            ['covered', 'covered', 'cell'],
         ]);
     });
 
-    test('a merge over a million places writes an element a row, and so do places no cell takes', () => {
-        const rows = Array.from({ length: 999 }, () => []);
-        const merged = write([table([cell('a', { colspan: 1000, rowspan: 1000 })], ...rows)]);
-        expect(rowsOf(merged)).toEqual([['cell', 'covered999'], ...rows.map(() => ['covered1000'])]);
-        const empty = write([table([cell('a', { colspan: 1000 })], ...rows)]);
-        expect(rowsOf(empty)).toEqual([['cell', 'covered999'], ...rows.map(() => ['cell1000'])]);
+    test('the places of a row no cell takes are one element, however many', () => {
+        const written = write([table([cell('a', { colspan: 1000 })], [], [cell('b')])]);
+        expect(rowsOf(written).slice(1)).toEqual([['cell1000'], ['cell', 'cell999']]);
     });
 
     test('merges a peer stored over each other lose no text', () => {

@@ -67,11 +67,14 @@ export function tableOf(node: JSONContent, context: Context): Block[] {
                 held.fill(cell.rowspan, start, end);
                 continue;
             }
-            // Neighbors are one element, as a merge can cover a million places.
-            const covered = isHeld(start);
-            while (at < held.length && !byColumn.has(at) && isHeld(at) === covered) at++;
+            // Calligra and AbiWord count one that repeats as one.
+            if (isHeld(start)) {
+                written += '<table:covered-table-cell/>';
+                continue;
+            }
+            while (at < held.length && !byColumn.has(at) && !isHeld(at)) at++;
             const repeat = at - start > 1 ? ` table:number-columns-repeated="${at - start}"` : '';
-            written += covered ? `<table:covered-table-cell${repeat}/>` : cellXml(undefined, 0, context, repeat);
+            written += cellXml(undefined, 0, context, repeat);
         }
         for (const [at, rowsLeft] of held.entries()) held[at] = Math.max(0, rowsLeft - 1);
         return `<table:table-row>${written}</table:table-row>`;
