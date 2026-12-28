@@ -1,14 +1,15 @@
 // What a reader of a document file does with the blocks it made, before they become a doc: it weighs them against what
-// a doc may hold, flattens the ones the schema refuses, and keeps only the pictures a figure still names. Blocks are
-// ProseMirror JSON, so the readers share this whatever their format.
+// a doc may hold, flattens the ones the schema refuses, makes the headers and footers, and keeps only the pictures a
+// figure still names. Blocks are ProseMirror JSON, so the readers share this whatever their format.
 
 import type { JSONContent } from '@tiptap/core';
 import type { Node } from '@tiptap/pm/model';
 import type { BandRoot, NormalStyle, PageSetup } from '@workspace/lib/docs/eigendoc';
-import { PROSE_TEXTBLOCKS } from '@workspace/lib/docs/eigendoc';
+import { BAND_EXCLUDED_NODES, bandHasContent, PROSE_TEXTBLOCKS } from '@workspace/lib/docs/eigendoc';
 import { CHARS_PER_UNIT } from '../../core/budget';
 import { ApiError, isOutOfMemory } from '../../core/errors';
 import { docSchema } from '../../document/doc-schema';
+import { readStoredEquation } from '../../document/equation';
 import type { Lost, TransformWarning } from '../../document/transform/protocol';
 import type { ImportedMedia } from '../media';
 import { UNSHOWN_IMAGE_TYPES } from '../media';
@@ -99,7 +100,7 @@ function fits(block: JSONContent): boolean {
 }
 
 // A block's text and equations, a paragraph per textblock.
-export function asParagraphs(block: JSONContent): JSONContent[] {
+function asParagraphs(block: JSONContent): JSONContent[] {
     const lines: JSONContent[] = [];
     const walk = (node: JSONContent, line: JSONContent[]) => {
         if (node.type === 'text' && node.text) line.push({ type: 'text', text: node.text });
@@ -112,6 +113,30 @@ export function asParagraphs(block: JSONContent): JSONContent[] {
     };
     walk(block, []);
     return lines.filter((line) => (line.content ?? []).length > 0);
+}
+
+// The blocks a header or footer may hold, whose schema has none of BAND_EXCLUDED_NODES: each of those keeps its text.
+export function bandBlocks(blocks: JSONContent[], lost: Lost): JSONContent[] {
+    return blocks.flatMap((block) => {
+        if (BAND_EXCLUDED_NODES.has(block.type ?? '')) {
+            lost('blocks-flattened');
+            return asParagraphs(block);
+        }
+        return [block.content ? { ...block, content: bandBlocks(block.content, lost) } : block];
+    });
+}
+
+// The headers and footers as docs. One that shows nothing is none.
+export function checkedBands(
+    content: readonly [BandRoot, JSONContent[]][],
+    lost: Lost,
+): Partial<Record<BandRoot, Node>> {
+    const bands: Partial<Record<BandRoot, Node>> = {};
+    for (const [root, blocks] of content) {
+        const band = checkedDoc(blocks, lost);
+        if (bandHasContent(band, readStoredEquation)) bands[root] = band;
+    }
+    return bands;
 }
 
 // Only the media a kept figure names, since a flattened block's figures went with it. Each figure of an unshown type

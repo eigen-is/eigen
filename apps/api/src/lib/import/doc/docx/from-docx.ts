@@ -3,11 +3,9 @@
 // or convert hands the file to.
 
 import type { JSONContent } from '@tiptap/core';
-import type { Node } from '@tiptap/pm/model';
 import type { BandRoot, NormalStyle, PageSetup } from '@workspace/lib/docs/eigendoc';
-import { BAND_EXCLUDED_NODES, BAND_ROOTS, bandHasContent, readOutline } from '@workspace/lib/docs/eigendoc';
+import { BAND_ROOTS, readOutline } from '@workspace/lib/docs/eigendoc';
 import { MAX_DECOMPRESSED_BYTES } from '../../../core/zip';
-import { readStoredEquation } from '../../../document/equation';
 import type { TransformWarning } from '../../../document/transform/protocol';
 import { lossCounter } from '../../../document/transform/protocol';
 import type { ImportedMedia } from '../../media';
@@ -15,7 +13,7 @@ import { importMedia } from '../../media';
 import { IMPORT_MESSAGES, importError } from '../../messages';
 import { LAST_MARK } from '../../upright-jpeg';
 import type { ReadDoc, ReadOptions } from '../blocks';
-import { asParagraphs, checkedDoc, shownMedia, weighBlocks } from '../blocks';
+import { bandBlocks, checkedBands, checkedDoc, shownMedia, weighBlocks } from '../blocks';
 import { readDocxPackage } from './package';
 import { createReader, readBand, readDocument } from './paragraphs';
 
@@ -26,20 +24,12 @@ export function readDocx(buffer: Buffer, options: ReadOptions): ReadDoc {
         const files = importMedia('docx', pkg.readMedia, options.maxMediaBytes, LAST_MARK.halfTurn);
         const reader = createReader(pkg, files, losses.lost, options.publicOrigin);
         const content = readDocument(reader);
-        // A band's schema holds none of BAND_EXCLUDED_NODES: each keeps its text.
-        const withoutExcluded = (node: JSONContent): JSONContent[] => {
-            if (!BAND_EXCLUDED_NODES.has(node.type ?? '')) {
-                return [node.content ? { ...node, content: node.content.flatMap(withoutExcluded) } : node];
-            }
-            losses.lost('blocks-flattened');
-            return asParagraphs(node);
-        };
         // A part several references name is read once, and each copy weighed.
         const read = new Map<string, JSONContent[]>();
         const bandContent = BAND_ROOTS.flatMap((root): [BandRoot, JSONContent[]][] => {
             const part = pkg.bands[root];
             if (!part) return [];
-            const blocks = read.get(part.path) ?? readBand(reader, part).flatMap(withoutExcluded);
+            const blocks = read.get(part.path) ?? bandBlocks(readBand(reader, part), losses.lost);
             read.set(part.path, blocks);
             return [[root, blocks]];
         });
@@ -54,11 +44,7 @@ export function readDocx(buffer: Buffer, options: ReadOptions): ReadDoc {
             const derived = outline.filter(({ level }) => level <= toc.levels).map(({ text }) => text);
             if (words(derived) !== words(toc.saved)) losses.lost('toc-entries-changed');
         }
-        const bands: Partial<Record<BandRoot, Node>> = {};
-        for (const [root, blocks] of bandContent) {
-            const band = checkedDoc(blocks, losses.lost);
-            if (bandHasContent(band, readStoredEquation)) bands[root] = band;
-        }
+        const bands = checkedBands(bandContent, losses.lost);
         const media = shownMedia([doc, ...Object.values(bands)], files.media, losses.lost);
         return { doc, bands, page: reader.page, style: reader.normal, media, warnings: losses.warnings() };
     } catch (error) {
