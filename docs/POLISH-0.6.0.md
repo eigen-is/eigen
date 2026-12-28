@@ -41,7 +41,6 @@ The document first stores a temporary name, so a second write must follow. Each 
 ## Round 5: Accounts and access
 
 - [ ] **SCIM and SSO know a person by the same id** (S–M, tried in part): Step 2 of [the sign-in proposal](proposals/PROPOSAL_SIGN_IN.md). SCIM is new in 0.6.0. Where the login system sends the same id to both, this closes two of the three cases in the roadmap's row about a leaver whose account stays active; a domain that is no longer proven and Entra stay open. Pocket ID would also need a real answer to `GET /scim/v2/Users` to find the people it deleted. That list is empty on purpose, so that the key can't read who is on the server ([SSO.md](SSO.md)), so it is the owner's choice.
-- [ ] **An org admin outside a team can make a chat room in it** (XS, the owner's choice): `requireTeamAccess` allows it and CHAT.md says so, while elsewhere a team's data is for its members only (`requireSelfOrMember`). The advice is members only: change the call in `routes/chat.ts`, not the guard, which the team routes use too, and the line in CHAT.md.
 
 ## Round 6: What people see
 

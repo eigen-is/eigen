@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
-import { teamOwnerId } from '@workspace/lib/types';
+import { parseOwnerId, teamOwnerId } from '@workspace/lib/types';
 import type { ChatMatch } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { Notification } from '@workspace/lib/types/notification';
@@ -24,6 +24,7 @@ import {
     freshUser,
     getTestContext,
 } from '../setup';
+import { setOrgRole } from '../sso-test-helpers';
 import { findOrFail, present } from '../wait-test-helpers';
 
 async function createChat(
@@ -678,12 +679,24 @@ describe('Chat wizard — team create', () => {
         expect(listed.map((p) => p.id).sort()).toEqual([rootChat.id, folderChat.id].sort());
     });
 
-    test('rejects a non-member with 403', async () => {
+    test('refuses someone outside the team with 403, an org admin too, and makes nothing', async () => {
         const team = await newTeamDrive();
-        const res = await createRoom(ctx.bob.user.sessionToken, team.teamOwner, team.teamMountId, {
-            fileName: 'Intruder chat',
+        await addMember(ctx, parseOwnerId(team.teamOwner).id, ctx.bob.user.id);
+        const outsiderAdmin = await freshUser('Outside Admin');
+        setOrgRole(outsiderAdmin.id, 'admin');
+        for (const outsider of [ctx.charlie.user, outsiderAdmin]) {
+            const res = await createRoom(outsider.sessionToken, team.teamOwner, team.teamMountId, {
+                fileName: 'Intruder chat',
+                members: [],
+            });
+            expect([res.status, await res.text()]).toEqual([403, 'Not a member of this team']);
+        }
+        expect(await chatsFoldersOf(team)).toEqual([]);
+
+        const byMember = await createRoom(ctx.bob.user.sessionToken, team.teamOwner, team.teamMountId, {
+            fileName: 'Member chat',
             members: [],
         });
-        expect(res.status).toBe(403);
+        expect(byMember.status).toBe(200);
     });
 });
