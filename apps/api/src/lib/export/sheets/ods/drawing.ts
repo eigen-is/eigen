@@ -33,7 +33,7 @@ type Drawn = { content: string; style: string; angle: number };
 
 // The frames by the cell each stands in, under row * REFERENCE_COLUMN_COUNT + column, bottom first. No frame names the
 // cell it ends in, as LibreOffice would size it by that one.
-export function framesOf(sheet: Sheet, context: DrawingContext): Map<number, string> {
+export function framesXml(sheet: Sheet, context: DrawingContext): Map<number, string> {
     const frames = new Map<number, string>();
     const columns = sheetAxis(sheet, 'columns');
     const rows = sheetAxis(sheet, 'rows');

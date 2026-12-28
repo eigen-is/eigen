@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { BATCH_CHARS } from '../../../../lib/export/sheets/book';
 import { lookLayout } from '../../../../lib/export/sheets/looks';
 import { rowsXml } from '../../../../lib/export/sheets/ods/cells';
-import { odsStyles } from '../../../../lib/export/sheets/ods/styles';
+import { styleRegistry } from '../../../../lib/export/sheets/ods/styles';
 import { writtenContent } from '../../../fixtures/ods';
 import type { SheetSpec } from '../../../fixtures/sheets-book';
 import { bookOf } from '../../../fixtures/sheets-book';
@@ -69,7 +69,7 @@ describe('the rows of a sheet', () => {
         const cells = Object.fromEntries(Array.from({ length: 250 }, (_, row) => [`A${row + 1}`, text]));
         const [sheet] = bookOf({ cells }).sheets();
         const context = {
-            styles: odsStyles(() => {}),
+            styles: styleRegistry(() => {}),
             frames: new Map(),
             links: new Map(),
             multiline: new Set<number>(),

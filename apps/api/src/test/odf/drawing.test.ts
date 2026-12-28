@@ -6,6 +6,7 @@ import {
     boxAttributes,
     clipAttribute,
     fillAttributes,
+    gradientAttributes,
     mirroredCrop,
     placedBox,
     placedPoint,
@@ -13,10 +14,13 @@ import {
     readClip,
     readFill,
     readStroke,
+    rectangleCorners,
     strokeAttributes,
     strokeResourcesXml,
 } from '../../lib/odf/drawing';
 import type { OdfName } from '../../lib/odf/odf';
+import { odfAttr } from '../../lib/odf/odf';
+import { stylePool } from '../../lib/odf/style-pool';
 import { odfStyles } from '../../lib/odf/styles';
 import { contentPart, stylesPart } from '../fixtures/odf';
 import { present } from '../wait-test-helpers';
@@ -110,6 +114,24 @@ describe('where a drawing lies', () => {
     });
 });
 
+test.each<[string, string, string, string, 'straight' | 'curved' | undefined]>([
+    ['of a name', 'ooxml-roundRect', '', '', 'curved'],
+    ['of a path', 'non-primitive', '0 0 40 30', 'M 0 0 L 40 0 40 30 0 30 Z N', 'straight'],
+    ['with an L for each point', 'non-primitive', '0 0 40 30', 'M 0 0 L 40 0 L 40 30 L 0 30 Z N', 'straight'],
+    [
+        'Office rounds apart from its view box',
+        'non-primitive',
+        '0 0 397274 323909',
+        'M 0 0 L 397274 0 397274 323910 0 323910 Z N',
+        'straight',
+    ],
+    ['that fills half its view box', 'non-primitive', '0 0 40 30', 'M 0 0 L 20 0 20 30 0 30 Z N', undefined],
+    ['with a slanted side', 'non-primitive', '0 0 40 30', 'M 0 0 L 40 0 30 30 0 30 Z N', undefined],
+])('the corners of a rectangle %s', (_name, type, viewBox, path, corners) => {
+    const geometry = drawing(`draw:type="${type}" svg:viewBox="${viewBox}" draw:enhanced-path="${path}"`);
+    expect(rectangleCorners(geometry)).toBe(corners);
+});
+
 describe('a crop', () => {
     const natural = { width: 200, height: 100 };
 
@@ -136,7 +158,7 @@ describe('a crop', () => {
 
 describe('a fill', () => {
     const RESOURCES =
-        '<draw:gradient draw:name="G" draw:start-color="#112233" draw:end-color="#445566"/><draw:hatch draw:name="H" draw:color="#778899"/>';
+        '<draw:gradient draw:name="G" draw:style="linear" draw:angle="900" draw:start-color="#112233" draw:end-color="#445566"/><draw:gradient draw:name="R" draw:style="radial" draw:angle="30deg" draw:start-color="#112233" draw:end-color="#445566"/><draw:opacity draw:name="O" draw:start="100%" draw:end="0%"/><draw:hatch draw:name="H" draw:color="#778899"/>';
 
     test.each([
         ['a color', 'draw:fill="solid" draw:fill-color="#AABBCC"', { kind: 'solid', color: '#aabbcc' }],
@@ -150,7 +172,29 @@ describe('a fill', () => {
             'draw:fill="solid" draw:fill-color="#aabbcc" draw:opacity="0%"',
             { kind: 'none', color: '#aabbcc00' },
         ],
-        ['a gradient', 'draw:fill="gradient" draw:fill-gradient-name="G"', { kind: 'gradient', color: '#112233' }],
+        [
+            'a gradient at an angle in tenths of a degree',
+            'draw:fill="gradient" draw:fill-gradient-name="G" draw:opacity="50%"',
+            {
+                kind: 'gradient',
+                color: '#11223380',
+                gradient: { shape: 'linear', from: '#11223380', to: '#44556680', angle: 90 },
+            },
+        ],
+        [
+            'a gradient that fades as it goes',
+            'draw:fill="gradient" draw:fill-gradient-name="R" draw:opacity="0%" draw:opacity-name="O"',
+            {
+                kind: 'gradient',
+                color: '#11223300',
+                gradient: { shape: 'radial', from: '#112233', to: '#44556600', angle: 150 },
+            },
+        ],
+        [
+            'a gradient nobody defined',
+            'draw:fill="gradient" draw:fill-gradient-name="X" draw:fill-color="#aabbcc"',
+            { kind: 'gradient', color: '#aabbcc' },
+        ],
         [
             'a hatch',
             'draw:fill="hatch" draw:fill-hatch-name="H" draw:fill-color="#000000"',
@@ -161,10 +205,24 @@ describe('a fill', () => {
             'draw:fill="hatch" draw:fill-hatch-name="H" draw:fill-hatch-solid="true" draw:fill-color="#000000"',
             { kind: 'hatch', color: '#000000' },
         ],
+        [
+            'a picture nobody defined',
+            'draw:fill="bitmap" draw:fill-image-name="X"',
+            { kind: 'bitmap', color: undefined },
+        ],
         ['nothing', '', { kind: undefined, color: undefined }],
     ])('%s', (_name, properties, fill) => {
         const { property, styles } = graphic(properties, RESOURCES);
         expect(readFill(property, styles)).toEqual(fill);
+    });
+
+    test('a picture is the definition that links it', () => {
+        const { property, styles } = graphic(
+            'draw:fill="bitmap" draw:fill-image-name="P"',
+            '<draw:fill-image draw:name="P" xlink:href="Pictures/a.png"/>',
+        );
+        const picture = present(readFill(property, styles).picture, 'the picture');
+        expect(odfAttr(picture, 'xlink:href')).toBe('Pictures/a.png');
     });
 
     test.each([
@@ -175,6 +233,24 @@ describe('a fill', () => {
     ])('%s at %d is read back', (color, opacity, fill) => {
         const { property, styles } = graphic(fillAttributes(color, opacity));
         expect(readFill(property, styles)).toEqual(fill);
+    });
+
+    test.each([
+        ['#112233', '#445566', 1, ['#112233', '#445566']],
+        ['#112233', '#445566', 0.4, ['#11223366', '#44556666']],
+        ['#112233', 'transparent', 1, ['#112233', '#11223300']],
+        ['#11223366', '#445566', 1, ['#11223366', '#445566']],
+    ])('a gradient from %s to %s at %d is read back', (from, to, opacity, ends) => {
+        const common = stylePool();
+        const attributes = gradientAttributes(common, { from, to, angle: 100 }, opacity);
+        const { property, styles } = graphic(attributes, common.xml());
+        expect(readFill(property, styles).gradient).toEqual({
+            shape: 'linear',
+            from: ends[0],
+            to: ends[1],
+            angle: 100,
+        });
+        expect(common.xml().match(/<loext:gradient-stop/g)?.length).toBe(9);
     });
 });
 

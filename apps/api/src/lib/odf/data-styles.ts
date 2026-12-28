@@ -305,7 +305,7 @@ export function numberFormat(
         // Excel writes the zero of its accounting formats, "-"??, as two digits that always show.
         const code =
             index === 2
-                ? read?.replace(/-(00+)(?![.0#?])/, (_, zeros: string) => `-${'?'.repeat(zeros.length)}`)
+                ? read?.replace(/-(00+)(?! *[.0#?])/, (_, zeros: string) => `-${'?'.repeat(zeros.length)}`)
                 : read;
         // The section that takes what the others leave states no condition. An empty one hides its numbers only once
         // it is quoted.

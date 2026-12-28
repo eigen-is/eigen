@@ -79,7 +79,7 @@ A slide's notes are one frame key, `notes`: LightEditor HTML, as a text box's `h
 
 `LightEditor` reads its content only when it mounts. So stored notes that change while the field has no focus, by a peer, an undo or a version restore, mount a new one, and while it has the focus they wait, so nothing moves the caret. The editor undoes its own typing, and the field keeps ⌘Z from the canvas, which would undo a second thing.
 
-A duplicated slide takes its notes along, and a pptx carries them in and out ([EXPORT.md](EXPORT.md#a-decks-pptx-is-written-from-the-scene-one-drawingml-shape-per-element)). Present mode, the previews, search and the PDF and web page exports leave them out. They are not private: a deck's document goes whole to everyone who can open it, so a viewer's browser receives the notes, though only an editor sees the field.
+A duplicated slide takes its notes along, and a pptx and an odp carry them in and out ([EXPORT.md](EXPORT.md#a-decks-pptx-is-written-from-the-scene-one-drawingml-shape-per-element)). Present mode, the previews, search and the PDF and web page exports leave them out. They are not private: a deck's document goes whole to everyone who can open it, so a viewer's browser receives the notes, though only an editor sees the field.
 
 ## The deck writer inserts under fresh ids, and only a replace clears the deck
 

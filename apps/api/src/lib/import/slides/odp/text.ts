@@ -1,6 +1,7 @@
 // The paragraphs of an odp's text box or shape as the text of one element: its HTML and its typography. A run takes what
 // it leaves unsaid from its paragraph, then from the shape, and in an outline from the master's style for its level. It
 // leaves out what the pptx reader does: a run's own size, color, font and spacing, and a paragraph's size and indents.
+// Eigen has no capitals of a style's making, so text shown in them is written in them.
 
 import { readableTextColor } from '@workspace/lib/constants/colors';
 import { LIGHT_EDITOR_HREF } from '@workspace/lib/html';
@@ -49,11 +50,13 @@ const VERTICAL_ALIGNS: ReadonlyMap<string, VerticalAlign> = new Map([
 
 type Lookup = Pick<StyleChain, 'property'>;
 
-// The element's text, and its words as one line, for a title. Undefined when it shows no text.
-export function textOf(
+// The element's text, and its words as one line, for a title. Undefined when it shows no text. A caller that keeps only
+// the HTML, such as the speaker notes', asks for every mark in it.
+export function richTextOf(
     source: TextSource,
     deck: Pick<DeckWalk, 'scale' | 'slideWidth'>,
     lost: Lost,
+    marksInHtml = false,
 ): { text: Textual; line: string } | undefined {
     const { holder, styles, chain, fields } = source;
     const outline = outlineStyles(chain);
@@ -82,9 +85,15 @@ export function textOf(
             const value = piece.text.replace(/\t/g, ' ');
             const href = piece.link?.href;
             const link = href && LIGHT_EDITOR_HREF.test(href) ? href : undefined;
-            const style = runStyle({ ...base, ...piece.properties }, source, deck.scale);
+            const properties = { ...base, ...piece.properties };
+            if (properties.caps === 'small') lost('text-simplified');
+            const style = runStyle(properties, source, deck.scale);
             // The canvas underlines every link by itself.
-            text.run(value, link ? { ...style, underline: false } : style, link);
+            text.run(
+                properties.caps === 'all' ? value.toUpperCase() : value,
+                link ? { ...style, underline: false } : style,
+                link,
+            );
             line += value;
             first ??= inherited;
         }
@@ -111,7 +120,7 @@ export function textOf(
         }
     };
     readBlocks(odfElements(holder), 0, undefined);
-    const read = text.read(deck.slideWidth, false);
+    const read = text.read(deck.slideWidth, marksInHtml);
     if (!read) return undefined;
     const { mixed, ...bodyText } = read;
     if (mixed) lost('text-simplified');

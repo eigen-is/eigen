@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
-import { odsStyles } from '../../../../lib/export/sheets/ods/styles';
+import { styleRegistry } from '../../../../lib/export/sheets/ods/styles';
 
-function stylesOf(use: (styles: ReturnType<typeof odsStyles>) => void) {
+function stylesOf(use: (styles: ReturnType<typeof styleRegistry>) => void) {
     const lost: string[] = [];
-    const styles = odsStyles((code) => lost.push(code));
+    const styles = styleRegistry((code) => lost.push(code));
     use(styles);
     return { xml: styles.xml(), lost };
 }
@@ -42,7 +42,7 @@ describe('the look of a cell', () => {
     });
 
     test('names the fonts the file must declare, each once and the plain one first', () => {
-        const styles = odsStyles(() => {});
+        const styles = styleRegistry(() => {});
         for (const look of [{ ff: 'Excalifont' }, { ff: 'Excalifont', bl: 1 }, { ff: 'Inter' }] satisfies CellAttrs[])
             styles.cell(look);
         expect(styles.fonts()).toEqual(['Inter', 'Excalifont']);

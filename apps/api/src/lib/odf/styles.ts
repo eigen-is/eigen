@@ -52,7 +52,7 @@ export type OdfStyles = {
     outlineLevel(level: number): XmlElement | undefined;
     // A number format's style, which is found by its name alone.
     dataStyle(name: string | undefined): XmlElement | undefined;
-    // What a style names to draw with: a draw:marker, a draw:stroke-dash, a draw:gradient or a draw:hatch.
+    // What a style names to draw with: a draw:marker, a draw:gradient or a draw:fill-image, for example.
     drawing(kind: OdfName, name: string | undefined): XmlElement | undefined;
     // The font of Eigen's a font face of the file stands for, or a family, as a style may name one. A face of no known
     // family goes by its kind.

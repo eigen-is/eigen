@@ -7,8 +7,10 @@ import {
     diamondOutline,
     outlineDistance,
     parseCrop,
+    parseFill,
     rectOutline,
     scaledPathCommands,
+    serializeFill,
     solidFill,
 } from '@workspace/lib/vector';
 import sharp from 'sharp';
@@ -92,6 +94,18 @@ describe('a shape is the same after it', () => {
                 if (key in kind) expect(Number(after[key])).toBeCloseTo(Number(kind[key]), 2);
             expect(lost).toEqual([]);
         }
+    });
+
+    test.each([
+        ['#ff8800', '#112233', ['#ff8800', '#112233']],
+        ['#ff8800', 'transparent', ['#ff8800', '#ff880000']],
+    ])('a gradient from %s to %s', (from, to, ends) => {
+        const gradient = { type: 'gradient', angle: 60, style: 'solid' } as const;
+        const { after, lost } = trip({ ...SHAPE, type: 'ellipse', fill: serializeFill({ ...gradient, from, to }) });
+        const back = parseFill(after.fill ?? '');
+        expect(back).toMatchObject({ type: 'gradient', from: ends[0], to: ends[1] });
+        expect('angle' in back && back.angle).toBeCloseTo(60, 1);
+        expect(lost).toEqual([]);
     });
 
     // How far the points the path goes through, and the middles of its curves, are from the outline the canvas draws.
@@ -281,14 +295,15 @@ describe('a picture shows the same part the same way up', () => {
 });
 
 test('the slides keep their order and their backgrounds, and the deck its size', () => {
-    const [blue, red] = ['#224466', '#cc0000'].map((color) => ({ type: 'solid', color }) as const);
+    const blue = { type: 'solid', color: '#224466' } as const;
+    const down = { type: 'gradient', from: '#224466', to: '#88ccee', angle: 150 } as const;
     const slides = [[{ ...SHAPE, type: 'ellipse' }], [], [{ ...SHAPE, type: 'rectangle' }], []] as const;
     const deck = read(
         writtenDeck(
             slides.map((elements) => [...elements]),
             [],
             720,
-            [blue, undefined, blue, red],
+            [{ background: blue }, {}, { background: blue }, { background: down }],
         ).odp,
     );
     expect(deck.slides.map(({ elements }) => elements.map(({ type }) => type))).toEqual([
@@ -299,6 +314,50 @@ test('the slides keep their order and their backgrounds, and the deck its size',
     ]);
     // A white page is what no background prints on.
     const white = { type: 'solid', color: '#ffffff' } as const;
-    expect(deck.slides.map(({ background }) => background)).toEqual([blue, white, blue, red]);
+    expect(deck.slides.map(({ background }) => background)).toEqual([blue, white, blue, down]);
     expect(deck.page).toEqual({ slideSize: '16:9', slideWidth: 720 });
+});
+
+test('a picture behind a slide fills it or fits in it as before, and one that is gone is counted', () => {
+    const picture = (fit: 'cover' | 'contain', mediaName = 'plain.png') => ({
+        background: { type: 'image', mediaName, fit } as const,
+    });
+    const { odp, lost } = writtenDeck([[], [], [], []], PICTURES, undefined, [
+        picture('cover'),
+        picture('contain'),
+        picture('cover'),
+        picture('cover', 'gone.png'),
+    ]);
+    const { slides, media } = read(odp);
+    const [mediaName] = media.map(({ name }) => name);
+    expect(media.length).toBe(1);
+    expect(slides.map(({ background }) => background)).toEqual([
+        { type: 'image', mediaName, fit: 'cover' },
+        { type: 'image', mediaName, fit: 'contain' },
+        { type: 'image', mediaName, fit: 'cover' },
+        { type: 'solid', color: '#ffffff' },
+    ]);
+    expect(lost).toEqual([{ code: 'images-dropped', count: 1 }]);
+});
+
+// LibreOffice draws no opacity of a page.
+test('a background that lets the paper through comes back as the color it shows', () => {
+    const fades = { type: 'gradient', from: '#224466', to: 'transparent', angle: 180 } as const;
+    const { odp } = writtenDeck([[], []], [], undefined, [
+        { background: fades },
+        { background: { type: 'solid', color: '#22446600' } },
+    ]);
+    expect(read(odp).slides.map(({ background }) => background)).toEqual([
+        { ...fades, to: '#ffffff' },
+        { type: 'solid', color: '#ffffff' },
+    ]);
+});
+
+test('the speaker notes of a slide are the same after it', () => {
+    const notes =
+        '<p>Say <strong>hello</strong> &amp; <em>wait</em></p><p></p><ul><li><p>one</p><ol><li><p><a href="https://eigen.test/">two</a></p></li></ol></li></ul><p><u>all of it</u></p>';
+    const { odp } = writtenDeck([[{ ...SHAPE, type: 'ellipse' }], []], [], undefined, [{ notes }]);
+    const { slides } = read(odp);
+    expect(slides.map((slide) => slide.notes)).toEqual([notes, '']);
+    expect(slides[0].elements.length).toBe(1);
 });
