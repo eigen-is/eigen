@@ -55,7 +55,7 @@ console.log(pkg.zip.names());
 console.log(main, pkg.contentTypeOf(main));
 
 let element = pkg.part(main);
-for (const local of ['body', 'p', 'r', 't']) element = element && xmlChild(element, W_NS, local);
+for (const local of ['body', 'p', 'r', 't']) element = xmlChild(element, W_NS, local);
 console.log(element && xmlText(element));
 ```
 

@@ -229,8 +229,10 @@ export function xmlChildren(element: XmlElement, ns: string, local: string): Xml
     );
 }
 
-export function xmlChild(element: XmlElement, ns: string, local: string): XmlElement | undefined {
-    return element.children.find(
+// Nothing for an absent element, so lookups chain. xmlElements and xmlChildren ask for one: an empty list would read as
+// an answer, such as a PROPFIND without a prop.
+export function xmlChild(element: XmlElement | undefined, ns: string, local: string): XmlElement | undefined {
+    return element?.children.find(
         (child): child is XmlElement => isXmlElement(child) && child.ns === ns && child.local === local,
     );
 }
@@ -258,8 +260,8 @@ export function xmlTrimmedText(element: XmlElement | undefined): string {
     return element ? xmlText(element).trim() : '';
 }
 
-export function xmlAttr(element: XmlElement, ns: string, local: string): string | undefined {
-    if (local.includes(':')) return undefined;
+export function xmlAttr(element: XmlElement | undefined, ns: string, local: string): string | undefined {
+    if (!element || local.includes(':')) return undefined;
     if (ns === '') {
         return local === 'xmlns' || !Object.hasOwn(element.attributes, local) ? undefined : element.attributes[local];
     }

@@ -264,6 +264,12 @@ describe('parseXml namespaces', () => {
         expect(xmlAttr(root, 'DAV:', 'xval')).toBe('1');
     });
 
+    test('a lookup in an absent element finds nothing, so lookups chain', () => {
+        const root = parsed('<a><b x="1"/></a>');
+        expect(xmlAttr(xmlChild(root, '', 'b'), '', 'x')).toBe('1');
+        expect(xmlAttr(xmlChild(xmlChild(root, '', 'c'), '', 'b'), '', 'x')).toBeUndefined();
+    });
+
     test('a declaration, a prefixed name and an inherited property are not attributes', () => {
         const root = parsed('<a xmlns="DAV:" xmlns:D="DAV:" D:x="1"/>');
         expect(xmlAttr(root, '', 'xmlns')).toBeUndefined();
