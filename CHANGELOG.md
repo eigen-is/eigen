@@ -64,15 +64,19 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **The text toolbar in Slides and Vector** — the small toolbar over selected text keeps its size and stays upright, where it shrank with the slide and turned with the box. Escape in its link field closes only that field
 - **Typing after a link** — text you type after a link, such as in Docs, Mail and Stickies, is plain text and no longer part of the link
 - **Cropped and flipped pictures from Office** — Slides, Docs and Sheets show them as in the file, also phone photos in PowerPoint and Excel files, no longer squashed or the wrong way round
+- **Arrows in PowerPoint files** — a freely drawn line with an arrowhead keeps it at the right end in Slides, where it could move to the other end
 - **Text boxes from Word files** — white text on a dark box stays white, where it could turn dark and unreadable. Boxes in older files keep a fill or outline stored as a color name, such as black. Thanks to [Volkan Tuncay](https://github.com/volkan-creator)
+- **Quotes in Word files** — a heading, title, caption, code block or ticked task inside a quote in Docs is italic in the exported Word file, in the quote's gray where it has no color of its own
 - **Long tables in a PDF** — in a PDF or a printout from Docs, a table's header row repeats at the top of every page
 - **Typing in Sheets** — what you type in a cell is saved when you go to another tab before pressing Enter, sort or insert rows from a menu, or when its row or column is hidden. It could be lost or land in another cell
 - **Working together in Sheets** — when someone inserts or deletes rows or columns, the cell you type in, your selection and what you copied stay on their own cells. Your text could land in another cell
 - **The formula bar in Sheets** — text you type or paste there reaches the cell, where it could be lost in a cell with bold or colored words. Those words keep their styles
 - **Picking cells for a formula in Sheets** — drag over cells while you type in the formula bar to put their range in. A drag from the edge of the open cell picks a range too, where it moved the cell, and ⌘-click adds a second one on a Mac
 - **Opening a cell in Sheets** — pressing Enter in a cell you opened but didn't change keeps its value. A date shown as 26/09/2008 turned into text, and 12.345% shown as 12% became 12%
+- **The Menu key in Sheets** — the keyboard's Menu key no longer empties the selected cell, and viewers get the menu too. In a low row or over a long open text, **Delete row** in the menu could delete another row
 - **Links and lists in Sheets** — a link to a range, and a drop-down list that takes its options from cells, follow those cells when you move them, rename their sheet, or insert or delete rows and columns
 - **Number format colors in Sheets** — a color in a number format, such as `[Red]` for negative numbers, also shows in a PDF, an HTML export and Drive's preview. The grid shows the other colors too, such as `[Blue]`
+- **Number formats with a condition in Sheets** — a format of three parts that starts with a condition, such as `[>1]">100%";(0%);0%`, shows as in Excel. 5% showed as (5%), and a minus could show twice
 - **Working days in LibreOffice** — `NETWORKDAYS.INTL` and `WORKDAY.INTL` calculate when you open an Excel file from Sheets in LibreOffice, where they showed `#NAME?`
 - **Selecting rows and columns in Sheets** — Shift-click a row or column header to select everything up to it as whole rows or columns, and keep dragging from there
 - **Dragging cells in Sheets** — a click on the small square at a selection's corner no longer fills the cells beside it. With several ranges selected you drag the last one, where a drag of another moved the wrong cells

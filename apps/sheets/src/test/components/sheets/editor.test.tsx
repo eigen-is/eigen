@@ -45,6 +45,7 @@ type GridProps = {
         commentLifecycle: { setOpenCardId: (cardId: string | null) => void };
         getCommentInfo: (row: number, column: number) => { card: unknown } | null;
         onAddComment: (row: number, column: number) => void;
+        onDeleteComment?: (card: { id: string; chatName: string }) => void;
         onPasteImageFile?: (file: File) => Promise<void>;
         onPasteEigenImages?: (items: EigenClipboardImageItem[]) => void;
         onOpenRules?: (kind: RuleKind) => void;
@@ -79,6 +80,7 @@ const workbook = {
         calls.push(['anchor']);
         return false;
     },
+    unanchorComment: (cardId: string) => calls.push(['unanchor', cardId]),
     insertImages: (images: { mediaName: string }[]) => {
         calls.push(['insert images', images.map((i) => i.mediaName)]);
         if (landing === 'throws') throw new Error('The grid broke');
@@ -546,6 +548,22 @@ test("a deleted comment's ?chat= opens it as deleted", async () => {
     expect(search().get('chat')).toBe('chat-1.eigenchat');
     expect(columnRole()).toBe('app-panel');
     expect(column()?.textContent).toContain('This comment was deleted');
+});
+
+test("a delete from a cell's menu closes the thread of the card it deletes, and leaves another card's open", async () => {
+    await renderEditor();
+    await run(() => seen.grid?.hooks.commentLifecycle.setOpenCardId('c1'));
+    const opened = historyIndex();
+    await run(() => seen.grid?.hooks.onDeleteComment?.({ id: 'c2', chatName: 'chat-2.eigenchat' }));
+    expect(threadShown()).toBe('chat-1.eigenchat');
+    await run(() => seen.grid?.hooks.onDeleteComment?.({ id: 'c1', chatName: 'chat-1.eigenchat' }));
+    expect(calls).toEqual([
+        ['unanchor', 'c2'],
+        ['unanchor', 'c1'],
+    ]);
+    expect(threadShown()).toBeUndefined();
+    expect(Object.fromEntries(search())).toEqual({ panel: 'comments' });
+    expect(historyIndex()).toBe(opened);
 });
 
 test('a ?chat= that names no comment lands on the list by replace', async () => {

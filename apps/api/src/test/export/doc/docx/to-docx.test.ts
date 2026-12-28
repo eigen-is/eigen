@@ -2201,11 +2201,67 @@ describe('docx writer — quotes', () => {
         );
     });
 
-    test('a heading in a quote keeps its style and takes the bar and indent directly', async () => {
+    test("a heading in a quote keeps its style and takes the quote's bar, indent, italic and color directly", async () => {
         expect(await paragraphsOf(doc(quote(heading(2, text('quoted')), p(text('body')))))).toEqual([
-            `<w:p><w:pPr><w:pStyle w:val="Heading2"/><w:pBdr><w:left w:val="single" w:sz="18" w:space="11" w:color="D1D5DB"/></w:pBdr><w:spacing w:before="0"/><w:ind w:left="265"/></w:pPr>${run('quoted')}</w:p>`,
+            `<w:p><w:pPr><w:pStyle w:val="Heading2"/><w:pBdr><w:left w:val="single" w:sz="18" w:space="11" w:color="D1D5DB"/></w:pBdr><w:spacing w:before="0"/><w:ind w:left="265"/></w:pPr><w:r><w:rPr><w:i/><w:iCs/><w:color w:val="6B7280"/></w:rPr><w:t xml:space="preserve">quoted</w:t></w:r></w:p>`,
             quoted(run('body'), '<w:spacing w:after="220"/>'),
         ]);
+    });
+
+    // The quote's italic and color are inherited in the editor, so a color of the block's own wins, and an italic mark
+    // in the italic Heading 6 stays upright.
+    const italic = { type: 'italic' };
+    const red = { type: 'textStyle', attrs: { color: '#ff0000' } };
+    const serif = { type: 'textStyle', attrs: { fontFamily: 'Source Serif 4' } };
+    const link = { type: 'link', attrs: { href: 'https://example.com/' } };
+    const figure = (layout: string | null): JSONContent => ({
+        type: 'figure',
+        attrs: { src: 'https://example.com/x.png', layout, caption: 'x' },
+    });
+    const on = '<w:i/><w:iCs/>';
+    const off = '<w:i w:val="0"/><w:iCs w:val="0"/>';
+    const grey = '<w:color w:val="6B7280"/>';
+    test.each<[string, JSONContent, string]>([
+        ['a paragraph', p(text('x')), ''],
+        ['a list item', ul(li(p(text('x')))), ''],
+        ['Heading 1', heading(1, text('x')), on + grey],
+        ['Heading 4', heading(4, text('x')), on + grey],
+        ['Heading 5', heading(5, text('x')), on],
+        ['Heading 6', heading(6, text('x')), ''],
+        ['the title', { type: 'title', content: [text('x')] }, on + grey],
+        ['the subtitle', { type: 'subtitle', content: [text('x')] }, on],
+        ['code', code('x', 'plaintext'), on],
+        ["a figure's caption", p(figure(null)), on],
+        ['a heading in a list item', ul(li(p(), heading(1, text('x')))), on + grey],
+        ['an italic mark in Heading 1', heading(1, text('x', italic)), on + grey],
+        ['an italic mark in Heading 6', heading(6, text('x', italic)), off],
+        ['a color in Heading 1', heading(1, text('x', red)), `${on}<w:color w:val="FF0000"/>`],
+        ['a color in Heading 6', heading(6, text('x', red)), '<w:color w:val="FF0000"/>'],
+        [
+            'a font in Heading 1',
+            heading(1, text('x', serif)),
+            `<w:rFonts w:ascii="Source Serif 4" w:hAnsi="Source Serif 4" w:eastAsia="Source Serif 4" w:cs="Source Serif 4"/>${on}${grey}`,
+        ],
+        ['a link in Heading 1', heading(1, text('x', link)), `<w:rStyle w:val="Hyperlink"/>${on}`],
+        [
+            'inline code in Heading 1',
+            heading(1, text('x', { type: 'code' })),
+            `<w:rStyle w:val="Code"/>${on}<w:sz w:val="38"/><w:szCs w:val="38"/>`,
+        ],
+        ['a text box', p({ type: 'textBox', attrs: {}, content: [p(text('x'))] }), ''],
+    ])("%s in a quote draws the quote's look", async (_name, block, rPr) => {
+        const shown = descendants(await bodyOf(doc(quote(p(), block))), W, 'r').filter(
+            (element) => child(element, 't') && texts(element) === 'x',
+        );
+        expect(xmlOf(child(only(shown), 'rPr'))).toBe(rPr && `<w:rPr>${rPr}</w:rPr>`);
+    });
+
+    // A done task's muted color is its own and its italic the quote's.
+    test("a done task in a quote draws the quote's italic, an open one its style's", async () => {
+        const body = await bodyOf(doc(quote(tasks(task(true, p(text('done'))), task(false, p(text('open')))))));
+        const rPr = (value: string) =>
+            xmlOf(child(only(descendants(body, W, 'r').filter((element) => texts(element) === value)), 'rPr'));
+        expect([rPr('done'), rPr('open')]).toEqual([`<w:rPr>${on}</w:rPr>`, '']);
     });
 
     // The editor's margins collapse to the larger, 0.75em below a code block, 1em below a quote, none above one; the

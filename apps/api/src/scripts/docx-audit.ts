@@ -25,7 +25,7 @@ import { openZip } from '../lib/core/zip';
 import { cssColorToHex } from '../lib/document/colors';
 import { docSchema } from '../lib/document/doc-schema';
 import { readStoredEquation } from '../lib/document/equation';
-import { nodeLook, ownTextLook } from '../lib/document/looks';
+import { nodeLook, ownTextLook, QUOTE_LOOK } from '../lib/document/looks';
 import { lossCounter } from '../lib/document/transform/protocol';
 import type { writeDocx } from '../lib/export/doc/docx/to-docx';
 import type { Fonts, Script } from '../lib/import/doc/docx/fonts';
@@ -233,6 +233,9 @@ const ALIGNMENTS = new Map<string, Feature>([
 
 // Lowercased style names, as Word writes the built-in ones.
 const QUOTE_STYLES = new Set(['quote', 'intense quote', 'block text']);
+
+// The writer's quote bar, as ParagraphLook's borders spell one.
+const QUOTE_BAR = `left:single:${QUOTE_LOOK.border.sz}:${QUOTE_LOOK.border.color}`;
 const TITLE_NAMES = new Map<string, TitleType>([
     [STYLE_NAMES.Title.toLowerCase(), 'title'],
     [STYLE_NAMES.Subtitle.toLowerCase(), 'subtitle'],
@@ -1142,6 +1145,10 @@ export function auditSource(bytes: ArrayBuffer | Uint8Array): Tally & { elements
             }
         }
         const defaults = styles.rPr ? [styles.rPr] : [];
+        const own = look.heading ? nodeLook('heading', look.heading) : nodeLook(look.title ?? 'paragraph');
+        // The writer's bar set directly: the paragraph keeps its style, and its runs carry the quote's look.
+        const barred = look.borders === QUOTE_BAR && !!child(child(element, 'pPr'), 'pBdr');
+        const titled = look.heading !== undefined || !!look.title;
         inline(element, {
             scope,
             paragraph: current,
@@ -1150,7 +1157,7 @@ export function auditSource(bytes: ArrayBuffer | Uint8Array): Tally & { elements
             weightRuns: structural ? defaults : look.runs,
             // A note draws at its style's size, as a heading at its own.
             sizeRuns: sized || scope.note ? look.runs : plain,
-            drawn: look.heading ? nodeLook('heading', look.heading) : nodeLook(look.title ?? 'paragraph'),
+            drawn: barred ? { ...(titled && { color: QUOTE_LOOK.color }), italic: true, ...own } : own,
             marks: !look.code && !caption,
         });
         // A deleted paragraph mark joins the paragraph to the next.

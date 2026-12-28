@@ -96,7 +96,9 @@ export function customGeometry(
         const drawn = subpathsOf(path, guides, { width, height, mirrored });
         if (!drawn || (filled && drawn.length > MAX_SUBPATHS)) return undefined;
         if (drawn.length === 0) continue;
-        const subpaths = filled ? windByNesting(drawn) : drawn;
+        // An open line alone has no hole to wind, and its arrowheads follow the order of its points.
+        const lone = drawn.length === 1 && !drawn[0].closed;
+        const subpaths = filled && !lone ? windByNesting(drawn) : drawn;
         if (!subpaths) return undefined;
         const box = boundsOf(subpaths.flatMap(pointsOf));
         const key = `${filled} ${stroked} ${shade}`;

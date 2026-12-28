@@ -1,6 +1,6 @@
 ---
 name: handle-pr
-description: Use when a pull request on the Eigen repo has to be judged, reviewed, fixed up, merged or answered, such as "we have new PRs", "look at #57", "can this PR go in?", or a contributor's update to a PR seen before. Also when two open PRs overlap or a PR was overtaken by work on `develop`. Not for reviewing a branch of our own, which the orchestrate skill covers.
+description: Use when a pull request on the Eigen repo has to be judged, reviewed, fixed up, merged or answered, such as "we have new PRs", "look at #57", "can this PR go in?", or a contributor's update to a PR seen before. Also when two open PRs overlap or a PR was overtaken by work on `develop`. Not for reviewing a branch of our own, which the orchestrate skill covers, except as its closing maintainer review.
 ---
 
 # Handle a pull request

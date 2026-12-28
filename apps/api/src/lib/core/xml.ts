@@ -97,14 +97,29 @@ function scanBytes(bytes: Uint8Array): 'blank' | 'root' {
     }
 }
 
+// A namespace and its number within one parse, which stands for it in a key: a URI can be megabytes long, and hashing or
+// comparing it for each element would cost the body many times over.
+type Namespace = { uri: string; id: number };
+const NO_NAMESPACE: Namespace = { uri: '', id: 0 };
+
 // An explicit stack, as recursion barely outlasts Bun's nesting limit; bindings are undone by setting, since a delete costs JSC's Map its size.
 function resolve(root: XML.Node, aliases: ReadonlyMap<string, string> | undefined): XmlElement {
-    const bindings = new Map<string, string | undefined>([['xml', XML_NAMESPACE]]);
-    const open: { content: XML.Node['children']; next: number; element: XmlElement; shadowed: [string, string?][] }[] =
-        [];
+    const known = new Map<string, Namespace>();
+    const namespace = (uri: string): Namespace => {
+        const made = known.get(uri) ?? { uri, id: known.size + 1 };
+        known.set(uri, made);
+        return made;
+    };
+    const bindings = new Map<string, Namespace | undefined>([['xml', namespace(XML_NAMESPACE)]]);
+    const open: {
+        content: XML.Node['children'];
+        next: number;
+        element: XmlElement;
+        shadowed: [string, Namespace?][];
+    }[] = [];
     const enter = (node: XML.Node): XmlElement => {
         const { name, attributes } = node;
-        const shadowed: [string, string?][] = [];
+        const shadowed: [string, Namespace?][] = [];
         let prefixed = false;
         for (const attribute in attributes) {
             const prefix = declaredPrefix(attribute);
@@ -123,7 +138,7 @@ function resolve(root: XML.Node, aliases: ReadonlyMap<string, string> | undefine
                 throw new XmlError(`Invalid namespace declaration: ${attribute}`);
             }
             shadowed.push([prefix, bindings.get(prefix)]);
-            bindings.set(prefix, aliases?.get(uri) ?? uri);
+            bindings.set(prefix, namespace(aliases?.get(uri) ?? uri));
         }
         // Once the element's own declarations are bound: an attribute may use a prefix declared after it.
         let attributeNs: Record<string, string> | undefined;
@@ -132,12 +147,12 @@ function resolve(root: XML.Node, aliases: ReadonlyMap<string, string> | undefine
             for (const attribute in attributes) {
                 if (declaredPrefix(attribute) !== undefined || !attribute.includes(':')) continue;
                 const colon = attribute.indexOf(':');
-                const ns = namespaceOf(attribute, colon, bindings, false);
+                const { uri, id } = namespaceOf(attribute, colon, bindings, false);
                 // A local name holds no space, so the key is unambiguous (§ 6.3: no two attributes share an expanded name).
-                const key = `${attribute.slice(colon + 1)} ${ns}`;
+                const key = `${attribute.slice(colon + 1)} ${id}`;
                 if (expanded?.has(key)) throw new XmlError(`Duplicate attribute: ${attribute}`);
                 (expanded ??= new Set()).add(key);
-                (attributeNs ??= {})[attribute] = ns;
+                (attributeNs ??= {})[attribute] = uri;
             }
         const content = node.children;
         const colon = name.indexOf(':');
@@ -145,7 +160,7 @@ function resolve(root: XML.Node, aliases: ReadonlyMap<string, string> | undefine
         const children = new Array<XmlContent>(content.length);
         const element: XmlElement = {
             name,
-            ns: namespaceOf(name, colon, bindings, true),
+            ns: namespaceOf(name, colon, bindings, true).uri,
             local: colon < 0 ? name : name.slice(colon + 1),
             attributes,
             attributeNs: attributeNs ?? NO_ATTRIBUTE_NS,
@@ -180,16 +195,16 @@ function declaredPrefix(attribute: string): string | undefined {
 function namespaceOf(
     name: string,
     colon: number,
-    scope: ReadonlyMap<string, string | undefined>,
+    scope: ReadonlyMap<string, Namespace | undefined>,
     isElement: boolean,
-): string {
-    if (colon < 0) return isElement ? (scope.get('') ?? '') : '';
+): Namespace {
+    if (colon < 0) return (isElement && scope.get('')) || NO_NAMESPACE;
     const prefix = name.slice(0, colon);
     if (prefix === '' || colon === name.length - 1 || name.includes(':', colon + 1))
         throw new XmlError(`Invalid name: ${name}`);
-    const ns = scope.get(prefix);
-    if (ns === undefined) throw new XmlError(`Unbound namespace prefix: ${prefix}`);
-    return ns;
+    const namespace = scope.get(prefix);
+    if (!namespace) throw new XmlError(`Unbound namespace prefix: ${prefix}`);
+    return namespace;
 }
 
 const isXmlElement = (content: XmlContent): content is XmlElement => typeof content === 'object' && 'name' in content;
