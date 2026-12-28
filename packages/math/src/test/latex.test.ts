@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test';
+import { costRatio } from '../../../lib/src/test/cost-ratio';
 import { countCalls } from '../../../lib/src/test/count-calls';
 import { MathError } from '../error';
 import { readLatex, writeLatex } from '../latex';
@@ -1156,26 +1157,23 @@ describe('readLatex ends in a tree or a MathError, in linear time', () => {
         expect(() => readLatex(`${' '.repeat(MATH_LIMITS.latexLength)}x`)).toThrow(MathError);
     });
 
-    test('long inputs read in linear time', () => {
-        const length = MATH_LIMITS.latexLength;
-        const inputs = [
-            'x+'.repeat(length / 2),
-            `${' '.repeat(length - 1)}x`,
-            '\\,'.repeat(length / 2),
-            `\\text{${'a'.repeat(length - 7)}}`,
-            `%${'x'.repeat(length - 1)}`,
-            `\\sqrt[${'x'.repeat(length - 10)}]{x}`,
-            '{x}'.repeat(length / 3),
-            `\\left(${'\\middle|'.repeat((length - 14) / 8)}\\right)`,
-        ];
-        for (const latex of inputs) {
-            const start = performance.now();
-            thrown(() => readLatex(latex));
-            expect({ latex: latex.slice(0, 12), ms: performance.now() - start < 1000 }).toEqual({
-                latex: latex.slice(0, 12),
-                ms: true,
-            });
-        }
+    const LENGTH = MATH_LIMITS.latexLength;
+    test.each([
+        ['letters and signs', 'x+'.repeat(LENGTH / 2)],
+        ['white space', `${' '.repeat(LENGTH - 1)}x`],
+        ['commands', '\\,'.repeat(LENGTH / 2)],
+        ['a text', `\\text{${'a'.repeat(LENGTH - 7)}}`],
+        ['a comment', `%${'x'.repeat(LENGTH - 1)}`],
+        ['an option', `\\sqrt[${'x'.repeat(LENGTH - 10)}]{x}`],
+        ['groups', '{x}'.repeat(LENGTH / 3)],
+        ['separators', `\\left(${'\\middle|'.repeat((LENGTH - 14) / 8)}\\right)`],
+    ])('as much of %s as the cap lets in reads in linear time', async (_what, latex) => {
+        const short = 'x+'.repeat(LENGTH / 40);
+        const readShort = () => {
+            for (let round = 0; round < 25; round++) thrown(() => readLatex(short));
+        };
+        // At most 0.9, and 5 or more where each token copies the rest of the input.
+        expect(await costRatio({ run: () => thrown(() => readLatex(latex)) }, { run: readShort })).toBeLessThan(2.2);
     });
 });
 
