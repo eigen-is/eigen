@@ -63,7 +63,7 @@ export function writeOds(book: Book, { title, lost }: { title: string; lost: Los
             isShown: sheet.fields.hide !== 1 || index === active,
             sheetName,
             frames: framesOf(sheet, { book, sheetName, frameStyle: styles.frame, charts, lost }),
-            broken: multilineCells(sheet),
+            multiline: multilineCells(sheet),
             styles,
             lost,
         }),

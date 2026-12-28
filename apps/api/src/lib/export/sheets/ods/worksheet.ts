@@ -23,7 +23,7 @@ export function* worksheetXml(sheet: Sheet, context: WorksheetContext): Generato
 }
 
 // Every style the sheet will name, asked for before the first sheet is written.
-export function collectStyles(sheet: Sheet, { styles, isShown, broken }: WorksheetContext): void {
+export function collectStyles(sheet: Sheet, { styles, isShown, multiline }: WorksheetContext): void {
     styles.table(isShown);
     for (const { look } of sheet.lookSpans(WHOLE_GRID)) styles.cell(look);
     const widths = sheet.lines('columns').map(([, { size }]) => trackLength(size));
@@ -32,8 +32,8 @@ export function collectStyles(sheet: Sheet, { styles, isShown, broken }: Workshe
     const defaultHeight = sheetDefaultRowHeight(sheet.fields);
     const rows = sheet.lines('rows').map(([, line]) => line);
     for (const line of [{}, ...rows]) lineAttributes(line, defaultHeight, false, styles);
-    if (broken.size > 0) styles.row(defaultHeight, true);
-    for (const key of broken) {
+    if (multiline.size > 0) styles.row(defaultHeight, true);
+    for (const key of multiline) {
         styles.cell(sheet.look(Math.floor(key / REFERENCE_COLUMN_COUNT), key % REFERENCE_COLUMN_COUNT), true);
     }
 }
