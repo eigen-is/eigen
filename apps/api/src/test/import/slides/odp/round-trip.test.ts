@@ -108,6 +108,12 @@ describe('a shape is the same after it', () => {
         expect(lost).toEqual([]);
     });
 
+    test.each([0, 30, 90, 200])('a gradient in a shape turned by %d degrees', (angle) => {
+        const fill = serializeFill({ type: 'gradient', from: '#ff8800', to: '#112233', angle: 60, style: 'solid' });
+        const back = parseFill(trip({ ...SHAPE, type: 'ellipse', angle, fill }).after.fill ?? '');
+        expect('angle' in back && back.angle).toBeCloseTo(60, 1);
+    });
+
     // How far the points the path goes through, and the middles of its curves, are from the outline the canvas draws.
     function offOutline(after: NewVectorElement, before: VectorElement, outline: OutlineShape): number {
         if (after.type !== 'path') throw new Error(`a ${after.type}`);

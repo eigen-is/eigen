@@ -4,7 +4,7 @@
 
 import { mixOklab } from '@workspace/lib/background';
 import type { BackgroundFill, FillPaint } from '@workspace/lib/types/background';
-import type { Stroke } from '@workspace/lib/vector';
+import type { Box, Stroke } from '@workspace/lib/vector';
 import { DEG_TO_RAD, normalizeAngle } from '@workspace/lib/vector';
 import type { XmlElement } from '../../../core/xml';
 import type { CountedWarningCode, Lost } from '../../../document/transform/protocol';
@@ -26,26 +26,27 @@ const SIMPLER: ReadonlyMap<string, CountedWarningCode> = new Map([
 const DEFAULT_FILL = '#729fcf';
 
 // What a shape in this box fills with, or undefined for nothing.
-export function shapePaint(chain: StyleChain, styles: OdfStyles, box: Size, lost: Lost): FillPaint | undefined {
+export function shapePaint(chain: StyleChain, styles: OdfStyles, box: Placing, lost: Lost): FillPaint | undefined {
     const fill = readFill((...names) => graphic(chain, ...names), styles);
     return paintOf({ ...fill, kind: fill.kind ?? 'solid', color: fill.color ?? DEFAULT_FILL }, lost, box);
 }
 
-type Size = { width: number; height: number };
+type Placing = Pick<Box, 'width' | 'height' | 'angle'>;
 
-// A gradient lies along the units of its element's box on the canvas, and at its own angle on a slide, which the
-// default box gives.
+// A gradient lies along the units of its element's box on the canvas and turns with it, where LibreOffice draws one at
+// its angle on the slide, however the shape is turned or mirrored. A slide's own is at that angle, which the default box
+// gives.
 function paintOf(
     { kind, color, gradient }: ReadFill,
     lost: Lost,
-    { width, height }: Size = { width: 1, height: 1 },
+    { width, height, angle: turn }: Placing = { width: 1, height: 1, angle: 0 },
 ): FillPaint | undefined {
     if (kind === undefined || kind === 'none') return undefined;
     const simpler = gradient?.shape === 'linear' ? undefined : SIMPLER.get(kind);
     if (simpler) lost(simpler);
     if (kind === 'bitmap' || color === undefined) return undefined;
     if (!gradient) return { type: 'solid', color };
-    const along = gradient.angle * DEG_TO_RAD;
+    const along = (gradient.angle - turn) * DEG_TO_RAD;
     const angle = Math.atan2(width * Math.sin(along), height * Math.cos(along)) / DEG_TO_RAD;
     const { from, to } = gradient;
     return { type: 'gradient', from, to, angle: normalizeAngle(Math.round(angle * 1000) / 1000) };

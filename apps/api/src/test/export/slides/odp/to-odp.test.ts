@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { FLAT_CHART_LOOK, newChartSpecParts } from '@workspace/lib/charts';
 import type { NewVectorElement } from '@workspace/lib/vector';
-import { solidFill } from '@workspace/lib/vector';
+import { serializeFill, solidFill } from '@workspace/lib/vector';
 import type { XmlElement } from '../../../../lib/core/xml';
 import { parseXml, xmlElements } from '../../../../lib/core/xml';
 import { openZip } from '../../../../lib/core/zip';
@@ -104,6 +104,19 @@ test('a gradient behind a slide is its own, over the color halfway on its master
     );
     expect(odfAttr(own, 'draw:fill')).toBe('gradient');
     expect([odfAttr(master, 'draw:fill'), odfAttr(master, 'draw:fill-color')]).toEqual(['solid', '#636363']);
+});
+
+// LibreOffice leaves a gradient where it is on the slide when its shape turns, and ours turns with it.
+test('the gradient of a turned shape is at the angle the slide shows', () => {
+    const fill = serializeFill({ type: 'gradient', from: '#ff0000', to: '#0000ff00', angle: 90, style: 'solid' });
+    const shapes = [0, 30, 270].map((angle) => ({ ...AT, type: 'ellipse', angle, fill }) as const);
+    const styles = parsed(written(shapes).zip.read('styles.xml'));
+    for (const definition of ['draw:gradient', 'draw:opacity'])
+        expect(all(styles, definition).map((ramp) => odfAttr(ramp, 'draw:angle'))).toEqual([
+            '90deg',
+            '60deg',
+            '180deg',
+        ]);
 });
 
 // PowerPoint takes the size of a picture that repeats alone, and only as a length. The slide is 960 by 540 pt.

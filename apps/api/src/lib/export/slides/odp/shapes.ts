@@ -151,17 +151,17 @@ export function textBoxXml(box: Box, look: Look, deck: Deck): string {
     return `<draw:frame draw:style-name="${style}"${boxAttributes(at)}><draw:text-box>${look.text?.xml ?? ''}</draw:text-box></draw:frame>`;
 }
 
-// The canvas lays an element's gradient along the units of its box, so the angle here is the one it has stretched. A
-// slide's is at its own, which the default box gives.
+// The canvas lays an element's gradient along the units of its box and turns it with the box, where LibreOffice draws one
+// at its angle on the slide. A slide's own is at that angle, which the default box gives.
 export function paintAttributes(
     paint: FillPaint,
     { common }: Deck,
     opacity = 1,
-    { width, height }: Pick<Box, 'width' | 'height'> = { width: 1, height: 1 },
+    { width, height, angle: turn }: Pick<Box, 'width' | 'height' | 'angle'> = { width: 1, height: 1, angle: 0 },
 ): string {
     if (paint.type === 'solid') return fillAttributes(paint.color, opacity);
     const along = paint.angle * DEG_TO_RAD;
-    const angle = Math.atan2(height * Math.sin(along), width * Math.cos(along)) / DEG_TO_RAD;
+    const angle = Math.atan2(height * Math.sin(along), width * Math.cos(along)) / DEG_TO_RAD + turn;
     return gradientAttributes(common, { ...paint, angle }, opacity);
 }
 
