@@ -18,14 +18,9 @@ import { fileSample } from '../../../fixtures/odf-charts';
 
 const ORIGIN = 'https://eigen.test';
 
-// Eigen → odt → Eigen loses nothing of what the odt carries so far, whatever stands in whatever.
+// Eigen → odt → Eigen loses nothing of what the odt carries, whatever stands in whatever.
 
-const text = (value: string, ...marks: ('bold' | 'italic')[]): JSONContent => ({
-    type: 'text',
-    text: value,
-    marks: marks.map((type) => ({ type })),
-});
-const marked = (value: string, ...types: string[]): JSONContent => ({
+const text = (value: string, ...types: string[]): JSONContent => ({
     type: 'text',
     text: value,
     marks: types.map((type) => ({ type })),
@@ -163,8 +158,8 @@ test.each<[string, JSONContent[]]>([
     [
         'every other mark, alone and together',
         [
-            p(marked('a', 'underline'), marked('b', 'strike'), marked('c', 'superscript'), marked('d', 'subscript')),
-            p('see ', marked('code', 'code'), ' and ', marked('all', 'underline', 'strike', 'bold', 'italic')),
+            p(text('a', 'underline'), text('b', 'strike'), text('c', 'superscript'), text('d', 'subscript')),
+            p('see ', text('code', 'code'), ' and ', text('all', 'underline', 'strike', 'bold', 'italic')),
         ],
     ],
     [
@@ -177,7 +172,7 @@ test.each<[string, JSONContent[]]>([
                 styled('d', { caps: 'all' }),
                 styled('e', { caps: 'small', color: '#00aa00', fontSize: 8, fontFamily: 'JetBrains Mono' }),
             ),
-            h(2, styled('sized', { fontSize: 30 }), marked('code', 'code')),
+            h(2, styled('sized', { fontSize: 30 }), text('code', 'code')),
         ],
     ],
     [

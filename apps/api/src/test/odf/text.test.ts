@@ -186,6 +186,7 @@ describe('reading text', () => {
         ['spaces, a few at a time', '<text:s text:c="1000"/>'.repeat(100)],
         ['a link every word spells out', link],
         ['a field that shows a long text', field],
+        ['a span in many others', '<text:span>'.repeat(400) + '</text:span>'.repeat(400)],
     ])('%s are charged each time they are made', (_name, inline) => {
         const fields = new Map([['text:page-number', 'x'.repeat(1000)]]);
         expect(() => withOdfWork(90_000, () => pieces(inline, undefined, fields))).toThrow('Too much work');

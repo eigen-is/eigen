@@ -86,9 +86,10 @@ const FIELDS = fields([
         }),
     ),
     ['a title', { ...column, title: { text: 'Sales  & <costs>' } }],
-    ...(['top', 'bottom', 'left', 'right', 'none'] as const)
-        .filter((position) => position !== 'top')
-        .map((position): [string, object] => [`legend ${position}`, { ...column, legend: { position } }]),
+    ...(['bottom', 'left', 'right', 'none'] as const).map((position): [string, object] => [
+        `legend ${position}`,
+        { ...column, legend: { position } },
+    ]),
     ...(['gap', 'zero', 'span'] as const).map((blanks): [string, object] => [
         `blanks ${blanks}`,
         { ...column, chart: { ...column.chart, blanks } },

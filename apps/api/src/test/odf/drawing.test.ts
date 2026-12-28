@@ -236,6 +236,10 @@ describe('a fill', () => {
         expect(readFill(property, styles)).toEqual(fill);
     });
 
+    test('in capitals is the same fill, so the two share a style', () => {
+        expect(fillAttributes('#AABBCC')).toBe(fillAttributes('#aabbcc'));
+    });
+
     test.each([
         ['#112233', '#445566', 1, ['#112233', '#445566']],
         ['#112233', '#445566', 0.4, ['#11223366', '#44556666']],

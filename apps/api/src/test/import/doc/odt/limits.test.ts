@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
+import { countCalls } from '@workspace/lib/test/count-calls';
 import { writeZip } from '../../../../lib/core/zip';
 import * as blocks from '../../../../lib/import/doc/blocks';
 import { readOdt } from '../../../../lib/import/doc/odt/from-odt';
-import * as paragraphs from '../../../../lib/import/doc/odt/paragraphs';
 import * as tableGrid from '../../../../lib/import/doc/table-grid';
 import type { OdtParts } from '../../../fixtures/odf';
 import { buildOdt, contentPart, ODT_TYPE, readParts, shapeOfParts } from '../../../fixtures/odf';
+import { countOdfWork } from '../../../fixtures/odf-work';
 import { refusal } from '../../../fixtures/refusal';
 
 const TOO_LARGE: [number, string] = [413, 'This document is too large to import'];
@@ -21,10 +22,10 @@ const cell = '<table:table-cell><text:p>a</text:p></table:table-cell>';
 const row = (attributes = '', cells = cell) => `<table:table-row ${attributes}>${cells}</table:table-row>`;
 const table = (rows: string, columns = '') => `<table:table>${columns}${rows}</table:table>`;
 
+afterEach(() => mock.restore());
+
 // Refused by the charge for what repeats, so before the doc's own weight is ever counted.
 describe('a small file that asks for much is refused before it gets it', () => {
-    afterEach(() => mock.restore());
-
     const columns = (count: number | string) => `<table:table-column table:number-columns-repeated="${count}"/>`;
     const repeatedRow = (count: number | string, cells = cell) => row(`table:number-rows-repeated="${count}"`, cells);
     const repeatedCell = (count: number | string) =>
@@ -64,13 +65,21 @@ describe('a small file that asks for much is refused before it gets it', () => {
         expect(fitted).not.toHaveBeenCalled();
     });
 
+    const longStyled = (items: string) => `<text:list text:style-name="${'n'.repeat(100_000)}">${items}</text:list>`;
     test.each([
         ['a row past a thousand cells', table(row('', repeatedCell(1001)))],
         ['a paragraph of more nodes than the editor opens', `<text:p>${'<text:line-break/>'.repeat(50_001)}</text:p>`],
         ['more paragraphs than a doc may hold', '<text:p>a</text:p>'.repeat(75_001)],
         [
             'a long style that the lists in a list take from it',
-            `<text:list text:style-name="${'n'.repeat(100_000)}">${'<text:list-item><text:list/></text:list-item>'.repeat(500)}</text:list>`,
+            longStyled('<text:list-item><text:list/></text:list-item>'.repeat(500)),
+        ],
+        [
+            'a long style of two lists, that the lists past the tenth level of one take from it',
+            longStyled('') +
+                longStyled(
+                    `${'<text:list-item><text:list>'.repeat(10)}<text:list-item>${'<text:list/>'.repeat(500)}</text:list-item>${'</text:list></text:list-item>'.repeat(10)}`,
+                ),
         ],
         [
             'a long style that the cells of a row take from it',
@@ -104,7 +113,20 @@ describe('a small file that asks for much is refused before it gets it', () => {
         const cells = '<table:table-cell table:style-name="C"/>'.repeat(200);
         expect(refusalOf({ automatic, body: table(row('', cells)) })).toEqual(TOO_LARGE);
     });
+});
 
+test('the items of a list cost the same however long the name of its style', async () => {
+    const read = (name: string) => {
+        const list = (items: number) =>
+            `<text:list text:style-name="${name}">${'<text:list-item><text:p>a</text:p></text:list-item>'.repeat(items)}</text:list>`;
+        const file = buildOdt({ body: list(1) + list(10_000) });
+        return { run: () => readBytes(file) };
+    };
+    // About 1, and 35 when each item looks its style up.
+    expect(await costRatio(read('n'.repeat(1_000_000)), read('n'))).toBeLessThan(6);
+});
+
+describe('a count of two billion is held to the table it is in', () => {
     test('a share of two billion columns', () => {
         const automatic = `<style:style style:name="C" style:family="table-column"><style:table-column-properties style:rel-column-width="${HUGE}*"/></style:style>`;
         const column = '<table:table-column table:style-name="C" table:number-columns-repeated="2"/>';
@@ -119,39 +141,47 @@ describe('a small file that asks for much is refused before it gets it', () => {
     });
 });
 
-test('the items of a list cost the same however long the name of its style', async () => {
-    const read = (name: string) => {
-        const list = (items: number) =>
-            `<text:list text:style-name="${name}">${'<text:list-item><text:p>a</text:p></text:list-item>'.repeat(items)}</text:list>`;
-        const file = buildOdt({ body: list(1) + list(10_000) });
-        return { run: () => readBytes(file) };
+describe('the headers of a file', () => {
+    const paged = (pages: number, header: string, more = ''): OdtParts => {
+        const names = Array.from({ length: pages }, (_, index) => `M${index}`);
+        return {
+            masters: names
+                .map(
+                    (name) =>
+                        `<style:master-page style:name="${name}"><style:header>${header}</style:header>${more}</style:master-page>`,
+                )
+                .join(''),
+            automatic: names
+                .map(
+                    (name) =>
+                        `<style:style style:name="${name}" style:family="paragraph" style:master-page-name="${name}"/>`,
+                )
+                .join(''),
+            body: names.map((name) => `<text:p text:style-name="${name}">a</text:p>`).join(''),
+        };
     };
-    // About 1, and 35 when each item looks its style up.
-    expect(await costRatio(read('n'.repeat(1_000_000)), read('n'))).toBeLessThan(6);
-});
+    // The odd pages show it, and so does the first page, whose footer is another.
+    const FIRST = '<style:footer-first><text:p>b</text:p></style:footer-first>';
 
-test('of the pages a file names one header is read, once, and weighed as often as the doc shows it', () => {
-    const names = Array.from({ length: 2000 }, (_, index) => `M${index}`);
-    const inside =
-        '<style:header><text:p>a</text:p></style:header><style:footer-first><text:p>b</text:p></style:footer-first>';
-    const read = spyOn(paragraphs, 'readFlow');
-    const weighed = spyOn(blocks, 'weighBlocks');
-    const { bands } = readParts({
-        masters: names.map((name) => `<style:master-page style:name="${name}">${inside}</style:master-page>`).join(''),
-        automatic: names
-            .map(
-                (name) =>
-                    `<style:style style:name="${name}" style:family="paragraph" style:master-page-name="${name}"/>`,
-            )
-            .join(''),
-        body: names.map((name) => `<text:p text:style-name="${name}">a</text:p>`).join(''),
+    test('of all the pages it names, one is read, once', async () => {
+        const costOf = async (pages: number, more?: string) => {
+            const workOf = (header: string) =>
+                countCalls(1_000_000, countOdfWork, () => readParts(paged(pages, header, more)));
+            return (await workOf(`<text:p>${'a'.repeat(1000)}</text:p>`)) - (await workOf('<text:p>a</text:p>'));
+        };
+        expect(Object.keys(readParts(paged(2, '<text:p>a</text:p>', FIRST)).bands).toSorted()).toEqual([
+            'footerFirst',
+            'header',
+            'headerFirst',
+        ]);
+        expect(await costOf(100, FIRST)).toBeLessThan(1.5 * (await costOf(1)));
     });
-    expect(Object.keys(bands).toSorted()).toEqual(['footerFirst', 'header', 'headerFirst']);
-    // The body's flow, the header's and the footer's.
-    expect(read).toHaveBeenCalledTimes(3);
-    // Each paragraph but the first starts a page.
-    expect(weighed.mock.calls.map(([all]) => all.length)).toEqual([2 * names.length - 1 + 3]);
-    mock.restore();
+
+    test('are weighed for each place that shows them', () => {
+        const long = '<text:p>a</text:p>'.repeat(40_000);
+        expect(refusalOf(paged(1, long))).toBeUndefined();
+        expect(refusalOf(paged(1, long, FIRST))).toEqual(TOO_LARGE);
+    });
 });
 
 describe('nesting', () => {

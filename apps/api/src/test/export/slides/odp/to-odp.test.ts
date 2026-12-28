@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { FLAT_CHART_LOOK, newChartSpecParts } from '@workspace/lib/charts';
+import type { BackgroundFill } from '@workspace/lib/types/background';
 import type { NewVectorElement } from '@workspace/lib/vector';
 import { serializeFill, solidFill } from '@workspace/lib/vector';
 import type { XmlElement } from '../../../../lib/core/xml';
@@ -22,8 +23,8 @@ const SVG = toTransferableBuffer(new TextEncoder().encode('<svg xmlns="http://ww
 
 const parsed = (part: Uint8Array | undefined) => present(parseXml(present(part, 'the part')), 'its root');
 
-function written(elements: NewVectorElement[], media: PackageMedia[] = []) {
-    const { odp, lost } = writtenDeck([elements], media);
+function written(elements: NewVectorElement[], media: PackageMedia[] = [], background?: BackgroundFill) {
+    const { odp, lost } = writtenDeck([elements], media, undefined, [{ background }]);
     const zip = openZip(Buffer.from(odp));
     const content = parsed(zip.read('content.xml'));
     return { zip, content, losses: lost.map((loss) => ('count' in loss ? `${loss.code} ${loss.count}` : loss.code)) };
@@ -55,7 +56,7 @@ test('the file says what it is before anything is unpacked, and names every part
     expect(listed).toContain('Pictures/image1.png');
 });
 
-test('a deck with no slides is the empty deck', () => {
+test('a deck with no slides is refused', () => {
     expect(() => writtenDeck([])).toThrow('The deck is empty');
 });
 
@@ -66,7 +67,7 @@ test('two decks of the same slides are the same file', () => {
 
 // PowerPoint draws no background a slide states itself.
 test('a slide has its background from its master page, one for each background of the deck', () => {
-    const [blue, shout] = ['#224466', '#224466'.toUpperCase()].map((color) => ({ type: 'solid', color }) as const);
+    const [blue, shout] = ['#22446f', '#22446f'.toUpperCase()].map((color) => ({ type: 'solid', color }) as const);
     const zip = openZip(
         Buffer.from(
             writtenDeck([[], [], [], []], [], undefined, [{ background: blue }, {}, { background: shout }]).odp,
@@ -88,9 +89,9 @@ test('a slide has its background from its master page, one for each background o
     );
     expect(masters.size).toBe(2);
     expect(pages.map((page) => masters.get(odfAttr(page, 'draw:master-page-name')))).toEqual([
-        '#224466',
+        '#22446f',
         '#ffffff',
-        '#224466',
+        '#22446f',
         '#ffffff',
     ]);
 });
@@ -226,8 +227,11 @@ test.each<[string, Partial<NewVectorElement>]>([
 
 test('an arrow with a label is its line, a mask in the color of the slide and the words', () => {
     const arrow = { ...AT, type: 'arrow', points: '[[0,0],[400,200]]', text: 'to', endArrowhead: 'bar' } as const;
-    // No mask, as the slide has no color, and a bar is a line of its own.
+    // A bar is a line of its own, and a slide without a color gives none to mask with.
     expect(shapesOf(written([arrow]).content)).toEqual(['draw:line', 'draw:line', 'draw:frame']);
+    const { content } = written([arrow], [], { type: 'solid', color: '#22446f' });
+    expect(shapesOf(content)).toEqual(['draw:line', 'draw:line', 'draw:custom-shape', 'draw:frame']);
+    expect(styled(content, only(content, 'draw:custom-shape'), 'draw:fill-color')).toBe('#22446f');
 });
 
 describe('text', () => {
