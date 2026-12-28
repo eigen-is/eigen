@@ -19,13 +19,13 @@ import {
     TEXT_BOX_RADIUS,
     textBoxPadding,
 } from '@workspace/lib/docs/eigendoc';
-import { CHARACTER_WIDTH_EM, FIGURE_MARGIN, SINGLE_LINE } from '../../../document/looks';
+import { CHARACTER_WIDTH_EM, FIGURE_MARGIN, SINGLE_LINE, wrapGap } from '../../../document/looks';
 import { ANCHOR_BY_ALIGN, BORDER_DASH_BY_STYLE, solidFillXml } from '../../../ooxml/drawingml';
 import { pxToEmu, WPS_NS } from '../../../ooxml/ooxml';
 import { TWIPS_PER_PX } from '../../../ooxml/wordml';
 import { figureMediaKey } from '../pasted-media';
 import type { Placement } from './drawings';
-import { drawingHead, positionedPlacement, wrapGap } from './drawings';
+import { drawingHead, positionedPlacement } from './drawings';
 import type { Context, Package } from './package';
 import type { Paragraph } from './paragraphs';
 import { blocksOf, blocksXml, indentOf, quoteBar } from './paragraphs';

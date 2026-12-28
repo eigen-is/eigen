@@ -284,6 +284,17 @@ export const FIGURE_MARGIN = {
     bottom: twips(cssPt(boxSide(FIGURE_MARGIN_CSS, 'bottom'), BODY.sizePt)),
 };
 
+// The gap the text keeps from a frame wrapped on `side`, per edge, in the unit `fromPt` converts to. It is the
+// stylesheet's float margin, as the HTML draws it.
+export function wrapGap(
+    side: 'left' | 'right',
+    fromPt: (pt: number) => number,
+): { top: number; right: number; bottom: number; left: number } {
+    const float = proseValue(`.eigen-prose .figure[data-layout="wrap-${side}"]`, 'margin');
+    const edge = (name: 'top' | 'right' | 'bottom' | 'left') => fromPt(cssPt(boxSide(float, name), BODY.sizePt));
+    return { top: edge('top'), right: edge('right'), bottom: edge('bottom'), left: edge('left') };
+}
+
 // In twips: the writer spaces the block after an in-flow table by it, and the reader takes that space as the table's.
 export const TABLE_MARGIN = twips(cssPt(boxSide(proseValue('.eigen-prose table', 'margin'), 'bottom'), BODY.sizePt));
 
