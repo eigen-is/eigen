@@ -1,17 +1,10 @@
 // The ods reader's entry: a file's bytes to the content of its sheets. A formula is stored by its key, as the workbook
 // holds it, and one Eigen can't store leaves its cell the value the file saved.
 
-import { FUNCTIONS, staysFixed } from '@workspace/formula';
 import type { SheetFinder } from '@workspace/formula/text';
-import {
-    intersect,
-    MAX_STORED_LENGTH,
-    openFormulaText,
-    parseOpenRange,
-    parseXlsx,
-    storedKey,
-} from '@workspace/formula/text';
+import { MAX_STORED_LENGTH, openFormulaText, parseOpenRange, parseXlsx } from '@workspace/formula/text';
 import { ODS_MIME } from '@workspace/lib/constants/mime';
+import { SHEET_DEFAULT_FONT_SIZE } from '@workspace/lib/sheets';
 import type { SheetContent } from '@workspace/lib/sheets/ops';
 import { generateKeyBetween } from '@workspace/lib/vector';
 import { budget } from '../../../core/budget';
@@ -29,7 +22,7 @@ import { LAST_MARK } from '../../upright-jpeg';
 import { cellsAndBands } from '../bands';
 import { readBudget } from '../batches';
 import type { ReadOptions, ReadSheets } from '../book';
-import { identifySheets, outputBudget, requireSheets } from '../book';
+import { identifySheets, outputBudget, requireSheets, storedKeys } from '../book';
 import type { Grid } from '../grid';
 import { cellKey } from '../grid';
 import { MAX_INLINED_TEXT } from '../limits';
@@ -47,7 +40,7 @@ import { PLAIN, readLooks } from './styles';
 import { sheetViews } from './views';
 import { readColumns, readFilters, readRowDefaults, readTab, rowsOf } from './worksheet';
 
-// The largest of 939 real files, whose content.xml is 167 MB, takes half of it. A crafted file spends it in 7 seconds.
+// Twice what the largest real files take.
 const MAX_ODS_WORK = 160_000_000;
 
 // OpenFormula spells a reference and a newer function's name longer than Excel does, so its text may pass Excel's limit
@@ -58,9 +51,6 @@ const MAX_OPEN_FORMULA_LENGTH = 4 * MAX_STORED_LENGTH;
 function datesOf({ cells }: Grid): Set<number> {
     return new Set(cells.flatMap(({ row, column, look }) => (look.isDate ? [cellKey(row, column)] : [])));
 }
-
-// The size a cell without one of its own shows its text in.
-const NORMAL_SIZE_PT = 10;
 
 export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
     try {
@@ -142,7 +132,7 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
                 rows: rowLines(
                     { ...grid, rows },
                     { fields, columns: columns.columns, merges: grid.merges },
-                    NORMAL_SIZE_PT,
+                    SHEET_DEFAULT_FONT_SIZE,
                 ),
                 columns: columns.columns,
                 records: {
@@ -190,8 +180,7 @@ function isOtherFile(table: XmlElement): boolean {
 
 // How a sheet's formulas are stored, its names written into them.
 function formulaKeys(findSheet: SheetFinder, inline: (formula: string) => string) {
-    // The stored keys whose cells keep the value they came with.
-    const fixedKeys = new Set<string>();
+    const { fixed, keyOf } = storedKeys();
     const textOf = (formula: string): string | undefined => {
         if (formula.length > MAX_OPEN_FORMULA_LENGTH) return undefined;
         const a1 = openFormulaText(formula);
@@ -200,27 +189,21 @@ function formulaKeys(findSheet: SheetFinder, inline: (formula: string) => string
         odfWork.charge(Math.max(0, text.length - a1.length) * FORMULA_CHAR_WORK);
         return text;
     };
-    const keyOf = (text: string, row: number, column: number, plain: boolean): string | undefined => {
+    const keyAt = (text: string, row: number, column: number, plain: boolean): string | undefined => {
         const parsed = parseXlsx(text, row, column, findSheet);
-        if ('reason' in parsed) return undefined;
-        const intersected = plain ? intersect(parsed, FUNCTIONS) : parsed;
-        const tree = 'reason' in intersected ? parsed : intersected;
-        const key = storedKey(tree);
-        if (typeof key !== 'string') return undefined;
-        if (staysFixed(tree, FUNCTIONS)) fixedKeys.add(key);
-        return key;
+        return 'reason' in parsed ? undefined : keyOf(parsed, plain);
     };
     return {
         formula: textOf,
         // A rule's formula is no cell's, so it is read as an array's is.
         key: (text: string, row: number, column: number) => {
             odfWork.charge(text.length * FORMULA_CHAR_WORK);
-            return keyOf(text, row, column, false);
+            return keyAt(text, row, column, false);
         },
         stored: (formula: string, row: number, column: number, plain: boolean): string | undefined => {
             const text = textOf(formula);
-            return text === undefined ? undefined : keyOf(text, row, column, plain);
+            return text === undefined ? undefined : keyAt(text, row, column, plain);
         },
-        fixed: (key: string) => fixedKeys.has(key),
+        fixed,
     };
 }

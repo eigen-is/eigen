@@ -12,7 +12,7 @@ import {
 } from '@workspace/lib/sheets';
 import type { CellAttrs, LineAttrs, Rect, Span } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '@workspace/sheet/engine';
-import { BATCH_CHARS, lookRows, spanWalk, valueKeys } from '../book';
+import { BATCH_CHARS, cellKey, lookRows, spanWalk, valueKeys } from '../book';
 import { trackLength } from '../cell-style';
 import type { LookColumns, LookLayout, LookRows } from '../looks';
 import type { CellRules, RuleRow } from './rule-rows';
@@ -21,17 +21,17 @@ import type { ValueContext } from './values';
 import { cellValue } from './values';
 
 export type GridContext = ValueContext & {
-    // The frames that float over the sheet, under the key of the cell their corner is in, as valueKeys gives one.
+    // The frames that float over the sheet, by the cellKey of the cell their corner is in.
     frames: ReadonlyMap<number, string>;
-    // The targets of the cells' links, under the same keys.
+    // The targets of the cells' links, by cellKey.
     links: ReadonlyMap<number, string>;
-    // The cells whose text holds a line break, under the same keys.
+    // The cells whose text holds a line break, by cellKey.
     multiline: ReadonlySet<number>;
     // The height in px that fits the line breaks in a row, by the row.
     fitted: ReadonlyMap<number, number>;
-    // The cells whose text is in runs, under the same keys.
+    // The cells whose text is in runs, by cellKey.
     rich: ReadonlySet<number>;
-    // The looks of the merges' first cells that differ from the cell's own, under the same keys.
+    // The looks of the merges' first cells that differ from the cell's own, by cellKey.
     anchors: ReadonlyMap<number, Readonly<CellAttrs>>;
     // The validations and the conditional formats the cells are under.
     rules: readonly RuleRow[];
@@ -90,7 +90,7 @@ export function textCells(sheet: Sheet): Pick<GridContext, 'multiline' | 'fitted
     for (const { r, c } of sheet.values()) {
         const value = sheet.value(r, c);
         if (typeof value !== 'string') continue;
-        const key = r * REFERENCE_COLUMN_COUNT + c;
+        const key = cellKey(r, c);
         const runs = sheet.content(r, c)?.s;
         if (runs) rich.add(key);
         if (!value.includes('\n')) continue;
@@ -113,8 +113,7 @@ export function anchorLooks(sheet: Sheet): GridContext['anchors'] {
         const look = sheet.look(top, left);
         const { bdr } = sheet.look(top, right);
         const { bdb } = sheet.look(bottom, left);
-        if (bdr !== look.bdr || bdb !== look.bdb)
-            anchors.set(top * REFERENCE_COLUMN_COUNT + left, { ...look, bdr, bdb });
+        if (bdr !== look.bdr || bdb !== look.bdb) anchors.set(cellKey(top, left), { ...look, bdr, bdb });
     }
     return anchors;
 }
@@ -218,7 +217,7 @@ function rowCells(sheet: Sheet, row: number, options: Row): string {
             last = Math.max(end, column);
         }
         const tag = merge.held && !anchor ? 'table:covered-table-cell' : 'table:table-cell';
-        const key = row * REFERENCE_COLUMN_COUNT + column;
+        const key = cellKey(row, column);
         const wraps = context.multiline.has(key);
         const { maps = '', validation } = rule.held ?? {};
         const stated = look.held ?? looks?.style;

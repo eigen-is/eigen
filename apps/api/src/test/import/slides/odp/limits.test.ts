@@ -4,12 +4,12 @@ import * as xml from '../../../../lib/core/xml';
 import { countOdfWork } from '../../../fixtures/odf-work';
 import type { OdpParts } from '../../../fixtures/odp';
 import { at, graphic, masterPage, p, page, readParts } from '../../../fixtures/odp';
+import { refusal } from '../../../fixtures/refusal';
 import { countXmlScans } from '../../../fixtures/xml-scans';
 
 // Small files that ask for much: what repeats or spreads is charged each time, and what many shapes share is worked out
 // once.
 
-const TOO_LARGE = 'This presentation is too large to import';
 const BOX = at(10, 10, 20, 20);
 const RED = graphic('Red', 'draw:fill="solid" draw:fill-color="#ff0000" draw:stroke="none"');
 const words = (inner: string, attributes = '') =>
@@ -68,7 +68,7 @@ describe('a file that asks for more than a deck holds is refused', () => {
             },
         ],
     ])('%s', (_name, parts) => {
-        expect(() => readParts(parts)).toThrow(TOO_LARGE);
+        expect(refusal(() => readParts(parts))).toEqual([413, 'This presentation is too large to import']);
     });
 });
 

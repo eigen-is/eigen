@@ -51,7 +51,7 @@ type WorksheetContext = {
     charge: OutputBudget['charge'];
 };
 
-export type Worksheet = GridFrame & {
+type Worksheet = GridFrame & {
     filter?: Rect;
     // By cellKey, already charged.
     links: Map<number, CellLink>;

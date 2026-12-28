@@ -87,28 +87,29 @@ export function paragraphsXml(runs: readonly TextRun[], href: string | undefined
     return lines.map((line) => `<text:p>${line}</text:p>`).join('');
 }
 
-// A stored key as the file writes it at a cell, none where the format can't hold it, and whether it is no array formula.
-export function openFormula(
+// A stored key as the file writes it at a cell, none where the format can't hold it, and whether it is an array formula.
+export function formulaText(
     stored: string,
     row: number,
     column: number,
     sheetName: ValueContext['sheetName'],
-): { text: string | undefined; legacy: boolean } {
+): { text: string | undefined; dynamic: boolean } {
     const tree = parseStored(stored);
-    if ('reason' in tree) return { text: undefined, legacy: true };
+    if ('reason' in tree) return { text: undefined, dynamic: false };
     const legacy = isLegacy(tree, FUNCTIONS);
-    return { text: printOpenFormula(xlsxTree(tree, FUNCTIONS, legacy), row, column, sheetName) ?? undefined, legacy };
+    const text = printOpenFormula(xlsxTree(tree, FUNCTIONS, legacy), row, column, sheetName) ?? undefined;
+    return { text, dynamic: !legacy };
 }
 
 // Nothing for a formula the format can't hold, which leaves the cell its value.
 function formulaAttributes(stored: string, row: number, column: number, { lost, sheetName }: ValueContext): string {
-    const { text, legacy } = openFormula(stored, row, column, sheetName);
+    const { text, dynamic } = formulaText(stored, row, column, sheetName);
     if (text === undefined) {
         lost('formulas-dropped');
         return '';
     }
     // The engine has no spill, so an array formula fills its own cell. Excel takes one without a size for a plain one.
-    const size = legacy ? '' : ' table:number-matrix-columns-spanned="1" table:number-matrix-rows-spanned="1"';
+    const size = dynamic ? ' table:number-matrix-columns-spanned="1" table:number-matrix-rows-spanned="1"' : '';
     return `${size} table:formula="${escapeXml(text)}"`;
 }
 

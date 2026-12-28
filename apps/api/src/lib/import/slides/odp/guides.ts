@@ -1,7 +1,7 @@
 // A custom shape's guides, the numbers its path is drawn by: its formulas, which name each other, its modifiers and
 // measures such as its width. The path reader asks for each value its commands name, as a number, a ?name or a $index.
 
-// Of parentheses, functions and formulas that name formulas. The deepest of 9,660 real shapes is far below it.
+// Of parentheses, functions and formulas that name formulas. No real shape comes near it.
 const MAX_DEPTH = 256;
 
 const FUNCTIONS: Record<string, (...values: number[]) => number> = {

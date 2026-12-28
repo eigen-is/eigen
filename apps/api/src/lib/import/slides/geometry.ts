@@ -19,32 +19,33 @@ import type { Budget } from '../../core/budget';
 // A subpath is a move and a segment at least, so a filled path of more can never fit: its nesting is never worked out.
 const MAX_SUBPATHS = MAX_PATH_COMMANDS / 2;
 
-// Paths painting alike concatenate only while their boxes overlap none of the others': the canvas fills nonzero, but the
-// pptx export writes the element as one a:path, which LibreOffice fills even-odd, so an overlap would come back a hole.
-// A shape is this many geometries at most, so twice as many elements, a filled open one's fill and line apart: past it
-// an alike path concatenates overlapping or not, and one painting a new way leaves the shape undrawn.
+// The most geometries of a shape, each two elements at most. Past it an alike path concatenates overlapping or not, and
+// one painting a new way leaves the shape undrawn.
 export const MAX_SHAPE_PATHS = 32;
 
-// A curve's outline is its chords, as many as Wang's formula says keep within this fraction of the box of it, so a
-// contour that close inside another still nests: ends and middles alone make an octagon 7.6% inside a circle.
+// How far a curve's chords may lie from it, in fractions of the box, so a contour that close inside another still nests.
 const OUTLINE_TOLERANCE = 0.001;
 const MAX_CURVE_CHORDS = 16;
 
 // Past the caps, a point within a tolerance of the line its neighbors draw goes, as does a curve that bulges no more:
-// the least of these, in fractions of the box, that fits. The corpus's largest, a 2,222-point map outline, fits at the
-// last, 2 px on its slide.
+// the least of these, in fractions of the box, that fits.
 const SIMPLIFY_TOLERANCES = [0.001, 0.002, 0.004];
-// Each split halves a run at best; past this depth a run keeps its points, so a pass costs 16 scans of them at most.
+// Each split halves a run at best; past this depth a run keeps its points, so a pass takes a bounded number of scans.
 const MAX_SIMPLIFY_DEPTH = 16;
 
-// `filled` holds for an open path too: PowerPoint fills an unclosed subpath as if closed, as SVG does, so the element
-// writer fills closedPath(path) and strokes the path as drawn; a filled path leaves room for those closes. `shade` draws
-// the shape's fill shaded: blended toward white by a positive fraction, toward black by a negative one.
-export type GeometryPath = { path: string; closed: boolean; filled: boolean; stroked: boolean; shade?: number };
+export type GeometryPath = {
+    path: string;
+    closed: boolean;
+    // An open path may be filled too, as if closed, and leaves room for those closes.
+    filled: boolean;
+    stroked: boolean;
+    // Blends the fill toward white by a positive fraction, toward black by a negative one.
+    shade?: number;
+};
 
-export type Segment = { op: 'L' | 'C' | 'Q'; points: Point[] };
-// In the shape's unit box, with a segment at least. A reader takes every point through unitBox, so it is finite, in the
-// range the canvas keeps and at 4 decimals: the canvas refuses a path with a NaN, and longer numbers fill its cap.
+type Segment = { op: 'L' | 'C' | 'Q'; points: Point[] };
+// With a segment at least, its points through unitBox: the canvas refuses a path with a NaN, and long numbers fill its
+// cap.
 export type Subpath = { start: Point; segments: Segment[]; closed: boolean };
 
 // How a path paints: its fill, its line or both.
@@ -53,9 +54,8 @@ type Paint = Omit<GeometryPath, 'path' | 'closed'>;
 export type DrawnPath = Paint & { subpaths: readonly Subpath[] | undefined };
 type Painted = Paint & { subpaths: Subpath[]; boxes: Bounds[] };
 
-// One geometry for each way the paths paint, the paths painting alike and apart concatenated, in the order they first
-// draw but the filled before the lines, as LibreOffice and Apache POI stroke over every fill. Undefined when nothing is
-// drawn, or past a cap or the read's budget, `work`: each path is charged to it before the next is taken.
+// One geometry for each way the paths paint, the filled before the lines, as LibreOffice strokes over every fill.
+// Undefined when nothing is drawn, or past a cap or the read's budget, `work`.
 export function geometriesOf(paths: Iterable<DrawnPath>, work: Budget): GeometryPath[] | undefined {
     const painted: Painted[] = [];
     const lastPainted = new Map<string, Painted>();
@@ -70,7 +70,8 @@ export function geometriesOf(paths: Iterable<DrawnPath>, work: Budget): Geometry
         const key = `${filled} ${stroked} ${shade}`;
         const last = lastPainted.get(key);
         const full = painted.length >= MAX_SHAPE_PATHS;
-        // Its box against each of the alike geometry's it may join.
+        // Alike paths join only while their boxes don't overlap: the pptx export writes an element as one path, which
+        // LibreOffice fills even-odd, so an overlap would come back a hole.
         if (filled && last && !full && !work.spend(last.boxes.length)) return undefined;
         if (last && (!filled || full || !last.boxes.some((other) => overlap(box, other)))) {
             last.subpaths.push(...subpaths);
@@ -169,16 +170,15 @@ export function subpathPen(boxed: (point: Point) => Point): Pen {
     };
 }
 
-// An arc from a point, as cubics: four at most. Its angles, in radians and clockwise, are on the ellipse as drawn, so
-// each maps to the parametric angle that reaches it, keeping its turns. A sweep past a full turn retraces it, so a
-// caller stops it at one. A negative radius turns the mapping half a turn, so its ends can land a turn further apart:
-// the parametric sweep stops at one too.
+// An arc from a point as cubics, its angles in radians, clockwise and on the ellipse as drawn. A caller stops a sweep at
+// a full turn, past which it retraces itself.
 export function arcCurves(from: Point, radii: Point, start: number, sweep: number): Point[][] {
     const parametric = (visual: number) => {
         const turns = Math.round((visual - Math.atan2(Math.sin(visual), Math.cos(visual))) / (2 * Math.PI));
         return Math.atan2(radii.x * Math.sin(visual), radii.y * Math.cos(visual)) + turns * 2 * Math.PI;
     };
     const first = parametric(start);
+    // A negative radius turns the mapping half a turn, so the ends can land a turn further apart.
     const last = first + clamp(parametric(start + sweep) - first, -2 * Math.PI, 2 * Math.PI);
     const center = { x: from.x - radii.x * Math.cos(first), y: from.y - radii.y * Math.sin(first) };
     const on = (t: number) => ({ x: center.x + radii.x * Math.cos(t), y: center.y + radii.y * Math.sin(t) });
@@ -199,16 +199,14 @@ export function arcCurves(from: Point, radii: Point, start: number, sweep: numbe
     return curves;
 }
 
-// PowerPoint fills each path on its own and LibreOffice even-odd, while the canvas fills nonzero: each subpath winds by
-// how deep it lies among its path's others, the outermost clockwise, a hole in one the other way, an island in that
-// clockwise again. A contour inside another of its path is then a hole however the file wound it, and roughjs's even-odd
-// hatch agrees. Undefined where the read's budget can't cover the work, before it begins.
+// The canvas fills nonzero, so a contour inside another is a hole only where it winds the other way, however the file
+// wound it. Undefined where the read's budget can't cover the work, before it begins.
 function windByNesting(subpaths: readonly Subpath[], work: Budget): Subpath[] | undefined {
     // Each subpath's probe against each other's bounds; then the outlines and the tests the probes take, before either.
     if (!work.spend(subpaths.length * (subpaths.length - 1))) return undefined;
     const bounds = subpaths.map((subpath) => pointsBounds(pointsOf(subpath)));
-    // The middle of the first segment, on the curve, where a chord's middle would lie inside it: as far inside the
-    // contour around as the subpath is, and off a vertex it may share with it.
+    // The middle of the first segment, on the curve: a chord's middle would lie inside it, and a vertex may be shared
+    // with the contour around.
     const probes = subpaths.map(({ start, segments }) => pointOn(start, segments[0], 0.5));
     const around = probes.map((probe, i) =>
         bounds.flatMap(({ minX, minY, maxX, maxY }, j) =>

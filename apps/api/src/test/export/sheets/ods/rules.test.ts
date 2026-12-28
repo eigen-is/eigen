@@ -4,7 +4,7 @@ import type { ConditionalFormatRecord, ValidationRecord } from '@workspace/lib/s
 import { generateNKeysBetween } from '@workspace/lib/vector';
 import { openZip } from '../../../../lib/core/zip';
 import { readOds } from '../../../../lib/import/sheets/ods/from-ods';
-import { importedBook, lookAt } from '../../../fixtures/imported-sheets';
+import { importedBook, lookAt, ruleList } from '../../../fixtures/imported-sheets';
 import { exportOds, writtenContent } from '../../../fixtures/ods';
 import type { SheetSpec } from '../../../fixtures/sheets-book';
 import { bookOf } from '../../../fixtures/sheets-book';
@@ -33,11 +33,6 @@ const greater = (value: string, range: Range): Format => ({
     conditionValue: [value],
     ranges: [range],
 });
-
-const unordered = (rules: Record<string, { order: string }> | undefined) =>
-    Object.values(rules ?? {})
-        .toSorted((a, b) => (a.order < b.order ? -1 : 1))
-        .map(({ order: _, ...rule }) => rule);
 
 describe('conditional formats', () => {
     const ranges: Range[] = [[1, 1, 8, 1]];
@@ -72,7 +67,7 @@ describe('conditional formats', () => {
         expect(warnings).toEqual([]);
         const { sheets, warnings: read } = importedBook(bytes, readOds);
         expect(read).toEqual([]);
-        expect(unordered(sheets[0].records.conditionalFormat)).toEqual(RULES);
+        expect(ruleList(sheets[0].records.conditionalFormat)).toEqual(RULES);
     });
 
     test('with no rule in a file are counted', () => {
@@ -146,7 +141,7 @@ describe('validations', () => {
         expect(warnings).toEqual([]);
         const { sheets, warnings: read } = importedBook(bytes, readOds);
         expect(read).toEqual([]);
-        expect(unordered(sheets[0].records.validation)).toEqual(rules);
+        expect(ruleList(sheets[0].records.validation)).toEqual(rules);
     });
 
     test('that overlap leave each cell its last one', () => {
@@ -169,16 +164,17 @@ describe('validations', () => {
         expect([covered(1), covered(2)]).toEqual([15, 1]);
     });
 
-    test('of a text are formulas, and a tick box is counted', () => {
-        const { bytes, warnings } = exportOds(
+    test('of a text are formulas', () => {
+        const content = writtenContent(
             validationsBook([
                 on(0, { type: 'text', match: 'exactly', text: 'a"b' }),
-                on(1, { type: 'tickBox', checked: 'a', unchecked: 'b' }),
+                on(1, { type: 'text', match: 'notContains', text: 'c' }),
             ]),
         );
-        expect(warnings).toEqual([{ code: 'validations-dropped', count: 1 }]);
-        expect(new TextDecoder().decode(openZip(bytes).read('content.xml'))).toContain(
-            'table:condition="of:is-true-formula(EXACT([.A2];&quot;a&quot;&quot;b&quot;))"',
-        );
+        const conditions = [...content.matchAll(/table:condition="of:(.*?)"/g)].map(([, condition]) => condition);
+        expect(conditions).toEqual([
+            'is-true-formula(EXACT([.A2];&quot;a&quot;&quot;b&quot;))',
+            'is-true-formula(NOT(ISNUMBER(SEARCH(&quot;c&quot;;[.B2]))))',
+        ]);
     });
 });

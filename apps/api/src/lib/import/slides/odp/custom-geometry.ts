@@ -3,6 +3,7 @@
 // freeform of a PowerPoint file this way, and PowerPoint itself writes each shape as one.
 
 import type { Point } from '@workspace/lib/vector';
+import { clamp } from '@workspace/lib/vector';
 import type { XmlElement } from '../../../core/xml';
 import { odfAttr, odfChildren, odfWork } from '../../../odf/odf';
 import type { DrawnPath, GeometryPath, Pen } from '../geometry';
@@ -158,7 +159,7 @@ function draw(pen: Pen, command: string, values: number[], quarters: number, beg
     else if (command === 'L') pen.draw('L', [point(0)]);
     else if (command === 'C') pen.draw('C', [point(0), point(2), point(4)]);
     else if (command === 'Q') pen.draw('Q', [point(0), point(2)]);
-    else if (command === 'G') arc(pen, point(0), radians(values[2]), turnOf(radians(values[3])));
+    else if (command === 'G') arc(pen, point(0), radians(values[2]), clamp(radians(values[3]), -FULL_TURN, FULL_TURN));
     else if (command === 'X' || command === 'Y') quarter(pen, point(0), (command === 'X') === (quarters % 2 === 0));
     else if (command === 'T' || command === 'U') {
         const [start, end] = [radians(values[4]), radians(values[5])];
@@ -189,11 +190,6 @@ function radians(degrees: number): number {
 
 function clockwise(angle: number): number {
     return ((angle % FULL_TURN) + FULL_TURN) % FULL_TURN;
-}
-
-// A sweep past a full turn draws nothing new.
-function turnOf(sweep: number): number {
-    return Math.max(-FULL_TURN, Math.min(FULL_TURN, sweep));
 }
 
 function arc(pen: Pen, radii: Point, start: number, sweep: number): void {

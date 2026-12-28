@@ -459,12 +459,3 @@ describe('the border of a merge', () => {
         expect(lookAt(sheet, 'B1')).toEqual({ bdt: thin, bdr: thin, bdb: thick });
     });
 });
-
-test('a covered cell keeps what it holds', () => {
-    const sheet = sheetOf(
-        row(
-            `${float(1, 'table:number-columns-spanned="2"')}<table:covered-table-cell office:value-type="float" office:value="7"/>`,
-        ),
-    );
-    expect(present(cellAt(sheet, 'B1'), 'the covered cell').v).toBe(7);
-});

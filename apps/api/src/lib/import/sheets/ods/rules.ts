@@ -5,7 +5,6 @@
 
 import type { SheetFinder } from '@workspace/formula/text';
 import { parseOpenRange, toA1 } from '@workspace/formula/text';
-import { isHexColor } from '@workspace/lib/constants/colors';
 import type {
     ConditionalFormatConditionName,
     DataValidationRule,
@@ -19,7 +18,7 @@ import type { Rect } from '@workspace/lib/sheets/ops';
 import type { XmlElement } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
 import type { OdfName } from '../../../odf/odf';
-import { odfAttr, odfChild, odfChildren, odfElements, odfName, styleNameOf } from '../../../odf/odf';
+import { odfAttr, odfChild, odfChildren, odfElements, odfName, readColor, styleNameOf } from '../../../odf/odf';
 import type { OdfStyles } from '../../../odf/styles';
 import { lookup } from '../../../odf/styles';
 import { readTextProperties } from '../../../odf/text';
@@ -115,10 +114,7 @@ function listedFormats(list: XmlElement, context: RulesContext): Format[] {
 }
 
 function listedFormat(rule: XmlElement, first: Rect, context: RulesContext): ReadFormat | undefined {
-    const colorOf = (element: XmlElement, name: OdfName) => {
-        const color = odfAttr(element, name);
-        return color && isHexColor(color, [6]) ? color.toUpperCase() : undefined;
-    };
+    const colorOf = (element: XmlElement, name: OdfName) => readColor(odfAttr(element, name))?.toUpperCase();
     switch (odfName(rule)) {
         case 'calcext:condition':
             return styledFormat(rule, 'calcext:value', { name: 'calcext:apply-style-name', first }, context);
@@ -190,10 +186,10 @@ function ruleLook(name: string, styles: OdfStyles): RuleLook {
     const chain = styles.chain('table-cell', name).styles.filter((style) => style.name !== PLAIN);
     const stated = lookup(chain.map(({ element }) => element));
     const { fc, bl, it, un, cl } = fontLook(readTextProperties(stated), styles);
-    const background = stated.property('style:table-cell-properties', 'fo:background-color');
+    const bg = readColor(stated.property('style:table-cell-properties', 'fo:background-color'))?.toUpperCase();
     return {
         ...(fc && { fc }),
-        ...(background && isHexColor(background, [6]) && { bg: background.toUpperCase() }),
+        ...(bg && { bg }),
         ...(bl && { bl }),
         ...(it && { it }),
         ...(un && { un }),

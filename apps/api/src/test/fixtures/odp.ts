@@ -1,3 +1,4 @@
+import { ODP_MIME } from '@workspace/lib/constants/mime';
 import type { BackgroundFill } from '@workspace/lib/types/background';
 import type { NewVectorElement, VectorElement } from '@workspace/lib/vector';
 import {
@@ -22,8 +23,6 @@ import { XMLNS } from './odf';
 
 // Presentations built part by part, as another program or a hostile hand would, and decks written by Eigen's own
 // writer. The built slide is 960 by 540 pt, so a point in a file is 2 px on the frame.
-
-export const ODP_TYPE = 'application/vnd.oasis.opendocument.presentation';
 
 export type OdpParts = {
     // The shapes of the only page, or what office:presentation holds as it is.
@@ -59,7 +58,7 @@ export function buildOdp({
     const layout = `<style:page-layout style:name="PM"><style:page-layout-properties ${size}/></style:page-layout>`;
     return Buffer.from(
         writeZip([
-            { name: 'mimetype', data: ODP_TYPE, store: true },
+            { name: 'mimetype', data: ODP_MIME, store: true },
             {
                 name: 'content.xml',
                 data: `<office:document-content${XMLNS}><office:automatic-styles>${automatic}</office:automatic-styles><office:body><office:presentation>${pages}</office:presentation></office:body></office:document-content>`,
@@ -97,7 +96,7 @@ export function writtenDeck(
     const doc = new Y.Doc();
     if (slideWidth !== undefined) doc.getMap('meta').set('slideWidth', slideWidth);
     const order = generateNKeysBetween(null, null, slides.length);
-    slides.forEach((elements, slide) => {
+    for (const [slide, elements] of slides.entries()) {
         const frameId = `f${slide}`;
         const { background, notes } = frames[slide] ?? {};
         writeFrameInDoc(doc, {
@@ -108,10 +107,9 @@ export function writtenDeck(
             notes,
         });
         const keys = generateNKeysBetween(null, null, elements.length);
-        elements.forEach((element, i) => {
+        for (const [i, element] of elements.entries())
             writeElementInDoc(doc, { ...element, frameId }, keys[i], SLIDES_STYLE_DEFAULTS, `e${slide}-${i}`);
-        });
-    });
+    }
     const scene = readVectorFromDoc(doc);
     const losses = lossCounter();
     return {

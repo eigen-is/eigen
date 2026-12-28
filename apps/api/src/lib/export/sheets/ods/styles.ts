@@ -1,6 +1,6 @@
 // The automatic styles of an ods: one for each look its cells wear, each width and height, and each number format. A
 // look is resolved once, since a workbook repeats a few hundred across all its cells. The styles stand before the
-// sheets in the file, so to-ods.ts asks for every one before the first row is written.
+// sheets in the file, so every one is asked for before the first row is written.
 
 import { pxToPt } from '@workspace/lib/docs/eigendoc';
 import type { BorderSide, CellBorderSides, RuleLook } from '@workspace/lib/sheets';
@@ -223,13 +223,8 @@ function bordersXml({ t, b, l, r, s }: CellBorderSides): string {
     ].join('');
 }
 
-// The style every other one builds on, in the workbook's own font, and a page without the name and number LibreOffice
-// prints around a sheet that states none.
+// The style every other one builds on, in the workbook's own font, and those the conditional formats name.
 export function commonStylesXml(styles: StyleRegistry): string {
     const text = textPropertiesXml({ font: SHEET_DEFAULT_FONT.name, sizePt: SHEET_DEFAULT_FONT_SIZE });
-    return [
-        `<office:styles><style:style style:name="${PLAIN}" style:family="table-cell">${text}</style:style>${styles.commonXml()}</office:styles>`,
-        `<office:automatic-styles><style:page-layout style:name="Page"/></office:automatic-styles>`,
-        `<office:master-styles><style:master-page style:name="${PLAIN}" style:page-layout-name="Page"/></office:master-styles>`,
-    ].join('');
+    return `<style:style style:name="${PLAIN}" style:family="table-cell">${text}</style:style>${styles.commonXml()}`;
 }

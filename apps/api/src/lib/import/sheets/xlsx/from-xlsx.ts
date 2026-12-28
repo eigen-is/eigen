@@ -2,8 +2,7 @@
 // warnings for what it left out. It runs in the transform process, which an xlsx import, convert or insert hands the
 // file to, and the sheets it reads become a whole book or the tabs a `sheet` op adds to one.
 
-import { FUNCTIONS, staysFixed } from '@workspace/formula';
-import { intersect, parseXlsx, resolveTables, storedKey, storedText } from '@workspace/formula/text';
+import { parseXlsx, resolveTables, storedText } from '@workspace/formula/text';
 import type { SheetContent } from '@workspace/lib/sheets/ops';
 import { generateKeyBetween } from '@workspace/lib/vector';
 import { budget } from '../../../core/budget';
@@ -17,7 +16,7 @@ import { LAST_MARK } from '../../upright-jpeg';
 import { cellsAndBands } from '../bands';
 import { readBudget } from '../batches';
 import type { ReadOptions, ReadSheets } from '../book';
-import { identifySheets, outputBudget, requireSheets } from '../book';
+import { identifySheets, outputBudget, requireSheets, storedKeys } from '../book';
 import { MAX_INLINED_TEXT } from '../limits';
 import { nameInliner } from '../names';
 import { rowLines } from '../rows';
@@ -51,8 +50,7 @@ export function readXlsx(bytes: Uint8Array, options: ReadOptions): ReadSheets {
         const { charge, chargeValue } = outputBudget(tooLarge);
         const inlined = budget(MAX_INLINED_TEXT, tooLarge);
         const losses = lossCounter();
-        // The stored keys whose cells keep the value they came with.
-        const fixedKeys = new Set<string>();
+        const { fixed, keyOf } = storedKeys();
         const inlineOn = nameInliner(book.definedNames, losses.lost, inlined.charge);
         const read = book.sheets.filter(({ path }) => book.pkg.zip.entry(path) !== undefined);
         const { ids, names, findSheet } = identifySheets(
@@ -76,9 +74,8 @@ export function readXlsx(bytes: Uint8Array, options: ReadOptions): ReadSheets {
             if (!part) continue;
             const id = ids[index];
             const inline = inlineOn(written);
-            // No Excel writes a longer formula, and one would be inlined and parsed before its key is weighed. A plain
-            // cell's formula gets the @ where an Excel without dynamic arrays read one cell of a range.
-            const keyOf = (formula: string, row: number, column: number, plain: boolean) => {
+            // No Excel writes a longer formula, and one would be inlined and parsed before its key is weighed.
+            const keyAt = (formula: string, row: number, column: number, plain: boolean) => {
                 if (formula.length > MAX_FORMULA_LENGTH) return undefined;
                 const typed = `=${inline(formula)}`;
                 const parsed = parseXlsx(typed, row, column, findSheet);
@@ -86,13 +83,7 @@ export function readXlsx(bytes: Uint8Array, options: ReadOptions): ReadSheets {
                     const text = storedText(typed, row, column, findSheet);
                     return typeof text === 'string' ? text : undefined;
                 }
-                const resolved = resolveTables(parsed, id, row, findTable);
-                const intersected = plain ? intersect(resolved, FUNCTIONS) : resolved;
-                const tree = 'reason' in intersected ? resolved : intersected;
-                const key = storedKey(tree);
-                if (typeof key !== 'string') return undefined;
-                if (staysFixed(tree, FUNCTIONS)) fixedKeys.add(key);
-                return key;
+                return keyOf(resolveTables(parsed, id, row, findTable), plain);
             };
             // The rest is parsed before the rows, so the links are placed when the grid reads its cells.
             const { rest, children } = readInBatches(part, 'sheetData', 'row', reads);
@@ -118,8 +109,8 @@ export function readXlsx(bytes: Uint8Array, options: ReadOptions): ReadSheets {
                 charge,
                 chargeValue,
                 links: worksheet.links,
-                stored: keyOf,
-                fixed: (key) => fixedKeys.has(key),
+                stored: keyAt,
+                fixed,
                 lost: losses.lost,
             });
             order = generateKeyBetween(order, null);
@@ -144,7 +135,7 @@ export function readXlsx(bytes: Uint8Array, options: ReadOptions): ReadSheets {
                         lost: losses.lost,
                         findSheet,
                         formula: (formula) => (formula.length > MAX_FORMULA_LENGTH ? undefined : inline(formula)),
-                        key: (formula, row, column) => keyOf(formula, row, column, false),
+                        key: (formula, row, column) => keyAt(formula, row, column, false),
                     }),
                 },
             };

@@ -4,12 +4,11 @@
 
 import type { SheetFinder } from '@workspace/formula/text';
 import { parseOpenRange } from '@workspace/formula/text';
-import { isHexColor } from '@workspace/lib/constants/colors';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { LineAttrs, Rect, SheetFields, Span } from '@workspace/lib/sheets/ops';
 import type { XmlElement } from '../../../core/xml';
-import { odfAttr, odfChild, odfChildren, odfElements, odfName, readCount } from '../../../odf/odf';
+import { odfAttr, odfChild, odfChildren, odfElements, odfName, readColor, readCount } from '../../../odf/odf';
 import type { OdfStyles } from '../../../odf/styles';
 import type { GridFrame, Look, RowLine } from '../grid';
 import type { OdsContent } from './package';
@@ -30,10 +29,10 @@ export function isHidden(line: XmlElement): boolean {
 // Whether the sheet is hidden, and its tab's color.
 export function readTab(table: XmlElement, styles: OdfStyles): Pick<SheetFields, 'hide' | 'color'> {
     const chain = styles.chain('table', odfAttr(table, 'table:style-name'));
-    const color = chain.property('style:table-properties', 'table:tab-color');
+    const color = readColor(chain.property('style:table-properties', 'table:tab-color'));
     return {
         ...(chain.property('style:table-properties', 'table:display') === 'false' && { hide: 1 }),
-        ...(color && isHexColor(color, [6]) && { color: color.toUpperCase() }),
+        ...(color && { color: color.toUpperCase() }),
     };
 }
 

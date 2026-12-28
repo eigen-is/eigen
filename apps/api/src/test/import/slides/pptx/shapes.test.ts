@@ -733,6 +733,13 @@ describe('kinds', () => {
         expect(deck.warnings).toEqual([]);
     });
 
+    test('an open preset that is no line loses its heads, and is counted', () => {
+        const ln = `<a:ln w="12700">${solid('0000FF')}<a:tailEnd type="triangle"/></a:ln>`;
+        const deck = deckOf({ slides: [{ shapes: sp({ xfrm: box(0, 0, 10, 10), geom: 'arc', spPr: ln }) }] });
+        expect(deck.slides[0].elements.map(kindOf)).toEqual(['path']);
+        expect(deck.warnings).toEqual([{ code: 'shapes-simplified', count: 1 }]);
+    });
+
     test('a custGeom past the caps or empty, or a preset no definition names, keeps its text and says so', () => {
         const deck = deckOf({
             slides: [

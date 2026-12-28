@@ -19,7 +19,7 @@ import type { odfPictures } from '../../odf-media';
 import type { DeckWalkBase } from '../deck';
 import { MAX_SLIDES } from '../deck';
 
-export type OdpPackage = Pick<OdfPackage, 'zip' | 'readMedia' | 'object'> & {
+type OdpPackage = Pick<OdfPackage, 'zip' | 'readMedia' | 'object'> & {
     pages: XmlElement[];
     // The styles of the pages, and those of the masters, whose automatic ones live beside them in styles.xml.
     styles: OdfStyles;
@@ -45,7 +45,7 @@ export type DeckWalk = DeckWalkBase & {
     picture: ReturnType<typeof odfPictures>;
 };
 
-// The largest of 326 real decks, of 180,000 drawings and formulas, takes over a third of it.
+// Nearly three times what the largest real decks take.
 const MAX_ODP_WORK = 30_000_000;
 
 // LibreOffice's 4:3, 28 by 21 cm, where the file states none.
@@ -66,7 +66,8 @@ export function readOdpPackage(bytes: Uint8Array): OdpPackage {
 
     const common = optional(() => pkg.part('styles.xml'));
     const masterList = common && odfChild(common, 'office:master-styles');
-    const masters = byName(masterList ? odfChildren(masterList, 'style:master-page') : [], 'style:name');
+    const masterPages = masterList ? odfChildren(masterList, 'style:master-page') : [];
+    const masters = new Map(masterPages.map((master) => [odfAttr(master, 'style:name') ?? '', master]));
     const masterOf = (page: XmlElement) => masters.get(odfAttr(page, 'draw:master-page-name') ?? '');
     const hidden = new Set(
         (masterList ? odfChildren(masterList, 'draw:layer-set') : [])
@@ -94,10 +95,6 @@ export function readOdpPackage(bytes: Uint8Array): OdpPackage {
         slide: slideSize(common, pages[0] && masterOf(pages[0])),
         declared: (kind, name) => declarations.get(`${kind} ${name}`),
     };
-}
-
-function byName(elements: XmlElement[], attribute: OdfName): Map<string, XmlElement> {
-    return new Map(elements.map((element) => [odfAttr(element, attribute) ?? '', element]));
 }
 
 function slideSize(common: XmlElement | undefined, master: XmlElement | undefined): { width: number; height: number } {

@@ -36,7 +36,7 @@ export type ReadDeck = {
 // replace, whose deck takes the file's own.
 export type ReadOptions = { deck?: SlidePage; maxMediaBytes: number };
 
-export type SlideFit = {
+type SlideFit = {
     page: SlidePage;
     // The frame's px per unit of the file, where the slide's origin lands in the frame, and the slide's extent there.
     scale: number;
