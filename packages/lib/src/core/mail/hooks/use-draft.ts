@@ -17,7 +17,7 @@ import type {
     SendDraftOptions,
 } from '@workspace/lib/types/mail';
 import { toast } from 'sonner';
-import { AppError, onMutationError } from '../../api-error';
+import { AppError, appErrorFrom, onMutationError } from '../../api-error';
 import { invalidateItemCreated } from '../../drive/hooks/keys';
 import { subjectInfo } from '../../file-subject';
 import { invalidateHomeSize } from '../../home';
@@ -48,7 +48,7 @@ async function uploadDraftAttachmentRequest(ownerId: string, file: File): Promis
         body: formData,
         credentials: 'include',
     });
-    if (!res.ok) throw new AppError({ status: res.status, error: { status: res.status, value: await res.text() } });
+    if (!res.ok) throw await appErrorFrom(res);
     return res.json();
 }
 

@@ -167,6 +167,16 @@ describe('usePrintPdf', () => {
         expect(toasts).toEqual(['info: Printing without headers and footers. Internal server error']);
     });
 
+    test('a refusal in JSON reads its message alone', async () => {
+        answer = async () => Response.json({ type: 'validation', message: 'Unknown format' }, { status: 422 });
+        const { latest, unmount } = await renderPrint();
+
+        await latest.printPdf('owner', 'mount', 'path', true);
+        await unmount();
+
+        expect(toasts).toEqual(['info: Printing without headers and footers. Unknown format']);
+    });
+
     test('an export too big to make says failed once', async () => {
         const tooBig = 'Export failed: the document is too big, or it used too much memory';
         answer = async () => new Response(tooBig, { status: 413 });

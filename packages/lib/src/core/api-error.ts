@@ -71,8 +71,8 @@ export async function appErrorFrom(response: Response): Promise<AppError> {
     return appErrorFromBody(response.status, response.headers.get('content-type'), await response.text());
 }
 
-// better-auth's client answers a refusal with a plain object, never an Error. `fallback` is the words when it gave none, as what a
-// mutation's toast says; a query's error state already says what failed to load.
+// better-auth's client answers a refusal with a plain object, never an Error. `fallback` is the words when it gave none,
+// as what a mutation's toast says; a query's error state already says what failed to load.
 export function authFailure(
     { status, message, code }: { status: number; message?: string; code?: string },
     fallback?: string,

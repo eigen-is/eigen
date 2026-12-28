@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, mock, test } from 'bun:test';
+import { afterAll, describe, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { BACKUP_UPLOAD_MAX_BYTES, BACKUP_UPLOAD_MAX_LABEL } from '@workspace/lib/constants/backup';
 import type { BackupJob } from '@workspace/lib/types/backup';
@@ -153,6 +153,13 @@ describe('useUploadBackup', () => {
             `'home-${OWNER}-20260909-120000.tar.gz' is not the name of an Eigen backup archive`,
         );
     });
+});
+
+test("an archive the server refuses says the server's message, not the JSON around it", async () => {
+    const refused = Response.json({ type: 'validation', message: 'Not an archive' }, { status: 422 });
+    const fetchSpy = spyOn(globalThis, 'fetch').mockResolvedValue(refused);
+    expect(await uploadRefusal(new File(['x'], `home-${OWNER}-20260909-120000.tar.zst`))).toBe('Not an archive');
+    fetchSpy.mockRestore();
 });
 
 describe('useBackupJobs', () => {
