@@ -65,6 +65,12 @@ describe('a read-only grid', () => {
         expect(input.innerHTML).toBe('');
     });
 
+    test('an arrow moves the cell and does not scroll the page too', () => {
+        const { ctx, input } = grid(false);
+        expect(press(ctx, input, 'ArrowDown', { keyCode: 40 })).toBe(true);
+        expect(focus(ctx)).toEqual([2, 1]);
+    });
+
     test('every opener of the in-cell editor is refused', () => {
         const { ctx, input } = grid(false);
         openCellEditor(ctx, 1, 1, { caret: 'end' });

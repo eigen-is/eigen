@@ -105,6 +105,7 @@ export function RestoreVersionDialog({
 
     return (
         <ConfirmDialog
+            size="lg"
             open={open}
             onOpenChange={onOpenChange}
             title="Restore this version?"
@@ -142,9 +143,10 @@ export function DeleteHistoryDialog({
 
     return (
         <ConfirmDialog
+            size="lg"
             open={open}
             onOpenChange={onOpenChange}
-            title="Delete version history?"
+            title="Delete version history"
             description={
                 <>
                     Delete the earlier versions of <strong>{stripEigenExtension(path.name)}</strong> and its comments?
@@ -159,7 +161,6 @@ export function DeleteHistoryDialog({
     );
 }
 
-// VersionHistoryMenu's rows as plain buttons, for the gone screen outside any menu.
 export function StorageGoneVersions({ path }: { path: DrivePath }) {
     const { data } = useVersions(path.ownerId, path.mountId, path.id);
     const restoreDialog = useDialogValue<Snapshot>();

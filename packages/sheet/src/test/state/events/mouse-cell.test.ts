@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { Op } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { cellGlyphAtPointer, handleCellAreaMouseDown } from '../../../state/events/mouse-cell';
+import { cellGlyphAtPointer, handleCellAreaMouseDown, handleContextMenu } from '../../../state/events/mouse-cell';
 import { cellTextBox, checkboxRect } from '../../../state/modules/cell-glyph';
 import { normalizeSelection, selectedRanges } from '../../../state/modules/selection';
 import type { DataValidationRule, GlobalCache } from '../../../state/types';
@@ -133,6 +133,21 @@ describe('handleCellAreaMouseDown — a click while a cell is edited', () => {
         expect(ctx.editingCellPosition).toEqual([3, 3]);
         expect(ctx.selections).toBe(before);
     });
+});
+
+// The text of an open cell hangs over the rows below it, and a key's menu opens a few pixels under the cell's top, which
+// in a low row is the next one. D4 is selected and the menu opens over B2.
+test('a menu opened from the cell editor is for its cell, and one opened from the grid for the cell under it', () => {
+    const ctx = workbookContextFactory();
+    ctx.selections = normalizeSelection(ctx, [{ row: [3, 3], column: [3, 3] }]);
+    const [cellArea, editor] = [document.createElement('div'), document.createElement('div')];
+    cellArea.append(editor);
+    ctx.getRefs().cellInput.current = editor;
+    const point = { clientX: 100, clientY: 30 };
+    handleContextMenu(ctx, { ...point, target: editor }, cellArea, 'cell');
+    expect(ctx.selections).toMatchObject([{ row: [3, 3], column: [3, 3] }]);
+    handleContextMenu(ctx, { ...point, target: cellArea }, cellArea, 'cell');
+    expect(ctx.selections).toMatchObject([{ row: [1, 1], column: [1, 1] }]);
 });
 
 test('a Shift press on a cell after a column header selects up to the cell, not whole columns', () => {
