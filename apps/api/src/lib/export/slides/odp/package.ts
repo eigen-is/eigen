@@ -8,6 +8,7 @@ import { escapeXml } from '@workspace/lib/xml';
 import type { LossCounter } from '../../../document/transform/protocol';
 import { fillAttributes } from '../../../odf/drawing';
 import { pt } from '../../../odf/odf';
+import type { OdfPackageFile } from '../../../odf/package';
 import type { StylePool } from '../../../odf/style-pool';
 import type { OfficeImages } from '../../export-image';
 import { shownElements } from '../elements';
@@ -20,6 +21,7 @@ export type Deck = {
     // The fonts the runs name, each a face the part declares.
     fonts: Set<string>;
     images: OfficeImages;
+    charts: OdfPackageFile[];
     // The elbow router reads the shapes an arrow is bound to.
     byId: Map<string, VectorElement>;
     // Counts what the odp leaves out or draws simpler, once per element or frame.

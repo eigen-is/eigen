@@ -1,6 +1,6 @@
 // The odp writer's entry: a deck's scene to the bytes of an OpenDocument presentation, run in the transform process.
 // Each frame is a page of drawings on one white master page. What a drawing can't show is counted through the loss
-// counter the caller passes. Charts, gradients and picture backgrounds are not written yet.
+// counter the caller passes. Gradients and picture backgrounds are not written yet.
 
 import { ODP_MIME } from '@workspace/lib/constants/mime';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
@@ -33,6 +33,7 @@ export function writeOdp(
         automatic: stylePool(),
         fonts: new Set(),
         images: officeImages(media, 'Pictures'),
+        charts: [],
         byId: new Map(scene.elements.map((el) => [el.id, el])),
         lost,
     };
@@ -51,6 +52,6 @@ export function writeOdp(
             `<office:styles>${strokeResourcesXml()}</office:styles>${masterXml(slideWidth, SLIDE_SIZES[slideSize].height * deck.scale)}`,
         ),
         settings: {},
-        files: deck.images.files,
+        files: [...deck.images.files, ...deck.charts],
     });
 }

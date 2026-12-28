@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { FLAT_CHART_LOOK, newChartSpecParts } from '@workspace/lib/charts';
 import type { NewVectorElement, VectorElement } from '@workspace/lib/vector';
 import { boxCenter, parseCrop, solidFill } from '@workspace/lib/vector';
 import sharp from 'sharp';
@@ -6,6 +7,7 @@ import { MAX_DECOMPRESSED_BYTES } from '../../../../lib/core/zip';
 import { toTransferableBuffer } from '../../../../lib/document/transform/protocol';
 import type { OfficeMedia } from '../../../../lib/export/export-image';
 import { readOdp } from '../../../../lib/import/slides/odp/from-odp';
+import { fileSample } from '../../../fixtures/odf-charts';
 import { writtenDeck } from '../../../fixtures/odp';
 
 // A deck written as .odp and read back: what the writer states, the reader reads the same.
@@ -169,6 +171,21 @@ describe('text is the same after it', () => {
             expect(after).toMatchObject({ textAlign, verticalAlign, fontWeight: 'bold', fontStyle: 'italic' });
         }
     });
+});
+
+test.each(['column', 'bar', 'line', 'area', 'pie', 'combo'] as const)('a %s chart is the same after it', (preset) => {
+    const { before, after, lost } = trip({
+        ...SHAPE,
+        type: 'chart',
+        ...newChartSpecParts(fileSample(preset)),
+        ...FLAT_CHART_LOOK,
+        fill: solidFill('#ffeedd80'),
+        strokeColor: '#112233',
+        strokeWidth: 3,
+    });
+    expectSame(before, after);
+    expect(after.type).toBe('chart');
+    expect(lost).toEqual([]);
 });
 
 describe('a picture shows the same part the same way up', () => {

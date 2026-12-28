@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { FLAT_CHART_LOOK, newChartSpecParts } from '@workspace/lib/charts';
 import type { NewVectorElement } from '@workspace/lib/vector';
 import { serializeFill, solidFill } from '@workspace/lib/vector';
 import type { XmlElement } from '../../../../lib/core/xml';
@@ -8,6 +9,7 @@ import { toTransferableBuffer } from '../../../../lib/document/transform/protoco
 import type { OfficeMedia } from '../../../../lib/export/export-image';
 import type { OdfName } from '../../../../lib/odf/odf';
 import { odfAttr, odfName } from '../../../../lib/odf/odf';
+import { fileSample } from '../../../fixtures/odf-charts';
 import { writtenDeck } from '../../../fixtures/odp';
 import { PIXEL_PNG } from '../../../fixtures/pptx';
 import { present } from '../../../wait-test-helpers';
@@ -198,6 +200,19 @@ describe('a picture', () => {
     });
 });
 
+test('a chart stands upright and opaque in a frame that draws nothing itself, and says so once', () => {
+    const chart = { ...AT, type: 'chart', ...newChartSpecParts(fileSample('pie')), ...FLAT_CHART_LOOK } as const;
+    const { zip, content, losses } = written([chart, { ...chart, angle: 30, opacity: 50 }]);
+    const frames = all(content, 'draw:frame');
+    expect(frames.map((frame) => odfAttr(frame, 'draw:transform'))).toEqual([undefined, undefined]);
+    expect(frames.map((frame) => styled(content, frame, 'draw:stroke'))).toEqual(['none', 'none']);
+    expect(zip.names().filter((name) => /^Object.*xml$/.test(name))).toEqual([
+        'Object 1/content.xml',
+        'Object 2/content.xml',
+    ]);
+    expect(losses).toEqual(['charts-simplified 1']);
+});
+
 test('what a drawing holds simpler or not at all is counted, once for each element', () => {
     const gradient = serializeFill({ type: 'gradient', from: '#112233', to: '#ffffff', angle: 0, style: 'solid' });
     const media: OfficeMedia = { name: 'a.png', contentType: 'image/png', data: PIXEL, width: 1, height: 1 };
@@ -206,7 +221,7 @@ test('what a drawing holds simpler or not at all is counted, once for each eleme
             { ...AT, type: 'ellipse', fill: gradient },
             { ...AT, type: 'image', mediaName: 'a.png', corners: 'curved' },
             { ...AT, type: 'rectangle', html: '<blockquote><p>a</p><p>b</p></blockquote>' },
-            { ...AT, type: 'chart' },
+            { ...AT, type: 'chart', specData: '{' },
         ],
         [media],
     );

@@ -6,7 +6,7 @@
 import { truncateText } from '@workspace/lib/validation';
 import type { Box, NewVectorElement, Point } from '@workspace/lib/vector';
 import { isBordered, normalizeAngle, pointsBounds, serializeCrop, TRANSPARENT_COLOR } from '@workspace/lib/vector';
-import { CHART_NOT_IMPORTED } from '../../../charts/file-chart';
+import { CHART_NOT_IMPORTED, droppedChart } from '../../../charts/file-chart';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
 import { xmlElements } from '../../../core/xml';
@@ -26,6 +26,7 @@ import type { Stroke } from '../elements';
 import { addElement, droppedBox, lineBetween, NO_FILL, NO_STROKE, pathsOf, pieBetween } from '../elements';
 import type { GeometryPath } from '../geometry';
 import { arcCurves, geometriesOf, inBox, subpathPen } from '../geometry';
+import { frameChart } from './chart';
 import type { Flips } from './enhanced-geometry';
 import { enhancedGeometry } from './enhanced-geometry';
 import type { DeckWalk, Decoration } from './package';
@@ -422,9 +423,14 @@ function readFrame(walk: Walk, frame: XmlElement): void {
     const held = xmlElements(frame).find((child) => HELD.has(odfName(child) ?? ''));
     const images = odfChildren(frame, 'draw:image');
     if (held) {
-        const kind = HELD.get(odfName(held) ?? '') ?? 'object';
-        const chart = kind === 'embedded' && walk.deck.pkg.isChart(odfAttr(held, 'xlink:href'));
-        dropped(walk, frame, chart ? 'chart' : kind, placed.box);
+        const href = odfAttr(held, 'xlink:href');
+        const isChart = walk.deck.pkg.charts.isChart(href);
+        const chart = isChart ? frameChart(walk.deck, href) : undefined;
+        if (chart && 'parts' in chart) {
+            if (chart.simplified) walk.deck.lost('charts-simplified', frame);
+            push(walk, { type: 'chart', ...placed.box, ...chart.look, ...chart.parts });
+        } else if (isChart) dropped(walk, frame, 'chart', placed.box, chart && droppedChart(chart.unsupported));
+        else dropped(walk, frame, HELD.get(odfName(held) ?? '') ?? 'object', placed.box);
     } else if (images.length > 0) readPicture(walk, frame, images, placed);
     else if (textBox) {
         const rounded = (readLength(odfAttr(textBox, 'draw:corner-radius')) ?? 0) > 0;
@@ -469,9 +475,15 @@ function readPicture(walk: Walk, frame: XmlElement, images: XmlElement[], { box,
 }
 
 // A loss the user can see on the slide, saying what was there.
-function dropped({ deck, elements, ground }: Walk, drawing: XmlElement, what: Dropped, box: Box): void {
+function dropped(
+    { deck, elements, ground }: Walk,
+    drawing: XmlElement,
+    what: Dropped,
+    box: Box,
+    lines: string[] = [DROPPED[what].label],
+): void {
     deck.lost(DROPPED[what].code, drawing);
-    addElement(elements, droppedBox([DROPPED[what].label], box, automaticColor(ground), deck.slideWidth), deck);
+    addElement(elements, droppedBox(lines, box, automaticColor(ground), deck.slideWidth), deck);
 }
 
 // ── Lines ───────────────────────────────────────────────────────────────────────────────────────────────────────
