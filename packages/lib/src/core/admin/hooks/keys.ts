@@ -31,6 +31,15 @@ export function invalidateAdminUsers(queryClient: QueryClient): void {
     queryClient.invalidateQueries({ queryKey: adminKeys.users() });
 }
 
+// The rows alone, for a change that stores nothing: sizing every home is disk work. The promise settles once the shown
+// list has refetched.
+export async function invalidateAdminUserRows(queryClient: QueryClient): Promise<void> {
+    await Promise.all([
+        queryClient.invalidateQueries({ queryKey: adminKeys.usersList() }),
+        queryClient.invalidateQueries({ queryKey: adminKeys.guests() }),
+    ]);
+}
+
 export function invalidateAdminMembers(queryClient: QueryClient, organizationId: string): void {
     queryClient.invalidateQueries({ queryKey: adminKeys.members(organizationId) });
 }
