@@ -30,6 +30,7 @@ import { placeCharts } from './drawing';
 import { countCellParts, countSheetParts } from './left-out';
 import { definedNames } from './names';
 import { readContent } from './package';
+import { keepResults, readSettings } from './settings';
 import { odsLooks } from './styles';
 import { readColumns, readRowDefaults, rowsOf } from './worksheet';
 
@@ -71,6 +72,10 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
         countSheetParts(spreadsheet, tables, losses.lost);
         const written = tables.map((table) => odfAttr(table, 'table:name') ?? '');
         const { ids, names, findSheet } = identifySheets(written, options, tooLarge);
+        const settings = readSettings(
+            spreadsheet,
+            optional(() => pkg.part('meta.xml')),
+        );
         const inlined = budget(MAX_INLINED_TEXT, tooLarge);
         const inlineOn = nameInliner(definedNames(spreadsheet, tables), losses.lost, inlined.charge);
         // Every sheet's formulas name their texts in this one list.
@@ -90,6 +95,7 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
                 columns: columns.looks,
                 charge,
                 chargeValue,
+                epoch: settings.epoch,
                 ...formulaKeys(findSheet, inlineOn(written[index])),
                 onObject: (placed) => frames.push(placed),
                 lost: losses.lost,
@@ -114,13 +120,14 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
             objects.push({ sheet, fields, frames });
         }
         requireSheets(sheets, invalid);
+        const formulas = [...keepResults(sheets, texts, settings, losses.lost).keys()];
         placeCharts(objects, {
             object: pkg.object,
             data: { ranges: (name) => findSheet(name)?.id },
             charge,
             lost: losses.lost,
         });
-        return { sheets, formulas: [...texts.keys()], media: [], warnings: losses.warnings() };
+        return { sheets, formulas, media: [], warnings: losses.warnings() };
     } catch (error) {
         throw importError(error, 'ods');
     }
