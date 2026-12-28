@@ -203,7 +203,7 @@ Signatures are as the code declares them. Types the signatures name but the modu
 
 ### ooxml-chart-writer.ts
 
-- `writeChart(spec: ChartSpec, options: ChartWriteOptions): string`: `options` holds the `look`, the `frame` (`{ width, height, emuPerPx }`, the box Eigen lays the chart out in), and for range data `ranges` and `cache`. For an embedded workbook it also holds `workbook`, the r:id of the workbook.
+- `writeChart(spec: ChartSpec, options: ChartWriteOptions): string`: `options` holds the `look`, the `frame` (`{ width, height, emuPerPx }`, the box Eigen lays the chart out in), and for range data `ranges` and `shown`, what the cells show. For an embedded workbook it also holds `workbook`, the r:id of the workbook.
 - `chartGraphicXml(rId: string): string`: the `a:graphic` a host frame shows the chart with.
 - `embeddedChartBook(spec: ChartSpec): Book | undefined`: the book of a docx's or pptx's embedded workbook, for inline data.
 - `chartAxesSimplified(spec): boolean`: whether Office draws the spec's value axes differently or reads them back so. `addOfficeChart` (`export/office-chart.ts`) adds a chart's part in all three formats and counts it with this and `chartLookSimplified` (`../charts/written-chart.ts`), whether a file draws the look plainer than Eigen does.

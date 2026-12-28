@@ -62,7 +62,7 @@ export type ChartWriteOptions = {
     ranges?: (sheetId: string) => string | undefined;
     // What range data's cells show (resolveRangeChartData), with a series for each that has values. It becomes the
     // refs' caches, which Excel shows until it recalculates. Without it the refs are written without caches.
-    cache?: ChartData;
+    shown?: ChartData;
     look: ChartLook;
     frame: ChartFrame;
     // For a docx or a pptx: the r:id of the part's relationship to the workbook that holds its inline data. The refs
@@ -97,14 +97,14 @@ export function chartAxesSimplified(spec: ChartSpec): boolean {
 
 export function writeChart(
     spec: ChartSpec,
-    { ranges = () => undefined, cache, look, frame, workbook }: ChartWriteOptions,
+    { ranges = () => undefined, shown, look, frame, workbook }: ChartWriteOptions,
 ): string {
     const sizes = textSizes(frame);
     const emu = (px: number) => Math.round(px * frame.emuPerPx);
     const text = textProperties(look.color, spec.chart.fontFamily, sizes.text);
     const embedded = workbook !== undefined && spec.data.source === 'inline';
     const marks = { width: emu(look.seriesStrokeWidth), style: look.seriesFillStyle };
-    const series = seriesXml(spec, marks, sourcesOf(spec, ranges, cache, embedded), emu);
+    const series = seriesXml(spec, marks, sourcesOf(spec, ranges, shown, embedded), emu);
     const plot =
         spec.chart.type === 'pie'
             ? `<c:pieChart><c:varyColors val="1"/>${series.join('')}<c:firstSliceAng val="0"/></c:pieChart>`
@@ -144,10 +144,10 @@ function textProperties(color: string, font: string, size: number): string {
 
 type Source = { name: string; data: string; points: number };
 
-function sourcesOf(spec: ChartSpec, ranges: Ranges, cache: ChartData | undefined, embedded: boolean): Source[] {
+function sourcesOf(spec: ChartSpec, ranges: Ranges, shown: ChartData | undefined, embedded: boolean): Source[] {
     const { data } = spec;
     const formatOf = (id: string) => seriesFormat(spec, id) ?? 'General';
-    if (data.source === 'range') return rangeSources(data, ranges, cache, formatOf);
+    if (data.source === 'range') return rangeSources(data, ranges, shown, formatOf);
     return data.series.map((series, i) =>
         embedded
             ? embeddedSource(data.categories, series, i, formatOf(series.id))
@@ -222,14 +222,14 @@ export function embeddedChartBook(spec: ChartSpec): Book | undefined {
 function rangeSources(
     data: RangeChartData,
     ranges: Ranges,
-    cache: ChartData | undefined,
+    shown: ChartData | undefined,
     formatOf: (id: string) => string,
 ): Source[] {
     let resolved = 0;
     return data.series.map((series) =>
         rangeSource(data.categories, series, ranges, formatOf(series.id), {
-            categories: cache?.categories,
-            series: series.values ? cache?.series[resolved++] : undefined,
+            categories: shown?.categories,
+            series: series.values ? shown?.series[resolved++] : undefined,
         }),
     );
 }
