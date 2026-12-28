@@ -45,7 +45,7 @@ export function identifySheets(
     return { ids, names: legalSheetNames(written, reserved), findSheet: (name) => byKey.get(sheetNameKey(name)) };
 }
 
-type OutputBudget = {
+export type OutputBudget = {
     // The places a sheet emits, and the characters its texts and formulas hold.
     charge(cells: number, text: number): void;
     // The characters of the cells' values, which the workbook bounds.

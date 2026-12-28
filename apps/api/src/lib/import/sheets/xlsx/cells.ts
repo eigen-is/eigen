@@ -16,6 +16,7 @@ import type { Lost } from '../../../document/transform/protocol';
 import { isOn, SML_NS } from '../../../ooxml/ooxml';
 import { DAYS_1904 } from '../../../ooxml/spreadsheetml';
 import { IMPORT_MESSAGES, TOO_MANY_CELLS } from '../../messages';
+import type { OutputBudget } from '../book';
 import type { Grid, GridCell, Look, RowLine } from '../grid';
 import { cellKey, showsEmpty, spanAt } from '../grid';
 import { ERRORS, finiteNumber, holdsResult, isoSerial, textLength, valueLength } from '../values';
@@ -33,7 +34,7 @@ type GridContext = {
     palette: ThemePalette;
     // Called for each place the grid emits, with the characters it writes, for a rich string's runs, and for each
     // row's height and hidden flag; a linked place is charged already. Throws past the budget.
-    charge(cells: number, text: number): void;
+    charge: OutputBudget['charge'];
     // Called with the characters of each cell's value text, a rich string's runs too, which the workbook bounds.
     chargeValue(text: number): void;
     // The stored key of a file's formula at its cell, its defined names written in, or none for one too long to store.

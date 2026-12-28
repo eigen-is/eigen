@@ -36,6 +36,7 @@ import type { OoxmlPackage, Relationship } from '../../../ooxml/opc';
 import { relTarget } from '../../../ooxml/opc';
 import type { MediaPart } from '../../media';
 import { pictureMediaPart } from '../../office-media';
+import type { OutputBudget } from '../book';
 import { floatingBox, linesLength } from '../floating';
 
 export type Drawing = {
@@ -70,7 +71,7 @@ type DrawingContext = {
     // A chart's elements, or an anchor's tracks, charged only when the budget left covers them, else it is left out.
     spend(count: number): boolean;
     // Throws past the output budget, which a chart's parts' text counts toward: enough charts refuse the workbook.
-    charge(cells: number, text: number): void;
+    charge: OutputBudget['charge'];
     // A picture part's media file; none past the import's picture caps or for bytes that don't read.
     mediaName(part: MediaPart): string | undefined;
     lost: Lost;

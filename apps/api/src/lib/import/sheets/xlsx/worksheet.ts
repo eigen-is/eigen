@@ -22,6 +22,7 @@ import {
     DEFAULT_ROW_HEIGHT_PT,
     googleColumnWidthToPx,
 } from '../../../ooxml/spreadsheetml';
+import type { OutputBudget } from '../book';
 import type { GridFrame, Look } from '../grid';
 import { cellKey, mergeList } from '../grid';
 import { placeLink } from '../links';
@@ -47,7 +48,7 @@ type WorksheetContext = {
     // By cellXfs index, which a column's style names.
     looks: readonly Look[];
     // Called with the cells and the characters each part emits; throws past the budget.
-    charge(cells: number, text: number): void;
+    charge: OutputBudget['charge'];
 };
 
 export type Worksheet = GridFrame & {

@@ -4,6 +4,7 @@
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { CellAttrs, CellRun, SheetContent, Span } from '@workspace/lib/sheets/ops';
 import { pushCell, runCell } from '@workspace/lib/sheets/ops';
+import type { OutputBudget } from './book';
 import type { Grid, GridCell, Look } from './grid';
 
 // The grid's places in column order, its cells in runs and each look listed once per sheet, over the column looks and
@@ -12,7 +13,7 @@ export function cellsAndBands(
     grid: Grid,
     columnLooks: readonly [Span, Look][],
     plain: Look,
-    charge: (cells: number, text: number) => void,
+    charge: OutputBudget['charge'],
     texts: Map<string, number>,
 ): Pick<SheetContent, 'cells' | 'looks' | 'bands'> {
     const byColumn = new Map<number, GridCell[]>();
