@@ -1615,7 +1615,7 @@ describe('document transform (export failure)', () => {
     test.each([
         ['doc', ['docx', 'pdf', 'html']],
         ['sheets', ['xlsx', 'pdf', 'html']],
-        ['slides', ['pptx', 'pdf', 'html']],
+        ['slides', ['pptx', 'odp', 'pdf', 'html']],
         ['vector', ['pdf']],
     ] as const)(
         'a %s export that times out or runs out of memory is a 413 that says so plainly',

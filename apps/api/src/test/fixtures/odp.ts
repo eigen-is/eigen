@@ -1,10 +1,25 @@
+import type { NewVectorElement, VectorElement } from '@workspace/lib/vector';
+import {
+    elementsInFrame,
+    generateNKeysBetween,
+    readVectorFromDoc,
+    SLIDES_STYLE_DEFAULTS,
+    writeElementInDoc,
+    writeFrameInDoc,
+} from '@workspace/lib/vector';
+import * as Y from 'yjs';
 import type { ZipWriteEntry } from '../../lib/core/zip';
 import { MAX_DECOMPRESSED_BYTES, writeZip } from '../../lib/core/zip';
+import type { TransformWarning } from '../../lib/document/transform/protocol';
+import { lossCounter } from '../../lib/document/transform/protocol';
+import type { OfficeMedia } from '../../lib/export/export-image';
+import { writeOdp } from '../../lib/export/slides/odp/to-odp';
 import type { DeckOptions, ReadDeck } from '../../lib/import/slides/deck';
 import { readOdp } from '../../lib/import/slides/odp/from-odp';
 import { XMLNS } from './odf';
 
-// Presentations built part by part, as another program or a hostile hand would. The built slide is 960 by 540 pt, so a point in a file is 2 px on the frame.
+// Presentations built part by part, as another program or a hostile hand would, and decks written by Eigen's own
+// writer. The built slide is 960 by 540 pt, so a point in a file is 2 px on the frame.
 
 export const ODP_TYPE = 'application/vnd.oasis.opendocument.presentation';
 
@@ -68,3 +83,29 @@ export const at = (x: number, y: number, width: number, height: number) =>
     `svg:x="${x}pt" svg:y="${y}pt" svg:width="${width}pt" svg:height="${height}pt"`;
 
 export const p = (text: string, attributes = '') => `<text:p ${attributes}>${text}</text:p>`;
+
+// A deck of one white slide for each list of elements, as the writer turns it into a file.
+export function writtenDeck(
+    slides: NewVectorElement[][],
+    media: OfficeMedia[] = [],
+    slideWidth?: number,
+): { odp: Uint8Array; lost: TransformWarning[]; stored: VectorElement[][] } {
+    const doc = new Y.Doc();
+    if (slideWidth !== undefined) doc.getMap('meta').set('slideWidth', slideWidth);
+    const frames = generateNKeysBetween(null, null, slides.length);
+    slides.forEach((elements, slide) => {
+        const frameId = `f${slide}`;
+        writeFrameInDoc(doc, { id: frameId, index: frames[slide], name: '', background: '' });
+        const keys = generateNKeysBetween(null, null, elements.length);
+        elements.forEach((element, i) => {
+            writeElementInDoc(doc, { ...element, frameId }, keys[i], SLIDES_STYLE_DEFAULTS, `e${slide}-${i}`);
+        });
+    });
+    const scene = readVectorFromDoc(doc);
+    const losses = lossCounter();
+    return {
+        odp: writeOdp(scene, { title: 'deck.eigenslides', media, lost: losses.lost }),
+        lost: losses.warnings(),
+        stored: scene.frames.map(({ id }) => elementsInFrame(scene.elements, id)),
+    };
+}

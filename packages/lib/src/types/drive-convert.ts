@@ -65,6 +65,7 @@ export const EXPORT_FORMAT_LABELS: Record<ExportFormat, string> = {
     xlsx: 'Microsoft Excel (.xlsx)',
     ods: 'OpenDocument Spreadsheet (.ods)',
     pptx: 'Microsoft PowerPoint (.pptx)',
+    odp: 'OpenDocument Presentation (.odp)',
     pdf: 'PDF (.pdf)',
     html: 'Web page (.html)',
 };
