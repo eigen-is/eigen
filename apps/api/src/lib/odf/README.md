@@ -139,7 +139,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 
 ### style-pool.ts
 
-- `stylePool(): StylePool`: `use(prefix, write)` returns the name of the style `write` gives, the same name for the same look. `xml()` is every style made.
+- `stylePool(mark?): StylePool`: `mark` opens each name, for a pool of `styles.xml` beside the one of `content.xml`. `use(prefix, write)` returns the name of the style `write` gives, the same name for the same look. `xml()` is every style made.
 
 ### text.ts
 
