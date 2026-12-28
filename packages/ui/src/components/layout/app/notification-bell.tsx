@@ -1,6 +1,6 @@
 // The bell in every app's top bar: the unread count, and a list of the user's notifications that opens what each one
-// names. It says there are none only once its first fetch has answered, and why when that failed. describeNotification gives each row its words,
-// and the row shows who acted by reference.
+// names. It says there are none only once its first fetch has answered, and what went wrong when that failed.
+// describeNotification gives each row its words, and the row shows who acted by reference.
 
 import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { peopleInChatPreview } from '@workspace/lib/chat';
