@@ -523,16 +523,16 @@ describe('the frozen and scrolled cases of each remaining handler', () => {
             return { clientX, clientY };
         };
         const cell = grid(FROZEN);
-        handleContextMenu(cell, point(5, 2 * ROW + 5), scrolled(), 'cell');
+        handleContextMenu(cell, () => true, point(5, 2 * ROW + 5), scrolled(), 'cell');
         expect(selectedCell(cell)?.column).toEqual([0, 0]);
         expect(selectedCell(cell)?.row).toEqual([12, 12]);
 
         const row = grid(FROZEN);
-        handleContextMenu(row, point(-10, ROW + 5), scrolled(), 'row');
+        handleContextMenu(row, () => true, point(-10, ROW + 5), scrolled(), 'row');
         expect(selectedCell(row)?.row).toEqual([1, 1]);
 
         const column = grid(FROZEN);
-        handleContextMenu(column, point(5, -10), scrolled(), 'column');
+        handleContextMenu(column, () => true, point(5, -10), scrolled(), 'column');
         expect(selectedCell(column)?.column).toEqual([0, 0]);
     });
 

@@ -12,7 +12,7 @@ import { extendWholeLines } from '../modules/selection';
 import type { Apply } from '../session';
 import type { Axis, GlobalCache } from '../types';
 import { commitEdit } from '../writers/typing';
-import { swallowMenuPress } from './mouse-cell';
+import { isMenuPress, swallowMenuPress } from './mouse-cell';
 
 export function handleHeaderMouseDown(
     ctx: Context,
@@ -24,28 +24,14 @@ export function handleHeaderMouseDown(
     fxInput: HTMLDivElement | null,
     axis: Axis,
 ) {
-    if (swallowMenuPress(ctx, globalCache, e)) return;
-    // The overlay has asked the open edit to end, and one still open keeps the press from the header.
-    if (e.button === 2 && ctx.editingCellPosition.length > 0) return;
+    // The menu a right press opens selects the line itself.
+    if (isMenuPress(e) || swallowMenuPress(ctx, globalCache, e)) return;
     deselectFloatingObject(ctx);
 
     const point = sheetPoint(ctx, e, cellArea);
     const index = axis === 'row' ? lineAt(point.y, ctx.visibledatarow)[2] : lineAt(point.x, ctx.visibledatacolumn)[2];
     // The first cell of the pressed row or column.
     const cell = axis === 'row' ? { row: index, column: 0 } : { row: 0, column: index };
-    const lastAcross = (axis === 'row' ? ctx.visibledatacolumn : ctx.visibledatarow).length - 1;
-
-    // A right-click inside a selection of whole lines keeps it, for the menu it opens.
-    if (
-        e.button === 2 &&
-        ctx.selections?.some((selection) => {
-            const [along, across] =
-                axis === 'row' ? [selection.row, selection.column] : [selection.column, selection.row];
-            return index >= along[0] && index <= along[1] && across[0] === 0 && across[1] === lastAcross;
-        })
-    ) {
-        return;
-    }
 
     ctx.dragging = true;
 

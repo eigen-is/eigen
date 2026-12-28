@@ -141,13 +141,30 @@ test('a menu opened from the cell editor is for its cell, and one opened from th
     const ctx = workbookContextFactory();
     ctx.selections = normalizeSelection(ctx, [{ row: [3, 3], column: [3, 3] }]);
     const [cellArea, editor] = [document.createElement('div'), document.createElement('div')];
+    editor.className = 'sheet-input-box';
     cellArea.append(editor);
-    ctx.getRefs().cellInput.current = editor;
     const point = { clientX: 100, clientY: 30 };
-    handleContextMenu(ctx, { ...point, target: editor }, cellArea, 'cell');
+    handleContextMenu(ctx, () => true, { ...point, target: editor }, cellArea, 'cell');
     expect(ctx.selections).toMatchObject([{ row: [3, 3], column: [3, 3] }]);
-    handleContextMenu(ctx, { ...point, target: cellArea }, cellArea, 'cell');
+    handleContextMenu(ctx, () => true, { ...point, target: cellArea }, cellArea, 'cell');
     expect(ctx.selections).toMatchObject([{ row: [1, 1], column: [1, 1] }]);
+});
+
+test.each<['row' | 'column', object]>([
+    ['row', { row: [1, 1], row_select: true }],
+    ['column', { column: [1, 1], column_select: true }],
+])('a menu on a %s header with only a cell of its line selected takes the whole line', (area, line) => {
+    const ctx = workbookContextFactory();
+    ctx.selections = normalizeSelection(ctx, [{ row: [1, 1], column: [1, 1] }]);
+    handleContextMenu(ctx, () => true, { clientX: 100, clientY: 30 }, document.createElement('div'), area);
+    expect(ctx.selections).toMatchObject([line]);
+});
+
+test('a menu on a cell lets go of a picture selected before, which Clear contents would delete', () => {
+    const ctx = workbookContextFactory();
+    ctx.activeObject = { kind: 'image', id: 'i1' };
+    handleContextMenu(ctx, () => true, { clientX: 100, clientY: 30 }, document.createElement('div'), 'cell');
+    expect(ctx.activeObject).toBeUndefined();
 });
 
 test('a Shift press on a cell after a column header selects up to the cell, not whole columns', () => {

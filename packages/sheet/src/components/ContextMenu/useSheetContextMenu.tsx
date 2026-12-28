@@ -37,14 +37,12 @@ import { useDialog } from '../../hooks/useDialog';
 import type { Axis, ContextMenuPoint, SheetMenuArea } from '../../state';
 import {
     activeCell,
-    endEditForMenu,
     flushPendingCopy,
     handleContextMenu,
     handleCopy,
     handleCut,
     handleLink,
     hasComment,
-    restoreEditorSelection,
 } from '../../state';
 import { clearCells } from '../../state/writers/cells';
 import { createFilter, sortSelection } from '../../state/writers/data';
@@ -58,53 +56,44 @@ import { ResizeDialog } from '../ResizeDialog';
 // opens the shared ContextMenuAnchor at the pointer.
 export function useSheetContextMenu(area: SheetMenuArea): {
     onContextMenu: (e: React.MouseEvent) => void;
-    openAtPoint: (x: number, y: number) => void;
+    openAtPoint: (x: number, y: number) => boolean;
     anchor: React.ReactNode;
 } {
-    const { getContext, setContext, refs } = useContext(WorkbookContext);
+    const { setContext, refs } = useContext(WorkbookContext);
     const contextMenu = useContextMenu<boolean>();
     const refocusCellEditor = useCellEditorRefocus();
     const openMenu = contextMenu.handleContextMenu;
     const openMenuAt = contextMenu.openAt;
 
+    // Whether the press selected something for a menu to act on.
     const select = useCallback(
-        (point: ContextMenuPoint) =>
-            setContext((d) => {
+        (point: ContextMenuPoint) => {
+            let opens = false;
+            setContext((ctx, apply) => {
                 const cellArea = refs.cellArea.current;
-                if (cellArea) handleContextMenu(d, point, cellArea, area);
-            }),
+                if (cellArea) opens = handleContextMenu(ctx, apply, point, cellArea, area);
+            });
+            return opens;
+        },
         [setContext, refs.cellArea, area],
     );
 
     const onContextMenu = useCallback(
         (e: React.MouseEvent) => {
-            const input = refs.cellInput.current;
-            const inEditor = e.target instanceof Node && input?.contains(e.target);
-            // The press kept the edit open, and a menu would act on its cell. WebKit moves the caret on the way here.
-            if (input && !inEditor && getContext().editingCellPosition.length > 0) {
-                e.preventDefault();
-                restoreEditorSelection(input);
-                return;
-            }
-            select(e.nativeEvent);
-            if (getContext().pickingRange) e.preventDefault();
-            else openMenu(e, true);
+            if (select(e.nativeEvent)) openMenu(e, true);
+            else e.preventDefault();
         },
-        [getContext, select, openMenu, refs.cellInput],
+        [select, openMenu],
     );
 
     // A long press on touch selects and opens the same way, at a point on screen.
     const openAtPoint = useCallback(
         (x: number, y: number) => {
-            let ended = false;
-            setContext((ctx, apply) => {
-                ended = endEditForMenu(ctx, apply);
-            });
-            if (!ended) return;
-            select({ clientX: x, clientY: y });
-            if (!getContext().pickingRange) openMenuAt(true, x, y);
+            const opens = select({ clientX: x, clientY: y });
+            if (opens) openMenuAt(true, x, y);
+            return opens;
         },
-        [getContext, setContext, select, openMenuAt],
+        [select, openMenuAt],
     );
 
     return {
@@ -235,14 +224,14 @@ function ClipboardItems() {
             onCut={
                 allowEdit
                     ? () =>
-                          setContext((d) => {
+                          saveEditThen(setContext, (d) => {
                               handleCut(d);
                               flushPendingCopy();
                           })
                     : undefined
             }
             onCopy={() =>
-                setContext((d) => {
+                saveEditThen(setContext, (d) => {
                     if ((d.selections?.length ?? 0) > 1) {
                         d.warning =
                             'Cannot perform this operation on multiple selection areas, please select a single area';

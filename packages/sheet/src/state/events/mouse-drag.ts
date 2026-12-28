@@ -115,7 +115,7 @@ export function handleOverlayMouseUp(
         ctx.rowsFreezeDragging = false;
         dropFreeze(ctx, apply, true, Math.min(viewY, height));
     }
-    // A freeze drag moved its handle by hand, also one another sheet on screen ended, so it goes where the pane ends.
+    // A freeze drag moved its handle by hand, so it goes where the pane ends, also when a sheet switch ended the drag.
     place(container, '.sheet-rows-freeze-handle', 'top', getFrozenHandleTop(freezeOf(ctx)));
     place(container, '.sheet-cols-freeze-handle', 'left', getFrozenHandleLeft(freezeOf(ctx)));
 

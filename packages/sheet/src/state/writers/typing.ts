@@ -66,9 +66,16 @@ export function commitEdit(ctx: Context, apply: Apply): boolean {
 // text is refused: the edit stays open with the focus, to be fixed.
 export function saveEdit(ctx: Context, apply: Apply): boolean {
     if (ctx.editingCellPosition.length === 0 || commitEdit(ctx, apply)) return true;
-    const input = ctx.getRefs().cellInput.current;
-    if (input) restoreEditorSelection(input);
+    restoreEditor(ctx);
     return false;
+}
+
+// Gives the open edit its caret back, in the formula bar when it is typed there.
+export function restoreEditor(ctx: Context): void {
+    const { cellInput, fxInput } = ctx.getRefs();
+    const bar = fxInput.current;
+    const input = bar && document.activeElement === bar ? bar : cellInput.current;
+    if (input) restoreEditorSelection(input);
 }
 
 // Runs a menu's edit that moves the open cell, leaves it or writes over it. The open edit is saved first, in a step of
