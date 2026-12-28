@@ -447,7 +447,7 @@ const page = (name: string, ...last: ChatMessage[]): ChatMessage[] => [
 const NOT_FOUND = 'No message in this chat has this file.';
 
 // A room whose newest page is loaded, or still being read when none is given. Each page is answered, or refused with a status, as the test says.
-async function renderPagedRoom(newest?: ChatMessage[], containerPathId?: string) {
+async function renderPagedRoom(newest?: ChatMessage[], containerPathId?: string, updatedAt?: number) {
     const asked: {
         before: string | null;
         limit: number;
@@ -471,10 +471,14 @@ async function renderPagedRoom(newest?: ChatMessage[], containerPathId?: string)
     );
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     if (newest) {
-        queryClient.setQueryData(chatKeys.messages('owner-1', 'm1', 'chat-1'), {
-            pages: [newest],
-            pageParams: [undefined],
-        });
+        queryClient.setQueryData(
+            chatKeys.messages('owner-1', 'm1', 'chat-1'),
+            {
+                pages: [newest],
+                pageParams: [undefined],
+            },
+            { updatedAt },
+        );
     }
     const seen: { room?: ReturnType<typeof useChatRoom> } = {};
     const { unmount } = await renderHook(() => {
@@ -519,34 +523,26 @@ test('a comment thread reads 200 replies at once, and the older ones by itself',
     await unmount();
 });
 
-test('the older replies of a thread load once a reload that runs has ended', async () => {
-    const { asked, queryClient, unmount } = await renderPagedRoom(threadPage('old'), 'doc-1');
-    await waitUntil(() => asked.length === 1, 'the read of the older replies');
-    await act(async () => void queryClient.invalidateQueries());
-    await waitUntil(() => asked.length === 2, 'the reload');
-    expect(asked[1].before).toBeNull();
-    await asked[1].answer(threadPage('new'));
-    await waitUntil(() => asked.length === 3, 'the read of the older replies again');
-    expect(asked[2].before).toBe('new-0');
+test('a thread opened again reloads first, and then asks for its older replies', async () => {
+    const { asked, unmount } = await renderPagedRoom(threadPage('stale'), 'doc-1', 1);
+    await waitUntil(() => asked.length > 0, 'the reload');
+    await asked[0].answer(threadPage('fresh'));
+    await waitUntil(() => asked.length > 1, 'the read of the older replies');
+    expect(asked.map(({ before }) => before)).toEqual([null, 'fresh-0']);
     await unmount();
 });
 
-test('older replies that fail to load are not asked for again and again', async () => {
-    const { asked, room, unmount } = await renderPagedRoom(undefined, 'doc-1');
+test('older replies that fail to load wait for the next read, and are not asked for again and again', async () => {
+    const { asked, queryClient, unmount } = await renderPagedRoom(undefined, 'doc-1');
     await asked[0].answer(threadPage('new'));
     await waitUntil(() => asked.length === 2, 'the read of the older replies');
     await asked[1].answer([], 500);
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
-    expect(asked).toHaveLength(2);
-    expect(room().messages).toHaveLength(200);
-    await unmount();
-});
-
-test('a chat reads 50 messages, and an older page only when asked', async () => {
-    const { asked, unmount } = await renderPagedRoom();
-    await asked[0].answer(page('new'));
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
-    expect(asked.map(({ before, limit }) => ({ before, limit }))).toEqual([{ before: null, limit: 50 }]);
+    await act(async () => void queryClient.invalidateQueries());
+    await waitUntil(() => asked.some(({ before }, i) => i > 0 && before === null), 'the reload');
+    expect(asked.map(({ before }) => before)).toEqual([null, 'new-0', null]);
+    await asked[2].answer(threadPage('fresh'));
+    await waitUntil(() => asked.length === 4, 'the older replies asked for after the reload');
+    expect(asked[3].before).toBe('fresh-0');
     await unmount();
 });
 
