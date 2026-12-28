@@ -90,7 +90,7 @@ export function ChatAttachments({ ownerId, mountId, mediaFolderId, folderError, 
 
     // A query still waiting for the folder's id is pending and not loading.
     if (isPending && !folderError) return <LoadingState />;
-    if (files?.length === 0) return <EmptyState message="No files yet" />;
+    if (files?.length === 0) return <EmptyState message="No attachments" />;
 
     return (
         <>

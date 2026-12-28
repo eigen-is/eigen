@@ -370,7 +370,7 @@ test('a chat opens with its message box focused, and so does the next room', asy
 });
 
 const ROOM = '/me@test.eigen.is/default/c1';
-const EMPTY = 'No files yet';
+const EMPTY = 'No attachments';
 const toggle = () => document.querySelector<HTMLButtonElement>('button[aria-label="Attachments"]');
 const clickButton = (label: string) =>
     act(async () => {

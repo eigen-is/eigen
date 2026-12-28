@@ -4,8 +4,8 @@
 
 import { useFileHistory } from '@workspace/lib/drive';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { Activity } from 'lucide-react';
 import { ActivityEventList } from '../drive/activity-event-list';
+import { EmptyState } from '../layout/app/empty-state';
 
 type ActivityPanelProps = {
     path: DrivePath;
@@ -18,13 +18,10 @@ type ActivityPanelProps = {
 export function ActivityPanel({ path, onOpenCard, onOpenChat }: ActivityPanelProps) {
     const { data: events = [], isPending } = useFileHistory(path.ownerId, path.mountId, path.id, 50);
 
-    // Nothing shows while the first fetch runs, so "No activity yet" never flashes.
+    // Nothing shows while the first fetch runs, so "No activity" never flashes.
     if (isPending) return null;
     return events.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-8 text-muted-foreground">
-            <Activity className="h-8 w-8 mb-2 opacity-40" />
-            <p className="text-xs">No activity yet</p>
-        </div>
+        <EmptyState message="No activity" />
     ) : (
         <div className="pt-[calc(var(--app-gutter-y)-0.625rem)] pb-1">
             <ActivityEventList

@@ -342,7 +342,11 @@ A page, list or panel that fails to load shows `LoadErrorState`: `ErrorState`'s 
 
 ## Every Drive list has one empty text
 
-`DriveList` draws it, so no page passes copy of its own. An empty list shows `EmptyState`'s default sentence in place of the table or grid, so it centers in the whole list area, with a hint only where you can drop or create (the button's own label when the list creates one kind). Drawn below the table, the two `flex-1` children split the column and the sentence sat in its lower half. A page that needs other words is a different screen, such as `RequestAccessView` for a folder you can't read, or "No files yet", which a chat's attachments column shows in place of the list.
+`DriveList` draws it, so no page passes copy of its own. An empty list shows `EmptyState`'s default sentence in place of the table or grid, so it centers in the whole list area, with a hint only where you can drop or create (the button's own label when the list creates one kind). Drawn below the table, the two `flex-1` children split the column and the sentence sat in its lower half. A page that needs other words is a different screen, such as `RequestAccessView` for a folder you can't read, or a chat's attachments column ([§ An empty side panel is one line of text](#an-empty-side-panel-is-one-line-of-text)).
+
+## An empty side panel is one line of text
+
+A panel beside a document, a board or a chat with nothing to list shows `EmptyState` with "No" and what it lists, in the middle and without an icon: "No comments", "No activity", "No headings", "No attachments" (the owner, 28 Dec 2026). A button that helps goes under it as `action`, such as **Add rule** in Sheets, or the line that says how many comments the filter hides. An icon there said nothing the panel's title doesn't.
 
 ## A loader waits 300 ms before it shows
 

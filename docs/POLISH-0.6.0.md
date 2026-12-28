@@ -53,9 +53,6 @@ The document first stores a temporary name, so a second write must follow. Each 
 
 Found by putting pictures of the apps side by side. Sizes are small, one to ten lines unless a row says more.
 
-- [ ] **Pale colors in the card form of Stickies** (XS, run, chosen by the owner): The form shows the same strong dots as the filter row and the right-click menu, not the pale paper colors, which are hard to tell apart in dark mode. About 5 lines in `card-form.tsx` and `color-picker.tsx`; the card itself keeps its color.
-- [ ] **Calendar says Editor and Viewer, like Drive** (XS, chosen by the owner): `CALENDAR_PERMISSION_LABELS` says "Can edit" and "Can view" today. "Free/busy" stays, as Drive has no such role. A link in Drive keeps "Can edit" and "Can view", as that says what anyone may do. Admin's team settings read the same labels, and the help articles on calendars and teams and the tests change too.
-- [ ] **One look for an empty side panel** (S, chosen by the owner, about 20 lines): Comments, Activity, Outline and Attachments show only text, no icon, in the middle through `EmptyState`: "No comments", "No activity", "No headings", "No attachments". Outline and Attachments use it already, Outline with an icon and other words. Outline loses the line under its title, which no other panel has. The line about hidden comments keeps its place.
 
 ## Round 8: Clean-ups and tests
 
