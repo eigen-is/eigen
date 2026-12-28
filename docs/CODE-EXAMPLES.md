@@ -168,7 +168,7 @@ The rules are in [CODE-STANDARDS.md § Code Style](CODE-STANDARDS.md#code-style)
 
 - **English everywhere**: code, comments, docs, commit messages
 - **No JSDoc**: code should be self-documenting. Comments only where logic isn't obvious
-- **Every source file opens with a header comment**, then a blank line, then the imports. It tells a developer who has never seen the file what the code does, why it exists, and where it sits in the bigger picture: who calls it, what it calls, when it runs. Plain words, two to five lines. Every `.ts`/`.tsx` source file gets one, `scripts/` and the `packages/sheet` fork included. It names functions and concepts (`getHome`), never file paths or docs, because those move and the IDE finds callers anyway. No history, no TODOs. Test files, generated files and config files have none. A good header:
+- **Every source file opens with a header comment**, then a blank line, then the imports. It tells a developer who has never seen the file what the code does, why it exists, and where it sits in the bigger picture: who calls it, what it calls, when it runs. Plain words, two to five lines. Every `.ts`/`.tsx` source file gets one, `scripts/` and the `packages/sheet` fork included. It names functions and concepts (`getHome`), never file paths or docs, because those move and the IDE finds callers anyway. No history, no TODOs. Generated files and config files have none, and a test file may open with a short one that says which contract its tests hold together. A good header:
 
   ```ts
   // A Home is everything one owner keeps on this server, such as a user's files, mail and calendar,
