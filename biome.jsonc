@@ -173,6 +173,42 @@
       }
     },
     {
+      // OpenDocument and Office are two families of formats: what both need is neither's, so it sits in lib/core, lib/document, packages/lib or packages/formula.
+      "includes": [
+        "apps/api/src/lib/odf/**",
+        "apps/api/src/lib/import/*/{odt,ods,odp}/**",
+        "apps/api/src/lib/export/*/{odt,ods,odp}/**",
+        "apps/api/src/lib/import/sheets/*.ts",
+        "apps/api/src/lib/export/sheets/*.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/ooxml/**"],
+                    "message": "OpenDocument code and what the spreadsheet formats share import nothing from lib/ooxml (see ARCHITECTURE.md § Dependency direction)."
+                  },
+                  // Overrides replace the root rule options wholesale — restate the suffix ban.
+                  {
+                    "group": ["@workspace/**/*.ts", "@workspace/**/*.tsx"],
+                    "message": "Workspace imports resolve through the package exports map — drop the .ts/.tsx suffix (see CODE-STANDARDS.md § Imports)."
+                  },
+                  {
+                    "group": ["./**/*.ts", "./**/*.tsx", "../**/*.ts", "../**/*.tsx"],
+                    "message": "Relative imports resolve extensionless under moduleResolution: bundler — drop the .ts/.tsx suffix (see CODE-STANDARDS.md § Imports)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       // Dependency direction is one-way: sheet/ui -> lib, never the reverse (would pull React into the backend).
       "includes": ["packages/lib/**"],
       "linter": {

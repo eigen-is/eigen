@@ -1,10 +1,9 @@
 // What every writer of a spreadsheet file settles alike, whatever the format: the names its sheets are written under, the
 // sheet it opens on, the order it meets a sheet's cells in, and how much text it holds before it hands a piece on.
 
-import { REFERENCE_COLUMN_COUNT } from '@workspace/lib/sheets';
+import { legalSheetNames, REFERENCE_COLUMN_COUNT } from '@workspace/lib/sheets';
 import type { Sheet } from '@workspace/sheet/engine';
 import type { Lost } from '../../document/transform/protocol';
-import { legalSheetNames } from '../../ooxml/spreadsheetml';
 
 // The characters of a part handed over at once.
 export const BATCH_CHARS = 1024 * 1024;

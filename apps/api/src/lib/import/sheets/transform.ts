@@ -4,6 +4,7 @@
 // landed on a load of that workbook first, so every reader lands it. A book past a limit is refused with a message for
 // the limit, and the pictures come back beside it for the main thread to write.
 
+import { serialAt } from '@workspace/formula/text';
 import { readEntry } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { MAX_BATCH_JSON } from '@workspace/lib/sheets/limits';
@@ -24,7 +25,6 @@ import type {
     TransformWarning,
 } from '../../document/transform/protocol';
 import { toTransferableMedia, toTransferableText } from '../../document/transform/protocol';
-import { DAY_MS, EXCEL_EPOCH_MS } from '../../ooxml/spreadsheetml';
 import { IMPORT_MESSAGES, TOO_MANY_CELLS, TOO_MUCH_TEXT } from '../messages';
 import type { ReadOptions, ReadSheets } from './book';
 import { readOds } from './ods/from-ods';
@@ -49,7 +49,7 @@ export function importSheetsBook(
         reserved: [],
         sheetId: (index) => `sheet-${index}`,
     });
-    const now = (Date.now() - EXCEL_EPOCH_MS) / DAY_MS;
+    const now = serialAt(Date.now());
     const [seed] = crypto.getRandomValues(new Int32Array(1));
     const text = encodeBook({ g: 0, now, seed, computed: false, formulas, sheets });
     const book = replaceBook(job.current, text, [], deadlineAt);

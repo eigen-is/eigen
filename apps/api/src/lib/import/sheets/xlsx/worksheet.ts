@@ -8,7 +8,7 @@ import { parseA1Range, parseRangeText } from '@workspace/formula/text';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import type { CellLink } from '@workspace/lib/sheets';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
-import { MAX_LINE_SIZE } from '@workspace/lib/sheets/limits';
+import { MAX_LINE_SIZE, MAX_ROW_HEIGHT_PT } from '@workspace/lib/sheets/limits';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import { unquoteSheetName } from '@workspace/sheet/engine/a1-notation';
 import type { XmlElement } from '../../../core/xml';
@@ -22,7 +22,6 @@ import {
     DEFAULT_FONT_SIZE_PT,
     DEFAULT_ROW_HEIGHT_PT,
     googleColumnWidthToPx,
-    MAX_ROW_HEIGHT_PT,
 } from '../../../ooxml/spreadsheetml';
 import type { GridFrame, Look } from '../grid';
 import { cellKey, mergeList } from '../grid';

@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2942 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2944 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1367,7 +1367,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1611)
+## Utilities & constants (1613)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1444,6 +1444,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `RefKind` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
 | `repointSheet` | `@workspace/formula/text` | packages/formula/src/edit/sheets.ts |
 | `resolveTables` | `@workspace/formula/text` | packages/formula/src/text/tables.ts |
+| `serialAt` | `@workspace/formula/text` | packages/formula/src/values/dates.ts |
 | `serialDate` | `@workspace/formula/text` | packages/formula/src/values/dates.ts |
 | `sheetEdit` | `@workspace/formula/text` | packages/formula/src/edit/transform.ts |
 | `sheetFinder` | `@workspace/formula/text` | packages/formula/src/text/sheet-name.ts |
@@ -2256,6 +2257,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isMerge` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `isSheetName` | `@workspace/lib/sheets` | packages/lib/src/sheets/sheet-name.ts |
 | `isValueCondition` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `legalSheetNames` | `@workspace/lib/sheets` | packages/lib/src/sheets/sheet-name.ts |
 | `listOptions` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `lookBorderSides` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
 | `MAX_CONDITIONAL_FORMATS` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |

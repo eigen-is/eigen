@@ -8,6 +8,7 @@ import { EIGEN_FONTS, MIN_FONT_SIZE } from '../constants/fonts';
 import { ptToPx } from '../docs/eigendoc/page';
 import { getFontMetrics } from '../vector/font-metrics';
 import { SHEET_DEFAULT_FONT_SIZE } from './defaults';
+import { MAX_LINE_SIZE } from './limits';
 
 // What a cell with no `ff` draws in, in the editor and in the xlsx export.
 export const SHEET_DEFAULT_FONT: EigenFont = EIGEN_FONTS[0];
@@ -44,11 +45,9 @@ export function cellFontSize(fs: unknown): number {
 
 // Google Sheets' line in a fitted row, the same in every face: this many times the font's whole px, and a pixel more.
 const LINE_PITCH = 1.13;
-// Excel's tallest row, 409 pt, in px.
-const MOST_FITTED = Math.round(ptToPx(409));
 
 // The height a row fits `lines` lines of `size` pt in, as Google Sheets fits an xlsx's row: the import and the
 // editor's writers both fit by it, each counting the lines its own way.
 export function fittedRowHeight(lines: number, size: number): number {
-    return Math.min(lines * (Math.round(LINE_PITCH * Math.round(ptToPx(size))) + 1) + 1, MOST_FITTED);
+    return Math.min(lines * (Math.round(LINE_PITCH * Math.round(ptToPx(size))) + 1) + 1, MAX_LINE_SIZE.row);
 }

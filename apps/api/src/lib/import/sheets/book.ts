@@ -3,12 +3,12 @@
 
 import type { SheetFinder } from '@workspace/formula/text';
 import { MOST_TEXT, sheetNameKey } from '@workspace/formula/text';
+import { legalSheetNames } from '@workspace/lib/sheets';
 import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
 import type { SheetContent } from '@workspace/lib/sheets/ops';
 import { budget } from '../../core/budget';
 import { ApiError } from '../../core/errors';
 import type { TransformWarning } from '../../document/transform/protocol';
-import { legalSheetNames } from '../../ooxml/spreadsheetml';
 import type { ImportedMedia } from '../media';
 import { TOO_MANY_CELLS, TOO_MUCH_TEXT } from '../messages';
 import { MAX_CELLS, MAX_TEXT } from './limits';

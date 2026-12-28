@@ -8,6 +8,7 @@ import { isHexColor } from '@workspace/lib/constants/colors';
 import { bundledFont } from '@workspace/lib/constants/fonts';
 import type { BorderSide, RuleLook } from '@workspace/lib/sheets';
 import { BORDER_STYLES, cellFontSize, SHEET_DEFAULT_FONT, SHEET_DEFAULT_FONT_SIZE } from '@workspace/lib/sheets';
+import { MAX_NUMBER_FORMAT_LENGTH } from '@workspace/lib/sheets/limits';
 import type { CellAttrs, RunStyle } from '@workspace/lib/sheets/ops';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
@@ -18,7 +19,6 @@ import {
     BUILTIN_NUMBER_FORMATS,
     DATE_FORMAT,
     DEFAULT_FONT_SIZE_PT,
-    MAX_NUMBER_FORMAT_LENGTH,
     maxDigitWidth,
     NUMBER_FORMAT_LITERAL,
 } from '../../../ooxml/spreadsheetml';
