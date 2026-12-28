@@ -2465,7 +2465,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `incompleteReason` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
 | `INSPECT_COMMANDS` | `@workspace/lib/validation` | packages/lib/src/validation/command.ts |
 | `isCompleteArchive` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
-| `isPasswordAddress` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `isPersonRefusal` | `@workspace/lib/validation` | packages/lib/src/validation/person-refusals.ts |
 | `isSafeFileName` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
 | `isSsoAddress` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
@@ -2519,6 +2518,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `WHISPER_COMMANDS` | `@workspace/lib/validation` | packages/lib/src/validation/command.ts |
 | `wholeNumberProblem` | `@workspace/lib/validation` | packages/lib/src/validation/number.ts |
 | `wireAddress` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
+| `isPasswordAddress` | `@workspace/lib/validation/password-address` | packages/lib/src/validation/password-address.ts |
 | `activeCommentCardIds` | `@workspace/lib/vector` | packages/lib/src/vector/comments.ts |
 | `advanceOf` | `@workspace/lib/vector` | packages/lib/src/vector/text-width.ts |
 | `anchorToScene` | `@workspace/lib/vector` | packages/lib/src/vector/binding.ts |

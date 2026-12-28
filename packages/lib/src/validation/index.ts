@@ -37,7 +37,6 @@ export {
     addressLocalPart,
     cleanAddress,
     EMAIL_MAX_LENGTH,
-    isPasswordAddress,
     isSsoAddress,
     memberAddress,
     parseEmailAddress,

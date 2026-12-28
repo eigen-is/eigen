@@ -13,12 +13,12 @@ import {
     addressLocalPart,
     cleanAddress,
     EMAIL_MAX_LENGTH,
-    isPasswordAddress,
     isSsoAddress,
     memberAddress,
     parseEmailAddress,
     validateEmailAddress,
 } from '../../validation/email';
+import { isPasswordAddress } from '../../validation/password-address';
 
 test.each(['jan@acme.com', 'Jan.Doe-1@Acme.com', 'jan_doe@login.acme.co.uk', '-jan@a-b.example', 'j@a'])(
     '%p signs in by SSO',
