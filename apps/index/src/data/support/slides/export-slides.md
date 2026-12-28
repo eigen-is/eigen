@@ -24,5 +24,5 @@ In Drive, right-click the presentation (or click its **⋮** button) and point t
 
 - **PowerPoint** gives you one slide for each slide, with its text, shapes, images, background, and [speaker notes](/support/slides/create-and-edit#add-speaker-notes). Open and edit it in PowerPoint, Google Slides, or LibreOffice Impress. After the download, a message says if anything was drawn simpler, for example "3 fills and 1 text box were simplified."
 - **OpenDocument** gives you the same slides and speaker notes in the format of LibreOffice, which opens it best. Pictures with rounded corners get square ones. For someone who uses PowerPoint or Google Slides, choose PowerPoint, as they read OpenDocument less well.
-- **PDF** gives you one page for each slide, the size of your slides, without the speaker notes.
+- **PDF** gives you one page for each slide, without the speaker notes. The pages have the [slide size](/support/slides/create-and-edit#change-the-slide-size) you set, so you can send a poster to a print shop.
 - **Web page** gives you a single `.html` file with all slides on one page, without the speaker notes. The images are inside the file, so it opens in any browser without an internet connection.
