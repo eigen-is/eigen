@@ -317,7 +317,6 @@ function tableRows(reader: Reader, table: XmlElement): Row[] {
     const visitCells = (children: XmlElement[], cells: XmlElement[]) => {
         for (const child of children) {
             if (child.ns !== W_NS) continue;
-            countTrackedChange(reader, child);
             if (child.local === 'tc') cells.push(child);
             else if (child.local === 'sdt') visitCells(xmlElements(wChild(child, 'sdtContent') ?? child), cells);
             else if (WRAPPERS.has(child.local)) visitCells(xmlElements(child), cells);
@@ -326,7 +325,6 @@ function tableRows(reader: Reader, table: XmlElement): Row[] {
     const visitRows = (elements: XmlElement[]) => {
         for (const element of elements) {
             if (element.ns !== W_NS) continue;
-            countTrackedChange(reader, element);
             if (element.local === 'tr') {
                 const trPr = wChild(element, 'trPr');
                 // A row's own insertion or deletion is a mark in its properties.

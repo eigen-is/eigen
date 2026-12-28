@@ -534,13 +534,6 @@ describe('tracked changes and hidden text', () => {
             1,
             1,
         ],
-        ['an insertion around paragraphs', inserted(paragraph(run('a')) + paragraph(run('b'))), 1, 0],
-        [
-            'an insertion around a row and one around a cell',
-            `<w:tbl>${inserted(`<w:tr>${inserted(`<w:tc>${EMPTY}</w:tc>`)}</w:tr>`)}</w:tbl>`,
-            2,
-            0,
-        ],
         ['an inserted row', oneRow('<w:trPr><w:ins w:id="1" w:author="A"/></w:trPr>'), 1, 0],
         ['a deleted row', oneRow('<w:trPr><w:del w:id="1" w:author="A"/></w:trPr>'), 0, 1],
     ])('the import counts what it accepts: %s', async (_what, body, insertions, deletions) => {

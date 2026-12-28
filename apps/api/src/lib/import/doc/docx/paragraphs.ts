@@ -326,7 +326,6 @@ export function readBlocks(reader: Reader, elements: XmlElement[], scope: Scope)
     return elements.flatMap((element): Item[] => {
         if (isAlternateContent(element)) return readBlocks(reader, wordAlternative(element), scope);
         if (element.ns !== W_NS) return [];
-        countTrackedChange(reader, element);
         if (element.local === 'p') return readParagraph(reader, element, scope);
         // A table of contents' result holds no table, so one ends a result the file ends late or never.
         if (element.local === 'tbl')
