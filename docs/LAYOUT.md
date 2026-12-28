@@ -133,6 +133,8 @@ On a phone ([MOBILE.md](MOBILE.md)) a `ColumnLayout` with a `mobileColumn` rende
 
 The **Recent files** row belongs in the sidebars of Drive and the file apps (Docs, Sheets, Slides, Stickies, Vector) only, because it lists files; Mail, Chat, Calendar and Contacts have none.
 
+**A sidebar row that navigates has the pointed end (`eigen-ket-end`), as it points at what it opens to the right of it.** A label has it too, since it changes the list at the right. A row that only switches something, such as a calendar's checkbox, has none.
+
 A sidebar row is selected by its path alone (`includeSearch: false` in `SidebarItem`), because opening an item in a list adds it to the URL's search, and a match on the search would unselect a filter such as **All stickies** the moment a board is picked. A fullscreen view with only the topbar, such as `RequestAccessView`, calls `setSidebarHidden(true)` from `useLayout()` and restores it on unmount.
 
 ## A dialog is wide unless it is small and has nothing to type in
