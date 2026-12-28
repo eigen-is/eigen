@@ -30,7 +30,7 @@ import {
 import { clipAttribute, imagesXml, mirroredCrop, plainFrameStyle } from '../../../odf/drawing';
 import { pt } from '../../../odf/odf';
 import { textXml } from '../../../odf/text';
-import { addChartObject } from '../../chart-object';
+import { addChartObject } from '../../odf-chart';
 import { addFace } from '../font-files';
 import { figureMediaKey } from '../pasted-media';
 import type { Context } from './paragraphs';

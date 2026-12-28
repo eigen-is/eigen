@@ -18,21 +18,17 @@ import { readOdfChart } from '../../../odf/odf-chart';
 import type { OdfStyles, StyleChain } from '../../../odf/styles';
 import { IMPORT_MESSAGES } from '../../messages';
 import type { ReadSlide } from '../deck';
-import { onSlide, turned } from '../deck';
+import { MAX_GROUP_DEPTH, onSlide, SLIDE_NAME_MAX_LENGTH, turned } from '../deck';
 import type { DrawnShape, Dropped, Figure } from '../elements';
 import { addElement, DROPPED, droppedBox, NO_FILL, pieBetween, shapeElements } from '../elements';
-import { arcCurves, geometriesOf, inBox, subpathPen } from '../geometry';
-import { customGeometry } from './custom-geometry';
+import { arcCurves, geometriesOf, subpathPen, unitBox } from '../geometry';
+import { customGeometry, HUNDREDTH_MM_PT } from './custom-geometry';
 import type { DeckWalk, Decoration } from './package';
 import { isUndisplayed } from './package';
 import { backgroundOf, fillColor, fillOf, pageLook, strokeOf } from './paint';
 import { svgGeometry, svgSubpaths } from './svg-path';
 import { automaticColor, hasSlideField, textOf } from './text';
 
-const MAX_GROUP_DEPTH = 32;
-
-// The frame's name, one line.
-const NAME_MAX_LENGTH = 100;
 // The name LibreOffice and PowerPoint give a page nobody named.
 const DEFAULT_NAME = /^(page|slide)\d+$/i;
 
@@ -97,7 +93,7 @@ export function readSlide(deck: DeckWalk, page: XmlElement, number: number): Rea
     for (const drawing of drawingsIn(deck, odfElements(page))) readDrawing(walk, drawing);
     const name = odfAttr(page, 'draw:name')?.trim() ?? '';
     return {
-        name: truncateText(walk.title || (DEFAULT_NAME.test(name) ? '' : name), NAME_MAX_LENGTH),
+        name: truncateText(walk.title || (DEFAULT_NAME.test(name) ? '' : name), SLIDE_NAME_MAX_LENGTH),
         background,
         elements: walk.elements,
     };
@@ -291,7 +287,7 @@ function ellipseOf(shape: XmlElement, mirrored: boolean): Figure {
     const startAngle = normalizeAngle(mirrored ? 180 - from - sweepAngle : from);
     if (kind === 'section') return { kind: { type: 'pie', startAngle, sweepAngle } };
     const [start, sweep] = [startAngle, sweepAngle].map((degrees) => (degrees * Math.PI) / 180);
-    const pen = subpathPen(({ x, y }) => ({ x: inBox(x, 1), y: inBox(y, 1) }));
+    const pen = subpathPen(unitBox({ x: 0, y: 0, width: 1, height: 1 }));
     pen.move({ x: 0.5 + 0.5 * Math.cos(start), y: 0.5 + 0.5 * Math.sin(start) });
     for (const curve of arcCurves(pen.at, { x: 0.5, y: 0.5 }, start, sweep)) pen.draw('C', curve);
     const closed = kind === 'cut';
@@ -416,9 +412,6 @@ function dropped(
 
 // ── Lines ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
-// A route's units, hundredths of a millimeter, in points.
-const ROUTE_UNIT = 72 / 2540;
-
 // A line, a measure or a connector, whose stored route is where it runs whatever it is attached to.
 function readLine(walk: Walk, shape: XmlElement, name: string): void {
     const { deck, styles } = walk;
@@ -439,7 +432,8 @@ function readLine(walk: Walk, shape: XmlElement, name: string): void {
         return;
     }
     const stored = odfAttr(shape, 'svg:d');
-    const unit = stored ? ROUTE_UNIT : 1;
+    // A stored route counts in hundredths of a millimeter.
+    const unit = stored ? HUNDREDTH_MM_PT : 1;
     const route = stored ?? routeBetween(start, end, type === 'curve');
     const points: Point[] = [];
     svgSubpaths(route, (p) => {
@@ -456,7 +450,7 @@ function readLine(walk: Walk, shape: XmlElement, name: string): void {
     const [width, height] = [maxX - minX, maxY - minY];
     const box = { ...corner, width: width * unit * deck.scale, height: height * unit * deck.scale, angle: 0 };
     if (!onSlide(box, deck)) return;
-    const subpaths = svgSubpaths(route, (p) => ({ x: inBox(p.x - minX, width), y: inBox(p.y - minY, height) }));
+    const subpaths = svgSubpaths(route, unitBox({ x: minX, y: minY, width, height }));
     const outline = geometriesOf([{ filled: false, stroked: true, subpaths }], odfWork);
     const figure: Figure = { outline, route: type === 'curve' ? 'curved' : 'bent' };
     pushShape(walk, shape, { figure, box, paint, ends });

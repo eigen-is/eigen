@@ -5,16 +5,16 @@
 import { readableTextColor } from '@workspace/lib/constants/colors';
 import { LIGHT_EDITOR_HREF } from '@workspace/lib/html';
 import type { TextAlign, Textual, VerticalAlign } from '@workspace/lib/vector';
-import { DEFAULT_TEXT_BOX_PROPS, SLIDES_STYLE_DEFAULTS } from '@workspace/lib/vector';
+import { SLIDES_STYLE_DEFAULTS } from '@workspace/lib/vector';
 import type { XmlElement } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
 import type { OdfName } from '../../../odf/odf';
 import { odfAttr, odfElements, odfName, readColor, readLength } from '../../../odf/odf';
 import type { OdfStyles, StyleChain } from '../../../odf/styles';
 import type { TextProperties } from '../../../odf/text';
-import { AUTO_COLOR, readText, readTextProperties } from '../../../odf/text';
-import type { RunStyle } from '../text';
-import { textBody } from '../text';
+import { AUTO_COLOR, readText, readTextProperties, textAlignOf } from '../../../odf/text';
+import type { ListTag, RunStyle } from '../text';
+import { SINGLE_LINE_HEIGHT, textBody } from '../text';
 import type { DeckWalk } from './package';
 
 export type TextSource = {
@@ -33,24 +33,20 @@ export type TextSource = {
 // LibreOffice's size and side inset where no style states one.
 const DEFAULT_SIZE_PT = 18;
 const DEFAULT_SIDE_INSET_PT = 7.1;
-// A single line, as a CSS line height.
-const SINGLE_LINE_HEIGHT = DEFAULT_TEXT_BOX_PROPS.lineHeight;
 
 // A list nested deeper is of the last.
 const MAX_LEVELS = 10;
 
-const ALIGNS: ReadonlyMap<string, TextAlign> = new Map([
+const BOX_ALIGNS: ReadonlyMap<string, TextAlign> = new Map([
+    ['left', 'left'],
     ['center', 'center'],
     ['right', 'right'],
-    ['end', 'right'],
-    ['justify', 'justify'],
 ]);
 const VERTICAL_ALIGNS: ReadonlyMap<string, VerticalAlign> = new Map([
     ['middle', 'center'],
     ['bottom', 'bottom'],
 ]);
 
-type ListTag = 'ul' | 'ol';
 type Lookup = Pick<StyleChain, 'property'>;
 
 // The element's text, and its words as one line, for a title. Undefined when it shows no text.
@@ -120,12 +116,16 @@ export function textOf(
     const { mixed, ...bodyText } = read;
     if (mixed) lost('text-simplified');
 
-    const paragraph = (...names: OdfName[]) =>
-        first
-            ?.map((link) => link.property('style:paragraph-properties', ...names))
-            .find((value) => value !== undefined);
+    const paragraph: Lookup = {
+        property: (group, ...names) =>
+            first?.map((link) => link.property(group, ...names)).find((value) => value !== undefined),
+    };
     const graphic = (...names: OdfName[]) => chain.property('style:graphic-properties', ...names);
-    const boxed = graphic('draw:textarea-horizontal-align');
+    // LibreOffice sets text that names no side of its own by where its box puts it.
+    const named = !['start', 'left', undefined].includes(
+        paragraph.property('style:paragraph-properties', 'fo:text-align'),
+    );
+    const boxed = named ? undefined : BOX_ALIGNS.get(graphic('draw:textarea-horizontal-align') ?? '');
     const inset = (side: 'left' | 'right') => {
         const value = readLength(graphic(`fo:padding-${side}`, 'fo:padding'));
         return value !== undefined && value >= 0 ? value : DEFAULT_SIDE_INSET_PT;
@@ -133,13 +133,12 @@ export function textOf(
     return {
         text: {
             ...bodyText,
-            // LibreOffice sets text that names no side of its own by where its box puts it.
-            textAlign:
-                ALIGNS.get(paragraph('fo:text-align') ?? '') ??
-                (boxed === 'justify' ? undefined : ALIGNS.get(boxed ?? '')) ??
-                'left',
+            textAlign: boxed ?? textAlignOf(paragraph) ?? 'left',
             verticalAlign: VERTICAL_ALIGNS.get(graphic('draw:textarea-vertical-align') ?? '') ?? 'top',
-            lineHeight: lineHeight(paragraph('fo:line-height'), deck.scale / bodyText.fontSize),
+            lineHeight: lineHeight(
+                paragraph.property('style:paragraph-properties', 'fo:line-height'),
+                deck.scale / bodyText.fontSize,
+            ),
             padding: ((inset('left') + inset('right')) / 2) * deck.scale,
         },
         line: line.replace(/\s+/g, ' ').trim(),

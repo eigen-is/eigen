@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { FLAT_CHART_LOOK } from '@workspace/lib/charts';
 import type { ChartSpec } from '@workspace/lib/types/chart';
 import { lossCounter } from '../../lib/document/transform/protocol';
-import { addChartObject } from '../../lib/export/chart-object';
+import { addChartObject } from '../../lib/export/odf-chart';
 import type { OdfPackageFile } from '../../lib/odf/package';
 import { fileSample } from '../fixtures/odf-charts';
 

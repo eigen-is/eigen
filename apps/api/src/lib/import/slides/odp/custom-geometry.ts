@@ -2,15 +2,15 @@
 // shape's unit box, which geometriesOf turns into the paths a canvas stores. LibreOffice draws every preset and every
 // freeform of a PowerPoint file this way, and PowerPoint itself writes each shape as one.
 
-import { round4 } from '@workspace/lib/vector';
+import type { Point } from '@workspace/lib/vector';
 import type { XmlElement } from '../../../core/xml';
 import { odfAttr, odfChildren, odfWork } from '../../../odf/odf';
-import type { DrawnPath, GeometryPath, Pen, Point } from '../geometry';
-import { arcCurves, geometriesOf, inBox, subpathPen } from '../geometry';
+import type { DrawnPath, GeometryPath, Pen } from '../geometry';
+import { arcCurves, geometriesOf, subpathPen, unitBox } from '../geometry';
 import { guideValues } from './guides';
 
-// The formulas of a shape measure its size in hundredths of a millimeter.
-const UNITS_PER_POINT = 2540 / 72;
+// The unit LibreOffice draws in, a hundredth of a millimeter, in points.
+export const HUNDREDTH_MM_PT = 72 / 2540;
 
 // The box of a shape that states none, which is every one of the binary PowerPoint format.
 const DEFAULT_VIEW_BOX = '0 0 21600 21600';
@@ -52,7 +52,8 @@ export function customGeometry(
     for (const equation of odfChildren(geometry, 'draw:equation')) {
         formulas.set(odfAttr(equation, 'draw:name') ?? '', odfAttr(equation, 'draw:formula') ?? '');
     }
-    const own = { width: width * UNITS_PER_POINT, height: height * UNITS_PER_POINT };
+    // The formulas measure the shape in hundredths of a millimeter.
+    const own = { width: width / HUNDREDTH_MM_PT, height: height / HUNDREDTH_MM_PT };
     const [left = 0, top = 0, boxWidth = 0, boxHeight = 0] = numbersOf(
         odfAttr(geometry, 'svg:viewBox') ?? DEFAULT_VIEW_BOX,
     );
@@ -93,13 +94,7 @@ export function customGeometry(
             ['pi', Math.PI],
         ]),
     );
-    const boxedIn = (index: number) => {
-        const { longer } = extentsOf(index);
-        return (p: Point): Point => {
-            const x = inBox(p.x - left, longer.width);
-            return { x: mirrored ? round4(1 - x) : x, y: inBox(p.y - top, longer.height) };
-        };
-    };
+    const boxedIn = (index: number) => unitBox({ x: left, y: top, ...extentsOf(index).longer }, mirrored);
     // The values are x and y in turn, but for a command's angles, which no box is as wide as.
     const edges = [
         [String(left + viewWidth), 'right'],

@@ -15,7 +15,7 @@ import { odfAttr, odfElements, odfName, readCount } from '../../../odf/odf';
 import type { OdfPackage } from '../../../odf/package';
 import type { OdfStyles, StyleChain } from '../../../odf/styles';
 import type { TextPiece } from '../../../odf/text';
-import { readText } from '../../../odf/text';
+import { readText, textAlignOf } from '../../../odf/text';
 import { IMPORT_MESSAGES } from '../../messages';
 import type { odfPictures } from '../../odf-media';
 import { MAX_INLINE_NODES } from '../blocks';
@@ -48,7 +48,6 @@ import {
     readBreaks,
     readEdges,
     spaceBeforeOf,
-    textAlignOf,
     textLook,
 } from './styles';
 import { marginOf, readTable } from './tables';

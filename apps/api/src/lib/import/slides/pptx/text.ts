@@ -5,15 +5,15 @@
 import { bundledFont } from '@workspace/lib/constants/fonts';
 import { LIGHT_EDITOR_HREF } from '@workspace/lib/html';
 import type { Textual } from '@workspace/lib/vector';
-import { DEFAULT_TEXT_BOX_PROPS, SLIDES_STYLE_DEFAULTS, TRANSPARENT_COLOR } from '@workspace/lib/vector';
+import { SLIDES_STYLE_DEFAULTS, TRANSPARENT_COLOR } from '@workspace/lib/vector';
 import type { XmlElement } from '../../../core/xml';
 import { xmlAttr, xmlText } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
 import { ALIGN_BY_ALGN, ALIGN_BY_ANCHOR, percent } from '../../../ooxml/drawingml';
 import { A_NS, EMU_PER_POINT, emu, isOn, ooxmlElements, R_NS } from '../../../ooxml/ooxml';
 import type { Relationship } from '../../../ooxml/opc';
-import type { RunStyle } from '../text';
-import { textBody } from '../text';
+import type { ListTag, RunStyle } from '../text';
+import { SINGLE_LINE_HEIGHT, textBody } from '../text';
 import type { ShapeProperties, SlideTheme } from './inherit';
 import { charge, childOf, childrenOf, firstChildOf, prefixedAttrOf } from './lookup';
 import type { DeckWalk } from './package';
@@ -38,10 +38,8 @@ export type TextSource = {
 const DEFAULT_SIZE = 1800;
 // a:bodyPr's left and right inset where no body states one: 0.1 inch.
 const DEFAULT_SIDE_INSET = 91_440;
-// PowerPoint's single line spacing, as a CSS line height.
-const SINGLE_LINE_HEIGHT = DEFAULT_TEXT_BOX_PROPS.lineHeight;
 
-const BULLETS = new Map<string, 'ul' | 'ol' | undefined>([
+const BULLETS = new Map<string, ListTag | undefined>([
     ['buNone', undefined],
     ['buChar', 'ul'],
     ['buBlip', 'ul'],

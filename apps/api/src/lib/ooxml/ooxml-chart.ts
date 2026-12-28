@@ -31,7 +31,7 @@ import { CHART_BLANKS, CHART_VALUE_AXIS_IDS } from '@workspace/lib/types/chart';
 import { solidFill, TRANSPARENT_COLOR } from '@workspace/lib/vector';
 import { unquoteSheetName } from '@workspace/sheet/engine/a1-notation';
 import type { ChartRead, FileChart, FileSeries, FileValueAxis } from '../charts/file-chart';
-import { seriesWidths, specOf } from '../charts/file-chart';
+import { ChartRefusal, numberOf, seriesWidths, specOf, tooLarge, unsupported } from '../charts/file-chart';
 import type { XmlElement } from '../core/xml';
 import {
     hasXmlName,
@@ -127,18 +127,6 @@ export function chartCost(root: XmlElement): number {
 // The prefixes this reader understands in a Requires. A Choice that needs more, such as c14's style, falls back.
 const alternative = alternativeFor(new Set(['c', 'a', 'r']));
 
-const UNSUPPORTED = new Error('unsupported chart');
-// A chart past the spec's caps on points or series. Eigen draws its kind, so it is told apart from one it can't draw.
-const TOO_LARGE = new Error('chart too large');
-
-function unsupported(): never {
-    throw UNSUPPORTED;
-}
-
-function tooLarge(): never {
-    throw TOO_LARGE;
-}
-
 // What readChart takes beside the part: the host's colors, where the data comes from, and the EMU per px of the chart's
 // box, which its line widths are read at.
 type ChartReadOptions = { theme: DrawingTheme; data: ChartSource; emuPerPx: number };
@@ -154,10 +142,9 @@ export function readChart(root: XmlElement, { theme, data, emuPerPx }: ChartRead
         // The spec is built within the caps on what each part holds, so a spec that doesn't parse holds too much.
         return spec ? { spec, simplified: hasColumnGroups(groups) } : tooLarge();
     } catch (error) {
-        if (error !== UNSUPPORTED && error !== TOO_LARGE) throw error;
+        if (!(error instanceof ChartRefusal)) throw error;
         if (data !== 'cache') return readChart(root, { theme, data: 'cache', emuPerPx });
-        // A chart refused for its size names no kind, so its line doesn't read as a kind Eigen can't draw.
-        return { unsupported: { title, name: error === TOO_LARGE ? '' : chartName(groups) } };
+        return { unsupported: { title, name: error.tooLarge ? '' : chartName(groups) } };
     }
 }
 
@@ -900,9 +887,4 @@ function val(element: XmlElement | undefined): string | undefined {
 function nonNegativeInt(value: string | undefined): number | undefined {
     const number = value?.trim() ? Number(value) : Number.NaN;
     return Number.isInteger(number) && number >= 0 ? number : undefined;
-}
-
-function numberOf(value: string | undefined): number | null {
-    const number = value?.trim() ? Number(value) : Number.NaN;
-    return Number.isFinite(number) ? number : null;
 }

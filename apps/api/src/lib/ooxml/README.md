@@ -19,7 +19,7 @@ Each module imports only from the layers before it, with one exception: `opc.ts`
 1. `opc.ts`: a package's content types and relationships, on the parts `openXmlPackage` reads.
 2. `ooxml.ts`: the XML every format shares: namespaces, `parseOoxml`, markup compatibility, units, on/off values.
 3. `drawingml.ts`, and the format vocabularies `wordml.ts`, `spreadsheetml.ts` and `presentationml.ts`.
-4. `ooxml-chart.ts` reads a chart part, and `ooxml-chart-writer.ts` writes one. What any office file's chart says, whatever its markup, is in `../charts`: `file-chart.ts` makes the spec out of the facts a reader found, and has the words for a chart left out, and `written-chart.ts` says what a writer asks of a spec.
+4. `ooxml-chart.ts` reads a chart part, and `ooxml-chart-writer.ts` writes one. What any office file's chart says, whatever its markup, is in `../charts`: `file-chart.ts` makes the spec out of the facts a reader found, and has the words for a chart left out, and `written-chart.ts` says what a writer asks of a spec and its look.
 
 Four modules it builds on are in `../core`: `xml-package.ts` opens a zip and parses each part once under a budget, `budget.ts` is the counter that budget is kept in, `zip.ts` turns bytes into entries and back, and `parseXml` in `xml.ts` is the XML parser, which this folder calls through `parseOoxml`.
 
@@ -203,11 +203,10 @@ Signatures are as the code declares them. Types the signatures name but the modu
 
 ### ooxml-chart-writer.ts
 
-- `writeChart(spec: ChartSpec, options: ChartWriteOptions): string`: `options` holds the `look`, the `frame` (`{ width, height, emuPerPx }`, the box Eigen lays the chart out in), and for range data `ranges` and `cache`. For an embedded workbook it also holds `workbook`, the r:id of the workbook.
+- `writeChart(spec: ChartSpec, options: ChartWriteOptions): string`: `options` holds the `look`, the `frame` (`{ width, height, emuPerPx }`, the box Eigen lays the chart out in), and for range data `ranges` and `shown`, what the cells show. For an embedded workbook it also holds `workbook`, the r:id of the workbook.
 - `chartGraphicXml(rId: string): string`: the `a:graphic` a host frame shows the chart with.
 - `embeddedChartBook(spec: ChartSpec): Book | undefined`: the book of a docx's or pptx's embedded workbook, for inline data.
-- `chartLookSimplified(look, layer?): boolean`: whether the part draws the look plainer than Eigen does.
-- `chartAxesSimplified(spec): boolean`: whether Office draws the spec's value axes differently or reads them back so. `addOfficeChart` (`export/office-chart.ts`) adds a chart's part in all three formats and counts it with these two.
+- `chartAxesSimplified(spec): boolean`: whether Office draws the spec's value axes differently or reads them back so. `addOfficeChart` (`export/office-chart.ts`) adds a chart's part in all three formats and counts it with this and `chartLookSimplified` (`../charts/written-chart.ts`), whether a file draws the look plainer than Eigen does.
 
 ### wordml.ts, spreadsheetml.ts, presentationml.ts
 
