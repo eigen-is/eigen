@@ -30,7 +30,7 @@ Two rules stay as they are: the first SSO sign-in deletes the Eigen password, so
 
 ## Steps, each can ship alone
 
-No step needs a database change or a package. Together they make Eigen more flexible and leave it about as big as it is.
+No step should need a package or a database change: step 2 keeps the login system's id in the login table that exists, where SSO.md and the roadmap still expect a *migration*. The plan of step 2 has to prove that. Together they make Eigen more flexible and leave it about as big as it is.
 
 **1. A login system without a domain** (S). On the add form the domain may stay empty, with no DNS step. It only makes new members and signs them in again; an address that has an account, or one on a member domain, is refused in clear words. Other servers notice nothing. The server part was tried: 54 lines added and 32 removed, and the sign-in, identity and sharing tests passed, but for the one that demands a domain. The calendar, mail and backup tests did not run on it. With the form, the login button and the articles, 200 to 250 lines. What to know first:
 
@@ -38,7 +38,7 @@ No step needs a database change or a package. Together they make Eigen more flex
 - A former guest is refused until an admin deletes the guest account.
 - Deleting the login system deletes its logins, and adding it again finds every address taken. Until step 3 those people need a password from an admin, and the delete dialog must say so.
 
-**2. SCIM and SSO know the same person** (S–M). authentik in its default mode and Pocket ID send SCIM's `externalId` with the same value as SSO's `sub`. Eigen stores it as the login, in the table that exists, and then reaches a person by it and no longer by their domain, which today refuses even a disable once a domain is no longer proven. Only for accounts SCIM made itself, or its key could open any account. `GET /scim/v2/Users` gets a real answer, since Pocket ID finds the people to delete only there: someone deleted at Pocket ID stays active in Eigen today (read in both sources, not run). With Entra the two ids differ, and today's way by address stays.
+**2. SCIM and SSO know the same person** (S–M). authentik in its default mode and Pocket ID send SCIM's `externalId` with the same value as SSO's `sub`. Eigen stores it as the login, in the table that exists, and then reaches a person by it and no longer by their domain, which today refuses even a disable once a domain is no longer proven. SCIM writes that login only on an account it made itself, or its key could open any account; one that SSO made has its login already, and SCIM may only find it by that. With two providers, the plan must say whose login SCIM writes. `GET /scim/v2/Users` would get a real answer, since Pocket ID finds the people to delete only there: someone deleted at Pocket ID stays active in Eigen today (read in both sources, not run). SSO.md keeps that list empty so that the key can't read who is on the server, so this is question 6 below. With Entra the two ids differ, and today's way by address stays.
 
 **3. Connect instead of "Allow SSO"** (M). The password, typed at that moment, plus a sign-in at the login system. Then the DNS record, member domains, the delete of all guests on a domain, Allow SSO for people with a password, and the password at a promotion go: an estimated 230 lines in and 490 out. The library part was tried and works. What it can't do without:
 
@@ -50,6 +50,8 @@ No step needs a database change or a package. Together they make Eigen more flex
 
 On a domain that was proven and isn't the mail domain, an address without an account can then be a guest's again, and an old share to it opens for whoever receives mail there.
 
+Step 3 also ends the roadmap's row "The owner adds a member domain by hand", as member domains go.
+
 **Beside these**: a switch that hides the password form (S), with a way in left for the owner ([SSO.md](../SSO.md#what-we-could-add-next)).
 
 ## Questions for the owner
@@ -59,6 +61,8 @@ On a domain that was proven and isn't the mail domain, an address without an acc
 3. **May the DNS record go?** It proves you hold the domain, not that the login system is honest. *Advice: yes, in step 3, with the member domains it is there for.*
 4. **Should a guest who becomes a member keep their shares?** Eigen would have to change shares in other people's homes, about 200 lines. *Advice: not until a second server asks.*
 5. **Should the login system decide who is owner or admin?** #81 asks for it. A mistake there gives away the server. *Advice: no; Connect gives them SSO on the owner account.*
+
+6. **May the SCIM key read who is on the server?** Without it Pocket ID can't switch off someone it deleted. *Advice: yes, but only the people SCIM or SSO made.*
 
 ## Not checked
 
