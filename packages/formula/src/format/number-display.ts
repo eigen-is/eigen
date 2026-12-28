@@ -5,7 +5,17 @@
 // a document or a slide formats a tick as the sheet does.
 
 import type { FormatOptions } from 'numfmt';
-import { format, formatColor, getFormatInfo, getLocale, listLocales } from 'numfmt';
+import {
+    format,
+    formatColor,
+    getFormatInfo,
+    getLocale,
+    listLocales,
+    TOKEN_BREAK,
+    TOKEN_CONDITION,
+    TOKEN_TEXT,
+    tokenize,
+} from 'numfmt';
 import type { FormulaError } from '../values/errors';
 
 export type { Token as FormatToken } from 'numfmt';
@@ -29,6 +39,9 @@ const NAMED_COLORS: Readonly<Record<string, string>> = {
     white: '#ffffff',
     yellow: '#ffff00',
 };
+
+// A condition with two semicolons after it. numfmt's tokenize takes microseconds, so no other format goes through it.
+const MAY_HIDE_CONDITION = /\[[<>=].*;.*;/s;
 
 // General is Excel's default-width General (1.23457E+11). The common formats, such as General, 0.00 and ;;;, answer here
 // without numfmt: a call of it costs about half a microsecond, and the painter calls per cell.
@@ -87,7 +100,7 @@ export function numberDisplay(value: Shown, fa = 'General'): string {
 export function numberColor(value: Shown, fa = 'General'): string | undefined {
     if (!fa.includes('[')) return undefined;
     try {
-        const color = formatColor(fa, plain(value), DAYS);
+        const color = formatColor(withNegativeSection(fa), plain(value), DAYS);
         // numfmt gives a name, or the hex of a numbered color such as [Color 10].
         return typeof color === 'string' ? (NAMED_COLORS[color] ?? color) : undefined;
     } catch {
@@ -141,7 +154,24 @@ function formatted(value: Shown, fa: string): string {
 }
 
 function shown(fa: string, value: Shown): string {
-    return format(fa, plain(value), DAYS);
+    return format(withNegativeSection(fa), plain(value), DAYS);
+}
+
+// In a format of three number sections where only the first states a condition, such as [>100]0;"b"0;"c"0, Excel shows a
+// number below zero in the second and any other in the third. numfmt needs that condition written out.
+function withNegativeSection(fa: string): string {
+    if (!MAY_HIDE_CONDITION.test(fa)) return fa;
+    const sections = [{ start: 0, types: new Set<string>() }];
+    let end = 0;
+    for (const { type, raw } of tokenize(fa)) {
+        end += raw.length;
+        if (type === TOKEN_BREAK) sections.push({ start: end, types: new Set() });
+        else sections.at(-1)?.types.add(type);
+    }
+    const [first, second, third] = sections;
+    if (!first?.types.has(TOKEN_CONDITION) || !second || !third) return fa;
+    if (second.types.has(TOKEN_CONDITION) || third.types.has(TOKEN_TEXT)) return fa;
+    return `${fa.slice(0, second.start)}[<0]${fa.slice(second.start)}`;
 }
 
 // An error as its text, which is how numfmt reads one.
