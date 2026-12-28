@@ -64,7 +64,7 @@ export type Item =
 
 const INDENT_TOLERANCE = 60;
 
-export function buildBlocks(raw: Item[]): JSONContent[] {
+export function assembleBlocks(raw: Item[]): JSONContent[] {
     const items = attachFloatsAndCaptions(joinDeletedMarks(raw));
     assignQuotes(items);
     return buildLevel(items, 0);

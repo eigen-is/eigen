@@ -7,8 +7,7 @@ import { readHexColor } from '@workspace/lib/constants/colors';
 import type { Border } from '@workspace/lib/docs/eigendoc';
 import { borderValue, ptToPx, readFigureAttrs, TEXT_BOX_INSET, TEXT_BOX_MIN_SIDE } from '@workspace/lib/docs/eigendoc';
 import type { XmlElement } from '../../../core/xml';
-import { placedBox, readFill, readStroke } from '../../../odf/drawing';
-import type { OdfName } from '../../../odf/odf';
+import { graphic, placedBox, readFill, readStroke, rectangleCorners, textTurn } from '../../../odf/drawing';
 import { odfAttr, odfChild, odfElements, odfName, readLength } from '../../../odf/odf';
 import type { StyleChain } from '../../../odf/styles';
 import { inlineText, isInFlowFigure } from '../figures';
@@ -77,8 +76,6 @@ function captionedFigure([head, ...lines]: Block[]): JSONContent | undefined {
 // `simplified` says that the box draws in a way Eigen's own can't.
 type Look = BoxLook & { simplified: boolean };
 
-const graphic = (chain: StyleChain, ...names: OdfName[]) => chain.property('style:graphic-properties', ...names);
-
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 
 function frameLook(reader: Reader, frame: XmlElement, box: XmlElement, chain: StyleChain, room: number): Look {
@@ -101,16 +98,11 @@ function frameLook(reader: Reader, frame: XmlElement, box: XmlElement, chain: St
     };
 }
 
-// The rectangles LibreOffice names, and those it takes from Word.
-const RECTANGLES = new Set(['rectangle', 'ooxml-rect', 'mso-spt202', 'round-rectangle', 'ooxml-roundRect']);
-const ROUND = new Set(['round-rectangle', 'ooxml-roundRect']);
-
 function shapeLook(reader: Reader, shape: XmlElement, chain: StyleChain, room: number): Look {
     const geometry = odfChild(shape, 'draw:enhanced-geometry');
-    const type = geometry && odfAttr(geometry, 'draw:type');
+    const corners = odfName(shape) === 'draw:rect' ? 'straight' : geometry && rectangleCorners(geometry);
     const stroke = readStroke(chain, reader.styles, 'solid');
     const grows = graphic(chain, 'draw:auto-grow-height') === 'true';
-    const isRectangle = odfName(shape) === 'draw:rect' || RECTANGLES.has(type ?? '');
     return {
         ...sidesOf(odfAttr(shape, 'svg:width'), grows ? undefined : odfAttr(shape, 'svg:height'), room),
         fill: paintOf(reader, chain, 'solid'),
@@ -119,8 +111,8 @@ function shapeLook(reader: Reader, shape: XmlElement, chain: StyleChain, room: n
             : null,
         ...paddingOf(chain, null),
         verticalAlign: alignOf(chain),
-        rounded: ROUND.has(type ?? '') || isRound(shape),
-        simplified: !isRectangle || isTurned(shape, chain),
+        rounded: corners === 'curved' || isRound(shape),
+        simplified: !corners || isTurned(shape, chain),
     };
 }
 
@@ -158,4 +150,4 @@ const isRound = (box: XmlElement) => (readLength(odfAttr(box, 'draw:corner-radiu
 
 const isTurned = (drawing: XmlElement, chain: StyleChain) =>
     Math.round(placedBox(drawing, { width: 0, height: 0 })?.box.angle ?? 0) % 360 !== 0 ||
-    /^(tb|bt)/.test(graphic(chain, 'style:writing-mode') ?? '');
+    textTurn(drawing, chain) !== 0;

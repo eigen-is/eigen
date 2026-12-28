@@ -20,7 +20,7 @@ import { useFace } from './fonts';
 import type { Context } from './package';
 import type { Block, Paragraph, RightTab } from './paragraphs';
 import type { RunProps } from './runs';
-import { fieldEnd, fieldStart, rPrXml, textXml } from './runs';
+import { fieldEndXml, fieldStartXml, rPrXml, textXml } from './runs';
 
 // A heading's first paragraph holds its bookmark, as Word puts one around the heading's text.
 export function withBookmark(blocks: Block[], number: number): Block[] {
@@ -61,11 +61,11 @@ export function tableOfContentsBlocks(node: JSONContent, context: Context): Bloc
         if (level > levels) return [];
         const name = tocBookmark(index + 1);
         const style: StyleId = `TOC${level}`;
-        const page = pageNumbers ? `<w:r><w:tab/></w:r>${fieldStart(`PAGEREF ${name} \\h`)}${fieldEnd()}` : '';
+        const page = pageNumbers ? `<w:r><w:tab/></w:r>${fieldStartXml(`PAGEREF ${name} \\h`)}${fieldEndXml()}` : '';
         const runs = `<w:hyperlink w:anchor="${name}" w:history="1"><w:r>${rPr}${textXml(text)}</w:r>${page}</w:hyperlink>`;
         return [{ props: { style, rightTab }, runs }];
     });
-    const open = fieldStart(tocInstruction(levels, pageNumbers), { dirty: true });
+    const open = fieldStartXml(tocInstruction(levels, pageNumbers), { dirty: true });
     const [first = { props: {}, runs: `<w:r>${textXml(NO_TOC_ENTRIES)}</w:r>` }, ...rest] = entries;
     return [
         {
@@ -74,7 +74,7 @@ export function tableOfContentsBlocks(node: JSONContent, context: Context): Bloc
             runs: open + first.runs,
         },
         ...rest,
-        { props: {}, runs: fieldEnd(), closes: '</w:sdtContent></w:sdt>' },
+        { props: {}, runs: fieldEndXml(), closes: '</w:sdtContent></w:sdt>' },
     ];
 }
 

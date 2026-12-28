@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
 import { QUOTE_LOOK } from '../../../../lib/document/looks';
 import type { Item, ParagraphItem } from '../../../../lib/import/doc/docx/assemble';
-import { buildBlocks } from '../../../../lib/import/doc/docx/assemble';
+import { assembleBlocks } from '../../../../lib/import/doc/docx/assemble';
 
 // Items in, blocks out: the assembly rules without XML.
 
@@ -48,7 +48,7 @@ function outline(node: JSONContent): string {
     return children.length > 0 ? `${node.type}[${children.map(outline).join(' | ')}]` : (node.type ?? '');
 }
 
-const assembled = (items: Item[]) => buildBlocks(items).map(outline);
+const assembled = (items: Item[]) => assembleBlocks(items).map(outline);
 
 describe('lists', () => {
     test('items nest by level within one list and keep counting after a nested one', () => {
@@ -229,7 +229,7 @@ describe('floats', () => {
     test("a float anchored in a numbered heading follows the heading's number", () => {
         const heading = para('2. ', { role: { kind: 'heading', level: 1 }, labelled: true });
         heading.inlines.push({ type: 'text', text: 'Results' });
-        const [block] = buildBlocks([{ kind: 'float', figure }, heading]);
+        const [block] = assembleBlocks([{ kind: 'float', figure }, heading]);
         expect(block?.content?.map((node) => (node.type === 'text' ? node.text : node.type))).toEqual([
             '2. ',
             'figure',

@@ -103,7 +103,7 @@ const TOO_LARGE = { status: 413, message: IMPORT_MESSAGES.docx.tooLarge };
 // note again for each reference fails at once.
 const MAX_STORIES = 20;
 const storiesBuilt = (read: () => unknown) =>
-    countCalls(MAX_STORIES, (count) => count(spyOn(assemble, 'buildBlocks')), read);
+    countCalls(MAX_STORIES, (count) => count(spyOn(assemble, 'assembleBlocks')), read);
 const storiesRefused = (docx: ArrayBuffer) =>
     storiesBuilt(async () => expect(await rejection(() => docxToPmJson(Buffer.from(docx)))).toMatchObject(TOO_LARGE));
 

@@ -28,7 +28,7 @@ import { floatSide } from '../figures';
 import type { BoxLook } from '../text-boxes';
 import { meanPadding, textBoxNode } from '../text-boxes';
 import type { Item } from './assemble';
-import { buildBlocks } from './assemble';
+import { assembleBlocks } from './assemble';
 import { descendants, extentOf, loneGraphic, roundedInt, vmlPx, vmlStyle } from './package';
 import type { Reader, Scope } from './paragraphs';
 
@@ -94,7 +94,7 @@ export function readTextBox(
         verticalAlign: boxAlign(bodyPr && xmlAttr(bodyPr, '', 'anchor')),
         rounded: preset === 'roundRect',
     };
-    return textBoxNode(buildBlocks(items), look, layout, simplified, reader.lost);
+    return textBoxNode(assembleBlocks(items), look, layout, simplified, reader.lost);
 }
 
 // The width a wps box is stored at, and draws at: its extent's, capped at `room` and held between a box's least and
@@ -167,7 +167,7 @@ export function readVmlTextBox(
         verticalAlign: VML_TEXT_ANCHORS.get((css.get('v-text-anchor') ?? '').split('-')[0] ?? '') ?? null,
         rounded: shape.local === 'roundrect',
     };
-    return textBoxNode(buildBlocks(items), look, layout, false, reader.lost);
+    return textBoxNode(assembleBlocks(items), look, layout, false, reader.lost);
 }
 
 // A VML color as #rrggbb, from a hex or a CSS name, without the theme slot Word writes after it, as in `black [3213]`.

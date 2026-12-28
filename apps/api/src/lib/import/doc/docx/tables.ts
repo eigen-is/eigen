@@ -18,7 +18,7 @@ import type { CellAttrs } from '../table-cells';
 import { hoistAlignment, storedFill, storedSide } from '../table-cells';
 import { columnWidths, fillerCell, fittedColumns, MAX_MERGED_ROWS } from '../table-grid';
 import type { Item, ParagraphItem } from './assemble';
-import { buildBlocks } from './assemble';
+import { assembleBlocks } from './assemble';
 import { onOff, roundedInt, twipsOf, w, wChild } from './package';
 import type { Reader, Scope } from './paragraphs';
 import { readBlocks, WRAPPERS } from './paragraphs';
@@ -166,7 +166,7 @@ export function readTable(reader: Reader, table: XmlElement, scope: Scope): Item
                     : cellItems(cell, rowIndex, colwidth, row.cells.slice(index + 1).flatMap(cellContent)).filter(
                           (item) => item.kind !== 'para' || !item.empty,
                       );
-            const content = buildBlocks([...own, ...past]);
+            const content = assembleBlocks([...own, ...past]);
             const type = header || isMarkedHeader(reader, cell) ? 'tableHeader' : 'tableCell';
             const outer = {
                 top: rowIndex === 0,

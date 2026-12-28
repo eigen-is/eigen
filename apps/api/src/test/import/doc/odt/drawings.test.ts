@@ -293,6 +293,7 @@ describe('captions', () => {
 
 describe('text boxes', () => {
     const FRAME = `<draw:text-box fo:min-height="1in">${p('b')}</draw:text-box>`;
+    const OFFICE_RECTANGLE = 'M 0 0 L 21600 0 21600 21600 0 21600 Z N';
     const custom = (type: string) => `${p('b')}<draw:enhanced-geometry draw:type="${type}"/>`;
     const looks = ({ attrs = {} }: JSONContent) => {
         const { width, height, fill, outline, paddingX, paddingY, verticalAlign, rounded } = attrs;
@@ -342,7 +343,21 @@ describe('text boxes', () => {
             {},
             false,
         ],
+        [
+            'a rectangle Word names no preset of',
+            custom(`non-primitive" svg:viewBox="0 0 21600 21600" draw:enhanced-path="${OFFICE_RECTANGLE}`),
+            'draw:stroke="none"',
+            { height: 48 },
+            false,
+        ],
         ['a star', custom('star5'), 'draw:stroke="none"', { height: 48 }, true],
+        [
+            'a shape whose text is turned by an angle of its own',
+            custom('ooxml-rect" draw:text-rotate-angle="-270'),
+            'draw:stroke="none"',
+            { height: 48 },
+            true,
+        ],
     ])('%s', (_name, content, properties, expected, simplified) => {
         const element = content.includes('enhanced') ? 'custom-shape' : 'frame';
         const attributes = 'draw:style-name="S" svg:width="2in" svg:height="0.5in"';
@@ -369,6 +384,7 @@ describe('text boxes', () => {
     test.each([
         ['turned', 'draw:transform="rotate (0.5)"', '', FRAME],
         ['with its text turned', '', 'style:writing-mode="tb-rl"', FRAME],
+        ["with its text turned in LibreOffice's own way", '', 'loext:writing-mode="bt-lr"', FRAME],
         [
             'that hands its text on',
             '',
