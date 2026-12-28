@@ -1,18 +1,15 @@
 // A document file's figures as the doc holds them, whatever its format: the size of a picture off the size the file draws
-// it at, the side a float wraps on, the figure an unpainted box holds, and the place of one in front of or behind the
-// text. The document readers call these for each drawing they bring in, and placeAnchors on the blocks they built.
+// it at, the side a float wraps on, the paragraphs that hold figures alone, and the place of one in front of or behind
+// the text. The document readers call these for each drawing they bring in, and placeAnchors on the blocks they built.
 
 import type { JSONContent } from '@tiptap/core';
-import type { FigureAttrs, FigureFrameAttrs, NormalStyle } from '@workspace/lib/docs/eigendoc';
+import type { FigureAttrs, NormalStyle } from '@workspace/lib/docs/eigendoc';
 import {
     fitFrame,
-    heightAtWidth,
     isFigureFrameNode,
     isPositioned,
-    MAX_PAPER_PX,
     PROSE_TEXTBLOCKS,
     readFigureFrameAttrs,
-    readFrameSide,
 } from '@workspace/lib/docs/eigendoc';
 import { readStoredEquation } from '../../document/equation';
 import { anchorIndentPx, anchorPaddingPx, LIST_LEVEL, QUOTE_LOOK } from '../../document/looks';
@@ -32,30 +29,6 @@ export function pictureSize(
         width: Math.min(columnPx, Math.max(1, Math.round(fitted.width))),
         height: height ? Math.max(1, Math.round(fitted.height)) : null,
     };
-}
-
-// The figure or chart an unpainted box holds, at the box's place and width, in px, and in its own shape. A picture of no
-// known size takes its height once it loads.
-export function figureInBox(
-    figure: JSONContent,
-    layout: FigureFrameAttrs,
-    boxWidth: number | undefined,
-    caption: string | null,
-): JSONContent {
-    const { attrs } = figure;
-    if (boxWidth === undefined) return { ...figure, attrs: { ...attrs, ...layout, caption } };
-    const ownWidth = readFrameSide(attrs?.['width']);
-    const ownHeight = readFrameSide(attrs?.['height']);
-    const own = ownWidth && ownHeight ? { width: ownWidth, height: ownHeight } : undefined;
-    // A tall node at the box's width could be taller than the largest paper, so it gets only the width that keeps it
-    // within that height.
-    const width = own ? Math.min(boxWidth, (own.width * MAX_PAPER_PX) / own.height) : boxWidth;
-    const height = own ? heightAtWidth(own, width) : null;
-    const size = {
-        width: readFrameSide(Math.round(width)),
-        height: readFrameSide(height && Math.max(1, Math.round(height))),
-    };
-    return { ...figure, attrs: { ...attrs, ...layout, ...size, caption } };
 }
 
 // The body's figures in front of or behind the text, which the reader placed as Word does, from the text column and
@@ -141,6 +114,14 @@ export function inlineText(nodes: JSONContent[]): string {
         if (part) spaceNext = equation;
     }
     return text;
+}
+
+// Where an alignment puts a drawing `width` wide in an area, from its start, in the unit of both. One of a width not yet
+// known sits at the start, as aligned left, so it can't overhang the area's end.
+export function alignedIn(align: string, area: number, width: number | undefined): number {
+    if (width === undefined) return 0;
+    if (align === 'center') return (area - width) / 2;
+    return align === 'right' || align === 'outside' ? area - width : 0;
 }
 
 // The side a floating drawing or table wraps on: the one its alignment names, where it names one, else the half of the

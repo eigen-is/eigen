@@ -5,7 +5,14 @@
 import type { JSONContent } from '@tiptap/core';
 import { CHART_DEFAULT_SIZE, CHART_MAX_SIDE, newChartSpecParts } from '@workspace/lib/charts';
 import type { FigureAttrs, FigureFrameAttrs } from '@workspace/lib/docs/eigendoc';
-import { isFigureFrameNode, mmToPx, pageTwips } from '@workspace/lib/docs/eigendoc';
+import {
+    heightAtWidth,
+    isFigureFrameNode,
+    MAX_PAPER_PX,
+    mmToPx,
+    pageTwips,
+    readFrameSide,
+} from '@workspace/lib/docs/eigendoc';
 import { normalizeAngle } from '@workspace/lib/vector';
 import type { ChartPartRead } from '../../../charts/file-chart';
 import { CHART_NOT_IMPORTED, droppedChart } from '../../../charts/file-chart';
@@ -33,7 +40,7 @@ import { chartCost, chartPart, readChart, readChartPartLook } from '../../../oox
 import { EMU_PER_TWIP, FLOATING_WRAPS } from '../../../ooxml/wordml';
 import { IMAGE_TYPES, mediaPart, PICTURE_NOT_IMPORTED } from '../../media';
 import { declaredImageType } from '../../office-media';
-import { figureInBox, floatSide, inlineText, isFigureOnly, pictureSize, UNSIZED } from '../figures';
+import { alignedIn, floatSide, inlineText, isFigureOnly, pictureSize, UNSIZED } from '../figures';
 import type { Item, ParagraphItem } from './assemble';
 import { isCaptionLike, paraOf } from './assemble';
 import { descendants, extentOf, loneGraphic, roundedInt, vmlPx, vmlStyle, wordAlternative } from './package';
@@ -264,6 +271,30 @@ function cropAndFlips(
     return { crop: drawn, flipH: flipped('flipH'), flipV: flipped('flipV') };
 }
 
+// The figure or chart an unpainted box holds, at the box's place and width, in px, and in its own shape. A picture of no
+// known size takes its height once it loads.
+function figureInBox(
+    figure: JSONContent,
+    layout: FigureFrameAttrs,
+    boxWidth: number | undefined,
+    caption: string | null,
+): JSONContent {
+    const { attrs } = figure;
+    if (boxWidth === undefined) return { ...figure, attrs: { ...attrs, ...layout, caption } };
+    const ownWidth = readFrameSide(attrs?.['width']);
+    const ownHeight = readFrameSide(attrs?.['height']);
+    const own = ownWidth && ownHeight ? { width: ownWidth, height: ownHeight } : undefined;
+    // A tall node at the box's width could be taller than the largest paper, so it gets only the width that keeps it
+    // within that height.
+    const width = own ? Math.min(boxWidth, (own.width * MAX_PAPER_PX) / own.height) : boxWidth;
+    const height = own ? heightAtWidth(own, width) : null;
+    const size = {
+        width: readFrameSide(Math.round(width)),
+        height: readFrameSide(height && Math.max(1, Math.round(height))),
+    };
+    return { ...figure, attrs: { ...attrs, ...layout, ...size, caption } };
+}
+
 const NOT_IMPORTED: DocxChart = { title: '', dropped: [CHART_NOT_IMPORTED] };
 
 // How much a drawing's groups scale what they hold, on each axis.
@@ -470,14 +501,6 @@ function areaOf(reader: Reader, relativeFrom: string | undefined): { start: numb
         };
     if (AREA_AT_COLUMN_END.has(relativeFrom ?? '')) return { start: column, width: margin.right * EMU_PER_TWIP };
     return { start: 0, width: column };
-}
-
-// Where an alignment puts a drawing `cx` wide in an area, from its start. One of a width not yet known sits at the
-// start, as aligned left, so it can't overhang the area's end.
-function alignedIn(align: string, area: number, cx: number | undefined): number {
-    if (cx === undefined) return 0;
-    if (align === 'center') return (area - cx) / 2;
-    return align === 'right' || align === 'outside' ? area - cx : 0;
 }
 
 // The vertical offset from the paragraph's first line, in px; none for one Word counts from another area. Word counts
