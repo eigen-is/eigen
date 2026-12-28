@@ -1,5 +1,9 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
+import { costRatio } from '@workspace/lib/test/cost-ratio';
+import { countCalls } from '@workspace/lib/test/count-calls';
+import * as xml from '../../../../lib/core/xml';
 import { xmlElements } from '../../../../lib/core/xml';
+import { MAX_PACKAGE_XML_BYTES } from '../../../../lib/core/xml-package';
 import { BATCH_BYTES, MAX_ELEMENTS, readBudget } from '../../../../lib/import/sheets/batches';
 import { readContent } from '../../../../lib/import/sheets/ods/package';
 import { odfAttr, odfChild, odfChildren } from '../../../../lib/odf/odf';
@@ -65,8 +69,20 @@ describe('rows cut out of the bytes', () => {
         const own = `<t:table ${ns}><t:table-row t:style-name="a"/></t:table>`;
         expect(rowNames(contentXml(own))).toEqual([['a']]);
         // A prefix bound on the table and used in a row that the root's prefix names.
-        const mixed = `<table:table xmlns:x="urn:x"><table:table-row ${named('b')}><x:y/></table:table-row></table:table>`;
-        expect(rowNames(contentXml(mixed))).toEqual([['b']]);
+        for (const space of [' ', '\n', '\t']) {
+            const mixed = `<table:table${space}xmlns:x="urn:x"><table:table-row ${named('b')}><x:y/></table:table-row></table:table>`;
+            expect(rowNames(contentXml(mixed))).toEqual([['b']]);
+        }
+    });
+
+    test('a text full of what looks like a declaration costs what any text does', async () => {
+        const read = (word: string) => {
+            const xml = contentXml(table(row('', named('a'))) + word.repeat(40_000));
+            return { run: () => Array.from({ length: 50 }, () => rowNames(xml)) };
+        };
+        expect(rowNames(contentXml(`${table(row('', named('a')))} xmlns`))).toEqual([['a']]);
+        // About 1, and 100 when each is looked back from.
+        expect(await costRatio(read(' xmlns'), read(' space'))).toBeLessThan(10);
     });
 
     test('a mark a file writes itself gives no rows twice', () => {
@@ -85,15 +101,44 @@ describe('rows cut out of the bytes', () => {
         );
     });
 
-    test('many short runs share a batch', () => {
+    test('many short runs share a batch, charged a mark for each', () => {
         const count = 2000;
         const xml = contentXml(Array.from({ length: count }, () => table(row(cell()))).join(''));
+        const rowsWithin = (elements: number) => {
+            const budget = readBudget(TOO_LARGE);
+            budget.elements.charge(MAX_ELEMENTS - elements);
+            const { tables, rowsAt } = contentOf(xml, budget);
+            return tables.flatMap((each) => xmlElements(each).flatMap((child) => [...rowsAt(child)]));
+        };
+        // Each row's two elements and its mark, and one root for the batch.
+        const needed = 3 * count + 1;
+        expect(rowsWithin(needed)).toHaveLength(count);
+        expect(() => rowsWithin(needed - 1)).toThrow(TOO_LARGE);
+    });
+
+    test.each([
+        ['what is left without the rows', table(row(cell())), 100],
+        [
+            'a file that is not cut',
+            `<table:table xmlns:x="urn:x">${row(cell('', 'x'.repeat(10_000)))}</table:table>`,
+            5000,
+        ],
+    ])('%s is charged before it is parsed', (_name, body, left) => {
         const budget = readBudget(TOO_LARGE);
-        // Room for each row's two elements, and a mark per run with one root for each batch: a batch per run would
-        // need a root for each.
-        budget.elements.charge(MAX_ELEMENTS - 2 * count - count - 2);
-        const { tables, rowsAt } = contentOf(xml, budget);
-        expect(tables.flatMap((each) => xmlElements(each).flatMap((child) => [...rowsAt(child)]))).toHaveLength(count);
+        budget.chargeWhole(new Uint8Array(MAX_PACKAGE_XML_BYTES - left));
+        expect(() => contentOf(contentXml(body), budget)).toThrow(TOO_LARGE);
+    });
+
+    test('a long start of the file is parsed with few batches', async () => {
+        const rows = row(cell('', 'x'.repeat(BATCH_BYTES / 2))).repeat(16);
+        const long = contentXml(table(rows)).replace('?>', `?><!--${'y'.repeat(4 * BATCH_BYTES)}-->`);
+        const parsed = await countCalls(
+            10 * long.length,
+            (count) => count(spyOn(xml, 'parseXml'), ([input]) => input.length),
+            () => expect(rowNames(long)).toEqual([Array.from({ length: 16 })]),
+        );
+        // Twice its length and what is left without the rows; a batch each megabyte parses four times it.
+        expect(parsed).toBeLessThan(2.5 * long.length);
     });
 
     test('a file of more elements than the budget is refused before they are parsed', () => {

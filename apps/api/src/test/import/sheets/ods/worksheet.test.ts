@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test';
+import { costRatio } from '@workspace/lib/test/cost-ratio';
+import { parseXml } from '../../../../lib/core/xml';
+import { rowsOf } from '../../../../lib/import/sheets/ods/worksheet';
+import { namespaceDeclarations } from '../../../../lib/odf/odf';
 import { lineAt } from '../../../fixtures/imported-sheets';
 import { cell, float, readParts, row, table } from '../../../fixtures/ods';
+import { present } from '../../../wait-test-helpers';
 
 const column = (name: string, width: string) =>
     `<style:style style:name="${name}" style:family="table-column"><style:table-column-properties style:column-width="${width}"/></style:style>`;
@@ -82,6 +87,19 @@ describe('rows', () => {
             1,
             undefined,
         ]);
+    });
+
+    test('cost the same however deep their group stands', async () => {
+        const read = (depth: number) => {
+            const group = (tag: string) => `<${tag}table:table-row-group>`.repeat(depth);
+            const xml = `<r${namespaceDeclarations(['table'])}>${group('')}${row('').repeat(20_000)}${group('/')}</r>`;
+            const root = present(parseXml(xml), 'a table');
+            const rows = () => [...rowsOf(root, { root, rowsAt: (element) => [element] })];
+            expect(rows()).toHaveLength(20_000);
+            return { run: () => Array.from({ length: 20 }, rows) };
+        };
+        // About 1, and 60 when a row passes through every group it stands in.
+        expect(await costRatio(read(250), read(1))).toBeLessThan(8);
     });
 
     test('come in order out of their groups and header blocks', () => {

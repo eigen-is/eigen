@@ -158,7 +158,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 ### data-styles.ts
 
 - `dataStyle(code): ((name) => string) | undefined`: what `use('N', …)` of a style pool takes. None for a code OpenDocument can't say, such as native digits.
-- `numberFormatOf(style, named): string | undefined`: the code, `named` being `OdfStyles.dataStyle`. None for a style with a part no code has, such as a quarter. The caller checks the code's length and that numfmt can show it.
+- `numberFormats(named): (style) => string | undefined`: the code of a data style, `named` being `OdfStyles.dataStyle`. A style that others pick by a condition is read once. None for a style with a part no code has, such as a quarter, or longer than Excel's 255 characters. The caller checks that numfmt can show it.
 
 ### drawing.ts
 
@@ -176,7 +176,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 - `packagePath` returns nothing for a link that leaves the package, so nothing is ever fetched and no path climbs out.
 - A `text:s` is charged to the caller's budget before its spaces are made.
 - `odfAttr` reads a value past 4,096 characters as absent, since a value of megabytes is legal XML in a file of a few KB and a style's is read again wherever it is worn. In 2,591 real files no value is over 432 characters but formulas, links, texts, conditions, cell ranges and the points and paths of a shape. A reader asks `odfLongAttr` for those, once an element.
-- A style is linked to the one it builds on, and keeps the answer to each question it was asked. So one huge parent, or a chain of thousands, is searched once a question however many styles build on it, and a loop reads as what the styles in it say. `StyleChain.styles` lists 32 at most.
+- A style is linked to the one it builds on, and keeps the answer to each question it was asked. So one huge parent, or a chain of thousands, is searched once a question however many styles build on it, and a loop reads as what the styles in it say. `StyleChain.styles` lists 32 at most, and a reader that goes through them itself asks each style once too, as `odsLooks` does.
 
 ## What it does not do
 

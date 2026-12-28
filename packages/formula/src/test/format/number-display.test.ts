@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { format, formatColor } from 'numfmt';
-import { formatKind, formatLanguage, numberColor, numberDisplay, numberFormatError } from '../../format';
+import {
+    formatKind,
+    formatLanguage,
+    formatLanguageNumbers,
+    numberColor,
+    numberDisplay,
+    numberFormatError,
+} from '../../format';
 import { valueAsText } from '../../format/number-display';
 import { NA } from '../../values/errors';
 import { grouped, seeded, typedDecimal } from './typed-decimal';
@@ -398,4 +405,28 @@ test.each([
     ['', undefined],
 ])('the locale %p of a format is the language %p', (locale, language) => {
     expect(formatLanguage(locale)).toBe(language);
+});
+
+test.each([
+    ['en-US', '409'],
+    ['en-GB', '809'],
+    ['nl-NL', '413'],
+    ['nl-BE', '413'],
+    ['de-CH', '807'],
+    ['fr-FR', '40C'],
+    ['pt-BR', '416'],
+    ['nb-NO', '414'],
+    ['nl', '413'],
+    ['en-NZ', undefined],
+    ['xx-YY', undefined],
+])('the language %p has the number %p', (tag, number) => {
+    expect(formatLanguageNumbers()(tag)).toBe(number);
+});
+
+test('a language’s number shows its days and months', () => {
+    const numberOf = formatLanguageNumbers();
+    for (const tag of ['fr-FR', 'nb-NO', 'pt-PT', 'ja-JP'])
+        expect(numberDisplay(45_000, `[$-${numberOf(tag)}]dddd d MMMM`)).toBe(
+            numberDisplay(45_000, `[$-${tag}]dddd d MMMM`),
+        );
 });

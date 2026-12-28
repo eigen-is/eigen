@@ -56,6 +56,14 @@ describe('the rows of a sheet', () => {
         ]);
     });
 
+    test('the cells under merges side by side are one element', () => {
+        const rows = rowsOf({ cells: { F1: 1 }, merges: ['A1:A4', 'B2:B5', 'C3:C6'] });
+        expect(rows.slice(2, 4)).toEqual([
+            '<table:table-row><table:covered-table-cell table:number-columns-repeated="2"/><table:table-cell table:number-columns-spanned="1" table:number-rows-spanned="4"/></table:table-row>',
+            '<table:table-row><table:covered-table-cell table:number-columns-repeated="3"/></table:table-row>',
+        ]);
+    });
+
     test('are handed over in pieces, none much larger than a batch', () => {
         const text = 'x'.repeat(BATCH_CHARS / 100);
         const cells = Object.fromEntries(Array.from({ length: 250 }, (_, row) => [`A${row + 1}`, text]));

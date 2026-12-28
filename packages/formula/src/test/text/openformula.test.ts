@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { costRatio } from '../../../../lib/src/test/cost-ratio';
 import { EXCEL_2007_FUNCTIONS, EXCEL_FUTURE_FUNCTIONS } from '../../functions/excel-names';
 import { FUNCTIONS } from '../../functions/library';
 import type { FormulaNode } from '../../text';
@@ -142,6 +143,18 @@ describe('what other programs write', () => {
         ['nothing', 'of:='],
     ])('%s does not read', (_what, text) => {
         expect(bar(text)).toBe('syntax');
+    });
+
+    test('a bracket that never ends costs what one that does', async () => {
+        const parsed = (text: string) => () => {
+            for (let i = 0; i < 20_000; i++) parseOpenFormula(text, 0, 0, findSheet);
+        };
+        const quotes = "'".repeat(25);
+        expect(bar(`of:=[${quotes}`)).toBe('syntax');
+        // About 1.5, and 35 when a pair of quotes reads two ways.
+        expect(await costRatio({ run: parsed(`of:=[${quotes}`) }, { run: parsed(`of:=[${quotes}'.A1]`) })).toBeLessThan(
+            7,
+        );
     });
 
     test('a formula far too deep is refused', () => {
