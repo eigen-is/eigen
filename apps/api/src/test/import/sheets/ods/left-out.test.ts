@@ -8,14 +8,13 @@ const link = '<text:p><text:a>site</text:a></text:p>';
 const map = (style: string) => `<style:map style:condition="cell-content()&gt;5" style:apply-style-name="${style}"/>`;
 
 test.each([
-    ['a picture in a cell', { body: table(row(cellOf(frame(PICTURE)))) }, { 'images-dropped': 1 }],
     [
         'an object beside the rows, which holds a picture of itself',
         { body: table(`<table:shapes>${frame(`<draw:object/>${PICTURE}`)}</table:shapes>${row(float(1))}`) },
         { 'objects-dropped': 1 },
     ],
     [
-        'a drawing in a group',
+        'pictures in a group',
         { body: table(row(cellOf(`<draw:g>${frame(PICTURE)}${frame(PICTURE)}</draw:g>`))) },
         { 'images-dropped': 2 },
     ],

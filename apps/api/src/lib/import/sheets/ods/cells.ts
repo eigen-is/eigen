@@ -38,7 +38,7 @@ type GridContext = {
     stored(formula: string, row: number, column: number, plain: boolean): string | undefined;
     // Whether a cell holding this stored key keeps the value it came with, whatever cell is edited.
     fixed(key: string): boolean;
-    // Called once for a frame that holds an object, however often its cell repeats.
+    // Called once for a frame that holds an object or a picture, however often its cell repeats.
     onObject(placed: ObjectFrame): void;
     lost: Lost;
 };

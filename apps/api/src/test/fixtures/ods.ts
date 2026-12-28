@@ -7,6 +7,7 @@ import type { ZipWriteEntry } from '../../lib/core/zip';
 import { openZip, writeZip } from '../../lib/core/zip';
 import type { TransformWarning } from '../../lib/document/transform/protocol';
 import { lossCounter } from '../../lib/document/transform/protocol';
+import type { PackageMedia } from '../../lib/export/export-image';
 import { writeOds } from '../../lib/export/sheets/ods/to-ods';
 import { readOds } from '../../lib/import/sheets/ods/from-ods';
 import type { OdfPrefix } from '../../lib/odf/odf';
@@ -86,9 +87,9 @@ export const cellStyle = (name: string, properties: string, attributes = '') =>
 export const filled = (name: string, color: string) =>
     cellStyle(name, `<style:table-cell-properties fo:background-color="${color}"/>`);
 
-export function exportOds(book: Book): { bytes: Uint8Array; warnings: TransformWarning[] } {
+export function exportOds(book: Book, media: PackageMedia[] = []): { bytes: Uint8Array; warnings: TransformWarning[] } {
     const losses = lossCounter();
-    const bytes = writeOds(book, { title: '', lost: losses.lost });
+    const bytes = writeOds(book, { title: '', media, lost: losses.lost });
     return { bytes, warnings: losses.warnings() };
 }
 

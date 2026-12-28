@@ -34,8 +34,8 @@ export type OdsStyles = {
     // One that `fits` its text is measured again by a program that opens the file.
     row(px: number, fits: boolean): string;
     table(isShown: boolean): string;
-    // The frame of a chart.
-    frame(): string;
+    // The frame of a chart or a picture, with what the picture's look adds.
+    frame(properties?: string): string;
     // The fonts the styles name, which the file must declare.
     fonts(): string[];
     xml(): string;
@@ -120,7 +120,7 @@ export function odsStyles(lost: Lost): OdsStyles {
                 (name) =>
                     `<style:style style:name="${name}" style:family="table" style:master-page-name="${PLAIN}"><style:table-properties table:display="${isShown}"/></style:style>`,
             ),
-        frame: () => plainFrameStyle(pool),
+        frame: (properties) => plainFrameStyle(pool, properties),
         fonts: () => [...fonts],
         xml: pool.xml,
     };
