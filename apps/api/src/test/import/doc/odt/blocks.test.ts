@@ -60,7 +60,7 @@ describe('code', () => {
                 'a<draw:frame svg:width="1in" svg:height="1in"><draw:text-box><text:p>b</text:p></draw:text-box></draw:frame>',
                 'Preformatted_20_Text',
             ),
-            'p[t{a}] p[b]',
+            'p[t{a}textBox[p[b]]]',
         ],
     ])('%s', (_name, body, expected) => {
         expect(shape(body, LOOKS)).toBe(expected);

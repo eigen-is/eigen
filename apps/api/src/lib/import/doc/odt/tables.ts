@@ -4,13 +4,12 @@
 // where the table's margin puts it.
 
 import type { JSONContent } from '@tiptap/core';
-import type { Border, BorderStyle } from '@workspace/lib/docs/eigendoc';
-import { CELL_BORDER_SIDES, fitBorderPx, pagePx, ptToPx, twipsToPt } from '@workspace/lib/docs/eigendoc';
+import { CELL_BORDER_SIDES, pagePx, ptToPx, twipsToPt } from '@workspace/lib/docs/eigendoc';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
 import { TABLE_CELL_PADDING } from '../../../document/looks';
 import type { OdfName } from '../../../odf/odf';
-import { odfAttr, odfElements, odfName, readBorder, readCount, readLength, readShare } from '../../../odf/odf';
+import { odfAttr, odfElements, odfName, readCount, readLength, readShare } from '../../../odf/odf';
 import { IMPORT_MESSAGES } from '../../messages';
 import { MAX_DOC_WEIGHT, SLOTS_PER_UNIT, sizeOf } from '../blocks';
 import { hexColor, isFill } from '../colors';
@@ -19,6 +18,7 @@ import { hoistAlignment, storedFill, storedSide } from '../table-cells';
 import { columnWidths, fillerCell, fittedColumns, MAX_MERGED_ROWS } from '../table-grid';
 import type { Reader, Scope } from './paragraphs';
 import { readFlow, scopeInside } from './paragraphs';
+import { borderOf } from './styles';
 
 // Each table nests three nodes deep, and deep nesting overflows the transform process's stack.
 const MAX_TABLE_DEPTH = 8;
@@ -187,25 +187,6 @@ function readRow(
         for (const each of repeated(reader, element, name, cell, sizeOf(content).weight)) cells.push(each);
     }
     return cells;
-}
-
-// Any other style, such as a 3-D one, is a solid line.
-const BORDER_STYLES = new Map<string, BorderStyle>([
-    ['dotted', 'dotted'],
-    ['dashed', 'dashed'],
-    ['fine-dashed', 'dashed'],
-    ['dash-dot', 'dashed'],
-    ['dash-dot-dot', 'dashed'],
-    ['double', 'double'],
-    ['double-thin', 'double'],
-]);
-
-function borderOf(value: string | undefined): Border {
-    const line = readBorder(value);
-    if (!line) return 'none';
-    // Word writes its half a point as 0.0069in, and it has no finer step than an eighth.
-    const width = fitBorderPx(ptToPx(Math.round(line.width * 8) / 8));
-    return { width, style: BORDER_STYLES.get(line.style) ?? 'solid', color: line.color };
 }
 
 const CELL_PADDING_PX = ptToPx(twipsToPt(2 * TABLE_CELL_PADDING.horizontal));

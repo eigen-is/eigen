@@ -47,6 +47,9 @@ export type StyleCounts = {
     reached(level: number): number | undefined;
 };
 
+// The levels LibreOffice's lists have.
+export const LIST_LEVELS = 10;
+
 export type ListCounts = (style: string | undefined) => StyleCounts;
 
 export function listCounts(): ListCounts {

@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test';
+import type { JSONContent } from '@tiptap/core';
 import { CHART_DEFAULT_SIZE, CHART_MAX_SIDE, readChartSpec } from '@workspace/lib/charts';
 import { markedJpeg } from '../../../fixtures/marked-jpeg';
 import type { OdtParts } from '../../../fixtures/odf';
-import { readParts, shapeOf } from '../../../fixtures/odf';
+import { readParts, shapeOf, shapeOfParts } from '../../../fixtures/odf';
 import { cell, chartContent, chartEntry, chartFile, chartTable, row, series } from '../../../fixtures/odf-charts';
 
 const PNG = Buffer.from(
@@ -15,18 +16,40 @@ const files = [
 ];
 const AUTOMATIC = [
     '<style:style style:name="Middle" style:family="paragraph"><style:paragraph-properties fo:text-align="center"/></style:style>',
-    '<style:style style:name="Cut" style:family="graphic"><style:graphic-properties fo:clip="rect(0cm, 1cm, 0cm, 0cm)"/></style:style>',
-    '<style:style style:name="Whole" style:family="graphic"><style:graphic-properties fo:clip="rect(0cm, 0cm, 0cm, 0cm)"/></style:style>',
+    '<style:style style:name="Low" style:family="paragraph"><style:paragraph-properties fo:margin-top="30pt"/></style:style>',
+    '<style:style style:name="Small" style:family="text"><style:text-properties fo:font-size="8pt"/></style:style>',
 ].join('');
+const COMMON = [
+    '<style:style style:name="Caption" style:family="paragraph"/>',
+    '<style:style style:name="Drawing" style:family="paragraph" style:parent-style-name="Caption"/>',
+].join('');
+const styled = (properties: string, name = 'S') =>
+    `<style:style style:name="${name}" style:family="graphic"><style:graphic-properties ${properties}/></style:style>`;
 const image = (href: string) => `<draw:image xlink:href="${href}"/>`;
 const frame = (content: string, attributes = 'svg:width="1in" svg:height="0.5in"') =>
     `<draw:frame ${attributes}>${content}</draw:frame>`;
 const p = (content: string, style = '') => `<text:p text:style-name="${style}">${content}</text:p>`;
 
 function read(body: string, parts: OdtParts = {}) {
-    const { doc, media, warnings } = readParts({ body, automatic: AUTOMATIC, files, ...parts });
+    const { doc, media, warnings } = readParts({ body, automatic: AUTOMATIC, common: COMMON, files, ...parts });
     return { shape: shapeOf(doc.toJSON()), media, warnings };
 }
+
+// The figures, charts and text boxes in document order.
+function nodesOf(body: string, own: string) {
+    const { doc, warnings } = readParts({ body, automatic: AUTOMATIC + own, files });
+    const nodes: JSONContent[] = [];
+    doc.descendants((node) => {
+        if (['figure', 'chart', 'textBox'].includes(node.type.name)) nodes.push(node.toJSON());
+    });
+    return { nodes, warnings };
+}
+
+// Without what is unset.
+const set = (attrs: Record<string, unknown>) =>
+    Object.fromEntries(
+        Object.entries(attrs).filter(([, value]) => value !== null && value !== undefined && value !== ''),
+    );
 
 describe('pictures', () => {
     test.each([
@@ -45,7 +68,6 @@ describe('pictures', () => {
             p(`<draw:g><draw:a xlink:href="https://eigen.is">${frame(image('Pictures/a.png'))}</draw:a></draw:g>`),
             'p[<left 96x48>]',
         ],
-        ['uncropped', p(frame(image('Pictures/a.png'), 'svg:width="1in" draw:style-name="Whole"')), 'p[<left 96x?>]'],
     ])('%s', (_name, body, shape) => {
         const result = read(body);
         expect(result.shape).toBe(shape);
@@ -73,9 +95,260 @@ describe('pictures', () => {
         expect(read(p(frame(image('Pictures/a.png'))).repeat(2)).media.length).toBe(1);
     });
 
-    test('a crop is counted, as the whole picture shows', () => {
-        const { warnings } = read(p(frame(image('Pictures/a.png'), 'svg:width="1in" draw:style-name="Cut"')));
+    // The picture is a point each way. A frame turned half around draws both flips, and only a mirror goes before the cut.
+    test.each<[string, string, string, Record<string, unknown>]>([
+        ['no cut', 'fo:clip="rect(0cm, 0cm, 0cm, 0cm)"', '', {}],
+        ['a cut', 'fo:clip="rect(0pt, 0.1875pt, 0pt, 0.375pt)"', '', { crop: '0.5 0 0.25 0' }],
+        ['a side left alone', 'fo:clip="rect(auto, 0.1875pt, auto, auto)"', '', { crop: '0 0 0.25 0' }],
+        ['a mirror', 'style:mirror="horizontal"', '', { flipH: true }],
+        ['a mirror upside down', 'style:mirror="vertical"', '', { flipV: true }],
+        ['both mirrors', 'style:mirror="horizontal vertical"', '', { flipH: true, flipV: true }],
+        [
+            'a cut on what a mirror draws',
+            'style:mirror="horizontal" fo:clip="rect(0pt, 0.1875pt, 0pt, 0.375pt)"',
+            '',
+            { crop: '0.25 0 0.5 0', flipH: true },
+        ],
+        [
+            'half a turn',
+            'fo:clip="rect(0pt, 0.1875pt, 0pt, 0.375pt)"',
+            'draw:transform="rotate (3.14159265358979) translate (2in 2in)"',
+            { crop: '0.5 0 0.25 0', flipH: true, flipV: true },
+        ],
+    ])('%s', (_name, properties, transform, expected) => {
+        const attributes = `svg:width="1in" svg:height="0.5in" draw:style-name="S" text:anchor-type="as-char" ${transform}`;
+        const result = nodesOf(p(frame(image('Pictures/a.png'), attributes)), styled(properties));
+        const { crop, flipH, flipV } = result.nodes[0]?.attrs ?? {};
+        expect(set({ crop, flipH, flipV })).toEqual(expected);
+        expect(result.warnings).toEqual([]);
+    });
+
+    test.each([
+        ['on a frame of no known height', 'rect(0pt, 0.1875pt, 0pt, 0pt)', 'svg:width="1in"'],
+        ['that leaves nothing', 'rect(0pt, 9in, 0pt, 0pt)', 'svg:width="1in" svg:height="1in"'],
+    ])('a cut %s is counted, as the whole picture shows', (_name, clip, size) => {
+        const body = p(frame(image('Pictures/a.png'), `${size} draw:style-name="S"`));
+        const { nodes, warnings } = nodesOf(body, styled(`fo:clip="${clip}"`));
+        expect(nodes[0]?.attrs?.['crop']).toBeFalsy();
         expect(warnings).toEqual([{ code: 'crops-dropped', count: 1 }]);
+    });
+});
+
+describe('where a drawing stands', () => {
+    const wrap = (value: string, rest = '') => `style:wrap="${value}" ${rest}`;
+    const from = (x: string) => `style:horizontal-pos="${x}" style:horizontal-rel="paragraph"`;
+    // The 20 mm of a page without styles, in px.
+    const MARGIN = 76;
+    const over = `${wrap('run-through')} ${from('from-left')} style:vertical-pos="from-top"`;
+    const hung = (properties: string, place = 'svg:x="1in" svg:y="1in"', style = '') => {
+        const attributes = `svg:width="1in" svg:height="0.5in" draw:style-name="S" ${place}`;
+        const anchor = place.includes('anchor-type') ? '' : ' text:anchor-type="paragraph"';
+        return nodesOf(p(`a${frame(image('Pictures/a.png'), attributes + anchor)}`, style), styled(properties));
+    };
+
+    test.each<[string, string, Record<string, unknown>]>([
+        ['text on its right', wrap('right'), { layout: 'wrap-left' }],
+        ['text on its left', wrap('left'), { layout: 'wrap-right' }],
+        ['text around it, at the right', wrap('parallel', from('right')), { layout: 'wrap-right' }],
+        ['text around it, on the first half', wrap('dynamic', from('from-left')), { layout: 'wrap-left' }],
+        ['none beside it, in the middle', wrap('none', from('center')), { alignment: 'center' }],
+        ['none beside it, on the first half', wrap('none', from('from-left')), { alignment: 'left' }],
+        [
+            'text under it',
+            `${over} style:vertical-rel="paragraph-content"`,
+            { layout: 'front', offsetX: 96, offsetY: 96 },
+        ],
+        [
+            'text over it',
+            `${over} style:vertical-rel="line" style:run-through="background"`,
+            { layout: 'behind', offsetX: 96, offsetY: 96 },
+        ],
+        [
+            'a place on the page across, and none down',
+            `${over} style:horizontal-rel="page" style:vertical-rel="page"`.replace(from('from-left'), ''),
+            { layout: 'front', offsetX: 96 - MARGIN, offsetY: 0 },
+        ],
+    ])('%s', (_name, properties, expected) => {
+        const [{ attrs = {} } = {}] = hung(properties).nodes;
+        const { layout, alignment, offsetX, offsetY } = attrs;
+        // An alignment beside a layout is the default one.
+        const place = expected['alignment'] ? { alignment } : { layout: layout === 'block' ? null : layout };
+        expect(set({ ...place, offsetX, offsetY })).toEqual(expected);
+    });
+
+    test('one counted from the space above its paragraph stands that much higher', () => {
+        const down = (relative: string) =>
+            hung(`${over} style:vertical-rel="${relative}"`, undefined, 'Low').nodes[0]?.attrs?.['offsetY'];
+        // The doc counts from the paragraph's box, which holds its 40 px of space.
+        expect([down('paragraph'), down('paragraph-content')]).toEqual([96, 136]);
+    });
+
+    test('one past the paper is held to it', () => {
+        const across = (x: string) =>
+            hung(`${over} style:vertical-rel="line"`, `svg:x="${x}" svg:y="0in"`).nodes[0]?.attrs?.['offsetX'];
+        const [first, last] = [across('-900in'), across('900in')].map(Number);
+        expect(first).toBeLessThan(0);
+        // A4 at 96 px an inch, less the picture's own.
+        expect(last - first).toBeCloseTo(794 - 96, -1);
+    });
+
+    test.each([
+        [
+            'a table',
+            `<table:table><table:table-row><table:table-cell>`,
+            '</table:table-cell></table:table-row></table:table>',
+        ],
+        ['a text box', '<text:p>a<draw:frame><draw:text-box>', '</draw:text-box></draw:frame></text:p>'],
+    ])('nothing in %s is over the text', (_name, open, close) => {
+        const inner = p(
+            `a${frame(image('Pictures/a.png'), 'draw:style-name="S" text:anchor-type="paragraph" svg:width="1in" svg:height="1in"')}`,
+        );
+        const { nodes } = nodesOf(open + inner + close, styled(over));
+        expect(nodes.find(({ type }) => type === 'figure')?.attrs).toMatchObject({ layout: 'block', offsetX: null });
+    });
+
+    test('the pictures of a group, which would stack, stand in the line', () => {
+        const picture = frame(image('Pictures/a.png'));
+        const group = `<draw:g draw:style-name="S" text:anchor-type="paragraph">${picture}${picture}</draw:g>`;
+        const { nodes } = nodesOf(p(`a${group}`), styled(over));
+        expect(nodes.map(({ attrs }) => attrs?.['layout'])).toEqual(['block', 'block']);
+    });
+
+    test('one of the first page counts from its text, and one of a later page stands in the line', () => {
+        const paged = (number: number) => {
+            const place = `text:anchor-type="page" text:anchor-page-number="${number}" draw:style-name="S" svg:x="2in" svg:y="3in" svg:width="1in" svg:height="1in"`;
+            const { nodes } = nodesOf(frame(image('Pictures/a.png'), place) + p('a'), styled(wrap('run-through')));
+            return nodes[0]?.attrs;
+        };
+        expect(paged(1)).toMatchObject({ layout: 'front', offsetX: 192 - MARGIN, offsetY: 288 - MARGIN });
+        expect(paged(3)).toMatchObject({ layout: 'block' });
+    });
+});
+
+describe('captions', () => {
+    const boxed = (content: string, attributes = '') =>
+        frame(`<draw:text-box>${content}</draw:text-box>`, `svg:width="1in" ${attributes}`);
+    const picture = frame(image('Pictures/a.png'), 'text:anchor-type="as-char" svg:width="1in" svg:height="0.5in"');
+    const small = '<text:span text:style-name="Small">b</text:span>';
+
+    test.each([
+        ['in a frame, beside it', p(boxed(p(`${picture}b`, 'Drawing'))), 'p[<left 96x48 "b">]'],
+        ['in a frame, below it', p(boxed(p(picture) + p('b', 'Caption'))), 'p[<left 96x48 "b">]'],
+        [
+            'in a frame, in small print of two lines',
+            p(boxed(p(picture) + p(small).repeat(2))),
+            'p[<left 96x48 "b\nb">]',
+        ],
+        ['none in its frame', p(boxed(p(picture)), 'Middle'), 'p[<center 96x48>]'],
+        ['in the next paragraph', p(picture) + p('b', 'Drawing'), 'p[<left 96x48 "b">]'],
+        ['in a group', p(`<draw:g>${picture}${boxed(p('b', 'Caption'))}</draw:g>`), 'p[<left 96x48 "b">]'],
+        ['in the next paragraph, which is no caption', p(picture) + p('b'), 'p[<left 96x48>] p[b]'],
+        ['two in a row', p(picture) + p('b', 'Caption').repeat(2), 'p[<left 96x48 "b">] p[b]'],
+        ['one that holds a picture', p(picture) + p(`b${picture}`, 'Caption'), 'p[<left 96x48>] p[b<center 96x48>]'],
+        [
+            'a picture in the caption of a frame',
+            p(boxed(p(picture) + p(`b${picture}`, 'Caption'))),
+            'p[textBox[p[<left 96x48>] p[b<center 96x48>]]]',
+        ],
+        ['after a table', `<table:table/>${p('b', 'Caption')}`, 'p[b]'],
+        ['text in a frame that is no caption', p(boxed(p(picture) + p('b'))), 'p[textBox[p[<left 96x48>] p[b]]]'],
+    ])('%s', (_name, body, shape) => {
+        const result = read(body);
+        expect(result.shape).toBe(shape);
+        expect(result.warnings).toEqual([]);
+    });
+
+    test('a painted frame around a picture is a box', () => {
+        const { shape } = read(p(boxed(p(picture), 'draw:style-name="S"')), {
+            automatic: AUTOMATIC + styled('fo:border="1pt solid #ff0000"'),
+        });
+        expect(shape).toBe('p[textBox[p[<left 96x48>]]]');
+    });
+});
+
+describe('text boxes', () => {
+    const FRAME = `<draw:text-box fo:min-height="1in">${p('b')}</draw:text-box>`;
+    const custom = (type: string) => `${p('b')}<draw:enhanced-geometry draw:type="${type}"/>`;
+    const looks = ({ attrs = {} }: JSONContent) => {
+        const { width, height, fill, outline, paddingX, paddingY, verticalAlign, rounded } = attrs;
+        return set({ width, height, fill, outline, paddingX, paddingY, verticalAlign, rounded: rounded || null });
+    };
+
+    test.each<[string, string, string, Record<string, unknown>, boolean]>([
+        [
+            'a frame, whose border and fill are its own',
+            FRAME,
+            'fo:border="1.5pt dashed #ff0000" fo:background-color="#00ff00" fo:padding="3pt" draw:textarea-vertical-align="middle"',
+            {
+                height: 96,
+                fill: '#00ff00',
+                outline: '2px dashed #ff0000',
+                paddingX: 4,
+                paddingY: 4,
+                verticalAlign: 'middle',
+            },
+            false,
+        ],
+        [
+            'a frame of no border, padding or height',
+            FRAME.replace('1in', '0pt'),
+            'fo:border="none" draw:fill="none"',
+            { paddingX: 0, paddingY: 0 },
+            false,
+        ],
+        [
+            'a frame whose sides differ',
+            FRAME,
+            'fo:border-top="1pt solid #ff0000" fo:padding="0.1in 0.1in"',
+            { height: 96, paddingX: 0, paddingY: 0 },
+            true,
+        ],
+        [
+            'a rounded shape',
+            custom('round-rectangle'),
+            'draw:fill="solid" draw:fill-color="#00ff00" svg:stroke-color="#ff0000" svg:stroke-width="1.5pt"',
+            { height: 48, fill: '#00ff00', outline: '2px solid #ff0000', rounded: true },
+            false,
+        ],
+        [
+            'a shape that grows with its text',
+            custom('ooxml-rect'),
+            'draw:stroke="none" draw:auto-grow-height="true"',
+            {},
+            false,
+        ],
+        ['a star', custom('star5'), 'draw:stroke="none"', { height: 48 }, true],
+    ])('%s', (_name, content, properties, expected, simplified) => {
+        const element = content.includes('enhanced') ? 'custom-shape' : 'frame';
+        const attributes = 'draw:style-name="S" svg:width="2in" svg:height="0.5in"';
+        const body = p(`a<draw:${element} ${attributes}>${content}</draw:${element}>`);
+        const { nodes, warnings } = nodesOf(body, styled(properties));
+        expect(nodes.map(looks)).toEqual([{ width: 192, ...expected }]);
+        expect(warnings).toEqual(simplified ? [{ code: 'text-simplified', count: 1 }] : []);
+    });
+
+    test.each([
+        ['turned', 'draw:transform="rotate (0.5)"', ''],
+        ['with its text turned', '', 'style:writing-mode="tb-rl"'],
+    ])('one %s stands upright, and is counted', (_name, attributes, properties) => {
+        const body = p(frame(FRAME, `svg:width="1in" svg:height="1in" draw:style-name="S" ${attributes}`));
+        const { nodes, warnings } = nodesOf(body, styled(properties));
+        expect(nodes.length).toBe(1);
+        expect(warnings).toEqual([{ code: 'text-simplified', count: 1 }]);
+    });
+
+    test('one in another is its text, and one in a header follows its line', () => {
+        const nested = p(frame(`<draw:text-box>${p(`a${frame(FRAME)}`)}</draw:text-box>`));
+        const result = read(nested);
+        expect(result.shape).toBe('p[textBox[p[a] p[b]]]');
+        expect(result.warnings).toEqual([{ code: 'text-simplified', count: 1 }]);
+        expect(shapeOfParts({ body: p(`x<draw:g>${frame(FRAME)}${frame(FRAME)}</draw:g>`) })).toBe('p[x] p[b] p[b]');
+    });
+
+    test('its text is light on a dark fill of the box, not of what is around it', () => {
+        const body = p(frame(FRAME, 'draw:style-name="S"'));
+        const { nodes } = nodesOf(body, styled('draw:fill="solid" draw:fill-color="#000000"'));
+        expect(JSON.stringify(nodes[0]?.content)).toContain('"color":"#ffffff"');
     });
 });
 
@@ -96,24 +369,6 @@ describe('a picture left out leaves a line and is counted', () => {
 
 describe('other drawings', () => {
     test.each([
-        [
-            'a text box gives its paragraphs',
-            p(`a${frame(`<draw:text-box>${p('b')}${p('c')}</draw:text-box>`)}`),
-            'p[a] p[b] p[c]',
-            'text-simplified',
-        ],
-        [
-            'a paragraph that only held one goes',
-            p(frame(`<draw:text-box>${p('b')}</draw:text-box>`)),
-            'p[b]',
-            'text-simplified',
-        ],
-        [
-            'a shape gives its text',
-            p(`a<draw:custom-shape>${p('b')}<draw:enhanced-geometry/></draw:custom-shape>`),
-            'p[a] p[b]',
-            'text-simplified',
-        ],
         [
             'a chart is left out',
             p(`a${frame(`<draw:object xlink:href="./Object 1"/>${image('Pictures/a.png')}`)}`),

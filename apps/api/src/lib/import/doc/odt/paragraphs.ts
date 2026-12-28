@@ -4,7 +4,7 @@
 
 import type { JSONContent } from '@tiptap/core';
 import type { PageSetup } from '@workspace/lib/docs/eigendoc';
-import { isFigureFrameNode } from '@workspace/lib/docs/eigendoc';
+import { isFigureFrameNode, ptToPx } from '@workspace/lib/docs/eigendoc';
 import type { Budget } from '../../../core/budget';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
@@ -16,26 +16,38 @@ import type { OdfPackage } from '../../../odf/package';
 import type { OdfStyles, StyleChain } from '../../../odf/styles';
 import type { TextPiece } from '../../../odf/text';
 import { readText } from '../../../odf/text';
-import type { MediaFiles } from '../../media';
 import { IMPORT_MESSAGES } from '../../messages';
+import type { odfPictures } from '../../odf-media';
 import { MAX_INLINE_NODES } from '../blocks';
 import { isLightNeutral, markColor } from '../colors';
-import { dropOwn } from '../marks';
+import { isFigureOnly, isFrameOnly, isInFlowFigure } from '../figures';
+import { dropOwn, isSmallPrint } from '../marks';
 import { openingCheckbox, trimStart } from '../tasks';
 import type { Block, ParagraphBlock } from './assemble';
-import { assembleBlocks, isPageBreak, placePageBreak, placeTable, placeTask, quoteBlock, quoteOf } from './assemble';
+import {
+    assembleBlocks,
+    captionOf,
+    isPageBreak,
+    placePageBreak,
+    placeTable,
+    placeTask,
+    quoteBlock,
+    quoteOf,
+} from './assemble';
 import { readDrawing } from './drawings';
 import type { ListCounts, ListLevel, StyleCounts } from './numbering';
-import { labelOf, readListLevel, startOf } from './numbering';
+import { LIST_LEVELS, labelOf, readListLevel, startOf } from './numbering';
 import { FIELDS, readInlines } from './runs';
 import type { Edges, Normal, Place, Role, TextLook } from './styles';
 import {
     firstStated,
+    fontSizeOf,
     formatAttrs,
     isBodySized,
     paragraphRole,
     readBreaks,
     readEdges,
+    spaceBeforeOf,
     textAlignOf,
     textLook,
 } from './styles';
@@ -44,7 +56,7 @@ import { marginOf, readTable } from './tables';
 export type Reader = {
     pkg: OdfPackage;
     styles: OdfStyles;
-    files: MediaFiles;
+    picture: ReturnType<typeof odfPictures>;
     counts: ListCounts;
     // The numbers the headings have reached.
     outline: StyleCounts;
@@ -58,14 +70,17 @@ export type Reader = {
     lost: LossCounter['lost'];
 };
 
-// Whether a flow is the document's or a header's or footer's, the tables and the flows of any kind around it, and the
-// width in px and the fill of the cell that holds it.
+// Whether a flow is the document's or a header's or footer's, the tables and the flows of any kind around it, the width in
+// px and the fill of the cell or box that holds it, whether that is a text box or a frame, and the space in px before the
+// paragraph a drawing hangs from.
 export type Scope = {
     story: 'body' | 'band';
     tables: number;
     flows: number;
     room: number | undefined;
     fill?: string;
+    box?: true;
+    spaceBefore?: number;
 };
 
 // Each flow hands its blocks to the one around it, so every level costs a file its whole length again. Real files stop
@@ -84,9 +99,7 @@ type Around = { level: number; style: string | undefined; text: number; continue
 
 const TOP: Around = { level: 0, style: undefined, text: 0, continues: false };
 
-// A deeper list is read as its paragraphs: LibreOffice has no more levels.
-const MAX_LIST_LEVEL = 10;
-
+// A deeper list is read as its paragraphs.
 const UNDRAWN: ListLevel = { type: '', start: 1, text: 0 };
 
 // The nodes no list of the doc holds.
@@ -146,7 +159,7 @@ export function readBlocks(
             const figures: JSONContent[] = [];
             const after: Block[] = [];
             readDrawing(reader, element, figures, after, scope);
-            if (figures.length > 0) into.push({ kind: 'block', node: figureParagraph(figures, null), quote: 0 });
+            if (figures.length > 0) into.push({ kind: 'block', node: figureParagraph(figures, null, {}), quote: 0 });
             for (const block of after) into.push(block);
         } else if (INDEXES.has(name)) {
             // Eigen reads no table of contents from an odt yet, so its entries stand as text.
@@ -169,7 +182,9 @@ function readParagraph(reader: Reader, element: XmlElement, into: Block[], scope
     // An item's text takes its look from the list.
     const fill = place.edge === undefined ? undefined : edges.fill;
     const code = codeOf(reader, pieces, textLook(chain, role, reader.normal.style), role, fill);
-    if (role.type === 'spacer' && pieces.length === 0) into.push({ kind: 'spacer', quote: role.quote });
+    // Its break ends what floats beside the text above.
+    if (role.type === 'spacer' && pieces.every(({ kind }) => kind === 'break'))
+        into.push({ kind: 'spacer', quote: role.quote });
     else if (code === undefined) readTextblock(reader, element, { chain, edges, pieces, role }, into, scope, place);
     else pushCode(code, role, edges, into);
     if (paged && edges.breaks.after) placePageBreak(role.quote, into);
@@ -192,7 +207,11 @@ function readTextblock(
         SIZED.has(stated.type) && place.edge === 0 && !label && isBodySized(pieces, chain, normal.style.size);
     const role: Role =
         isBody || stated.type === 'codeBlock' || stated.type === 'spacer' ? { ...stated, type: 'paragraph' } : stated;
-    const { inlines, after } = readInlines(reader, pieces, textLook(chain, role, normal.style), scope);
+    const look = textLook(chain, role, normal.style);
+    const { inlines, after } = readInlines(reader, pieces, look, {
+        ...scope,
+        spaceBefore: ptToPx(spaceBeforeOf(chain)),
+    });
     if (label) inlines.unshift({ type: 'text', text: label });
     if (inlines.length > MAX_INLINE_NODES) throw new ApiError(413, IMPORT_MESSAGES.odt.tooLarge);
     const task = takeCheckbox(inlines);
@@ -200,18 +219,25 @@ function readTextblock(
     const shown = inlines.filter((node) => node.type !== 'text' || node.text?.trim());
     // A paragraph that only anchors a text box draws an empty line, which its text now fills.
     if (inlines.length > 0 || after.length === 0) {
-        const figures = shown.length > 0 && shown.every(({ type }) => isFigureFrameNode(type));
         // An empty heading is the blank line the file draws, not one of a heading's height, and a task is no heading.
         const isPlain = role.type === 'heading' && (shown.length === 0 || task !== undefined);
         const type = isPlain ? 'paragraph' : role.type;
         const at = task === undefined ? place : { ...place, free: false, edge: undefined };
         const attrs = { ...(type === 'heading' && { level: role.level }), ...formatAttrs(chain, role, at, normal) };
-        const node = figures
-            ? figureParagraph(inlines, textAlignOf(chain))
+        const node = isFrameOnly(inlines)
+            ? figureParagraph(inlines, textAlignOf(chain), attrs)
             : edges.ruled && shown.length === 0 && after.length === 0
               ? { type: 'horizontalRule' }
               : { type, attrs, ...(inlines.length > 0 && { content: inlines }) };
-        const block: ParagraphBlock = { kind: 'block', node, quote: role.quote, task };
+        const isSmall = () =>
+            pieces.every(
+                (piece) =>
+                    piece.kind !== 'text' ||
+                    isSmallPrint(fontSizeOf({ ...look.around, ...piece.properties }), normal.style.size),
+            );
+        const caption = type === 'paragraph' && task === undefined && (role.caption || (scope.box && isSmall()));
+        const block: ParagraphBlock = { kind: 'block', node, quote: role.quote, task, ...(caption && { caption }) };
+        if (role.caption && after.length === 0 && takesCaption(into.at(-1), block)) return;
         if (task === undefined || place.edge === undefined) into.push(block);
         else placeTask(block, task, into);
     }
@@ -262,7 +288,7 @@ function outlineLabel(reader: Reader, element: XmlElement, chain: StyleChain, { 
     if (odfAttr(element, 'text:is-list-header') === 'true') return '';
     if (firstStated(chain, 'style:list-style-name') !== undefined) return '';
     const { styles, outline } = reader;
-    const level = readCount(odfAttr(element, 'text:outline-level'), MAX_LIST_LEVEL);
+    const level = readCount(odfAttr(element, 'text:outline-level'), LIST_LEVELS);
     const style = styles.outlineLevel(level);
     if (!style) return '';
     const start = startOf(style) ?? 1;
@@ -292,14 +318,33 @@ function dropDoneLook(node: JSONContent): void {
 
 // A figure or a chart alone in its paragraph stands where the paragraph's text would, but for one with a side of its
 // own.
-function figureParagraph(inlines: JSONContent[], textAlign: string | null): JSONContent {
+function figureParagraph(
+    inlines: JSONContent[],
+    textAlign: string | null,
+    { spaceBefore, spaceAfter, indentLeft, indentRight }: Record<string, string | number | null>,
+): JSONContent {
     const alignment = textAlign === 'center' || textAlign === 'right' ? textAlign : 'left';
     return {
         type: 'paragraph',
+        attrs: { spaceBefore, spaceAfter, indentLeft, indentRight },
         content: inlines.map((node) =>
-            isFigureFrameNode(node.type) ? { ...node, attrs: { alignment, ...node.attrs } } : node,
+            isFigureFrameNode(node.type) && !node.attrs?.['layout']
+                ? { ...node, attrs: { alignment, ...node.attrs } }
+                : node,
         ),
     };
+}
+
+// Gives a picture or a chart alone in its paragraph the caption that follows it, if it has none.
+function takesCaption(above: Block | undefined, caption: ParagraphBlock): boolean {
+    const text = captionOf([caption]);
+    if (above?.kind !== 'block' || above.quote !== caption.quote || !text) return false;
+    const inlines = above.node.content ?? [];
+    const [figure, second] = inlines.filter(isInFlowFigure);
+    if (!figure?.attrs || second || !isFigureOnly(inlines)) return false;
+    if (figure.attrs['layout'] || figure.attrs['caption']) return false;
+    figure.attrs['caption'] = text;
+    return true;
 }
 
 function readList(reader: Reader, element: XmlElement, into: Block[], scope: Scope, around: Around): void {
@@ -311,7 +356,7 @@ function readList(reader: Reader, element: XmlElement, into: Block[], scope: Sco
         odfAttr(element, 'text:continue-list') !== undefined ||
         (around.continues && stated !== 'false');
     const opened = (style: string | undefined) => {
-        const drawn = level > MAX_LIST_LEVEL ? UNDRAWN : readListLevel(reader.styles.listLevel(style, level));
+        const drawn = level > LIST_LEVELS ? UNDRAWN : readListLevel(reader.styles.listLevel(style, level));
         const counts = reader.counts(style);
         const last = into.at(-1);
         const list = continues && last?.kind === 'list' && last.style === style && last.level === level;

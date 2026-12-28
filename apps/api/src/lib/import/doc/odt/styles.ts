@@ -3,13 +3,20 @@
 // has no default style, so the Normal is the one most of the body builds on.
 
 import { DOCUMENT_FONT, readFontSize } from '@workspace/lib/constants/fonts';
-import type { NormalStyle } from '@workspace/lib/docs/eigendoc';
-import { MAX_HEADING_LEVEL, readNormalStyle, readParagraphFormat, twipsToPt } from '@workspace/lib/docs/eigendoc';
+import type { Border, BorderStyle, NormalStyle } from '@workspace/lib/docs/eigendoc';
+import {
+    fitBorderPx,
+    MAX_HEADING_LEVEL,
+    ptToPx,
+    readNormalStyle,
+    readParagraphFormat,
+    twipsToPt,
+} from '@workspace/lib/docs/eigendoc';
 import type { XmlElement } from '../../../core/xml';
 import { codeBlockLanguage } from '../../../document/code-block';
 import { nodeLook, ownTextLook, SINGLE_LINE } from '../../../document/looks';
 import type { OdfName } from '../../../odf/odf';
-import { odfAttr, odfElements, odfName, readCount, readLength } from '../../../odf/odf';
+import { odfAttr, odfElements, odfName, readBorder, readCount, readLength } from '../../../odf/odf';
 import type { OdfStyle, OdfStyles, StyleChain } from '../../../odf/styles';
 import type { TextPiece, TextProperties } from '../../../odf/text';
 import { readTextProperties } from '../../../odf/text';
@@ -45,6 +52,9 @@ const TITLES = new Map<string, 'title' | 'subtitle'>([
     ['подзаголовок', 'subtitle'],
 ]);
 
+// LibreOffice's, which its Figure, Table and other captions build on, and Word's in the languages above.
+const CAPTIONS = ['caption', 'bijschrift', 'beschriftung', 'légende', 'название объекта'];
+
 // The node a paragraph becomes. The level is a heading's. Only a paragraph in one monospace font is code, and `language`
 // is the one its style names.
 type RoleNode = {
@@ -53,6 +63,8 @@ type RoleNode = {
     language?: string;
     // In the style of a done task, whose strike and color are the node's.
     done?: true;
+    // In the style of a caption.
+    caption?: true;
 };
 // `quote` is how many quotes it stands in, 0 for none.
 export type Role = RoleNode & { quote: number };
@@ -68,6 +80,7 @@ const STYLED = new Map<string, RoleNode>([
         CODE_BLOCK,
     ]),
     ['task done', { ...PLAIN, done: true }],
+    ...CAPTIONS.map((name): [string, RoleNode] => [name, { ...PLAIN, caption: true }]),
     ['spacer', { type: 'spacer', level: 0 }],
 ]);
 
@@ -237,6 +250,8 @@ const readFormat = perStyle((chain: Pick<StyleChain, 'property'>): Format => {
     };
 });
 
+export const spaceBeforeOf = (chain: StyleChain) => readFormat(chain).before;
+
 // Where a paragraph stands: whether it opens the document, whether nothing around it owns its spacing, and where the
 // text around it starts in points, undefined for the first of a list item, whose indent holds its number.
 export type Place = { first: boolean; free: boolean; edge: number | undefined };
@@ -333,4 +348,25 @@ export function firstStated({ styles }: StyleChain, name: OdfName): string | und
         if (value !== undefined) return value;
     }
     return undefined;
+}
+
+// Any other style, such as a 3-D one, is a solid line.
+const BORDER_STYLES = new Map<string, BorderStyle>([
+    ['dotted', 'dotted'],
+    ['dashed', 'dashed'],
+    ['fine-dashed', 'dashed'],
+    ['dash-dot', 'dashed'],
+    ['dash-dot-dot', 'dashed'],
+    ['double', 'double'],
+    ['double-thin', 'double'],
+]);
+
+// Word writes its half a point as 0.0069in, and it has no finer step than an eighth.
+export const borderPx = (points: number) => fitBorderPx(ptToPx(Math.round(points * 8) / 8));
+
+// The border of a cell or a frame, as the doc holds it.
+export function borderOf(value: string | undefined): Border {
+    const line = readBorder(value);
+    if (!line) return 'none';
+    return { width: borderPx(line.width), style: BORDER_STYLES.get(line.style) ?? 'solid', color: line.color };
 }
