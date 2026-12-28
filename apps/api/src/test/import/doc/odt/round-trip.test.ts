@@ -1,11 +1,15 @@
 import { expect, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
+import { FLAT_CHART_LOOK, newChartSpecParts } from '@workspace/lib/charts';
 import { DEFAULT_NORMAL_STYLE } from '@workspace/lib/docs/eigendoc';
+import type { ChartPresetName } from '@workspace/lib/types/chart';
+import { solidFill } from '@workspace/lib/vector';
 import { MAX_DECOMPRESSED_BYTES } from '../../../../lib/core/zip';
 import { docSchema } from '../../../../lib/document/doc-schema';
 import { lossCounter, toTransferableText } from '../../../../lib/document/transform/protocol';
 import { writeOdt } from '../../../../lib/export/doc/odt/to-odt';
 import { readOdt } from '../../../../lib/import/doc/odt/from-odt';
+import { fileSample } from '../../../fixtures/odf-charts';
 
 // Eigen → odt → Eigen loses nothing of what the odt carries so far, whatever stands in whatever.
 
@@ -39,6 +43,22 @@ const table = (...rows: JSONContent[][]): JSONContent => ({
     content: rows.map((content) => ({ type: 'tableRow', content })),
 });
 const TABLE = table([th(p('a'))], [td(p('b'))]);
+const chart = (preset: ChartPresetName, attrs: JSONContent['attrs']): JSONContent => ({
+    type: 'paragraph',
+    content: [
+        {
+            type: 'chart',
+            attrs: {
+                ...newChartSpecParts(fileSample(preset)),
+                ...FLAT_CHART_LOOK,
+                seed: null,
+                width: 480,
+                height: 300,
+                ...attrs,
+            },
+        },
+    ],
+});
 const figure = (attrs: JSONContent['attrs']): JSONContent => ({
     type: 'paragraph',
     content: [{ type: 'figure', attrs: { mediaName: 'image1.png', width: 200, height: 100, ...attrs } }],
@@ -99,6 +119,15 @@ test.each<[string, JSONContent[]]>([
         'pictures at every side, with their alternative text',
         [figure({ alt: 'A <b> & "c"' }), figure({ alignment: 'left' }), figure({ alignment: 'right', width: 90 })],
     ],
+    [
+        'charts at every side',
+        [
+            chart('combo', { fill: solidFill('#ffeedd'), strokeColor: '#112233', strokeWidth: 2 }),
+            chart('pie', { alignment: 'left' }),
+            chart('bar', { alignment: 'right', width: 90 }),
+        ],
+    ],
+    ['a chart in a quote and one in a cell', [quote(p('a'), chart('line', {})), table([td(chart('area', {}))])]],
 ])('%s', (_name, content) => {
     const doc = docSchema().nodeFromJSON({ type: 'doc', content });
     doc.check();

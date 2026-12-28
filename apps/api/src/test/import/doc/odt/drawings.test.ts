@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
+import { CHART_DEFAULT_SIZE, CHART_MAX_SIDE, readChartSpec } from '@workspace/lib/charts';
 import { markedJpeg } from '../../../fixtures/marked-jpeg';
 import type { OdtParts } from '../../../fixtures/odf';
 import { readParts, shapeOf } from '../../../fixtures/odf';
+import { cell, chartContent, chartEntry, chartFile, chartTable, row, series } from '../../../fixtures/odf-charts';
 
 const PNG = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
@@ -128,5 +130,72 @@ describe('other drawings', () => {
         const result = read(p('a<draw:line/>'));
         expect(result.shape).toBe('p[a]');
         expect(result.warnings).toEqual([]);
+    });
+});
+
+describe('charts', () => {
+    const object = '<draw:object xlink:href="./Object 1"/><draw:image xlink:href="./ObjectReplacements/Object 1"/>';
+    const chartParts = (content = chartContent()): OdtParts => ({
+        manifest: chartEntry(),
+        files: [chartFile(content)],
+    });
+    const chartsOf = (body: string, parts = chartParts()) => {
+        const { doc } = readParts({ body, automatic: AUTOMATIC, ...parts });
+        const charts: Record<string, unknown>[] = [];
+        doc.descendants((node) => {
+            if (node.type.name === 'chart') charts.push(node.attrs);
+        });
+        return charts;
+    };
+
+    test('stand where they stood, with the numbers they keep and the place of their paragraph', () => {
+        const { shape, warnings } = read(p(`a${frame(object)}b`) + p(frame(object), 'Middle'), chartParts());
+        expect(shape).toBe('p[achart[]b] p[chart[]]');
+        expect(warnings).toEqual([]);
+        const [inLine, alone] = chartsOf(p(`a${frame(object)}b`) + p(frame(object)));
+        expect(inLine).toMatchObject({ width: 96, height: 48 });
+        expect(readChartSpec(inLine).spec?.data).toMatchObject({ categories: ['a', 'b'] });
+        expect(alone['alignment']).toBe('left');
+    });
+
+    test.each([
+        ['wider than the text', 'svg:width="1000in" svg:height="500in"', 0.5],
+        ['taller than any chart', 'svg:width="10in" svg:height="1000in"', 100],
+        ['of no known size', '', CHART_DEFAULT_SIZE.height / CHART_DEFAULT_SIZE.width],
+    ])('one %s keeps its shape and fits', (_name, size, ratio) => {
+        const [{ width, height }] = chartsOf(p(frame(object, size)));
+        expect(Number(width)).toBeLessThanOrEqual(CHART_DEFAULT_SIZE.width * 2);
+        expect(Number(height)).toBeLessThanOrEqual(CHART_MAX_SIDE);
+        expect(Number(height) / Number(width) / ratio).toBeCloseTo(1, 1);
+    });
+
+    test.each<[string, OdtParts, string]>([
+        [
+            'of a kind Eigen has none of',
+            chartParts(chartContent({ kind: 'chart:radar', title: 'Skills' })),
+            'Radar chart not imported/Skills',
+        ],
+        ['that is damaged', chartParts('<office:document-content'), 'Chart not imported'],
+        ['that is missing', { manifest: chartEntry(), files: [] }, 'Chart not imported'],
+    ])('one %s leaves a line that says so', (_name, parts, line) => {
+        const { shape, warnings } = read(p(`a${frame(object)}b`), parts);
+        expect(shape).toBe(`p[ab] p[${line}]`);
+        expect(warnings).toEqual([{ code: 'charts-dropped', count: 1 }]);
+    });
+
+    test('an object the manifest calls no chart is another program’s', () => {
+        const { shape, warnings } = read(p(`a${frame(object)}`), { files: [chartFile(chartContent())] });
+        expect(shape).toBe('p[a]');
+        expect(warnings).toEqual([{ code: 'objects-dropped', count: 1 }]);
+    });
+
+    test('one large object in many frames is charged for each, and those past the budget are left out', () => {
+        const spread = 'table:number-rows-repeated="2000"';
+        const wide = chartTable(row(cell('')) + row(cell(1, 'table:number-columns-repeated="60"'), spread));
+        const parts = chartParts(chartContent({ plot: series(), table: wide }));
+        const { doc, warnings } = readParts({ body: p(frame(object)).repeat(40), ...parts });
+        const charts = JSON.stringify(doc.toJSON()).split('"type":"chart"').length - 1;
+        expect(charts).toBeGreaterThan(5);
+        expect(warnings).toEqual([{ code: 'charts-dropped', count: 40 - charts }]);
     });
 });

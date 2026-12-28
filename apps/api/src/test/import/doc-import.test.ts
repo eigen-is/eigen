@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
+import { readChartSpec } from '@workspace/lib/charts';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { ConvertResult, DocumentImportOptions, ImportResult } from '@workspace/lib/types/drive-convert';
 import { SSEventType } from '@workspace/lib/types/sse';
@@ -28,6 +29,7 @@ import {
     nodesOfType,
 } from '../fixtures/golden-docx';
 import { buildOdt, ODT_TYPE, shapeOf } from '../fixtures/odf';
+import { chartContent, chartEntry, chartFile } from '../fixtures/odf-charts';
 import { buildDeclaredSizeBombZip } from '../fixtures/zip-bomb';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
@@ -675,6 +677,23 @@ describe('an odt takes the path a docx takes', () => {
         };
         const picture = await readDocMedia(converted.id, await docImageName(converted.id));
         expect(await sizeOf(picture)).toEqual(await sizeOf(TEST_PNG_BYTES));
+    });
+
+    test('its chart is the same one after Convert, Download as and Import', async () => {
+        const body = `<text:p><draw:frame svg:width="9cm" svg:height="6cm"><draw:object xlink:href="./Object 1"/></draw:frame></text:p>`;
+        const file = toTransferableBuffer(
+            buildOdt({ body, manifest: chartEntry(), files: [chartFile(chartContent({ title: 'Sales' }))] }),
+        );
+        const uploaded = await upload(file, 'chart.odt', ODT_TYPE);
+        const { path: source, summary } = await assertJson<ConvertResult>(await convertRequest(uploaded.id));
+        const download = await exportRequest(ctx.alice.user, mountId, source.id, 'odt');
+        const target = await createDoc('chart-target');
+        const result = await assertJson<ImportResult>(await importOdt(target.id, await download.arrayBuffer()));
+        expect([summary, result]).toEqual([null, { success: true, summary: null }]);
+        const chartsOf = async (id: string) => nodesOfType(await readDocJson(id), 'chart').map(({ attrs }) => attrs);
+        const charts = await chartsOf(source.id);
+        expect(charts.map((attrs) => readChartSpec(attrs ?? {}).spec?.title.text)).toEqual(['Sales']);
+        expect(await chartsOf(target.id)).toEqual(charts);
     });
 
     test('an import replaces the document, and says what did not come over', async () => {

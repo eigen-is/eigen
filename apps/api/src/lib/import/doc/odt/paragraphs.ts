@@ -3,6 +3,7 @@
 // the file gives it, and goes on in the list before it where the file says that it continues.
 
 import type { JSONContent } from '@tiptap/core';
+import { isFigureFrameNode } from '@workspace/lib/docs/eigendoc';
 import type { Budget } from '../../../core/budget';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
@@ -10,6 +11,7 @@ import { xmlElements } from '../../../core/xml';
 import type { ZipReader } from '../../../core/zip';
 import type { LossCounter } from '../../../document/transform/protocol';
 import { odfAttr, odfName } from '../../../odf/odf';
+import type { OdfCharts } from '../../../odf/odf-chart';
 import type { OdfStyle, OdfStyles } from '../../../odf/styles';
 import type { MediaFiles } from '../../media';
 import { IMPORT_MESSAGES } from '../../messages';
@@ -31,6 +33,9 @@ export type Reader = {
     counts: ListCounts;
     roleOf: (style: OdfStyle) => StyleRole;
     listLevel: (level: XmlElement | undefined) => ListLevel | undefined;
+    charts: OdfCharts;
+    // Spent by each chart before it is read. One it can't cover is left out.
+    chartWork: Budget;
     // The text column's width.
     columnPx: number;
     // Charged before the spaces of a text:s, and before a repeated column, cell or row is made.
@@ -106,7 +111,7 @@ function readParagraph(reader: Reader, element: XmlElement, into: Block[], scope
     // A paragraph that only anchors a text box draws an empty line, which its text now fills.
     if (inlines.length > 0 || after.length === 0) {
         const node =
-            shown.length > 0 && shown.every(({ type }) => type === 'figure')
+            shown.length > 0 && shown.every(({ type }) => isFigureFrameNode(type))
                 ? figureParagraph(inlines, chain.property('style:paragraph-properties', 'fo:text-align'))
                 : level !== undefined && shown.length > 0
                   ? { type: 'heading', attrs: { level }, content: inlines }
@@ -119,14 +124,14 @@ function readParagraph(reader: Reader, element: XmlElement, into: Block[], scope
     }
 }
 
-// A figure alone in its paragraph stands where the paragraph's text would.
+// A figure or a chart alone in its paragraph stands where the paragraph's text would.
 function figureParagraph(inlines: JSONContent[], textAlign: string | undefined): JSONContent {
     const side = textAlign === 'end' ? 'right' : textAlign;
     const alignment = side === 'center' || side === 'right' ? side : 'left';
     return {
         type: 'paragraph',
         content: inlines.map((node) =>
-            node.type === 'figure' ? { ...node, attrs: { ...node.attrs, alignment } } : node,
+            isFigureFrameNode(node.type) ? { ...node, attrs: { ...node.attrs, alignment } } : node,
         ),
     };
 }

@@ -1,7 +1,7 @@
 // The odt writer's entry: a doc's JSON and Normal to the bytes of an OpenDocument text, run in the transform process.
-// It walks the body, then packages it with the styles the walk used and the pictures. The page setup, the headers and
-// the footers are not written yet, so the file has Eigen's own page. What the file can't hold is counted through the
-// loss counter the caller passes.
+// It walks the body, then packages it with the styles the walk used, the pictures and the charts. The page setup, the
+// headers and the footers are not written yet, so the file has Eigen's own page. What the file can't hold is counted
+// through the loss counter the caller passes.
 
 import type { JSONContent } from '@tiptap/core';
 import { ODT_MIME } from '@workspace/lib/constants/mime';
@@ -64,7 +64,7 @@ export function writeOdt(
     const images = officeImages(media, 'Pictures');
     const automatic = stylePool();
     const flow: Context = {
-        pkg: { normal, automatic, quoteStyles: new Map(), images, publicOrigin, lost },
+        pkg: { normal, automatic, quoteStyles: new Map(), images, charts: [], publicOrigin, lost },
         column: pageColumnWidth(pageTwips(DEFAULT_PAGE_SETUP)),
         indent: 0,
         quotes: 0,
@@ -87,6 +87,6 @@ export function writeOdt(
             `${fonts}<office:styles>${commonStylesXml(normal, flow.pkg.quoteStyles)}</office:styles>${pageLayoutXml(DEFAULT_PAGE_SETUP)}`,
         ),
         settings: SETTINGS,
-        files: images.files,
+        files: [...images.files, ...flow.pkg.charts],
     });
 }

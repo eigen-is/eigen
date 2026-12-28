@@ -1,12 +1,16 @@
-// The odt reader's drawings: a picture becomes a figure where it stands in the line, and the text of a text box or a
-// shape follows its paragraph. A picture outside the file is never fetched. What else a frame holds, such as a chart or
-// a formula, is left out and counted.
+// The odt reader's drawings: a picture becomes a figure and a chart a chart where it stands in the line, and the text of
+// a text box or a shape follows its paragraph. A picture outside the file is never fetched. What else a frame holds,
+// such as a formula, is left out and counted.
 
 import type { JSONContent } from '@tiptap/core';
-import { ptToPx } from '@workspace/lib/docs/eigendoc';
+import { CHART_DEFAULT_SIZE, CHART_MAX_SIDE, newChartSpecParts } from '@workspace/lib/charts';
+import { ptToPx, pxToPt } from '@workspace/lib/docs/eigendoc';
+import { CHART_NOT_IMPORTED, droppedChart } from '../../../charts/file-chart';
 import type { XmlElement } from '../../../core/xml';
 import { xmlElements, xmlTrimmedText } from '../../../core/xml';
 import { odfAttr, odfChild, odfChildren, odfName, readLength } from '../../../odf/odf';
+import type { OdfChart } from '../../../odf/odf-chart';
+import { readChart, readChartLook } from '../../../odf/odf-chart';
 import { packagePath } from '../../../odf/package';
 import { IMAGE_TYPES, PICTURE_NOT_IMPORTED } from '../../media';
 import { odfMediaPart } from '../../odf-media';
@@ -23,7 +27,10 @@ export function readDrawing(reader: Reader, drawing: XmlElement, after: Block[],
     const children = xmlElements(drawing);
     if (name === 'draw:g' || name === 'draw:a')
         return children.flatMap((child) => readDrawing(reader, child, after, scope));
-    if (children.some((child) => EMBEDDED.has(odfName(child) ?? ''))) {
+    const embedded = children.find((child) => EMBEDDED.has(odfName(child) ?? ''));
+    if (embedded) {
+        const href = odfAttr(embedded, 'xlink:href');
+        if (reader.charts.isChart(href)) return chartOf(reader, drawing, reader.charts.open(href), after);
         reader.lost('objects-dropped');
         return [];
     }
@@ -36,6 +43,31 @@ export function readDrawing(reader: Reader, drawing: XmlElement, after: Block[],
     const filled = boxed.filter((block) => block.kind === 'list' || block.node.content);
     if (filled.length > 0) reader.lost('text-simplified');
     for (const block of filled) after.push(block);
+    return [];
+}
+
+// One the reader can't draw leaves a line that names its kind and its title.
+function chartOf(reader: Reader, frame: XmlElement, chart: OdfChart | undefined, after: Block[]): JSONContent[] {
+    const width = sideOf(frame, 'svg:width');
+    const height = sideOf(frame, 'svg:height');
+    const drawn = width && height ? { width, height } : CHART_DEFAULT_SIZE;
+    const scale = Math.min(1, reader.columnPx / drawn.width, CHART_MAX_SIDE / drawn.height);
+    const size = {
+        width: Math.max(1, Math.round(drawn.width * scale)),
+        height: Math.max(1, Math.round(drawn.height * scale)),
+    };
+    const ptPerPx = pxToPt(drawn.width) / size.width;
+    const read =
+        chart && reader.chartWork.spend(chart.cost)
+            ? readChart(chart, { data: 'table', ptPerPx, spaces: reader.spaces })
+            : undefined;
+    if (chart && read && 'spec' in read) {
+        if (read.simplified) reader.lost('charts-simplified');
+        const attrs = { ...newChartSpecParts(read.spec), ...readChartLook(chart, ptPerPx), ...size };
+        return [{ type: 'chart', attrs }];
+    }
+    reader.lost('charts-dropped');
+    leaveLine(read && 'unsupported' in read ? droppedChart(read.unsupported) : [CHART_NOT_IMPORTED], after);
     return [];
 }
 
@@ -58,10 +90,17 @@ function pictureOf(reader: Reader, frame: XmlElement, images: XmlElement[], afte
     }
     reader.lost('images-dropped');
     const outside = hrefs.some((href) => href && !packagePath(href));
-    const content: JSONContent[] = [{ type: 'text', text: PICTURE_NOT_IMPORTED }];
-    if (outside && alt) content.push({ type: 'hardBreak' }, { type: 'text', text: alt });
-    after.push({ kind: 'block', node: { type: 'paragraph', content }, quote: 0 });
+    leaveLine(outside && alt ? [PICTURE_NOT_IMPORTED, alt] : [PICTURE_NOT_IMPORTED], after);
     return [];
+}
+
+// What a drawing left out says in its place.
+function leaveLine(lines: string[], after: Block[]): void {
+    const content = lines.flatMap((text, index): JSONContent[] => [
+        ...(index > 0 ? [{ type: 'hardBreak' }] : []),
+        { type: 'text', text },
+    ]);
+    after.push({ kind: 'block', node: { type: 'paragraph', content }, quote: 0 });
 }
 
 // In px. A side that is no length above zero is unknown.

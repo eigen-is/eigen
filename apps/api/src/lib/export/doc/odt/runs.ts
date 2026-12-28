@@ -9,7 +9,7 @@ import { styleNameOf } from '../../../odf/odf';
 import type { TextProperties } from '../../../odf/text';
 import { textPropertiesXml, textXml } from '../../../odf/text';
 import { exportedLink } from '../links';
-import { figureXml } from './drawings';
+import { chartXml, figureXml } from './drawings';
 import type { Block, Context } from './paragraphs';
 import { blocksOf } from './paragraphs';
 import { LINK_STYLE, VISITED_LINK_STYLE } from './styles';
@@ -42,7 +42,8 @@ export function inlinesXml(nodes: JSONContent[], context: Context, upright: bool
         collapsing = true;
         if (node.type === 'hardBreak') return '<text:line-break/>';
         if (node.type === 'figure') return figureXml(node, context, after);
-        context.pkg.lost(node.type === 'chart' ? 'charts-dropped' : 'blocks-flattened');
+        if (node.type === 'chart') return chartXml(node, context, after);
+        context.pkg.lost('blocks-flattened');
         for (const block of blocksOf(node.content ?? [], context)) after.push(block);
         return '';
     };
