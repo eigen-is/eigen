@@ -4,7 +4,7 @@
 // paint through it.
 
 import type { BackgroundFill, FillPaint } from '@workspace/lib/types/background';
-import type { Arrowhead, Box } from '@workspace/lib/vector';
+import type { Arrowhead, Box, Stroke } from '@workspace/lib/vector';
 import {
     DEG_TO_RAD,
     normalizeAngle,
@@ -28,7 +28,6 @@ import {
 } from '../../../ooxml/drawingml';
 import { A_NS, isOn, P_NS } from '../../../ooxml/ooxml';
 import type { Part } from '../../../ooxml/opc';
-import type { Stroke } from '../elements';
 import { HAIRLINE_PX, NO_FILL, NO_STROKE } from '../elements';
 import type { ShapeProperties, SlideInheritance, SlideTheme } from './inherit';
 import { cachedBy, charge, childOf, childrenOf, firstChildOf } from './lookup';

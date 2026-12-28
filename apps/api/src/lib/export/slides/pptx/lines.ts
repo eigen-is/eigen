@@ -8,7 +8,7 @@ import type {
     Arrowhead,
     PathCommand,
     Point,
-    StrokeStyle,
+    Stroke,
     VectorArrowElement,
     VectorLinearElement,
 } from '@workspace/lib/vector';
@@ -19,8 +19,6 @@ import { arrowLabel, barHeads, freedrawPaths, linearPath } from '../lines';
 import type { Slide } from './package';
 import { customXml, fillXml, presetXml, shapeXml, toEmu, xfrmXml } from './shapes';
 import { textBodyXml } from './text';
-
-type Stroke = { strokeColor: string; strokeWidth: number; strokeStyle: StrokeStyle };
 
 export const NO_LINE = '<a:ln><a:noFill/></a:ln>';
 
