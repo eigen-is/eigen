@@ -12,7 +12,7 @@ import {
     readParagraphFormat,
 } from '@workspace/lib/docs/eigendoc';
 import { readIntIn } from '@workspace/lib/guards';
-import { codeTokens } from '../../../document/code-block';
+import { codeTokens, readCodeBlock } from '../../../document/code-block';
 import type { WordBorder } from '../../../document/looks';
 import {
     autoLine,
@@ -26,7 +26,6 @@ import {
     twips,
 } from '../../../document/looks';
 import type { HastNode } from '../../../document/lowlight';
-import { lowlight } from '../../../document/lowlight';
 import { proseValueIfSet } from '../../../document/prose-css';
 import type { StyleId, TabLeader } from '../../../ooxml/wordml';
 import { BODY_TEXT_OUTLINE_LEVEL, BORDER_SIDES, JUSTIFICATION, LIST_LEVELS } from '../../../ooxml/wordml';
@@ -180,11 +179,9 @@ const BLOCKS = new Map<string, (node: JSONContent, context: Context) => Block[]>
     [
         'codeBlock',
         (node, context) => {
-            const attr = node.attrs?.['language'];
-            // Only a name lowlight knows is written: the style id and name carry it verbatim.
-            const language = typeof attr === 'string' && lowlight.registered(attr) ? attr : undefined;
+            const { language, code } = readCodeBlock(node);
             if (language !== undefined) context.pkg.languages.add(language);
-            const tree = context.pkg.highlight(language ?? '', textOf(node));
+            const tree = context.pkg.highlight(language ?? '', code);
             // The mark of an empty or comment-only line draws in the style's Regular.
             useFace(context.pkg, {}, 'CodeBlock');
             const { indent } = CODE_BLOCK_LOOK;
@@ -516,10 +513,6 @@ export function styleSpacing(styles: Styles, style: StyleId | undefined, side: '
         if (!definition?.basedOn) return 0;
         id = definition.basedOn;
     }
-}
-
-function textOf(node: JSONContent): string {
-    return node.text ?? (node.content ?? []).map(textOf).join('');
 }
 
 // A token that spans lines is split at each break and keeps its color and italic on every line.

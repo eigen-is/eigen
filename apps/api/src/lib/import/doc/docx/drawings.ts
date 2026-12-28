@@ -3,7 +3,7 @@
 // SmartArt and of a group's boxes. The paragraph walk calls it for each w:drawing and VML shape it meets.
 
 import type { JSONContent } from '@tiptap/core';
-import { CHART_DEFAULT_SIZE, CHART_MAX_SIDE, newChartSpecParts } from '@workspace/lib/charts';
+import { CHART_DEFAULT_SIZE, newChartSpecParts } from '@workspace/lib/charts';
 import type { FigureAttrs, FigureFrameAttrs } from '@workspace/lib/docs/eigendoc';
 import {
     heightAtWidth,
@@ -40,7 +40,7 @@ import { chartCost, chartPart, readChart, readChartPartLook } from '../../../oox
 import { EMU_PER_TWIP, FLOATING_WRAPS } from '../../../ooxml/wordml';
 import { IMAGE_TYPES, mediaPart, PICTURE_NOT_IMPORTED } from '../../media';
 import { declaredImageType } from '../../office-media';
-import { alignedIn, floatSide, inlineText, isFigureOnly, pictureSize, UNSIZED } from '../figures';
+import { alignedIn, chartSize, floatSide, inlineText, isFigureOnly, pictureSize, UNSIZED } from '../figures';
 import type { Item, ParagraphItem } from './assemble';
 import { isCaptionLike, paraOf } from './assemble';
 import { descendants, extentOf, loneGraphic, roundedInt, vmlPx, vmlStyle, wordAlternative } from './lookup';
@@ -111,7 +111,7 @@ export function readDrawing(reader: Reader, drawing: XmlElement, context: RunCon
             if (anchored && inBand) reader.lost('band-images-unanchored');
         }
         for (const { element: reference, ext, scale } of charts) {
-            const { emuPerPx, ...size } = chartSize(drawnExtent(ext, scale), room);
+            const { emuPerPx, ...size } = drawnChartSize(drawnExtent(ext, scale), room);
             const chart = readDocxChart(reader, reference, context.scope, emuPerPx);
             if (inBody && 'parts' in chart) {
                 if (chart.simplified) reader.lost('charts-simplified');
@@ -372,16 +372,13 @@ function readDocxChart(reader: Reader, reference: XmlElement, scope: Scope, emuP
     return chart;
 }
 
-// Its drawn size, shrunk to the text column and to the node's largest side, keeping its shape, and the EMU one px of
-// that size is drawn at in the file.
-function chartSize(
+// The size a chart gets off its drawn one, and the EMU one px of that size is drawn at in the file.
+function drawnChartSize(
     { cx, cy }: { cx: number; cy: number },
     columnPx: number,
 ): { width: number; height: number; emuPerPx: number } {
     const drawn = cx > 0 && cy > 0;
-    const { width, height } = drawn ? { width: cx / EMU_PER_PX, height: cy / EMU_PER_PX } : CHART_DEFAULT_SIZE;
-    const scale = Math.min(1, columnPx / width, CHART_MAX_SIDE / height);
-    const size = { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+    const size = chartSize(drawn ? { width: cx / EMU_PER_PX, height: cy / EMU_PER_PX } : CHART_DEFAULT_SIZE, columnPx);
     return { ...size, emuPerPx: drawn ? cx / size.width : EMU_PER_PX };
 }
 
@@ -482,7 +479,7 @@ function overText(anchor: XmlElement, context: RunContext): boolean {
 function drawnWidth(anchor: XmlElement, room: number): number | undefined {
     const extent = xmlChild(anchor, WP_NS, 'extent');
     const only = loneGraphic(anchor);
-    if (only && hasXmlName(only, C_NS, 'chart')) return chartSize(extentOf(extent), room).width * EMU_PER_PX;
+    if (only && hasXmlName(only, C_NS, 'chart')) return drawnChartSize(extentOf(extent), room).width * EMU_PER_PX;
     if (loneTextBox(anchor)) return textBoxWidth(extent, room) * EMU_PER_PX;
     const { cx } = extentOf(extent);
     const width = cx ? pictureSize(cx / EMU_PER_PX, null, room).width : null;

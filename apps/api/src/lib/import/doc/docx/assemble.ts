@@ -13,7 +13,7 @@ import {
     untypedListType,
 } from '../../../document/looks';
 import { LIST_LEVELS, LIST_TYPES } from '../../../ooxml/wordml';
-import { MAX_QUOTE_DEPTH } from '../blocks';
+import { MAX_QUOTE_DEPTH, numberedWithin } from '../blocks';
 import { inlineText, isFigureOnly, isFrameOnly, isInFlowFigure, isWhitespace } from '../figures';
 import type { ListRef } from './numbering';
 import type { Role } from './styles';
@@ -510,8 +510,7 @@ function buildFlow(items: Item[]): JSONContent[] {
             const host = hostAt(item.indent);
             if (host) {
                 closeLists(stack.indexOf(host) + 1);
-                numberWithin(block, stack.filter((open) => open.kind === 'orderedList').length);
-                host.item.content?.push(block);
+                host.item.content?.push(numberedWithin(block, numberedLists(stack)));
                 continue;
             }
             closeLists();
@@ -522,8 +521,7 @@ function buildFlow(items: Item[]): JSONContent[] {
             const host = item.itemAt === undefined ? undefined : quoteHost(item.itemAt);
             if (host) {
                 const around = stack.slice(0, stack.indexOf(host) + 1);
-                numberWithin(item.node, around.filter((open) => open.kind === 'orderedList').length);
-                host.item.content?.push(item.node);
+                host.item.content?.push(numberedWithin(item.node, numberedLists(around)));
                 continue;
             }
             closeLists();
@@ -671,21 +669,10 @@ function textblockOf(para: ParagraphItem, edge: number | undefined, above?: numb
 // does; any other keeps its own, a nested decimal one '1'. A format Eigen has no type for draws decimal, as Word's would.
 function listType(para: ParagraphItem, stack: Open[]): string | null {
     const type = LIST_TYPES.get(para.list?.format ?? '') ?? '1';
-    const numbered = stack.filter((open) => open.kind === 'orderedList').length;
-    return type === untypedListType(numbered) ? null : type;
+    return type === untypedListType(numberedLists(stack)) ? null : type;
 }
 
-// A table's cells and a quote were read as flows of their own, so a list in one took its type at its depth there; in
-// the list item that holds the table or quote, `numbered` lists more surround it.
-function numberWithin(node: JSONContent, numbered: number, depth = 0): void {
-    if (numbered === 0) return;
-    const ordered = node.type === 'orderedList';
-    if (ordered && node.attrs) {
-        const type = node.attrs['type'] ?? untypedListType(depth);
-        node.attrs['type'] = type === untypedListType(depth + numbered) ? null : type;
-    }
-    for (const child of node.content ?? []) numberWithin(child, numbered, depth + (ordered ? 1 : 0));
-}
+const numberedLists = (open: Open[]): number => open.filter(({ kind }) => kind === 'orderedList').length;
 
 // Lists nest by Word's level within one list; across lists by where the number starts, at or right of the open item's
 // text, and tasks by indent. A number that doesn't follow starts a new list.
