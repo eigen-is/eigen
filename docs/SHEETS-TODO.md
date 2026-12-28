@@ -84,8 +84,6 @@ Verified, user-visible, bounded.
 
 - [ ] **A rich cell exports flat to HTML, PDF and the preview**: the cell loop in `apps/api/src/lib/export/sheets/render.ts` writes `sheet.text(r, c)`, the runs' joined text, in the cell's own style, so a bold word in a sentence prints plain. The xlsx export keeps the runs. Fix: a styled span per run, its styles through the export's style registry as the cells' are. **M**
 
-- [ ] **The grid takes no keys after a filter menu closes**: Apply, Cancel and Esc leave the focus on the page, so arrows, Delete and typing do nothing until a click on the grid. `FilterMenu` (`components/ContextMenu/FilterMenu.tsx`) opens from an anchor, so Radix has no trigger to give the focus to. Pass `useCellEditorRefocus` as its content's `onCloseAutoFocus`, as the menu bar and the cell menu do. **S**
-
 - [ ] **A filter menu can't be opened from the keyboard**: the header's button is painted on the canvas, and only a press on it opens the menu (`handleCellAreaMouseDown` in `state/events/mouse-cell.ts`). Alt+Down opens a cell's drop-down list (`openFocusedDropdown` in `state/events/keyboard.ts`) and could open the filter on a header cell. In the menu, **Filter by color** and **Filter by condition** also don't tell a screen reader that they are open. **S**
 
 - [ ] **Enter after Tab goes down from the last column**: type in B2, Tab, type, Tab, type, Enter, and the selection lands on D3, where Excel and Google go back to B3. `handleGlobalEnter` (`state/events/keyboard.ts`) moves down from the committed cell, and nothing remembers where the run of Tabs started. A `tabColumn` on the selection works, set by the Tab branch, read by the Enter branch and cleared in `moveHighlightCell` for an arrow key. **S**
