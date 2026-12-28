@@ -18,6 +18,7 @@ import {
     strokeResourcesXml,
 } from '../../lib/odf/drawing';
 import type { OdfName } from '../../lib/odf/odf';
+import { odfAttr } from '../../lib/odf/odf';
 import { stylePool } from '../../lib/odf/style-pool';
 import { odfStyles } from '../../lib/odf/styles';
 import { contentPart, stylesPart } from '../fixtures/odf';
@@ -185,10 +186,24 @@ describe('a fill', () => {
             'draw:fill="hatch" draw:fill-hatch-name="H" draw:fill-hatch-solid="true" draw:fill-color="#000000"',
             { kind: 'hatch', color: '#000000' },
         ],
+        [
+            'a picture nobody defined',
+            'draw:fill="bitmap" draw:fill-image-name="X"',
+            { kind: 'bitmap', color: undefined },
+        ],
         ['nothing', '', { kind: undefined, color: undefined }],
     ])('%s', (_name, properties, fill) => {
         const { property, styles } = graphic(properties, RESOURCES);
         expect(readFill(property, styles)).toEqual(fill);
+    });
+
+    test('a picture is the definition that links it', () => {
+        const { property, styles } = graphic(
+            'draw:fill="bitmap" draw:fill-image-name="P"',
+            '<draw:fill-image draw:name="P" xlink:href="Pictures/a.png"/>',
+        );
+        const picture = present(readFill(property, styles).picture, 'the picture');
+        expect(odfAttr(picture, 'xlink:href')).toBe('Pictures/a.png');
     });
 
     test.each([

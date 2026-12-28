@@ -228,11 +228,12 @@ export type Gradient = Omit<Extract<FillPaint, { type: 'gradient' }>, 'type'>;
 
 // `kind` is undefined where no style says how the drawing fills. The color of a gradient is the one it starts in, and
 // that of a hatch the one behind its lines, or of its lines where nothing is behind them. `shape` is how a gradient
-// spreads, such as linear or radial.
+// spreads, such as linear or radial, and `picture` the definition that links the picture of a bitmap.
 export type ReadFill = {
     kind: string | undefined;
     color: string | undefined;
     gradient?: Gradient & { shape: string | undefined };
+    picture?: XmlElement;
 };
 
 // `property` asks the group a drawing's fill is in, which a page keeps with its own properties.
@@ -252,6 +253,7 @@ export function readFill(property: (...names: OdfName[]) => string | undefined, 
         kind: opacity === 0 && !fade ? 'none' : kind,
         color: readColor(color, opacity),
         gradient: ramp ? readGradient(ramp, fade || undefined, opacity) : undefined,
+        picture: kind === 'bitmap' ? styles.drawing('draw:fill-image', property('draw:fill-image-name')) : undefined,
     };
 }
 
