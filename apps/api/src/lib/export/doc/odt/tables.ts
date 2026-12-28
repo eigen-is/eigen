@@ -21,7 +21,10 @@ export function tableOf(node: JSONContent, context: Context): Block[] {
     if (widths.length === 0) return [];
     if (cut) pkg.lost('tables-simplified');
     const room = column - indent;
-    const columnPx = laidOutColumns(widths, ptToPx(twipsToPt(room)));
+    // A page-less doc's table in the body, outside a list or a quote, keeps its widths, as the editor draws it past the
+    // text; nested ones fit their column, as there.
+    const wide = !context.cell && !context.list && context.quotes === 0;
+    const columnPx = laidOutColumns(widths, ptToPx(twipsToPt(room)), wide ? pkg.pagelessPaperPx : undefined);
     // A table that stores no width at all fills its room evenly, and says no width, so it reads back with none.
     const sized = widths.some((width) => width !== undefined);
     const total = columnPx.reduce((sum, width) => sum + width, 0);

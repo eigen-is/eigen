@@ -366,6 +366,22 @@ describe('the page', () => {
         ]);
         expect(textOf(present(paragraph, 'paragraph'))).toBe('1 of 1');
     });
+
+    test.each([
+        ['has none and its tables keep their widths, each column within the paper', true, ['450pt', '595.276pt']],
+        ['has pages, which its tables fit', false, ['192.75pt', '288.75pt']],
+    ])('a doc %s', (_name, pageless, expected) => {
+        const wide = table([cell('a', { colwidth: [600] }), cell('b', { colwidth: [900] })]);
+        const written = write([wide], { page: { pageless } });
+        const item = all(written.settings, 'config:config-item').find(
+            (setting) => odfAttr(setting, 'config:name') === 'InBrowseMode',
+        );
+        expect(item && textOf(item)).toBe(pageless ? 'true' : undefined);
+        const columns = all(written.content, 'table:table-column').map((column) =>
+            stated(written, odfAttr(column, 'table:style-name'), 'style:column-width'),
+        );
+        expect(columns).toEqual(expected);
+    });
 });
 
 describe('tables', () => {

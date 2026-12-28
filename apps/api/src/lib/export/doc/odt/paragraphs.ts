@@ -42,6 +42,8 @@ type Package = {
     images: PackageImages;
     charts: OdfPackageFile[];
     publicOrigin: string | undefined;
+    // The paper's width in px where the doc has no pages, the most a column of its tables takes.
+    pagelessPaperPx: number | undefined;
     lost: LossCounter['lost'];
 };
 

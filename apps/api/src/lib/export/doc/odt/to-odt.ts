@@ -5,7 +5,7 @@
 import type { JSONContent } from '@tiptap/core';
 import { ODT_MIME } from '@workspace/lib/constants/mime';
 import type { NormalStyle, PageSetup } from '@workspace/lib/docs/eigendoc';
-import { FIRST_PAGE_BAND, pageColumnWidth, pageTwips } from '@workspace/lib/docs/eigendoc';
+import { FIRST_PAGE_BAND, pageColumnWidth, pagePx, pageTwips } from '@workspace/lib/docs/eigendoc';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
 import type { EigendocBands } from '../../../document/doc';
 import { CODE_LOOK } from '../../../document/looks';
@@ -82,6 +82,7 @@ export function writeOdt(
             images,
             charts: [],
             publicOrigin,
+            pagelessPaperPx: page.pageless ? pagePx(page).width : undefined,
             lost,
         },
         column: pageColumnWidth(pageTwips(page)),
@@ -96,7 +97,7 @@ export function writeOdt(
     const bandStyles = stylePool('M');
     const bandFlow: Context = {
         ...flow,
-        pkg: { ...flow.pkg, automatic: bandStyles },
+        pkg: { ...flow.pkg, automatic: bandStyles, pagelessPaperPx: undefined },
         ends: true,
     };
     const bandContent: BandContent = {};
