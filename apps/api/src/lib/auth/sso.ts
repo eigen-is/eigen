@@ -33,18 +33,18 @@ export function provenSsoDomains(): string[] {
         .map((row) => row.domain);
 }
 
-// The account that the person with this `sub` signs in to at the login system of a proven domain, null for someone who
-// never did.
-export function ssoAccountOf(domain: string, sub: string): User | null {
+// Every account the person with this `sub` signs in to at the login system of a proven domain, that domain's own first.
+export function ssoAccountsOf(domain: string, sub: string): User[] {
     const provider = getAuthDrizzleDb()
         .select({ issuer: ssoProvider.issuer })
         .from(ssoProvider)
         .where(and(eq(ssoProvider.domain, domain), eq(ssoProvider.domainVerified, true)))
         .get();
-    return (provider && accountsAt(provider.issuer, sub)[0]) ?? null;
+    if (!provider) return [];
+    const isHere = (holder: User) => addressDomain(holder.email) === domain;
+    return accountsAt(provider.issuer, sub).sort((a, b) => Number(isHere(b)) - Number(isHere(a)));
 }
 
-// Every other account the person of this one signs in to by SSO.
 export function otherSsoAccountsOf(userId: string): User[] {
     return getAuthDrizzleDb()
         .select({ issuer: ssoProvider.issuer, sub: account.accountId })
@@ -56,8 +56,8 @@ export function otherSsoAccountsOf(userId: string): User[] {
         .filter((other) => other.id !== userId);
 }
 
-// One login system may serve several domains, each a provider here, some with an issuer per application, and gives a
-// person one `sub` at all of them. Another login system may give the same `sub` to somebody else.
+// A login system that serves several domains is a provider for each, and may give each an issuer of its own, so its
+// origin says which providers are one. Another login system may give the same `sub` to somebody else.
 function accountsAt(issuer: string, sub: string): User[] {
     const { origin } = new URL(issuer);
     return getAuthDrizzleDb()

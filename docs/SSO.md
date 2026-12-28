@@ -223,7 +223,7 @@ SCIM may touch a plain member with a plain address on a proven domain (`canUseSs
 |---|---|---|
 | a request by id for the owner, an admin, a guest or nobody | 404 | authentik takes them as gone and forgets them |
 | a request by id for a member SSO doesn't take, for instance because the domain is no longer proven | 403 | authentik keeps them and tries again, so it still knows them once the domain is proven again |
-| a POST for an address SCIM may not use: the owner's, an admin's or a guest's, one off the proven domains, a team's or a reserved one | 403 | Eigen makes nothing |
+| a POST for an address off the proven domains, or, when no login has the `externalId`, for the owner's, an admin's, a guest's, a team's or a reserved one | 403 | Eigen makes nothing |
 
 A 403 refuses a disable too, so while a domain is not proven an admin deactivates its leavers by hand. A better answer is planned ([ROADMAP.md](ROADMAP.md#p1-high-value-per-effort-start-next), "A domain that is no longer proven").
 
@@ -241,11 +241,11 @@ Accepted: PATCH is built from Microsoft's and Okta's documentation, and has not 
 
 ## SCIM finds a person by their `sub`, and else by address
 
-SCIM knows someone by the `id` Eigen answered to its POST, so that POST must pick the account their SSO sign-in opens. Many login systems send the same fixed id twice: as `sub` at a sign-in and as `externalId` over SCIM. authentik and Pocket ID do so unless they are set up otherwise. So Eigen first looks for a login with that id (`ssoAccountOf` in `lib/auth/sso.ts`), and the person is found whatever their address is by then. Only for someone who never signed in does the address decide.
+SCIM knows someone by the `id` Eigen answered to its POST, so that POST must pick the account their SSO sign-in opens. Many login systems send the same fixed id twice: as `sub` at a sign-in and as `externalId` over SCIM. Pocket ID does so, and authentik unless it is set up otherwise. So Eigen first looks for a login with that id (`ssoAccountsOf` in `apps/api/src/lib/auth/sso.ts`), and finds the person after a change of address too, as long as SSO takes the new one. The address decides only when no login has that id.
 
 SCIM reads the logins and never writes one. A login written ahead of the first sign-in would let the holder of the SCIM key choose who opens an account. It would also shut people out: where the two ids differ, as with Entra ID, the first sign-in would come with another `sub` than the account has, which Eigen refuses as another person.
 
-One login system can serve two domains, and is then two providers here. Someone who moves from one domain to the other gets a second account at their next sign-in, because the first provider refuses their new address. They have one `sub` at both, so when SCIM deactivates one of the accounts, it deactivates the other too (`otherSsoAccountsOf`). Admin's **Deactivate** ends only the account the admin picked.
+One login system can serve two domains, and is then two providers here. Someone who moves from one domain to the other gets a second account at their next sign-in, because the first provider refuses their new address. Where both providers get one `sub` for them, a POST links the account on the domain they are on now, and when SCIM deactivates one of the accounts, it deactivates the other too (`otherSsoAccountsOf`). Admin's **Deactivate** ends only the account the admin picked.
 
 Two login systems can give one `sub` to two people, so a login counts only when both providers' issuers have the same origin. The whole issuer can't be compared, because authentik gives each application its own.
 
@@ -253,7 +253,9 @@ Accepted: two directories on one origin that give two people the same `sub`, suc
 
 Accepted: someone moved between two SCIM connections that share the key, such as one for each domain, is removed by the first, which deactivates the account on the second too. Eigen can't tell a move from a departure, and a leaver who stays active is worse than an admin's click on Reactivate. The help article says to make one connection. Reopen if a team needs two.
 
-A person nobody saw sign in has only an address, and it can change before that first sign-in. SSO would then make a second account at the new address, while SCIM still points at the first. So a PUT with a new address for an account nobody ever signed in to is a 404. authentik takes the person as gone and POSTs them again at the new address, and gets the id of the account they will use. Eigen answers that 404 only when the POST would lead to another account (`belongsElsewhere`), or authentik would forget the person for nothing. After the first SSO sign-in a new address on the same domain changes nothing, because the `sub` still opens the same account.
+A person nobody saw sign in has only an address, and it can change before that first sign-in. SSO would then make a second account at the new address, while SCIM still points at the first. So a PUT with a new address for an account nobody ever signed in to is a 404. authentik takes the person as gone and POSTs them again at the new address, and gets the id of the account they will use. Eigen answers that 404 only when the POST would lead to another account, or authentik would forget the person for nothing. After the first SSO sign-in a new address on the same domain changes nothing, because the `sub` still opens the same account.
+
+A link made by address can be a colleague's account, when two people shared an address for a while at the login system. Once the person signs in to an account of their own, their `externalId` says so. An inactive PUT to the colleague's account, which has a login with another id, then deactivates the person's own account and not the colleague's, and a PUT whose POST would succeed is a 404, so the link moves. When the linked account has no such login, it can as well be the person's own older account with a password. An inactive PUT then deactivates both, because a leaver who stays active is worse than a click on Reactivate.
 
 Accepted: the account at the old address stays behind, active and marked, until an admin deletes it. Someone the login system later gives that address gets it, with whatever was shared to it. Eigen doesn't deactivate it, because that would lock that person out. Reopen if someone gets an account that way with things in it that weren't theirs.
 
@@ -261,10 +263,11 @@ One case is open: a domain that is no longer proven, whose logins went with its 
 
 Accepted: a few rarer cases also reach the wrong account. Reopen if a team reports one, or once somebody can test with a real Entra ID or Okta.
 
-- Two people at the login system with one address share one Eigen account, also when an address passes from one to the other. Removing either deactivates it.
+- Two people at the login system with one address share one Eigen account, also when an address passes from one to the other. Removing either deactivates it. That lasts until a PUT comes after the second one's first sign-in to an account of their own. A DELETE or a PATCH names nobody, so before that PUT it deactivates the colleague.
+- Someone whose id at the login system changed looks the same as a colleague, so an inactive PUT ends only the account with the new id.
 - Where `externalId` is not the `sub`, as with Entra ID, everyone is found by address. An address that changed between their first sign-in and SCIM's first POST makes a second account, and only that one is deactivated.
 - Someone who has a second account at their new address, such as one with a password, is known by the one their SSO sign-in opens, and the other stays active.
-- An account someone may already use keeps its id at the login system when the address changes: one with a password, or one whose login went with its provider or a password reset. It holds their files and may still have a way in. Their next SSO sign-in makes a second account that SCIM doesn't deactivate.
+- An account someone may already use keeps its id at the login system when the address changes: one with a password, or one whose login went with its provider or a password reset. It holds their files and may still have a way in. Their next SSO sign-in makes a second account. A PUT deactivates both, a DELETE only the first.
 - A new address in a PATCH, which is how Entra ID sends it, is ignored, because the 404 is proven for authentik alone.
 - A sign-in, or a removal at the login system, that crosses the address change by a moment can leave one of the two accounts active.
 

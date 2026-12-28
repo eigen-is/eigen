@@ -35,7 +35,7 @@ Your login system now reaches Eigen at `https://<your domain>/eigen/scim/v2`, wi
 
 ## Connect your login system
 
-In your login system, add one SCIM connection for the application you made for Eigen, also when your people are on two domains:
+In your login system, add one SCIM connection for the application you made for Eigen, even if your people are on two domains:
 
 1. Enter the address above as its URL and the key as its bearer token.
 2. Send people only, not groups or service accounts. Eigen refuses every group.

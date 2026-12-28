@@ -89,6 +89,15 @@ describe('SCIM', () => {
         return `${local}-${crypto.randomUUID().slice(0, 8)}@${domain}`;
     }
 
+    // A domain of its own whose provider, at the test's login system, is proven.
+    async function provenDomain(): Promise<{ providerId: string; domain: string }> {
+        const proven = { providerId: crypto.randomUUID(), domain: newDomain() };
+        await registerProvider(ctx.alice.user.sessionToken, proven.providerId, proven.domain);
+        setDomainVerified(proven.providerId, true);
+        await updateServerConfig({ memberDomains: { [proven.domain]: true } });
+        return proven;
+    }
+
     // A member on the proven domain, with a password and a session.
     function member(local: string): Promise<TestUser> {
         return createTestUser(freshAddress(local), 'testpassword123', local);
@@ -114,11 +123,7 @@ describe('SCIM', () => {
     beforeAll(async () => {
         stub = startLoginSystem();
         ctx = await getTestContext();
-        domain = newDomain();
-        providerId = crypto.randomUUID();
-        await registerProvider(ctx.alice.user.sessionToken, providerId, domain);
-        setDomainVerified(providerId, true);
-        await updateServerConfig({ memberDomains: { [domain]: true } });
+        ({ providerId, domain } = await provenDomain());
     });
 
     afterAll(() => stub.stop(true));
@@ -469,7 +474,7 @@ describe('SCIM', () => {
         const moved = {
             schemas: [ERROR_SCHEMA],
             status: '404',
-            detail: 'Nobody signed in to this account yet, so POST the person at the new address',
+            detail: 'This person signs in to another account, so POST them again',
         };
 
         test('before the first sign-in is a 404, so the login system links the account its person will use and can end it', async () => {
@@ -581,21 +586,11 @@ describe('SCIM', () => {
         });
     });
 
-    describe('a person the login system knows by the same id over SSO', () => {
-        const deactivatedAtOf = async (id: string) => (await getUserById(id))?.deactivatedAt;
-
-        // The account a person signs in to at their address, by the id SSO and SCIM both know them by.
-        async function signedIn(sub: string, email: string, at = providerId): Promise<User> {
+    describe('a person SSO and SCIM know by the same id', () => {
+        // The account a person signs in to at their address.
+        async function memberBySso(sub: string, email: string, at = providerId): Promise<User> {
             await signInAs(at, { sub, email });
             return present(await getUserByEmail(email), email);
-        }
-
-        async function secondDomain(): Promise<{ id: string; domain: string }> {
-            const second = { id: crypto.randomUUID(), domain: newDomain() };
-            await registerProvider(ctx.alice.user.sessionToken, second.id, second.domain);
-            setDomainVerified(second.id, true);
-            await updateServerConfig({ memberDomains: { [second.domain]: true } });
-            return second;
         }
 
         // Set once everyone signed in, as the test's login system signs in under one issuer alone.
@@ -603,101 +598,148 @@ describe('SCIM', () => {
             getAuthDrizzleDb().update(ssoProvider).set({ issuer }).where(eq(ssoProvider.providerId, id)).run();
         }
 
-        test('is linked to the account they sign in to, also when their address changed since, and a disable ends it', async () => {
+        test('a POST links the account they sign in to when their address changed since', async () => {
             const externalId = crypto.randomUUID();
-            const ada = await signedIn(externalId, freshAddress('ada'));
+            const ada = await memberBySso(externalId, freshAddress('ada'));
             const email = freshAddress('ada-new');
             const sent = person(email, { externalId });
             expect(await scimJson(await scim('POST', '/Users', sent), 200)).toEqual({ ...sent, id: ada.id });
             expect(await getUserByEmail(email)).toBeNull();
-
-            await scimJson(await scim('PUT', `/Users/${ada.id}`, { ...sent, active: false }), 200);
-            expect(await deactivatedAtOf(ada.id)).toBeInstanceOf(Date);
         });
 
-        test('is linked to that account, not to a colleague who has their new address here', async () => {
+        test('a POST links the account they sign in to, not that of a colleague who has their new address here', async () => {
             const externalId = crypto.randomUUID();
-            const tom = await signedIn(externalId, freshAddress('tom'));
+            const tom = await memberBySso(externalId, freshAddress('tom'));
             const colleague = await member('tom-new');
             const sent = person(colleague.email, { externalId, active: false });
             expect(await scimJson(await scim('POST', '/Users', sent), 200)).toEqual({ ...sent, id: tom.id });
-            expect(await deactivatedAtOf(tom.id)).toBeInstanceOf(Date);
-            expect(await deactivatedAtOf(colleague.id)).toBeNull();
+            expect((await getUserById(tom.id))?.deactivatedAt).toBeInstanceOf(Date);
+            expect((await getUserById(colleague.id))?.deactivatedAt).toBeNull();
         });
 
-        test('and whose link is an account nobody signed in to is linked anew at the next change', async () => {
+        test('a PUT to an unused account they were linked to first is a 404, and the POST after it ends their own', async () => {
             const unused = await provisioned('ria');
             const externalId = crypto.randomUUID();
-            const ria = await signedIn(externalId, freshAddress('ria-before'));
+            const ria = await memberBySso(externalId, freshAddress('ria-before'));
             const sent = person(freshAddress('ria-now'), { externalId, active: false });
             await scimJson(await scim('PUT', `/Users/${unused.id}`, sent), 404);
             expect(await scimJson(await scim('POST', '/Users', sent), 200)).toEqual({ ...sent, id: ria.id });
-            expect(await deactivatedAtOf(ria.id)).toBeInstanceOf(Date);
+            expect((await getUserById(ria.id))?.deactivatedAt).toBeInstanceOf(Date);
+        });
+
+        describe('a person linked to a colleague by an address both had', () => {
+            let colleague: User;
+            let own: User;
+            let externalId: string;
+
+            beforeEach(async () => {
+                colleague = await memberBySso(crypto.randomUUID(), freshAddress('jan'));
+                externalId = crypto.randomUUID();
+                const sent = person(colleague.email, { externalId });
+                expect((await scimJson(await scim('POST', '/Users', sent), 200))['id']).toBe(colleague.id);
+                own = await memberBySso(externalId, freshAddress('jana'));
+            });
+
+            test('is a 404 at a PUT, and the POST after it links their own account', async () => {
+                const sent = person(own.email, { externalId });
+                await scimJson(await scim('PUT', `/Users/${colleague.id}`, sent), 404);
+                expect(await scimJson(await scim('POST', '/Users', sent), 200)).toEqual({ ...sent, id: own.id });
+            });
+
+            test.each([
+                ['their address', 404, () => [{ value: own.email, primary: true }]],
+                ['no address', 200, () => []],
+                ['an address SSO does not take', 200, () => [{ value: 'jana@elsewhere.example', primary: true }]],
+            ])('an inactive PUT with %s ends their own account, not the colleague', async (_, status, emails) => {
+                const sent = person(own.email, { externalId, emails: emails(), active: false });
+                await scimJson(await scim('PUT', `/Users/${colleague.id}`, sent), status);
+                expect((await getUserById(own.id))?.deactivatedAt).toBeInstanceOf(Date);
+                expect((await getUserById(colleague.id))?.deactivatedAt).toBeNull();
+            });
+        });
+
+        test('an inactive PUT to their account with a password ends the one they sign in to as well', async () => {
+            const withPassword = await member('uwe');
+            const externalId = crypto.randomUUID();
+            const bySso = await memberBySso(externalId, freshAddress('uwe-new'));
+            const sent = person(bySso.email, { externalId });
+            await scimJson(await scim('PUT', `/Users/${withPassword.id}`, sent), 200);
+            expect((await getUserById(withPassword.id))?.deactivatedAt).toBeNull();
+
+            await scimJson(await scim('PUT', `/Users/${withPassword.id}`, { ...sent, active: false }), 200);
+            expect((await getUserById(withPassword.id))?.deactivatedAt).toBeInstanceOf(Date);
+            expect((await getUserById(bySso.id))?.deactivatedAt).toBeInstanceOf(Date);
+        });
+
+        test('a POST links the account on the domain they are on now, and before they sign in there the one they have', async () => {
+            const externalId = crypto.randomUUID();
+            const second = await provenDomain();
+            const first = await memberBySso(externalId, freshAddress('liv'));
+            const sent = person(`liv@${second.domain}`, { externalId });
+            expect(await scimJson(await scim('POST', '/Users', sent), 200)).toEqual({ ...sent, id: first.id });
+
+            const moved = await memberBySso(externalId, `liv@${second.domain}`, second.providerId);
+            expect(await scimJson(await scim('POST', '/Users', sent), 200)).toEqual({ ...sent, id: moved.id });
         });
 
         test.each(['POST', 'PUT', 'PATCH', 'DELETE'] as const)(
-            'and who has an account on each of its two domains loses both by one inactive %s, and nobody else does',
+            'an inactive %s ends their account on each of two domains, and nobody else is',
             async (method) => {
                 const externalId = crypto.randomUUID();
-                const second = await secondDomain();
-                const first = await signedIn(externalId, freshAddress('mia'));
-                const moved = await signedIn(externalId, `mia@${second.domain}`, second.id);
+                const second = await provenDomain();
+                const first = await memberBySso(externalId, freshAddress('mia'));
+                const moved = await memberBySso(externalId, `mia@${second.domain}`, second.providerId);
                 expect(moved.id).not.toBe(first.id);
-                const bystander = await signedIn(crypto.randomUUID(), `bo@${second.domain}`, second.id);
+                const bystander = await memberBySso(crypto.randomUUID(), `bo@${second.domain}`, second.providerId);
                 // authentik gives each application an issuer of its own.
-                setIssuer(second.id, `${SSO_STUB_ORIGIN}/application/o/second/`);
+                setIssuer(second.providerId, `${SSO_STUB_ORIGIN}/application/o/second/`);
+                const before = securityLogLines().length;
 
                 const off = person(moved.email, { externalId, active: false });
                 const bodies = { POST: off, PUT: off, PATCH: patch({ op: 'replace', value: { active: false } }) };
                 const path = method === 'POST' ? '/Users' : `/Users/${first.id}`;
                 const res = await scim(method, path, method === 'DELETE' ? undefined : bodies[method]);
                 expect(res.status).toBe(method === 'DELETE' ? 204 : 200);
-                expect(await deactivatedAtOf(first.id)).toBeInstanceOf(Date);
-                expect(await deactivatedAtOf(moved.id)).toBeInstanceOf(Date);
-                expect(await deactivatedAtOf(bystander.id)).toBeNull();
+                for (const { id } of [first, moved]) {
+                    expect((await getUserById(id))?.deactivatedAt).toBeInstanceOf(Date);
+                    expect(linesAbout(before, id)).toHaveLength(1);
+                }
+                expect((await getUserById(bystander.id))?.deactivatedAt).toBeNull();
             },
         );
 
-        test('and who moved to its second domain keeps their link before they sign in there', async () => {
+        test.each([
+            ['of an admin', (id: string, _: string) => setOrgRole(id, 'admin')],
+            ['on a domain that is not proven', (_: string, at: string) => setDomainVerified(at, false)],
+        ])('a DELETE leaves their other account active when it is one %s', async (_, change) => {
             const externalId = crypto.randomUUID();
-            const second = await secondDomain();
-            const first = await signedIn(externalId, freshAddress('liv'));
-            const sent = person(`liv@${second.domain}`, { externalId });
-            expect(await scimJson(await scim('POST', '/Users', sent), 200)).toEqual({ ...sent, id: first.id });
-        });
-
-        test('leaves an account on another domain active when it is an admin now or its domain is no longer proven', async () => {
-            for (const change of ['admin', 'unproven'] as const) {
-                const externalId = crypto.randomUUID();
-                const second = await secondDomain();
-                const first = await signedIn(externalId, freshAddress('eva'));
-                const moved = await signedIn(externalId, `eva@${second.domain}`, second.id);
-                if (change === 'admin') setOrgRole(moved.id, 'admin');
-                else setDomainVerified(second.id, false);
-                expect((await scim('DELETE', `/Users/${first.id}`)).status).toBe(204);
-                expect({ change, first: await deactivatedAtOf(first.id) }).toEqual({ change, first: expect.any(Date) });
-                expect({ change, moved: await deactivatedAtOf(moved.id) }).toEqual({ change, moved: null });
-            }
+            const second = await provenDomain();
+            const first = await memberBySso(externalId, freshAddress('eva'));
+            const moved = await memberBySso(externalId, `eva@${second.domain}`, second.providerId);
+            change(moved.id, second.providerId);
+            expect((await scim('DELETE', `/Users/${first.id}`)).status).toBe(204);
+            expect((await getUserById(first.id))?.deactivatedAt).toBeInstanceOf(Date);
+            expect((await getUserById(moved.id))?.deactivatedAt).toBeNull();
         });
 
         test('is nobody at another login system that gives out the same id: it is not linked, and a disable leaves it alone', async () => {
             const externalId = crypto.randomUUID();
-            const other = await secondDomain();
-            const ours = await signedIn(externalId, freshAddress('kim'));
-            const theirs = await signedIn(externalId, `kim@${other.domain}`, other.id);
+            const other = await provenDomain();
+            const ours = await memberBySso(externalId, freshAddress('kim'));
+            const theirs = await memberBySso(externalId, `kim@${other.domain}`, other.providerId);
             const onlyOurs = crypto.randomUUID();
-            await signedIn(onlyOurs, freshAddress('jan'));
-            setIssuer(other.id, 'https://login.other.example');
+            await memberBySso(onlyOurs, freshAddress('jan'));
+            setIssuer(other.providerId, 'https://login.other.example');
 
             await scimJson(await scim('POST', '/Users', person(`jan@${other.domain}`, { externalId: onlyOurs })), 201);
             await scimJson(await scim('PUT', `/Users/${ours.id}`, person(ours.email, { active: false })), 200);
-            expect(await deactivatedAtOf(ours.id)).toBeInstanceOf(Date);
-            expect(await deactivatedAtOf(theirs.id)).toBeNull();
+            expect((await getUserById(ours.id))?.deactivatedAt).toBeInstanceOf(Date);
+            expect((await getUserById(theirs.id))?.deactivatedAt).toBeNull();
         });
 
-        test('is found by address when the id is missing, no text or one nobody signed in with', async () => {
-            const { id, email } = await signedIn(crypto.randomUUID(), freshAddress('noor'));
-            for (const externalId of [undefined, 7, crypto.randomUUID()]) {
+        test('is found by address when the id is missing or one nobody signed in with', async () => {
+            const { id, email } = await memberBySso(crypto.randomUUID(), freshAddress('noor'));
+            for (const externalId of [undefined, crypto.randomUUID()]) {
                 const answer = await scimJson(await scim('POST', '/Users', person(email, { externalId })), 200);
                 expect({ externalId, id: answer['id'] }).toEqual({ externalId, id });
             }
@@ -866,14 +908,11 @@ describe('SCIM', () => {
 
     describe('who GET, PUT, PATCH and DELETE by id reach', () => {
         test('a member whose domain is no longer proven is a 403 to GET, PUT, PATCH and DELETE, so the login system keeps trying, and stays active', async () => {
-            const lapsed = newDomain();
-            const { providerId } = await registerProvider(ctx.alice.user.sessionToken, crypto.randomUUID(), lapsed);
-            setDomainVerified(providerId, true);
-            await updateServerConfig({ memberDomains: { [lapsed]: true } });
-            const email = `lu-${crypto.randomUUID().slice(0, 8)}@${lapsed}`;
+            const lapsed = await provenDomain();
+            const email = `lu@${lapsed.domain}`;
             await scimJson(await scim('POST', '/Users', person(email)), 201);
             const lu = present(await getUserByEmail(email), 'lu');
-            setDomainVerified(providerId, false);
+            setDomainVerified(lapsed.providerId, false);
             const offDomain = await freshUser('Off Domain');
 
             for (const id of [lu.id, offDomain.id]) {

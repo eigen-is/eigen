@@ -61,7 +61,7 @@ Step 3 also ends the roadmap's row "The owner adds a member domain by hand", as 
 4. **Should a guest who becomes a member keep their shares?** Eigen would have to change shares in other people's homes, about 200 lines. *Advice: not until a second server asks.*
 5. **Should the login system decide who is owner or admin?** #81 asks for it. A mistake there gives away the server. *Advice: no; Connect gives them SSO on the owner account.*
 
-6. **May the SCIM key read who is on the server?** Pocket ID deletes the people it finds in `GET /scim/v2/Users` and no longer knows, so with an empty list it can't switch off someone it deleted. For the same reason the list may hold only its own people. *Advice: yes, but only who signed in by SSO, by id and without name or address, and only on a server with one login system. That needs nothing stored, about 25 lines. An account nobody signed in to can stay out, as someone deleted there can't open it.*
+6. **May the SCIM key read who is on the server?** Pocket ID deletes the people it finds in `GET /scim/v2/Users` and no longer knows, so with an empty list it can't switch off someone it deleted. For the same reason the list may hold only its own people. *Advice: yes, but only who signed in by SSO, by id and without name or address, and only on a server with one login system. That needs nothing stored, about 25 lines. Members who never signed in by SSO stay off the list, so someone deleted there who still has an Eigen password stays active.*
 
 ## Not checked
 
