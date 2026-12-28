@@ -9,7 +9,7 @@ import * as path from 'node:path';
 import type { BunFile } from 'bun';
 import { PATHS } from '../config/paths';
 import type { WriteData } from '../core';
-import { ApiError, isEnoent, LocalFilesystem, resolveWithinBase } from '../core';
+import { ApiError, isEnoent, LocalFilesystem, resolveWithinBase, storageUnavailable } from '../core';
 import { deleteEach } from './delete-each';
 import type { StorageBackend } from './types';
 
@@ -49,12 +49,18 @@ export class LocalStorage implements StorageBackend {
     }
 
     public async exists(key: string): Promise<boolean> {
-        return await this.read(key).exists();
+        return (await this.size(key)) !== null;
     }
 
+    // A disk that can't say whether the file is there is an outage, as a bucket that doesn't answer is.
     public async size(key: string): Promise<number | null> {
-        const file = this.read(key);
-        return (await file.exists()) ? file.size : null;
+        const filePath = this.resolve(key);
+        try {
+            return await this.mountDir.size(filePath);
+        } catch (error) {
+            console.error(`Storage size probe failed for ${key}:`, error);
+            throw storageUnavailable(error);
+        }
     }
 
     public async mkdir(key: string): Promise<void> {

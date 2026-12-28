@@ -86,7 +86,7 @@ export async function materializeMount(
             }
             // A row whose storage object was already missing when the backup ran has no bytes here;
             // the restored home mirrors that absence rather than inventing an empty object.
-            if (!fs.existsSync(source)) return;
+            if (isGone(source)) return;
             const key = keyOf(row);
             if (isRemote) {
                 const staged = crypto.randomUUID();

@@ -7,6 +7,7 @@ import { createGetLocalDatabase } from '../fault-storage-helpers';
 import { createTestMountConfig, seedFile, withFailingWrite } from '../mount-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
+import { testUnlessRoot, whileUnreadable } from '../unreadable-test-helpers';
 import { present } from '../wait-test-helpers';
 
 const DIR = join(TEST_DATA_DIR, 'mount-pending-moves');
@@ -169,6 +170,21 @@ describe('a move that cannot be undone', () => {
         expect(await readText(stuck, inside)).toBe('inside.txt');
         expect(stuck.db.select().from(pendingMoves).all()).toEqual([]);
     });
+});
+
+// Only its row would else move, and then it names the file somebody left at the new place.
+testUnlessRoot('a file the disk refuses to look at does not take a leftover for its own bytes', async () => {
+    const mount = await openMount(newBaseDir());
+    const { file, folder, target } = await seedDrive(mount);
+    const stored = join(mount.dataDir, await mount.getStorageKey(file));
+    await Bun.write(join(mount.dataDir, 'Target', 'file.txt'), 'leftover');
+
+    await whileUnreadable(stored, 'folder', async () => {
+        await rejectionOf(mount.updatePath(file, { parentId: target }));
+    });
+
+    expect((await mount.getPath(file))?.parentId).toBe(folder);
+    expect(await readText(mount, file)).toBe('file.txt');
 });
 
 test('a listing that a full disk kept is gone with the next move', async () => {

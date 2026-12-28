@@ -4,8 +4,10 @@ import * as fsPromises from 'node:fs/promises';
 import { open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { LocalFilesystem, unlessGone } from '../../lib/core';
+import { errnoOf } from '../../lib/storage';
 import { rejectionOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
+import { testUnlessRoot, whileUnreadable } from '../unreadable-test-helpers';
 
 // Durability can only be proven by killing the machine, so what these pin is the protocol that buys it: the
 // directory holding a name is fsynced after the operation that changed it, and a file system that refuses a
@@ -203,6 +205,29 @@ describe('sweepAtomicTemps', () => {
         await store.sweepAtomicTemps('meta', SWEEP_AGE_MS);
 
         expect(readdirSync(base)).toEqual(['.draft.json.tmp-abc']);
+    });
+});
+
+describe('size and exists', () => {
+    test('a missing file and a folder have no size and do not exist', async () => {
+        const store = nextStore();
+        await store.write('cards/a.vcf', 'four');
+
+        expect(await store.size('cards/a.vcf')).toBe(4);
+        for (const none of ['cards/ghost.vcf', 'ghosts/a.vcf', 'cards']) {
+            expect(await store.size(none)).toBeNull();
+            expect(await store.exists(none)).toBe(false);
+        }
+    });
+
+    testUnlessRoot('a file the disk refuses to look at is an error, not a missing file', async () => {
+        const store = nextStore();
+        await store.write('cards/a.vcf', 'four');
+
+        await whileUnreadable(store.absolutePath('cards/a.vcf'), 'folder', async () => {
+            expect(errnoOf(await rejectionOf(store.size('cards/a.vcf')))).toBe('EACCES');
+            expect(errnoOf(await rejectionOf(store.exists('cards/a.vcf')))).toBe('EACCES');
+        });
     });
 });
 

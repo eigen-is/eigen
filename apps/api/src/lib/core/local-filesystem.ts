@@ -25,7 +25,7 @@ export function isEnoent(e: unknown): boolean {
     return e instanceof Error && 'code' in e && e.code === 'ENOENT';
 }
 
-// Not the opposite of `exists()`, which also answers false for a file it can't check, such as on EACCES.
+// Unlike `existsSync`, false for a file it can't check, such as on EACCES: it may well be there.
 export function isGone(fullPath: string): boolean {
     try {
         fs.statSync(fullPath);
@@ -157,7 +157,7 @@ export class LocalFilesystem {
     }
 
     public async exists(filePath: string): Promise<boolean> {
-        return await this.file(filePath).exists();
+        return (await this.size(filePath)) !== null;
     }
 
     // For a library that opens a file by name instead of through this class, such as bun:sqlite. The path is still
@@ -166,12 +166,10 @@ export class LocalFilesystem {
         return this.getFilePath(filePath);
     }
 
+    // Null for a missing file or a folder. A file it can't check, such as on EACCES, throws, as it may well be there.
     public async size(filePath: string): Promise<number | null> {
-        const file = this.file(filePath);
-        if (await file.exists()) {
-            return file.size;
-        }
-        return null;
+        const stat = await unlessGone(this.stat(filePath));
+        return stat?.isFile() ? stat.size : null;
     }
 
     public async list(dirPath: string): Promise<string[]> {

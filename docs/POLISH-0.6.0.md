@@ -31,7 +31,6 @@ The document first stores a temporary name, so a second write must follow. Each 
 
 ## Round 4: Storage, backup and search
 
-- [ ] **A file the server can't read counts as a file that isn't there** (S, run): A download says "not found", and a backup finishes without the file and with only a warning. Fixed four times at a caller; the question itself answers wrongly. `exists` and `size` of `LocalStorage` and `LocalFilesystem` say "no" only when there is no such file, and fail on any other error. A folder still counts as "no file". One unreadable file then fails the backup, as on S3 today. About 10 lines and a test.
 - [ ] **Two S3 calls miss what the others have** (XS, read): `checkS3Connection` has no time limit, and `S3Storage.delete` does not try again.
 - [ ] **A file can stay out of search until its next change** (XS, run): `ContentReindexQueue` missed the fix its twin `UploadQueue` got in e2c0d3f755. Copy the `await null` too, or the queue hangs. Rare, and nothing stored is lost.
 - [ ] **Three copies of "read the size of a closed database" become one** (XS, read): about -15 lines.

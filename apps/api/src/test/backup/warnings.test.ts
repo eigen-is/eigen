@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BackupManifest } from '@workspace/lib/types/backup';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -357,21 +357,24 @@ describe('Backup of a drive that holds no object at all', () => {
         expect(error.message).toContain(`mount ${mountId}: storage unreachable`);
     });
 
-    // An unreadable folder answers every exists() with false, as a missing one does.
-    testUnlessRoot('a drive whose data folder cannot be read fails the home', async () => {
-        const { user, home, mountId } = await newUser('unreadable');
-        const root = await rootOf(user, mountId);
-        for (const name of ['a.png', 'b.png']) await upload(user, mountId, root.id, name, TEST_PNG_BYTES);
-        const dataDir = join(home.homeDir, PATHS.DRIVE.ROOT, mountId, PATHS.DRIVE.DATA_DIR);
-        expect(existsSync(dataDir)).toBe(true);
-        chmodSync(dataDir, 0);
-        try {
-            const error = await rejectionOf(snapshotInto(home));
-            expect(error.message).toContain(`mount ${mountId}: storage unreachable`);
-        } finally {
-            chmodSync(dataDir, 0o755);
-        }
-    });
+    // The stored file goes by an id here, so only the name in the drive tells an admin which one it is.
+    testUnlessRoot.each(['folder', 'file'] as const)(
+        'one file the disk refuses, by its %s, fails the home and is named as its drive shows it',
+        async (locked) => {
+            const { user, home, mountId, mount } = await newUser('unreadable');
+            const root = await rootOf(user, mountId);
+            await upload(user, mountId, root.id, 'kept.png', TEST_PNG_BYTES);
+            const photos = await drivePost(user.sessionToken, user.id, mountId, `folder/${root.id}`, {
+                folderName: 'Photos',
+            });
+            const { id } = await upload(user, mountId, photos.id, 'refused.png', TEST_PNG_BYTES);
+            const stored = join(mount.dataDir, await mount.getStorageKey(id));
+            await whileUnreadable(stored, locked, async () => {
+                const { message } = await rejectionOf(snapshotInto(home));
+                expect(message).toStartWith(`mount ${mountId}: Photos/refused.png: EACCES: permission denied`);
+            });
+        },
+    );
 
     // The drive could not open it either, so only the settings name it.
     testUnlessRoot('a drive whose metadata.db cannot be read fails the home', async () => {
