@@ -109,7 +109,6 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
     const [localMessages, setLocalMessages] = useState<ChatMessage[]>([]);
     const [pendingDriveAttachments, setPendingDriveAttachments] = useState<AttachmentDraft[]>([]);
     const [sending, setSending] = useState(false);
-    const lastWhisperFromRef = useRef<Reference | null>(null);
 
     const chatName = chatPath ? stripEigenExtension(chatPath.name) : 'Chat';
 
@@ -147,14 +146,6 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
             setLocalMessages((prev) => [...prev, msg]);
         },
         [viewer],
-    );
-
-    const findLastWhisperFrom = useCallback(
-        () =>
-            lastWhisperFromRef.current ??
-            messages.findLast((msg) => msg.type === 'whisper' && msg.whisperTo === viewer)?.author ??
-            null,
-        [messages, viewer],
     );
 
     const mediaFolderId = chatContents.find((item) => item.name === CONTAINER_MEDIA_FOLDER)?.id ?? null;
@@ -212,13 +203,12 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
                     return false;
                 }
                 case 'reply': {
-                    const target = findLastWhisperFrom();
-                    if (!target) {
+                    const whisper = messages.findLast((msg) => msg.type === 'whisper' && msg.whisperTo === viewer);
+                    if (!whisper) {
                         addLocalMessage('No one has whispered to you yet.');
                         return false;
                     }
-                    lastWhisperFromRef.current = target;
-                    message = { content: local.content, type: 'whisper', whisperTo: target };
+                    message = { content: local.content, type: 'whisper', whisperTo: whisper.author };
                 }
             }
 
@@ -255,7 +245,7 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
             postMessage.mutateAsync,
             inviteToChat.mutateAsync,
             addLocalMessage,
-            findLastWhisperFrom,
+            messages,
             viewer,
         ],
     );

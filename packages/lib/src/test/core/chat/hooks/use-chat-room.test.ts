@@ -60,7 +60,8 @@ function ref(value: string): Reference {
     return parsed.ref;
 }
 
-// A member of the room and a guest on it, each with the address the lookup gives, and a share that only writes.
+// The viewer, then a member of the room and a guest on it, each with the address the lookup gives, and a share that only writes.
+const ADA = ref('ada00000000000000000000000000000');
 const BOB = ref('bob00000000000000000000000000000');
 const JAN = ref('jan@other.org');
 const WREN = ref('wren0000000000000000000000000000');
@@ -170,7 +171,7 @@ async function renderRoom(containerPathId?: string) {
         return seen.room;
     };
     await act(async () => room().addDriveAttachments([doc]));
-    return { room, unmount };
+    return { room, queryClient, unmount };
 }
 
 async function sendRejects(room: ReturnType<typeof useChatRoom>, files?: readonly File[]): Promise<boolean> {
@@ -439,6 +440,42 @@ const posted = (id: string, over: Partial<ChatMessage> = {}): ChatMessage => ({
     createdAt: new Date(0),
     ...over,
 });
+// Sends a /reply once the room shows these messages, oldest first, and gives the body it posts.
+async function replyIn({ room, queryClient }: Awaited<ReturnType<typeof renderRoom>>, messages: ChatMessage[]) {
+    await act(async () => {
+        queryClient.setQueryData(chatKeys.messages('owner-1', 'm1', 'chat-1'), {
+            pages: [messages],
+            pageParams: [undefined],
+        });
+    });
+    await waitUntil(() => room().messages.length === messages.length, 'the messages');
+    await act(async () => room().handleSendMessage('/reply ok'));
+    return bodies.at(-1);
+}
+
+test('a /reply goes to whoever whispered last, also after a reply to somebody else', async () => {
+    answerPostsWith(200);
+    const chat = await renderRoom();
+    const fromBob = posted('from-bob', { type: 'whisper', whisperTo: ADA });
+    const fromJan = posted('from-jan', { type: 'whisper', whisperTo: ADA, author: JAN });
+    expect(await replyIn(chat, [fromBob])).toMatchObject({ content: 'ok', type: 'whisper', whisperTo: BOB });
+    expect(await replyIn(chat, [fromBob, fromJan])).toMatchObject({ content: 'ok', type: 'whisper', whisperTo: JAN });
+    await chat.unmount();
+});
+
+test('a /reply passes over a newer whisper that was not to the viewer', async () => {
+    answerPostsWith(200);
+    const chat = await renderRoom();
+    const reply = await replyIn(chat, [
+        posted('from-jan', { type: 'whisper', whisperTo: ADA, author: JAN }),
+        posted('my-own', { type: 'whisper', whisperTo: BOB, author: ADA }),
+        // The server names no reader in a whisper between two others.
+        posted('between-others', { type: 'whisper' }),
+    ]);
+    expect(reply).toMatchObject({ content: 'ok', type: 'whisper', whisperTo: JAN });
+    await chat.unmount();
+});
+
 // A full page, so there may be an older one. Its oldest message is the cursor to the next.
 const page = (name: string, ...last: ChatMessage[]): ChatMessage[] => [
     ...Array.from({ length: MESSAGE_PAGE_SIZE - last.length }, (_, i) => posted(`${name}-${i}`)),
