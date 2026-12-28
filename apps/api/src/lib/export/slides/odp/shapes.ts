@@ -187,7 +187,7 @@ function pie({ width, height }: Box, start: number, end: number): string {
 }
 
 // A path counts in units of its box, fine enough for every decimal a stored path has.
-export const SPAN = 100_000;
+const SPAN = 100_000;
 export const VIEW_BOX = `0 0 ${SPAN} ${SPAN}`;
 
 function unit(share: number): number {
