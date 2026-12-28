@@ -35,10 +35,10 @@ export function useFocusReturn(
     });
 
     // A menu row that opened the dialog is gone a moment later. A context menu hands its list over through
-    // returnFocusTo, and a dropdown or bar menu its own target through handFocusReturnTo. Otherwise, such as for a menu
-    // its owner opened, whose trigger Radix focuses as it closes, the first element outside every open dialog that
-    // takes the focus becomes the target. A target still on the page stays, and a field in a dialog opened over this
-    // one never becomes it.
+    // returnFocusTo, and one with a target of its own, such as a bar menu or a sheet's cell menu, that target through
+    // handFocusReturnTo. Otherwise, such as for a menu its owner opened, whose trigger Radix focuses as it closes, the
+    // first element outside every open dialog that takes the focus becomes the target. A target still on the page
+    // stays, and a field in a dialog opened over this one never becomes it.
     useLayoutEffect(() => {
         const replaceLostTarget = (event: FocusEvent) => {
             const focused = event.target;

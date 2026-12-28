@@ -49,18 +49,22 @@ const OWNS_ESCAPE = '[role="combobox"][aria-expanded="true"]:not([cmdk-input]), 
 type DialogContentProps = React.ComponentProps<typeof DialogPrimitive.Content> & {
     showCloseButton?: boolean;
     size?: DialogSize;
+    // Skips the closing fade, which holds the focus until it ends, so what the user types next would be lost.
+    closesAtOnce?: boolean;
 };
 
-function DialogContent(props: DialogContentProps) {
+function DialogContent({ closesAtOnce, className, ...props }: DialogContentProps) {
+    // Radix removes a closed element that is not displayed without waiting for its animation.
+    const closedClass = closesAtOnce ? 'data-[state=closed]:hidden' : undefined;
     return (
         <DialogPortal>
-            <DialogOverlay />
-            <OpenDialogContent {...props} />
+            <DialogOverlay className={closedClass} />
+            <OpenDialogContent className={cn(closedClass, className)} {...props} />
         </DialogPortal>
     );
 }
 
-// The portal mounts this as the dialog opens and keeps it through the closing animation, so useFocusReturn sees
+// The portal mounts this as the dialog opens and keeps it through a closing animation, so useFocusReturn sees
 // what had the focus as it opens.
 function OpenDialogContent({
     className,
@@ -71,7 +75,7 @@ function OpenDialogContent({
     onCloseAutoFocus,
     ref,
     ...props
-}: DialogContentProps) {
+}: Omit<DialogContentProps, 'closesAtOnce'>) {
     const contentRef = useRef<HTMLDivElement>(null);
     const returnFocus = useFocusReturn(contentRef, onCloseAutoFocus);
     // The caller's ref, such as a measure for the sheet's range picker, gets the content element as well.

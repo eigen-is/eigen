@@ -32,7 +32,7 @@ export function ColumnSettingsDialog({
     yjsDoc,
     undoManager,
 }: ColumnSettingsDialogProps) {
-    // The column as the confirmation opened, so its sentence stays while it fades out after the delete.
+    // The column as the confirmation opened, so its sentence stays when someone else renames or deletes the column.
     const deleteConfirm = useDialogValue<{ title: string; cardCount: number }>();
     const deleting = deleteConfirm.value;
 

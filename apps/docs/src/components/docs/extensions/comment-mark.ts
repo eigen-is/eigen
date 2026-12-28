@@ -8,7 +8,7 @@ import type { HotkeyChord } from '@tanstack/react-hotkeys';
 import type { Editor } from '@tiptap/core';
 import type { Node } from '@tiptap/pm/model';
 import type { EditorState } from '@tiptap/pm/state';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Plugin, PluginKey, Selection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { softFill } from '@workspace/lib/constants/colors';
 import type { FigureFrameNode } from '@workspace/lib/docs/eigendoc';
@@ -123,7 +123,8 @@ export function addCommentAnchor(editor: Editor, cardId: string): false | undefi
         if (takesComment(child, parent)) tr.addMark(Math.max(from, pos), Math.min(to, pos + child.nodeSize), mark);
         return !isStoryNode(child.type.name);
     });
-    editor.view.dispatch(tr);
+    // The next key would replace text left selected, so the caret goes behind it, and what is typed on is not commented.
+    editor.view.dispatch(tr.setSelection(Selection.near(tr.doc.resolve(to), -1)).removeStoredMark(mark));
     editor.commands.focus();
 }
 

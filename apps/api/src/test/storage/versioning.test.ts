@@ -1,12 +1,14 @@
 import { Database } from 'bun:sqlite';
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
 import { join } from 'node:path';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { Snapshot } from '@workspace/lib/types/versioning';
 import { sql } from 'drizzle-orm';
 import * as Y from 'yjs';
+import { pick, seeded } from '../../../../../packages/math/src/test/generate';
+import { getHome } from '../../lib/home';
 import type { Mount } from '../../lib/mount/mount';
-import type { RetentionPolicy } from '../../lib/versioning/retention';
+import type { RetentionPolicy, SnapshotEntry } from '../../lib/versioning/retention';
 import { DAY_MS, DEFAULT_RETENTION, HOUR_MS, selectSnapshotsToPrune } from '../../lib/versioning/retention';
 import { formatSnapshotTimestamp, parseSnapshotTimestamp } from '../../lib/versioning/timestamp';
 import { flushContentReindex } from '../mount-test-helpers';
@@ -40,10 +42,11 @@ describe('snapshot timestamp', () => {
 });
 
 describe('retention pruning (absolute time buckets)', () => {
-    // Absolute bucketing is now-independent, so tests use concrete timestamps.
+    // The buckets don't depend on the clock, so their tests keep no recent versions and use concrete timestamps.
+    const NOW = new Date('2026-06-01T12:00:00.000Z');
     const at = (iso: string, id: string) => ({ id, name: formatSnapshotTimestamp(new Date(iso)) });
     const prune = (items: { id: string; name: string }[], policy: RetentionPolicy) =>
-        selectSnapshotsToPrune(items, policy)
+        selectSnapshotsToPrune(items, policy, NOW)
             .map((s) => s.id)
             .sort();
 
@@ -53,7 +56,7 @@ describe('retention pruning (absolute time buckets)', () => {
             at('2026-05-31T10:35:00.000Z', 'b'),
             at('2026-05-31T10:55:00.000Z', 'c'),
         ];
-        const policy: RetentionPolicy = { buckets: [{ intervalMs: HOUR_MS, count: 24 }] };
+        const policy: RetentionPolicy = { keepAllMs: 0, buckets: [{ intervalMs: HOUR_MS, count: 24 }] };
         expect(prune(items, policy)).toEqual(['a', 'b']); // keep c
     });
 
@@ -64,7 +67,7 @@ describe('retention pruning (absolute time buckets)', () => {
             at('2026-05-31T09:10:00.000Z', 'c'),
             at('2026-05-31T09:40:00.000Z', 'd'),
         ];
-        const policy: RetentionPolicy = { buckets: [{ intervalMs: HOUR_MS, count: 24 }] };
+        const policy: RetentionPolicy = { keepAllMs: 0, buckets: [{ intervalMs: HOUR_MS, count: 24 }] };
         expect(prune(items, policy)).toEqual(['a', 'c']); // keep b (08:00), d (09:00)
     });
 
@@ -74,15 +77,15 @@ describe('retention pruning (absolute time buckets)', () => {
             at('2026-05-31T09:30:00.000Z', 'b'),
             at('2026-05-31T10:30:00.000Z', 'c'),
         ];
-        const policy: RetentionPolicy = { buckets: [{ intervalMs: HOUR_MS, count: 2 }] };
+        const policy: RetentionPolicy = { keepAllMs: 0, buckets: [{ intervalMs: HOUR_MS, count: 2 }] };
         expect(prune(items, policy)).toEqual(['a']); // keep the two newest hours (b, c)
     });
 
     test('rolls off beyond the `count` most recent buckets', () => {
         const base = Date.parse('2026-05-31T00:00:00.000Z');
         const items = Array.from({ length: 13 }, (_, i) => at(new Date(base + i * HOUR_MS).toISOString(), `h${i}`));
-        const policy: RetentionPolicy = { buckets: [{ intervalMs: HOUR_MS, count: 12 }] };
-        expect(selectSnapshotsToPrune(items, policy).map((p) => p.id)).toEqual(['h0']); // oldest hour drops
+        const policy: RetentionPolicy = { keepAllMs: 0, buckets: [{ intervalMs: HOUR_MS, count: 12 }] };
+        expect(prune(items, policy)).toEqual(['h0']); // oldest hour drops
     });
 
     test('multi-tier union: daily keeps what the hourly window dropped', () => {
@@ -94,6 +97,7 @@ describe('retention pruning (absolute time buckets)', () => {
         // hourly keeps only the most recent hour (today-late); daily keeps the newest
         // of each day (today-late + yesterday). Union drops today-am.
         const policy: RetentionPolicy = {
+            keepAllMs: 0,
             buckets: [
                 { intervalMs: HOUR_MS, count: 1 },
                 { intervalMs: DAY_MS, count: 7 },
@@ -102,13 +106,39 @@ describe('retention pruning (absolute time buckets)', () => {
         expect(prune(items, policy)).toEqual(['today-am']);
     });
 
-    test('default policy: a dense hour collapses to one snapshot', () => {
+    test('default policy: a day old hour collapses to its newest, a younger one stays whole', () => {
         const base = Date.parse('2026-05-31T10:00:00.000Z');
         const items = Array.from({ length: 50 }, (_, i) => at(new Date(base + i * 60_000).toISOString(), `s${i}`));
-        const pruned = selectSnapshotsToPrune(items, DEFAULT_RETENTION);
-        expect(pruned).toHaveLength(49);
-        expect(pruned.map((p) => p.id)).not.toContain('s49'); // s49 (newest) is kept
+        const pruned = (now: number) => selectSnapshotsToPrune(items, DEFAULT_RETENTION, new Date(now));
+        expect(pruned(base + DAY_MS - 1)).toEqual([]);
+        expect(pruned(base + DAY_MS).map((p) => p.id)).toEqual(['s0']);
+        expect(pruned(base + 2 * DAY_MS)).toEqual(items.slice(0, 49));
     });
+
+    // With keepAllMs 0 only the buckets keep a version.
+    test.each([1, 2, 3, 4, 5, 6, 7, 8])(
+        'life %i of a document never loses a version the buckets alone keep',
+        (seed) => {
+            const random = seeded(seed);
+            const bucketsOnly = { ...DEFAULT_RETENTION, keepAllMs: 0 };
+            const save = (stored: SnapshotEntry[], policy: RetentionPolicy, now: Date, id: string) => {
+                const pruned = new Set(selectSnapshotsToPrune(stored, policy, now));
+                return [...stored.filter((version) => !pruned.has(version)), at(now.toISOString(), id)];
+            };
+            let now = Date.parse('2026-01-01T00:00:00.000Z');
+            let byBuckets: SnapshotEntry[] = [];
+            let byPolicy: SnapshotEntry[] = [];
+            for (let i = 0; i < 600; i++) {
+                // Now and then a long pause, or a clock that jumps back.
+                const step = random() < 0.9 ? HOUR_MS / 3 : pick(random, [2 * DAY_MS, 60 * DAY_MS, -2 * DAY_MS]);
+                now += Math.round(step * random());
+                byBuckets = save(byBuckets, bucketsOnly, new Date(now), `v${i}`);
+                byPolicy = save(byPolicy, DEFAULT_RETENTION, new Date(now), `v${i}`);
+                const kept = new Set(byPolicy.map((version) => version.id));
+                expect(byBuckets.filter((version) => !kept.has(version.id))).toEqual([]);
+            }
+        },
+    );
 
     test('ignores names that are not snapshots', () => {
         const items = [
@@ -116,7 +146,7 @@ describe('retention pruning (absolute time buckets)', () => {
             { id: 'junk', name: 'garbage.db' },
             at('2026-05-31T10:55:00.000Z', 'b'),
         ];
-        const policy: RetentionPolicy = { buckets: [{ intervalMs: HOUR_MS, count: 24 }] };
+        const policy: RetentionPolicy = { keepAllMs: 0, buckets: [{ intervalMs: HOUR_MS, count: 24 }] };
         expect(prune(items, policy)).toEqual(['a']); // junk ignored; keep b (newest)
     });
 });
@@ -175,7 +205,6 @@ describe('versions HTTP routes', () => {
 
         // The restored data.db row's hash must be the sha256 of the restored snapshot's bytes —
         // pins the hasher in replaceContainerDataDb (opening the chat above updates size, never hash).
-        const { getHome } = await import('../../lib/home');
         const home = await getHome(ownerId);
         const mount = (home.drive as unknown as { getMount(id: string): Mount }).getMount(aliceMountId);
         const versionsFolder = await mount.getChildByName(chat.id, 'versions');
@@ -197,7 +226,6 @@ describe('versions HTTP routes', () => {
         const saved = await saveVersion(token, ownerId, aliceMountId, chat.id);
         await restoreVersion(token, ownerId, aliceMountId, chat.id, saved.name);
 
-        const { getHome } = await import('../../lib/home');
         const home = await getHome(ownerId);
         const mount = (home.drive as unknown as { getMount(id: string): Mount }).getMount(aliceMountId);
         const restored = await mount.getChildByName(chat.id, 'data.db');
@@ -222,7 +250,6 @@ describe('versions HTTP routes', () => {
         await chatPost(token, ownerId, aliceMountId, `${chat.id}/messages`, { content: 'grobblev1 body' });
         const saved = await saveVersion(token, ownerId, aliceMountId, chat.id);
 
-        const { getHome } = await import('../../lib/home');
         const home = await getHome(ownerId);
         // The save's flush auto-indexed v1; the 2-min cap would defer every later re-extract, so
         // age the index stamp before each drain. Settle the in-flight drain first so it can't
@@ -264,31 +291,41 @@ describe('versions HTTP routes', () => {
         expect(list[0].createdAt.getTime()).toBe(saved.createdAt.getTime());
     });
 
-    test('eigendoc: restoring an older snapshot when a newer one shares its retention slot', async () => {
-        // Every snapshot of the same hour shares retention slot 0, so the pre-restore snapshot prunes the one the user
-        // picked; restoreContainer reads the target before it takes that snapshot.
+    test('eigendoc: a version saved by hand can be restored again and again within the hour', async () => {
         const token = ctx.alice.user.sessionToken;
         const ownerId = ctx.alice.user.id;
+        const doc = await drivePost<DrivePath>(token, ownerId, aliceMountId, `folder/${aliceRootId}/create/doc`, {
+            fileName: 'versions-restore-thrice',
+        });
+        const saved = await saveVersion(token, ownerId, aliceMountId, doc.id);
+        for (let round = 0; round < 3; round++) await restoreVersion(token, ownerId, aliceMountId, doc.id, saved.name);
+        const names = (await listVersions(token, ownerId, aliceMountId, doc.id)).map((version) => version.name);
+        expect(names).toContain(saved.name);
+        expect(names).toHaveLength(4);
+    });
 
+    test('eigendoc: a restore works though its own save prunes the version it brings back', async () => {
+        const token = ctx.alice.user.sessionToken;
+        const ownerId = ctx.alice.user.id;
         const doc = await drivePost<DrivePath>(token, ownerId, aliceMountId, `folder/${aliceRootId}/create/sheets`, {
             fileName: 'versions-restore-older',
         });
+        const drive = (await getHome(ownerId)).drive;
+        // Two versions of one hour, older than the day in which every version stays.
+        const hour = Math.floor((Date.now() - 2 * DAY_MS) / HOUR_MS) * HOUR_MS;
+        try {
+            setSystemTime(new Date(hour));
+            await drive.saveVersion(aliceMountId, doc.id);
+            setSystemTime(new Date(hour + 1));
+            await drive.saveVersion(aliceMountId, doc.id);
+        } finally {
+            setSystemTime();
+        }
+        const [newer, older] = await listVersions(token, ownerId, aliceMountId, doc.id);
 
-        const older = await saveVersion(token, ownerId, aliceMountId, doc.id);
-        // A second save survives the first one's prune (the freshly-written one is
-        // excluded) but puts both snapshots in slot 0 — the configuration that
-        // would otherwise sacrifice `older` on the next snapshot.
-        const newer = await saveVersion(token, ownerId, aliceMountId, doc.id);
-
-        const res = await authedRequest(
-            token,
-            `/drive/${ownerId}/${aliceMountId}/file/${doc.id}/versions/${encodeURIComponent(older.name)}/restore`,
-            { method: 'POST' },
-        );
-        expect(res.status).toBe(200);
-        // The pre-restore snapshot pruned the version the restore read, which is the case this test pins.
+        await restoreVersion(token, ownerId, aliceMountId, doc.id, older.name);
         const names = (await listVersions(token, ownerId, aliceMountId, doc.id)).map((version) => version.name);
-        expect(names.includes(older.name)).toBe(false);
+        expect(names).not.toContain(older.name);
         expect(names).toContain(newer.name);
     });
 
@@ -301,7 +338,6 @@ describe('versions HTTP routes', () => {
         // and asserts that:
         //   1. The live Y.Doc's state matches the snapshot's content after restore.
         //   2. data.db retains its identity (same path id) — only doc_updates grows.
-        const { getHome } = await import('../../lib/home');
         const home = await getHome(ctx.alice.user.id);
         const drive = home.drive;
 
@@ -329,7 +365,6 @@ describe('versions HTTP routes', () => {
     test('eigendoc: restore from a corrupt snapshot fails 422 and leaves the live doc untouched', async () => {
         // materializeYjsState skips unreadable blobs, so a restore must refuse a corrupt version file before it
         // touches the live Y.Doc, or the document comes back half empty.
-        const { getHome } = await import('../../lib/home');
         const home = await getHome(ctx.alice.user.id);
         const drive = home.drive;
 
@@ -365,8 +400,6 @@ describe('versions HTTP routes', () => {
 
     test('eigendoc: concurrent restores of the same snapshot do not share a temp file', async () => {
         // A temp download keyed by the snapshot alone would be deleted by the first restore under the second's read.
-        // One round only: each restore's pre-restore snapshot prunes the same-hour target.
-        const { getHome } = await import('../../lib/home');
         const home = await getHome(ctx.alice.user.id);
         const drive = home.drive;
 
@@ -397,7 +430,6 @@ describe('versions HTTP routes', () => {
         // nothing calls unsubscribe → closeCollabDocument, so the doc + its
         // data.db would leak in Drive.documents until the Home is destructed.
         // restoreYjsContainer must close the doc it opened.
-        const { getHome } = await import('../../lib/home');
         const drive = (await getHome(ctx.alice.user.id)).drive;
 
         // Create + save through the HTTP surface so no CollabDocument is opened
@@ -421,7 +453,6 @@ describe('versions HTTP routes', () => {
         // the snapshot into the live Y.Doc's XmlFragment root, not a data.db swap.
         // Sheets (Y.Map) is covered above; this exercises the XmlFragment root —
         // the type the pre-surgery restore couldn't handle — end to end.
-        const { getHome } = await import('../../lib/home');
         const home = await getHome(ctx.alice.user.id);
         const drive = home.drive;
 
@@ -452,7 +483,6 @@ describe('versions HTTP routes', () => {
     test('doc: a document whose data.db file is gone answers 410 and a restore brings the version back', async () => {
         const token = ctx.alice.user.sessionToken;
         const ownerId = ctx.alice.user.id;
-        const { getHome } = await import('../../lib/home');
         const home = await getHome(ownerId);
         const drive = home.drive;
 
@@ -477,16 +507,7 @@ describe('versions HTTP routes', () => {
         await drive.closeCollabDocument(aliceMountId, docPath.id);
     });
 
-    test('chat: restore survives the close-time snapshot fire during evict', async () => {
-        // A chat restore overwrites data.db's bytes from the snapshot.
-        // replaceContainerDataDb closes the live db with skipFinalSnapshot — without
-        // it ManagedDatabase.close would take a close-time snapshot during eviction
-        // which, sharing replaceContainerDataDb's container lock, would deadlock.
-        //
-        // The close-time snapshot only fires when there are unsnapshotted writes, so
-        // the trailing chatPost provides them; save + save puts the target in the same
-        // hourly slot as a newer snapshot, so retention would prune it if that
-        // eviction snapshot reached the prune step.
+    test('chat: a restore over writes in no version yet keeps one data.db, with the restored messages', async () => {
         const token = ctx.alice.user.sessionToken;
         const ownerId = ctx.alice.user.id;
 
@@ -497,8 +518,6 @@ describe('versions HTTP routes', () => {
         await chatPost(token, ownerId, aliceMountId, `${chat.id}/messages`, { content: 'v1' });
         const target = await saveVersion(token, ownerId, aliceMountId, chat.id);
         await chatPost(token, ownerId, aliceMountId, `${chat.id}/messages`, { content: 'v2' });
-        await saveVersion(token, ownerId, aliceMountId, chat.id);
-        await chatPost(token, ownerId, aliceMountId, `${chat.id}/messages`, { content: 'v3' });
 
         await restoreVersion(token, ownerId, aliceMountId, chat.id, target.name);
 

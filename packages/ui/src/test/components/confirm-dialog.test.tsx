@@ -1,13 +1,16 @@
 // A confirm dialog closes once its action succeeds, whatever the action resolves with. One whose action fails stays open
 // for another try, unless the server refused it: asking again gets the same no, so the dialog closes and leaves the
-// error toast to say why.
+// error toast to say why. A question leaves the page the moment it is answered, so the next letter typed lands in the
+// field that had the focus.
 import { afterEach, expect, mock, test } from 'bun:test';
+import { waitUntil } from '@workspace/lib/test/wait-until';
+import { holdClosingDialogs } from '../closing-dialog';
 import { installHappyDom } from '../happy-dom';
 import { renderInDocument } from '../render-in-document';
 
 installHappyDom();
 
-const { act, createElement } = await import('react');
+const { act, createElement, useState } = await import('react');
 const { AppError, onMutationError } = await import('@workspace/lib/api-error');
 const { ConfirmDialog } = await import('../../components/confirm-dialog');
 
@@ -81,4 +84,53 @@ test('while its action runs the confirm button shows a spinner, ignores a click 
     expect(onConfirm).toHaveBeenCalledTimes(1);
     await act(async () => finish());
     expect(onOpenChange.mock.calls).toEqual([[false]]);
+});
+
+const press = (label: string) => () =>
+    [...document.querySelectorAll('button')].find((button) => button.textContent === label)?.click();
+
+test.each([
+    ['Cancel', press('Cancel')],
+    ['Confirm', press('Confirm')],
+    [
+        'Escape',
+        () =>
+            document.activeElement?.dispatchEvent(
+                new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+            ),
+    ],
+])('%s takes the question off the page at once and gives the focus back to the field', async (_name, answer) => {
+    const letGo = holdClosingDialogs();
+    try {
+        let ask = () => {};
+        function Page() {
+            const [open, setOpen] = useState(false);
+            ask = () => setOpen(true);
+            return [
+                createElement('input', { key: 'field' }),
+                createElement(ConfirmDialog, {
+                    key: 'question',
+                    open,
+                    onOpenChange: setOpen,
+                    title: 'Delete team',
+                    description: 'Delete it?',
+                    onConfirm: () => {},
+                }),
+            ];
+        }
+        ({ unmount } = await renderInDocument(createElement(Page)));
+        document.querySelector('input')?.focus();
+        await act(async () => ask());
+        const parts = () =>
+            [...document.querySelectorAll('[data-slot="dialog-overlay"], [data-slot="dialog-content"]')].map((part) =>
+                part.getAttribute('data-slot'),
+            );
+        expect(parts()).toEqual(['dialog-overlay', 'dialog-content']);
+
+        await act(async () => void answer());
+        expect(parts()).toEqual([]);
+        await waitUntil(() => document.activeElement?.tagName === 'INPUT', 'the focus back in the field');
+    } finally {
+        letGo();
+    }
 });

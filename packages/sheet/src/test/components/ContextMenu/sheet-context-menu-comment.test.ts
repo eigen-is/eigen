@@ -1,7 +1,8 @@
-// Delete comment in the grid's cell menu asks first, as a card's own menu does, and then deletes the card it asked
-// about.
+// Delete comment in the grid's cell menu asks through the host's question, as a card's own menu does. The question
+// deletes the card it asked about, and either answer gives the focus back to the grid.
 
 import { beforeEach, expect, mock, test } from 'bun:test';
+import type { CommentContextMenuItem } from '@workspace/ui/components/comments';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { clickRow } from '@workspace/ui/test/menu-rows';
 
@@ -16,8 +17,16 @@ mock.module('@workspace/lib/auth', () => ({
 const { act, createElement, Fragment, useContext } = await import('react');
 const { renderSheetDialog } = await import('../sheet-dialog');
 const { WorkbookContext } = await import('../../../context');
+const { CommentLifecycleDialogs } = await import('@workspace/ui/components/comments');
+const { useContextMenu } = await import('@workspace/ui/components/context-menu');
+const { useDialogValue } = await import('@workspace/ui/hooks/use-dialog-value');
 const { useSheetContextMenu } = await import('../../../components/ContextMenu/useSheetContextMenu');
 
+const card = { id: 'card', title: 'A card', chatName: 'card.eigenchat' };
+const cards = new Map([
+    [card.id, card],
+    ['other', { id: 'other', title: 'Another card', chatName: 'other.eigenchat' }],
+]);
 const lifecycle = {
     setOpenCardId: () => {},
     openCardForEdit: () => {},
@@ -26,6 +35,7 @@ const lifecycle = {
     assignComment: { mutate: () => {} },
     members: [],
     isCardDeleted: () => false,
+    closeDeleted: () => {},
 };
 
 let deleted: string[] = [];
@@ -35,16 +45,28 @@ beforeEach(() => {
     deleted = [];
 });
 
+// The grid's cell menu beside the dialogs a host mounts for it, as the sheets editor does.
 function CellMenu() {
     const { refs } = useContext(WorkbookContext);
+    const deleteDialog = useDialogValue<typeof card>();
+    const requestDelete = (cardId: string) => {
+        const asked = cards.get(cardId);
+        if (asked) deleteDialog.openDialog(asked);
+    };
+    const bundle = { ...lifecycle, deleteDialog, requestDelete } as never;
     refs.hooks.current = {
-        commentLifecycle: lifecycle as never,
-        onDeleteComment: (card) => deleted.push(card.id),
-        getCommentInfo: () => ({ card: { id: 'card', title: 'A card' }, entry: undefined }) as never,
+        commentLifecycle: bundle,
+        getCommentInfo: () => ({ card, entry: undefined }) as never,
     };
     const menu = useSheetContextMenu('cell');
     openAtPoint = menu.openAtPoint;
-    return createElement(Fragment, null, createElement('div', { ref: refs.cellArea }), menu.anchor);
+    const dialogs = createElement(CommentLifecycleDialogs, {
+        lifecycle: bundle,
+        canWrite: true,
+        commentContextMenu: useContextMenu<CommentContextMenuItem>(),
+        onDelete: (id) => deleted.push(id),
+    });
+    return createElement(Fragment, null, createElement('div', { ref: refs.cellArea }), menu.anchor, dialogs);
 }
 
 // Radix hands the focus on a moment after a menu or a dialog closes.
