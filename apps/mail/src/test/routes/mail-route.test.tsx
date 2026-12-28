@@ -95,11 +95,13 @@ const folderWrites: { create: string[]; rename: [string, string][]; delete: stri
 // The folders whose delete runs, which a test sets before it opens the page.
 const deleting: { current: ReadonlySet<string> } = { current: new Set() };
 const mutation = { mutate: () => {}, mutateAsync: async () => ({ failed: [] }), isPending: false };
-// Each mailbox the route asks a move to.
-type Move = { mailbox: string };
+// Each mailbox the route asks a move to, and the messages each move takes.
+type Move = { ids: readonly string[]; mailbox: string };
 const moves: string[] = [];
-const recordMove = ({ mailbox }: Move) => {
+const movedIds: (readonly string[])[] = [];
+const recordMove = ({ ids, mailbox }: Move) => {
     moves.push(mailbox);
+    movedIds.push(ids);
 };
 const moveMutation = {
     ...mutation,
@@ -940,20 +942,45 @@ test.each([
 ])('# with %s moves the row under the cursor to Trash, once', async (_, shift) => {
     settings.keyboardShortcuts = true;
     moves.length = 0;
-    await open(`/${ME}/inbox`);
+    movedIds.length = 0;
+    await open(`/${ME}/mixed`);
+    // The middle row, so a key that takes a neighbor shows.
+    await press('j');
     await press('j');
     await press('#', shift);
     expect(moves).toEqual(['Trash']);
+    expect(movedIds).toEqual([['x2']]);
 });
 
 test('Delete on the focused list moves its row to Trash, once, with the shortcuts off', async () => {
     moves.length = 0;
-    await open(`/${ME}/inbox`);
-    await clickRow(0);
+    movedIds.length = 0;
+    await open(`/${ME}/mixed`);
+    await clickRow(1);
     const list = document.querySelector('[tabindex="0"]');
     if (!list) throw new Error('no list');
     await press('Delete', false, list);
     expect(moves).toEqual(['Trash']);
+    expect(movedIds).toEqual([['x2']]);
+});
+
+test.each([
+    ['#', true],
+    ['Delete', false],
+])('%s with two of three rows selected moves those two to Trash in one go', async (key, shift) => {
+    settings.keyboardShortcuts = true;
+    moves.length = 0;
+    movedIds.length = 0;
+    await open(`/${ME}/mixed`);
+    await press('j');
+    await press('x');
+    await press('j');
+    await press('j');
+    await press('x');
+    expect(selectedSubjects()).toEqual(['Read', 'Starred']);
+    await press(key, shift, row(0));
+    expect(moves).toEqual(['Trash']);
+    expect(movedIds).toEqual([['x1', 'x3']]);
 });
 
 test('? opens the list of shortcuts, and a second ? closes it', async () => {

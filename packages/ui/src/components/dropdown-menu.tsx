@@ -576,20 +576,18 @@ function ChoiceMenuItems<T extends string | number | boolean | null>({
 type ChoiceMenuSubProps<T extends string | number | boolean | null> = ChoiceMenuItemsProps<T> & {
     // The submenu's row: the property's icon and name.
     trigger: React.ReactNode;
-    disabled?: boolean;
     contentClassName?: string;
 };
 
 // A choice in a menu of actions: a submenu named for the property, its options in ChoiceMenuItems.
 function ChoiceMenuSub<T extends string | number | boolean | null>({
     trigger,
-    disabled,
     contentClassName,
     ...choice
 }: ChoiceMenuSubProps<T>) {
     return (
         <DropdownMenuSub>
-            <DropdownMenuSubTrigger disabled={disabled}>{trigger}</DropdownMenuSubTrigger>
+            <DropdownMenuSubTrigger>{trigger}</DropdownMenuSubTrigger>
             <DropdownMenuSubContent className={contentClassName}>
                 <ChoiceMenuItems {...choice} />
             </DropdownMenuSubContent>

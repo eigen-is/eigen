@@ -277,7 +277,7 @@ export function useAllSharedCalendarEvents(
     return { data: allEvents, isLoading };
 }
 
-export function useSharedCalendars(ownerId: string, enabled = true) {
+export function useSharedCalendars(ownerId: string) {
     return useQuery({
         queryKey: calendarKeys.sharedCalendars(ownerId),
         queryFn: async () => {
@@ -286,7 +286,7 @@ export function useSharedCalendars(ownerId: string, enabled = true) {
             return response.data;
         },
         staleTime: STALE_TIME.FIVE_MINUTES,
-        enabled: enabled && !!ownerId,
+        enabled: !!ownerId,
     });
 }
 

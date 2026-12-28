@@ -24,6 +24,36 @@
   "biome-ignore": 10,
   "jsdoc-blocks": 0,
   "raw-colors": 0,
+  "one-job-app-error": {
+    "packages/lib/src/core/admin/hooks/use-backup.ts": 1,
+    "packages/lib/src/core/contacts/hooks/use-contacts.ts": 1,
+    "packages/lib/src/core/drive/hooks/use-print-pdf.ts": 1,
+    "packages/lib/src/core/mail/hooks/use-draft.ts": 1
+  },
+  "one-job-awareness-user": {
+    "apps/sheets/src/components/sheets/hooks/use-presence.ts": 1
+  },
+  "one-job-image-size": {},
+  "one-job-regex-escape": {},
+  "list-without-error": {
+    "apps/admin/src/components/admin/team-members-section.tsx": 1,
+    "apps/admin/src/components/admin/team-settings-section.tsx": 1,
+    "apps/admin/src/routes/_auth._owner.sso.tsx": 1,
+    "apps/admin/src/routes/_auth._owner.waitlist.tsx": 1,
+    "apps/admin/src/routes/_auth.guests.tsx": 1,
+    "apps/admin/src/routes/_auth.teams.tsx": 1,
+    "apps/admin/src/routes/_auth.users.tsx": 1,
+    "apps/calendar/src/components/calendar-sidebar.tsx": 1,
+    "apps/calendar/src/routes/_auth.view.$mode.$date.tsx": 4,
+    "apps/contacts/src/routes/_auth.$filterType.$filterId.tsx": 2,
+    "apps/contacts/src/routes/_auth.edit.$filterType.$filterId.tsx": 1,
+    "packages/lib/src/core/comments/hooks/use-comment-lifecycle.ts": 1,
+    "packages/ui/src/components/chat/chat-create-wizard.tsx": 1,
+    "packages/ui/src/components/comments/activity-panel.tsx": 1,
+    "packages/ui/src/components/layout/app/notification-bell.tsx": 1,
+    "packages/ui/src/components/layout/toolbar/version-history-menu.tsx": 1,
+    "packages/ui/src/components/user/owner-info-popover.tsx": 1
+  },
   "unused-primitive-types": 0,
   "test-cpu-clocks": {
     "apps/api/src/test/calendar/calendar-inbound-request.test.ts": 1,

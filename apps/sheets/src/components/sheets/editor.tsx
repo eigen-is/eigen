@@ -36,7 +36,7 @@ import { DrivePickerWithUpload } from '@workspace/ui/components/drive';
 import { FileDropOverlay } from '@workspace/ui/components/file-drop-overlay';
 import { CollabDocumentGate, PhoneDetail, UnsyncedEditsGuard, useLayout } from '@workspace/ui/components/layout/app';
 import { DocumentShareCluster } from '@workspace/ui/components/layout/toolbar';
-import { readImageSizeFromUrl } from '@workspace/ui/components/media';
+import { readImageSize, readImageSizeFromUrl } from '@workspace/ui/components/media';
 import type { TransformFields } from '@workspace/ui/components/properties-panel';
 import { useAspectLock } from '@workspace/ui/components/properties-panel';
 import { useUpload } from '@workspace/ui/components/upload-provider';
@@ -192,10 +192,7 @@ export function SheetEditor({
                 .catch(() => null);
             // A drop or a pick awaits none of this, so a throw while placing the image must still settle the chip.
             try {
-                const bitmap = await createImageBitmap(file).catch(() => null);
-                const intrinsic = bitmap ? { width: bitmap.width, height: bitmap.height } : null;
-                bitmap?.close();
-                const { width, height } = fitToPane(intrinsic);
+                const { width, height } = fitToPane(await readImageSize(file));
                 const stored = await upload;
                 if (!stored) chip.error();
                 else if (workbookRef.current?.insertImages([{ mediaName: stored.name, width, height }]))
