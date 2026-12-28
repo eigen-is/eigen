@@ -31,6 +31,7 @@ export function writeOdp(
     const deck: Deck = {
         scale: slidePxToPt(1, slideWidth),
         automatic: stylePool(),
+        common: stylePool(),
         fonts: new Set(),
         images: packageImages(media, 'Pictures'),
         charts: [],
@@ -50,7 +51,7 @@ export function writeOdp(
         styles: odfRoot(
             'document-styles',
             PREFIXES,
-            `<office:styles>${strokeResourcesXml()}</office:styles>${mastersXml(slideWidth, SLIDE_SIZES[slideSize].height * deck.scale, deck.masters)}`,
+            `<office:styles>${strokeResourcesXml()}${deck.common.xml()}</office:styles>${mastersXml(slideWidth, SLIDE_SIZES[slideSize].height * deck.scale, deck.masters)}`,
         ),
         settings: {},
         files: [...deck.images.files, ...deck.charts],

@@ -1,6 +1,7 @@
 // An element's paragraphs and runs as OpenDocument text, laid out as the canvas's text stylesheet lays them out: its
 // lists, quotes, links and marks, with sizes and spacing in points. A paragraph in a list has the level's indent as its
-// own margin and the level only hangs the marker before it, because PowerPoint takes no indent from a level.
+// own margin, because PowerPoint takes no indent from a level. The marker hangs before it twice: by the level for
+// LibreOffice, and by a parent style's first line for PowerPoint.
 
 import { escapeXml } from '@workspace/lib/xml';
 import { colorAndOpacity, pt } from '../../../odf/odf';
@@ -70,16 +71,25 @@ function paragraphXml(paragraph: Paragraph, box: TextBox, deck: Deck): string {
     const quoted = paragraph.quotes * (QUOTE_INDENT_EM * size + QUOTE_BAR_PX * scale);
     const indent = quoted + Math.min(paragraph.depth, LEVELS) * LIST_INDENT_EM * size;
     const above = paragraph.spaceBefore ? PARAGRAPH_GAP_EM * size : 0;
+    const { marker } = paragraph;
+    // LibreOffice adds a first line the paragraph states itself to the level's, but not one it inherits.
+    const hang =
+        marker &&
+        deck.common.use(
+            'Hang',
+            (name) =>
+                `<style:style style:name="${name}" style:family="paragraph"><style:paragraph-properties fo:text-indent="${pt(-MARKER_EM[marker] * size)}"/></style:style>`,
+        );
     // An exact pitch, as CSS sets it, because what a reader takes as a single line varies.
     const properties = [
-        ` fo:margin-left="${pt(indent)}" fo:margin-right="0pt" fo:margin-top="${pt(above)}" fo:margin-bottom="0pt" fo:text-indent="0pt"`,
+        ` fo:margin-left="${pt(indent)}" fo:margin-right="0pt" fo:margin-top="${pt(above)}" fo:margin-bottom="0pt"${hang ? '' : ' fo:text-indent="0pt"'}`,
         ` fo:line-height="${pt(box.lineHeight * size)}" fo:text-align="${ALIGNS[box.textAlign]}" style:writing-mode="lr-tb"`,
     ].join('');
     // An empty line is as high as the paragraph's own text.
     const style = deck.automatic.use(
         'P',
         (name) =>
-            `<style:style style:name="${name}" style:family="paragraph"><style:paragraph-properties${properties}/>${lookXml(box, NO_MARKS, opacity, scale)}</style:style>`,
+            `<style:style style:name="${name}" style:family="paragraph"${hang ? ` style:parent-style-name="${hang}"` : ''}><style:paragraph-properties${properties}/>${lookXml(box, NO_MARKS, opacity, scale)}</style:style>`,
     );
     let xml = '';
     // Nothing but white space or a break stands before the first text of a line.
