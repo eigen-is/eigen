@@ -1,6 +1,7 @@
 // A chart as an office file states it, in Eigen's own terms, and the ChartSpec it makes. Each chart reader finds these
 // facts in its own markup. What follows from them is decided here once: which of them Eigen would draw anyway and so
-// stay automatic, the opacity areas share and the width lines share. It also has the words for a chart left out.
+// stay automatic, the opacity areas share and the width lines share. It also has the refusal of a chart no spec draws
+// as the file does, and the words for one left out.
 
 import {
     canonicalChartTypes,
@@ -17,6 +18,7 @@ import {
 import type {
     ChartAxis,
     ChartBlanks,
+    ChartLook,
     ChartPlacement,
     ChartSeriesStyle,
     ChartSpec,
@@ -28,12 +30,17 @@ import type {
     StackingChartType,
 } from '@workspace/lib/types/chart';
 
-// `simplified` says Eigen draws the chart simpler than the file. `name` is the type's name as people know it, such as
-// Clustered Column, Pie of Pie or Combo, empty for one without.
-export type ChartRead = { spec: ChartSpec; simplified: boolean } | { unsupported: { title: string; name: string } };
+// `name` is the type's name as people know it, such as Clustered Column, Pie of Pie or Combo, empty for one without.
+type UnsupportedChart = { unsupported: { title: string; name: string } };
+
+// `simplified` says Eigen draws the chart simpler than the file.
+export type ChartRead = { spec: ChartSpec; simplified: boolean } | UnsupportedChart;
 
 // A chart as each importer stores it: its spec's parts, and whether it draws simpler than the file.
 export type ChartPartRead = { parts: Record<ChartSpecPartKey, string>; simplified: boolean };
+
+// A chart with the look it has in its frame, or what names one no spec draws as the file does.
+export type FrameChart = (ChartPartRead & { look: Omit<ChartLook, 'seed'> }) | UnsupportedChart;
 
 export type FileSeries = {
     id: string;
@@ -209,6 +216,30 @@ function relativeTo(opacity: number | undefined, color: string): string {
 
 function alphaOf(color: string): number {
     return color.length === 9 ? Number.parseInt(color.slice(7), 16) / 255 : 1;
+}
+
+// ── What a file states ──────────────────────────────────────────────────────────────────────────────────────────
+
+// Thrown where a spec can't draw the chart as the file does. One past the spec's caps on points or series is told apart:
+// Eigen draws its kind, so the line it leaves names none.
+export class ChartRefusal extends Error {
+    public constructor(public readonly tooLarge: boolean) {
+        super(tooLarge ? 'chart too large' : 'unsupported chart');
+    }
+}
+
+export function unsupported(): never {
+    throw new ChartRefusal(false);
+}
+
+export function tooLarge(): never {
+    throw new ChartRefusal(true);
+}
+
+// NaN and INF, which a schema's double may be, are no number.
+export function numberOf(value: string | undefined): number | null {
+    const number = value?.trim() ? Number(value) : Number.NaN;
+    return Number.isFinite(number) ? number : null;
 }
 
 // ── A chart left out ────────────────────────────────────────────────────────────────────────────────────────────
