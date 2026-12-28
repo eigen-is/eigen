@@ -7,12 +7,10 @@ import { previewCountLines } from '@workspace/lib/transfer';
 import type { ReactNode } from 'react';
 import { cn } from '../../lib/utils';
 import { EmptyState } from '../layout/app/empty-state';
-import { LoadErrorState } from '../layout/app/error-state';
-import { LoadingState } from '../layout/app/loading-state';
+import { LoadStatus } from '../layout/app/error-state';
 
-// The box every non-image preview fills: the overlay's content area minus its header and footer. On a
-// phone it takes the whole width the overlay allows, so a message reads in the column width the mail
-// reader gives it rather than in two thirds of it.
+// The box every non-image preview fills: the overlay's content area minus its header and footer. On a phone it is as
+// wide as the overlay allows, so a message reads as wide as in Mail.
 export const PREVIEW_PANE_CLASS = 'w-[90vw] sm:w-[80vw] h-[calc(100vh-7rem)]';
 
 // The gutter a payload draws in: the reader's on a phone, roomier once there is room.
@@ -36,7 +34,7 @@ export function PreviewPane({ oversize, maxBytes, error, children }: PreviewPane
                     hint={`A file over ${formatFileSize(maxBytes)} can’t be imported either.`}
                 />
             ) : (
-                children || (error ? <LoadErrorState what="the preview" error={error} /> : <LoadingState />)
+                children || <LoadStatus what="the preview" error={error} />
             )}
         </div>
     );

@@ -25,8 +25,8 @@ import {
     DetailSection,
     EmptyState,
     ListDetailLayout,
-    LoadErrorState,
     LoadingState,
+    LoadStatus,
     useLayout,
 } from '@workspace/ui/components/layout/app';
 import { KebabTrigger, Toolbar, ToolbarTitle, TooltipButton } from '@workspace/ui/components/layout/toolbar';
@@ -185,11 +185,7 @@ function SecurityLogRoute() {
             onClose={detail.close}
         >
             {!data ? (
-                error ? (
-                    <LoadErrorState what="the security log" error={error} />
-                ) : (
-                    <LoadingState />
-                )
+                <LoadStatus what="the security log" error={error} />
             ) : (
                 <>
                     <SecurityLogNotes day={data} kind={kind} />

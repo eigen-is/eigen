@@ -12,14 +12,7 @@ import { awayReplyState } from '@workspace/lib/types/settings';
 import { LightEditor } from '@workspace/ui/components/editor';
 import { Field, FieldError, FieldLabel } from '@workspace/ui/components/field';
 import { useFormSubmitted } from '@workspace/ui/components/form-shell';
-import {
-    LoadErrorState,
-    LoadingState,
-    PageForm,
-    SettingsRows,
-    SettingsSection,
-    SwitchRow,
-} from '@workspace/ui/components/layout/app';
+import { LoadStatus, PageForm, SettingsRows, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
 import { TextField } from '@workspace/ui/components/text-field';
 import { useNow } from '@workspace/ui/hooks/use-now';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -29,7 +22,7 @@ type Fields = { firstDay: string; lastDay: string; html: string };
 export function AwayReplySection() {
     const { data, error } = useSpaceSettings();
     if (data) return <AwayReplySettings reply={data.email?.awayReply} />;
-    return error ? <LoadErrorState what="your away reply" error={error} /> : <LoadingState />;
+    return <LoadStatus what="your away reply" error={error} />;
 }
 
 function AwayReplySettings({ reply }: { reply: AwayReply | undefined }) {

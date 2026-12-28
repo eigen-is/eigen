@@ -1,8 +1,7 @@
 // The contacts page lists the book, or a label's cards alone, sorted by first or last name but always named by the
 // full name, and a label that is gone goes back to the book. A contact URL opens that contact beside the list; one
 // whose contact is gone, deleted or never there, says so in the detail, as Admin's users and teams do, but not while
-// the book loads or after it failed. The page keeps its list while the book loads, so a book that fails is not asked for
-// again without end. The detail's
+// the book loads or after it failed, when a loader or the reason takes the page. The detail's
 // Delete confirms first and names the card. Your own card, the one linked to your account, offers no Delete at all, but
 // a copy that only carries your address does. A delete of several cards counts them in its title, is one request and
 // leaves the open one open, a selection that holds your own card deletes the others and its confirm says your own card
@@ -43,9 +42,8 @@ const grace: Contact = {
 const ME = 'u1'.padEnd(32, '0');
 const me: Contact = { id: 'c3', firstName: 'Me', lastName: 'Myself', email: [], phone: [], eigenId: ME, etag: 'e3' };
 const session = { user: { id: ME, email: 'me@test.eigen.is', name: 'Me' } };
-const contacts: { data: Contact[] | undefined; isLoading: boolean; error: Error | null } = {
+const contacts: { data: Contact[] | undefined; error: Error | null } = {
     data: [],
-    isLoading: false,
     error: null,
 };
 const labels = { data: [{ id: 'l1', name: 'Navy', color: '#1e3a8a' }], isSuccess: true };
@@ -59,9 +57,8 @@ const design = [
         ],
     },
 ];
-const teams: { data: typeof design | undefined; isLoading: boolean; error: Error | null } = {
+const teams: { data: typeof design | undefined; error: Error | null } = {
     data: design,
-    isLoading: false,
     error: null,
 };
 const deleteContacts = {
@@ -108,9 +105,8 @@ let unmount = async () => {};
 afterEach(() => unmount());
 beforeEach(() => {
     contacts.data = [grace, ada, me];
-    contacts.isLoading = false;
     contacts.error = null;
-    Object.assign(teams, { data: design, isLoading: false, error: null });
+    Object.assign(teams, { data: design, error: null });
     deleteContacts.mutateAsync.mockClear();
     setContactLabel.mutate.mockClear();
 });
@@ -274,12 +270,15 @@ test("a team's rows select as the book's do, and the menu of several leaves you 
     }
 });
 
-test('the list stays on the page while the book loads, and a link to a contact does not say that it is gone', async () => {
+test.each([
+    { what: 'the book', url: '/book/all?contactId=c1', wrong: ['Contact not found', 'No contacts found'] },
+    { what: 'a team', url: `/team/${DESIGN}?contactId=${ME}`, wrong: ['Member not found'] },
+])('while $what loads the page shows one loader, and calls nothing missing', async ({ url, wrong }) => {
     contacts.data = undefined;
-    contacts.isLoading = true;
-    const page = await open('/book/all?contactId=c1');
-    expect(document.querySelector('input[placeholder="Search contacts..."]')).not.toBeNull();
-    expect(page.text()).not.toContain('Contact not found');
+    teams.data = undefined;
+    const page = await open(url);
+    expect(document.querySelectorAll('.app-main [aria-label="Loading"]')).toHaveLength(1);
+    for (const words of wrong) expect(page.text()).not.toContain(words);
 });
 
 test('teams that fail to load say so with the reason, not that the member is gone', async () => {

@@ -16,8 +16,7 @@ import { ArrowRight, FolderDown } from 'lucide-react';
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import { useFileActionRunner } from '../file-actions/use-file-action-runner';
 import { EmptyState } from '../layout/app/empty-state';
-import { LoadErrorState } from '../layout/app/error-state';
-import { LoadingState } from '../layout/app/loading-state';
+import { LoadStatus } from '../layout/app/error-state';
 import { PREVIEW_BODY_MAX_HEIGHT, PreviewLightbox, previewFitStyle } from '../preview-lightbox';
 import { EmlPreviewContent, MailEmlPreviewContent } from './eml-preview-content';
 import { getFileIcon } from './file-presentation';
@@ -166,15 +165,10 @@ function TextPreviewBody({ data, error }: { data: TextPreviewResult | undefined;
     return (
         <div className={cn(PREVIEW_PANE_CLASS, 'overflow-auto rounded bg-background')}>
             {!data ? (
-                error ? (
-                    <LoadErrorState what="the preview" error={error} />
-                ) : (
-                    <LoadingState />
-                )
+                <LoadStatus what="the preview" error={error} />
             ) : !data.body ? (
                 <EmptyState message="No preview available" />
             ) : data.mode === 'eigendoc' ? (
-                // eigen-paper draws the page light, as the editor does, and keeps the dark theme's rules off the prose.
                 // `isolate` keeps a figure set behind the text on the paper, and `overflow-hidden` cuts one placed past
                 // the paper's edge.
                 <div

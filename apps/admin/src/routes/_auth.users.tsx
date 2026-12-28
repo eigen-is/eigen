@@ -1,4 +1,5 @@
-// Admin's Users page: every member's account and how much each stores, on the page Guests shares.
+// Admin's Users page: every member's account and how much each stores. It loads both and hands them to the page Guests
+// shares, which opens the account the URL's userId names. The usage may come later, or not at all.
 
 import { createFileRoute } from '@tanstack/react-router';
 import { useAdminUserList, useAdminUsersUsage } from '@workspace/lib/admin';

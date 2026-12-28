@@ -56,6 +56,7 @@ async function open() {
         createElement(AddMemberDialog, {
             open: true,
             onOpenChange: () => {},
+            failed: false,
             teamId: 'team-1',
             availableMembers: [member(GRACE, 'Grace'), member(ADA, 'Ada')],
         }),

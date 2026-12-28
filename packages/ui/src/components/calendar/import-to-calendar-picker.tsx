@@ -19,7 +19,6 @@ import type { CalendarOption } from '@workspace/lib/types/calendar';
 import type { FileImportSource, FileSubject } from '@workspace/lib/types/file-subject';
 import { FIELD_MESSAGES, truncateText } from '@workspace/lib/validation';
 import { useState } from 'react';
-import { Button } from '../button';
 import { Field, FieldError, FieldLabel } from '../field';
 import { FormDialog, FormDialogForm } from '../form-dialog';
 import { useFormSubmitted } from '../form-shell';
@@ -106,15 +105,7 @@ function ImportToCalendarForm({ source, fileName }: { source: FileImportSource; 
             submitLabel="Import"
         >
             {error && !calendars ? (
-                <LoadErrorState
-                    what="your calendars"
-                    error={error}
-                    action={
-                        <Button variant="outline" onClick={() => refetch()}>
-                            Try again
-                        </Button>
-                    }
-                />
+                <LoadErrorState what="your calendars" error={error} onRetry={refetch} />
             ) : (
                 <TargetFields
                     target={target}

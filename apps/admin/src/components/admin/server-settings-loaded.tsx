@@ -4,7 +4,7 @@
 
 import { useServerSettings } from '@workspace/lib/settings';
 import type { ServerSettingsView } from '@workspace/lib/types/settings';
-import { LoadErrorState, LoadingState } from '@workspace/ui/components/layout/app';
+import { LoadStatus } from '@workspace/ui/components/layout/app';
 import type { ReactNode } from 'react';
 
 type ServerSettingsLoadedProps = {
@@ -14,5 +14,5 @@ type ServerSettingsLoadedProps = {
 export function ServerSettingsLoaded({ children }: ServerSettingsLoadedProps) {
     const { data, error } = useServerSettings();
     if (data) return children(data);
-    return error ? <LoadErrorState what="the server settings" error={error} /> : <LoadingState />;
+    return <LoadStatus what="the server settings" error={error} />;
 }

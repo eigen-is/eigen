@@ -1,6 +1,6 @@
 // The contacts page: the address book, a label or a team's members as a list, filtered by the URL's filterType and
 // filterId. The contact the URL's contactId names opens its detail beside the list, and one that is gone says so
-// there, once the list has loaded to tell. The page also hosts the delete confirmation and the import picker its list and detail share, and sends a
+// there. The page also hosts the delete confirmation and the import picker its list and detail share, and sends a
 // delete or a label change of any selection as one request.
 
 import { createFileRoute, Navigate, useNavigate } from '@tanstack/react-router';
@@ -21,7 +21,7 @@ import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { IMPORTING_CONTACTS_TITLE } from '@workspace/ui/components/contacts';
 import { FileImportPicker } from '@workspace/ui/components/drive';
 import { LabelFilterHeader } from '@workspace/ui/components/labels';
-import { EmptyState, ListDetailLayout, LoadErrorState, LoadingState } from '@workspace/ui/components/layout/app';
+import { EmptyState, ListDetailLayout, ListPageStatus } from '@workspace/ui/components/layout/app';
 import { useDetailHistory } from '@workspace/ui/hooks/use-detail-history';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import { useState } from 'react';
@@ -110,7 +110,8 @@ function ContactsRoute() {
     ) : null;
 
     if (filterType === 'team') {
-        const activeTeam = myTeams?.find((t) => t.id === filterId);
+        if (!myTeams) return <ListPageStatus what="this team" error={teamsError} />;
+        const activeTeam = myTeams.find((t) => t.id === filterId);
         const activeMember = activeTeam?.members.find((m) => m.ref === contactId);
 
         return (
@@ -120,29 +121,19 @@ function ContactsRoute() {
                     contactId &&
                     (activeMember ? (
                         <TeamMemberDetail member={activeMember} />
-                    ) : myTeams ? (
-                        <EmptyState message="Member not found" />
                     ) : (
-                        !teamsError && <LoadingState />
+                        <EmptyState message="Member not found" />
                     ))
                 }
                 detailToolbar={activeMember && <TeamMemberDetailToolbar member={activeMember} />}
                 onClose={detail.close}
             >
-                {!myTeams ? (
-                    teamsError ? (
-                        <LoadErrorState what="this team" error={teamsError} />
-                    ) : (
-                        <LoadingState />
-                    )
-                ) : (
-                    <TeamMemberList
-                        members={activeTeam?.members ?? []}
-                        activeMemberRef={contactId}
-                        searchQuery={searchQuery}
-                        onRowClick={detail.open}
-                    />
-                )}
+                <TeamMemberList
+                    members={activeTeam?.members ?? []}
+                    activeMemberRef={contactId}
+                    searchQuery={searchQuery}
+                    onRowClick={detail.open}
+                />
             </ListDetailLayout>
         );
     }
@@ -152,25 +143,22 @@ function ContactsRoute() {
         return <Navigate to={Route.fullPath} params={{ filterType: 'book', filterId: 'all' }} replace />;
     }
 
+    if (!contacts) return <ListPageStatus what="contacts" error={contactsError} />;
+
     return (
         <>
             <ListDetailLayout
                 listToolbar={listToolbar}
                 detail={
                     contactId &&
-                    (contact ? (
-                        <ContactDetail contact={contact} />
-                    ) : contacts ? (
-                        <EmptyState message="Contact not found" />
-                    ) : (
-                        !contactsError && <LoadingState />
-                    ))
+                    (contact ? <ContactDetail contact={contact} /> : <EmptyState message="Contact not found" />)
                 }
                 detailToolbar={detailToolbar}
                 onClose={detail.close}
             >
                 {filterType === 'label' && <LabelFilterHeader labels={labels} labelId={filterId} />}
                 <ContactsList
+                    contacts={contacts}
                     filterType={filterType}
                     filterId={filterId}
                     searchQuery={searchQuery}

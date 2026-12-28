@@ -1,4 +1,5 @@
-// Admin's Guests page: the accounts of people who signed in with a code, on the page Users shares.
+// Admin's Guests page: the accounts of people who signed in with a code, such as someone a file was shared with. It
+// loads the rows and hands them to the page Users shares, which opens the account the URL's userId names.
 
 import { createFileRoute } from '@tanstack/react-router';
 import { useAdminGuests } from '@workspace/lib/admin';

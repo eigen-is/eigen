@@ -269,9 +269,8 @@ const INTRINSIC_PAGE: Record<TextPreviewMode, IntrinsicPage | null> = {
     code: { widthPx: DOC_PAGE.widthPx },
 };
 
-// eigen-prose paints code as a dark block. A file of code is that block alone, so it fills the hero and carries the docs
-// page's margin itself, with a ! as eigen-prose stands in no layer. A deck and a drawing take no class, as their page
-// carries its own box and paint.
+// eigen-prose paints code as a dark block, which here fills the hero to its edges and has the docs page's margin inside.
+// The ! is there because eigen-prose stands in no layer.
 const WRAPPER_CLASS: Record<TextPreviewMode, string> = {
     eigendoc: `eigen-prose tiptap ${DOC_PROSE_CLASS}`,
     eigenslides: '',

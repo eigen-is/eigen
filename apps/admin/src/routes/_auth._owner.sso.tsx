@@ -4,10 +4,9 @@
 
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useSsoProviders } from '@workspace/lib/settings';
-import { EmptyState, ListDetailLayout } from '@workspace/ui/components/layout/app';
+import { EmptyState, ListDetailLayout, ListPageStatus } from '@workspace/ui/components/layout/app';
 import { useDetailHistory } from '@workspace/ui/hooks/use-detail-history';
 import { useState } from 'react';
-import { ListPageStatus } from '../components/admin/list-page-status';
 import { SsoProviderDetail, SsoProviderDetailToolbar } from '../components/admin/sso-provider-detail';
 import { SsoProvidersTable, SsoProvidersToolbar } from '../components/admin/sso-providers-table';
 

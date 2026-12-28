@@ -5,10 +5,9 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useTeams } from '@workspace/lib/admin';
 import { usePublicConfig } from '@workspace/lib/public';
-import { EmptyState, ListDetailLayout, LoadingState } from '@workspace/ui/components/layout/app';
+import { EmptyState, ListDetailLayout, ListPageStatus, LoadingState } from '@workspace/ui/components/layout/app';
 import { useDetailHistory } from '@workspace/ui/hooks/use-detail-history';
 import { useState } from 'react';
-import { ListPageStatus } from '../components/admin/list-page-status';
 import { TeamDetail } from '../components/admin/team-detail';
 import { AdminTeamsTable, AdminTeamsToolbar } from '../components/admin/teams-table';
 

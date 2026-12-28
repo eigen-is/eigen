@@ -3,13 +3,7 @@
 
 import { useSpaceSettings, useUpdateSpaceSettings } from '@workspace/lib/space';
 import type { EmailSettings } from '@workspace/lib/types/settings';
-import {
-    LoadErrorState,
-    LoadingState,
-    SettingsRows,
-    SettingsSection,
-    SwitchRow,
-} from '@workspace/ui/components/layout/app';
+import { LoadStatus, SettingsRows, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
 import { SelectField } from '@workspace/ui/components/select-field';
 
 const AUTO_ADVANCE_OPTIONS = [
@@ -22,7 +16,7 @@ export function MailPrefsSection() {
     const { data, error } = useSpaceSettings();
     const update = useUpdateSpaceSettings();
 
-    if (!data) return error ? <LoadErrorState what="your mail preferences" error={error} /> : <LoadingState />;
+    if (!data) return <LoadStatus what="your mail preferences" error={error} />;
 
     return (
         <SettingsSection title="Keyboard and navigation">

@@ -73,9 +73,7 @@ export function useRemoveTeam(organizationId: string) {
     });
 }
 
-// Adds users to one team, such as a selection on the users page or one user from the team's Members
-// section. Each user is its own call, so one refused add doesn't stop the others. The lists refetch
-// once when every call has settled, and the refusals reach the toast as one error.
+// Each user is a call of its own, so one refused add doesn't stop the others. The refusals reach the toast as one error.
 export function useAddTeamMembers() {
     const queryClient = useQueryClient();
     return useMutation({

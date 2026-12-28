@@ -21,7 +21,7 @@ import {
     Column,
     ColumnLayout,
     DetailColumn,
-    EigenDocRouteStatus,
+    ListPageStatus,
     PhoneDetail,
     RequestAccessView,
     useLayout,
@@ -78,7 +78,7 @@ function ChatRoomView() {
         if (id) setMessageToShow({ id });
     };
 
-    if (!permissions) return <EigenDocRouteStatus what="this chat" error={error} onRetry={refetch} />;
+    if (!permissions) return <ListPageStatus what="this chat" error={error} onRetry={refetch} />;
     if (!permissions.canRead) {
         return <RequestAccessView ownerId={ownerId} mountId={mountId} pathId={chatId} />;
     }

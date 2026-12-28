@@ -23,7 +23,7 @@ export const MAX_RECURRENCE_COUNT = 3650;
 // The rarest date, a 29 February on a given weekday, comes back within 40 years, 2100 included.
 export const LONGEST_REPEAT_GAP_YEARS = 40;
 
-// The words for each share permission, a role's as Drive's, in this order wherever a person picks one.
+// In the order a person picks from. Editor and Viewer are the words Drive has for the same roles.
 export const CALENDAR_PERMISSION_LABELS: Record<CalendarShare['permission'], string> = {
     write: 'Editor',
     read: 'Viewer',

@@ -17,9 +17,9 @@ type AddMemberDialogProps = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     teamId: string;
-    // Undefined until the users and the team's members load, or when they `failed` to.
+    // Undefined until the users and the team's members load, or when that failed.
     availableMembers: readonly OrgMember[] | undefined;
-    failed?: boolean;
+    failed: boolean;
 };
 
 export function AddMemberDialog({ open, onOpenChange, teamId, availableMembers, failed }: AddMemberDialogProps) {

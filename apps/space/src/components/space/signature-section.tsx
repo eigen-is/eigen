@@ -7,7 +7,7 @@
 import { useSaveSignature, useSpaceSettings } from '@workspace/lib/space';
 import type { EmailSignature } from '@workspace/lib/types/settings';
 import { LightEditor } from '@workspace/ui/components/editor';
-import { LoadErrorState, LoadingState, PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
+import { LoadStatus, PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
 import { useId, useState } from 'react';
 
 export function SignatureSection() {
@@ -19,7 +19,7 @@ export function SignatureSection() {
         const id = existing?.id ?? newId;
         return <SignatureForm key={id} id={id} existing={existing} />;
     }
-    return error ? <LoadErrorState what="your signature" error={error} /> : <LoadingState />;
+    return <LoadStatus what="your signature" error={error} />;
 }
 
 // The editor reads its content only as it mounts, so it mounts once the saved signature is known, and again when

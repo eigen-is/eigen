@@ -13,7 +13,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { Button } from '@workspace/ui/components/button';
 import { useMountLabel } from '@workspace/ui/components/drive';
 import { DriveBreadcrumb } from '@workspace/ui/components/drive/drive-breadcrumb';
-import { Column, ColumnLayout, ErrorState, LoadErrorState, LoadingState } from '@workspace/ui/components/layout/app';
+import { Column, ColumnLayout, ErrorState, LoadingState, LoadStatus } from '@workspace/ui/components/layout/app';
 import { Toolbar } from '@workspace/ui/components/layout/toolbar';
 import { lazy, Suspense, useState } from 'react';
 
@@ -97,10 +97,8 @@ export function TextFilePage({ path, onClose }: TextFilePageProps) {
                             />
                         ) : path.size > TEXT_PREVIEW_MAX_BYTES ? (
                             <ErrorState message="This file is too large to preview." />
-                        ) : previewError ? (
-                            <LoadErrorState what="the preview" error={previewError} />
                         ) : (
-                            <LoadingState />
+                            <LoadStatus what="the preview" error={previewError} />
                         )}
                     </div>
                 </div>

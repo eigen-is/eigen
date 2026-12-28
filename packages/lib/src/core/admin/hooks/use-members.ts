@@ -136,9 +136,8 @@ export function useSignOutEverywhere() {
     });
 }
 
-// The users list shows Deactivated and Last active, and each team's settings whether an active member has a mailbox
-// here, so both are read again however it ends. The write settles after the list, so a question that closes on it can
-// give the focus to the button the new row draws.
+// A team's settings show whether an active member has a mailbox here. The write settles after the lists, so a question
+// that closes on it can give the focus to the button the new row draws.
 export function useSetUserActive() {
     const queryClient = useQueryClient();
     return useMutation({

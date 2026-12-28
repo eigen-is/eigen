@@ -3,7 +3,7 @@
 // each fill it with their own rows and jobs, so the two read as one.
 
 import type { BackupJob } from '@workspace/lib/types/backup';
-import { LoadErrorState, LoadingState, SettingsRows, SettingsSection } from '@workspace/ui/components/layout/app';
+import { LoadStatus, SettingsRows, SettingsSection } from '@workspace/ui/components/layout/app';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { BackupJobStatus } from './backup-job-status';
@@ -38,8 +38,7 @@ export function BackupPanel({
     const [dismissed, setDismissed] = useState<string[]>([]);
 
     let list = children;
-    if (isLoading) list = <LoadingState />;
-    else if (error) list = <LoadErrorState what="the backups" error={error} />;
+    if (isLoading || error) list = <LoadStatus what="the backups" error={error} />;
     else if (isEmpty) list = <p className="text-sm text-muted-foreground">No backups yet.</p>;
 
     return (

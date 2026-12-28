@@ -20,8 +20,8 @@ import {
     DetailSection,
     EmptyState,
     ListDetailLayout,
-    LoadErrorState,
     LoadingState,
+    LoadStatus,
 } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { SearchBar } from '@workspace/ui/components/search-bar/search-bar';
@@ -132,11 +132,7 @@ function WaitlistRoute() {
                     </Tabs>
                 </div>
                 {!filtered ? (
-                    error ? (
-                        <LoadErrorState what="the waitlist" error={error} />
-                    ) : (
-                        <LoadingState />
-                    )
+                    <LoadStatus what="the waitlist" error={error} />
                 ) : filtered.length === 0 ? (
                     <EmptyState message={`No ${activeTab} entries`} />
                 ) : (

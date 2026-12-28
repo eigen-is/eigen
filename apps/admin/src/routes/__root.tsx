@@ -7,14 +7,12 @@ import { useAuth } from '@workspace/lib/auth';
 import { SETUP_LINK_PARAM } from '@workspace/lib/constants/setup';
 import { usePublicConfig } from '@workspace/lib/public';
 import type { RouterAppContext } from '@workspace/lib/types/auth';
-import { Button } from '@workspace/ui/components/button';
-import { AppShell, LoadErrorState, LoadingState } from '@workspace/ui/components/layout/app';
+import { AppShell, LoadStatus } from '@workspace/ui/components/layout/app';
 import { AdminSidebar } from '../components/admin/admin-sidebar';
 import { SetupWizard } from '../components/admin/setup-wizard';
 
-// The token of the link ./eigen setup printed, in the fragment so it never reaches a server or proxy log. Read and
-// taken off the URL before the router starts: its redirects (/ to /users, then to /login) would drop it, and off
-// the URL it stays out of the history.
+// The token of the link ./eigen setup printed, in the fragment so it never reaches a server or proxy log. It is read
+// before the router starts, whose redirects would drop it, and taken off the URL to stay out of the history.
 const setupToken = new URLSearchParams(window.location.hash.slice(1)).get(SETUP_LINK_PARAM) ?? undefined;
 if (setupToken) {
     window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
@@ -24,17 +22,7 @@ function AdminRoot() {
     const { data: setupStatus, error, refetch } = useSetupStatus();
 
     // Missing data never means the server is configured, so only a resolved status decides.
-    if (!setupStatus) {
-        return error ? (
-            <LoadErrorState
-                what="the setup status"
-                error={error}
-                action={<Button onClick={() => refetch()}>Try again</Button>}
-            />
-        ) : (
-            <LoadingState />
-        );
-    }
+    if (!setupStatus) return <LoadStatus what="the setup status" error={error} onRetry={refetch} />;
     if (setupStatus.setupRequired) return <SetupWizard status={setupStatus} setupToken={setupToken} />;
 
     return <AdminApp />;

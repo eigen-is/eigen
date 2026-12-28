@@ -5,10 +5,9 @@
 import { useNavigate } from '@tanstack/react-router';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
-import { EmptyState, ListDetailLayout } from '@workspace/ui/components/layout/app';
+import { EmptyState, ListDetailLayout, ListPageStatus } from '@workspace/ui/components/layout/app';
 import { useDetailHistory } from '@workspace/ui/hooks/use-detail-history';
 import { useState } from 'react';
-import { ListPageStatus } from './list-page-status';
 import { UserDetail } from './user-detail';
 import { AdminUsersTable, AdminUsersToolbar } from './users-table';
 

@@ -4,7 +4,7 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useContacts, useUpdateContact } from '@workspace/lib/contacts';
 import type { CreateContactInput } from '@workspace/lib/types/contact';
-import { LoadErrorState, LoadingState, SettingsPage } from '@workspace/ui/components/layout/app';
+import { LoadStatus, SettingsPage } from '@workspace/ui/components/layout/app';
 import { useEffect } from 'react';
 import { ContactEdit } from '../components/contacts/contact-edit';
 
@@ -47,7 +47,7 @@ function EditContactRoute() {
     };
 
     if (!contacts) {
-        return error ? <LoadErrorState what="this contact" error={error} /> : <LoadingState />;
+        return <LoadStatus what="this contact" error={error} />;
     }
 
     if (!contact) {

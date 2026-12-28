@@ -38,13 +38,7 @@ export function MailExportSection() {
                     </SettingRow>
                 ))}
             </SettingsRows>
-            {error && (
-                <LoadErrorState
-                    what="your team mailboxes"
-                    error={error}
-                    action={<Button onClick={() => refetch()}>Try again</Button>}
-                />
-            )}
+            {error && <LoadErrorState what="your team mailboxes" error={error} onRetry={refetch} />}
         </SettingsSection>
     );
 }

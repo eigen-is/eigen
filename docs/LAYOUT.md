@@ -330,10 +330,10 @@ Only `apps/drive` mounts `DriveLayout` directly. Docs, Stickies, Slides and Shee
 
 ## A failed load has one look in every app
 
-A page, list or panel that fails to load shows `LoadErrorState`: `ErrorState`'s default sentence in red, and under it, muted, what failed and why, such as "Could not load emails. Server error (500)". The caller passes `what` and the `error`, never a sentence. So a query's error carries only the reason: `authFailure` gets no fallback in a query, or the line would say twice that it failed. A retry button is for a page that has nothing else to do, such as a document's.
+A page, list or panel that fails to load shows `LoadErrorState`: `ErrorState`'s default sentence in red, and under it, muted, what failed and why, such as "Could not load emails. Server error (500)". The caller passes `what` and the `error`, never a sentence. A page that waits for its first data returns `LoadStatus`, which is the loader or that error, and a page of a list and its details `ListPageStatus`, which also keeps a phone's way back to the sidebar. So a query's error carries only the reason: `authFailure` gets no fallback in a query, or the line would say twice that it failed. A retry button is `onRetry`, for a document, a chat's room, an app that can't start or a dialog. A list has none.
 
 - It shows only when there is no data. A failed refetch keeps the rows on screen.
-- A list beside a detail says it once: the detail column closes when the list failed, so it never says "not found" about something nobody could look up.
+- A list beside a detail says it once: a detail that reads its item from the list closes when the list failed, so it never says "not found" about something nobody could look up.
 - When a page reads several sources and some fail, it shows what it has under a warning line that names the others, as Drive's Trash and Calendar's views do.
 - A small spot, such as a sidebar section or a line in a form, keeps one short line, "Could not load labels."
 - The bell's list and the Version history submenu show the whole look too, in a box of one width, so the sentence wraps.

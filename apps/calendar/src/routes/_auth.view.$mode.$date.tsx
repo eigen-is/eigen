@@ -1,10 +1,8 @@
 // The calendar's main page: the signed-in user's own and shared events over the days one view shows, such as a week
-// or a month. The URL names the view's mode and its focused local day, so switching mode keeps the day, and an
-// unknown mode or day is the not-found page. A click on an event opens its detail column, which `?eventId=` and, for
-// an occurrence of a series, `?occurrence=` name; on a phone it covers the grid. A click on the open event edits it. A
-// click on empty time opens New event there, or only closes an open event, and a drawn range opens it either way.
-// When the user's own calendars fail to load the page says why. When only shared ones do, a line above the grid names
-// them.
+// or a month. The URL names the view's mode and its focused local day, and the open event, whose detail column stands
+// beside the grid or covers it on a phone. A click on an event opens it, or edits it when it is open, and one on empty
+// time opens New event there, or closes the open event. Own calendars that fail to load take the grid's place, and
+// shared ones that do are named above it.
 
 import { createFileRoute, notFound } from '@tanstack/react-router';
 import {
@@ -27,12 +25,13 @@ import {
     ColumnLayout,
     DetailColumn,
     EmptyState,
-    LoadErrorState,
     LoadingState,
+    LoadStatus,
     PhoneDetail,
     useLayout,
 } from '@workspace/ui/components/layout/app';
 import { useDetailHistory } from '@workspace/ui/hooks/use-detail-history';
+import type { ReactNode } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarToolbar } from '../components/calendar-toolbar';
 import { occurrenceKey } from '../components/calendar-utils';
@@ -69,12 +68,8 @@ function CalendarView() {
     // What New event opens at while it is open: a clicked day, a picked range, or neither for the next quarter hour.
     const [creating, setCreating] = useState<{ date?: Date; times?: NewEventTimes } | null>(null);
 
-    const {
-        data: calendars = [],
-        isLoading: calendarsLoading,
-        isLoadingError: calendarsFailed,
-        error: calendarsError,
-    } = useCalendars(ownerId);
+    const calendarsQuery = useCalendars(ownerId);
+    const { data: calendars = [] } = calendarsQuery;
     const {
         data: sharedCalendars = [],
         isLoading: sharedLoading,
@@ -83,18 +78,14 @@ function CalendarView() {
 
     const days = useMemo(() => viewDays(mode, focus), [mode, focus]);
     const { from, to } = viewRange(mode, focus);
-    const {
-        data: ownEvents = [],
-        isLoading,
-        isLoadingError: eventsFailed,
-        error: eventsError,
-    } = useEvents(ownerId, from, to);
+    const eventsQuery = useEvents(ownerId, from, to);
+    const { data: ownEvents = [] } = eventsQuery;
     const {
         data: sharedEvents,
         isLoading: sharedEventsLoading,
         failed: failedShared,
     } = useAllSharedCalendarEvents(sharedCalendars, from, to);
-    const ownError = (calendarsFailed && calendarsError) || (eventsFailed && eventsError) || null;
+    const ownError = [calendarsQuery, eventsQuery].find((query) => query.isLoadingError)?.error ?? null;
     const sharedLabel = useSharedCalendarLabel(failedShared);
     const notLoaded = sharedFailed ? 'the calendars shared with you' : failedShared.map(sharedLabel).join(', ');
 
@@ -103,7 +94,7 @@ function CalendarView() {
         return [...ownEvents.filter((e) => visibleCalendarIds.has(e.calendarId)), ...sharedEvents];
     }, [calendars, ownEvents, sharedEvents]);
 
-    const listsLoading = isLoading || calendarsLoading || sharedLoading || sharedEventsLoading;
+    const listsLoading = eventsQuery.isLoading || calendarsQuery.isLoading || sharedLoading || sharedEventsLoading;
 
     const openEvent = eventId ? { eventId, occurrence } : undefined;
     const detailHistory = useDetailHistory<EventKey>(openEvent !== undefined, (next, { replace, state }) =>
@@ -146,8 +137,9 @@ function CalendarView() {
         if (!openEvent || drawn) setCreating(picked);
     };
 
-    const detail =
-        !openEvent || (ownError && !shown) ? null : shown ? (
+    let detail: ReactNode = null;
+    if (openEvent && shown) {
+        detail = (
             <EventDetail
                 key={`${openEvent.eventId}@${openEvent.occurrence ?? ''}`}
                 ref={detailRef}
@@ -155,7 +147,9 @@ function CalendarView() {
                 event={shown}
                 onClose={detailHistory.close}
             />
-        ) : (
+        );
+    } else if (openEvent && !ownError) {
+        detail = (
             <DetailColumn width="detail" onClose={detailHistory.close}>
                 {listsLoading ? (
                     <LoadingState />
@@ -166,6 +160,7 @@ function CalendarView() {
                 )}
             </DetailColumn>
         );
+    }
 
     return (
         <ColumnLayout>
@@ -176,10 +171,8 @@ function CalendarView() {
                     onBack="sidebar"
                     toolbar={<CalendarToolbar mode={mode} focus={focus} onCreateEvent={() => setCreating({})} />}
                 >
-                    {ownError ? (
-                        <LoadErrorState what="your calendar" error={ownError} />
-                    ) : isLoading ? (
-                        <LoadingState />
+                    {ownError || eventsQuery.isLoading ? (
+                        <LoadStatus what="your calendar" error={ownError} />
                     ) : (
                         <div className="flex h-full flex-col">
                             {notLoaded && (
