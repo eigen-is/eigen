@@ -54,7 +54,9 @@ All slides in a presentation share one size. A new presentation is **Widescreen 
 3. In **Slide size**, pick a screen shape, such as **Standard 4:3**, a poster, such as **A2**, or a paper, such as **A4**. Each shows its size in centimeters. For any other size, pick **Custom** and type the **Width** and **Height**.
 4. Click **Apply**.
 
-It's best to set the size before you fill the slides, because everything on them stays where it is. On a wider slide, objects and text grow along with it, and on a narrower one they shrink. When a slide gets flatter, anything near the bottom can fall outside it. It's still there: undo the change, or go back to the old size, and it shows again.
+It's best to set the size before you fill the slides, because everything on them stays where it is. On a wider slide, objects and text grow along with it, and on a narrower one they shrink. When a slide gets flatter, anything near the bottom can fall outside it. It's still there: undo the change, or type the old size under **Custom**, and it shows again.
+
+A screen shape takes the longest side your slides have now. So **Widescreen 16:9** on an A2 poster is a large widescreen slide, not the size a new presentation has.
 
 ### Make a poster
 

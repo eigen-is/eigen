@@ -245,8 +245,8 @@ export function lossCounter(): LossCounter {
     };
 }
 
-// `status` carries a controlled document error's, as no Error instance crosses. `beforeAck`: the child ended before it
-// took the job, so the failure says nothing about the input.
+// `status` carries a controlled document error's, as no Error instance crosses. `out-of-memory`: the child caught one, or
+// died of one after it took the job. `beforeAck`: it ended before it took the job, so the input isn't to blame.
 export type TransformError = {
     code: 'transform-failed' | 'out-of-memory' | 'timeout' | 'crashed' | 'invalid-response' | 'canceled' | 'shutdown';
     status?: number;
