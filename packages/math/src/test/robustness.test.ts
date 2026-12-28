@@ -412,12 +412,13 @@ const FORGED: MathRow[] = FORGED_COLORS.map((color) => [
 
 const MATHML_ELEMENTS = new Set([
     ...['math', 'semantics', 'annotation', 'mrow', 'mi', 'mn', 'mo', 'mtext', 'mspace', 'mfrac', 'msqrt', 'mroot'],
-    ...['msub', 'msup', 'msubsup', 'mmultiscripts', 'mprescripts', 'none', 'munder', 'mover', 'munderover'],
+    ...['msub', 'msup', 'msubsup', 'mmultiscripts', 'mprescripts', 'munder', 'mover', 'munderover'],
     ...['menclose', 'mtable', 'mtr', 'mtd'],
 ]);
 const MATHML_ATTRIBUTE_NAMES = new Set([
     ...['xmlns', 'encoding', 'mathvariant', 'mathcolor', 'stretchy', 'fence', 'separator', 'largeop', 'accent'],
     ...['accentunder', 'width', 'linethickness', 'bevelled', 'notation', 'displaystyle', 'columnalign'],
+    ...['lspace', 'rspace'],
 ]);
 
 function mathmlVocabulary(element: MathXmlElement): string[] {

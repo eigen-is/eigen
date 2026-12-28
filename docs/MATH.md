@@ -45,7 +45,8 @@ The other rules of the form:
 |---|---|
 | large operator with a body | an `mrow`: the operator `mo largeop="true"`, in `munderover`, `msubsup` or their one-script forms, then the body |
 | a large operator alone in a base | wrapped in an `mrow`, so no reader takes its scripts, limit, accent, line or brace for an n-ary |
-| fenced | an `mrow` with both fence `mo`s always written, `fence="true"`, empty when there is no fence, and `mo separator="true"` between parts |
+| fenced | an `mrow` with both fence `mo`s always written, `fence="true"`, empty when there is no fence, and `mo separator="true"` between parts; an empty one says `lspace="0" rspace="0"`, as no operator dictionary holds it and MathML then spaces it on both sides |
+| prescripts | `mmultiscripts` with an empty `mrow` for a missing one, since MathML 4 deprecates `none`, which the reader still takes |
 | function | an `mrow` of the name, U+2061 and the body |
 | accent | `mover accent="true"` with the accent's spacing character |
 | line | `mover accent="true"` with U+203E, or `munder accentunder="true"` with `_` |

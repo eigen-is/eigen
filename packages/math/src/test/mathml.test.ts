@@ -518,16 +518,51 @@ describe('writeMathml', () => {
         );
     });
 
-    test('a bare fence is unstretched; a fenced pair always writes both fences', () => {
+    test('a bare fence is unstretched; a fenced pair always writes both fences, a missing one without space', () => {
         const row: MathRow = [
             { kind: 'operator', text: '(' },
             { kind: 'fenced', open: '', close: '}', separator: '', parts: [x] },
         ];
         expect(writeMathml(row)).toBe(
             `<math xmlns="${MATHML_NAMESPACE}"><mo stretchy="false">(</mo>` +
-                '<mrow><mo fence="true"></mo><mi>x</mi><mo fence="true">}</mo></mrow></math>',
+                '<mrow><mo fence="true" lspace="0" rspace="0"></mo><mi>x</mi><mo fence="true">}</mo></mrow></math>',
         );
     });
+
+    test('a separator without a character takes no space', () => {
+        expect(writeMathml([{ kind: 'fenced', open: '(', close: ')', separator: '', parts: [x, x] }])).toContain(
+            '<mi>x</mi><mo separator="true" lspace="0" rspace="0"></mo><mi>x</mi>',
+        );
+    });
+
+    test('a missing prescript is an empty mrow', () => {
+        expect(writeMathml([{ kind: 'scripts', base: x, sub: x, pre: true }])).toContain(
+            '<mprescripts/><mi>x</mi><mrow/></mmultiscripts>',
+        );
+        expect(writeMathml([{ kind: 'scripts', base: x, sup: x, pre: true }])).toContain(
+            '<mprescripts/><mrow/><mi>x</mi></mmultiscripts>',
+        );
+    });
+
+    // Documents hold equations written before a missing fence had its spacing and a missing prescript was an mrow.
+    test.each<[string, MathNode, string]>([
+        [
+            'fence',
+            { kind: 'fenced', open: '', close: '|', separator: '', parts: [x] },
+            '<mrow><mo fence="true"></mo><mi>x</mi><mo fence="true">|</mo></mrow>',
+        ],
+        [
+            'prescript',
+            { kind: 'scripts', base: x, sub: x, pre: true },
+            '<mmultiscripts><mi>x</mi><mprescripts/><mi>x</mi><none/></mmultiscripts>',
+        ],
+    ])(
+        'a stored missing %s in its old spelling reads as the tree it was, and so does the new one',
+        (_name, node, stored) => {
+            expect(readMathml(math(stored))).toStrictEqual([node]);
+            expect(viaMathml([node])).toStrictEqual([node]);
+        },
+    );
 
     test('text keeps its edge spaces as no-break spaces', () => {
         expect(writeMathml([{ kind: 'text', text: ' if ' }])).toContain('<mtext>\u00A0if\u00A0</mtext>');
@@ -561,7 +596,7 @@ describe('writeMathml', () => {
         const cells = '<mtr><mtd><mi>x</mi></mtd><mtd><mi>x</mi></mtd></mtr>';
         expect(writeMathml(fenced(matrix))).toBe(
             `<math xmlns="${MATHML_NAMESPACE}"><mrow><mo fence="true">{</mo><mtable columnalign="left">${cells}</mtable>` +
-                '<mo fence="true"></mo></mrow></math>',
+                '<mo fence="true" lspace="0" rspace="0"></mo></mrow></math>',
         );
         expect(writeMathml(fenced(matrix, '(', ')'))).toContain(`<mtable>${cells}</mtable>`);
         expect(writeMathml([matrix])).toContain(`<mtable>${cells}</mtable>`);

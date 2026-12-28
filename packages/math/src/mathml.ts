@@ -636,6 +636,10 @@ function scriptTag(node: { sub?: MathRow; sup?: MathRow }, under: boolean): stri
     return under ? 'mover' : 'msup';
 }
 
+// Without a character no operator dictionary knows the mo, and MathML then spaces it on both sides.
+const writeFence = (role: 'fence' | 'separator', char: string) =>
+    `<mo ${role}="true"${char === '' ? ' lspace="0" rspace="0"' : ''}>${escapeXml(char)}</mo>`;
+
 function writeNode(node: MathNode): string {
     switch (node.kind) {
         case 'identifier':
@@ -656,8 +660,8 @@ function writeNode(node: MathNode): string {
         case 'scripts': {
             const base = writeBase(node.base);
             if (node.pre) {
-                const sub = node.sub ? writeArgument(node.sub) : '<none/>';
-                const sup = node.sup ? writeArgument(node.sup) : '<none/>';
+                const sub = node.sub ? writeArgument(node.sub) : '<mrow/>';
+                const sup = node.sup ? writeArgument(node.sup) : '<mrow/>';
                 return `<mmultiscripts>${base}<mprescripts/>${sub}${sup}</mmultiscripts>`;
             }
             return writeScripts(scriptTag(node, false), base, node);
@@ -675,10 +679,10 @@ function writeNode(node: MathNode): string {
             return `<mrow>${scripted}${writeRow(node.body)}</mrow>`;
         }
         case 'fenced': {
-            const separator = `<mo separator="true">${escapeXml(node.separator)}</mo>`;
+            const separator = writeFence('separator', node.separator);
             const cases = casesOf(node);
             const parts = cases ? writeTable(cases, ' columnalign="left"') : node.parts.map(writeRow).join(separator);
-            return `<mrow><mo fence="true">${escapeXml(node.open)}</mo>${parts}<mo fence="true">${escapeXml(node.close)}</mo></mrow>`;
+            return `<mrow>${writeFence('fence', node.open)}${parts}${writeFence('fence', node.close)}</mrow>`;
         }
         case 'function': {
             // A lone space is wrapped, so the reader never takes it for the space Temml puts after a name.

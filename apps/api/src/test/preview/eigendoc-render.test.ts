@@ -185,7 +185,6 @@ describe('renderEigendocPreviewBody', () => {
         expect(body).not.toMatch(/<script/i);
     });
 
-    // DOMPurify's MathML profile drops <none>, which holds an empty script's place.
     test("an equation's prescript keeps its empty slot", () => {
         const x: MathRow = [{ kind: 'identifier', text: 'x' }];
         const mathml = writeMathml([{ kind: 'scripts', base: x, sub: [{ kind: 'number', text: '1' }], pre: true }]);
@@ -193,7 +192,7 @@ describe('renderEigendocPreviewBody', () => {
             type: 'doc',
             content: [{ type: 'paragraph', content: [{ type: 'equation', attrs: { mathml } }] }],
         });
-        expect(body).toContain('<mprescripts></mprescripts><mn>1</mn><none></none>');
+        expect(body).toContain('<mprescripts></mprescripts><mn>1</mn><mrow></mrow>');
     });
 
     // A viewer's open runs it, and the block cap leaves a paragraph any number of equations: jsdom pays per element.

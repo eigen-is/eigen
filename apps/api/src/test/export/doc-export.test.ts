@@ -1296,13 +1296,19 @@ describe('doc export — equations', () => {
         expect((await exportEquations('pdf-html', ...paper)).match(/class="math-svg"/g)).toHaveLength(1000);
     });
 
-    // DOMPurify's MathML profile drops <none>, which holds an empty script's place.
     test('a prescript keeps its empty slot', async () => {
         const html = await exportEquations('html', {
             mathml: writeMathml([{ kind: 'scripts', base: x, sub: [{ kind: 'number', text: '1' }], pre: true }]),
         });
         expect(html).toContain(
-            '<mmultiscripts><mi>x</mi><mprescripts></mprescripts><mn>1</mn><none></none></mmultiscripts>',
+            '<mmultiscripts><mi>x</mi><mprescripts></mprescripts><mn>1</mn><mrow></mrow></mmultiscripts>',
+        );
+    });
+
+    test('a missing fence keeps the attributes that take its space away', async () => {
+        const node: MathNode = { kind: 'fenced', open: '', close: '|', separator: '', parts: [x] };
+        expect(await exportEquations('html', { mathml: writeMathml([node]) })).toContain(
+            '<mo fence="true" lspace="0" rspace="0"></mo><mi>x</mi><mo fence="true">|</mo>',
         );
     });
 
