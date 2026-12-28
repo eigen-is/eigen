@@ -153,6 +153,8 @@ A question with only a yes and a no, such as Delete calendar, Move to trash or D
 
 A question closes at once, its box and its backdrop, while other dialogs fade out (`closesAtOnce` on `DialogContent`). A fading dialog holds the focus until the fade ends, and after an answer people type on at once, so the first letters would be lost. Where the answer closes a form as well, as Discard does, the form still fades and holds the focus until it is gone.
 
+Accepted: a second press right after the answer reaches what is behind the question, where the fade swallowed it for a fifth of a second. So Enter pressed twice on Keep editing also submits the form. Reopen if people save by accident.
+
 ## A closing dialog gives the focus back
 
 Radix gives the focus back only to a `DialogTrigger`. A dialog opened from a menu or a key would drop the focus on `<body>` as it closes, and a list's keys would do nothing until a click. `useFocusReturn` (`packages/ui/src/hooks/use-focus-return.ts`) fixes that: `DialogContent` and `FilePreview` call it, and so does any Radix dialog built outside `DialogContent`. It reads what had the focus as the dialog opens, before a field's `autoFocus` moves it.
