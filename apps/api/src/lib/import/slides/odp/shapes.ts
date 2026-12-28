@@ -20,21 +20,17 @@ import { PICTURE_TYPES } from '../../media';
 import { IMPORT_MESSAGES } from '../../messages';
 import { odfMediaPart } from '../../odf-media';
 import type { ReadSlide } from '../deck';
-import { onSlide, turned } from '../deck';
+import { MAX_GROUP_DEPTH, onSlide, SLIDE_NAME_MAX_LENGTH, turned } from '../deck';
 import type { DrawnShape, Dropped, Figure } from '../elements';
 import { addElement, DROPPED, droppedBox, NO_FILL, pieBetween, shapeElements } from '../elements';
 import { arcCurves, geometriesOf, subpathPen, unitBox } from '../geometry';
-import { customGeometry } from './custom-geometry';
+import { customGeometry, HUNDREDTH_MM_PT } from './custom-geometry';
 import type { DeckWalk, Decoration } from './package';
 import { isUndisplayed } from './package';
 import { backgroundOf, fillColor, fillOf, pageLook, strokeOf } from './paint';
 import { svgGeometry, svgSubpaths } from './svg-path';
 import { automaticColor, hasSlideField, textOf } from './text';
 
-const MAX_GROUP_DEPTH = 32;
-
-// The frame's name, one line.
-const NAME_MAX_LENGTH = 100;
 // The name LibreOffice and PowerPoint give a page nobody named.
 const DEFAULT_NAME = /^(page|slide)\d+$/i;
 
@@ -99,7 +95,7 @@ export function readSlide(deck: DeckWalk, page: XmlElement, number: number): Rea
     for (const drawing of drawingsIn(deck, odfElements(page))) readDrawing(walk, drawing);
     const name = odfAttr(page, 'draw:name')?.trim() ?? '';
     return {
-        name: truncateText(walk.title || (DEFAULT_NAME.test(name) ? '' : name), NAME_MAX_LENGTH),
+        name: truncateText(walk.title || (DEFAULT_NAME.test(name) ? '' : name), SLIDE_NAME_MAX_LENGTH),
         background,
         elements: walk.elements,
     };
@@ -434,9 +430,6 @@ function dropped(
 
 // ── Lines ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
-// A route's units, hundredths of a millimeter, in points.
-const ROUTE_UNIT = 72 / 2540;
-
 // A line, a measure or a connector, whose stored route is where it runs whatever it is attached to.
 function readLine(walk: Walk, shape: XmlElement, name: string): void {
     const { deck, styles } = walk;
@@ -457,7 +450,8 @@ function readLine(walk: Walk, shape: XmlElement, name: string): void {
         return;
     }
     const stored = odfAttr(shape, 'svg:d');
-    const unit = stored ? ROUTE_UNIT : 1;
+    // A stored route counts in hundredths of a millimeter.
+    const unit = stored ? HUNDREDTH_MM_PT : 1;
     const route = stored ?? routeBetween(start, end, type === 'curve');
     const points: Point[] = [];
     svgSubpaths(route, (p) => {

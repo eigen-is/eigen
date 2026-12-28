@@ -9,8 +9,8 @@ import type { DrawnPath, GeometryPath, Pen } from '../geometry';
 import { arcCurves, geometriesOf, subpathPen, unitBox } from '../geometry';
 import { guideValues } from './guides';
 
-// The formulas of a shape measure its size in hundredths of a millimeter.
-const UNITS_PER_POINT = 2540 / 72;
+// The unit LibreOffice draws in, a hundredth of a millimeter, in points.
+export const HUNDREDTH_MM_PT = 72 / 2540;
 
 // The box of a shape that states none, which is every one of the binary PowerPoint format.
 const DEFAULT_VIEW_BOX = '0 0 21600 21600';
@@ -52,7 +52,8 @@ export function customGeometry(
     for (const equation of odfChildren(geometry, 'draw:equation')) {
         formulas.set(odfAttr(equation, 'draw:name') ?? '', odfAttr(equation, 'draw:formula') ?? '');
     }
-    const own = { width: width * UNITS_PER_POINT, height: height * UNITS_PER_POINT };
+    // The formulas measure the shape in hundredths of a millimeter.
+    const own = { width: width / HUNDREDTH_MM_PT, height: height / HUNDREDTH_MM_PT };
     const [left = 0, top = 0, boxWidth = 0, boxHeight = 0] = numbersOf(
         odfAttr(geometry, 'svg:viewBox') ?? DEFAULT_VIEW_BOX,
     );
