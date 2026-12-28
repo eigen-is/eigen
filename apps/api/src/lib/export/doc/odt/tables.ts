@@ -10,7 +10,7 @@ import type { GridCell } from '../table-grid';
 import { laidOutColumns, placedCells } from '../table-grid';
 import type { Block, Context } from './paragraphs';
 import { flowXml } from './paragraphs';
-import { borderValue, paragraphStyle } from './styles';
+import { borderValue, PARAGRAPH, paragraphStyle } from './styles';
 
 // The reader takes no table of more columns.
 const MAX_COLUMNS = 1000;
@@ -108,6 +108,6 @@ function cellXml(cell: GridCell | undefined, column: number, { pkg, numbered }: 
             ? ` table:number-columns-spanned="${colspan}" table:number-rows-spanned="${rowspan}"`
             : '';
     const content =
-        flowXml(cell?.content ?? [], inner) || `<text:p text:style-name="${paragraphStyle(inner, undefined)}"/>`;
+        flowXml(cell?.content ?? [], inner) || `<text:p text:style-name="${paragraphStyle(inner, PARAGRAPH)}"/>`;
     return `<table:table-cell table:style-name="${style}"${spans}${repeat}>${content}</table:table-cell>`;
 }

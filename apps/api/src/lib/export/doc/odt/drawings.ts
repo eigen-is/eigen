@@ -22,7 +22,7 @@ import { textXml } from '../../../odf/text';
 import { addChartObject } from '../../chart-object';
 import { figureMediaKey } from '../pasted-media';
 import type { Block, Context } from './paragraphs';
-import { paragraphStyle } from './styles';
+import { PARAGRAPH, paragraphStyle } from './styles';
 
 // The space around a figure, and its place on its line.
 const PLACE = ` fo:margin-top="${pt(twipsToPt(FIGURE_MARGIN.top))}" fo:margin-bottom="${pt(twipsToPt(FIGURE_MARGIN.bottom))}" style:vertical-pos="top" style:vertical-rel="baseline"`;
@@ -70,7 +70,7 @@ function writeCaption({ caption, layout }: FigureFrameAttrs, context: Context, a
     if (caption || (layout ?? 'block') !== 'block') context.pkg.lost('blocks-flattened');
     if (caption)
         after.push({
-            xml: `<text:p text:style-name="${paragraphStyle(context, undefined)}">${textXml(caption, true)}</text:p>`,
+            xml: `<text:p text:style-name="${paragraphStyle(context, PARAGRAPH)}">${textXml(caption, true)}</text:p>`,
         });
 }
 

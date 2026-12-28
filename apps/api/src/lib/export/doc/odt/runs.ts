@@ -5,17 +5,27 @@
 import type { JSONContent } from '@tiptap/core';
 import { escapeXml } from '@workspace/lib/xml';
 import { readStoredEquation } from '../../../document/equation';
+import { cssPt, SMALL_LOOK } from '../../../document/looks';
+import { proseValue } from '../../../document/prose-css';
 import { styleNameOf } from '../../../odf/odf';
 import type { TextProperties } from '../../../odf/text';
 import { textPropertiesXml, textXml } from '../../../odf/text';
 import { exportedLink } from '../links';
+import { highlightFill, storedTextStyle } from '../marks';
 import { chartXml, figureXml } from './drawings';
 import type { Block, Context } from './paragraphs';
 import { blocksOf } from './paragraphs';
-import { LINK_STYLE, VISITED_LINK_STYLE } from './styles';
+import { CODE_STYLE, LINK_STYLE, VISITED_LINK_STYLE } from './styles';
 
-// `upright` says that the textblock draws italic by itself, where the italic mark draws upright.
-export function inlinesXml(nodes: JSONContent[], context: Context, upright: boolean): { xml: string; after: Block[] } {
+// What the textblock around the text decides: whether it draws italic by itself, where the italic mark draws upright,
+// and a heading's or a title's size, which sizes the code in it.
+export type TextblockLook = { italic: boolean; sizePt: number | undefined };
+
+export function inlinesXml(
+    nodes: JSONContent[],
+    context: Context,
+    textblock: TextblockLook,
+): { xml: string; after: Block[] } {
     const after: Block[] = [];
     // A space at the start, or after a break or a picture, is one a reader drops unless it is an element.
     let collapsing = true;
@@ -26,18 +36,8 @@ export function inlinesXml(nodes: JSONContent[], context: Context, upright: bool
             const text = equation ?? node.text ?? '';
             const xml = textXml(text, collapsing);
             if (text) collapsing = /\s$/.test(text);
-            const marks = new Set((node.marks ?? []).map(({ type }) => type));
-            const properties: TextProperties = {
-                ...(marks.has('bold') && { bold: true }),
-                ...(marks.has('italic') && { italic: !upright }),
-            };
-            const look = textPropertiesXml(properties);
-            if (!look || !xml) return xml;
-            const style = context.pkg.automatic.use(
-                'T',
-                (name) => `<style:style style:name="${name}" style:family="text">${look}</style:style>`,
-            );
-            return `<text:span text:style-name="${style}">${xml}</text:span>`;
+            const style = xml && textStyle(node.marks ?? [], context, textblock);
+            return style ? `<text:span text:style-name="${style}">${xml}</text:span>` : xml;
         }
         collapsing = true;
         if (node.type === 'hardBreak') return '<text:line-break/>';
@@ -67,4 +67,58 @@ export function inlinesXml(nodes: JSONContent[], context: Context, upright: bool
         xml += `<text:a xlink:type="simple" xlink:href="${escapeXml(link.href)}"${title} ${style} ${visited}>${text}</text:a>`;
     }
     return { xml, after };
+}
+
+const MARKS = new Map<string, (attrs: Record<string, unknown>, textblock: TextblockLook) => TextProperties>([
+    ['bold', () => ({ bold: true })],
+    ['italic', (_attrs, { italic }) => ({ italic: !italic })],
+    ['underline', () => ({ underline: true })],
+    ['strike', () => ({ strike: true })],
+    ['subscript', () => ({ position: 'subscript' })],
+    ['superscript', () => ({ position: 'superscript' })],
+    ['small', () => SMALL_LOOK],
+    // The style has the size of code in the body.
+    [
+        'code',
+        (_attrs, { sizePt }) =>
+            sizePt === undefined ? {} : { sizePt: cssPt(proseValue('.eigen-prose code', 'font-size'), sizePt) },
+    ],
+    [
+        'textStyle',
+        (attrs) => {
+            const { color, font, sizePt, caps } = storedTextStyle(attrs);
+            return {
+                ...(color && { color: `#${color}` }),
+                ...(font && { font }),
+                ...(sizePt && { sizePt }),
+                ...(caps && { caps }),
+            };
+        },
+    ],
+    [
+        'highlight',
+        (attrs) => {
+            const fill = highlightFill(attrs);
+            return fill ? { background: `#${fill}` } : {};
+        },
+    ],
+]);
+
+// The name of the style that draws the marks, or none for text in its paragraph's look, as with a link or a comment.
+function textStyle(
+    marks: NonNullable<JSONContent['marks']>,
+    { pkg }: Context,
+    textblock: TextblockLook,
+): string | undefined {
+    const properties: TextProperties = {};
+    for (const { type, attrs = {} } of marks) Object.assign(properties, MARKS.get(type)?.(attrs, textblock));
+    if (properties.font) pkg.fonts.add(properties.font);
+    const parent = marks.some(({ type }) => type === 'code') ? styleNameOf(CODE_STYLE) : undefined;
+    const look = textPropertiesXml(properties);
+    if (!look) return parent;
+    const based = parent ? ` style:parent-style-name="${parent}"` : '';
+    return pkg.automatic.use(
+        'T',
+        (name) => `<style:style style:name="${name}" style:family="text"${based}>${look}</style:style>`,
+    );
 }

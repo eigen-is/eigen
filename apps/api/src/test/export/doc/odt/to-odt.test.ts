@@ -110,6 +110,59 @@ describe('styles', () => {
     });
 });
 
+describe('formats', () => {
+    const styled = (attrs: JSONContent['attrs']) => (value: JSONContent) => ({ ...value, attrs });
+    const styleOf = (written: Written, name: 'text:p' | 'text:h' | 'text:span') => {
+        const [element] = all(written.content, name);
+        return odfAttr(present(element, name), 'text:style-name');
+    };
+
+    // LibreOffice takes one of the three that a style leaves out for none, and so it does with the two spaces.
+    test('an indent states all three sides, and a space both', () => {
+        const written = write([styled({ indentRight: 20, spaceBefore: 6 })(p('a'))]);
+        const own = (name: OdfName) => stated(written, styleOf(written, 'text:p'), name);
+        expect([own('fo:margin-left'), own('fo:margin-right'), own('fo:text-indent')]).toEqual(['0pt', '20pt', '0pt']);
+        expect([own('fo:margin-top'), own('fo:margin-bottom')]).toEqual([
+            '6pt',
+            stated(written, 'Standard', 'fo:margin-bottom') ?? '',
+        ]);
+    });
+
+    test('an indent in a list counts from the text of its item', () => {
+        const item = { type: 'listItem', content: [p('a'), styled({ indentLeft: 10 })(p('b'))] };
+        const written = write([{ type: 'bulletList', content: [item] }]);
+        const styles = all(written.content, 'text:p').map((element) => odfAttr(element, 'text:style-name'));
+        expect(stated(written, styles[0], 'fo:margin-left')).toBeUndefined();
+        expect(stated(written, styles[1], 'fo:margin-left')).toBe('26.5pt');
+    });
+
+    test('code is in the style LibreOffice has for it, and in a heading in a size of its own', () => {
+        const code = { ...text('a'), marks: [{ type: 'code' }] };
+        expect(styleOf(write([{ type: 'paragraph', content: [code] }]), 'text:span')).toBe('Source_20_Text');
+        const written = write([{ type: 'heading', attrs: { level: 1 }, content: [code] }]);
+        const name = styleOf(written, 'text:span');
+        const style = all(written.content, 'style:style').find((element) => odfAttr(element, 'style:name') === name);
+        expect(style && odfAttr(style, 'style:parent-style-name')).toBe('Source_20_Text');
+        const size = (of: string | undefined) => Number.parseFloat(stated(written, of, 'fo:font-size') ?? '');
+        expect(size(name)).toBeGreaterThan(size('Source_20_Text'));
+    });
+
+    test('each font it names has a face', () => {
+        const marks = [{ type: 'textStyle', attrs: { fontFamily: 'Excalifont' } }];
+        const { content, styles } = write([{ type: 'paragraph', content: [{ ...text('a'), marks }] }]);
+        for (const part of [content, styles])
+            expect(all(part, 'style:font-face').map((face) => odfAttr(face, 'style:name'))).toContain('Excalifont');
+    });
+
+    test('a value of a mark a peer wrote that Eigen has none of is left out', () => {
+        const marks = [
+            { type: 'textStyle', attrs: { color: 'red"/>', fontFamily: '<x>', fontSize: 'big', caps: 'odd' } },
+        ];
+        const written = write([{ type: 'paragraph', content: [{ ...text('a'), marks }] }]);
+        expect(all(written.content, 'text:span')).toEqual([]);
+    });
+});
+
 test('every style the file names is in it', () => {
     const doc = docSchema().nodeFromJSON(buildAllFeaturesDocJson()).toJSON();
     const { content, styles } = write(doc.content, { media: buildAllFeaturesDocMedia() });

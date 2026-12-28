@@ -9,22 +9,34 @@ import {
     isFigureFrameNode,
     MAX_HEADING_LEVEL,
     readFigureFrameAttrs,
+    readParagraphFormat,
 } from '@workspace/lib/docs/eigendoc';
 import { readIntIn } from '@workspace/lib/guards';
 import { docSchema } from '../../../document/doc-schema';
-import { BLOCK_MARGINS, nodeLook, QUOTE_LOOK, SINGLE_LINE } from '../../../document/looks';
+import {
+    autoLine,
+    BLOCK_MARGINS,
+    nodeLook,
+    ownTextLook,
+    QUOTE_LOOK,
+    SINGLE_LINE,
+    twips,
+} from '../../../document/looks';
 import type { LossCounter } from '../../../document/transform/protocol';
 import type { OdfPackageFile } from '../../../odf/package';
 import type { StylePool } from '../../../odf/style-pool';
 import type { PackageImages } from '../../export-image';
 import { listOf } from './numbering';
 import { inlinesXml } from './runs';
-import { paragraphStyle } from './styles';
+import type { Kind, OwnFormat } from './styles';
+import { PARAGRAPH, paragraphStyle } from './styles';
 import { tableOf } from './tables';
 
 type Package = {
     normal: NormalStyle;
     automatic: StylePool;
+    // The fonts its marks name, beside the ones of its styles.
+    fonts: Set<string>;
     // The styles of the deeper quotes and the quoted headings the doc holds, by name.
     quoteStyles: Map<string, string>;
     images: PackageImages;
@@ -62,6 +74,8 @@ export type Block = { xml: string; outside?: true };
 const BLOCKS = new Map<string, (node: JSONContent, context: Context) => Block[]>([
     ['paragraph', textblockOf],
     ['heading', textblockOf],
+    ['title', textblockOf],
+    ['subtitle', textblockOf],
     ['bulletList', listOf],
     ['orderedList', listOf],
     ['table', tableOf],
@@ -118,23 +132,55 @@ function flattened(node: JSONContent, context: Context): Block[] {
 function textblockOf(node: JSONContent, context: Context): Block[] {
     const content = node.content ?? [];
     if (!content.every(isInline)) return blocksOf(content, context);
-    const level = node.type === 'heading' ? (readIntIn(node.attrs?.['level'], 1, MAX_HEADING_LEVEL) ?? 1) : undefined;
-    const upright = level !== undefined && !!nodeLook('heading', level).italic;
-    const { xml, after } = inlinesXml(content, context, upright);
-    const style = paragraphStyle(context, level, figureLook(content));
+    const kind = kindOf(node);
+    const { type, level } = kind;
+    const sizePt = type === 'paragraph' ? undefined : ownTextLook(type, level, context.pkg.normal, false)?.sizePt;
+    const { xml, after } = inlinesXml(content, context, { italic: !!nodeLook(type, level).italic, sizePt });
+    const style = paragraphStyle(context, kind, { ...formatOf(node, context), ...figureLook(content) });
     const block =
-        level === undefined
-            ? `<text:p text:style-name="${style}">${xml}</text:p>`
-            : `<text:h text:style-name="${style}" text:outline-level="${level}">${xml}</text:h>`;
+        type === 'heading'
+            ? `<text:h text:style-name="${style}" text:outline-level="${level}">${xml}</text:h>`
+            : `<text:p text:style-name="${style}">${xml}</text:p>`;
     return [{ xml: block }, ...after];
 }
 
+function kindOf({ type, attrs }: JSONContent): Kind {
+    if (type === 'heading') return { type, level: readIntIn(attrs?.['level'], 1, MAX_HEADING_LEVEL) ?? 1 };
+    return type === 'title' || type === 'subtitle' ? { type, level: 0 } : PARAGRAPH;
+}
+
+// Text starts at the left by itself.
+const ALIGNMENTS = new Map<unknown, OwnFormat['align']>([
+    ['center', 'center'],
+    ['right', 'end'],
+    ['justify', 'justify'],
+]);
+
+// What the textblock stores of its own. An item, a quote and a cell own the spacing of what they hold, and an item's
+// first line its indent, as the editor draws it.
+function formatOf(node: JSONContent, { quotes, after, cell, list, first }: Context): OwnFormat {
+    const format = readParagraphFormat(node.attrs ?? {});
+    const { lineSpacing, spaceBefore, spaceAfter, indentLeft, indentRight, indentFirstLine } = format;
+    const twipsOf = (value: number | undefined) => (value === undefined ? undefined : twips(value));
+    return {
+        line: lineSpacing === undefined ? undefined : autoLine(lineSpacing),
+        align: ALIGNMENTS.get(node.attrs?.['textAlign']),
+        ...(quotes === 0 &&
+            after === undefined &&
+            !cell && { before: twipsOf(spaceBefore), after: twipsOf(spaceAfter) }),
+        ...(!(list && first) && {
+            left: twipsOf(indentLeft),
+            right: twipsOf(indentRight),
+            firstLine: twipsOf(indentFirstLine),
+        }),
+    };
+}
+
 // A paragraph that holds figures alone is aligned as the first one is, on a line no taller than they are.
-function figureLook(content: JSONContent[]): { line: number; align?: 'center' | 'end' } | undefined {
+function figureLook(content: JSONContent[]): OwnFormat | undefined {
     const shown = content.filter((node) => node.type !== 'text' || node.text?.trim());
     const [figure] = shown;
     if (!figure || shown.some(({ type }) => !isFigureFrameNode(type))) return undefined;
     const { alignment } = figurePlacement(readFigureFrameAttrs(figure.attrs ?? {}));
-    if (alignment === 'left') return { line: SINGLE_LINE };
-    return { line: SINGLE_LINE, align: alignment === 'center' ? 'center' : 'end' };
+    return { line: SINGLE_LINE, align: ALIGNMENTS.get(alignment) };
 }

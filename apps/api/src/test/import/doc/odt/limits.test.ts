@@ -74,6 +74,13 @@ describe('a small file that asks for much is refused before it gets it', () => {
         expect(refusalOf({ body })).toEqual(TOO_LARGE);
     });
 
+    test('a long style name that every word in it is looked up by, as it may be one of code', () => {
+        const name = 'n'.repeat(200_000);
+        const automatic = `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-family="Courier New"/></style:style>`;
+        const body = `<text:p><text:span text:style-name="${name}">${'a<text:line-break/>'.repeat(400)}</text:span></text:p>`;
+        expect(refusalOf({ automatic, body })).toEqual(TOO_LARGE);
+    });
+
     test('a span of two billion takes the columns there are', () => {
         const wide = `<table:table-cell table:number-columns-spanned="${HUGE}" table:number-rows-spanned="${HUGE}"><text:p>a</text:p></table:table-cell>`;
         const shape = shapeOfParts({ body: table(row('', wide) + row('', cell + cell)) });

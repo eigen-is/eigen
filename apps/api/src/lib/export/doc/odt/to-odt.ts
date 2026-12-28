@@ -8,6 +8,7 @@ import { ODT_MIME } from '@workspace/lib/constants/mime';
 import type { NormalStyle } from '@workspace/lib/docs/eigendoc';
 import { DEFAULT_PAGE_SETUP, pageColumnWidth, pageTwips } from '@workspace/lib/docs/eigendoc';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
+import { CODE_LOOK } from '../../../document/looks';
 import type { LossCounter } from '../../../document/transform/protocol';
 import type { OdfPrefix } from '../../../odf/odf';
 import { odfRoot, writePackage } from '../../../odf/package';
@@ -66,7 +67,7 @@ export function writeOdt(
     const images = packageImages(media, 'Pictures');
     const automatic = stylePool();
     const flow: Context = {
-        pkg: { normal, automatic, quoteStyles: new Map(), images, charts: [], publicOrigin, lost },
+        pkg: { normal, automatic, fonts: new Set(), quoteStyles: new Map(), images, charts: [], publicOrigin, lost },
         column: pageColumnWidth(pageTwips(DEFAULT_PAGE_SETUP)),
         indent: 0,
         quotes: 0,
@@ -74,7 +75,7 @@ export function writeOdt(
         closing: 0,
     };
     const body = flowXml(json.content ?? [], flow);
-    const fonts = fontFacesXml([normal.font]);
+    const fonts = fontFacesXml([...new Set([normal.font, CODE_LOOK.font, ...flow.pkg.fonts])]);
     return writePackage({
         mimetype: ODT_MIME,
         title: stripEigenExtension(title),

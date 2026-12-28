@@ -9,7 +9,7 @@ import { BLOCK_MARGINS, LIST_LEVEL, proseTwips, untypedListType } from '../../..
 import { NUMBER_FORMATS, pt } from '../../../odf/odf';
 import type { Block, Context } from './paragraphs';
 import { blocksOf } from './paragraphs';
-import { paragraphStyle } from './styles';
+import { PARAGRAPH, paragraphStyle } from './styles';
 
 // A list style defines ten levels; a list nested deeper indents no further.
 const LEVELS = 10;
@@ -55,7 +55,7 @@ export function listOf(node: JSONContent, context: Context): Block[] {
         let opened = false;
         const add = () => {
             if (!opened)
-                items += `<text:list-item${number}>${inner || `<text:p text:style-name="${paragraphStyle(own, undefined)}"/>`}</text:list-item>`;
+                items += `<text:list-item${number}>${inner || `<text:p text:style-name="${paragraphStyle(own, PARAGRAPH)}"/>`}</text:list-item>`;
             else if (inner) items += `<text:list-header>${inner}</text:list-header>`;
             opened = true;
             inner = '';

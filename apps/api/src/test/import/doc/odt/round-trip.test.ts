@@ -18,6 +18,16 @@ const text = (value: string, ...marks: ('bold' | 'italic')[]): JSONContent => ({
     text: value,
     marks: marks.map((type) => ({ type })),
 });
+const marked = (value: string, ...types: string[]): JSONContent => ({
+    type: 'text',
+    text: value,
+    marks: types.map((type) => ({ type })),
+});
+const styled = (value: string, attrs: JSONContent['attrs']): JSONContent => ({
+    type: 'text',
+    text: value,
+    marks: [{ type: 'textStyle', attrs }],
+});
 const link = (value: string, title: string | null, ...marks: ('bold' | 'italic')[]): JSONContent => ({
     ...text(value),
     marks: [{ type: 'link', attrs: { href: 'https://eigen.is/a?b=1&c=2', title } }, ...marks.map((type) => ({ type }))],
@@ -26,6 +36,7 @@ const p = (...content: (string | JSONContent)[]): JSONContent => ({
     type: 'paragraph',
     content: content.map((item) => (typeof item === 'string' ? text(item) : item)),
 });
+const formatted = (attrs: JSONContent['attrs'], value: string): JSONContent => ({ ...p(value), attrs });
 const h = (level: number, ...content: JSONContent[]): JSONContent => ({ type: 'heading', attrs: { level }, content });
 const li = (...content: JSONContent[]): JSONContent => ({ type: 'listItem', content });
 const ul = (...content: JSONContent[]): JSONContent => ({ type: 'bulletList', content });
@@ -70,6 +81,72 @@ test.each<[string, JSONContent[]]>([
     [
         'bold and italic, alone, together and in a link',
         [p(text('a', 'bold'), text('b', 'italic'), text('c', 'bold', 'italic'), link('d', null, 'bold'), 'e')],
+    ],
+    [
+        'every other mark, alone and together',
+        [
+            p(marked('a', 'underline'), marked('b', 'strike'), marked('c', 'superscript'), marked('d', 'subscript')),
+            p('see ', marked('code', 'code'), ' and ', marked('all', 'underline', 'strike', 'bold', 'italic')),
+        ],
+    ],
+    [
+        'fonts, sizes, colors and capitals',
+        [
+            p(
+                styled('a', { fontFamily: 'Source Serif 4' }),
+                styled('b', { fontSize: 18.5 }),
+                styled('c', { color: '#c00000' }),
+                styled('d', { caps: 'all' }),
+                styled('e', { caps: 'small', color: '#00aa00', fontSize: 8, fontFamily: 'JetBrains Mono' }),
+            ),
+            h(2, styled('sized', { fontSize: 30 }), marked('code', 'code')),
+        ],
+    ],
+    [
+        'highlights, in the default color and another',
+        [
+            p(
+                { ...text('a'), marks: [{ type: 'highlight', attrs: { color: null } }] },
+                { ...text('b'), marks: [{ type: 'highlight', attrs: { color: '#aabbcc' } }] },
+            ),
+        ],
+    ],
+    [
+        'a title and a subtitle, also in a quote',
+        [
+            { type: 'title', content: [text('One')] },
+            { type: 'subtitle', content: [text('two '), text('sloped', 'italic')] },
+            quote({ type: 'title', content: [text('Three')] }, { type: 'subtitle', content: [text('four')] }),
+        ],
+    ],
+    [
+        'alignments, of a title and in a cell too',
+        [
+            ...['center', 'right', 'justify'].map((textAlign) => formatted({ textAlign }, 'a')),
+            { type: 'title', attrs: { textAlign: 'center' }, content: [text('b')] },
+            table([td(formatted({ textAlign: 'center' }, 'c'), formatted({ textAlign: 'right' }, 'd'))]),
+        ],
+    ],
+    [
+        "a paragraph's lines, spaces and indents",
+        [
+            formatted({ lineSpacing: 2, spaceBefore: 6, spaceAfter: 0 }, 'a'),
+            formatted({ indentLeft: 36, indentRight: 18.5, indentFirstLine: -18 }, 'b'),
+            formatted({ indentFirstLine: 20 }, 'c'),
+            {
+                type: 'heading',
+                attrs: { level: 2, spaceBefore: 0, spaceAfter: 30, lineSpacing: 1 },
+                content: [text('d')],
+            },
+        ],
+    ],
+    [
+        'lines in a list, a quote and a cell, and an indent past an item',
+        [
+            ul(li(formatted({ lineSpacing: 2 }, 'a'), formatted({ indentLeft: 20 }, 'b'))),
+            quote(formatted({ lineSpacing: 1 }, 'c')),
+            table([td(formatted({ lineSpacing: 3, indentLeft: 12 }, 'd'))]),
+        ],
     ],
     ['links that touch, apart by their title', [p(link('a', null), link('b', 'T & "t"'), link('c', null))]],
     [
