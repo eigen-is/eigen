@@ -22,7 +22,7 @@ const { act, createElement } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { DrivePickerWithUpload } = await import('../../../components/drive/drive-picker-with-upload');
 
-async function open() {
+async function open(multiSelect?: boolean) {
     const picked: File[][] = [];
     const opened: boolean[] = [];
     const container = document.createElement('div');
@@ -35,6 +35,7 @@ async function open() {
                 onOpenChange: (next: boolean) => opened.push(next),
                 title: 'Import events',
                 accept: 'text/calendar',
+                multiSelect,
                 onPickFromDrive: (_paths: DrivePath[]) => {},
                 onPickFromDevice: (files: File[]) => picked.push(files),
             }),
@@ -68,7 +69,7 @@ async function open() {
         await act(async () => root.unmount());
         container.remove();
     };
-    return { chooseFile, cleanup, clicks, clickUpload, opened, picked };
+    return { chooseFile, cleanup, clicks, clickUpload, input, opened, picked };
 }
 
 test('the upload button clicks the hidden input and leaves the picker open', async () => {
@@ -88,4 +89,14 @@ test('a chosen file reaches the caller and closes the picker', async () => {
     expect(picked.map((files) => files.map((file) => file.name))).toEqual([['Autumn market.ics']]);
     expect(opened).toEqual([false]);
     await cleanup();
+});
+
+test('a picker of several files takes several from the device too, and any other takes one', async () => {
+    const several = await open(true);
+    expect(several.input.multiple).toBe(true);
+    await several.cleanup();
+
+    const one = await open();
+    expect(one.input.multiple).toBe(false);
+    await one.cleanup();
 });

@@ -596,7 +596,6 @@ export function EmailDraft({
                 multiSelect
                 onPickFromDrive={handleDriveAttach}
                 onPickFromDevice={(files) => void uploadFiles(files)}
-                multiple
             />
             <FileDropOverlay visible={isDragging} label="Drop files to attach" icon={Paperclip} />
             <ConfirmDialog

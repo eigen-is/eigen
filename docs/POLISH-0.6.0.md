@@ -65,7 +65,6 @@ Found by putting pictures of the apps side by side. Sizes are small, one to ten 
 
 ## Round 8: Clean-ups and tests
 
-- [ ] **Options nobody uses** (S, about -25 lines): `lineNumbers` and `startLine` of `CodeBlockContent`, `disabled` of `ChoiceMenuSub`, `enabled` of `useSharedCalendars`, `status` of `buildXmlResponse`, the message of `requireRead`, two placeholders of `CardForm`. `multiSelect` and `multiple` of `DrivePickerWithUpload` always go together: make them one.
 - [ ] **`dayjs` can go** (XS): One line in sheet's `keyboard.ts` uses it, and lib's date helpers do the same.
 - [ ] **A picture address nobody reads or frees** (XS): `localUrl` in `email-draft.tsx`.
 - [ ] **Three cheap checks in `check-standards.ts`** (S): a "one job, one file" table for things a shared helper does (a hand-built `AppError` from an answer, the awareness field `'user'`, `createImageBitmap`, a path segment or regex escaped by hand: 9 hits today, 1 false); a list read with `data = []` and a loading flag but no error (21 hits, about 3 false); lists of literals in a route schema (13 hits, 1 false). The last two start as a ratchet.
