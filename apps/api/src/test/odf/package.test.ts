@@ -1,9 +1,10 @@
 import { describe, expect, spyOn, test } from 'bun:test';
+import { ODT_MIME } from '@workspace/lib/constants/mime';
 import { openZip, writeZip } from '../../lib/core/zip';
 import { odfAttr, odfChild } from '../../lib/odf/odf';
 import type { OdfPackageFile } from '../../lib/odf/package';
 import { addObject, odfRoot, openPackage, packagePath, writePackage } from '../../lib/odf/package';
-import { buildOdt, ODT_TYPE } from '../fixtures/odf';
+import { buildOdt } from '../fixtures/odf';
 import { refusal } from '../fixtures/refusal';
 
 const MESSAGES = { passwordProtected: 'It has a password', tooLarge: 'It is too large' };
@@ -14,14 +15,14 @@ const typed = (type: string) => `<manifest:file-entry manifest:full-path="/" man
 const ENCRYPTED =
     '<manifest:file-entry manifest:full-path="content.xml"><manifest:encryption-data/></manifest:file-entry>';
 
-const open = (bytes: Uint8Array, work = 10_000) => openPackage(bytes, ODT_TYPE, MESSAGES, work);
+const open = (bytes: Uint8Array, work = 10_000) => openPackage(bytes, ODT_MIME, MESSAGES, work);
 
 describe('opening a file', () => {
     test.each([
         ['a text document', buildOdt({})],
-        ['a template of one', buildOdt({ mimetype: `${ODT_TYPE}-template` })],
-        ['one whose type ends in a line break', buildOdt({ mimetype: `${ODT_TYPE}\n` })],
-        ['one with no mimetype file', buildOdt({ mimetype: null, manifest: typed(ODT_TYPE) })],
+        ['a template of one', buildOdt({ mimetype: `${ODT_MIME}-template` })],
+        ['one whose type ends in a line break', buildOdt({ mimetype: `${ODT_MIME}\n` })],
+        ['one with no mimetype file', buildOdt({ mimetype: null, manifest: typed(ODT_MIME) })],
         ['one that names no type at all', buildOdt({ mimetype: null, manifest: null })],
         [
             'one whose macros alone have a password',
@@ -55,7 +56,7 @@ describe('opening a file', () => {
 
     test('a damaged manifest leaves the document readable', () => {
         const bytes = writeZip([
-            { name: 'mimetype', data: ODT_TYPE },
+            { name: 'mimetype', data: ODT_MIME },
             { name: 'META-INF/manifest.xml', data: '<broken' },
         ]);
         expect(refusal(() => open(bytes))).toBeUndefined();
@@ -117,7 +118,7 @@ describe('an object in a file', () => {
         undefined,
     ])('is none for a link that leaves the file or names no chart: %p', (href) => {
         const outside = ['../Object 1/', '/Object 1/', 'https://eigen.test/Object 1/', 'file:///Object 1/'];
-        const manifest = outside.map((path) => entry(path, CHART)).join('') + entry('Object 2/', ODT_TYPE);
+        const manifest = outside.map((path) => entry(path, CHART)).join('') + entry('Object 2/', ODT_MIME);
         expect(fileOf(manifest).object(href)).toBeUndefined();
     });
 
@@ -126,7 +127,7 @@ describe('an object in a file', () => {
         const shown = ['<a/>', '<b/>'].map((content) => addObject(files, 'chart', content));
         const hrefs = shown.map((object) => object.match(/xlink:href="([^"]*)"/)?.[1]);
         const bytes = writePackage({
-            mimetype: ODT_TYPE,
+            mimetype: ODT_MIME,
             title: '',
             content: odfRoot('document-content', ['office'], ''),
             styles: odfRoot('document-styles', ['office'], ''),
@@ -155,7 +156,7 @@ test.each([
 
 test('a written file names its type first, lists its files and opens again', () => {
     const bytes = writePackage({
-        mimetype: ODT_TYPE,
+        mimetype: ODT_MIME,
         title: 'Q&A',
         content: () => [odfRoot('document-content', ['office'], '<office:body/>')],
         styles: odfRoot('document-styles', ['office'], ''),
@@ -167,7 +168,7 @@ test('a written file names its type first, lists its files and opens again', () 
         ],
     });
     // The type stands at a fixed offset, uncompressed, where file and mail programs look for it.
-    expect(Buffer.from(bytes.subarray(30, 38 + ODT_TYPE.length)).toString('latin1')).toBe(`mimetype${ODT_TYPE}`);
+    expect(Buffer.from(bytes.subarray(30, 38 + ODT_MIME.length)).toString('latin1')).toBe(`mimetype${ODT_MIME}`);
     expect(refusal(() => open(bytes))).toBeUndefined();
     const text = (name: string) => new TextDecoder().decode(openZip(bytes).read(name));
     expect(text('META-INF/manifest.xml')).toContain(
@@ -190,7 +191,7 @@ test('a written file names its type first, lists its files and opens again', () 
 
 test('the settings of a view hold others, in a list or by a name of the file’s own', () => {
     const bytes = writePackage({
-        mimetype: ODT_TYPE,
+        mimetype: ODT_MIME,
         title: '',
         content: () => [odfRoot('document-content', ['office'], '')],
         styles: odfRoot('document-styles', ['office'], ''),
@@ -206,7 +207,7 @@ test('the settings of a view hold others, in a list or by a name of the file’s
 // The schema allows no empty set of settings.
 test('a file that states no settings gets none', () => {
     const bytes = writePackage({
-        mimetype: ODT_TYPE,
+        mimetype: ODT_MIME,
         title: '',
         content: () => [odfRoot('document-content', ['office'], '')],
         styles: odfRoot('document-styles', ['office'], ''),

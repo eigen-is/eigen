@@ -9,8 +9,6 @@ import { namespaceDeclarations } from '../../lib/odf/odf';
 
 // OpenDocument files built part by part, as another program or a hostile hand would, not by Eigen's own writer.
 
-export const ODT_TYPE = ODT_MIME;
-
 const PREFIXES: OdfPrefix[] = [
     'calcext',
     'chart',
@@ -73,7 +71,7 @@ export function buildOdt({
     layouts,
     masters,
     settings,
-    mimetype = ODT_TYPE,
+    mimetype = ODT_MIME,
     manifest = '',
     files = [],
 }: OdtParts): Buffer {

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
+import { ODT_MIME } from '@workspace/lib/constants/mime';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import { writeZip } from '../../../../lib/core/zip';
@@ -7,7 +8,7 @@ import * as blocks from '../../../../lib/import/doc/blocks';
 import { readOdt } from '../../../../lib/import/doc/odt/from-odt';
 import * as tableGrid from '../../../../lib/import/doc/table-grid';
 import type { OdtParts } from '../../../fixtures/odf';
-import { buildOdt, contentPart, ODT_TYPE, readParts, shapeOfParts } from '../../../fixtures/odf';
+import { buildOdt, contentPart, readParts, shapeOfParts } from '../../../fixtures/odf';
 import { countOdfWork } from '../../../fixtures/odf-work';
 import { refusal } from '../../../fixtures/refusal';
 
@@ -254,7 +255,7 @@ test('a picture past the most bytes the pictures may take is left out and counte
 describe('files that are no odt', () => {
     test.each<[string, Uint8Array, [number, string]]>([
         ['no zip', Buffer.from('hello'), INVALID],
-        ['no content', writeZip([{ name: 'mimetype', data: ODT_TYPE }]), INVALID],
+        ['no content', writeZip([{ name: 'mimetype', data: ODT_MIME }]), INVALID],
         [
             'a DOCTYPE, whose entities would grow',
             writeZip([{ name: 'content.xml', data: `<!DOCTYPE x [<!ENTITY a "a">]>${contentPart('')}` }]),
