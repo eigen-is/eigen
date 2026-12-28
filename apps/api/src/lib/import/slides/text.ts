@@ -19,7 +19,7 @@ export type RunStyle = Marks & { fontFamily: string; size: number; color: string
 type Run = { html: string; style?: RunStyle; href?: string };
 type TextParagraph = { list: ListTag | undefined; level: number; runs: Run[]; text: boolean };
 
-export type BodyText = Pick<
+type BodyText = Pick<
     Textual,
     'html' | 'fontFamily' | 'fontSize' | 'fontWeight' | 'fontStyle' | 'textDecoration' | 'color' | 'letterSpacing'
 >;
