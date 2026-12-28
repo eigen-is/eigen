@@ -168,9 +168,10 @@ export async function snapshotHome(
             mount = await Mount.open(ownerId, home.homeDir, config, home.getLocalDatabase.bind(home));
             await archiveMount(mount);
         } catch (error) {
-            // An enabled mount that cannot open fails the backup, which would miss files the home serves. One turned
-            // off is often unreachable for that reason: it is skipped with the reason.
-            if (settings.enabled) throw new Error(`mount ${id} cannot be opened: ${describeError(error)}`);
+            // An enabled mount that cannot open fails the backup, which would miss files the home serves. A bucket
+            // turned off is often unreachable for that reason: it is skipped with the reason.
+            if (settings.enabled || config.storageType !== 's3')
+                throw new Error(`mount ${id} cannot be opened: ${describeError(error)}`);
             entries.length = entriesBefore;
             databases = databasesBefore;
             await fsp.rm(stagedPath(`${PATHS.DRIVE.ROOT}/${id}`), { recursive: true, force: true });

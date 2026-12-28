@@ -11,7 +11,7 @@ import { restoreHome } from '../../lib/backup/restore';
 import { verifyFolder } from '../../lib/backup/verify';
 import { PATHS } from '../../lib/config/paths';
 import type { Home } from '../../lib/home';
-import { getHome } from '../../lib/home/get-home';
+import { evictHome, getHome } from '../../lib/home/get-home';
 import { createMountConfig } from '../../lib/mount';
 import type { Mount } from '../../lib/mount/mount';
 import { paths } from '../../lib/mount/schema';
@@ -421,4 +421,27 @@ describe('Backup of a drive with one file the disk refuses', () => {
             });
         },
     );
+
+    // Only a bucket is out of reach because its drive was switched off. A drive skipped here would go missing from every
+    // archive without an alert.
+    testUnlessRoot('a drive that is switched off fails the home too', async () => {
+        const { user, home } = await newUser('unreadable-off');
+        const id = 'backup-refused-off';
+        const on = await home.settings.set({
+            mounts: { [id]: { storageType: 'local', maxSizeMB: 100, enabled: true, name: 'Switched off' } },
+        });
+        const settings = present(on.mounts?.[id], 'the mount settings');
+        await home.drive.addMount(createMountConfig(id, settings));
+        const root = await rootOf(user, id);
+        for (const name of ['kept.png', 'refused.png']) await upload(user, id, root.id, name, TEST_PNG_BYTES);
+        await home.settings.set({ mounts: { [id]: { ...settings, enabled: false } } });
+        await evictHome(user.id);
+
+        const stored = join(home.homeDir, PATHS.DRIVE.ROOT, id, PATHS.DRIVE.DATA_DIR, 'refused.png');
+        const reopened = await getHome(user.id);
+        await whileUnreadable(stored, 'folder', async () => {
+            const { message } = await rejectionOf(snapshotInto(reopened));
+            expect(message).toContain(`mount ${id}: refused.png: EACCES: permission denied`);
+        });
+    });
 });
