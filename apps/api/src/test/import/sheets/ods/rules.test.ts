@@ -275,6 +275,27 @@ describe('a validation', () => {
         ]);
     });
 
+    test('on dates counts from the file’s first day, as a format does', () => {
+        const from1904 =
+            '<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>';
+        const day = '<number:date-style style:name="d"><number:year number:style="long"/></number:date-style>';
+        const { formats: colored, validations: rules } = read({
+            automatic: day + cellStyle('day', '', 'style:data-style-name="d"'),
+            body:
+                from1904 +
+                validations(validation('v', 'cell-content-is-date() and cell-content()>1')) +
+                table(
+                    row(float(1, 'table:style-name="day" table:content-validation-name="v"') + float(1)) +
+                        formats(
+                            format('Sheet.A1', condition('>1')),
+                            format('Sheet.B1', condition('>1', 'Bold', 'Sheet.B1')),
+                        ),
+                ),
+        });
+        expect<unknown>(colored).toMatchObject([{ conditionValue: ['1'] }, { conditionValue: ['1463'] }]);
+        expect(rules).toMatchObject([{ rule: { type: 'date', values: [1463] } }]);
+    });
+
     test('Eigen has no rule for is counted once', () => {
         const parts = {
             body:

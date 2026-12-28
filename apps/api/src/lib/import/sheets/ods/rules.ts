@@ -24,6 +24,7 @@ import type { OdfStyles } from '../../../odf/styles';
 import { lookup } from '../../../odf/styles';
 import { readTextProperties } from '../../../odf/text';
 import type { Look } from '../grid';
+import { cellKey } from '../grid';
 import type { ReadCondition, ReadFormat, RuleKey, RuleNote, SheetRules } from '../rules';
 import {
     boundsRule,
@@ -53,6 +54,9 @@ type RulesContext = {
     charge(cells: number, text: number): void;
     lost: Lost;
     findSheet: SheetFinder;
+    // The days from Eigen's day 0 to the file's, and the cells that show a date if there are any, by cellKey.
+    epoch: number;
+    dates: ReadonlySet<number>;
     // The A1 text of a file's formula with the workbook's names written in, or none for one no A1 text says.
     formula(text: string): string | undefined;
     // The stored key of such a text.
@@ -302,9 +306,12 @@ function bounded(
     type: Parameters<typeof boundsRule>[0],
     compared: Comparison | undefined,
     note: RuleNote,
-    { formula }: RulesContext,
+    { formula, epoch }: RulesContext,
 ): DataValidationRule | undefined {
-    return compared && boundsRule(type, compared.name, compared.operands.map(formula), { note });
+    return (
+        compared &&
+        boundsRule(type, compared.name, compared.operands.map(formula), { note, shift: type === 'date' ? epoch : 0 })
+    );
 }
 
 // Excel writes a rule on a text's length as a formula with functions of its own.
@@ -373,10 +380,11 @@ function readCondition(written: string, at: Rect, context: RulesContext): ReadCo
     const condition = written.replace(PREFIX, '').trim();
     const compared = readComparison(condition);
     if (compared) {
+        const days = context.dates.has(cellKey(at[0], at[1])) ? context.epoch : 0;
         const operands = compared.operands.flatMap((operand) => operandText(operand, context) ?? []);
         return operands.length < compared.operands.length
             ? undefined
-            : comparison(compared.name, operands, at, { key });
+            : comparison(compared.name, operands, at, { key, days });
     }
     const [, own] = FORMULA.exec(condition) ?? [];
     const asked = own === undefined ? undefined : formula(own);

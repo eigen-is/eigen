@@ -42,6 +42,8 @@ type GridContext = ValueContext & {
     stored(formula: string, row: number, column: number, plain: boolean): string | undefined;
     // Whether a cell holding this stored key keeps the value it came with, whatever cell is edited.
     fixed(key: string): boolean;
+    // The days from Eigen's day 0 to the file's.
+    epoch: number;
     // Called once for a frame that holds an object or a picture, however often its cell repeats.
     onObject(placed: ObjectFrame): void;
 };
@@ -123,7 +125,14 @@ export function readGrid(
                     const isFixed = key === undefined ? !matrix && r <= (filled.get(c) ?? -1) : context.fixed(key);
                     if (isFixed && holdsResult(cell)) lost('results-fixed');
                     const shown = kind ? looks.showing(own, kind) : own;
-                    cells.push({ row: r, column: c, look: isMultiline ? looks.wrapped(shown) : shown, cell });
+                    // A date states its day, and a bare number that shows as one counts from the file's day 0.
+                    const days = !kind && own.isDate && typeof cell.v === 'number' ? cell.v + context.epoch : undefined;
+                    cells.push({
+                        row: r,
+                        column: c,
+                        look: isMultiline ? looks.wrapped(shown) : shown,
+                        cell: days === undefined ? cell : { ...cell, v: days },
+                    });
                 }
         }
         for (const place of borders.left([top, bottom - 1], (column) => spanAt(covered, column) ?? columnLook(column)))

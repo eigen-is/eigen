@@ -30,6 +30,8 @@ import { cellsAndBands } from '../bands';
 import { readBudget } from '../batches';
 import type { ReadOptions, ReadSheets } from '../book';
 import { identifySheets, outputBudget, requireSheets } from '../book';
+import type { Grid } from '../grid';
+import { cellKey } from '../grid';
 import { MAX_INLINED_TEXT } from '../limits';
 import { placeLink } from '../links';
 import { nameInliner } from '../names';
@@ -41,6 +43,7 @@ import { countCellParts } from './left-out';
 import { definedNames } from './names';
 import { readContent } from './package';
 import { formatLists, namedValidations, readRules } from './rules';
+import { keepResults, readSettings } from './settings';
 import { odsLooks, PLAIN } from './styles';
 import { sheetViews } from './views';
 import { readColumns, readFilters, readRowDefaults, readTab, rowsOf } from './worksheet';
@@ -51,6 +54,11 @@ const MAX_ODS_WORK = 160_000_000;
 // OpenFormula spells a reference and a newer function's name longer than Excel does, so its text may pass Excel's limit
 // where the formula doesn't. Its key is weighed after.
 const MAX_OPEN_FORMULA_LENGTH = 4 * MAX_STORED_LENGTH;
+
+// The cells that show a date, by cellKey.
+function datesOf({ cells }: Grid): Set<number> {
+    return new Set(cells.flatMap(({ row, column, look }) => (look.isDate ? [cellKey(row, column)] : [])));
+}
 
 // The size a cell without one of its own shows its text in.
 const NORMAL_SIZE_PT = 10;
@@ -79,6 +87,10 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
         const tables = odfChildren(spreadsheet, 'table:table').filter((table) => !isOtherFile(table));
         const written = tables.map((table) => odfAttr(table, 'table:name') ?? '');
         const { ids, names, findSheet } = identifySheets(written, options, tooLarge);
+        const settings = readSettings(
+            spreadsheet,
+            optional(() => pkg.part('meta.xml')),
+        );
         const inlined = budget(MAX_INLINED_TEXT, tooLarge);
         const inlineOn = nameInliner(definedNames(spreadsheet, tables), losses.lost, inlined.charge);
         // A damaged settings part costs the frozen panes and the grid's flag alone.
@@ -108,6 +120,7 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
                 maps: isListed ? new Map() : looks.maps,
                 isValidated: validations.size > 0,
                 place: (location) => placeLink(location, parseOpenRange(location, findSheet), { id, findSheet }),
+                epoch: settings.epoch,
                 onObject: (placed) => frames.push(placed),
                 lost: losses.lost,
             });
@@ -143,6 +156,8 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
                         charge,
                         lost: losses.lost,
                         findSheet,
+                        epoch: settings.epoch,
+                        dates: settings.epoch === 0 ? new Set() : datesOf(grid),
                         formula,
                         key,
                     }),
@@ -152,6 +167,7 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
             objects.push({ sheet, fields, frames });
         }
         requireSheets(sheets, invalid);
+        const formulas = [...keepResults(sheets, texts, settings, losses.lost).keys()];
         const files = importMedia('ods', pkg.readMedia, options.maxMediaBytes, LAST_MARK.quarterTurn);
         placeDrawings(objects, {
             styles,
@@ -161,7 +177,7 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
             charge,
             lost: losses.lost,
         });
-        return { sheets, formulas: [...texts.keys()], media: files.media, warnings: losses.warnings() };
+        return { sheets, formulas, media: files.media, warnings: losses.warnings() };
     } catch (error) {
         throw importError(error, 'ods');
     }
