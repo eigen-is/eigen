@@ -5,7 +5,7 @@ type: how-to
 tags: [sheets, images, pictures, media]
 related: [sheets/get-started, sheets/export-spreadsheet]
 order: 145
-updated: 2026-12-24
+updated: 2026-12-28
 ---
 
 Put a picture on top of a spreadsheet. It floats over the grid, and you move and size it with the mouse or with the panel on the right.
@@ -61,4 +61,4 @@ Right-click an image for its menu:
 - **Download original image** saves the image file at its full size.
 - **Delete** removes it.
 
-Images come along in the Excel, PDF, and web page downloads, and in the preview of the file in Drive.
+Images come along in the Excel, OpenDocument, PDF, and web page downloads, and in the preview of the file in Drive.

@@ -6,7 +6,7 @@ category: Editing
 tags: [docs, table of contents, headings, outline, layout]
 related: [docs/format-text, docs/export, docs/import-word]
 order: 58
-updated: 2026-12-13
+updated: 2026-12-28
 ---
 
 A table of contents lists your document's headings, each indented by its level. It keeps itself up to date: rename, add, or remove a heading and the table of contents changes with it.
@@ -28,7 +28,7 @@ It lists your headings from **Heading 1** to **Heading 3**. To turn a line into 
 3. Under **Layout**, choose how many heading levels it lists in **Levels**.
 4. Under **Text**, choose a **Font** and a **Size**, and turn bold or italic on or off next to **Style**. **All levels** changes every line, or pick one **Level**.
 
-Page numbers show in the PDF and the printout, and in the Word file once Word updates the table of contents. The editor and the web page list the headings without page numbers.
+Page numbers show in the PDF and the printout, and in the Word file once Word updates the table of contents. LibreOffice fills them in when it opens an OpenDocument file. The editor and the web page list the headings without page numbers.
 
 ## Go to a heading
 

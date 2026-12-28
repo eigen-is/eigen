@@ -6,7 +6,7 @@ category: Basics
 tags: [docs, print, pdf, export]
 related: [docs/export, docs/headers-and-footers, docs/page-setup, docs/get-started]
 order: 120
-updated: 2026-12-13
+updated: 2026-12-28
 ---
 
 Print any document, or save it as a PDF, from the editor. Docs opens the document as a PDF in a new tab, and you print from there.
@@ -23,4 +23,4 @@ If Docs can't make the PDF, for example while you're offline, it opens your brow
 
 ## Save as PDF
 
-In the new tab, use the download or save button of your browser's PDF viewer. You can also choose **File → Download → PDF (.pdf)**. See [Export to Word, PDF, or HTML](/support/docs/export).
+In the new tab, use the download or save button of your browser's PDF viewer. You can also choose **File → Download → PDF (.pdf)**. See [Export a document](/support/docs/export).

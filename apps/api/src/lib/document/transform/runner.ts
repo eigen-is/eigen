@@ -49,6 +49,8 @@ export const TRANSFORM_LIMITS: Record<
     references: { deadlineMs: 60_000, admissionCostMs: 15_000 },
     // A message opens as plain text once its HTML takes longer, so its reader waits for neither.
     'mail-body': { deadlineMs: 5_000, admissionCostMs: 1_000 },
+    // A file shows as plain text once its rendering takes longer, which counts the cold start of its child.
+    'text-body': { deadlineMs: 10_000, admissionCostMs: 1_000 },
 };
 
 const MAX_QUEUED_JOBS = 16;

@@ -7,7 +7,7 @@ tags: [docs, getting-started, editor, collaboration, writing]
 related: [docs/export, docs/comments, docs/share-a-document]
 crossSections: [getting-started]
 order: 10
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 Docs is where you write in Eigen. You create a document, format it, add images and tables, and share it with people who edit alongside you in real time.
@@ -45,7 +45,7 @@ Select some text, right-click, and choose **Add comment**. The **Comments** butt
 
 ## Download and import
 
-**File → Download** saves a copy as **Microsoft Word (.docx)**, **PDF (.pdf)**, or **Web page (.html)**. **File → Import…** replaces the document with a Word file. See [Export to Word, PDF, or HTML](/support/docs/export) and [Import a Word document](/support/docs/import-word).
+**File → Download** saves a copy as **Microsoft Word (.docx)**, **OpenDocument Text (.odt)**, **PDF (.pdf)**, or **Web page (.html)**. **File → Import…** replaces the document with a Word or OpenDocument file. See [Export a document](/support/docs/export) and [Import a Word or OpenDocument file](/support/docs/import-word).
 
 ## Keep things tidy
 

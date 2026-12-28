@@ -333,7 +333,10 @@ export const mailRouter = new Elysia({ name: 'mail' })
                 set,
                 async (att) => {
                     const name = mailAttachmentName(att, index);
-                    const preview = await getBytesTextPreview(att.content, name, att.contentType, att.charset);
+                    const preview = await getBytesTextPreview(att.content, name, att.contentType, {
+                        charset: att.charset,
+                        signal: request.signal,
+                    });
                     if (!preview) throw new ApiError(404, 'No preview available');
                     return preview;
                 },

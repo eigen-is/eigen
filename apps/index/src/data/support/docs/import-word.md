@@ -1,14 +1,14 @@
 ---
-title: "Import a Word document"
-description: "Replace the contents of a document with text, headings, and images from a .docx file."
+title: "Import a Word or OpenDocument file"
+description: "Replace the contents of a document with text, headings, and images from a .docx or .odt file."
 type: how-to
-tags: [docs, import, word, docx]
+tags: [docs, import, word, docx, opendocument, odt, libreoffice]
 related: [docs/export, docs/create-and-edit, docs/page-setup]
 order: 100
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
-Bring a `.docx` file into a document you have open. Its text and formatting, headings, lists, tables, page breaks, images, charts, and equations come across.
+Bring a Word file (`.docx`) or an OpenDocument file (`.odt`), the format of LibreOffice, into a document you have open. Its text and formatting, headings, lists, tables, page breaks, images, charts, and equations come across.
 
 <div class="eigen-callout">
 
@@ -19,19 +19,19 @@ Importing replaces the entire document: its text, headers and footers, and page 
 ## Import from inside the document
 
 1. Choose **File → Import…**.
-2. In the **Import document** dialog, select the `.docx` file in your Drive and click **Select**. To use a file from your computer, click **Upload from device**.
+2. In the **Import document** dialog, select the file in your Drive and click **Select**. To use a file from your computer, click **Upload from device**.
 3. A dialog reminds you that the file replaces the whole document. Click **Import**.
 
 After the import, a message counts anything that didn't come across.
 
-## Convert a Word file in Drive
+## Convert a file in Drive
 
-To turn a `.docx` file in Drive into a new document instead:
+To turn a `.docx` or `.odt` file in Drive into a new document instead:
 
-1. Right-click the `.docx` file in Drive (or open its **⋮** menu).
+1. Right-click the file in Drive (or open its **⋮** menu).
 2. Click **Convert to document**.
 
-Eigen creates a new document in the same folder, with the same name, and opens it. If something didn't come across, a message counts it first; click **Open** to go to the document. The Word file stays in place.
+Eigen creates a new document in the same folder, with the same name, and opens it. If something didn't come across, a message counts it first; click **Open** to go to the document. The original file stays in place.
 
 ## What comes across
 
@@ -41,4 +41,4 @@ A cropped picture stays cropped, and the cut-off part is hidden, not removed. Se
 
 Text keeps its formatting, but fonts become Eigen's own: Calibri or Arial shows in Inter, Times New Roman in Source Serif 4, and Courier New in JetBrains Mono.
 
-To import a password-protected Word file, open it in Word, remove the password, and save it first.
+To import a password-protected file, open it in Word or LibreOffice, remove the password, and save it first.

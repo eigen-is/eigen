@@ -6,7 +6,7 @@ category: Basics
 tags: [docs, editing, create, writing, outline, headings]
 related: [docs/format-text, docs/get-started]
 order: 20
-updated: 2026-12-13
+updated: 2026-12-28
 ---
 
 Create a document, write in it, and find your way around it. Everything saves as you type.
@@ -27,7 +27,7 @@ The **Edit** menu has **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Select
 
 ## Start a new page
 
-A page break makes the text after it start on a new page when you print the document or download it as a PDF or Word file.
+A page break makes the text after it start on a new page when you print the document or download it as a PDF, Word, or OpenDocument file.
 
 1. Place your cursor where the new page should start.
 2. Choose **Insert → Page break**, or press Cmd+Enter (Mac) or Ctrl+Enter (Windows).

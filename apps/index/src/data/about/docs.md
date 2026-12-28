@@ -37,6 +37,6 @@ There are [tables, images and charts](/support/docs/images-and-tables), [headers
 ![The File menu open on Download: Word, PDF or a web page](/data/about/media/docs-still-download.webp)
 :::
 
-## Word files
+## Word and LibreOffice files
 
-You can [bring a `.docx` in](/support/docs/import-word). The import keeps the text and formatting, tables, images, charts, footnotes and equations. You [download any document](/support/docs/export) as Word, PDF or a web page.
+You can [bring a `.docx` or `.odt` in](/support/docs/import-word). The import keeps the text and formatting, tables, images, charts, footnotes and equations. You [download any document](/support/docs/export) as Word, OpenDocument, PDF or a web page.
