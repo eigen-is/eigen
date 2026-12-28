@@ -42,8 +42,9 @@ import { dataUriMediaType, isDataUri } from '../../shared/data-uri';
 import { withSvgFallbacks } from '../export-image';
 import { exportHtmlDocument } from '../html-document';
 import { renderEquations, svgEquations } from './equations';
+import { withAbsoluteLinks } from './links';
 import { figureMediaKey, pastedFigureMedia } from './pasted-media';
-import { renderDocHtml, withAbsoluteLinks } from './render';
+import { renderDocHtml } from './render';
 
 // HTML and PDF render the same document: WeasyPrint prints what the HTML download serves, but for the small caps the
 // PDF fakes and the equations it draws as SVG. The docx and odt writers load lazily, so an HTML export never evaluates

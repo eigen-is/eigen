@@ -1,11 +1,20 @@
 // The docx writer's lists: a w:num per list and an abstractNum per ordered list, so lists side by side stay apart and
-// count apart, and Word's checkbox for a task. The paragraph walker calls listOf and itemOf, and the package writes
-// numbering.xml from what they recorded.
+// count apart, and Word's checkbox for a task. The paragraph walk calls listOf for a list and an opener for each item,
+// and the package writes numbering.xml from what they recorded.
 
 import type { JSONContent } from '@tiptap/core';
-import { BLOCK_MARGINS, CHECKBOX_GLYPHS, LIST_LEVEL, proseTwips, SINGLE_LINE } from '../../../document/looks';
+import { readIntIn } from '@workspace/lib/guards';
+import {
+    BLOCK_MARGINS,
+    CHECKBOX_GLYPHS,
+    INNER_MARGINS,
+    LIST_LEVEL,
+    proseTwips,
+    SINGLE_LINE,
+    untypedListType,
+} from '../../../document/looks';
 import { W_NS } from '../../../ooxml/ooxml';
-import { LIST_LEVELS } from '../../../ooxml/wordml';
+import { LIST_FORMATS, LIST_LEVELS } from '../../../ooxml/wordml';
 import type { Context, Package } from './package';
 import type { Block, Paragraph, ParagraphProps } from './paragraphs';
 import { blocksOf, indentOf, pPrXml, quoteBar, textProps, withAfter } from './paragraphs';
@@ -15,34 +24,33 @@ export type List = { format: string; start: number; base: number };
 
 export const CLEAR_FLOATS = '<w:r><w:br w:type="textWrapping" w:clear="all"/></w:r>';
 
-// Only an outermost list's last paragraph takes the list's margin; a task list and an empty one number nothing.
-export function listOf(
-    node: JSONContent,
-    context: Context,
-    tag: 'ul' | 'ol',
-    numbering: Omit<List, 'base'> | undefined,
-): Block[] {
-    const ilvl = Math.min(context.depth, LIST_LEVELS - 1);
+// Below a numbered list that another one follows.
+const RUNS_ON = proseTwips('.eigen-prose ol:has(+ ol)', 'margin-bottom');
+
+// A task list and an empty one number nothing.
+export function listOf(node: JSONContent, context: Context): Block[] {
+    const { pkg, depth, orderedListsAround, next } = context;
+    const ordered = node.type === 'orderedList';
     const content = node.content ?? [];
-    const list =
-        numbering && content.some((item) => item.type === 'listItem')
-            ? {
-                  numId: numIdOf(context.pkg, {
-                      ...numbering,
-                      base: itemIndent(context) - LIST_LEVEL * (ilvl + 1),
-                  }),
-                  ilvl,
-              }
-            : undefined;
-    const items = { ...context, list, orderedListsAround: context.orderedListsAround + (tag === 'ol' ? 1 : 0) };
+    const ilvl = Math.min(depth, LIST_LEVELS - 1);
+    const stored = node.attrs?.['type'];
+    const type = LIST_FORMATS.has(stored) ? stored : untypedListType(orderedListsAround);
+    const numbering: List = {
+        format: ordered ? (LIST_FORMATS.get(type) ?? 'decimal') : 'bullet',
+        start: ordered ? (readIntIn(node.attrs?.['start'], 0, 32767) ?? 1) : 1,
+        base: itemIndent(context) - LIST_LEVEL * (ilvl + 1),
+    };
+    const numbers = node.type !== 'taskList' && content.some((item) => item.type === 'listItem');
+    const items: Context = {
+        ...context,
+        list: numbers ? { numId: numIdOf(pkg, numbering), ilvl } : undefined,
+        orderedListsAround: orderedListsAround + (ordered ? 1 : 0),
+    };
     const blocks = blocksOf(content, textProps({}, items), items);
-    if (context.depth > 0) return blocks;
-    const runsOn = tag === 'ol' && context.next === 'orderedList';
-    return withAfter(
-        blocks,
-        runsOn ? proseTwips('.eigen-prose ol:has(+ ol)', 'margin-bottom') : BLOCK_MARGINS[tag],
-        context.pkg.styles,
-    );
+    // Only an outermost list has a margin of its own.
+    if (depth > 0) return blocks;
+    const margin = ordered && next === 'orderedList' ? RUNS_ON : BLOCK_MARGINS[ordered ? 'ol' : 'ul'];
+    return withAfter(blocks, margin, pkg.styles);
 }
 
 // Each list is a w:num of its own, so lists side by side stay apart; a bullet counts nothing, so bullet lists at one
@@ -54,8 +62,27 @@ function numIdOf(pkg: Package, list: List): number {
     return pkg.numToAbstract.push(abstract);
 }
 
+// Word's list indents the number, in place of the paragraph's own indent.
+export function listItemOf(node: JSONContent, context: Context): Block[] {
+    return itemOf(node, context, INNER_MARGINS.listItem, (first) =>
+        context.list ? { ...first, props: { ...first.props, numPr: context.list, ind: undefined } } : first,
+    );
+}
+
+export function taskItemOf(node: JSONContent, context: Context): Block[] {
+    const checked = node.attrs?.['checked'] === true;
+    const undone = context.style === 'TaskDone' ? context.undone : context.style;
+    const item: Context = checked ? { ...context, style: 'TaskDone', undone } : { ...context, style: undone };
+    context.pkg.checkboxes = true;
+    return itemOf(node, item, INNER_MARGINS.taskItem, (first, inner) => ({
+        ...first,
+        props: { ...first.props, ind: { left: inner.indent, hanging: LIST_LEVEL } },
+        runs: checkboxXml(checked) + first.runs,
+    }));
+}
+
 // The item's text is a level in; only its first paragraph opens with the number or checkbox.
-export function itemOf(
+function itemOf(
     node: JSONContent,
     context: Context,
     after: number,

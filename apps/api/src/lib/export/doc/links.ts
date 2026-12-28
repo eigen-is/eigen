@@ -1,10 +1,10 @@
-// A link of the doc as an exported document file holds it: an address the editor would take itself, written out in
-// full, since a root-relative one means nothing outside Eigen. The document writers walk a paragraph through linkedRuns.
+// A link of the doc as an export holds it: written out in full, since a root-relative one means nothing outside Eigen.
+// The document writers walk a paragraph through linkedRuns, which keeps only an address the editor would take itself. The
+// HTML and PDF exports render a doc withAbsoluteLinks.
 
 import type { JSONContent } from '@tiptap/core';
 import { isAllowedUri } from '@tiptap/extension-link';
 import { stripNonXmlChars } from '@workspace/lib/xml';
-import { absoluteHref } from './render';
 
 type ExportedLink = { href: string; title: string | undefined };
 
@@ -32,4 +32,21 @@ function exportedLink(node: JSONContent, publicOrigin: string | undefined): Expo
     if (!kept || !isAllowedUri(kept)) return undefined;
     const title = attrs?.['title'];
     return { href: absoluteHref(kept, publicOrigin), title: typeof title === 'string' && title ? title : undefined };
+}
+
+// Every link of the doc, whatever its address: the HTML export sanitizes what it renders.
+export function withAbsoluteLinks(node: JSONContent, publicOrigin: string | undefined): JSONContent {
+    const content = node.content?.map((child) => withAbsoluteLinks(child, publicOrigin));
+    const marks = node.marks?.map((mark) => {
+        const href = mark.attrs?.['href'];
+        if (mark.type !== 'link' || typeof href !== 'string') return mark;
+        return { ...mark, attrs: { ...mark.attrs, href: absoluteHref(href.trim(), publicOrigin) } };
+    });
+    return { ...node, ...(content && { content }), ...(marks && { marks }) };
+}
+
+// Outside Eigen a root-relative href means nothing, and a protocol-relative one would open as file:.
+function absoluteHref(href: string, publicOrigin: string | undefined): string {
+    if (href.startsWith('//')) return `https:${href}`;
+    return publicOrigin && href.startsWith('/') ? `${publicOrigin}${href}` : href;
 }

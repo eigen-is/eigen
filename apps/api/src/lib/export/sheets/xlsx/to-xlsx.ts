@@ -7,12 +7,11 @@
 import { SHEET_DEFAULT_FONT } from '@workspace/lib/sheets';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
 import type { Book } from '@workspace/sheet/engine';
-import type { LossCounter } from '../../../document/transform/protocol';
 import { THEME_TYPE, themeXml } from '../../../ooxml/drawingml';
 import type { PackagePart } from '../../../ooxml/opc';
-import { partRelationships, relationshipsXml, relsPathOf, writePackage } from '../../../ooxml/opc';
+import { partRelationships, relatedParts, relationshipsXml, writePackage } from '../../../ooxml/opc';
 import { SPREADSHEETML } from '../../../ooxml/spreadsheetml';
-import type { PackageMedia } from '../../export-image';
+import type { WriteOptions } from '../../export-image';
 import { OFFICE_IMAGE_CONTENT_TYPES, packageImages } from '../../export-image';
 import { activeTabOf, sheetNames } from '../book';
 import { CELL_METADATA_XML, holdsDynamic } from './cells';
@@ -22,10 +21,7 @@ import { sharedStringTable } from './strings';
 import { styleRegistry } from './styles';
 import { worksheetPart } from './worksheet';
 
-export function writeXlsx(
-    book: Book,
-    { title, media, lost }: { title: string; media: PackageMedia[]; lost: LossCounter['lost'] },
-): Uint8Array {
+export function writeXlsx(book: Book, { title, media, lost }: WriteOptions): Uint8Array {
     const tabs = book.sheets();
     // Every text naming a sheet is written with the name the workbook writes it under: a repaired one's new name.
     const names = sheetNames(
@@ -51,8 +47,7 @@ export function writeXlsx(
             strings,
             lost,
         });
-        parts.push([path, part.xml, `${SPREADSHEETML}.worksheet+xml`]);
-        if (part.relationships.length > 0) parts.push([relsPathOf(path), relationshipsXml(part.relationships)]);
+        parts.push(...relatedParts([path, part.xml, `${SPREADSHEETML}.worksheet+xml`], part.relationships));
         if (drawing) parts.push(...drawing.parts);
     }
     const workbook = partRelationships();

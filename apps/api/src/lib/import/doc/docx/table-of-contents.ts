@@ -9,7 +9,7 @@ import type { TocAttrs, TocLevelStyle } from '@workspace/lib/docs/eigendoc';
 import { readTocLayout, readTocLevelStyle, TOC_LEVEL_KEYS } from '@workspace/lib/docs/eigendoc';
 import { tocStyleName } from '../../../ooxml/wordml';
 import { fontMark, latinFace } from './fonts';
-import type { Reader } from './paragraphs';
+import type { Reader } from './package';
 import type { OpenToc } from './runs';
 import type { DocxRunProps, ParaProps, Styles } from './styles';
 import { MAX_CHAIN, mergeRun } from './styles';

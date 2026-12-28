@@ -5,7 +5,7 @@
 import type { EigenFont } from '@workspace/lib/constants/fonts';
 import type { BorderStyle, PageNumberKind } from '@workspace/lib/docs/eigendoc';
 import { MAX_HEADING_LEVEL, pxToPt, readTocLevels } from '@workspace/lib/docs/eigendoc';
-import { OWN_STYLES, untypedListType } from '../document/looks';
+import { OWN_STYLES } from '../document/looks';
 
 // The prefix of WordprocessingML's content types.
 export const WML = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
@@ -85,11 +85,6 @@ export const LIST_FORMATS = new Map([
 ]);
 
 export const LIST_TYPES = new Map([...LIST_FORMATS].map(([type, format]) => [format, type]));
-
-// The numFmt of a list that stores no type, `numbered` lists deep.
-export function untypedListFormat(numbered: number): string {
-    return LIST_FORMATS.get(untypedListType(numbered)) ?? 'decimal';
-}
 
 // ── Formatting ─────────────────────────────────────────────────────────────────────────────────────────────────
 

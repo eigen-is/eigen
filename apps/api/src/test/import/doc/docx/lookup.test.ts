@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { extentOf, vmlPx } from '../../../../lib/import/doc/docx/package';
+import { extentOf, vmlPx } from '../../../../lib/import/doc/docx/lookup';
 import { parseOoxml, WP_NS } from '../../../../lib/ooxml/ooxml';
 
 const extent = (attributes: string) => parseOoxml(`<wp:extent xmlns:wp="${WP_NS}" ${attributes}/>`) ?? undefined;

@@ -5,10 +5,9 @@
 import * as fs from 'node:fs';
 import type { JSONContent } from '@tiptap/core';
 import { ODT_MIME } from '@workspace/lib/constants/mime';
-import type { NormalStyle, PageSetup } from '@workspace/lib/docs/eigendoc';
 import { FIRST_PAGE_BAND, pageColumnWidth, pagePx, pageTwips } from '@workspace/lib/docs/eigendoc';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
-import type { EigendocBands } from '../../../document/doc';
+import type { DocContent } from '../../../document/doc';
 import { CODE_LOOK } from '../../../document/looks';
 import { codeHighlighter } from '../../../document/lowlight';
 import type { OdfPrefix } from '../../../odf/odf';
@@ -66,13 +65,8 @@ const SETTINGS = {
 };
 
 export function writeOdt(
-    {
-        json,
-        bands,
-        page,
-        style: normal,
-    }: { json: JSONContent; bands: EigendocBands; page: PageSetup; style: NormalStyle },
-    { title, media, publicOrigin, lost }: WriteOptions,
+    { json, bands, page, style: normal }: DocContent,
+    { title, media, publicOrigin, lost }: WriteOptions & { publicOrigin?: string },
 ): Uint8Array {
     const images = packageImages(media, 'Pictures');
     const automatic = stylePool();
