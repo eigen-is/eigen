@@ -3,7 +3,9 @@ import type { ChatMessage, CommentEntry } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { FileEvent } from '@workspace/lib/types/file-history';
 import { withCommentIndex } from '../../lib/chat';
+import { callerOf } from '../../lib/drive/acl';
 import { getHome } from '../../lib/home';
+import { getMemberships } from '../../lib/user';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
@@ -184,19 +186,23 @@ describe('Comment lifecycle via chat-create', () => {
         expect(ghostEvent).toBe(false);
     });
 
-    test('a second delete of a message is refused and leaves the reply count alone', async () => {
+    test('of two deletes of one message at once one is refused, and the reply count drops once', async () => {
         const { sessionToken: token, id: ownerId } = ctx.alice.user;
         const chat = await drivePost<DrivePath>(token, ownerId, mountId, `folder/${docChatFolderId}/create/chat`, {
             fileName: `delete-twice-${crypto.randomUUID()}`,
         });
         await chatPost(token, ownerId, mountId, `${chat.id}/messages`, { content: 'stays' });
+        await chatPost(token, ownerId, mountId, `${chat.id}/messages`, { content: 'stays too' });
         const gone = await chatPost<ChatMessage>(token, ownerId, mountId, `${chat.id}/messages`, { content: 'goes' });
-        const url = `/chat/${ownerId}/${mountId}/${chat.id}/messages/${gone.id}`;
-        expect((await authedRequest(token, url, { method: 'DELETE' })).status).toBe(200);
-        expect((await authedRequest(token, url, { method: 'DELETE' })).status).toBe(404);
+
+        const { drive, user } = await getHome(ownerId);
+        const room = await drive.getChat(mountId, chat.id);
+        const caller = callerOf(user, await getMemberships(ownerId));
+        const deletes = await Promise.allSettled([1, 2].map(() => room.deleteMessage(gone.id, caller)));
+        expect(deletes.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
 
         const row = findOrFail(await listComments(), (r: CommentEntry) => r.chatName === chat.name);
-        expect(row.messageCount).toBe(1);
+        expect(row.messageCount).toBe(2);
     });
 
     // The second post lands while the first waits for its members. The first then writes the

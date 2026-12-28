@@ -8,7 +8,7 @@ import { DRIVE_MIME_CHAT } from '@workspace/lib/types';
 import type { Notification } from '@workspace/lib/types/notification';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { formatMention } from '@workspace/lib/validation';
-import { eq, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { CHAT_ROOM_DB_CONFIG } from '../../lib/chat/db-config';
 import { messages } from '../../lib/chat/schema';
 import { ManagedDatabase } from '../../lib/core';
@@ -114,6 +114,11 @@ describe('Chat', () => {
     function uploadTo(folderId: string, name: string, text: string): Promise<DrivePath> {
         const file = new File([text], name, { type: 'text/plain' });
         return driveUpload(alice().sessionToken, alice().id, aliceMountId, folderId, file);
+    }
+
+    async function dataDbOf(chatId: string) {
+        const { mount, path } = await (await getHome(alice().id)).drive.resolveFile(aliceMountId, chatId);
+        return { mount, dataDb: present(await mount.getChildByName(path.id, 'data.db'), "the chat's data.db") };
     }
 
     describe('Chat Creation', () => {
@@ -231,32 +236,32 @@ describe('Chat', () => {
             expect(messages.find((m) => m.id === message.id)?.content).toBe('Hello, world!');
         });
 
-        // The text a message has in the chat's database, where a deleted one keeps its row.
-        async function storedText(chatId: string, messageId: string): Promise<string | undefined> {
-            const { mount, path } = await (await getHome(alice().id)).drive.resolveFile(aliceMountId, chatId);
-            const dataDb = present(await mount.getChildByName(path.id, 'data.db'), "the chat's data.db");
-            return mount.withDatabase(
-                CHAT_ROOM_DB_CONFIG,
-                dataDb.id,
-                async ({ db }) => db.select().from(messages).where(eq(messages.id, messageId)).get()?.content,
+        async function storedIds(chatId: string): Promise<string[]> {
+            const { mount, dataDb } = await dataDbOf(chatId);
+            return mount.withDatabase(CHAT_ROOM_DB_CONFIG, dataDb.id, async ({ db }) =>
+                db
+                    .select({ id: messages.id })
+                    .from(messages)
+                    .all()
+                    .map((row) => row.id),
             );
         }
 
-        test('a deleted message leaves the chat, and its text the database', async () => {
+        test('a deleted message leaves the chat and its database', async () => {
             const { chatId, message } = await chatWithMessage();
             const res = await call(alice(), 'DELETE', messageUrl(chatId, message.id));
             expect(await assertJson<{ success: boolean }>(res)).toEqual({ success: true });
             expect(await messagesFor(alice(), chatId)).toEqual([]);
-            expect(await storedText(chatId, message.id)).toBe('');
+            expect(await storedIds(chatId)).toEqual([]);
         });
 
-        test('an edit of a deleted message is refused and brings no text back', async () => {
+        test('an edit of a deleted message is refused and brings nothing back', async () => {
             const { chatId, message } = await chatWithMessage();
             await assertJson(await call(alice(), 'DELETE', messageUrl(chatId, message.id)));
             const res = await call(alice(), 'PATCH', messageUrl(chatId, message.id), { content: 'Back from the dead' });
             expect(res.status).toBe(404);
             expect(await messagesFor(alice(), chatId)).toEqual([]);
-            expect(await storedText(chatId, message.id)).toBe('');
+            expect(await storedIds(chatId)).toEqual([]);
         });
 
         test('reply to message', async () => {
@@ -327,9 +332,7 @@ describe('Chat', () => {
         expect(seen).toEqual(sent);
     });
 
-    // A page that counted them would come back short, or empty when the newest are all deleted. A tab may still hold a
-    // message someone else just deleted, so reading on from one works.
-    test('a page holds no deleted message, and reads on from one', async () => {
+    test('a page is full past the deleted messages', async () => {
         const chatId = await newChat();
         const sent: string[] = [];
         for (const content of ['one', 'two', 'three', 'four', 'five', 'six']) {
@@ -345,9 +348,52 @@ describe('Chat', () => {
         };
         expect(await page('')).toEqual(['one', 'four']);
         expect(await page(`&before=${sent[3]}`)).toEqual(['one']);
-        expect(await page(`&before=${sent[4]}`)).toEqual(['one', 'four']);
         expect(await page(`&after=${sent[0]}`)).toEqual(['four']);
-        expect(await page(`&after=${sent[1]}`)).toEqual(['four']);
+    });
+
+    // SQLite gives the next message the rowid of a deleted newest one.
+    test('a message posted after the newest was deleted comes last, once', async () => {
+        const chatId = await newChat();
+        const first = await postOk(alice(), chatId, { content: 'first' });
+        const gone = await postOk(alice(), chatId, { content: 'gone' });
+        await assertJson(await call(alice(), 'DELETE', messageUrl(chatId, gone.id)));
+        const next = await postOk(alice(), chatId, { content: 'next' });
+        expect((await messagesFor(alice(), chatId)).map((m) => m.id)).toEqual([first.id, next.id]);
+    });
+
+    // A tab can still ask from a message someone just deleted. An empty answer would read as nothing newer, or as the
+    // start of the chat, so the tab hears so and reloads.
+    test('a page asked from a message that is gone answers 404, either way', async () => {
+        const chatId = await newChat();
+        await postOk(alice(), chatId, { content: 'one' });
+        const gone = await postOk(alice(), chatId, { content: 'two' });
+        await postOk(alice(), chatId, { content: 'three' });
+        await assertJson(await call(alice(), 'DELETE', messageUrl(chatId, gone.id)));
+        for (const id of [gone.id, 'no-such-message']) {
+            for (const side of ['before', 'after']) {
+                const url = `/chat/${alice().id}/${aliceMountId}/${chatId}/messages?${side}=${id}`;
+                expect((await call(alice(), 'GET', url)).status).toBe(404);
+            }
+        }
+    });
+
+    // Someone who only reads can be the first to open a chat after an update.
+    test('a chat from before v4 opens for a reader without its deleted messages', async () => {
+        const chatId = await newChat([{ id: ctx.bob.user.email, read: true, write: false }]);
+        const { mount, dataDb } = await dataDbOf(chatId);
+        await mount.withDatabase(CHAT_ROOM_DB_CONFIG, dataDb.id, async ({ db }) => {
+            db.run(sql`DROP TABLE messages`);
+            db.run(sql`UPDATE __schema_version SET version = 0`);
+        });
+        await mount.closeDatabase(dataDb.id, { skipFinalSnapshot: true });
+        await mount.withDatabase(V3_CONFIG, dataDb.id, async ({ db }) => {
+            db.run(sql.raw(insertV3([V3_LIVE, V3_DELETED, V3_WHISPER, V3_TIED])));
+        });
+        await mount.closeDatabase(dataDb.id, { skipFinalSnapshot: true });
+
+        const seen = await messagesFor(ctx.bob.user, chatId);
+        expect(seen.map((m) => m.id)).toEqual([V3_LIVE.id, V3_WHISPER.id, V3_TIED.id]);
+        expect(seen[0]).toMatchObject({ content: V3_LIVE.content, attachments: ['plan.pdf'] });
     });
 
     // A message event makes an open room read only what came after its newest message, so that read masks and orders
@@ -414,11 +460,6 @@ describe('Chat', () => {
             } finally {
                 pushes.mockRestore();
             }
-        });
-
-        // An empty answer would read as nothing new, so a room whose anchor is gone hears so and reloads instead.
-        test('an unknown message answers 404', async () => {
-            expect((await read(ctx.alice.user, '?after=no-such-message')).status).toBe(404);
         });
 
         test('takes no empty id, and not both cursors at once', async () => {
@@ -556,7 +597,7 @@ describe('Chat', () => {
             const idsIn = async (list: string) =>
                 (await driveGetList(alice().sessionToken, alice().id, aliceMountId, list)).map((item) => item.id);
 
-            test('goes for good, by any writer, when no live message names it', async () => {
+            test('goes for good, by any writer, when no message names it', async () => {
                 const chatId = await newChat([canWrite(ctx.bob.user)]);
                 const mediaFolderId = await mediaFolderOf(chatId);
                 const unsent = await uploadTo(mediaFolderId, 'unsent.txt', 'unsent');
@@ -574,7 +615,7 @@ describe('Chat', () => {
                 sse.stop();
             });
 
-            test('stays while a live message names it, and may go once only a deleted one does', async () => {
+            test('stays while a message names it, and may go once that message is deleted', async () => {
                 const chatId = await newChat();
                 const mediaFolderId = await mediaFolderOf(chatId);
                 const file = await uploadTo(mediaFolderId, 'named.txt', 'named');
@@ -583,7 +624,7 @@ describe('Chat', () => {
                 expect(await idsIn(`folder/${mediaFolderId}`)).toEqual([file.id]);
 
                 await call(alice(), 'DELETE', messageUrl(chatId, msg.id));
-                // Deleting the message took the file along, so another under its name is one only that message names.
+                // Deleting the message took the file along, so this is another file, under the name it had.
                 const again = await uploadTo(mediaFolderId, 'named.txt', 'again');
                 expect(again.name).toBe('named.txt');
                 expect(await trash(alice(), [again.id])).toEqual([]);
@@ -1145,6 +1186,34 @@ const V1_SQL = `
                 CREATE INDEX IF NOT EXISTS idx_messages_authorId ON messages(authorId);
             `;
 
+// A chat's database as v0.5.0 to v0.5.2 made it. A message that ties with another in its second is ordered by rowid, so
+// the ids run against the order.
+const V3_CONFIG = {
+    ...CHAT_ROOM_DB_CONFIG,
+    currentVersion: 3,
+    migrations: CHAT_ROOM_DB_CONFIG.migrations.filter(({ version }) => version <= 3),
+};
+type V3Row = { id: string; type: string; content: string; attachments: string | null; deletedAt: number | null };
+const V3_LIVE: V3Row = {
+    id: 'z-live',
+    type: 'message',
+    content: 'Hello',
+    attachments: '["plan.pdf"]',
+    deletedAt: null,
+};
+const V3_DELETED: V3Row = { id: 'y-deleted', type: 'message', content: '', attachments: '["gone.pdf"]', deletedAt: 9 };
+const V3_WHISPER: V3Row = { id: 'x-whisper', type: 'whisper', content: 'Psst', attachments: null, deletedAt: null };
+const V3_TIED: V3Row = { id: 'a-tied', type: 'message', content: 'Same second', attachments: null, deletedAt: null };
+
+function insertV3(rows: readonly V3Row[]): string {
+    const text = (value: string | null) => (value === null ? 'NULL' : `'${value}'`);
+    const values = rows.map(
+        (row) =>
+            `(${text(row.id)}, 'anna@acme.com', ${text(row.type)}, ${text(row.content)}, ${text(row.attachments)}, ${row.deletedAt ?? 'NULL'}, 1790000000)`,
+    );
+    return `INSERT INTO messages (id, author, type, content, attachments, deletedAt, createdAt) VALUES ${values.join(', ')}`;
+}
+
 describe('Chat room-db schema migrations', () => {
     const TEST_DIR = join(TEST_DATA_DIR, 'chat-mig');
     let counter = 0;
@@ -1162,14 +1231,13 @@ describe('Chat room-db schema migrations', () => {
     const columnsOf = (mdb: ManagedDatabase<typeof CHAT_ROOM_DB_CONFIG.schema>) =>
         mdb.db.all<{ name: string }>(sql`PRAGMA table_info(messages)`).map((c) => c.name);
 
-    test('a fresh chat db reaches v3 with an author column, no authorId and no read_state table', async () => {
+    test('a fresh chat db reaches v4 with an author column, no authorId, no deletedAt and no read_state table', async () => {
         const mdb = new ManagedDatabase(CHAT_ROOM_DB_CONFIG, nextDbPath());
         await mdb.open(0);
 
-        expect(versionOf(mdb)).toBe(3);
+        expect(versionOf(mdb)).toBe(4);
         expect(columnsOf(mdb)).toContain('author');
-        expect(columnsOf(mdb)).not.toContain('authorEmail');
-        expect(columnsOf(mdb)).not.toContain('authorId');
+        for (const gone of ['authorEmail', 'authorId', 'deletedAt']) expect(columnsOf(mdb)).not.toContain(gone);
 
         const tables = mdb.db
             .all<{ name: string }>(sql`SELECT name FROM sqlite_master WHERE type='table'`)
@@ -1184,12 +1252,14 @@ describe('Chat room-db schema migrations', () => {
         await mdb.close();
     });
 
-    test('a v1 chat db reaches v3: authorId and read_state go, and the row keeps its address as its author', async () => {
+    test('a v1 chat db reaches v4: authorId, read_state and a deleted row go, and a live row keeps its address as its author', async () => {
         const dbPath = nextDbPath();
         const raw = new BunDatabase(dbPath, { create: true });
         raw.exec(V1_SQL);
         raw.exec(`INSERT INTO messages (id, authorId, authorEmail, type, content)
                   VALUES ('m1', 'user-alice', 'alice@eigen.is', 'message', 'Hello');
+                  INSERT INTO messages (id, authorId, authorEmail, type, content, deletedAt)
+                  VALUES ('m2', 'user-alice', 'alice@eigen.is', 'message', '', 1780000000);
                   INSERT INTO read_state (userId, lastReadMessageId) VALUES ('user-alice', 'm1');
                   CREATE TABLE __schema_version (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL DEFAULT 0);
                   INSERT INTO __schema_version (id, version) VALUES (1, 1);`);
@@ -1198,7 +1268,7 @@ describe('Chat room-db schema migrations', () => {
         const mdb = new ManagedDatabase(CHAT_ROOM_DB_CONFIG, dbPath, {}, true);
         await mdb.open(0);
 
-        expect(versionOf(mdb)).toBe(3);
+        expect(versionOf(mdb)).toBe(4);
         expect(columnsOf(mdb)).not.toContain('authorId');
 
         const tables = mdb.db
@@ -1214,7 +1284,7 @@ describe('Chat room-db schema migrations', () => {
     });
 
     // A chat written before 0.5.0 opens with no accounts at hand, as every chat does, and keeps its addresses.
-    test('a v2 chat db reaches v3 and keeps the addresses of its authors and whisper readers', async () => {
+    test('a v2 chat db reaches v4 and keeps the addresses of its authors and whisper readers', async () => {
         const dbPath = nextDbPath();
         const raw = new BunDatabase(dbPath, { create: true });
         raw.exec(V1_SQL);
@@ -1231,13 +1301,41 @@ describe('Chat room-db schema migrations', () => {
         const mdb = new ManagedDatabase(CHAT_ROOM_DB_CONFIG, dbPath, {}, true);
         await mdb.open(0);
 
-        expect(versionOf(mdb)).toBe(3);
+        expect(versionOf(mdb)).toBe(4);
         expect(columnsOf(mdb)).not.toContain('authorEmail');
         expect(mdb.db.all(sql`SELECT id, author, whisperTo FROM messages ORDER BY id`)).toEqual([
             { id: 'm1', author: 'anna@acme.com', whisperTo: null },
             { id: 'm2', author: 'anna@acme.com', whisperTo: 'jan@other.org' },
         ]);
 
+        await mdb.close();
+    });
+
+    // Every column of every live row, in the order a page reads them.
+    const liveRowsOf = (db: ManagedDatabase<typeof CHAT_ROOM_DB_CONFIG.schema>['db']) =>
+        db.all(sql`SELECT rowid, id, author, type, content, attachments, whisperTo, replyTo, editedAt, createdAt
+                   FROM messages ORDER BY createdAt, rowid`);
+
+    test.each([
+        ['live and deleted messages', [V3_LIVE, V3_DELETED, V3_WHISPER, V3_TIED], [1, 3, 4]],
+        ['no deleted message', [V3_LIVE, V3_WHISPER, V3_TIED], [1, 2, 3]],
+        ['only a deleted message', [V3_DELETED], []],
+    ])('a v3 chat db with %s keeps every live row as it was, in order', async (_, rows, rowids) => {
+        const dbPath = nextDbPath();
+        const v3 = new ManagedDatabase(V3_CONFIG, dbPath);
+        await v3.open(0);
+        v3.db.run(sql.raw(insertV3(rows)));
+        const live =
+            v3.db.all(sql`SELECT rowid, id, author, type, content, attachments, whisperTo, replyTo, editedAt, createdAt
+                                   FROM messages WHERE deletedAt IS NULL ORDER BY createdAt, rowid`);
+        await v3.close();
+
+        const mdb = new ManagedDatabase(CHAT_ROOM_DB_CONFIG, dbPath, {}, true);
+        await mdb.open(0);
+        expect(versionOf(mdb)).toBe(4);
+        expect(columnsOf(mdb)).not.toContain('deletedAt');
+        expect(liveRowsOf(mdb.db)).toEqual(live);
+        expect(mdb.db.all<{ rowid: number }>(sql`SELECT rowid FROM messages`).map((row) => row.rowid)).toEqual(rowids);
         await mdb.close();
     });
 });
