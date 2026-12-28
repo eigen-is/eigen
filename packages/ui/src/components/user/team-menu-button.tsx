@@ -1,5 +1,5 @@
 // A dialog footer's button that picks one of the user's teams from a menu, such as Share with team in Share. Each team
-// shows its picture, as in a sidebar, and a team already picked is greyed. Someone without a team sees no button.
+// shows its picture, as in a sidebar, and a team already picked is grayed. Someone without a team sees no button.
 
 import { useMyTeams } from '@workspace/lib/home';
 import type { Reference } from '@workspace/lib/types/owner';

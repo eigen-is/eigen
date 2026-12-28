@@ -35,7 +35,7 @@ import { Label } from '@workspace/ui/components/label';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
 import { useDiscardChanges } from '@workspace/ui/hooks/use-discard-changes';
 import { cn, HOVER_REVEAL_CLASS } from '@workspace/ui/lib/utils';
-import { ChevronDown, MessageSquare, User, Users, X } from 'lucide-react';
+import { ChevronDown, MessageSquare, User, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { ContactAddRow } from '../contacts/contact-add-row';
 import { useContactInput } from '../contacts/use-contact-input';
@@ -45,6 +45,7 @@ import { InfoBlock, STRETCHED_TRIGGER_CLASS } from '../info-block';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
 import { TextField } from '../text-field';
 import { TeamMenuButton } from '../user/team-menu-button';
+import { UserAvatar } from '../user/user-avatar';
 import { UserItem } from '../user/user-item';
 
 const MATCH_DEBOUNCE_MS = 300;
@@ -271,6 +272,8 @@ function ChatCreateForm({
         }
     };
 
+    const teamPicture = teamId && <UserAvatar reference={teamId} className="h-4 w-4 shrink-0" aria-hidden />;
+
     return (
         <FormShell
             // Each step is a form of its own, so it opens on its first field, Back included. A picked team leaves step 1
@@ -286,7 +289,7 @@ function ChatCreateForm({
                         <div className="flex-1 px-(--app-dialog-p) pb-2">
                             <InfoBlock className="w-full text-sm">
                                 <div className="flex min-w-0 items-center gap-2">
-                                    <Users className="h-4 w-4 shrink-0 text-muted-foreground" />
+                                    {teamPicture}
                                     <span className="truncate">
                                         Everyone in <span className="font-medium">{selectedTeam.name}</span> is a member
                                     </span>
@@ -386,7 +389,7 @@ function ChatCreateForm({
                         <Field className="shrink-0 px-(--app-dialog-p) pb-2">
                             <FieldLabel>Location</FieldLabel>
                             <InfoBlock className="w-full justify-start gap-2 text-sm">
-                                <Users className="h-4 w-4 shrink-0 text-muted-foreground" />
+                                {teamPicture}
                                 <span className="text-xs">
                                     {selectedTeam.name} team drive › {CHATS_FOLDER_NAME}
                                 </span>
