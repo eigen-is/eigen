@@ -92,17 +92,19 @@ const shared: SharedCalendar = {
 // The route's data, stubbed: one object per hook, so the effects that depend on them settle.
 const session = { user: { id: ME, email: 'me@test.eigen.is', name: 'Me' } };
 // Work is the default calendar but not the first, so a new event that lands in it was put there on purpose.
-const calendars = {
+const myCalendars = [
+    calendar('personal', 'Personal', true),
+    calendar('work', 'Work', true),
+    calendar('hidden', 'Hidden', false),
+];
+const calendars: { isLoadingError: boolean; error: Error; data: CalendarItem[] | undefined } = {
     isLoadingError: false,
     error: new Error('Server error (500)'),
-    data: [calendar('personal', 'Personal', true), calendar('work', 'Work', true), calendar('hidden', 'Hidden', false)],
+    data: myCalendars,
 };
 const sharedCalendars = { data: [shared], isLoadingError: false };
 let failedShared: SharedCalendar[] = [];
-let ownEvents: { data?: CalendarEventOccurrence[]; isLoading: boolean; isLoadingError?: boolean; error?: Error } = {
-    data: [],
-    isLoading: false,
-};
+let ownEvents: { data?: CalendarEventOccurrence[]; isLoadingError?: boolean; error?: Error } = { data: [] };
 // A refetch: the route reads the lists through a store, so a new answer renders it again.
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
@@ -199,9 +201,9 @@ beforeEach(() => {
     // A view switch saves itself, so each test starts on the defaults.
     window.localStorage.clear();
     savedSettings.length = 0;
-    ownEvents = { data: [], isLoading: false };
+    ownEvents = { data: [] };
     sharedEvents = { data: [teamSync], isLoading: false };
-    calendars.isLoadingError = false;
+    Object.assign(calendars, { data: myCalendars, isLoadingError: false });
     sharedCalendars.isLoadingError = false;
     failedShared = [];
     createEvent.mutateAsync.mockClear();
@@ -310,18 +312,23 @@ test("an all-day pill's title is in the theme's text, for a deep color too", asy
     }
 });
 
-test('while the events load the grid waits', async () => {
-    ownEvents.isLoading = true;
+test.each([
+    { what: 'events', wait: () => void (ownEvents.data = undefined) },
+    { what: 'calendars, such as on a second try,', wait: () => void (calendars.data = undefined) },
+])('while my $what load the grid waits', async ({ wait }) => {
+    ownEvents.data = [event({ title: 'Standup', startTime: at(13, 9) })];
+    wait();
     const { container } = await open();
+    expect(container.querySelectorAll('.app-main [aria-label="Loading"]')).toHaveLength(1);
     expect(container.textContent).not.toContain('MON');
 });
 
 test.each([
     {
         what: 'events',
-        fail: () => void (ownEvents = { isLoading: false, isLoadingError: true, error: calendars.error }),
+        fail: () => void (ownEvents = { isLoadingError: true, error: calendars.error }),
     },
-    { what: 'calendars', fail: () => void (calendars.isLoadingError = true) },
+    { what: 'calendars', fail: () => void Object.assign(calendars, { data: undefined, isLoadingError: true }) },
 ])('$what of my own that fail to load show why in place of the grid, and call no event missing', async ({ fail }) => {
     fail();
     const { container } = await open(`${OCTOBER}?eventId=e1`);
@@ -922,7 +929,7 @@ test("an event the view doesn't hold says so, and the column stays until X", asy
 });
 
 test('while the events load the column waits with its X', async () => {
-    ownEvents.isLoading = true;
+    ownEvents.data = undefined;
     await open('/view/week/2026-10-14?eventId=Weekly');
     expect(detail()?.textContent).not.toContain("This event isn't in this view");
     expect(barButton('Close')).not.toBeNull();

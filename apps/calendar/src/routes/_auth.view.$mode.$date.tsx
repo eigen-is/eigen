@@ -85,7 +85,9 @@ function CalendarView() {
         isLoading: sharedEventsLoading,
         failed: failedShared,
     } = useAllSharedCalendarEvents(sharedCalendars, from, to);
-    const ownError = [calendarsQuery, eventsQuery].find((query) => query.isLoadingError)?.error ?? null;
+    const ownQueries = [calendarsQuery, eventsQuery];
+    const ownError = ownQueries.find((query) => query.isLoadingError)?.error ?? null;
+    const ownMissing = ownQueries.some((query) => !query.data);
     const sharedLabel = useSharedCalendarLabel(failedShared);
     const notLoaded = sharedFailed ? 'the calendars shared with you' : failedShared.map(sharedLabel).join(', ');
 
@@ -94,7 +96,7 @@ function CalendarView() {
         return [...ownEvents.filter((e) => visibleCalendarIds.has(e.calendarId)), ...sharedEvents];
     }, [calendars, ownEvents, sharedEvents]);
 
-    const listsLoading = eventsQuery.isLoading || calendarsQuery.isLoading || sharedLoading || sharedEventsLoading;
+    const listsLoading = ownMissing || sharedLoading || sharedEventsLoading;
 
     const openEvent = eventId ? { eventId, occurrence } : undefined;
     const detailHistory = useDetailHistory<EventKey>(openEvent !== undefined, (next, { replace, state }) =>
@@ -171,7 +173,7 @@ function CalendarView() {
                     onBack="sidebar"
                     toolbar={<CalendarToolbar mode={mode} focus={focus} onCreateEvent={() => setCreating({})} />}
                 >
-                    {ownError || eventsQuery.isLoading ? (
+                    {ownMissing ? (
                         <LoadStatus what="your calendar" error={ownError} />
                     ) : (
                         <div className="flex h-full flex-col">
