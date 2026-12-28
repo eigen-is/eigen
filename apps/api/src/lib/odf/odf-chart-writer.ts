@@ -375,12 +375,22 @@ const nameAt = (address: string) => `chart:label-cell-address="${escapeXml(addre
 // A chart's own table as LibreOffice lays it out, which tableXml fills: the series' names along the first row from the
 // second column, the categories down the first, each series' values down its own column.
 function tableAddresses(data: InlineChartData): Addresses {
+    const columns = columnsOf(data);
     // One without points ends above its start, as LibreOffice writes it.
     const cells = (row: [number, number], at: number) => rangeAddress(LOCAL_TABLE, { row, column: [at, at] });
     return addressesOf(
         cells([1, pointsOf(data)], 0),
-        data.series.map(({ values }, i) => [nameAt(cells([0, 0], i + 1)), cells([1, values.length], i + 1)]),
+        data.series.map((item) => {
+            const at = columns.indexOf(item) + 1;
+            return [nameAt(cells([0, 0], at)), cells([1, item.values.length], at)];
+        }),
     );
+}
+
+// The series by their columns, the longest first, so a row ends at its last point and no short series is padded.
+// LibreOffice would read a repeated blank cell as one.
+function columnsOf({ series }: InlineChartData): InlineChartData['series'] {
+    return series.toSorted((a, b) => b.values.length - a.values.length);
 }
 
 // The rows of the table under its names. A point past the categories has a blank one.
@@ -417,23 +427,24 @@ function rangeAddress(sheet: string, ref: Pick<CellRangeRef, 'row' | 'column'>):
 }
 
 function tableXml(data: InlineChartData): string {
-    const { categories, series } = data;
+    const { categories } = data;
+    const columns = columnsOf(data);
     const text = (value: string) =>
         `<table:table-cell office:value-type="string"><text:p>${textXml(value, true)}</text:p></table:table-cell>`;
-    const number = (value: number | null | undefined) =>
-        value === null || value === undefined
+    const number = (value: number | null) =>
+        value === null
             ? '<table:table-cell/>'
             : `<table:table-cell office:value-type="float" office:value="${value}"><text:p>${value}</text:p></table:table-cell>`;
     const rows = Array.from(
         { length: pointsOf(data) },
         (_, i) =>
-            `<table:table-row>${text(categories[i] ?? '')}${series.map(({ values }) => number(values[i])).join('')}</table:table-row>`,
+            `<table:table-row>${text(categories[i] ?? '')}${columns.flatMap(({ values }) => (i < values.length ? number(values[i]) : [])).join('')}</table:table-row>`,
     );
-    const names = `<table:table-row><table:table-cell/>${series.map(({ name }) => text(name)).join('')}</table:table-row>`;
+    const names = `<table:table-row><table:table-cell/>${columns.map(({ name }) => text(name)).join('')}</table:table-row>`;
     return [
         `<table:table table:name="${LOCAL_TABLE}">`,
         '<table:table-header-columns><table:table-column/></table:table-header-columns>',
-        `<table:table-columns><table:table-column table:number-columns-repeated="${Math.max(1, series.length)}"/></table:table-columns>`,
+        `<table:table-columns><table:table-column table:number-columns-repeated="${Math.max(1, columns.length)}"/></table:table-columns>`,
         `<table:table-header-rows>${names}</table:table-header-rows>`,
         `<table:table-rows>${rows.length > 0 ? rows.join('') : '<table:table-row><table:table-cell/></table:table-row>'}</table:table-rows>`,
         '</table:table>',

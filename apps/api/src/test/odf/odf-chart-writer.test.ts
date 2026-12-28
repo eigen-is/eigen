@@ -213,6 +213,20 @@ describe('writeChart', () => {
         });
     });
 
+    test('a series beside longer ones takes no cell for the points it lacks, and each keeps its place', () => {
+        const blanks: (number | null)[] = Array.from({ length: 1000 }, () => null);
+        const lengths = [0, 3, 1000, 1, 3];
+        const data = {
+            source: 'inline' as const,
+            categories: Array.from({ length: 1000 }, (_, i) => `${i}`),
+            series: lengths.map((length, i) => ({ id: `x-${i}`, name: `${i}`, values: blanks.slice(0, length) })),
+        };
+        const spec = parsed({ ...column, data });
+        const cells = 1 + lengths.length + 1000 + lengths.reduce((sum, length) => sum + length, 0);
+        expect(xmlOf(spec).match(/<table:table-cell/g)).toHaveLength(cells);
+        expect(back(spec).spec.data).toEqual(data);
+    });
+
     test('the cells of a sheet the file has none of read back as deleted, and a chart in a sheet has no table', () => {
         const spec = inSheet(column);
         const xml = writeChart(spec, {
