@@ -894,12 +894,17 @@ test('a link no browser may follow is written as its text', () => {
 
 test('blocks and text where the schema allows none still come out', () => {
     const loose = [text('a'), { type: 'bulletList', content: [p('b')] }, { type: 'paragraph', content: [p('c')] }];
-    const { content } = write([
-        { type: 'listItem', content: loose },
-        { type: 'unknown', content: [text('d')] },
-    ]);
+    const row = { type: 'tableRow', content: [cell('d')] };
+    const { content, warnings } = write([{ type: 'listItem', content: loose }, row]);
     const [body] = all(content, 'office:text');
     expect(textOf(present(body, 'body'))).toBe('abcd');
+    expect(warnings).toEqual([{ code: 'blocks-flattened', count: 3 }]);
+});
+
+test('an unknown node or mark throws, as the docx does', () => {
+    expect(() => write([{ type: 'mystery' }])).toThrow('no odt mapping for mystery');
+    const glowing = { ...text('x'), marks: [{ type: 'glow' }] };
+    expect(() => write([{ type: 'paragraph', content: [glowing] }])).toThrow('no odt mapping for glow');
 });
 
 function textOf(element: XmlElement): string {

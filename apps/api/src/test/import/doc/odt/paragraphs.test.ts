@@ -47,6 +47,11 @@ describe('paragraphs and headings', () => {
         ['a section is its blocks', `<text:section>${h(1, 'a')}<text:p>b</text:p></text:section>`, 'h1[a] p[b]'],
         ['a hidden section is left out', '<text:section text:display="none"><text:p>a</text:p></text:section>', 'p[]'],
         [
+            'a tracked insertion is its text, and a comment is none',
+            '<text:p>a<text:change-start text:change-id="c"/>b<text:change-end text:change-id="c"/><office:annotation office:name="n"><text:p>note</text:p></office:annotation>c<office:annotation-end office:name="n"/></text:p>',
+            'p[abc]',
+        ],
+        [
             'a tracked deletion is left out',
             '<text:tracked-changes><text:changed-region><text:deletion><text:p>gone</text:p></text:deletion></text:changed-region></text:tracked-changes><text:p>a</text:p>',
             'p[a]',

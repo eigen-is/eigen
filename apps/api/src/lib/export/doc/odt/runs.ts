@@ -60,7 +60,7 @@ export function runsXml(nodes: JSONContent[], context: Context, textblock: Textb
         if (node.type === 'hardBreak') return '<text:line-break/>';
         if (node.type === 'figure' || node.type === 'chart') return figureXml(node, textblock.node, context);
         if (node.type === 'textBox') return textBoxXml(node, textblock.node, context);
-        return '';
+        throw new Error(`no odt mapping for ${node.type}`);
     };
 
     let xml = '';
@@ -121,12 +121,18 @@ const MARKS = new Map<string, (attrs: Record<string, unknown>, textblock: Textbl
             return fill ? { background: `#${fill}` } : {};
         },
     ],
+    // The link is around the text, and a comment writes nothing.
+    ['link', () => ({})],
+    ['comment', () => ({})],
 ]);
 
-// A link and a comment change nothing.
 function lookOf(marks: NonNullable<JSONContent['marks']>, textblock: TextblockLook): TextProperties {
     const look: TextProperties = {};
-    for (const { type, attrs = {} } of marks) Object.assign(look, MARKS.get(type)?.(attrs, textblock));
+    for (const { type, attrs = {} } of marks) {
+        const write = MARKS.get(type);
+        if (!write) throw new Error(`no odt mapping for ${type}`);
+        Object.assign(look, write(attrs, textblock));
+    }
     return look;
 }
 

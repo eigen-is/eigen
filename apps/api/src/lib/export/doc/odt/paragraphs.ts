@@ -1,6 +1,6 @@
 // The odt writer's blocks: each eigendoc block as OpenDocument text, with the spacing between them that Eigen draws.
-// Whatever holds blocks writes them through blocksOf, such as the document, a list item or a table cell. A block the
-// writer has no form for keeps its text as paragraphs and is counted.
+// Whatever holds blocks writes them through blocksOf, such as the document, a list item or a table cell. A part of a
+// list or a table that stands loose keeps its text as paragraphs and is counted, and a block of no known kind throws.
 
 import type { JSONContent } from '@tiptap/core';
 import {
@@ -62,6 +62,11 @@ const BLOCKS = new Map<string, (node: JSONContent, context: Context) => Block[]>
     ['horizontalRule', (_node, context) => [{ xml: paragraphXml(paragraphStyle(context, HORIZONTAL_RULE)) }]],
     ['pageBreak', pageBreakOf],
     ['codeBlock', (node, context) => [{ xml: codeXml(node, context) }]],
+    ['listItem', flattened],
+    ['taskItem', flattened],
+    ['tableRow', flattened],
+    ['tableCell', flattened],
+    ['tableHeader', flattened],
 ]);
 
 const paragraphXml = (style: string, content = '') => `<text:p text:style-name="${style}">${content}</text:p>`;
@@ -127,7 +132,8 @@ export function blocksOf(nodes: JSONContent[], context: Context): Block[] {
         }
         flush(0);
         const last = index === nodes.length - 1;
-        const write = BLOCKS.get(node.type ?? '') ?? flattened;
+        const write = BLOCKS.get(node.type ?? '');
+        if (!write) throw new Error(`no odt mapping for ${node.type}`);
         const place: Context = {
             ...context,
             first: index === 0,
