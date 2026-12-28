@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2940 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2941 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1367,7 +1367,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1609)
+## Utilities & constants (1610)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1389,6 +1389,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `VALUE` | `@workspace/formula` | packages/formula/src/values/errors.ts |
 | `formatKind` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |
 | `formatLanguage` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |
+| `formatLanguageNumbers` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |
 | `isError` | `@workspace/formula/format` | packages/formula/src/values/value.ts |
 | `numberColor` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |
 | `numberDisplay` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |

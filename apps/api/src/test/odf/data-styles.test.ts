@@ -47,7 +47,7 @@ describe('a code and its style', () => {
         '(000) 000-0000',
         '$#,##0.00',
         '0.00 €',
-        '[$€-de-DE] #,##0',
+        '[$€-407] #,##0',
         '[$USD] 0',
         '"<&>"0',
         '0.00;[Red]-0.00',
@@ -66,7 +66,7 @@ describe('a code and its style', () => {
         'd MMMM yy',
         'dddd, MMM d',
         'M/d/yyyy h:mm:ss.00 AM/PM',
-        '[$-fr-FR]d MMMM yyyy',
+        '[$-40C]d MMMM yyyy',
         'mm:ss',
         '[h]:mm:ss',
         '[mm]:ss',
@@ -77,11 +77,25 @@ describe('a code and its style', () => {
 
     test.each([
         ['a month and a minute by their neighbors', 'mm/dd hh:mm', 'MM/dd hh:mm'],
-        ['Windows’ number for a language', '[$-40C]d', '[$-fr-FR]d'],
+        ['a language’s tag', '[$-fr-FR]d', '[$-40C]d'],
         ['a condition a code has by itself', '[>0]0;[<0]-0;"x"', '0;-0;"x"'],
         ['a year with an e', 'e', 'yyyy'],
     ])('%s is known', (_name, code, back) => {
         expect(codeOf(written(code))).toBe(back);
+    });
+
+    test.each([
+        ['413', 'nl', 'NL'],
+        ['809', 'en', 'GB'],
+        ['807', 'de', 'CH'],
+        ['816', 'pt', 'PT'],
+        ['416', 'pt', 'BR'],
+        ['414', 'nb', 'NO'],
+        ['401', 'ar', 'SA'],
+    ])('the language %s is %s in %s', (number, language, country) => {
+        const code = `[$-${number}]d MMMM`;
+        expect(written(code)).toContain(` number:language="${language}" number:country="${country}"`);
+        expect(codeOf(written(code))).toBe(code);
     });
 
     test('a value shows alike whatever the code spells differently', () => {
@@ -153,7 +167,17 @@ describe('a style as other programs write it', () => {
     test('a currency that names the language of the format names it once', () => {
         const euro = (language: string) =>
             `<number:currency-style style:name="N" number:language="nl" number:country="NL"><number:currency-symbol ${language}>€</number:currency-symbol><number:text> </number:text><number:number number:decimal-places="2" number:min-decimal-places="2" number:min-integer-digits="1"/></number:currency-style>`;
-        expect(codeOf(euro('number:language="nl" number:country="NL"'))).toBe('[$€-nl-NL] 0.00');
+        expect(codeOf(euro('number:language="nl" number:country="NL"'))).toBe('[$€-413] 0.00');
+    });
+
+    test('a language no format can name is left out', () => {
+        const inLanguage = (language: string, country: string) =>
+            codeOf(
+                `<number:date-style style:name="N" number:language="${language}" number:country="${country}"><number:day/></number:date-style>`,
+            );
+        expect(inLanguage('fr', 'FR')).toBe('[$-40C]d');
+        expect(inLanguage('en', 'US')).toBe('d');
+        expect(inLanguage('ga', 'IE')).toBe('d');
     });
 
     test('a style that hides its number is no empty code', () => {

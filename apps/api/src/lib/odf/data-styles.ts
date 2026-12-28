@@ -4,7 +4,7 @@
 // a quarter, is no format at all, and the caller counts it.
 
 import type { FormatToken } from '@workspace/formula/format';
-import { formatLanguage, formatTokens, numberColor } from '@workspace/formula/format';
+import { formatLanguage, formatLanguageNumbers, formatTokens, numberColor } from '@workspace/formula/format';
 import { escapeXml, escapeXmlText } from '@workspace/lib/xml';
 import type { XmlElement } from '../core/xml';
 import { xmlElements, xmlText } from '../core/xml';
@@ -121,11 +121,19 @@ function sectionStyle(tokens: FormatToken[], isText: boolean): ((name: string, m
         `<number:${kind}-style style:name="${name}"${attributes}>${colorXml}${parts}${maps}</number:${kind}-style>`;
 }
 
+// The languages whose number is another country's than the one Intl takes for the language alone.
+const COUNTRIES = new Map([
+    ['ar', 'ar-SA'],
+    ['bn', 'bn-IN'],
+    ['no', 'nb-NO'],
+    ['pt', 'pt-PT'],
+]);
+
 function languageXml(locale: string | undefined): string {
     const tag = locale && formatLanguage(locale);
     if (!tag) return '';
     // The country is stated too, as Excel takes no language without one.
-    const { language, region } = new Intl.Locale(tag).maximize();
+    const { language, region } = new Intl.Locale(COUNTRIES.get(tag) ?? tag).maximize();
     return ` number:language="${language}" number:country="${region}"`;
 }
 
@@ -275,9 +283,10 @@ function digitsOf(shape: string, tokens: FormatToken[]): string | undefined {
 export function numberFormats(
     named: (name: string | undefined) => XmlElement | undefined,
 ): (style: XmlElement) => string | undefined {
+    const languageNumber = formatLanguageNumbers();
     const codes = new Map<XmlElement, string | undefined>();
     const codeOf = (section: XmlElement) => {
-        if (!codes.has(section)) codes.set(section, sectionCode(section));
+        if (!codes.has(section)) codes.set(section, sectionCode(section, languageNumber));
         return codes.get(section);
     };
     return (style) => {
@@ -329,12 +338,14 @@ function digitCount(element: XmlElement, attribute: OdfName): number | undefined
     return /^\d+$/.test(value) ? Math.min(Number(value), 100) : undefined;
 }
 
-function sectionCode(style: XmlElement): string | undefined {
+type LanguageNumber = (tag: string) => string | undefined;
+
+function sectionCode(style: XmlElement, languageNumber: LanguageNumber): string | undefined {
     const kind = odfName(style);
     const isTime = kind === 'number:date-style' || kind === 'number:time-style';
     const properties = odfChild(style, 'style:text-properties');
     const color = COLOR_NAMES.get(properties && odfAttr(properties, 'fo:color')?.toLowerCase());
-    const locale = localeOf(style);
+    const locale = localeOf(style, languageNumber);
     let code = '';
     let isElapsed = odfAttr(style, 'number:truncate-on-overflow') === 'false';
     for (const part of xmlElements(style)) {
@@ -343,7 +354,7 @@ function sectionCode(style: XmlElement): string | undefined {
         if (name === 'number:text') code += textCode(part, kind);
         else if (name === 'number:fill-character') code += `*${xmlText(part).charAt(0) || ' '}`;
         else if (name === 'number:text-content') code += '@';
-        else if (name === 'number:currency-symbol') code += currencyCode(part);
+        else if (name === 'number:currency-symbol') code += currencyCode(part, languageNumber);
         else {
             const shown = isTime ? timeCode(part, name) : digitsCode(part, name);
             if (shown === undefined) return undefined;
@@ -355,15 +366,19 @@ function sectionCode(style: XmlElement): string | undefined {
         if (code.length > MAX_NUMBER_FORMAT_LENGTH) return undefined;
     }
     // A currency's own language already says how its number shows.
-    const isLocal = locale !== undefined && locale !== 'en-US' && !/\[\$[^\]]+-/.test(code);
+    const isLocal = locale !== undefined && locale !== AMERICAN && !/\[\$[^\]]+-/.test(code);
     return `${color ? `[${color}]` : ''}${isLocal ? `[$-${locale}]` : ''}${code}`;
 }
 
-function localeOf(element: XmlElement): string | undefined {
+// The number of American English, which a format without a language shows.
+const AMERICAN = '409';
+
+// The language an element states, as the number a code names it by.
+function localeOf(element: XmlElement, languageNumber: LanguageNumber): string | undefined {
     const language = odfAttr(element, 'number:language') ?? '';
     const country = odfAttr(element, 'number:country') ?? '';
     if (!/^[A-Za-z]{2,3}$/.test(language)) return undefined;
-    return /^[A-Za-z]{2}$/.test(country) ? `${language}-${country}` : language;
+    return languageNumber(/^[A-Za-z]{2}$/.test(country) ? `${language}-${country}` : language);
 }
 
 // The short and the long code of each part of a date or a time. Eigen writes a month with M and a minute with m.
@@ -420,10 +435,10 @@ function textCode(part: XmlElement, kind: string | undefined): string {
     return code + literal(from, text.length);
 }
 
-function currencyCode(part: XmlElement): string {
+function currencyCode(part: XmlElement, languageNumber: LanguageNumber): string {
     // LibreOffice leaves out the symbol of the file's own language.
     const symbol = xmlText(part).replace(/[-\]]/g, '') || '$';
-    const locale = localeOf(part);
+    const locale = localeOf(part, languageNumber);
     if (!locale && /^[$€£¥]$/.test(symbol)) return symbol;
     return `[$${symbol}${locale ? `-${locale}` : ''}]`;
 }
