@@ -42,7 +42,7 @@ This proposal lets a user download an Eigen document from Drive as one file and 
 
 **Whispers are hidden by the server, not by the file.** A whisper's text is in its thread's `data.db` in full. `getMessagesForUser` replaces it for anyone but its author and recipient ([CHAT.md](../CHAT.md)).
 
-**Conversion already makes a document from a file.** `convertToDocument` (`apps/api/src/lib/import/import-document.ts`) turns an xlsx or docx into a new document next to it: the transform Worker parses, then the main thread runs `drive.create`, applies the update to the new collab document and writes the media. Nothing is created before the Worker succeeds.
+**Conversion already makes a document from a file.** `convertToDocument` (`apps/api/src/lib/import/import-document.ts`) turns an Office or OpenDocument file into a new document next to it: the transform Worker parses, then the main thread runs `drive.create`, applies the update to the new collab document and writes the media. Nothing is created before the Worker succeeds.
 
 **Eigen has its own zip.** `apps/api/src/lib/core/zip.ts` reads with `openZip`, bounded per entry and in total (`MAX_DECOMPRESSED_BYTES`, 200 MB; `MAX_ZIP_ENTRIES`, 10,000), and writes with `writeZip`, every entry dated the DOS epoch. The docx writer uses it. `writeZip` builds the whole archive in memory and writes no ZIP64. `streamZip` beside it streams an archive of any size and compresses nothing, and Drive's folder download uses it ([STORAGE.md](../STORAGE.md#a-streamed-zip-compresses-nothing-and-avoids-what-older-readers-refuse)). Both write their headers and directory through the same code.
 

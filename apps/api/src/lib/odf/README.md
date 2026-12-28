@@ -91,6 +91,9 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
     properties: {
       bold: true,
     },
+    spans: [
+      [Object ...]
+    ],
     link: undefined,
   }
 ]
@@ -101,6 +104,9 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
     properties: {
       bold: true,
     },
+    spans: [
+      [Object ...]
+    ],
     link: undefined,
   }
 ]
@@ -115,13 +121,14 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 - `parseOdf(data): XmlElement | null`: a part, refused as a damaged one where an element has more than 128 attributes. The most on one of 2,582 real files is 54.
 - `odfWork: Budget`: the budget of the read under way, for what a reader makes more of than the file holds. `startOdfWork(units, tooLarge)` starts it, which `openPackage` does.
 - `namespaceDeclarations(prefixes): string`.
+- `firstOf(items, read)`: the first value `read` finds in the items, in their order.
 - `readLength(value): number | undefined` and `pt(points): string`: a length in points.
 - `readShare(value): number | undefined` and `percentOf(share): string`: a share such as an opacity, from 0 to 1.
 - `readBorder(value)`: a side of a border as its width in points, its style as the file names it, and its color.
 - `readColor(value, opacity?): string | undefined` and `colorAndOpacity(color, opacity?)`: a color with its opacity in it, as Eigen stores one, and the two apart, as a file states them.
 - `readCount(value, most): number`: a repeat, a span or a level, 1 where the file says nothing it can mean and `most` where it says more.
 - `styleNameOf(displayName): string`, `displayNameOf(styleName): string`: `Heading 1` and `Heading_20_1`.
-- `NUMBER_FORMATS`: the number formats the standard defines.
+- `NUMBER_FORMATS`: the number formats the standard defines. `LIST_LEVELS` and `MAX_TABLE_COLUMNS`: the levels of a list, and the most columns a text document's table is read or written with.
 
 ### package.ts
 
@@ -183,7 +190,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 
 `openPackage` starts one budget for the whole read, and every look into an element through this folder charges it: `odfName`, `odfAttr`, `odfChild` and the rest, a name's length each time a style, a list or a drawing is looked up by it, a style's chain and properties, a paragraph's text and a chart. So a reader needs no thought for an element it visits again, a long value or a style that many paragraphs name: past the budget the file is refused with a 413. What remains the author's is what grows past what those calls hand out: a repeat or a span the file states as a number (give `readCount` its bound, and charge the copies before making them, to `odfWork` or to the format's own output budget), a long value handed on many times or gone through many times, such as a map of the reader's own keyed by a name of the file's, and work on two values at once, such as each frame against each line before it.
 
-A biome rule keeps the parser and the finders of `core/xml` out of the OpenDocument readers, as those bound and charge nothing. One unit is about 20 to 45 ns, so a format's cap is a bound on time: `MAX_ODT_WORK`, `MAX_ODS_WORK` and `MAX_ODP_WORK` stand in each format's reader, two to three times what its largest real file spends.
+A biome rule keeps the parser and the finders of `core/xml` out of the OpenDocument readers, as those bound and charge nothing. One unit is about 20 to 45 ns, so a format's cap is a bound on time: `MAX_ODT_WORK`, `MAX_ODS_WORK` and `MAX_ODP_WORK` stand in each format's reader, about two to three times what its largest real file spends.
 
 - The budget is the module's own and not a parameter, since a parameter can be left out. A read is synchronous, so two reads never share one. Outside a read, as in a test, nothing is bounded until `startOdfWork`.
 - The zip and the XML have the guards of `../core`: entry count, declared size, checksum, no DOCTYPE, a depth cap, a cap on an element's attributes, and one budget for all parts of a package, which bounds the parse. `odfWork` starts where the parse ends, so a reader that parses a part itself, as the ods reader does with its rows, bounds that itself.
