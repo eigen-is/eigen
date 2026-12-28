@@ -5,6 +5,7 @@
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveACL } from '@workspace/lib/types/drive-access';
 import { referenceKind } from '@workspace/lib/types/owner';
+import { Semaphore } from '../../utils/semaphore';
 import { getServerSettings } from '../config/server-settings';
 import { pushToHomes, trackDelivery } from '../home/home-relay';
 import { composeShareEmail } from '../mailer/mail-composers';
@@ -60,7 +61,8 @@ export async function propagateSharedPathChange(
     const suppress = options?.suppressShareEmail;
     if (!actor || !newACL || suppress === 'all') return;
     const settings = getServerSettings().notifications.email;
-    const addresses: string[] = [];
+    // One after another: each mail opens an SMTP connection, and a mail server that takes few at once refuses the rest.
+    const mailQueue = new Semaphore(1);
     for (const { id: ref } of newACL) {
         if (oldACL?.some((entry) => entry.id === ref)) continue;
         const reached = accounts.get(ref) ?? [];
@@ -69,17 +71,9 @@ export async function propagateSharedPathChange(
         // Suppression only covers users reachable in the app; an address without an account still needs the invite.
         if (suppress === 'registered' && reached.length > 0) continue;
         if (!(referenceKind(ref) === 'email' ? settings.guestOnAclAdd : settings.userOnAclAdd)) continue;
-        addresses.push(address);
+        const mailed = mailQueue.run(async () => {
+            await sendMail(composeShareEmail(path, address, actor));
+        });
+        trackDelivery(mailed).catch((err) => console.error('Failed to compose a share email:', err));
     }
-    // One after another: each mail opens an SMTP connection, and a mail server that takes few at once refuses the rest.
-    const mailEach = async () => {
-        for (const address of addresses) {
-            try {
-                await sendMail(composeShareEmail(path, address, actor));
-            } catch (error) {
-                console.error('Failed to compose a share email:', error);
-            }
-        }
-    };
-    trackDelivery(mailEach());
 }
