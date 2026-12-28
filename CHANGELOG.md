@@ -110,6 +110,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Servers that host no mail** — Eigen no longer gives mail apps its own address as the mail server, which could keep Thunderbird from finding your real provider
 - **Getting edit access back** — what you typed offline while someone took your edit access away is saved once you get it back, if the document was still shared with you and you kept it open
 - **Documents on a slow connection** — a large document opens on a slow connection, where it could keep loading forever. Closing a tab that is still reconnecting warns you about edits that aren't saved yet
+- **Sort button in Contacts** — the button above the contact list that sorts by first or last name says **Sort** to a screen reader and when you point at it, where it had no name
 
 ### Security
 
