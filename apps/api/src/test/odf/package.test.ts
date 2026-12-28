@@ -106,3 +106,16 @@ test('a written file names its type first, lists its files and opens again', () 
     expect(root && odfAttr(root, 'office:version')).toBe('1.3');
     expect(root && odfChild(root, 'office:body')?.children).toEqual([]);
 });
+
+// The schema allows no empty set of settings.
+test('a file that states no settings gets none', () => {
+    const bytes = writePackage({
+        mimetype: ODT_TYPE,
+        title: '',
+        content: () => [odfRoot('document-content', ['office'], '')],
+        styles: odfRoot('document-styles', ['office'], ''),
+        settings: {},
+        files: [],
+    });
+    expect(openPackage(bytes, ODT_TYPE, MESSAGES).part('settings.xml')?.children).toEqual([]);
+});
