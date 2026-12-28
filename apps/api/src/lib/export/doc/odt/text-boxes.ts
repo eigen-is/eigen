@@ -55,7 +55,9 @@ export function textBoxXml(node: JSONContent, textblock: JSONContent, context: C
     );
     const needed = contentHeight(story, column, context.pkg) + 2 * padding.y + 2 * (pen?.width ?? 0);
     const grows = attrs.height === null || attrs.height < needed;
-    const style = boxStyle(context, `${line}${look} fo:wrap-option="wrap" draw:auto-grow-height="${grows}"`);
+    const properties = `${line}${look} fo:wrap-option="wrap" draw:auto-grow-height="${grows}"`;
+    // LibreOffice draws the text in its own styles only under its Frame, and Google Docs opens no file that defines one.
+    const style = boxStyle(context, properties, 'Frame');
     const size = { width, height: Math.max(attrs.height ?? 0, needed) };
     const geometry = roundRectangleXml(size, TEXT_BOX_RADIUS);
     return `<draw:custom-shape draw:style-name="${style}"${stand.attributes} svg:width="${pt(pxToPt(width))}" svg:height="${pt(pxToPt(size.height))}">${content}${geometry}</draw:custom-shape>`;

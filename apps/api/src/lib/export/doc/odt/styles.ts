@@ -395,17 +395,19 @@ export function commonStylesXml(normal: NormalStyle, ownStyles: ReadonlyMap<stri
             ([name = '', look]) =>
                 `<style:style style:name="${styleNameOf(name)}" style:display-name="${name}" style:family="text">${look}</style:style>`,
         ),
-        // Every picture's style has the first as its parent and every text box's the second, or LibreOffice takes a
+        // Every picture's style has the first as its parent and every square box's the second, or LibreOffice takes a
         // default of its own for what the style leaves out.
         '<style:style style:name="Graphics" style:family="graphic"/>',
         // Its middle stands at the middle of the text.
         `<style:style style:name="${FORMULA_STYLE}" style:family="graphic"><style:graphic-properties text:anchor-type="as-char" style:vertical-pos="middle" style:vertical-rel="text"/></style:style>`,
-        '<style:style style:name="Frame" style:family="graphic"><style:graphic-properties draw:stroke="none" draw:fill="none" fo:border="none" fo:padding="0pt"/></style:style>',
+        `<style:style style:name="${styleNameOf(BOX_STYLE)}" style:display-name="${BOX_STYLE}" style:family="graphic"><style:graphic-properties draw:stroke="none" draw:fill="none" fo:border="none" fo:padding="0pt"/></style:style>`,
     ].join('');
 }
 
 // LibreOffice's own name.
 export const FORMULA_STYLE = 'Formula';
+// The parent of a square text box and of a frame around a picture and its caption.
+export const BOX_STYLE = 'Text Box';
 
 // No line of a paragraph stands alone on a page, and a tab goes as far as in the docx.
 const PARAGRAPH_DEFAULTS = `<style:default-style style:family="paragraph"><style:paragraph-properties fo:orphans="2" fo:widows="2" style:tab-stop-distance="36pt"/></style:default-style>`;

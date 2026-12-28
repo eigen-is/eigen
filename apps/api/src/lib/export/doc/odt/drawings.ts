@@ -31,7 +31,7 @@ import {
     wrapGap,
 } from '../../../document/looks';
 import { clipAttribute, imagesXml, mirroredCrop, plainFrameStyle } from '../../../odf/drawing';
-import { pt } from '../../../odf/odf';
+import { pt, styleNameOf } from '../../../odf/odf';
 import { addObject } from '../../../odf/package';
 import { textXml } from '../../../odf/text';
 import { addChartObject } from '../../odf-chart';
@@ -41,7 +41,7 @@ import { figureMediaKey } from '../pasted-media';
 import type { Context } from './package';
 import { ALIGNMENTS } from './paragraphs';
 import { spanXml } from './runs';
-import { CAPTION, FORMULA_STYLE, faceOf, PARAGRAPH, paragraphStyle } from './styles';
+import { BOX_STYLE, CAPTION, FORMULA_STYLE, faceOf, PARAGRAPH, paragraphStyle } from './styles';
 
 // Where a drawing stands: the properties its style places it with, the attributes its frame does, and the most px it
 // may be wide, also where it stores no width.
@@ -150,11 +150,11 @@ export function contextInside({ pkg, orderedListsAround }: Context, widthPx: num
     };
 }
 
-export function boxStyle({ pkg }: Context, properties: string): string {
+export function boxStyle({ pkg }: Context, properties: string, parent = styleNameOf(BOX_STYLE)): string {
     return pkg.automatic.use(
         'fr',
         (style) =>
-            `<style:style style:name="${style}" style:family="graphic" style:parent-style-name="Frame"><style:graphic-properties${properties}/></style:style>`,
+            `<style:style style:name="${style}" style:family="graphic" style:parent-style-name="${parent}"><style:graphic-properties${properties}/></style:style>`,
     );
 }
 
