@@ -357,25 +357,6 @@ describe('Backup of a drive that holds no object at all', () => {
         expect(error.message).toContain(`mount ${mountId}: storage unreachable`);
     });
 
-    // The stored file goes by an id here, so only the name in the drive tells an admin which one it is.
-    testUnlessRoot.each(['folder', 'file'] as const)(
-        'one file the disk refuses, by its %s, fails the home and is named as its drive shows it',
-        async (locked) => {
-            const { user, home, mountId, mount } = await newUser('unreadable');
-            const root = await rootOf(user, mountId);
-            await upload(user, mountId, root.id, 'kept.png', TEST_PNG_BYTES);
-            const photos = await drivePost(user.sessionToken, user.id, mountId, `folder/${root.id}`, {
-                folderName: 'Photos',
-            });
-            const { id } = await upload(user, mountId, photos.id, 'refused.png', TEST_PNG_BYTES);
-            const stored = join(mount.dataDir, await mount.getStorageKey(id));
-            await whileUnreadable(stored, locked, async () => {
-                const { message } = await rejectionOf(snapshotInto(home));
-                expect(message).toStartWith(`mount ${mountId}: Photos/refused.png: EACCES: permission denied`);
-            });
-        },
-    );
-
     // The drive could not open it either, so only the settings name it.
     testUnlessRoot('a drive whose metadata.db cannot be read fails the home', async () => {
         const { home } = await newUser('unreadable-metadata');
@@ -419,4 +400,25 @@ describe('Backup of a drive that holds no object at all', () => {
             }
         }
     });
+});
+
+describe('Backup of a drive with one file the disk refuses', () => {
+    // The stored file goes by an id here, so only the name in the drive tells an admin which one it is.
+    testUnlessRoot.each(['folder', 'file'] as const)(
+        'refused by its %s, the file fails the home and is named as its drive shows it',
+        async (locked) => {
+            const { user, home, mountId, mount } = await newUser('unreadable');
+            const root = await rootOf(user, mountId);
+            await upload(user, mountId, root.id, 'kept.png', TEST_PNG_BYTES);
+            const photos = await drivePost(user.sessionToken, user.id, mountId, `folder/${root.id}`, {
+                folderName: 'Photos',
+            });
+            const { id } = await upload(user, mountId, photos.id, 'refused.png', TEST_PNG_BYTES);
+            const stored = join(mount.dataDir, await mount.getStorageKey(id));
+            await whileUnreadable(stored, locked, async () => {
+                const { message } = await rejectionOf(snapshotInto(home));
+                expect(message).toStartWith(`mount ${mountId}: Photos/refused.png: EACCES: permission denied`);
+            });
+        },
+    );
 });

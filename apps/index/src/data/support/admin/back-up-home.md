@@ -6,7 +6,7 @@ category: Backups
 tags: [admin, backup, restore, server]
 related: [admin/restore-home, admin/backup-contents]
 order: 90
-updated: 2026-12-14
+updated: 2026-12-28
 ---
 
 Back up one user or one team in Admin. The backup is one archive file that holds everything in that account: files, mail, documents, and settings. For the whole server, see [Back up and restore the whole server](/support/self-hosting/back-up-and-restore).
@@ -26,7 +26,7 @@ The backup runs in the background, so you can keep working. When it finishes, yo
 - **Not verified**: the archive has not been checked yet.
 - **Failed**: a check found a problem. Click **Failed checks** on its row to see what went wrong, and make a fresh backup.
 
-A file that is gone from the disk or bucket doesn't stop the backup. Click **Warnings** on the archive's row to see which, and the archive still restores, without that file.
+A file that is gone from the disk or bucket doesn't stop the backup. Click **Warnings** on the archive's row to see which, and the archive still restores, without that file. A file that is there but can't be read does stop it, and the error names the file.
 
 <div class="eigen-callout">
 

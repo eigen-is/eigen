@@ -12,6 +12,7 @@ import type { ServerArchiveManifest } from '@workspace/lib/types/backup';
 import { BACKUP_OWNER_ID, buildBackupStamp, isSafeFileName } from '@workspace/lib/validation';
 import { HOMES_DIRS, homeDirUnder, ORG_HOMES_DIR, PATHS, SERVER_DIR, SERVER_RUNTIME_FILES } from '../config/paths';
 import { ApiError } from '../core/errors';
+import { isGone } from '../core/local-filesystem';
 import { openToCheck } from '../core/managed-database';
 import { errnoOf } from '../storage/deadline';
 import type { HashedArchiveMember } from './archive';
@@ -197,7 +198,7 @@ function stagePendingUploads(mountDir: string, fromFiles: boolean): number {
             const staged = path.join(stagingDir, stagingPath);
             const row = byKey.get(storageKey);
             const source = fromFiles ? row && path.join(dataDir, archivePath(row)) : staged;
-            if (!source || !fs.existsSync(source)) {
+            if (!source || isGone(source)) {
                 missing++;
                 continue;
             }

@@ -114,7 +114,7 @@ export async function snapshotMountData(
                     // A permanent delete from the trash locks the item it deletes, which can be a folder around this
                     // container, so a row can still go between the check and the read.
                     const storageKey = await mount.findStorageKey(row.id);
-                    if (storageKey !== null) rethrowStorageFailure(mount.id, relPath, storageKey, error);
+                    if (storageKey !== null) rethrowStorageFailure(mount, relPath, storageKey, error);
                     fs.rmSync(destPath, { force: true });
                     return null;
                 });
@@ -138,7 +138,7 @@ export async function snapshotMountData(
                 const live = await mount.getPath(row.id);
                 const storageKey = await mount.findStorageKey(row.id);
                 if (!live || storageKey === null) return null;
-                const fail = (error: unknown) => rethrowStorageFailure(mount.id, relPath, storageKey, error);
+                const fail = (error: unknown) => rethrowStorageFailure(mount, relPath, storageKey, error);
                 // Freshest first: the pending staged copy, then the stored object.
                 const fromStorage = !mount.pendingStagedCopy(storageKey);
                 const file = await mount.readKey(storageKey).catch(fail);
@@ -296,17 +296,18 @@ function normalizeArchiveDatabase(destPath: string): void {
 // bucket that refuses the connection surfaces as ECONNREFUSED, and that is the storage being unreachable.
 const LOCAL_FAILURE_CODE = /^(SQLITE_[A-Z]+|ENOSPC|EACCES|EDQUOT|EROFS|EIO|ENOENT)$/;
 
-// A storage failure fails the whole backup: an archive missing a mount's objects is worse than none. A failure on this
-// machine names the file as its drive shows it, one of the store the object. Bun's S3Error hides the actionable part in
-// `code`, so a 503 or a coded error becomes one line with the code.
-function rethrowStorageFailure(mountId: string, relPath: string, storageKey: string, error: unknown): never {
+// A storage failure fails the whole backup: an archive missing a mount's objects is worse than none. Bun's S3Error
+// hides the actionable part in `code`, so an outage becomes one line that names it.
+function rethrowStorageFailure(mount: Mount, relPath: string, storageKey: string, error: unknown): never {
     const unavailable = error instanceof ApiError && error.status === 503;
-    const failure = unavailable ? error.cause : error;
+    const failure = unavailable && error.cause !== undefined ? error.cause : error;
     const code = errnoOf(failure);
-    if (code && LOCAL_FAILURE_CODE.test(code))
-        throw new Error(`mount ${mountId}: ${relPath}: ${describeError(failure)}`);
     if (!code && !unavailable) throw error;
-    throw new Error(`mount ${mountId}: storage unreachable${code ? ` (${code})` : ''} reading ${storageKey}`);
+    if (!mount.isRemote || (code && LOCAL_FAILURE_CODE.test(code))) {
+        throw new Error(`mount ${mount.id}: ${relPath}: ${describeError(failure)}`);
+    }
+    const outage = `storage unreachable${code ? ` (${code})` : ''}`;
+    throw new Error(`mount ${mount.id}: ${outage} reading ${storageKey} (${relPath})`);
 }
 
 function readArchivedRows(metadataPath: string) {

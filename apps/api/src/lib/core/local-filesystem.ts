@@ -25,13 +25,18 @@ export function isEnoent(e: unknown): boolean {
     return e instanceof Error && 'code' in e && e.code === 'ENOENT';
 }
 
+// Whether a failed stat proves that no file is there: nothing can be below a file, or carry a name too long for the disk.
+function provesNoFile(e: unknown): boolean {
+    return isEnoent(e) || (e instanceof Error && 'code' in e && (e.code === 'ENOTDIR' || e.code === 'ENAMETOOLONG'));
+}
+
 // Unlike `existsSync`, false for a file it can't check, such as on EACCES: it may well be there.
 export function isGone(fullPath: string): boolean {
     try {
         fs.statSync(fullPath);
         return false;
     } catch (error) {
-        return isEnoent(error);
+        return provesNoFile(error);
     }
 }
 
@@ -168,8 +173,13 @@ export class LocalFilesystem {
 
     // Null for a missing file or a folder. A file it can't check, such as on EACCES, throws, as it may well be there.
     public async size(filePath: string): Promise<number | null> {
-        const stat = await unlessGone(this.stat(filePath));
-        return stat?.isFile() ? stat.size : null;
+        try {
+            const stat = await this.stat(filePath);
+            return stat.isFile() ? stat.size : null;
+        } catch (error) {
+            if (provesNoFile(error)) return null;
+            throw error;
+        }
     }
 
     public async list(dirPath: string): Promise<string[]> {

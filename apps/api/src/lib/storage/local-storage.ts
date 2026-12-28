@@ -52,7 +52,6 @@ export class LocalStorage implements StorageBackend {
         return (await this.size(key)) !== null;
     }
 
-    // A disk that can't say whether the file is there is an outage, as a bucket that doesn't answer is.
     public async size(key: string): Promise<number | null> {
         const filePath = this.resolve(key);
         try {

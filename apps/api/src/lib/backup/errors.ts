@@ -1,5 +1,5 @@
 // How this domain reads an error, rather than how it raises one (that is ApiError, in lib/core).
-// A job's one-line message and a verify failure both need it.
+// The one-line message of a job, a verify failure or a notification is built from it.
 
 import { ApiError } from '../core/errors';
 

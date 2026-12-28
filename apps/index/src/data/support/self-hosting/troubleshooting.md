@@ -6,7 +6,7 @@ category: Maintenance
 tags: [self-hosting, troubleshooting, logs, https, mail, docker]
 related: [self-hosting/commands-and-files, self-hosting/behind-your-web-server, self-hosting/mail-relay]
 order: 130
-updated: 2026-12-23
+updated: 2026-12-28
 ---
 
 Start with `./eigen status`, which shows every service and its health, the disk, and the certificate. `./eigen logs` shows what the services say, and `./eigen logs <service>` shows one. When a step of `./eigen` fails, it prints the last lines of its output, and the full output is in `.eigen/last-step.log`.
@@ -46,6 +46,8 @@ sudo chown 1000:1000 <backup>
 ```
 
 **"A full backup needs up to …; the backups folder has … free".** Free space on the disk of `backups/`, or delete backups you no longer need in **Backups** in Admin, then try again. A restore that says "Staging <backup> needs up to …" needs the same on the disk of `data/`.
+
+**"mount …: … EACCES: permission denied" or "EIO: i/o error".** Eigen cannot read the file the message names, so the backup of that user or team failed. Give the files back to Eigen with `sudo chown -R 1000:1000 data`. A file that still cannot be read is on a bad part of the disk: delete it in Drive, then from the trash, and run the backup again.
 
 **"The swap of <backup> stopped halfway and cannot go on".** `.eigen/restore-swap` lists every move the restore made, and the message names where the old data went aside. Put `data/` right by hand from those two, then delete `.eigen/restore-swap`.
 

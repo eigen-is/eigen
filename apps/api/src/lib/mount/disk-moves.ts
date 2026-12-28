@@ -48,7 +48,8 @@ export async function undoPendingMove(mount: Mount): Promise<void> {
     const move = mount.db.select().from(pendingMoves).get();
     if (!move) return;
     const fromKey = await mount.getStorageKey(move.pathId);
-    if (!onDisk(mount, fromKey) && onDisk(mount, move.toKey)) {
+    // An old key the disk refuses is tried too, so its error says in the log where the bytes stand.
+    if (!fs.existsSync(path.join(mount.dataDir, fromKey)) && onDisk(mount, move.toKey)) {
         await renameKey(mount, move.toKey, fromKey).catch((e: unknown) => {
             console.error(`[Mount] Could not move ${move.toKey} back to ${fromKey}:`, e);
         });
