@@ -5,7 +5,7 @@ import { FUNCTIONS } from '../../functions/library';
 import type { FormulaNode } from '../../text';
 import {
     isLegacy,
-    parseOpenFormula,
+    openFormulaText,
     parseOpenRange,
     parseStored,
     parseXlsx,
@@ -17,9 +17,15 @@ import {
 import { at, dice, findSheet, sheetName, showsAsAnother, treeA1 } from './support';
 import { fileFormulas } from './xlsx-support';
 
+// The tree of a table:formula at a cell, as an ods reader takes it.
+function read(text: string, row: number, column: number): ReturnType<typeof parseXlsx> {
+    const a1 = openFormulaText(text);
+    return a1 === null ? { reason: 'syntax', at: 0 } : parseXlsx(a1, row, column, findSheet);
+}
+
 // What the formula bar shows for a table:formula at D2, or why it does not read.
 function bar(text: string): string {
-    const tree = parseOpenFormula(text, ...at('D2'), findSheet);
+    const tree = read(text, ...at('D2'));
     return 'reason' in tree ? tree.reason : printA1(tree, ...at('D2'), sheetName);
 }
 
@@ -181,9 +187,30 @@ describe('what other programs write', () => {
         expect(bar(text)).toBe('syntax');
     });
 
+    test.each([
+        ['a name', 'of:=SUM(Sales)*my.rate', 'SUM(Sales)*my.rate'],
+        ['a name as Excel marks it', 'of:=SUM($$Sales)', 'SUM(Sales)'],
+        ["another sheet's own name", "of:='My Sheet'.Rate+$'It''s'.my.rate", "'My Sheet'!Rate+'It''s'!my.rate"],
+        ["another sheet's own name in Excel", "of:=SUM('S1'.$$Sales)", "SUM('S1'!Sales)"],
+        ['a text that spells one', `of:="'S1'.$$Sales"`, `"'S1'.$$Sales"`],
+    ])('%s stands in the text for the reader to look up', (_what, text, a1) => {
+        expect(openFormulaText(text)).toBe(a1);
+    });
+
+    // About 1, and 60 when each quote starts a search of its own to the end.
+    test('quotes that name no sheet cost what a text does', async () => {
+        const rewritten = (body: string) => ({
+            run: () => {
+                for (let i = 0; i < 10; i++) openFormulaText(`of:=${body}`);
+            },
+        });
+        const length = 30_001;
+        expect(await costRatio(rewritten("'".repeat(length)), rewritten('+'.repeat(length)))).toBeLessThan(7);
+    });
+
     test('a bracket that never ends costs what one that does', async () => {
         const parsed = (text: string) => () => {
-            for (let i = 0; i < 20_000; i++) parseOpenFormula(text, 0, 0, findSheet);
+            for (let i = 0; i < 20_000; i++) read(text, 0, 0);
         };
         const quotes = "'".repeat(25);
         expect(bar(`of:=[${quotes}`)).toBe('syntax');
@@ -231,7 +258,7 @@ test('over generated formulas, what is written reads back as the same tree', () 
         if (text.includes('TRUE(') || 'reason' in tree || showsAsAnother(tree, row, column)) continue;
         const spelled = written(tree, row, column);
         if (spelled === null || spelled.includes('#REF!')) continue;
-        const back = parseOpenFormula(spelled, row, column, findSheet);
+        const back = read(spelled, row, column);
         if ('reason' in back || key(back) !== key(tree)) throw new Error(`${text} -> ${spelled}`);
         same += 1;
     }

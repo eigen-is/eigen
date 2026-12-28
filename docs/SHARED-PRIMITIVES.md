@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2944 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2945 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1367,7 +1367,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1613)
+## Utilities & constants (1614)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1424,11 +1424,12 @@ rather than inlining `queryClient.invalidateQueries`.
 | `MAX_STORED_LENGTH` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `MOST_TEXT` | `@workspace/formula/text` | packages/formula/src/store/workbook.ts |
 | `NodeKind` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
+| `openFormulaText` | `@workspace/formula/text` | packages/formula/src/text/openformula.ts |
 | `parseA1` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseA1Range` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseDateTime` | `@workspace/formula/text` | packages/formula/src/values/parse-number.ts |
 | `parseNumber` | `@workspace/formula/text` | packages/formula/src/values/parse-number.ts |
-| `parseOpenFormula` | `@workspace/formula/text` | packages/formula/src/text/openformula.ts |
+| `parseOpenRange` | `@workspace/formula/text` | packages/formula/src/text/openformula.ts |
 | `parseRangeText` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseStored` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseXlsx` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |
