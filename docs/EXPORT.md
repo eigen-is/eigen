@@ -195,7 +195,9 @@ A table of contents is a template per level and the entries the file saved (`tab
 
 An equation is an object with its MathML, as a chart is an object, in a frame that states no size. LibreOffice calls nearly every formula displayed, also one in a line of text, so to the reader one is displayed only where it is alone in its paragraph. The writer gives a displayed one a paragraph of its own, as in a docx. An object takes three entries of the zip, and Eigen opens no file of more than 10,000 (`MAX_ZIP_ENTRIES`), so past half of that the writer writes an equation as its text and counts it. Accepted: a formula of OpenOffice's first versions opens with a DOCTYPE, which the XML parser refuses, so it is left out and counted (`objects-dropped`). Reopen when a user has such files.
 
-LibreOffice drops an accent that its MathML element names (`accent="true"`) and draws one whose character does, so `drawnAccents` (`export/doc/odt/drawings.ts`) writes it that way, in the odt alone, and `readMathml` reads both. LibreOffice stretches no accent, line or brace over several letters, and draws a dotted circle under an accent without a character of its own, such as three dots.
+The MathML is the page's own, and beside it stands the same equation in StarMath, LibreOffice's notation (`writeStarMath`, [MATH.md](MATH.md#starmath-is-written-only-for-an-odt)), as the `annotation` that LibreOffice writes itself. LibreOffice and ONLYOFFICE draw the StarMath. From the MathML LibreOffice drops every accent and puts an error mark for the bar of |x| or an = that opens a cell, and ONLYOFFICE drops a box, a stroke and a sum without a body. A program that knows no StarMath reads the MathML, as Eigen does.
+
+StarMath has no form for some of what an equation holds, and the nearest one stands for it: a slanted stroke is a level one, a box is lines on its four sides, an accent it lacks is small above the letter, a brace shaped as a parenthesis doesn't stretch, and a space has one of a few widths. ONLYOFFICE draws upright text italic.
 
 ## A quote, a header cell and a table in a list come back from an odt by style and margin
 
