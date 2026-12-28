@@ -7,7 +7,13 @@ import { FUNCTIONS } from '@workspace/formula';
 import { isError } from '@workspace/formula/format';
 import { isLegacy, parseStored, printXlsx, rangeToA1, toA1, xlsxTree } from '@workspace/formula/text';
 import { pxToPt } from '@workspace/lib/docs/eigendoc';
-import { cellFontSize, columnIndexToLabel, REFERENCE_COLUMN_COUNT, sheetDefaultRowHeight } from '@workspace/lib/sheets';
+import {
+    cellFontSize,
+    columnIndexToLabel,
+    REFERENCE_COLUMN_COUNT,
+    REFERENCE_ROW_COUNT,
+    sheetDefaultRowHeight,
+} from '@workspace/lib/sheets';
 import type { CellContent, LineAttrs, Rect } from '@workspace/lib/sheets/ops';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Literal, Sheet } from '@workspace/sheet/engine';
@@ -16,7 +22,7 @@ import { MAX_ZIP_BYTES, zipNeedsZip64 } from '../../../core/zip';
 import type { Lost } from '../../../document/transform/protocol';
 import { SML_NS } from '../../../ooxml/ooxml';
 import { DEFAULT_FONT_SIZE_PT, MAX_FORMULA_LENGTH } from '../../../ooxml/spreadsheetml';
-import { BATCH_CHARS, valueKeys } from '../book';
+import { BATCH_CHARS, lookRows, spanWalk, valueKeys } from '../book';
 import { firstAtOrPast, trackLength } from '../cell-style';
 import type { Look, LookColumns, LookRows } from '../looks';
 import { lookLayout } from '../looks';
@@ -40,8 +46,6 @@ export type Grid = {
     rows(): Generator<string>;
 };
 
-const NO_LINE: Readonly<LineAttrs> = {};
-
 // A rectangle as the A1 range of its corners.
 export function rectToA1([top, left, bottom, right]: Rect, absolute = false): string {
     return rangeToA1({ row: [top, bottom], column: [left, right] }, absolute);
@@ -51,7 +55,7 @@ export function rectToA1([top, left, bottom, right]: Rect, absolute = false): st
 // zipped, so the grid refuses it before it writes a row.
 const MIN_CELL_BYTES = '<c r="A1"/>'.length;
 
-const NO_LOOKS: LookRows = { first: Number.POSITIVE_INFINITY, last: Number.POSITIVE_INFINITY, cells: [] };
+const NO_LOOKS: Pick<LookRows, 'style' | 'cells'> = { cells: [] };
 
 export function sheetGrid(sheet: Sheet, context: GridContext): Grid {
     const values = valueKeys(sheet);
@@ -118,29 +122,21 @@ export function sheetGrid(sheet: Sheet, context: GridContext): Grid {
         const s = style === undefined ? '' : ` s="${style}" customFormat="1"`;
         return `${s}${px ? ` ht="${pxToPt(px)}" customHeight="1"` : ''}${hidden ? ' hidden="1"' : ''}`;
     };
-    const lines = sheet.lines('rows');
 
     function* rows(): Generator<string> {
-        const looks = layout.rows();
+        const lineAt = spanWalk(sheet.lines('rows'));
+        const looksAt = spanWalk(lookRows(layout));
         let batch = '';
         let nextCell = 0;
-        let nextLine = 0;
-        let pending = looks.next().value ?? NO_LOOKS;
-        // The first row of the current run of lines not yet written.
-        let lineRow = lines.length > 0 ? lines[0][0][0] : Number.POSITIVE_INFINITY;
-        for (;;) {
+        for (let r = 0; r < REFERENCE_ROW_COUNT; ) {
             const valueRow = nextCell < values.length ? rowOf(values[nextCell]) : Number.POSITIVE_INFINITY;
-            const r = Math.min(valueRow, lineRow, pending.first);
-            if (r === Number.POSITIVE_INFINITY) break;
-            let line = NO_LINE;
-            if (r === lineRow) {
-                const [[, last], attrs] = lines[nextLine];
-                line = attrs;
-                if (r < last) lineRow = r + 1;
-                else lineRow = ++nextLine < lines.length ? lines[nextLine][0][0] : Number.POSITIVE_INFINITY;
+            const line = lineAt(r);
+            const looks = looksAt(r);
+            if (r < valueRow && !line.held && !looks.held) {
+                r = Math.min(valueRow, line.last + 1, looks.last + 1);
+                continue;
             }
-            const inLooks = r === pending.first;
-            const { style, cells } = inLooks ? pending : NO_LOOKS;
+            const { style, cells } = looks.held ?? NO_LOOKS;
             const s = style && context.styles.xf(style);
             let content = '';
             let refits = style !== undefined && largeFont(style);
@@ -169,18 +165,13 @@ export function sheetGrid(sheet: Sheet, context: GridContext): Grid {
                 content += cellXml(r, c, look, held, value, s);
             }
             looksBefore(REFERENCE_COLUMN_COUNT);
-            if (inLooks) {
-                pending =
-                    pending.first < pending.last
-                        ? { ...pending, first: pending.first + 1 }
-                        : (looks.next().value ?? NO_LOOKS);
-            }
-            const attributes = rowAttributes(line, s, refits);
+            const attributes = rowAttributes(line.held ?? {}, s, refits);
             if (content || attributes) batch += `<row r="${r + 1}"${attributes}>${content}</row>`;
             if (batch.length >= BATCH_CHARS) {
                 yield batch;
                 batch = '';
             }
+            r += 1;
         }
         if (batch) yield batch;
     }

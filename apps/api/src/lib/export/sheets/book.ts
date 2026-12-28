@@ -1,11 +1,12 @@
 // What every writer of a spreadsheet file settles alike, whatever the format: the names its sheets are written under, the
-// sheet it opens on, the area of a sheet's filter, the order it meets a sheet's cells in, and how much text it holds
-// before it hands a piece on.
+// sheet it opens on, the area of a sheet's filter, the order it meets a sheet's cells in, the walk along its rows or
+// columns, and how much text it holds before it hands a piece on.
 
 import { legalSheetNames, REFERENCE_COLUMN_COUNT } from '@workspace/lib/sheets';
-import type { Rect } from '@workspace/lib/sheets/ops';
+import type { Rect, Span } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '@workspace/sheet/engine';
 import type { Lost } from '../../document/transform/protocol';
+import type { LookLayout, LookRows } from './looks';
 
 // The characters of a part handed over at once.
 export const BATCH_CHARS = 1024 * 1024;
@@ -40,4 +41,20 @@ export function valueKeys(sheet: Sheet): Float64Array {
     const keys: number[] = [];
     for (const { r, c } of sheet.values()) keys.push(r * REFERENCE_COLUMN_COUNT + c);
     return Float64Array.from(keys).sort();
+}
+
+// Walks ascending spans from the start of an axis: what holds a line, and the last line from there that is held alike.
+export function spanWalk<T>(spans: Iterable<readonly [Span, T]>): (at: number) => { held?: T; last: number } {
+    const walk = spans[Symbol.iterator]();
+    let next = walk.next();
+    return (at) => {
+        while (!next.done && next.value[0][1] < at) next = walk.next();
+        if (next.done) return { last: Number.POSITIVE_INFINITY };
+        const [[first, last], held] = next.value;
+        return first <= at ? { held, last } : { last: first - 1 };
+    };
+}
+
+export function* lookRows(layout: LookLayout): Generator<readonly [Span, LookRows]> {
+    for (const rows of layout.rows()) yield [[rows.first, rows.last], rows];
 }
