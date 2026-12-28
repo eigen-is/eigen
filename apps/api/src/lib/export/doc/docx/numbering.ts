@@ -140,7 +140,7 @@ export function numberingXml(lists: List[], numToAbstract: number[]): string {
 export const CHECKBOX_FONT = 'MS Gothic';
 
 // Word's checkbox in MS Gothic, as Inter has no ballot box; the tab is unstruck, so Task Done's line starts at text.
-export function checkboxXml(checked: boolean): string {
+function checkboxXml(checked: boolean): string {
     const state = (name: string, glyph: string) =>
         `<w14:${name} w14:val="${glyph.codePointAt(0)?.toString(16).toUpperCase()}" w14:font="${CHECKBOX_FONT}"/>`;
     return [

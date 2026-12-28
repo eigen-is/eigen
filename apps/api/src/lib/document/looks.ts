@@ -76,7 +76,7 @@ export const BODY = {
 };
 
 // A length an element in the body text takes, in twips.
-export function proseTwips(selector: string, property: string): number {
+function proseTwips(selector: string, property: string): number {
     return twips(cssPt(proseValue(selector, property), BODY.sizePt));
 }
 
