@@ -71,6 +71,16 @@ describe('a formula', () => {
         );
     });
 
+    // ONLYOFFICE shows an empty cell for a text result that is in the paragraphs alone.
+    test.each([
+        ['="a<b"', 'a&lt;b'],
+        ['="one"&CHAR(10)&"two"', 'one&#10;two'],
+        ['=""', ''],
+    ])('states its text result: %s', (formula, result) => {
+        const { attributes } = written({ cells: { A1: formula } });
+        expect(attributes).toEndWith(`office:value-type="string" office:string-value="${result}"`);
+    });
+
     test('of an array states the one cell it fills', () => {
         const { attributes } = written({ cells: { A1: '=SUM(IF(B1:B2>1,B1:B2))', B1: 1, B2: 2 } });
         expect(attributes).toStartWith('table:number-matrix-columns-spanned="1" table:number-matrix-rows-spanned="1" ');
