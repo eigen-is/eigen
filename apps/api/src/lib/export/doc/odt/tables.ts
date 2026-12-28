@@ -16,7 +16,7 @@ import { borderValue, PARAGRAPH, paragraphStyle } from './styles';
 const MAX_COLUMNS = 1000;
 
 export function tableOf(node: JSONContent, context: Context): Block[] {
-    const { pkg, column, indent, closing } = context;
+    const { pkg, column, indent, closing, ends } = context;
     const { grid, widths, cut } = placedCells(node.content ?? [], MAX_COLUMNS);
     if (widths.length === 0) return [];
     if (cut) pkg.lost('tables-simplified');
@@ -29,7 +29,8 @@ export function tableOf(node: JSONContent, context: Context): Block[] {
     const place = sized
         ? `style:width="${pt(pxToPt(total))}" table:align="left" fo:margin-left="${left}"`
         : `table:align="margins" fo:margin-left="${left}" fo:margin-right="0pt"`;
-    const margins = `fo:margin-top="${pt(twipsToPt(TABLE_MARGIN))}" fo:margin-bottom="${pt(twipsToPt(Math.max(TABLE_MARGIN, closing)))}"`;
+    const below = ends ? 0 : Math.max(TABLE_MARGIN, closing);
+    const margins = `fo:margin-top="${pt(twipsToPt(TABLE_MARGIN))}" fo:margin-bottom="${pt(twipsToPt(below))}"`;
     const tableStyle = pkg.automatic.use(
         'Table',
         (name) =>

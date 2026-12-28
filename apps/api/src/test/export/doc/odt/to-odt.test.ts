@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
 import { FLAT_CHART_LOOK, newChartSpecParts } from '@workspace/lib/charts';
-import type { NormalStyle } from '@workspace/lib/docs/eigendoc';
-import { DEFAULT_NORMAL_STYLE } from '@workspace/lib/docs/eigendoc';
+import type { NormalStyle, PageSetup } from '@workspace/lib/docs/eigendoc';
+import { DEFAULT_NORMAL_STYLE, DEFAULT_PAGE_SETUP } from '@workspace/lib/docs/eigendoc';
 import type { XmlElement } from '../../../../lib/core/xml';
 import { parseXml, xmlElements } from '../../../../lib/core/xml';
 import { openZip } from '../../../../lib/core/zip';
+import type { EigendocBands } from '../../../../lib/document/doc';
 import { docSchema } from '../../../../lib/document/doc-schema';
 import type { TransformWarning } from '../../../../lib/document/transform/protocol';
 import { lossCounter, toTransferableText } from '../../../../lib/document/transform/protocol';
@@ -27,11 +28,16 @@ type Written = {
 
 function write(
     content: JSONContent[],
-    { media = [], normal = DEFAULT_NORMAL_STYLE }: { media?: PackageMedia[]; normal?: NormalStyle } = {},
+    {
+        media = [],
+        normal = DEFAULT_NORMAL_STYLE,
+        page = {},
+        bands = {},
+    }: { media?: PackageMedia[]; normal?: NormalStyle; page?: Partial<PageSetup>; bands?: EigendocBands } = {},
 ): Written {
     const { lost, warnings } = lossCounter();
     const file = writeOdt(
-        { json: { type: 'doc', content }, style: normal },
+        { json: { type: 'doc', content }, bands, page: { ...DEFAULT_PAGE_SETUP, ...page }, style: normal },
         { title: 'Notes.eigendoc', media, publicOrigin: 'https://eigen.test', lost },
     );
     const zip = openZip(Buffer.from(file));
@@ -66,6 +72,7 @@ function stated({ content, styles }: Written, name: string | undefined, attribut
 }
 
 const text = (value: string): JSONContent => ({ type: 'text', text: value });
+const doc = (...content: JSONContent[]): JSONContent => ({ type: 'doc', content });
 const p = (value: string): JSONContent => ({ type: 'paragraph', content: [text(value)] });
 const cell = (value: string, attrs = {}): JSONContent => ({ type: 'tableCell', attrs, content: [p(value)] });
 const table = (...rows: JSONContent[][]): JSONContent => ({
@@ -278,6 +285,87 @@ test('a list closes around a table, which stands where the text of its item does
     const margin = level && odfAttr(level, 'fo:margin-left');
     expect(margin).toBe('16.5pt');
     expect(stated(written, placed && odfAttr(placed, 'table:style-name'), 'fo:margin-left')).toBe(margin);
+});
+
+describe('the page', () => {
+    const SETUP = {
+        width: 297,
+        height: 210,
+        margin: { top: 30, right: 20, bottom: 25, left: 15 },
+        headerDistance: 12.7,
+        footerDistance: 10,
+    };
+    const mm = (value: string | undefined) => (Number.parseFloat(value ?? '') * 25.4) / 72;
+    const layoutOf = ({ styles }: Written) => {
+        const [layout] = all(styles, 'style:page-layout-properties');
+        const edges = (['style:header-style', 'style:footer-style'] as const).map((name) => all(styles, name)[0]);
+        return { layout: present(layout, 'layout'), edges: edges.map((edge) => edge && xmlElements(edge)[0]) };
+    };
+
+    test('is the paper and the margins of the doc', () => {
+        const { layout, edges } = layoutOf(write([p('a')], { page: SETUP }));
+        const lengths = (['fo:page-width', 'fo:page-height', 'fo:margin-top', 'fo:margin-right'] as const).map((name) =>
+            mm(odfAttr(layout, name)),
+        );
+        for (const [index, value] of [297, 210, 30, 20].entries()) expect(lengths[index]).toBeCloseTo(value, 2);
+        expect(odfAttr(layout, 'style:print-orientation')).toBe('landscape');
+        expect(edges.filter(Boolean)).toEqual([]);
+    });
+
+    test('with a header starts at it, and the header keeps the rest of the margin free', () => {
+        const { layout, edges } = layoutOf(write([p('a')], { page: SETUP, bands: { header: doc(p('b')) } }));
+        expect(mm(odfAttr(layout, 'fo:margin-top'))).toBeCloseTo(12.7, 2);
+        expect(mm(odfAttr(layout, 'fo:margin-bottom'))).toBeCloseTo(25, 2);
+        const [header, footer] = edges;
+        expect(mm(header && odfAttr(header, 'fo:min-height'))).toBeCloseTo(17.3, 2);
+        expect(mm(header && odfAttr(header, 'fo:margin-bottom'))).toBeCloseTo(16.3, 2);
+        expect(footer).toBeUndefined();
+    });
+
+    // Another program shows the header of page 1 only beside one of the other pages.
+    test.each<[string, EigendocBands, boolean, string[]]>([
+        ['one on every page', { header: doc(p('a')) }, false, ['style:header a']],
+        [
+            'page 1 without the header of the others',
+            { header: doc(p('a')) },
+            true,
+            ['style:header a', 'style:header-first '],
+        ],
+        ["page 1's own alone", { footerFirst: doc(p('b')) }, true, ['style:footer ', 'style:footer-first b']],
+        ["page 1's own where page 1 is like the others", { headerFirst: doc(p('b')) }, false, []],
+        [
+            'all four, in the order of the schema',
+            { footerFirst: doc(p('d')), footer: doc(p('c')), headerFirst: doc(p('b')), header: doc(p('a')) },
+            true,
+            ['style:header a', 'style:header-first b', 'style:footer c', 'style:footer-first d'],
+        ],
+    ])('prints %s', (_name, bands, differentFirstPage, expected) => {
+        const [master] = all(write([p('x')], { page: { differentFirstPage }, bands }).styles, 'style:master-page');
+        const printed = xmlElements(present(master, 'master')).map((band) => `${odfName(band)} ${textOf(band)}`);
+        expect(printed).toEqual(expected);
+    });
+
+    test('a header has its styles beside it, and no space below its last block', () => {
+        const spaced = { ...p('b'), attrs: { spaceAfter: 30 } };
+        const { styles, content } = write([p('x')], { bands: { header: doc(spaced, spaced) } });
+        const automatic = xmlElements(present(all(styles, 'office:automatic-styles')[0], 'automatic'));
+        const below = automatic
+            .filter((element) => odfName(element) === 'style:style')
+            .map((style) => xmlElements(style).map((properties) => odfAttr(properties, 'fo:margin-bottom')));
+        expect(below).toEqual([['30pt'], ['0pt']]);
+        expect(all(content, 'style:style')).toEqual([]);
+    });
+
+    test('numbers and counts are fields', () => {
+        const number = (kind: string) => ({ type: 'pageNumber', attrs: { kind } });
+        const { content } = write([{ type: 'paragraph', content: [number('page'), text(' of '), number('pages')] }]);
+        const [paragraph] = all(content, 'text:p');
+        expect(xmlElements(present(paragraph, 'paragraph')).map(odfName)).toEqual([
+            'text:page-number',
+            'text:page-count',
+        ]);
+        expect(textOf(present(paragraph, 'paragraph'))).toBe('1 of 1');
+    });
 });
 
 describe('tables', () => {

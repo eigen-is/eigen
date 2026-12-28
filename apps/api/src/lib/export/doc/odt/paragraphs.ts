@@ -56,6 +56,8 @@ export type Context = {
     numbered: number;
     // The space the container keeps below its last block, which that block takes where its own is less.
     closing: number;
+    // Whether it is the last of a header or footer, whose last block has no space after.
+    ends?: boolean;
     // The space after each paragraph in a list item, which owns the spacing of what it holds.
     after?: number;
     // Whether it opens its flow, where a heading has no space above.
@@ -113,10 +115,16 @@ export function blocksOf(nodes: JSONContent[], context: Context): Block[] {
             continue;
         }
         flush(0);
-        const closing = index === nodes.length - 1 ? context.closing : 0;
+        const last = index === nodes.length - 1;
         const write = BLOCKS.get(node.type ?? '') ?? flattened;
-        for (const block of write(node, { ...context, first: index === 0, next: nodes[index + 1]?.type, closing }))
-            blocks.push(block);
+        const place: Context = {
+            ...context,
+            first: index === 0,
+            next: nodes[index + 1]?.type,
+            closing: last ? context.closing : 0,
+            ends: last && context.ends,
+        };
+        for (const block of write(node, place)) blocks.push(block);
     }
     flush(context.closing);
     return blocks;

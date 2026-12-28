@@ -49,7 +49,8 @@ export function listOf(node: JSONContent, context: Context): Block[] {
     };
     const nodes = node.content ?? [];
     for (const [index, child] of nodes.entries()) {
-        const own = { ...item, closing: index === nodes.length - 1 ? below : 0 };
+        const last = index === nodes.length - 1;
+        const own = { ...item, closing: last ? below : 0, ends: last && context.ends };
         const number = index === 0 && start !== 1 ? ` text:start-value="${start}"` : '';
         let inner = '';
         let opened = false;

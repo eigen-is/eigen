@@ -1,13 +1,13 @@
-// The odt writer's entry: a doc's JSON and Normal to the bytes of an OpenDocument text, run in the transform process.
-// It walks the body, then packages it with the styles the walk used, the pictures and the charts. The page setup, the
-// headers and the footers are not written yet, so the file has Eigen's own page. What the file can't hold is counted
-// through the loss counter the caller passes.
+// The odt writer's entry: a doc's JSON, bands, page and Normal to the bytes of an OpenDocument text, run in the
+// transform process. It walks the body and the bands, then packages them with the styles the walk used, the pictures and
+// the charts. What the file can't hold is counted through the loss counter the caller passes.
 
 import type { JSONContent } from '@tiptap/core';
 import { ODT_MIME } from '@workspace/lib/constants/mime';
-import type { NormalStyle } from '@workspace/lib/docs/eigendoc';
-import { DEFAULT_PAGE_SETUP, pageColumnWidth, pageTwips } from '@workspace/lib/docs/eigendoc';
+import type { NormalStyle, PageSetup } from '@workspace/lib/docs/eigendoc';
+import { FIRST_PAGE_BAND, pageColumnWidth, pageTwips } from '@workspace/lib/docs/eigendoc';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
+import type { EigendocBands } from '../../../document/doc';
 import { CODE_LOOK } from '../../../document/looks';
 import type { LossCounter } from '../../../document/transform/protocol';
 import type { OdfPrefix } from '../../../odf/odf';
@@ -16,9 +16,11 @@ import { stylePool } from '../../../odf/style-pool';
 import { fontFacesXml } from '../../../odf/text';
 import type { PackageMedia } from '../../export-image';
 import { packageImages } from '../../export-image';
+import type { BandContent } from './package';
+import { pageStylesXml } from './package';
 import type { Context } from './paragraphs';
 import { flowXml } from './paragraphs';
-import { commonStylesXml, pageLayoutXml } from './styles';
+import { commonStylesXml } from './styles';
 
 const PREFIXES: OdfPrefix[] = ['draw', 'fo', 'office', 'style', 'svg', 'table', 'text', 'xlink'];
 
@@ -56,7 +58,12 @@ const SETTINGS = {
 };
 
 export function writeOdt(
-    { json, style: normal }: { json: JSONContent; style: NormalStyle },
+    {
+        json,
+        bands,
+        page,
+        style: normal,
+    }: { json: JSONContent; bands: EigendocBands; page: PageSetup; style: NormalStyle },
     {
         title,
         media,
@@ -67,14 +74,41 @@ export function writeOdt(
     const images = packageImages(media, 'Pictures');
     const automatic = stylePool();
     const flow: Context = {
-        pkg: { normal, automatic, fonts: new Set(), quoteStyles: new Map(), images, charts: [], publicOrigin, lost },
-        column: pageColumnWidth(pageTwips(DEFAULT_PAGE_SETUP)),
+        pkg: {
+            normal,
+            automatic,
+            fonts: new Set(),
+            quoteStyles: new Map(),
+            images,
+            charts: [],
+            publicOrigin,
+            lost,
+        },
+        column: pageColumnWidth(pageTwips(page)),
         indent: 0,
         quotes: 0,
         numbered: 0,
         closing: 0,
     };
     const body = flowXml(json.content ?? [], flow);
+    // The bands' styles stand beside them in styles.xml. OpenDocument has a header of page 1's own only beside the other
+    // pages' one, so with page 1 different each stands for the other as an empty one.
+    const bandStyles = stylePool('M');
+    const bandFlow: Context = {
+        ...flow,
+        pkg: { ...flow.pkg, automatic: bandStyles },
+        ends: true,
+    };
+    const bandContent: BandContent = {};
+    for (const edge of ['header', 'footer'] as const) {
+        const own = bands[edge];
+        const pageOne = page.differentFirstPage ? bands[FIRST_PAGE_BAND[edge]] : undefined;
+        if (!own && !pageOne) continue;
+        const written = (band: JSONContent | undefined) =>
+            (band && flowXml(band.content ?? [], bandFlow)) || '<text:p/>';
+        bandContent[edge] = written(own);
+        if (page.differentFirstPage) bandContent[`${edge}-first`] = written(pageOne);
+    }
     const fonts = fontFacesXml([...new Set([normal.font, CODE_LOOK.font, ...flow.pkg.fonts])]);
     return writePackage({
         mimetype: ODT_MIME,
@@ -87,9 +121,10 @@ export function writeOdt(
         styles: odfRoot(
             'document-styles',
             PREFIXES,
-            `${fonts}<office:styles>${commonStylesXml(normal, flow.pkg.quoteStyles)}</office:styles>${pageLayoutXml(DEFAULT_PAGE_SETUP)}`,
+            `${fonts}<office:styles>${commonStylesXml(normal, flow.pkg.quoteStyles)}</office:styles>${pageStylesXml(page, bandContent, bandStyles.xml())}`,
         ),
         settings: SETTINGS,
+        view: page.pageless ? { InBrowseMode: true } : {},
         files: [...images.files, ...flow.pkg.charts],
     });
 }
