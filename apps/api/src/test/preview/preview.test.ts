@@ -1629,6 +1629,39 @@ describe('Vector previews are text previews', () => {
         expect(value.body).toContain('<div class="canvas-page"');
     });
 
+    // The drawing names its picture before the upload lands, and nothing writes to the drawing after it.
+    test('a preview made while a picture uploads gives way to one with the picture', async () => {
+        const { drive } = await getHome(ownerId);
+        const root = await driveGet(token, ownerId, mountId, 'root');
+        const drawing = await drivePost(token, ownerId, mountId, `folder/${root.id}/create/vector`, {
+            fileName: 'Uploading Drawing',
+        });
+        const collab = await drive.getCollabDocument(mountId, drawing.id);
+        seedVectorDoc(collab.doc, buildGoldenVectorScene());
+        // The cache keys a preview by whole seconds.
+        await drive.touchUpdatedAt(mountId, drawing.id, new Date(Date.now() - 60_000));
+        const previewBody = async (): Promise<string> => {
+            const res = await authedRequest(token, `/drive/${ownerId}/${mountId}/file/${drawing.id}/text-preview`);
+            return (await res.json()).body;
+        };
+        expect(await previewBody()).not.toContain('<image');
+
+        const contents = await drive.getFolderContents(mountId, drawing.id);
+        const media = present(
+            contents.find((path) => path.name === 'media'),
+            'the media folder',
+        );
+        const picture = await driveUpload(
+            token,
+            ownerId,
+            mountId,
+            media.id,
+            new File([TEST_PNG_BYTES], GOLDEN_MEDIA_NAME, { type: 'image/png' }),
+        );
+
+        await eventually(async () => (await previewBody()).includes(`/file/${picture.id}/preview`), 'the picture');
+    });
+
     test('the screen-preview route no longer serves a drawing as an image', async () => {
         const res = await authedRequest(token, `/drive/${ownerId}/${mountId}/file/${vectorPathId}/preview`);
         expect(res.status).toBe(404);
