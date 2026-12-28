@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { lossCounter } from '../../../../lib/document/transform/protocol';
-import { nameInliner } from '../../../../lib/import/sheets/xlsx/names';
-import type { DefinedName } from '../../../../lib/import/sheets/xlsx/package';
-import { MAX_FORMULA_LENGTH } from '../../../../lib/ooxml/spreadsheetml';
+import { MAX_STORED_LENGTH } from '@workspace/formula/text';
+import { lossCounter } from '../../../lib/document/transform/protocol';
+import type { DefinedName } from '../../../lib/import/sheets/names';
+import { nameInliner } from '../../../lib/import/sheets/names';
 
 // A workbook's defined names inlined into the formulas that use them, on the sheet each formula sits on.
 
@@ -70,7 +70,7 @@ describe('a defined name', () => {
     });
 
     test('that makes the formula longer than Excel allows stays, counted', () => {
-        const { inline, warnings } = inliner([{ name: 'Long', text: `"${'x'.repeat(MAX_FORMULA_LENGTH / 2)}"` }]);
+        const { inline, warnings } = inliner([{ name: 'Long', text: `"${'x'.repeat(MAX_STORED_LENGTH / 2)}"` }]);
         expect(inline('=Long&Long&Long', 'Data')).toBe('=Long&Long&Long');
         expect(warnings()).toEqual([{ code: 'names-dropped', count: 1 }]);
     });

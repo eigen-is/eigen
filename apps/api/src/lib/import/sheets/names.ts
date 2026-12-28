@@ -1,12 +1,14 @@
-// A workbook's defined names, written into the formulas that use them while the xlsx reader reads each formula. The
+// A workbook's defined names, written into the formulas that use them while a file's reader reads each formula. The
 // engine has no names, so `=SUM(Sales)` is stored as `=SUM(Data!$A$1:$A$9)` and still computes after an edit. The
-// reader builds one inliner per workbook and hands it every formula, rule formula and list source with the sheet it
+// reader builds one inliner per workbook and hands it every formula, such as a cell's or a rule's, with the sheet it
 // sits on. A name that can't be written into a formula, such as one into another workbook, stays as written and counts.
 
-import { parseA1, printStored, sheetNameKey, Token, tokens } from '@workspace/formula/text';
-import type { LossCounter } from '../../../document/transform/protocol';
-import { MAX_FORMULA_LENGTH } from '../../../ooxml/spreadsheetml';
-import type { DefinedName } from './package';
+import { MAX_STORED_LENGTH, parseA1, printStored, sheetNameKey, Token, tokens } from '@workspace/formula/text';
+import type { LossCounter } from '../../document/transform/protocol';
+
+// A name a workbook defines and the text it refers to, in A1: a range, a constant or a formula. A local name holds the
+// name of the one sheet it is defined on, as the file writes that sheet's name.
+export type DefinedName = { name: string; sheet?: string; text: string };
 
 // How many names deep a name may name another. A deeper one stays as written, and so does one that names itself,
 // directly or round a circle.
@@ -61,7 +63,7 @@ export function nameInliner(
                   if (value === null) failed = true;
                   return value ?? undefined;
               });
-        const result = failed || text.length > MAX_FORMULA_LENGTH ? null : operand(text);
+        const result = failed || text.length > MAX_STORED_LENGTH ? null : operand(text);
         inlined.set(key, result);
         return result;
     };
@@ -77,7 +79,7 @@ export function nameInliner(
             else used.add(name);
             return value ?? undefined;
         });
-        if (text.length <= MAX_FORMULA_LENGTH) return text;
+        if (text.length <= MAX_STORED_LENGTH) return text;
         for (const name of used) lost('names-dropped', name);
         return formula;
     };
