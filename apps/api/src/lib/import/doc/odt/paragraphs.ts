@@ -1,6 +1,5 @@
 // The odt reader's walk through a flow of blocks: the body, a header, a table cell or a text box. Each paragraph,
-// heading, list and table becomes a block, and what only wraps blocks, such as a section, is read through. A list keeps
-// the nesting the file gives it, and goes on in the list before it where the file says that it continues.
+// heading, list and table becomes a block, and what only wraps blocks, such as a section, is read through.
 
 import type { JSONContent } from '@tiptap/core';
 import type { PageSetup } from '@workspace/lib/docs/eigendoc';
@@ -11,7 +10,7 @@ import type { XmlElement } from '../../../core/xml';
 import { CODE_LOOK, TASK_DONE_LOOK } from '../../../document/looks';
 import { lowlight } from '../../../document/lowlight';
 import type { LossCounter } from '../../../document/transform/protocol';
-import { odfAttr, odfElements, odfName, readCount } from '../../../odf/odf';
+import { odfAttr, odfElements, odfName } from '../../../odf/odf';
 import type { OdfPackage } from '../../../odf/package';
 import type { OdfStyles, StyleChain } from '../../../odf/styles';
 import type { TextPiece } from '../../../odf/text';
@@ -24,23 +23,13 @@ import { isFigureOnly, isFrameOnly, isInFlowFigure } from '../figures';
 import { dropOwn, isSmallPrint } from '../marks';
 import { openingCheckbox, trimStart } from '../tasks';
 import type { Block, ParagraphBlock } from './assemble';
-import {
-    assembleBlocks,
-    captionOf,
-    isPageBreak,
-    placePageBreak,
-    placeTable,
-    placeTask,
-    quoteBlock,
-    quoteOf,
-} from './assemble';
+import { assembleBlocks, captionOf, isPageBreak, placePageBreak, placeTable, placeTask, quoteBlock } from './assemble';
 import { readDrawing } from './drawings';
-import type { ListCounts, ListLevel, StyleCounts } from './numbering';
-import { LIST_LEVELS, labelOf, readListLevel, startOf } from './numbering';
+import type { Around, ListCounts, StyleCounts } from './numbering';
+import { outlineLabel, readList, UNLISTED } from './numbering';
 import { FIELDS, readInlines } from './runs';
 import type { Edges, Normal, Place, Role, TextLook } from './styles';
 import {
-    firstStated,
     fontSizeOf,
     formatAttrs,
     isBodySized,
@@ -92,17 +81,7 @@ export function scopeInside(scope: Scope): Scope {
     return { ...scope, flows: scope.flows + 1 };
 }
 
-// The list a nested one stands in, and where the text of its items starts, in points. `continues` says that what is read
-// goes on in the item before it, so the first list in it goes on too.
-type Around = { level: number; style: string | undefined; text: number; continues: boolean };
-
 const TOP: Around = { level: 0, style: undefined, text: 0, continues: false };
-
-// A deeper list is read as its paragraphs.
-const UNDRAWN: ListLevel = { type: '', start: 1, text: 0 };
-
-// The nodes no list of the doc holds.
-const SIZED = new Set(['heading', 'title', 'subtitle']);
 
 const INDEXES = new Set([
     'text:alphabetical-index',
@@ -140,7 +119,8 @@ export function readBlocks(
             readParagraph(reader, element, into, scope, {
                 first: into.length === 0 && scope.flows === 0,
                 free: around.level === 0 && scope.flows === 0,
-                edge: opensItem ? undefined : around.text,
+                opensItem,
+                edge: around.text,
             });
         } else if (name === 'text:list')
             readList(reader, element, into, scope, { ...around, continues: around.continues && index === 0 });
@@ -180,7 +160,7 @@ function readParagraph(reader: Reader, element: XmlElement, into: Block[], scope
     const role = paragraphRole(element, chain);
     if (paged && edges.breaks.before && !place.first) placePageBreak(role.quote, into);
     // An item's text takes its look from the list.
-    const fill = place.edge === undefined ? undefined : edges.fill;
+    const fill = place.opensItem ? undefined : edges.fill;
     const code = codeOf(reader, pieces, textLook(chain, role, reader.normal.style), role, fill);
     // Its break ends what floats beside the text above.
     if (role.type === 'spacer' && pieces.every(({ kind }) => kind === 'break'))
@@ -201,10 +181,10 @@ function readTextblock(
     place: Place,
 ): void {
     const { normal } = reader;
-    const label = place.edge === 0 ? outlineLabel(reader, element, chain, stated) : '';
+    const isListed = place.opensItem || place.edge !== 0;
+    const label = isListed ? '' : outlineLabel(reader, element, chain, stated);
     // A numbered heading is the structure of the document whatever its size, and so is one in a list.
-    const isBody =
-        SIZED.has(stated.type) && place.edge === 0 && !label && isBodySized(pieces, chain, normal.style.size);
+    const isBody = !isListed && !label && UNLISTED.has(stated.type) && isBodySized(pieces, chain, normal.style.size);
     const role: Role =
         isBody || stated.type === 'codeBlock' || stated.type === 'spacer' ? { ...stated, type: 'paragraph' } : stated;
     const look = textLook(chain, role, normal.style);
@@ -222,7 +202,7 @@ function readTextblock(
         // An empty heading is the blank line the file draws, not one of a heading's height, and a task is no heading.
         const isPlain = role.type === 'heading' && (shown.length === 0 || task !== undefined);
         const type = isPlain ? 'paragraph' : role.type;
-        const at = task === undefined ? place : { ...place, free: false, edge: undefined };
+        const at = task === undefined ? place : { ...place, free: false, opensItem: true };
         const attrs = { ...(type === 'heading' && { level: role.level }), ...formatAttrs(chain, role, at, normal) };
         const node = isFrameOnly(inlines)
             ? figureParagraph(inlines, textAlignOf(chain), attrs)
@@ -238,7 +218,7 @@ function readTextblock(
         const caption = type === 'paragraph' && task === undefined && (role.caption || (scope.box && isSmall()));
         const block: ParagraphBlock = { kind: 'block', node, quote: role.quote, task, ...(caption && { caption }) };
         if (role.caption && after.length === 0 && takesCaption(into.at(-1), block)) return;
-        if (task === undefined || place.edge === undefined) into.push(block);
+        if (task === undefined || place.opensItem) into.push(block);
         else placeTask(block, task, into);
     }
     for (const block of after) {
@@ -280,21 +260,6 @@ function pushCode(text: string, { language, quote }: Role, { joins, breaks }: Ed
         const content = text ? [{ type: 'text', text }] : [];
         into.push({ kind: 'block', node: { type: 'codeBlock', attrs: { language: known }, content }, quote });
     }
-}
-
-// The number of a heading the document's outline counts. A list style of its own, or an empty one, takes it out.
-function outlineLabel(reader: Reader, element: XmlElement, chain: StyleChain, { type }: Role): string {
-    if (type !== 'heading' || odfName(element) !== 'text:h') return '';
-    if (odfAttr(element, 'text:is-list-header') === 'true') return '';
-    if (firstStated(chain, 'style:list-style-name') !== undefined) return '';
-    const { styles, outline } = reader;
-    const level = readCount(odfAttr(element, 'text:outline-level'), LIST_LEVELS);
-    const style = styles.outlineLevel(level);
-    if (!style) return '';
-    const start = startOf(style) ?? 1;
-    outline.open(level, start, odfAttr(element, 'text:restart-numbering') !== 'true');
-    outline.add(level, startOf(element) ?? outline.expected(level));
-    return labelOf(level, styles.outlineLevel, outline);
 }
 
 // A checkbox before the text makes the paragraph a task, which draws its own.
@@ -345,68 +310,4 @@ function takesCaption(above: Block | undefined, caption: ParagraphBlock): boolea
     if (figure.attrs['layout'] || figure.attrs['caption']) return false;
     figure.attrs['caption'] = text;
     return true;
-}
-
-function readList(reader: Reader, element: XmlElement, into: Block[], scope: Scope, around: Around): void {
-    const level = around.level + 1;
-    const own = odfAttr(element, 'text:style-name') ?? around.style;
-    const stated = odfAttr(element, 'text:continue-numbering');
-    const continues =
-        stated === 'true' ||
-        odfAttr(element, 'text:continue-list') !== undefined ||
-        (around.continues && stated !== 'false');
-    const opened = (style: string | undefined) => {
-        const drawn = level > LIST_LEVELS ? UNDRAWN : readListLevel(reader.styles.listLevel(style, level));
-        const counts = reader.counts(style);
-        const last = into.at(-1);
-        const list = continues && last?.kind === 'list' && last.style === style && last.level === level;
-        if (!list) counts.open(level, drawn.start, continues);
-        return { style, drawn, counts, list: list ? last : undefined };
-    };
-    let { style, drawn, counts, list } = opened(own);
-    for (const item of odfElements(element)) {
-        const header = odfName(item) === 'text:list-header';
-        if (!header && odfName(item) !== 'text:list-item') continue;
-        const children = odfElements(item);
-        // LibreOffice writes one list for neighbours of two styles, and names the other style on its items.
-        const itemStyle = odfAttr(item, 'text:style-override') ?? own;
-        if (itemStyle !== style) ({ style, drawn, counts, list } = opened(itemStyle));
-        // A header draws no number, nor does an item that only opens a deeper list: both go on in the item before them.
-        if (header || (children.length > 0 && children.every((child) => odfName(child) === 'text:list'))) {
-            const before = into.at(-1);
-            const open = before?.kind === 'list' && before.level <= level ? before.items.at(-1) : undefined;
-            readBlocks(reader, children, open ?? into, scope, { level, style, text: drawn.text, continues: true });
-            continue;
-        }
-        const blocks: Block[] = [];
-        const place = { level, style, text: drawn.text, continues: false };
-        readBlocks(reader, children, blocks, scopeInside(scope), place);
-        // The item that starts a page numbers after the break, which ends what is before it.
-        if (isPageBreak(blocks[0])) {
-            blocks.shift();
-            if (into.length > 0 || scope.flows > 0) placePageBreak(quoteOf(blocks[0]), list?.items.at(-1) ?? into);
-        }
-        const [first] = blocks;
-        const opener = first?.kind === 'block' ? first : undefined;
-        const expected = counts.expected(level);
-        const value = startOf(item) ?? expected;
-        const isTask = opener?.task !== undefined;
-        if (drawn.type !== '') counts.add(level, value);
-        // A heading keeps being one, which the doc's lists hold none of, with its number as text, and a level that draws
-        // no label is no list but one of tasks.
-        if (!isTask && (drawn.type === '' || SIZED.has(opener?.node.type ?? ''))) {
-            const label = labelOf(level, (at) => reader.styles.listLevel(style, at), counts);
-            if (opener && label) opener.node.content = [{ type: 'text', text: label }, ...(opener.node.content ?? [])];
-            for (const block of blocks) into.push(block);
-            list = undefined;
-            continue;
-        }
-        // The doc's list counts on by itself, so an item that states another number opens a new one.
-        if (!list || value !== expected || !!list.done !== isTask) {
-            list = { ...drawn, kind: 'list', style, level, start: value, items: [], ...(isTask && { done: [] }) };
-            into.push(list);
-        }
-        list.items.push(blocks);
-        list.done?.push(!!opener?.task);
-    }
 }

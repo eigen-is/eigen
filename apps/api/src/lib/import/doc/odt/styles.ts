@@ -250,9 +250,9 @@ const readFormat = perStyle((chain: Pick<StyleChain, 'property'>): Format => {
 
 export const spaceBeforeOf = (chain: StyleChain) => readFormat(chain).before;
 
-// Where a paragraph stands: whether it opens the document, whether nothing around it owns its spacing, and where the
-// text around it starts in points, undefined for the first of a list item, whose indent holds its number.
-export type Place = { first: boolean; free: boolean; edge: number | undefined };
+// Where a paragraph stands: whether it opens the document, whether nothing around it owns its spacing, whether it is the
+// first of a list item, whose indent holds its number, and where the text around it starts, in points.
+export type Place = { first: boolean; free: boolean; opensItem: boolean; edge: number };
 
 // Closer to the text around it than this, an indent is that text's own.
 const INDENT_TOLERANCE_PT = 3;
@@ -261,7 +261,7 @@ const INDENT_TOLERANCE_PT = 3;
 export function formatAttrs(
     chain: StyleChain,
     { type, level, quote }: Role,
-    { first, free, edge }: Place,
+    { first, free, opensItem, edge }: Place,
     normal: Normal,
 ): Record<string, string | number | null> {
     const format = readFormat(chain);
@@ -272,7 +272,7 @@ export function formatAttrs(
     const line = format.line && Math.round(format.line * 100);
     const drawnLines = [base.line ?? 1, own && own.line / SINGLE_LINE];
     const { left, right, firstLine } = format;
-    const past = edge === undefined || quote > 0 ? undefined : left - edge;
+    const past = opensItem || quote > 0 ? undefined : left - edge;
     return {
         textAlign: textAlignOf(chain),
         ...readParagraphFormat({
