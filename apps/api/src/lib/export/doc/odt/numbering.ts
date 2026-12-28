@@ -66,6 +66,7 @@ export function listOf(node: JSONContent, context: Context): Block[] {
         const own: Context = {
             ...item,
             ...(floats ? { closing: 0 } : end),
+            opensItem: true,
             checkbox,
             done: checkbox ?? context.done,
         };

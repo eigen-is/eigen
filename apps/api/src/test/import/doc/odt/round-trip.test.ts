@@ -517,6 +517,32 @@ test.each<[string, JSONContent[]]>([
     ['one without page numbers or a leader', [toc({ pageNumbers: false, leader: 'none' }), h(1, text('One'))]],
     ['one that lists nothing', [p('a'), BREAK, toc(), p('b')]],
     [
+        'a quote in a task, before its text and after it',
+        [tasks(task(false, p('a'), quote(p('b')), p('c')), task(true, p('d'), quote(p('e'), p('f'))))],
+    ],
+    [
+        'the numbers of lists in a task and in a table of an item',
+        [
+            tasks(task(false, p('a'), ol({ start: 1, type: 'a' }, li(p('b')), li(p('c'), ol({}, li(p('d'))))))),
+            tasks(task(false, p('a'), ol({}, li(p('b'))))),
+            ol(
+                {},
+                li(
+                    p('a'),
+                    table([
+                        td(ol({ start: 1, type: '1' }, li(p('b'), ol({}, li(p('c')))))),
+                        td(ol({}, li(p('d')))),
+                        td(ol({ start: 1, type: 'I' }, li(p('e')))),
+                    ]),
+                ),
+            ),
+        ],
+    ],
+    [
+        'header cells that hold a list or tasks beside a body cell',
+        [table([th(ul(li(p('a'), ul(li(p('b')))))), th(tasks(task(false, p('c')))), td(p('d'))])],
+    ],
+    [
         'equations in a line, on their own and displayed, beside a chart',
         [
             p(' a ', equation(), equation(), ' b '),

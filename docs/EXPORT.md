@@ -183,6 +183,8 @@ A frame in the flow stands in a paragraph of its own (`text:anchor-type="as-char
 
 The reader takes the same drawings from any program (`readDrawing`, `import/doc/odt/drawings.ts`). As from a docx, only a picture, a chart or a text box alone in its anchor, in the body and outside a table, comes in over or under the text, and one placed from the page or aligned vertically goes to the top of its paragraph. A frame that hangs from page 1 is placed from the top of the text, and one of a later page comes in as a block, as Eigen doesn't know which text is on that page. Half a turn is both mirrors. Accepted: any other turn of a picture is dropped without a count, as from a docx, because the picture itself is whole. A shape that is no rectangle (`rectangleCorners`, `odf/drawing.ts`, by its name, or by its path as Office names none), or a box that is turned, holds turned text or has different borders on its sides, is a plain box and counts as `text-simplified`, and so does such a frame around a picture and its caption. A box in a header, a group or another box is its paragraphs.
 
+Accepted: a box without a fill or an outline that holds one picture comes back as that picture, as LibreOffice's captioned picture is such a frame. Counting it would warn on every caption. And a rounded box without text is left out as a shape is, counted as `shapes-dropped`. Reopen if a doc loses a box somebody drew.
+
 Accepted: a double outline on a rounded box is a single one in the file, counted as `text-simplified`, as a shape's line has no double. Reopen if OpenDocument gains one.
 
 ## A footnote, a table of contents and an equation are LibreOffice's own in an odt
@@ -202,6 +204,8 @@ LibreOffice keeps names, margins and list structure when it saves, so a doc that
 The cells, list items, notes and text boxes of an odt stand in one another at most 50 deep (`MAX_FLOWS`, `import/doc/odt/paragraphs.ts`), and a file past that is refused: each hands its blocks to the one around it. Of 1,307 public files the deepest is 10.
 
 Accepted: a table that opens a quote comes back before it. Nothing in the file marks where a quote starts. Reopen if a program other than Eigen gives a quote an element.
+
+Accepted: a header cell without a paragraph of its own, such as one that holds only a heading, comes back as a body cell in the header's grey when no header row holds it, as from a docx. And a table of contents in a list item or a quote comes out of it, as an OpenDocument list holds none, and what follows in that item with it, as in a docx. Reopen when a user meets either.
 
 ## A docx and an odt embed the faces a doc uses, their 600s in the Bold slot
 

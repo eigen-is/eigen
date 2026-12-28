@@ -57,6 +57,8 @@ export type Context = {
     after?: number;
     // Whether it opens its flow, where a heading has no space above.
     first?: boolean;
+    // Whether it opens its list item, whose first line has the number or the checkbox.
+    opensItem?: boolean;
     // The types of the blocks around it.
     previous?: string;
     next?: string;
@@ -72,7 +74,7 @@ export type Context = {
     // The alignment that cell gives a paragraph that states none.
     align?: OwnFormat['align'];
     done?: boolean;
-    // Whether the task that holds it is done, for its first block, which draws the checkbox.
+    // Whether the task that holds it is done, for the block that opens it.
     checkbox?: boolean;
 };
 

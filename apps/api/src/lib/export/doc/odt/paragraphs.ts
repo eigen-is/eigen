@@ -137,6 +137,7 @@ export function blocksOf(nodes: JSONContent[], context: Context): Block[] {
         const place: Context = {
             ...context,
             first: index === 0,
+            opensItem: index === 0 && context.opensItem,
             previous: nodes[index - 1]?.type,
             next: nodes[index + 1]?.type,
             closing: last ? context.closing : 0,
@@ -164,7 +165,7 @@ function textblockOf(node: JSONContent, context: Context): Block[] {
     const { type, level } = kind;
     const sizePt = type === 'paragraph' ? undefined : ownTextLook(type, level, context.pkg.normal, false)?.sizePt;
     const look = { node, italic: !!nodeLook(type, level).italic, sizePt, face: faceOf(context, kind) };
-    const checkbox = context.first && context.checkbox !== undefined ? checkboxXml(context.checkbox, context) : '';
+    const checkbox = context.opensItem && context.checkbox !== undefined ? checkboxXml(context.checkbox, context) : '';
     const format = formatOf(node, context);
     const { before, after: below } = spacingOf(context, kind, format);
     const pieces = piecesOf(content, context);
@@ -236,7 +237,7 @@ export const ALIGNMENTS: ReadonlyMap<unknown, OwnFormat['align']> = new Map([
 
 // What the textblock stores of its own. An item, a quote and a cell own the spacing of what they hold, and an item's
 // first line its indent, as the editor draws it.
-function formatOf(node: JSONContent, { quotes, after, cell, list, first }: Context): OwnFormat {
+function formatOf(node: JSONContent, { quotes, after, cell, opensItem }: Context): OwnFormat {
     const format = readParagraphFormat(node.attrs ?? {});
     const { lineSpacing, spaceBefore, spaceAfter, indentLeft, indentRight, indentFirstLine } = format;
     const twipsOf = (value: number | undefined) => (value === undefined ? undefined : twips(value));
@@ -246,7 +247,7 @@ function formatOf(node: JSONContent, { quotes, after, cell, list, first }: Conte
         ...(quotes === 0 &&
             after === undefined &&
             !cell && { before: twipsOf(spaceBefore), after: twipsOf(spaceAfter) }),
-        ...(!(list && first) && {
+        ...(!opensItem && {
             left: twipsOf(indentLeft),
             right: twipsOf(indentRight),
             firstLine: twipsOf(indentFirstLine),

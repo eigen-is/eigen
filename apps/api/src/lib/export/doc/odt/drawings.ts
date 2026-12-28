@@ -72,12 +72,12 @@ export function isInFlow({ layout }: FigureFrameAttrs, { positions }: Context): 
 // Eigen places a frame from the box of the paragraph that holds it, and OpenDocument from the text column and the first
 // line, so the paragraph's indents go into X and the padding above its text into Y.
 export function standOf(frame: FigureFrameAttrs, textblock: JSONContent, context: Context): Stand {
-    const { column, indent, positions, list, first, quotes, pkg } = context;
+    const { column, indent, positions, opensItem, list, quotes, pkg } = context;
     const room = Math.max(1, Math.floor(ptToPx(twipsToPt(column - indent))));
     if (isInFlow(frame, context))
         return { ...IN_LINE, properties: BLOCK_MARGINS + IN_LINE.properties, room, unsized: room };
     // The first line of a list item has no indent of its own in the file.
-    const start = anchorIndentPx(indent, list && first ? undefined : textblock);
+    const start = anchorIndentPx(indent, opensItem ? undefined : textblock);
     const at = (x: number, y?: number) =>
         ` text:anchor-type="paragraph" svg:x="${pt(pxToPt(x))}"${y === undefined ? '' : ` svg:y="${pt(pxToPt(y))}"`}`;
     const fromLeft = ' style:horizontal-pos="from-left" style:horizontal-rel="paragraph"';
