@@ -99,11 +99,16 @@ describe('reading text', () => {
     });
 
     test('white space a spreadsheet writes raw is kept where it is asked for', () => {
-        expect(pieces('  a \n b<text:s/> c  ', 'kept')).toMatchObject([
-            { text: '  a \n b' },
-            { text: ' ' },
-            { text: ' c  ' },
-        ]);
+        expect(pieces('  a \n b<text:s/> c  ', 'kept')).toMatchObject([{ text: '  a \n b  c  ' }]);
+    });
+
+    test('what cuts the text of one place leaves it one piece', () => {
+        const cut = 'a<text:tab/><text:tab/>b<text:s/><!-- c -->d<text:bookmark text:name="x"/>e';
+        expect(pieces(cut)).toMatchObject([{ text: 'a\t\tb de' }]);
+        // A link of its own, or a span, ends it.
+        const link = '<text:a xlink:href="https://eigen.is">c</text:a>';
+        const read = pieces(`a<text:span>b</text:span>${link}${link}d`);
+        expect(read.map((piece) => piece.kind === 'text' && piece.text)).toEqual(['a', 'b', 'c', 'c', 'd']);
     });
 
     test('a field shows what this place says, and any other the text it holds', () => {
@@ -123,7 +128,7 @@ describe('reading text', () => {
         expect(plain(`<text:s text:c="${count}"/>`)).toBe(' '.repeat(10_000));
     });
 
-    const link = `<text:a xlink:href="https://eigen.is/${'a'.repeat(1000)}">${'a<text:tab/>'.repeat(100)}</text:a>`;
+    const link = `<text:a xlink:href="https://eigen.is/${'a'.repeat(1000)}">${'a<text:line-break/>'.repeat(100)}</text:a>`;
     const field = '<text:page-number/>'.repeat(100);
     test.each<[string, string]>([
         ['spaces, a few at a time', '<text:s text:c="1000"/>'.repeat(100)],

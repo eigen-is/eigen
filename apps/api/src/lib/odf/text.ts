@@ -68,6 +68,12 @@ export function readText(
     let collapsing = true;
     const push = (text: string, { properties, link }: Place) => {
         if (!text) return;
+        const last = pieces.at(-1);
+        // A tab, a space or a comment cuts the text of one place, which stays one piece.
+        if (last?.kind === 'text' && last.properties === properties && last.link === link) {
+            last.text += text;
+            return;
+        }
         // Every piece in a link hands the link out again.
         if (link) odfWork.charge(link.href.length + (link.title?.length ?? 0));
         pieces.push({ kind: 'text', text, properties, link });
