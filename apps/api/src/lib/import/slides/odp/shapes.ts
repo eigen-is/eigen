@@ -5,13 +5,14 @@
 
 import { truncateText } from '@workspace/lib/validation';
 import type { Box, NewVectorElement, Point } from '@workspace/lib/vector';
-import { DEG_TO_RAD, normalizeAngle, pointsBounds, TRANSPARENT_COLOR } from '@workspace/lib/vector';
+import { DEG_TO_RAD, normalizeAngle, pointsBounds, serializeFill, TRANSPARENT_COLOR } from '@workspace/lib/vector';
 import { droppedChart } from '../../../charts/file-chart';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
 import type { Placed } from '../../../odf/drawing';
 import {
+    graphic,
     placedBox,
     placedPoint,
     readArrowhead,
@@ -33,7 +34,7 @@ import { customGeometry, HUNDREDTH_MM_PT } from './custom-geometry';
 import { readNotes } from './notes';
 import type { DeckWalk, Decoration } from './package';
 import { isUndisplayed } from './package';
-import { backgroundOf, fillOf, groundOf, pageLook, shapePaint, strokeOf } from './paint';
+import { backgroundOf, groundOf, pageLook, shapePaint, strokeOf } from './paint';
 import { svgGeometry, svgSubpaths } from './svg-path';
 import { automaticColor, hasSlideField, richTextOf } from './text';
 
@@ -147,7 +148,7 @@ function decorationsOf(walk: Walk, master: XmlElement): Decoration[] {
     for (const drawing of drawingsIn(deck, odfElements(master))) {
         const placeholder = odfAttr(drawing, 'presentation:class');
         if (placeholder !== undefined && !FOOTERS.has(placeholder)) continue;
-        if (placeholder !== undefined || hasSlideField(drawing)) {
+        if (placeholder !== undefined || hasSlideField(drawing, walk.fields)) {
             decorations.push({ drawing });
             continue;
         }
@@ -305,14 +306,17 @@ function readShape(walk: Walk, shape: XmlElement, { box, skewed }: OnSlide, figu
     // What the canvas never draws loses nothing: a dropped outline's paint, a path's unpainted part.
     const lostIf = (drawn: boolean): Lost => (drawn ? lost : () => {});
     const fill = shapePaint(chain, styles, box, lostIf('kind' in figure || !!outline?.some((g) => g.filled)));
-    const paint = { fill: fillOf(fill), ...strokeOf(chain, styles, deck, holder === shape ? 'solid' : 'none') };
+    const paint = {
+        fill: fill ? serializeFill({ ...fill, style: 'solid' }) : NO_FILL,
+        ...strokeOf(chain, styles, deck, holder === shape ? 'solid' : 'none'),
+    };
     const read = readWords(walk, shape, holder, groundOf(fill) ?? ground);
     if (odfAttr(shape, 'presentation:class') === 'title') walk.title ||= read?.line ?? '';
     const painted = paint.fill !== NO_FILL || paint.strokeColor !== TRANSPARENT_COLOR;
     if (skewed && (painted || read)) lost('shapes-simplified');
     const turn = read ? textTurn(shape, chain) : 0;
     // LibreOffice grows a rectangle with its text, corners and all.
-    const grows = read && chain.property('style:graphic-properties', 'draw:auto-grow-height') === 'true';
+    const grows = read && graphic(chain, 'draw:auto-grow-height') === 'true';
     const isTextBox = grows && 'kind' in figure && figure.kind.type === 'rectangle';
     pushShape(walk, shape, {
         figure: isTextBox ? { kind: { ...figure.kind, autoFit: true } } : figure,
@@ -369,7 +373,7 @@ function readPicture(walk: Walk, frame: XmlElement, images: XmlElement[], placed
     const chain = chainOf(styles, frame);
     const { angle, flipH, crop } = readPictureLook(chain, placed, picture.natural);
     if (crop === null) deck.lost('crops-dropped', frame);
-    const opacity = readShare(chain.property('style:graphic-properties', 'draw:image-opacity')) ?? 1;
+    const opacity = readShare(graphic(chain, 'draw:image-opacity')) ?? 1;
     push(walk, {
         type: 'image',
         ...placed.box,

@@ -5,15 +5,15 @@
 import { mixOklab } from '@workspace/lib/background';
 import type { BackgroundFill, FillPaint } from '@workspace/lib/types/background';
 import type { Stroke } from '@workspace/lib/vector';
-import { DEG_TO_RAD, normalizeAngle, serializeFill } from '@workspace/lib/vector';
+import { DEG_TO_RAD, normalizeAngle } from '@workspace/lib/vector';
 import type { XmlElement } from '../../../core/xml';
 import type { CountedWarningCode, Lost } from '../../../document/transform/protocol';
 import type { ReadFill } from '../../../odf/drawing';
-import { readFill, readStroke } from '../../../odf/drawing';
+import { graphic, readFill, readStroke } from '../../../odf/drawing';
 import type { OdfName } from '../../../odf/odf';
 import { odfAttr, readLength, readShare } from '../../../odf/odf';
 import type { OdfStyles, StyleChain } from '../../../odf/styles';
-import { HAIRLINE_PX, NO_FILL, NO_STROKE } from '../elements';
+import { HAIRLINE_PX, NO_STROKE } from '../elements';
 import type { DeckWalk } from './package';
 
 const SIMPLER: ReadonlyMap<string, CountedWarningCode> = new Map([
@@ -27,7 +27,7 @@ const DEFAULT_FILL = '#729fcf';
 
 // What a shape in this box fills with, or undefined for nothing.
 export function shapePaint(chain: StyleChain, styles: OdfStyles, box: Size, lost: Lost): FillPaint | undefined {
-    const fill = readFill((...names) => chain.property('style:graphic-properties', ...names), styles);
+    const fill = readFill((...names) => graphic(chain, ...names), styles);
     return paintOf({ ...fill, kind: fill.kind ?? 'solid', color: fill.color ?? DEFAULT_FILL }, lost, box);
 }
 
@@ -49,10 +49,6 @@ function paintOf(
     const angle = Math.atan2(width * Math.sin(along), height * Math.cos(along)) / DEG_TO_RAD;
     const { from, to } = gradient;
     return { type: 'gradient', from, to, angle: normalizeAngle(Math.round(angle * 1000) / 1000) };
-}
-
-export function fillOf(paint: FillPaint | undefined): string {
-    return paint ? serializeFill({ ...paint, style: 'solid' }) : NO_FILL;
 }
 
 // The color a text without one of its own is read against: a gradient's is the one halfway.
@@ -86,10 +82,7 @@ export function backgroundOf(page: XmlElement, deck: DeckWalk): BackgroundFill |
     if (own.kind !== undefined && own.kind !== 'none') return backgroundIn(own, look, deck, (code) => lost(code, page));
     if (!master || look('presentation:background-visible') === 'false') return null;
     const named = pkg.masterStyles.chain('presentation', `${odfAttr(master, 'style:name')}-background`);
-    const looks: PageLook[] = [
-        pageLook(pkg.masterStyles, master),
-        (...names) => named.property('style:graphic-properties', ...names),
-    ];
+    const looks: PageLook[] = [pageLook(pkg.masterStyles, master), (...names) => graphic(named, ...names)];
     for (const look of looks) {
         const fill = readFill(look, pkg.masterStyles);
         if (fill.kind !== undefined) return backgroundIn(fill, look, deck, (code) => lost(code, master));

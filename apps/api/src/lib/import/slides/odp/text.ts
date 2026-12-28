@@ -9,7 +9,7 @@ import type { TextAlign, Textual, VerticalAlign } from '@workspace/lib/vector';
 import { SLIDES_STYLE_DEFAULTS } from '@workspace/lib/vector';
 import type { XmlElement } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
-import type { OdfName } from '../../../odf/odf';
+import { graphic } from '../../../odf/drawing';
 import { odfAttr, odfElements, odfName, readColor, readLength } from '../../../odf/odf';
 import type { OdfStyles, StyleChain } from '../../../odf/styles';
 import type { TextProperties } from '../../../odf/text';
@@ -129,21 +129,20 @@ export function richTextOf(
         property: (group, ...names) =>
             first?.map((link) => link.property(group, ...names)).find((value) => value !== undefined),
     };
-    const graphic = (...names: OdfName[]) => chain.property('style:graphic-properties', ...names);
     // LibreOffice sets text that names no side of its own by where its box puts it.
     const named = !['start', 'left', undefined].includes(
         paragraph.property('style:paragraph-properties', 'fo:text-align'),
     );
-    const boxed = named ? undefined : BOX_ALIGNS.get(graphic('draw:textarea-horizontal-align') ?? '');
+    const boxed = named ? undefined : BOX_ALIGNS.get(graphic(chain, 'draw:textarea-horizontal-align') ?? '');
     const inset = (side: 'left' | 'right') => {
-        const value = readLength(graphic(`fo:padding-${side}`, 'fo:padding'));
+        const value = readLength(graphic(chain, `fo:padding-${side}`, 'fo:padding'));
         return value !== undefined && value >= 0 ? value : DEFAULT_SIDE_INSET_PT;
     };
     return {
         text: {
             ...bodyText,
             textAlign: boxed ?? textAlignOf(paragraph) ?? 'left',
-            verticalAlign: VERTICAL_ALIGNS.get(graphic('draw:textarea-vertical-align') ?? '') ?? 'top',
+            verticalAlign: VERTICAL_ALIGNS.get(graphic(chain, 'draw:textarea-vertical-align') ?? '') ?? 'top',
             lineHeight: lineHeight(
                 paragraph.property('style:paragraph-properties', 'fo:line-height'),
                 deck.scale / bodyText.fontSize,
@@ -199,9 +198,7 @@ function listTag(level: XmlElement | undefined): ListTag | undefined {
     return odfAttr(level, 'style:num-format') ? 'ol' : undefined;
 }
 
-// The fields that show something of the slide they are on.
-const SLIDE_FIELDS = new Set(['text:page-number', 'presentation:footer', 'presentation:date-time']);
-
-export function hasSlideField(element: XmlElement): boolean {
-    return odfElements(element).some((child) => SLIDE_FIELDS.has(odfName(child) ?? '') || hasSlideField(child));
+// Whether a text in it shows one of the slide's fields.
+export function hasSlideField(element: XmlElement, fields: TextSource['fields']): boolean {
+    return odfElements(element).some((child) => fields.has(odfName(child) ?? '') || hasSlideField(child, fields));
 }
