@@ -18,6 +18,8 @@ export type Deck = {
     // Points per px.
     scale: number;
     automatic: StylePool;
+    // The styles others build on, which stand in styles.xml.
+    common: StylePool;
     // The fonts the runs name, each a face the part declares.
     fonts: Set<string>;
     images: PackageImages;

@@ -175,36 +175,52 @@ describe('text', () => {
         expect(xmlElements(box).map((child) => child.local)).toEqual(['list', 'p', 'enhanced-geometry']);
     });
 
-    // LibreOffice adds the level's lengths to the paragraph's, and PowerPoint reads the paragraph's alone.
-    test('the text of a list is indented by its paragraph, and the level hangs the marker before it', () => {
+    // LibreOffice adds the level's lengths to the paragraph's own and PowerPoint reads the paragraph's alone, so the first
+    // line hangs by a parent, which PowerPoint reads and LibreOffice doesn't add.
+    test('the text of a list is indented by its paragraph, and its marker hangs by the level and by a parent', () => {
         const html = '<ul><li><p>a</p><ol><li><p>b</p><p>c</p></li></ol></li></ul><p>d</p>';
-        const { content } = written([{ ...AT, type: 'rectangle', fontSize: 40, html }]);
-        const lengths = (name: string, group: string, ...properties: OdfName[]) => {
-            const style = all(content, group).find((style) => odfAttr(style, 'style:name') === name);
-            const [stated] = xmlElements(present(style, name)).flatMap((child) =>
-                odfName(child) === 'style:paragraph-properties' ? [child] : all(child, 'style:list-level-properties'),
+        const { zip, content } = written([
+            { ...AT, type: 'rectangle', fontSize: 40, html },
+            { ...AT, type: 'rectangle', fontSize: 40, color: '#ff0000', html: '<ul><li><p>e</p></li></ul>' },
+        ]);
+        const common = xmlElements(only(parsed(zip.read('styles.xml')), 'office:styles'));
+        const parents = common.filter((style) => odfAttr(style, 'style:family') === 'paragraph');
+        const indentOf = (style: XmlElement) => odfAttr(only(style, 'style:paragraph-properties'), 'fo:text-indent');
+        const paragraphs = all(content, 'text:p').map((paragraph) => {
+            const style = present(
+                all(content, 'style:style').find(
+                    (style) => odfAttr(style, 'style:name') === odfAttr(paragraph, 'text:style-name'),
+                ),
+                'the style',
             );
-            return properties.map((property) => odfAttr(stated, property));
-        };
-        const paragraphs = all(content, 'text:p').map((paragraph) =>
-            lengths(odfAttr(paragraph, 'text:style-name') ?? '', 'style:style', 'fo:margin-left', 'fo:text-indent'),
-        );
+            const parent = parents.find(
+                (parent) => odfAttr(parent, 'style:name') === odfAttr(style, 'style:parent-style-name'),
+            );
+            return [
+                odfAttr(only(style, 'style:paragraph-properties'), 'fo:margin-left'),
+                indentOf(style),
+                parent && indentOf(parent),
+            ];
+        });
         // A px is half a point, and a level is one and a half times the text.
         expect(paragraphs).toEqual([
-            ['30pt', '0pt'],
-            ['60pt', '0pt'],
-            ['60pt', '0pt'],
-            ['0pt', '0pt'],
+            ['30pt', undefined, '-15pt'],
+            ['60pt', undefined, '-30pt'],
+            ['60pt', '0pt', undefined],
+            ['0pt', '0pt', undefined],
+            ['30pt', undefined, '-15pt'],
         ]);
-        const hangs = all(content, 'text:list').map((list) =>
-            lengths(
-                odfAttr(list, 'text:style-name') ?? '',
-                'text:list-style',
-                'text:space-before',
-                'text:min-label-width',
-            ),
-        );
-        expect(hangs.map(([before, width]) => before === `-${width}`)).toEqual([true, true]);
+        // One for each length, whatever else differs.
+        expect(parents.length).toBe(2);
+        const hangs = all(content, 'text:list-style').map((list) => {
+            const [level] = all(list, 'style:list-level-properties');
+            return [odfAttr(level, 'text:space-before'), odfAttr(level, 'text:min-label-width')];
+        });
+        expect(hangs).toEqual([
+            ['-15pt', '15pt'],
+            ['-30pt', '30pt'],
+            ['-15pt', '15pt'],
+        ]);
     });
 
     test('a bullet is a character every font has, in the color and the size of its text', () => {

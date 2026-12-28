@@ -210,6 +210,7 @@ describe('text is the same after it', () => {
             'lists in each other',
             '<ul><li><p>a</p><ol><li><p>b</p></li><li><p>c</p></li></ol></li><li><p>d</p></li></ul><p>e</p>',
         ],
+        ['nine levels', `${'<ul><li><p>a</p>'.repeat(9)}${'</li></ul>'.repeat(9)}`],
         ['what looks like markup', '<p>&lt;b&gt; &amp; co</p>'],
     ])('%s', (_name, html) => {
         expect(trip({ ...SHAPE, ...text, type: 'rectangle', autoFit: true, html }).after).toMatchObject({ html });
