@@ -241,9 +241,8 @@ function testTimeoutArgs({ path, code }: SourceFile): number {
     return hits;
 }
 
-// A job one shared helper does, by the text its hand-built copy holds, and the files that may hold it. A row comes in
-// with the second copy a reader finds, once callers can import the helper. The raw text is read, as a pattern may name a
-// string.
+// A job one shared helper does, by the text its hand-built copy holds, and the files that may hold it. The raw text is
+// read, as a pattern may name a string.
 const ONE_JOB: readonly { id: string; label: string; pattern: RegExp; homes: readonly string[]; fix: string }[] = [
     {
         id: 'one-job-app-error',
@@ -404,7 +403,7 @@ const METRICS: readonly Metric[] = [
         count: ({ code }) =>
             [...code.matchAll(LIST_READ)].filter(([, names]) => LOADING_FLAG.test(names) && !FAILURE_FLAG.test(names))
                 .length,
-        fix: "Take the query's `error` too, or `isLoadingError` where what loaded before may stay on screen, and show it with the shared error state of @workspace/ui: an empty list says there is nothing. If a failure really changes nothing on screen, allow the file by hand in scripts/standards-baseline.json and say why in the commit.",
+        fix: 'Take `error` too, or `isLoadingError`, and show the shared error state of @workspace/ui. If a failure changes nothing on screen, allow the file by hand in scripts/standards-baseline.json and say why in the commit.',
     },
     {
         id: 'wrong-eigen-mime',
