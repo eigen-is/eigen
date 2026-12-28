@@ -67,8 +67,8 @@ const TRANSIENT_S3_CODES = new Set([
     'ConnectionClosed',
 ]);
 
-// Bun's S3Client never retries one of these requests, while a provider that sheds load answers the same request a second later. A
-// wait stops at the signal, and the last failure is what the caller sees.
+// Bun's S3Client never retries one of these requests, while a provider that sheds load answers the same request a
+// second later. A wait stops at the signal, and the last failure is what the caller sees.
 async function retryStorageRequest<T>(
     op: string,
     key: string,

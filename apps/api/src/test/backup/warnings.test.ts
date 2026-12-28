@@ -367,7 +367,7 @@ describe('Backup of a drive that holds no object at all', () => {
         const metadataPath = join(mountDir, PATHS.DRIVE.METADATA_DB);
         writeFileSync(metadataPath, '');
         await whileUnreadable(metadataPath, 'folder', async () => {
-            expect((await rejectionOf(snapshotInto(home))).message).toContain(`mount ${id} cannot be opened`);
+            expect((await rejectionOf(snapshotInto(home))).message).toContain(`mount ${id} cannot be read`);
         });
     });
 
