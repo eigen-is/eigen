@@ -598,11 +598,11 @@ describe('SCIM', () => {
             getAuthDrizzleDb().update(ssoProvider).set({ issuer }).where(eq(ssoProvider.providerId, id)).run();
         }
 
-        test('a POST links the account they sign in to when their address changed since', async () => {
+        test('a POST links the account they sign in to when their address changed since, whatever case the new one is in', async () => {
             const externalId = crypto.randomUUID();
             const ada = await memberBySso(externalId, freshAddress('ada'));
             const email = freshAddress('ada-new');
-            const sent = person(email, { externalId });
+            const sent = person(email.toUpperCase(), { externalId });
             expect(await scimJson(await scim('POST', '/Users', sent), 200)).toEqual({ ...sent, id: ada.id });
             expect(await getUserByEmail(email)).toBeNull();
         });
@@ -617,14 +617,14 @@ describe('SCIM', () => {
             expect((await getUserById(colleague.id))?.deactivatedAt).toBeNull();
         });
 
-        test('a PUT to an unused account they were linked to first is a 404, and the POST after it ends their own', async () => {
+        test('an inactive PUT to an unused account they were linked to first ends their own and is a 404, so the POST after it links theirs', async () => {
             const unused = await provisioned('ria');
             const externalId = crypto.randomUUID();
             const ria = await memberBySso(externalId, freshAddress('ria-before'));
             const sent = person(freshAddress('ria-now'), { externalId, active: false });
             await scimJson(await scim('PUT', `/Users/${unused.id}`, sent), 404);
-            expect(await scimJson(await scim('POST', '/Users', sent), 200)).toEqual({ ...sent, id: ria.id });
             expect((await getUserById(ria.id))?.deactivatedAt).toBeInstanceOf(Date);
+            expect(await scimJson(await scim('POST', '/Users', sent), 200)).toEqual({ ...sent, id: ria.id });
         });
 
         describe('a person linked to a colleague by an address both had', () => {
@@ -680,10 +680,12 @@ describe('SCIM', () => {
 
             const moved = await memberBySso(externalId, `liv@${second.domain}`, second.providerId);
             expect(await scimJson(await scim('POST', '/Users', sent), 200)).toEqual({ ...sent, id: moved.id });
+            const back = person(first.email, { externalId });
+            expect(await scimJson(await scim('POST', '/Users', back), 200)).toEqual({ ...back, id: first.id });
         });
 
         test.each(['POST', 'PUT', 'PATCH', 'DELETE'] as const)(
-            'an inactive %s ends their account on each of two domains, and nobody else is',
+            "an inactive %s ends their account on each of two domains, and nobody else's",
             async (method) => {
                 const externalId = crypto.randomUUID();
                 const second = await provenDomain();
