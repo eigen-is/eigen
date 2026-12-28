@@ -6,6 +6,7 @@ import {
     boxAttributes,
     clipAttribute,
     fillAttributes,
+    mirroredCrop,
     placedBox,
     placedPoint,
     readArrowhead,
@@ -124,6 +125,12 @@ describe('a crop', () => {
         const [, clip] = clipAttribute(crop, natural).match(/fo:clip="([^"]*)"/) ?? [];
         expect(readClip(clip, natural)).toEqual(crop);
         expect(clipAttribute(null, natural)).toBe('');
+    });
+
+    test('of a mirrored picture swaps the sides it is mirrored across', () => {
+        const crop = { l: 0.1, t: 0.2, r: 0.3, b: 0.4 };
+        expect(mirroredCrop(crop, { flipH: true, flipV: false })).toEqual({ l: 0.3, t: 0.2, r: 0.1, b: 0.4 });
+        expect(mirroredCrop(crop, { flipH: false, flipV: true })).toEqual({ l: 0.1, t: 0.4, r: 0.3, b: 0.2 });
     });
 });
 

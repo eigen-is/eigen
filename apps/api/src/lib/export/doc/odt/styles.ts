@@ -2,13 +2,15 @@
 // and an automatic one where a block stands where its named style doesn't fit, such as last in a list. LibreOffice's own
 // names are used where it has one, so its style list shows them and the reader knows a quote or a header cell again.
 
-import type { NormalStyle, TitleType } from '@workspace/lib/docs/eigendoc';
-import { twipsToPt } from '@workspace/lib/docs/eigendoc';
+import type { Border, NormalStyle, TitleType } from '@workspace/lib/docs/eigendoc';
+import { pxToPt, twipsToPt } from '@workspace/lib/docs/eigendoc';
 import { codeBlockStyleName } from '../../../document/code-block';
 import {
     BODY,
     boxSide,
+    CAPTION_LOOK,
     CODE_BLOCK_LOOK,
+    CODE_BLOCK_STYLE,
     CODE_LOOK,
     cssPt,
     HEADING_LOOKS,
@@ -24,6 +26,7 @@ import {
     twips,
 } from '../../../document/looks';
 import { proseValue } from '../../../document/prose-css';
+import { strokeResourcesXml } from '../../../odf/drawing';
 import { pt, styleNameOf } from '../../../odf/odf';
 import type { TextProperties } from '../../../odf/text';
 import { textPropertiesXml } from '../../../odf/text';
@@ -83,6 +86,11 @@ export function borderValue({ sz, color }: { sz: number; color: string }): strin
     return `${pt(sz / 8)} solid #${color}`;
 }
 
+// One of a cell or a text box, whose width is in px.
+export function pxBorder({ width, style, color }: Exclude<Border, 'none'>): string {
+    return `${pt(pxToPt(width))} ${style} ${color}`;
+}
+
 const CODE_BOX = [
     ` fo:background-color="#${CODE_BLOCK_LOOK.fill}"`,
     ...Object.entries(CODE_BLOCK_LOOK.borders).map(
@@ -92,7 +100,7 @@ const CODE_BOX = [
 
 // The kind of textblock a style is for. The level is a heading's and the language a code block's.
 export type Kind = {
-    type: 'paragraph' | 'heading' | TitleType | 'codeBlock' | 'horizontalRule' | 'spacer';
+    type: 'paragraph' | 'heading' | TitleType | 'codeBlock' | 'horizontalRule' | 'caption' | 'spacer';
     level: number;
     language?: string;
 };
@@ -100,6 +108,7 @@ export type Kind = {
 export const PARAGRAPH: Kind = { type: 'paragraph', level: 0 };
 const CODE_BLOCK: Kind = { type: 'codeBlock', level: 0 };
 export const HORIZONTAL_RULE: Kind = { type: 'horizontalRule', level: 0 };
+export const CAPTION: Kind = { type: 'caption', level: 0 };
 // Stands between two boxes that touch, which programs draw as one.
 export const SPACER: Kind = { type: 'spacer', level: 0 };
 
@@ -126,14 +135,15 @@ function doneStyle(normal: NormalStyle): NamedStyle {
 function ownStyle(kind: Kind, normal: NormalStyle): NamedStyle | undefined {
     if (kind.type === 'codeBlock') return codeStyle(kind.language);
     if (kind.type === 'spacer') return SPACER_STYLE;
+    if (kind.type === 'caption') return CAPTION_STYLE;
     return kind.type === 'horizontalRule' ? RULE_STYLE : displayStyle(kind, normal);
 }
 
 function codeStyle(language: string | undefined): NamedStyle {
     const { indent, before, after, line, sizePt, color } = CODE_BLOCK_LOOK;
     return {
-        name: language === undefined ? 'Code Block' : codeBlockStyleName(language),
-        parent: language === undefined ? 'Standard' : 'Code Block',
+        name: language === undefined ? CODE_BLOCK_STYLE : codeBlockStyleName(language),
+        parent: language === undefined ? 'Standard' : CODE_BLOCK_STYLE,
         look: { before, after, left: indent, right: indent, line, box: true },
         text: { font: CODE_LOOK.font, sizePt, color: `#${color}` },
     };
@@ -156,6 +166,14 @@ const SPACER_STYLE: NamedStyle = {
     parent: 'Standard',
     look: { before: 0, after: 0, line: SINGLE_LINE },
     text: HAIRLINE,
+};
+
+// The figure around it has the space below it.
+const CAPTION_STYLE: NamedStyle = {
+    name: 'Caption',
+    parent: 'Standard',
+    look: { before: twips(cssPt(proseValue('.eigen-prose figcaption', 'margin-top'), CAPTION_LOOK.sizePt)), after: 0 },
+    text: { sizePt: CAPTION_LOOK.sizePt, color: `#${CAPTION_LOOK.color}` },
 };
 
 function standardStyle(normal: NormalStyle): NamedStyle {
@@ -235,16 +253,30 @@ export function faceOf(context: Context, kind: Kind): Face {
     return { font, bold, italic };
 }
 
+// The space around a textblock where it stands, without what its container keeps below its last block.
+export function spacingOf(
+    context: Context,
+    kind: Kind,
+    own: Pick<OwnFormat, 'before' | 'after'>,
+): { before: number; after: number } {
+    const { look } = namedStyle(context, kind);
+    const plain = kind.type === 'paragraph';
+    // A heading keeps its own space in a list item, but takes none above where it opens its flow.
+    const opens = plain ? context.after !== undefined : kind.type === 'heading' && context.first;
+    return {
+        before: own.before ?? (opens ? 0 : look.before),
+        after: own.after ?? (plain ? context.after : undefined) ?? look.after,
+    };
+}
+
 // The name of the style a textblock takes, with what its own place, format or content changes.
 export function paragraphStyle(context: Context, kind: Kind, own: OwnFormat = {}): string {
-    const { quotes, closing, ends, after, list, indent, pkg } = context;
+    const { quotes, closing, ends, list, indent, pkg } = context;
     const named = namedStyle(context, kind);
-    const plain = kind.type === 'paragraph';
-    if (quotes > 1 || (quotes > 0 && !plain) || kind.language) pkg.ownStyles.set(named.name, namedStyleXml(named));
-    // A heading keeps its own space in a list item, but takes none above where it opens its flow.
-    const opens = plain ? after !== undefined : kind.type === 'heading' && context.first;
-    const before = own.before ?? (opens ? 0 : named.look.before);
-    const below = ends ? 0 : Math.max(own.after ?? (plain ? after : undefined) ?? named.look.after, closing);
+    if (quotes > 1 || (quotes > 0 && kind.type !== 'paragraph') || kind.language)
+        pkg.ownStyles.set(named.name, namedStyleXml(named));
+    const { before, after } = spacingOf(context, kind, own);
+    const below = ends ? 0 : Math.max(after, closing);
     const { left, right, firstLine, line, align = context.align } = own;
     const indented = left !== undefined || right !== undefined || firstLine !== undefined;
     const look: ParagraphLook = {
@@ -279,6 +311,7 @@ function namedStyleXml({ name, parent, next, outlineLevel, look, text }: NamedSt
 const OWN_KINDS: Kind[] = [
     CODE_BLOCK,
     HORIZONTAL_RULE,
+    CAPTION,
     SPACER,
     { type: 'title', level: 0 },
     { type: 'subtitle', level: 0 },
@@ -295,6 +328,7 @@ export function commonStylesXml(normal: NormalStyle, ownStyles: ReadonlyMap<stri
         quoteStyle(1, PARAGRAPH, normal),
         { ...cell, name: 'Table Contents' },
         { ...cell, name: 'Table Heading' },
+        { ...cell, name: 'Frame contents' },
     ];
     const code = textPropertiesXml({
         font: CODE_LOOK.font,
@@ -305,6 +339,7 @@ export function commonStylesXml(normal: NormalStyle, ownStyles: ReadonlyMap<stri
     const link = textPropertiesXml({ color: `#${LINK_LOOK.color}`, underline: LINK_LOOK.underline });
     return [
         PARAGRAPH_DEFAULTS,
+        strokeResourcesXml(),
         ...named.map(namedStyleXml),
         ...ownStyles.values(),
         ...[
@@ -315,8 +350,10 @@ export function commonStylesXml(normal: NormalStyle, ownStyles: ReadonlyMap<stri
             ([name = '', look]) =>
                 `<style:style style:name="${styleNameOf(name)}" style:display-name="${name}" style:family="text">${look}</style:style>`,
         ),
-        // Every picture's style has this parent, or LibreOffice takes a default of its own for what the style leaves out.
+        // Every picture's style has the first as its parent and every text box's the second, or LibreOffice takes a
+        // default of its own for what the style leaves out.
         '<style:style style:name="Graphics" style:family="graphic"/>',
+        '<style:style style:name="Frame" style:family="graphic"><style:graphic-properties draw:stroke="none" draw:fill="none" fo:border="none" fo:padding="0pt"/></style:style>',
     ].join('');
 }
 

@@ -8,7 +8,7 @@ import { solidFill } from '@workspace/lib/vector';
 import { MAX_DECOMPRESSED_BYTES } from '../../../../lib/core/zip';
 import type { EigendocBands } from '../../../../lib/document/doc';
 import { docSchema } from '../../../../lib/document/doc-schema';
-import { lossCounter, toTransferableText } from '../../../../lib/document/transform/protocol';
+import { lossCounter } from '../../../../lib/document/transform/protocol';
 import { writeOdt } from '../../../../lib/export/doc/odt/to-odt';
 import { readOdt } from '../../../../lib/import/doc/odt/from-odt';
 import { fileSample } from '../../../fixtures/odf-charts';
@@ -89,6 +89,12 @@ const figure = (attrs: JSONContent['attrs']): JSONContent => ({
     content: [{ type: 'figure', attrs: { mediaName: 'image1.png', width: 200, height: 100, ...attrs } }],
 });
 
+const layer = (attrs: JSONContent['attrs'], ...content: JSONContent[]): JSONContent => ({
+    type: 'textBox',
+    attrs: { id: 'a', width: 180, ...attrs },
+    content,
+});
+
 const doc = (...content: JSONContent[]): JSONContent => {
     const node = docSchema().nodeFromJSON({ type: 'doc', content });
     node.check();
@@ -100,7 +106,10 @@ const number = (kind: 'page' | 'pages'): JSONContent => ({ type: 'pageNumber', a
 
 function roundTrip(json: JSONContent, bands: EigendocBands = {}, page: PageSetup = DEFAULT_PAGE_SETUP) {
     const { lost, warnings } = lossCounter();
-    const png = toTransferableText('png');
+    // The start of a PNG of 400 by 200, which is all a crop needs.
+    const png = Uint8Array.from(
+        Buffer.from('89504e470d0a1a0a0000000d4948445200000190000000c80806000000', 'hex'),
+    ).buffer;
     const file = writeOdt(
         { json, bands, page, style: DEFAULT_NORMAL_STYLE },
         {
@@ -113,7 +122,9 @@ function roundTrip(json: JSONContent, bands: EigendocBands = {}, page: PageSetup
     // The import names a picture itself.
     const names = new Map(read.media.map(({ name }) => [name, 'image1.png']));
     const named = (node: { toJSON: () => JSONContent }): JSONContent =>
-        JSON.parse(JSON.stringify(node.toJSON(), (_key, value) => names.get(value) ?? value));
+        JSON.parse(
+            JSON.stringify(node.toJSON(), (key, value) => (key === 'id' && value ? 'a' : (names.get(value) ?? value))),
+        );
     return {
         doc: named(read.doc),
         bands: Object.fromEntries(Object.entries(read.bands).map(([root, band]) => [root, named(band)])),
@@ -348,6 +359,71 @@ test.each<[string, JSONContent[]]>([
     [
         'pictures at every side, with their alternative text',
         [figure({ alt: 'A <b> & "c"' }), figure({ alignment: 'left' }), figure({ alignment: 'right', width: 90 })],
+    ],
+    [
+        'a picture cropped and mirrored each way',
+        [
+            figure({ crop: '0.25 0 0.1 0.5' }),
+            figure({ flipH: true, crop: '0.25 0 0.1 0.5' }),
+            figure({ flipV: true, crop: '0.25 0 0.1 0.5' }),
+            figure({ flipH: true, flipV: true }),
+        ],
+    ],
+    [
+        'captions, in the flow and beside the text',
+        [
+            figure({ caption: 'One\ntwo', alignment: 'left' }),
+            figure({ caption: 'Three' }),
+            p(
+                {
+                    type: 'figure',
+                    attrs: { mediaName: 'image1.png', width: 90, height: 45, layout: 'wrap-right', caption: 'c' },
+                },
+                'a',
+            ),
+            ul(li(figure({ caption: 'd', width: 90, height: 45, alignment: 'right' }))),
+        ],
+    ],
+    [
+        'what floats beside, over and under the text, in a heading, a list and a quote',
+        [
+            ...['wrap-left', 'wrap-right'].map((layout) => {
+                const [picture] = figure({ layout, width: 90, height: 45 }).content ?? [];
+                return p({ ...picture }, 'a');
+            }),
+            {
+                ...p({ ...figure({ layout: 'front', offsetX: 300, offsetY: -20 }).content?.[0] }, 'a'),
+                attrs: { spaceBefore: 30, indentLeft: 36 },
+            },
+            h(1, { ...figure({ layout: 'behind', offsetX: -30, offsetY: 12 }).content?.[0] }, text('b')),
+            ul(
+                li(p({ ...figure({ layout: 'front', offsetX: 40, offsetY: 5 }).content?.[0] }, 'c')),
+                li(p({ ...figure({ layout: 'wrap-left' }).content?.[0] }, 'd')),
+            ),
+            quote(p({ ...figure({ layout: 'behind', offsetX: 0, offsetY: 0 }).content?.[0] }, 'e')),
+        ],
+    ],
+    [
+        'text boxes of every look, in every place',
+        [
+            p(
+                layer(
+                    {
+                        alignment: 'left',
+                        height: 90,
+                        fill: '#ffeedd',
+                        outline: '2px dashed #c00000',
+                        verticalAlign: 'middle',
+                    },
+                    p('a'),
+                    p(),
+                ),
+            ),
+            p(layer({ rounded: true, fill: '#ffeedd', height: 200, alignment: 'right' }, p('b', text('c', 'bold')))),
+            p(layer({ layout: 'wrap-right', outline: '3px double #00aa00', paddingX: 20, paddingY: 0 }, p('d')), 'e'),
+            p(layer({ layout: 'front', offsetX: 330, offsetY: 60 }, figure({ width: 90, height: 45 }), p('f')), 'g'),
+            table([td(p(layer({ outline: '1px solid #000000' }, p('h'))))]),
+        ],
     ],
     [
         'charts at every side',

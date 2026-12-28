@@ -114,7 +114,11 @@ describe('what a quoted paragraph anchors stands in its quote', () => {
     test.each([
         ['a note', note('<text:p>n</text:p>'), 'p[n]'],
         ['a list in a note', note(LINES), 'ul[li[p[n]]]'],
-        ['a text box', frame('<draw:text-box><text:p>n</text:p></draw:text-box>'), 'p[n]'],
+        [
+            'the text of a grouped box',
+            `<draw:g>${frame('<draw:text-box><text:p>n</text:p></draw:text-box>')}<draw:line/></draw:g>`,
+            'p[n]',
+        ],
         ['the line a missing picture leaves', frame('<draw:image xlink:href="gone.png"/>'), 'p[Picture not imported]'],
     ])('%s', (_name, anchored, shape) => {
         const body = p('Quotations', `a${anchored}`) + p('Quotations', 'b');

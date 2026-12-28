@@ -214,6 +214,15 @@ describe('nesting', () => {
     });
 });
 
+test.each([
+    ['in a paragraph', (pictures: string) => `<text:p>${pictures}</text:p>`],
+    ['in the body itself', (pictures: string) => `<draw:a>${pictures}</draw:a>`],
+])('more than 50,000 pictures %s are refused', (_name, body) => {
+    const files = [{ name: 'a.png', data: 'png' }];
+    const picture = '<draw:frame><draw:image xlink:href="a.png"/></draw:frame>';
+    expect(refusalOf({ files, body: body(picture.repeat(50_001)) })).toEqual(TOO_LARGE);
+});
+
 describe('files that are no odt', () => {
     test.each<[string, Uint8Array, [number, string]]>([
         ['no zip', Buffer.from('hello'), INVALID],

@@ -5,14 +5,10 @@
 
 import type { JSONContent } from '@tiptap/core';
 import { readHexColor } from '@workspace/lib/constants/colors';
-import type { BorderStyle, FigureFrameAttrs, TextBoxEdit } from '@workspace/lib/docs/eigendoc';
+import type { BorderStyle, FigureFrameAttrs } from '@workspace/lib/docs/eigendoc';
 import {
     borderValue,
     fitBorderPx,
-    flattenNestedStories,
-    isStoryNode,
-    MAX_TEXT_BOX_PADDING,
-    newStoryId,
     readTextBoxSide,
     TEXT_BOX_DEFAULT_WIDTH,
     TEXT_BOX_INSET,
@@ -28,16 +24,13 @@ import {
 } from '../../../ooxml/drawingml';
 import { A_NS, EMU_PER_PX, V_NS, W10_NS, WPS_NS } from '../../../ooxml/ooxml';
 import { hexColor, isFill } from '../colors';
+import { floatSide } from '../figures';
+import type { BoxLook } from '../text-boxes';
+import { meanPadding, textBoxNode } from '../text-boxes';
 import type { Item } from './assemble';
 import { buildBlocks } from './assemble';
-import { descendants, extentOf, floatSide, loneGraphic, roundedInt, vmlPx, vmlStyle } from './package';
+import { descendants, extentOf, loneGraphic, roundedInt, vmlPx, vmlStyle } from './package';
 import type { Reader, Scope } from './paragraphs';
-import { storyParagraphs } from './paragraphs';
-
-// The look a box draws in, read off a wps shape or a VML one. A width is null where the shape gives none.
-type BoxLook = Required<
-    Pick<TextBoxEdit, 'height' | 'fill' | 'outline' | 'paddingX' | 'paddingY' | 'verticalAlign' | 'rounded'>
-> & { width: number | null };
 
 // VML's v-text-anchor names the line first, as in middle-center: only that word is the box's vertical alignment.
 const VML_TEXT_ANCHORS = new Map<string, BoxLook['verticalAlign']>([
@@ -101,7 +94,7 @@ export function readTextBox(
         verticalAlign: boxAlign(bodyPr && xmlAttr(bodyPr, '', 'anchor')),
         rounded: preset === 'roundRect',
     };
-    return textBoxNode(reader, items, look, layout, simplified);
+    return textBoxNode(buildBlocks(items), look, layout, simplified, reader.lost);
 }
 
 // The width a wps box is stored at, and draws at: its extent's, capped at `room` and held between a box's least and
@@ -174,7 +167,7 @@ export function readVmlTextBox(
         verticalAlign: VML_TEXT_ANCHORS.get((css.get('v-text-anchor') ?? '').split('-')[0] ?? '') ?? null,
         rounded: shape.local === 'roundrect',
     };
-    return textBoxNode(reader, items, look, layout, false);
+    return textBoxNode(buildBlocks(items), look, layout, false, reader.lost);
 }
 
 // A VML color as #rrggbb, from a hex or a CSS name, without the theme slot Word writes after it, as in `black [3213]`.
@@ -182,38 +175,6 @@ export function readVmlTextBox(
 function vmlColor(value: string): string | null {
     const [, color = ''] = /^(#?\w+)(?:\s+\[\d+\])?$/.exec(value.trim().toLowerCase()) ?? [];
     return color === 'transparent' ? null : readHexColor(Bun.color(color, 'hex'));
-}
-
-// The box's paragraphs, read as a note's: a list's, a heading's or a table's become paragraphs and a nested box or note
-// its text, the box counted once with whatever its shape `simplified`.
-function textBoxNode(
-    reader: Reader,
-    items: Item[],
-    look: BoxLook,
-    layout: FigureFrameAttrs,
-    simplified: boolean,
-): JSONContent | null {
-    const blocks = buildBlocks(items);
-    const paragraphs = blocks.flatMap(storyParagraphs);
-    if (
-        simplified ||
-        blocks.some((block) => block.type !== 'paragraph') ||
-        paragraphs.some((paragraph) => paragraph.content?.some((node) => isStoryNode(node.type)))
-    )
-        reader.lost('text-simplified');
-    const shows = paragraphs.some((paragraph) => (paragraph.content ?? []).length > 0);
-    if (!shows && !look.fill && !look.outline) return null;
-    return flattenNestedStories({
-        type: 'textBox',
-        attrs: {
-            id: newStoryId(),
-            ...layout,
-            ...look,
-            width: readTextBoxSide(look.width) ?? undefined,
-            height: readTextBoxSide(look.height),
-        } satisfies TextBoxEdit & { id: string },
-        content: paragraphs.length > 0 ? paragraphs : [{ type: 'paragraph' }],
-    });
 }
 
 // The shape's own fill, else its style's: a gradient's first stop, none for a:noFill.
@@ -273,12 +234,4 @@ function insets(bodyPr: XmlElement | undefined): Pick<BoxLook, 'paddingX' | 'pad
         paddingX: meanPadding(side('lIns'), side('rIns'), TEXT_BOX_INSET.x),
         paddingY: meanPadding(side('tIns'), side('bIns'), TEXT_BOX_INSET.y),
     };
-}
-
-// A pair of insets as one padding: none where both are unset or the mean is Word's own. Each side is halved before
-// the two are added, so two lengths near the largest number never add up past it.
-function meanPadding(a: number | null, b: number | null, word: number): number | null {
-    if (a === null && b === null) return null;
-    const mean = Math.min(MAX_TEXT_BOX_PADDING, Math.max(0, (a ?? b ?? 0) / 2 + (b ?? a ?? 0) / 2));
-    return Math.abs(mean - word) < 0.01 ? null : mean;
 }

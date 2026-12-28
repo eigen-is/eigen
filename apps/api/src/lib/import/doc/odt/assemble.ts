@@ -6,6 +6,7 @@
 import type { JSONContent } from '@tiptap/core';
 import { twipsToPt } from '@workspace/lib/docs/eigendoc';
 import { QUOTE_LOOK, untypedListType } from '../../../document/looks';
+import { inlineText } from '../figures';
 import type { ListLevel } from './numbering';
 
 // `level` counts from 1. Each item holds the blocks of its own flow, and `done` says of each whether it is, in a list of
@@ -18,8 +19,9 @@ export type ListBlock = ListLevel & {
     done?: boolean[];
 };
 type Quoted = { node?: JSONContent; quote: number };
-// `task` is a paragraph that opens with a checkbox, and whether it is checked.
-export type ParagraphBlock = { kind: 'block'; node: JSONContent; quote: number; task?: boolean };
+// `task` is a paragraph that opens with a checkbox, and whether it is checked, and `caption` one that captions the picture
+// it shares a frame with.
+export type ParagraphBlock = { kind: 'block'; node: JSONContent; quote: number; task?: boolean; caption?: boolean };
 // `spacer` is what a file holds to keep two quotes or two code blocks apart, and no node.
 export type Block = ParagraphBlock | ListBlock | { kind: 'spacer'; quote: number };
 
@@ -95,6 +97,23 @@ export function placeTable(nodes: JSONContent[], marginPt: number, into: Block[]
     const depth = Math.max(0, around + Math.floor((marginPt - text + 1) / QUOTE_INDENT_PT));
     const quote = Math.min(quoteOf(flow.at(-1)), depth);
     for (const node of nodes) flow.push({ kind: 'block', node, quote });
+}
+
+// Whether a block shows something.
+export const isFilled = (block: Block) =>
+    block.kind === 'list' || (block.kind === 'block' && !!block.node.content?.length);
+
+// A caption is text alone, so a line with a picture or a page number is none.
+export const isCaptionText = (inlines: JSONContent[]): boolean =>
+    inlines.every(({ type }) => type === 'text' || type === 'hardBreak');
+
+// What blocks that are all captions say, a line for each.
+export function captionOf(blocks: Block[]): string | undefined {
+    const lines = blocks.map((block) => {
+        const inlines = (block.kind === 'block' && block.caption && block.node.content) || undefined;
+        return inlines && isCaptionText(inlines) ? inlineText(inlines) : undefined;
+    });
+    return lines.length > 0 && !lines.includes(undefined) ? lines.join('\n') : undefined;
 }
 
 // How deep a block stands in quotes, a list as its first block does.

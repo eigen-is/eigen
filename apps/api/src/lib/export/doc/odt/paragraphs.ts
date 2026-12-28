@@ -32,11 +32,13 @@ import type { StylePool } from '../../../odf/style-pool';
 import { textXml } from '../../../odf/text';
 import type { PackageImages } from '../../export-image';
 import type { Faces } from '../font-files';
+import { isInFlow } from './drawings';
 import { checkboxXml, listOf } from './numbering';
 import { inlinesXml, spanXml } from './runs';
 import type { Kind, OwnFormat } from './styles';
-import { faceOf, HORIZONTAL_RULE, PARAGRAPH, paragraphStyle, SPACER } from './styles';
+import { faceOf, HORIZONTAL_RULE, PARAGRAPH, paragraphStyle, SPACER, spacingOf } from './styles';
 import { tableOf } from './tables';
+import { isHanging } from './text-boxes';
 
 type Package = {
     normal: NormalStyle;
@@ -79,8 +81,11 @@ export type Context = {
     next?: string;
     // The list level that holds it, from 1, and where that level's text starts.
     list?: { level: number; text: number };
-    // The style a table cell gives its paragraphs, unless they are in a done task.
-    cell?: 'Table Contents' | 'Table Heading';
+    // The style a table cell or a frame gives its paragraphs, unless they are in a done task.
+    cell?: 'Table Contents' | 'Table Heading' | 'Frame contents';
+    // The paper's width in px, which a figure in front of or behind the text may take. None where nothing stands there,
+    // such as in a header, a cell or a text box.
+    positions?: number;
     // The alignment that cell gives a paragraph that states none.
     align?: OwnFormat['align'];
     done?: boolean;
@@ -209,19 +214,58 @@ function textblockOf(node: JSONContent, context: Context): Block[] {
     const kind = kindOf(node);
     const { type, level } = kind;
     const sizePt = type === 'paragraph' ? undefined : ownTextLook(type, level, context.pkg.normal, false)?.sizePt;
-    // Before what it holds, whose blocks have styles too.
-    const style = paragraphStyle(context, kind, { ...formatOf(node, context), ...figureLook(content) });
-    const { xml, after } = inlinesXml(content, context, {
-        italic: !!nodeLook(type, level).italic,
-        sizePt,
-        face: faceOf(context, kind),
-    });
+    const look = { node, italic: !!nodeLook(type, level).italic, sizePt, face: faceOf(context, kind) };
     const checkbox = context.first && context.checkbox !== undefined ? checkboxXml(context.checkbox, context) : '';
-    const block =
-        type === 'heading'
-            ? `<text:h text:style-name="${style}" text:outline-level="${level}">${xml}</text:h>`
-            : paragraphXml(style, checkbox + xml);
-    return [{ xml: block }, ...after];
+    const format = formatOf(node, context);
+    const { before, after: below } = spacingOf(context, kind, format);
+    const pieces = piecesOf(content, context);
+    // A heading that a figure splits is one in the navigator.
+    const headed = type === 'heading' ? pieces.findIndex((piece) => !frameInFlow(piece, context)) : -1;
+    return pieces.flatMap((piece, index) => {
+        const [first, last] = [index === 0, index === pieces.length - 1];
+        const figure = frameInFlow(piece, context);
+        // The pieces share the space around the textblock, with none between them, and its first line its indent. The
+        // style comes before what the piece holds, whose blocks have styles too.
+        const style = paragraphStyle(
+            { ...context, closing: last ? context.closing : 0, ends: last && context.ends },
+            figure ? (isHanging(figure) ? SPACER : PARAGRAPH) : kind,
+            {
+                ...format,
+                ...(!first && { firstLine: undefined }),
+                ...(figure && figureLook(figure)),
+                before: first ? before : 0,
+                after: last ? below : 0,
+            },
+        );
+        const { xml, after } = inlinesXml(piece, context, look);
+        const block =
+            index === headed
+                ? `<text:h text:style-name="${style}" text:outline-level="${level}">${xml}</text:h>`
+                : paragraphXml(style, (first ? checkbox : '') + xml);
+        return [{ xml: block }, ...after];
+    });
+}
+
+const isFrameInFlow = ({ type, attrs }: JSONContent, context: Context) =>
+    isFigureFrameNode(type) && isInFlow(readFigureFrameAttrs(attrs ?? {}), context);
+
+const frameInFlow = (piece: JSONContent[], context: Context) => piece.find((node) => isFrameInFlow(node, context));
+
+// The paragraphs that write a textblock: a figure in the flow has one of its own, as the editor gives it a line. What
+// floats beside or over the text stays with the text, or goes with the figure where there is none.
+function piecesOf(content: JSONContent[], context: Context): JSONContent[][] {
+    const pieces: JSONContent[][] = [];
+    const piece: JSONContent[] = [];
+    for (const node of content) {
+        if (isFrameInFlow(node, context)) {
+            if (!piece.every(({ type }) => isFigureFrameNode(type))) pieces.push(piece.splice(0));
+            pieces.push([...piece.splice(0), node]);
+        } else piece.push(node);
+    }
+    const last = pieces.at(-1);
+    if (last && piece.every(({ type }) => isFigureFrameNode(type))) for (const node of piece) last.push(node);
+    else pieces.push(piece);
+    return pieces;
 }
 
 function kindOf({ type, attrs }: JSONContent): Kind {
@@ -257,11 +301,8 @@ function formatOf(node: JSONContent, { quotes, after, cell, list, first }: Conte
     };
 }
 
-// A paragraph that holds figures alone is aligned as the first one is, on a line no taller than they are.
-function figureLook(content: JSONContent[]): OwnFormat | undefined {
-    const shown = content.filter((node) => node.type !== 'text' || node.text?.trim());
-    const [figure] = shown;
-    if (!figure || shown.some(({ type }) => !isFigureFrameNode(type))) return undefined;
-    const { alignment } = figurePlacement(readFigureFrameAttrs(figure.attrs ?? {}));
-    return { line: SINGLE_LINE, align: ALIGNMENTS.get(alignment) };
+// A figure's line is no taller than it is, and starts where the paragraph does.
+function figureLook({ attrs }: JSONContent): OwnFormat {
+    const { alignment } = figurePlacement(readFigureFrameAttrs(attrs ?? {}));
+    return { line: SINGLE_LINE, align: ALIGNMENTS.get(alignment), firstLine: undefined };
 }

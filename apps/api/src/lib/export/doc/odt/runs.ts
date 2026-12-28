@@ -1,6 +1,6 @@
 // The odt writer's text: a textblock's inline nodes as OpenDocument text, each look a span in an automatic style and
-// each link one text:a around the text that shares it. What stands in a line in Eigen but holds blocks, such as a text
-// box, gives them back to stand after the paragraph.
+// each link one text:a around the text that shares it. What stands in a line in Eigen but holds blocks and has no form
+// yet, a footnote, gives them back to stand after the paragraph.
 
 import type { JSONContent } from '@tiptap/core';
 import { readPageNumberKind } from '@workspace/lib/docs/eigendoc';
@@ -14,15 +14,16 @@ import { PAGE_NUMBER_FIELDS, textPropertiesXml, textXml } from '../../../odf/tex
 import { addFace } from '../font-files';
 import { exportedLink } from '../links';
 import { highlightFill, storedTextStyle } from '../marks';
-import { chartXml, figureXml } from './drawings';
+import { figureXml } from './drawings';
 import type { Block, Context } from './paragraphs';
 import { blocksOf } from './paragraphs';
 import type { Face } from './styles';
 import { CODE_STYLE, LINK_STYLE, VISITED_LINK_STYLE } from './styles';
+import { textBoxXml } from './text-boxes';
 
 // What the textblock around the text decides: whether it draws italic by itself, where the italic mark draws upright,
-// a heading's or a title's size, which sizes the code in it, and the face it draws in.
-export type TextblockLook = { italic: boolean; sizePt: number | undefined; face: Face };
+// a heading's or a title's size, which sizes the code in it, and the face it draws in. `node` is that textblock.
+export type TextblockLook = { node: JSONContent; italic: boolean; sizePt: number | undefined; face: Face };
 
 export function inlinesXml(
     nodes: JSONContent[],
@@ -54,8 +55,8 @@ export function inlinesXml(
         }
         collapsing = true;
         if (node.type === 'hardBreak') return '<text:line-break/>';
-        if (node.type === 'figure') return figureXml(node, context, after);
-        if (node.type === 'chart') return chartXml(node, context, after);
+        if (node.type === 'figure' || node.type === 'chart') return figureXml(node, textblock.node, context);
+        if (node.type === 'textBox') return textBoxXml(node, textblock.node, context);
         context.pkg.lost('blocks-flattened');
         for (const block of blocksOf(node.content ?? [], context)) after.push(block);
         return '';

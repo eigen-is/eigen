@@ -4,7 +4,8 @@
 
 import type { EigenFont } from '@workspace/lib/constants/fonts';
 import type { BorderStyle, PageNumberKind } from '@workspace/lib/docs/eigendoc';
-import { MAX_HEADING_LEVEL, ptToTwips, pxToPt, readTocLevels } from '@workspace/lib/docs/eigendoc';
+import { MAX_HEADING_LEVEL, pxToPt, readTocLevels } from '@workspace/lib/docs/eigendoc';
+import { CODE_BLOCK_STYLE, untypedListType } from '../document/looks';
 
 // The prefix of WordprocessingML's content types.
 export const WML = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
@@ -27,7 +28,7 @@ export const STYLE_NAMES = {
     Title: 'Title',
     Subtitle: 'Subtitle',
     Quote: 'Quote',
-    CodeBlock: 'Code Block',
+    CodeBlock: CODE_BLOCK_STYLE,
     Caption: 'caption',
     HorizontalRule: 'Horizontal Rule',
     PageBreak: 'Page Break',
@@ -84,6 +85,11 @@ export const LIST_FORMATS = new Map([
 ]);
 
 export const LIST_TYPES = new Map([...LIST_FORMATS].map(([type, format]) => [format, type]));
+
+// The numFmt of a list that stores no type, `numbered` lists deep.
+export function untypedListFormat(numbered: number): string {
+    return LIST_FORMATS.get(untypedListType(numbered)) ?? 'decimal';
+}
 
 // ── Formatting ─────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -184,8 +190,6 @@ export const NO_STORED_WIDTH = 'nil';
 export const NOTE_SEPARATORS = ['separator', 'continuationSeparator', 'continuationNotice'] as const;
 
 // ── Units ───────────────────────────────────────────────────────────────────────────────────────────────────────
-
-export const TWIPS_PER_PX = ptToTwips(pxToPt(1));
 
 // A border's w:sz counts in eighths of a point.
 export const BORDER_EIGHTHS_PER_PX = pxToPt(1) * 8;
