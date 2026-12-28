@@ -10,6 +10,7 @@ import { NUMBER_FORMATS, pt } from '../../../odf/odf';
 import type { Block, Context } from './paragraphs';
 import { blocksOf, flowXml } from './paragraphs';
 import { spanXml } from './runs';
+import { faceOf, PARAGRAPH } from './styles';
 
 // A list style defines ten levels; a list nested deeper indents no further.
 const LEVELS = 10;
@@ -17,6 +18,7 @@ const LEVELS = 10;
 // Below a numbered list that another one follows.
 const RUNS_ON = proseTwips('.eigen-prose ol:has(+ ol)', 'margin-bottom');
 const ITEM_AFTER = proseTwips('.eigen-prose li', 'margin-bottom');
+const TASK_AFTER = proseTwips('.eigen-prose ul[data-type="taskList"] li', 'margin-bottom');
 
 export function listOf(node: JSONContent, context: Context): Block[] {
     const { list: outer, indent, numbered, closing, next } = context;
@@ -33,7 +35,7 @@ export function listOf(node: JSONContent, context: Context): Block[] {
         indent: text,
         list: { level, text },
         numbered: numbered + (ordered ? 1 : 0),
-        after: ITEM_AFTER,
+        after: tasks ? TASK_AFTER : ITEM_AFTER,
     };
     // Only an outermost list has a margin of its own.
     const margin = ordered && next === 'orderedList' ? RUNS_ON : BLOCK_MARGINS[ordered ? 'ol' : 'ul'];
@@ -82,10 +84,10 @@ const ITEMS = new Set(['listItem', 'taskItem']);
 
 // LibreOffice's checkbox, which a click changes, and the glyph it draws for every other program. The tab sets the text
 // where the list's other lines start. The line through a done task starts at its text.
-export function checkboxXml(checked: boolean, pkg: Context['pkg']): string {
+export function checkboxXml(checked: boolean, context: Context): string {
     const { checked: on, unchecked: off } = CHECKBOX_GLYPHS;
     const xml = `<loext:content-control loext:checkbox="true" loext:checked="${checked}" loext:checked-state="${on}" loext:unchecked-state="${off}">${checked ? on : off}</loext:content-control><text:tab/>`;
-    return checked ? spanXml(xml, { strike: false }, pkg) : xml;
+    return checked ? spanXml(xml, { strike: false }, context.pkg, faceOf(context, PARAGRAPH)) : xml;
 }
 
 // `base` is where the first level's label starts, in twips. No type is a bullet, and an empty one draws no label.

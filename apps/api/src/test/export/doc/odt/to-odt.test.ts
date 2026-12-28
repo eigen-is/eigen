@@ -23,6 +23,7 @@ type Written = {
     styles: XmlElement;
     settings: XmlElement;
     files: string[];
+    fonts: string[];
     warnings: TransformWarning[];
 };
 
@@ -47,6 +48,7 @@ function write(
         styles: part('styles.xml'),
         settings: part('settings.xml'),
         files: zip.names().filter((name) => name.startsWith('Pictures/')),
+        fonts: zip.names().filter((name) => name.startsWith('Fonts/')),
         warnings: warnings(),
     };
 }
@@ -186,6 +188,38 @@ test('every style the file names is in it', () => {
 
 // Word and Google Docs hang a quote's bar and the space beside it, 13.25 pt, left of the paragraph's margin, and
 // LibreOffice does with its InvertBorderSpacing.
+describe('the fonts the file carries', () => {
+    const marked = (value: string, ...marks: JSONContent[]): JSONContent => ({
+        type: 'text',
+        text: value,
+        marks: marks.flatMap(({ type, attrs }) => (type ? [{ type, attrs }] : [])),
+    });
+    const quote = (...content: JSONContent[]): JSONContent => ({ type: 'blockquote', content });
+    const paragraph = (...content: JSONContent[]): JSONContent => ({ type: 'paragraph', content });
+
+    test.each<[string, JSONContent, string[]]>([
+        ['plain text', paragraph(text('a')), []],
+        ['bold', paragraph(marked('a', { type: 'bold' })), ['Inter-Bold']],
+        ['a quote draws italic', quote(paragraph(text('a'))), ['Inter-Italic']],
+        ['bold in a quote', quote(paragraph(marked('a', { type: 'bold' }))), ['Inter-BoldItalic']],
+        ['code in a line', paragraph(marked('a', { type: 'code' })), ['JetBrainsMono-Regular']],
+        [
+            'a font of its own, without a bold file',
+            paragraph(marked('a', { type: 'bold' }, { type: 'textStyle', attrs: { fontFamily: 'Excalifont' } })),
+            ['Excalifont-Regular'],
+        ],
+        ['a mark on no text', paragraph(marked('', { type: 'bold' })), []],
+    ])('%s', (_, block, faces) => {
+        const written = write([block]);
+        const expected = ['Inter-Regular', ...faces].map((face) => `Fonts/${face}.ttf`).toSorted();
+        expect(written.fonts.toSorted()).toEqual(expected);
+        for (const part of [written.content, written.styles]) {
+            const named = all(part, 'svg:font-face-uri').map((uri) => odfAttr(uri, 'xlink:href') ?? '');
+            expect(named.toSorted()).toEqual(expected);
+        }
+    });
+});
+
 describe('the margin of a quote is where its text starts', () => {
     const item = (...content: JSONContent[]) => ({ type: 'listItem', content });
     const quote = (...content: JSONContent[]) => ({ type: 'blockquote', content });
@@ -242,7 +276,7 @@ test('a space after a break is an element, as a program may drop a plain one', (
 });
 
 // LibreOffice reads a setting the file leaves out as its first versions behaved, so each one missing moves text.
-test('LibreOffice is told of the spacings and the borders that are not its own, and the rest as in a new document', () => {
+test('LibreOffice is told of the spacings, borders, tabs and fonts that are not its own, and the rest as in a new document', () => {
     const items = all(write([p('a')]).settings, 'config:config-item');
     expect(Object.fromEntries(items.map((item) => [odfAttr(item, 'config:name'), textOf(item)]))).toEqual({
         AddParaTableSpacing: 'false',
@@ -256,6 +290,7 @@ test('LibreOffice is told of the spacings and the borders that are not its own, 
         DoNotJustifyLinesWithManualBreak: 'false',
         DoNotResetParaAttrsForNumFont: 'false',
         DropCapPunctuation: 'true',
+        EmbedOnlyUsedFonts: 'true',
         EmptyDbFieldHidesPara: 'true',
         FootnoteInColumnToPageEnd: 'true',
         HyphenateURLs: 'false',
@@ -267,6 +302,7 @@ test('LibreOffice is told of the spacings and the borders that are not its own, 
         SmallCapsPercentage66: 'false',
         SubtractFlysAnchoredAtFlys: 'false',
         TabOverflow: 'true',
+        TabsRelativeToIndent: 'false',
         UnxForceZeroExtLeading: 'false',
         UseFormerLineSpacing: 'false',
         UseFormerObjectPositioning: 'false',

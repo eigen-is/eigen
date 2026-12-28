@@ -6,21 +6,23 @@ import type { JSONContent } from '@tiptap/core';
 import { readPageNumberKind } from '@workspace/lib/docs/eigendoc';
 import { escapeXml } from '@workspace/lib/xml';
 import { readStoredEquation } from '../../../document/equation';
-import { cssPt, SMALL_LOOK } from '../../../document/looks';
+import { CODE_LOOK, cssPt, SMALL_LOOK } from '../../../document/looks';
 import { proseValue } from '../../../document/prose-css';
 import { styleNameOf } from '../../../odf/odf';
 import type { TextProperties } from '../../../odf/text';
 import { PAGE_NUMBER_FIELDS, textPropertiesXml, textXml } from '../../../odf/text';
+import { addFace } from '../font-files';
 import { exportedLink } from '../links';
 import { highlightFill, storedTextStyle } from '../marks';
 import { chartXml, figureXml } from './drawings';
 import type { Block, Context } from './paragraphs';
 import { blocksOf } from './paragraphs';
+import type { Face } from './styles';
 import { CODE_STYLE, LINK_STYLE, VISITED_LINK_STYLE } from './styles';
 
 // What the textblock around the text decides: whether it draws italic by itself, where the italic mark draws upright,
-// and a heading's or a title's size, which sizes the code in it.
-export type TextblockLook = { italic: boolean; sizePt: number | undefined };
+// a heading's or a title's size, which sizes the code in it, and the face it draws in.
+export type TextblockLook = { italic: boolean; sizePt: number | undefined; face: Face };
 
 export function inlinesXml(
     nodes: JSONContent[],
@@ -38,11 +40,14 @@ export function inlinesXml(
             const xml = textXml(text, collapsing);
             if (text) collapsing = /\s$/.test(text);
             const marks = node.marks ?? [];
-            const parent = marks.some(({ type }) => type === 'code') ? styleNameOf(CODE_STYLE) : undefined;
-            return spanXml(xml, lookOf(marks, textblock), context.pkg, parent);
+            const look = lookOf(marks, textblock);
+            if (!marks.some(({ type }) => type === 'code')) return spanXml(xml, look, context.pkg, textblock.face);
+            const face = { ...textblock.face, font: CODE_LOOK.font };
+            return spanXml(xml, look, context.pkg, face, styleNameOf(CODE_STYLE));
         }
         if (node.type === 'pageNumber') {
             collapsing = false;
+            addFace(context.pkg.faces, textblock.face.font, textblock.face);
             // A program counts the pages itself: 1 is what one without fields shows.
             const field = PAGE_NUMBER_FIELDS[readPageNumberKind(node.attrs?.['kind'])];
             return `<${field}>1</${field}>`;
@@ -119,9 +124,11 @@ function lookOf(marks: NonNullable<JSONContent['marks']>, textblock: TextblockLo
     return look;
 }
 
-// The text in its look, on that of a named style if any, or bare where it has none of its own.
-export function spanXml(xml: string, look: TextProperties, pkg: Context['pkg'], parent?: string): string {
-    if (look.font) pkg.fonts.add(look.font);
+// The text in its look, on that of a named style if any, or bare where it has none of its own. `face` is what it draws
+// in without that look.
+export function spanXml(xml: string, look: TextProperties, pkg: Context['pkg'], face: Face, parent?: string): string {
+    const { font = face.font, bold = face.bold, italic = face.italic } = look;
+    if (xml) addFace(pkg.faces, font, { bold, italic });
     const properties = textPropertiesXml(look);
     if (!xml || (!properties && !parent)) return xml;
     const based = parent ? ` style:parent-style-name="${parent}"` : '';

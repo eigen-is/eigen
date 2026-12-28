@@ -196,7 +196,8 @@ function displayStyle({ type, level }: Kind, normal: NormalStyle): NamedStyle | 
 const QUOTE_AFTER = twips(cssPt(boxSide(proseValue('.eigen-prose blockquote p', 'margin'), 'bottom'), BODY.sizePt));
 
 // OpenDocument has no quote around a heading or another quote, so a deeper one and any other block in one have styles of
-// their own, which the reader knows by name. Code keeps its box there, and a rule its line, without the bar.
+// their own, which the reader knows by name. Code keeps its box there, and a rule its line, without the bar, and a
+// spacer shows nothing.
 function quoteStyle(depth: number, kind: Kind, normal: NormalStyle): NamedStyle {
     const name = `Quotations${depth > 1 ? ` ${depth}` : ''}`;
     const bar = { left: depth * QUOTE_LOOK.indent, bar: true } as const;
@@ -209,7 +210,7 @@ function quoteStyle(depth: number, kind: Kind, normal: NormalStyle): NamedStyle 
         name: `${name} ${own.name}`,
         // A code style of a language is written only where a block outside a quote has it.
         parent: kind.language === undefined ? own.name : own.parent,
-        look: { ...own.look, ...(box || rule ? { left: bar.left + left, right } : bar) },
+        look: { ...own.look, ...(box || rule || kind.type === 'spacer' ? { left: bar.left + left, right } : bar) },
         // One with a color of its own keeps it, as in the editor.
         text: { ...own.text, ...text, color: own.text?.color ?? text.color },
     };
@@ -225,6 +226,14 @@ export function takePageBreak(pkg: Context['pkg']): true | undefined {
 
 // What a textblock sets apart from its style. The indents count from the text of what holds it.
 export type OwnFormat = Pick<ParagraphLook, 'before' | 'after' | 'left' | 'right' | 'firstLine' | 'line' | 'align'>;
+
+// What the text of a textblock draws in where its marks say nothing.
+export type Face = { font: string; bold: boolean; italic: boolean };
+
+export function faceOf(context: Context, kind: Kind): Face {
+    const { font = context.pkg.normal.font, bold = false, italic = false } = namedStyle(context, kind).text ?? {};
+    return { font, bold, italic };
+}
 
 // The name of the style a textblock takes, with what its own place, format or content changes.
 export function paragraphStyle(context: Context, kind: Kind, own: OwnFormat = {}): string {

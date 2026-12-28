@@ -31,17 +31,18 @@ import type { OdfPackageFile } from '../../../odf/package';
 import type { StylePool } from '../../../odf/style-pool';
 import { textXml } from '../../../odf/text';
 import type { PackageImages } from '../../export-image';
+import type { Faces } from '../font-files';
 import { checkboxXml, listOf } from './numbering';
 import { inlinesXml, spanXml } from './runs';
 import type { Kind, OwnFormat } from './styles';
-import { HORIZONTAL_RULE, PARAGRAPH, paragraphStyle, SPACER } from './styles';
+import { faceOf, HORIZONTAL_RULE, PARAGRAPH, paragraphStyle, SPACER } from './styles';
 import { tableOf } from './tables';
 
 type Package = {
     normal: NormalStyle;
     automatic: StylePool;
-    // The fonts its marks name, beside the ones of its styles.
-    fonts: Set<string>;
+    // The faces its text draws in, whose files it carries.
+    faces: Faces;
     // The named styles only some docs need, a deeper quote's, a quoted block's and a code language's.
     ownStyles: Map<string, string>;
     // Whether a page break waits for the block after it.
@@ -146,6 +147,7 @@ function codeXml(node: JSONContent, context: Context): string {
     const language = typeof stored === 'string' && lowlight.registered(stored) ? stored : undefined;
     const { indent } = CODE_BLOCK_LOOK;
     const kind: Kind = { type: 'codeBlock', level: 0, language };
+    const face = faceOf(context, kind);
     const style = paragraphStyle(context, kind, {
         ...(list && { left: indent, right: indent }),
         ...(touches(context) && { before: 0 }),
@@ -154,7 +156,7 @@ function codeXml(node: JSONContent, context: Context): string {
     const spans = codeTokens(pkg.highlight(language ?? '', textOf(node))).map(({ text, look }) => {
         const xml = textXml(text, collapsing);
         if (text) collapsing = /\s$/.test(text);
-        return spanXml(xml, { ...look, color: look.color && `#${look.color}` }, pkg);
+        return spanXml(xml, { ...look, color: look.color && `#${look.color}` }, pkg, face);
     });
     return paragraphXml(style, spans.join(''));
 }
@@ -209,8 +211,12 @@ function textblockOf(node: JSONContent, context: Context): Block[] {
     const sizePt = type === 'paragraph' ? undefined : ownTextLook(type, level, context.pkg.normal, false)?.sizePt;
     // Before what it holds, whose blocks have styles too.
     const style = paragraphStyle(context, kind, { ...formatOf(node, context), ...figureLook(content) });
-    const { xml, after } = inlinesXml(content, context, { italic: !!nodeLook(type, level).italic, sizePt });
-    const checkbox = context.first && context.checkbox !== undefined ? checkboxXml(context.checkbox, context.pkg) : '';
+    const { xml, after } = inlinesXml(content, context, {
+        italic: !!nodeLook(type, level).italic,
+        sizePt,
+        face: faceOf(context, kind),
+    });
+    const checkbox = context.first && context.checkbox !== undefined ? checkboxXml(context.checkbox, context) : '';
     const block =
         type === 'heading'
             ? `<text:h text:style-name="${style}" text:outline-level="${level}">${xml}</text:h>`

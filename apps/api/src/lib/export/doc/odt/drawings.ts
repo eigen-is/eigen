@@ -20,6 +20,7 @@ import { imagesXml, plainFrameStyle } from '../../../odf/drawing';
 import { pt } from '../../../odf/odf';
 import { textXml } from '../../../odf/text';
 import { addChartObject } from '../../chart-object';
+import { addFace } from '../font-files';
 import { figureMediaKey } from '../pasted-media';
 import type { Block, Context } from './paragraphs';
 import { PARAGRAPH, paragraphStyle } from './styles';
@@ -61,9 +62,13 @@ export function chartXml(node: JSONContent, context: Context, after: Block[]): s
     const drawn = drawnWidth(width, context);
     const frame = { width, height, ptPerPx: pxToPt(drawn) / width };
     const object = addChartObject(pkg.charts, spec, { look: attrs, frame }, pkg.lost);
-    if (!object) return '';
+    if (!object || !spec) return '';
+    // Its labels draw in the font of the chart, and its title in the bold of it.
+    const font = spec.chart.fontFamily;
+    addFace(pkg.faces, font, { bold: false, italic: false });
+    if (spec.title.text) addFace(pkg.faces, font, { bold: true, italic: false });
     const size = { width: drawn, height: (drawn * height) / width };
-    return frameXml(plainFrameStyle(pkg.automatic, PLACE), size, object, spec?.title.text);
+    return frameXml(plainFrameStyle(pkg.automatic, PLACE), size, object, spec.title.text);
 }
 
 function writeCaption({ caption, layout }: FigureFrameAttrs, context: Context, after: Block[]): void {
