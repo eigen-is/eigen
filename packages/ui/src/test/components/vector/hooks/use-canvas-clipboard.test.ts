@@ -21,6 +21,7 @@ const {
     DEFAULT_SCENE_META,
     ELEMENT_KINDS,
     readVectorFromDoc,
+    slideExtent,
     solidFill,
     VECTOR_STYLE_DEFAULTS,
     writeElementInDoc,
@@ -37,6 +38,16 @@ type CanvasClipboardParams = Parameters<typeof useCanvasClipboard>[0];
 type NewVectorElement = import('@workspace/lib/vector').NewVectorElement;
 type Point = import('@workspace/lib/vector').Point;
 type VectorElement = import('@workspace/lib/vector').VectorElement;
+type VectorFrame = import('@workspace/lib/vector').VectorFrame;
+
+const SLIDE: VectorFrame = {
+    id: 'f1',
+    index: 'a0',
+    name: '',
+    ...slideExtent(DEFAULT_SCENE_META),
+    background: '',
+    notes: '',
+};
 
 function selectContents(node: Node): Selection {
     const range = document.createRange();
@@ -104,8 +115,7 @@ async function renderClipboard(overrides: Partial<CanvasClipboardParams> = {}) {
         canEdit: true,
         textEditingRef: { current: false },
         containerRef: { current: null },
-        viewport: 'frame',
-        frameId: 'f1',
+        frame: SLIDE,
         styleDefaults: VECTOR_STYLE_DEFAULTS,
         ordered: [],
         meta: DEFAULT_SCENE_META,
@@ -140,9 +150,9 @@ async function renderClipboard(overrides: Partial<CanvasClipboardParams> = {}) {
 describe("⌘V of another app's items", () => {
     async function pasteOnCanvas(
         items: EigenClipboardItem[],
-        viewport: 'infinite' | 'frame' = 'frame',
+        overrides: Partial<CanvasClipboardParams> = {},
     ): Promise<NewVectorElement[]> {
-        const { added } = await renderClipboard({ viewport });
+        const { added } = await renderClipboard(overrides);
         const event = new ClipboardEvent('paste', {
             clipboardData: new DataTransfer(),
             bubbles: true,
@@ -199,7 +209,7 @@ describe("⌘V of another app's items", () => {
     test("another app's text item lands in a drawing at its size in pt", async () => {
         const added = await pasteOnCanvas(
             [{ type: 'text', text: 'cell', width: 100, height: 20, typography: { fontSize: 10 } }],
-            'infinite',
+            { frame: undefined },
         );
         expect(added).toHaveLength(1);
         expect(added[0]).toMatchObject({ type: 'rectangle', autoFit: true, fontSize: 40 / 3 });
@@ -249,6 +259,18 @@ describe("⌘V of another app's items", () => {
             height: 400,
             ...newChartSpecParts(sampleChartSpec('bar')),
         });
+    });
+
+    // A deck in A4 portrait is 2715 px tall and this one 1080.
+    test("a shape from below this deck's page lands at the center of the view", async () => {
+        const source = new Y.Doc();
+        const shape: NewVectorElement = { type: 'rectangle', x: 100, y: 2000, width: 400, height: 200 };
+        writeElementInDoc(source, shape, 'a0', VECTOR_STYLE_DEFAULTS, 'low');
+        const elements = buildElementsClipboardItem(readVectorFromDoc(source).elements, 'poster');
+        if (!elements) throw new Error('no elements item');
+        expect(await pasteOnCanvas([elements])).toEqual([
+            expect.objectContaining({ type: 'rectangle', x: 760, y: 440 }),
+        ]);
     });
 });
 

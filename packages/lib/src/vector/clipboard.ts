@@ -1,8 +1,9 @@
-// The canvas' own clipboard payload: a selection as native elements. Building is "copy the stored
-// record"; reading is "run it through the document reader", so a forged wire is exactly as safe as a
-// hostile peer write — one validator, no second field list to drift.
+// The canvas's own clipboard payload: a selection as native elements, and where a paste of it lands. A copy takes each
+// element's stored record, and a paste runs it through the document reader, so a forged payload is as safe as a hostile
+// peer's write. The canvas's copy, cut and paste call it.
 
 import type { EigenClipboardElementsItem, EigenClipboardItem, EigenClipboardTypography } from '../types/clipboard';
+import type { VectorFrame } from './frames';
 import type { Point } from './geometry';
 import { DUPLICATE_OFFSET, getElementsBounds } from './geometry';
 import { storedElementFields } from './kinds';
@@ -43,9 +44,8 @@ export function buildElementsClipboardItem(
     };
 }
 
-// A forged wire can claim any number of elements, and every one of them is read, validated and written
-// into the doc inside a single transact. Far past any real selection — the svg flavor stops rendering
-// at 300 — so nothing a user can actually copy is truncated.
+// A forged payload can claim any number of elements, and all are written in one transaction. Far past any real
+// selection, so nothing a user copies is cut short.
 const MAX_PASTED_ELEMENTS = 10_000;
 
 export function readElementsClipboardItem(
@@ -56,10 +56,8 @@ export function readElementsClipboardItem(
     const elements: VectorElement[] = [];
     for (const record of item.elements) {
         if (elements.length === MAX_PASTED_ELEMENTS) break;
-        // A forged wire can hold anything, including a null entry — `record[key]` would throw inside the
-        // host's paste handler, after its preventDefault, and swallow the paste silently.
+        // A forged payload can hold anything, such as a null entry, and a throw here would swallow the paste silently.
         if (!record || typeof record !== 'object') continue;
-        // The document reader IS the trust boundary: enums, clamps and color tokens all apply.
         const el = readElementFromFields(new Map(Object.entries(record)));
         if (el) elements.push(el);
     }
@@ -71,33 +69,29 @@ export function reanchorElements(elements: VectorElement[], dx: number, dy: numb
     return elements.map((el) => ({ ...el, x: el.x + dx, y: el.y + dy }));
 }
 
-// Where a pasted set lands, as one translation of the whole set: the ⌘D step within one frame, in
-// place across two frames (frame-relative coordinates mean the same spot on the new slide), and
-// otherwise the bounding box re-anchored on the viewport center — falling back to the ⌘D step when
-// that re-anchor is under one step, or the copy would land exactly on top of the original.
+// One translation of the whole set: in place on another frame only when it touches the page, or it would land unseen.
 export function pasteAnchorOffset(
     elements: VectorElement[],
     sourceFrameId: string,
-    targetFrameId: string,
+    target: VectorFrame | undefined,
     viewportCenter: Point,
 ): { dx: number; dy: number } {
-    if (targetFrameId !== '' && sourceFrameId === targetFrameId) {
-        return { dx: DUPLICATE_OFFSET, dy: DUPLICATE_OFFSET };
-    }
-    if (targetFrameId !== '' && sourceFrameId !== '') return { dx: 0, dy: 0 };
+    if (target && sourceFrameId === target.id) return { dx: DUPLICATE_OFFSET, dy: DUPLICATE_OFFSET };
     const bounds = getElementsBounds(elements);
+    const onPage =
+        target && bounds.maxX >= 0 && bounds.maxY >= 0 && bounds.minX <= target.width && bounds.minY <= target.height;
+    if (onPage && sourceFrameId !== '') return { dx: 0, dy: 0 };
     const dx = viewportCenter.x - (bounds.minX + bounds.maxX) / 2;
     const dy = viewportCenter.y - (bounds.minY + bounds.maxY) / 2;
+    // Or the copy would land exactly on the original.
     if (Math.abs(dx) < DUPLICATE_OFFSET && Math.abs(dy) < DUPLICATE_OFFSET) {
         return { dx: DUPLICATE_OFFSET, dy: DUPLICATE_OFFSET };
     }
     return { dx, dy };
 }
 
-// A foreign app's typography → the rich-text fields it names, validated with the same coercers the
-// document reader runs, so a pasted box is exactly a box a peer could have written. The three the
-// CALLER reads — fontFamily, fontSize, color — ride in unclamped and are clamped on the way out
-// instead, by the reader every render, export and preview goes through.
+// The rich-text fields another app's typography names, through the document reader's own coercers. The caller takes
+// fontFamily, fontSize and color as they come, since the reader clamps them on every read.
 export function readClipboardTypography(
     typo: EigenClipboardTypography,
 ): Pick<
