@@ -13,7 +13,6 @@ import { optional } from '../../../core/xml-package';
 import { lossCounter } from '../../../document/transform/protocol';
 import { odfAttr, odfChild, odfChildren } from '../../../odf/odf';
 import { openPackage } from '../../../odf/package';
-import type { OdfStyles } from '../../../odf/styles';
 import { odfStyles } from '../../../odf/styles';
 import { IMPORT_MESSAGES, importError } from '../../messages';
 import { cellsAndBands } from '../bands';
@@ -28,7 +27,8 @@ import { placeCharts } from './drawing';
 import { countCellParts, countSheetParts } from './left-out';
 import { readContent } from './package';
 import { odsLooks } from './styles';
-import { readColumns, readRowDefaults, rowsOf } from './worksheet';
+import { sheetViews } from './views';
+import { readColumns, readFilters, readRowDefaults, readTab, rowsOf } from './worksheet';
 
 // The largest of 939 real files, whose content.xml is 167 MB, takes half of it. A crafted file spends it in 5 seconds.
 const MAX_ODS_WORK = 160_000_000;
@@ -71,6 +71,9 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
             options,
             tooLarge,
         );
+        // A damaged settings part costs the frozen panes and the grid's flag alone.
+        const views = sheetViews(optional(() => pkg.part('settings.xml')));
+        const filters = readFilters(spreadsheet, findSheet);
         const { stored, fixed } = formulaKeys(findSheet);
         // Every sheet's formulas name their texts in this one list.
         const texts = new Map<string, number>();
@@ -99,9 +102,16 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
             const fields = { defaultColWidth: columns.defaultColWidth, defaultRowHeight };
             order = generateKeyBetween(order, null);
             const merge = Object.fromEntries(grid.merges.map((rect) => [`${id}/${rect[0]}_${rect[1]}`, { rect }]));
+            const filter = filters.get(id);
             const sheet: SheetContent = {
                 id,
-                fields: { name: names[index], order, ...(isHiddenSheet(table, styles) && { hide: 1 }), ...fields },
+                fields: {
+                    name: names[index],
+                    order,
+                    ...readTab(table, styles),
+                    ...views.get(odfAttr(table, 'table:name') ?? ''),
+                    ...fields,
+                },
                 ...cellsAndBands(grid, columns.looks, looks.cell(undefined), charge, texts),
                 rows: rowLines(
                     { ...grid, rows },
@@ -109,7 +119,10 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
                     NORMAL_SIZE_PT,
                 ),
                 columns: columns.columns,
-                records: grid.merges.length > 0 ? { merge } : {},
+                records: {
+                    ...(grid.merges.length > 0 && { merge }),
+                    ...(filter && { filter: { [id]: { rect: filter } } }),
+                },
             };
             sheets.push(sheet);
             objects.push({ sheet, fields, frames });
@@ -130,11 +143,6 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
 // The sheets of other files LibreOffice keeps a copy of, for the formulas that read them.
 function isOtherFile(table: XmlElement): boolean {
     return /^'.*'#/s.test(odfAttr(table, 'table:name') ?? '');
-}
-
-function isHiddenSheet(table: XmlElement, styles: OdfStyles): boolean {
-    const chain = styles.chain('table', odfAttr(table, 'table:style-name'));
-    return chain.property('style:table-properties', 'table:display') === 'false';
 }
 
 function formulaKeys(findSheet: SheetFinder) {

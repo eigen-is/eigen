@@ -45,7 +45,8 @@ export type OdsStyles = {
     column(px: number): string;
     // One that `fits` its text is measured again by a program that opens the file.
     row(px: number, fits: boolean): string;
-    table(isShown: boolean): string;
+    // A sheet, with its tab's color.
+    table(isShown: boolean, color: string | undefined): string;
     // What a run of a cell's text wears otherwise than the cell, empty for nothing.
     run(run: Readonly<RunStyle>, look: Readonly<CellAttrs>): string;
     // The frame of a chart.
@@ -132,12 +133,15 @@ export function odsStyles(lost: Lost): OdsStyles {
         column: (px) => lineStyle('co', 'table-column', `style:column-width="${pt(pxToPt(px))}"`),
         row: (px, fits) =>
             lineStyle('ro', 'table-row', `style:row-height="${pt(pxToPt(px))}" style:use-optimal-row-height="${fits}"`),
-        table: (isShown) =>
-            pool.use(
+        table: (isShown, color) => {
+            const hex = color && cssColorToHex(color);
+            const properties = `table:display="${isShown}"${hex ? ` table:tab-color="#${hex}"` : ''}`;
+            return pool.use(
                 'ta',
                 (name) =>
-                    `<style:style style:name="${name}" style:family="table" style:master-page-name="${PLAIN}"><style:table-properties table:display="${isShown}"/></style:style>`,
-            ),
+                    `<style:style style:name="${name}" style:family="table" style:master-page-name="${PLAIN}"><style:table-properties ${properties}/></style:style>`,
+            );
+        },
         run: (run, look) => {
             const [own, under] = [textOf(run), textOf(look)];
             const stated = <K extends keyof typeof PLAIN_TEXT>(key: K) =>

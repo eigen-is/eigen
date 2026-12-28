@@ -1,12 +1,16 @@
-// A sheet of an ods file past its cells: its columns' widths, flags and looks, and its rows in order, out of the groups
-// and header blocks they may stand in. The file gives no default size, so the one most lines have is the sheet's, and
-// lines the file never names count with LibreOffice's own.
+// A sheet of an ods file past its cells: its tab, its filter's span, its columns' widths, flags and looks, and its rows
+// in order, out of the groups and header blocks they may stand in. The file gives no default size, so the one most lines
+// have is the sheet's, and lines the file never names count with LibreOffice's own.
 
+import type { SheetFinder } from '@workspace/formula/text';
+import { parseOpenRange } from '@workspace/formula/text';
+import { isHexColor } from '@workspace/lib/constants/colors';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
-import type { LineAttrs, Span } from '@workspace/lib/sheets/ops';
+import type { LineAttrs, Rect, SheetFields, Span } from '@workspace/lib/sheets/ops';
 import type { XmlElement } from '../../../core/xml';
-import { odfAttr, odfElements, odfName, readCount } from '../../../odf/odf';
+import { odfAttr, odfChild, odfChildren, odfElements, odfName, readCount } from '../../../odf/odf';
+import type { OdfStyles } from '../../../odf/styles';
 import type { GridFrame, Look, RowLine } from '../grid';
 import type { OdsContent } from './package';
 import { ROW_GROUPS } from './package';
@@ -21,6 +25,32 @@ const COLUMN_GROUPS = new Set(['table:table-columns', 'table:table-header-column
 // A line LibreOffice leaves out by hand or by a filter.
 export function isHidden(line: XmlElement): boolean {
     return (odfAttr(line, 'table:visibility') ?? 'visible') !== 'visible';
+}
+
+// Whether the sheet is hidden, and its tab's color.
+export function readTab(table: XmlElement, styles: OdfStyles): Pick<SheetFields, 'hide' | 'color'> {
+    const chain = styles.chain('table', odfAttr(table, 'table:style-name'));
+    const color = chain.property('style:table-properties', 'table:tab-color');
+    return {
+        ...(chain.property('style:table-properties', 'table:display') === 'false' && { hide: 1 }),
+        ...(color && isHexColor(color, [6]) && { color: color.toUpperCase() }),
+    };
+}
+
+// The span of each sheet's filter by the sheet's id: a database range that shows its buttons. One without a name of its
+// own is the sheet's, before a table's that has one. The conditions are not read, as an xlsx's are not.
+export function readFilters(spreadsheet: XmlElement, findSheet: SheetFinder): ReadonlyMap<string, Rect> {
+    const filters = new Map<string, Rect>();
+    const ranges = odfChild(spreadsheet, 'table:database-ranges');
+    const shown = (ranges ? odfChildren(ranges, 'table:database-range') : []).filter(
+        (range) => odfAttr(range, 'table:display-filter-buttons') === 'true',
+    );
+    const isOwn = (range: XmlElement) => /^(?:__Anonymous_Sheet_DB__|$)/.test(odfAttr(range, 'table:name') ?? '');
+    for (const range of [...shown.filter(isOwn), ...shown.filter((each) => !isOwn(each))]) {
+        const found = parseOpenRange(odfAttr(range, 'table:target-range-address') ?? '', findSheet);
+        if (found?.sheet !== undefined && !filters.has(found.sheet)) filters.set(found.sheet, found.rect);
+    }
+    return filters;
 }
 
 type Columns = Pick<GridFrame, 'columns' | 'looks'> & { defaultColWidth: number };

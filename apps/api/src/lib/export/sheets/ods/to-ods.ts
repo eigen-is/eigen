@@ -16,7 +16,7 @@ import { anchorLooks, textCells } from './cells';
 import { framesOf } from './drawing';
 import { commonStylesXml, odsStyles } from './styles';
 import type { WorksheetContext } from './worksheet';
-import { collectStyles, linkTargets, worksheetXml } from './worksheet';
+import { collectStyles, filtersXml, linkTargets, viewSettings, worksheetXml } from './worksheet';
 
 const PREFIXES: OdfPrefix[] = [
     'calcext',
@@ -76,7 +76,7 @@ export function writeOds(book: Book, { title, lost }: { title: string; lost: Los
     function* content(): Generator<string> {
         yield `${odfRootStart('document-content', PREFIXES)}${fonts}<office:automatic-styles>${styles.xml()}</office:automatic-styles><office:body><office:spreadsheet>${CALCULATION}`;
         for (const [index, sheet] of tabs.entries()) yield* worksheetXml(sheet, contexts[index]);
-        yield '</office:spreadsheet></office:body></office:document-content>';
+        yield `${filtersXml(tabs, names)}</office:spreadsheet></office:body></office:document-content>`;
     }
     return writePackage({
         mimetype: ODS_MIME,
@@ -84,6 +84,15 @@ export function writeOds(book: Book, { title, lost }: { title: string; lost: Los
         content,
         styles: odfRoot('document-styles', PREFIXES, `${fonts}${commonStylesXml()}`),
         settings: {},
+        view: {
+            Views: [
+                {
+                    ViewId: 'view1',
+                    Tables: new Map(tabs.map((sheet, index) => [names[index], viewSettings(sheet)])),
+                    ActiveTable: names[active],
+                },
+            ],
+        },
         files: charts,
     });
 }

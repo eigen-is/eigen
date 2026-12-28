@@ -1,13 +1,20 @@
-// A sheet of an ods around its rows: its name, whether it shows, and its columns, each run of them with its width, its
-// hidden flag and the look its cells wear unless they name their own.
+// A sheet of an ods around its rows: its tab, its view, its filter, its links and its columns, each run of them with its
+// width, its hidden flag and the look its cells wear unless they name their own.
 
-import { quoteSheetName, rangeToA1 } from '@workspace/formula/text';
+import { quoteSheetName, rangeToA1, toA1 } from '@workspace/formula/text';
 import type { CellLink } from '@workspace/lib/sheets';
-import { REFERENCE_COLUMN_COUNT, sheetDefaultColWidth, sheetDefaultRowHeight } from '@workspace/lib/sheets';
+import {
+    REFERENCE_COLUMN_COUNT,
+    REFERENCE_ROW_COUNT,
+    sheetDefaultColWidth,
+    sheetDefaultRowHeight,
+} from '@workspace/lib/sheets';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import { resolveWebLink } from '@workspace/lib/validation';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Sheet } from '@workspace/sheet/engine';
+import type { Settings } from '../../../odf/package';
+import { filterArea } from '../book';
 import { trackLength } from '../cell-style';
 import type { LookLayout } from '../looks';
 import { lookLayout } from '../looks';
@@ -19,10 +26,39 @@ export type WorksheetContext = GridContext & { name: string; isShown: boolean };
 
 export function* worksheetXml(sheet: Sheet, context: WorksheetContext): Generator<string> {
     const layout = lookLayout(sheet);
-    const style = context.styles.table(context.isShown);
+    const style = context.styles.table(context.isShown, sheet.fields.color);
     yield `<table:table table:name="${escapeXml(context.name)}" table:style-name="${style}">${columnsXml(sheet, layout, context)}`;
     yield* rowsXml(sheet, layout, context);
     yield '</table:table>';
+}
+
+// How LibreOffice shows a sheet as it opens the file: without its grid, and with the rows and columns that stay in place.
+// The part below them states the first row it shows, or it would show the frozen ones again.
+export function viewSettings({ fields }: Sheet): Settings {
+    const rows = Math.min(fields.frozenRows ?? 0, REFERENCE_ROW_COUNT - 1);
+    const columns = Math.min(fields.frozenColumns ?? 0, REFERENCE_COLUMN_COUNT - 1);
+    return {
+        ...(columns > 0 && { HorizontalSplitMode: FROZEN, HorizontalSplitPosition: columns, PositionRight: columns }),
+        ...(rows > 0 && { VerticalSplitMode: FROZEN, VerticalSplitPosition: rows, PositionBottom: rows }),
+        // The part the cursor is in: 1 is at the right, 2 at the bottom.
+        ...(rows + columns > 0 && { ActiveSplitRange: (columns > 0 ? 1 : 0) + (rows > 0 ? 2 : 0) }),
+        ShowGrid: fields.grid !== 0,
+    };
+}
+
+const FROZEN = 2;
+
+// The filters of the sheets, each under the name LibreOffice gives a filter that has none of its own.
+export function filtersXml(sheets: readonly Sheet[], names: readonly string[]): string {
+    const ranges = sheets.flatMap((sheet, index) => {
+        const area = filterArea(sheet);
+        if (!area) return [];
+        const [top, left, bottom, right] = area;
+        const name = quoteSheetName(names[index]);
+        const address = `${name}.${toA1(top, left)}:${name}.${toA1(bottom, right)}`;
+        return `<table:database-range table:name="__Anonymous_Sheet_DB__${index}" table:target-range-address="${escapeXml(address)}" table:display-filter-buttons="true"/>`;
+    });
+    return ranges.length > 0 ? `<table:database-ranges>${ranges.join('')}</table:database-ranges>` : '';
 }
 
 // The targets of a sheet's links by the key of their cell. An address no editor opens, a script's among them, and a
@@ -49,7 +85,7 @@ function locationOf(
 
 // Every style the sheet will name, asked for before the first sheet is written.
 export function collectStyles(sheet: Sheet, { styles, isShown, multiline, rich, anchors }: WorksheetContext): void {
-    styles.table(isShown);
+    styles.table(isShown, sheet.fields.color);
     for (const { look } of sheet.lookSpans(WHOLE_GRID)) styles.cell(look);
     const widths = sheet.lines('columns').map(([, { size }]) => trackLength(size));
     const defaultWidth = sheetDefaultColWidth(sheet.fields);

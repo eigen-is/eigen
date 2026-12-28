@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import type { CellLink } from '@workspace/lib/sheets';
 import { BORDER_STYLES } from '@workspace/lib/sheets';
-import type { CellAttrs } from '@workspace/lib/sheets/ops';
+import type { CellAttrs, SheetFields } from '@workspace/lib/sheets/ops';
 import { readOds } from '../../../../lib/import/sheets/ods/from-ods';
 import { cellAt, formulaAt, importedBook, lineAt, lookAt } from '../../../fixtures/imported-sheets';
 import { exportOds, writtenContent } from '../../../fixtures/ods';
@@ -205,6 +205,39 @@ describe('an ods export read back by the import', () => {
         });
         expect(rects(sheet).map(String).sort()).toEqual(['0,0,2,1', '1,3,1,4', '2,2,3,5', '4,0,4,16383']);
         expect(cellAt(sheet, 'B1')?.v).toBe('under');
+    });
+
+    test('keeps frozen panes, a hidden grid, the color of a tab and the span of a filter', () => {
+        const fields = [
+            { frozenRows: 2, frozenColumns: 3, grid: 0, color: '#C00000' },
+            { frozenRows: 40_000 },
+            { frozenColumns: 1 },
+            {},
+        ] as const;
+        const sheets = roundTrip(
+            {
+                name: "Q&A 'x'",
+                cells: { A1: 1 },
+                fields: fields[0],
+                records: { filter: { s1: { rect: [1, 0, 9, 3] } } },
+            },
+            { cells: { A1: 1 }, fields: fields[1] },
+            { cells: { A1: 1 }, fields: fields[2], records: { filter: { s3: { rect: [0, 0, 0, 0] } } } },
+            { cells: { A1: 1 } },
+        );
+        const view = ({ frozenRows, frozenColumns, grid, color }: Partial<SheetFields>) => ({
+            frozenRows,
+            frozenColumns,
+            grid,
+            color,
+        });
+        expect(sheets.map((sheet) => view(sheet.fields))).toEqual(fields.map(view));
+        expect(sheets.map(({ records }) => Object.values(records.filter ?? {}))).toEqual([
+            [{ rect: [1, 0, 9, 3] }],
+            [],
+            [{ rect: [0, 0, 0, 0] }],
+            [],
+        ]);
     });
 
     test('keeps the names, the order and the hidden ones of its sheets', () => {
