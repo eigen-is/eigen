@@ -14,6 +14,9 @@ const AUTOMATIC = [
     text('I', 'fo:font-style="italic"'),
     text('U', 'style:text-underline-style="solid"'),
     text('S', 'style:text-line-through-style="solid"'),
+    text('Caps', 'fo:text-transform="uppercase"'),
+    text('Typed', 'fo:text-transform="none"'),
+    text('Small', 'fo:font-variant="small-caps"'),
     text('Big', 'fo:font-size="36pt" fo:color="#00ff00"'),
     list('Dots', '<text:list-level-style-bullet text:level="1" text:bullet-char="•"/>'),
     list('Numbers', '<text:list-level-style-number text:level="1" style:num-format="1"/>'),
@@ -42,6 +45,7 @@ describe('the words', () => {
             p(`a ${span('B', 'b')} ${span('I', 'c')} ${span('B', span('I', 'd'))}`),
             '<p>a <strong>b</strong> <em>c</em> <strong><em>d</em></strong></p>',
         ],
+        ['capitals of a style, and not of one inside it', p(span('Caps', `a ${span('Typed', 'b')}`)), '<p>A b</p>'],
         ['underline and strike', p(`a ${span('U', 'b')} ${span('S', 'c')}`), '<p>a <u>b</u> <s>c</s></p>'],
         [
             'a link',
@@ -89,6 +93,12 @@ describe('the look', () => {
     test('a text of two sizes takes one for all, and is counted', () => {
         const { box, warnings } = read(p(`${span('Big', 'most of the text')} few`));
         expect(box).toMatchObject({ html: '<p>most of the text few</p>', fontSize: 72, color: '#00ff00' });
+        expect(warnings).toEqual([{ code: 'text-simplified', count: 1 }]);
+    });
+
+    test('small capitals stay as typed, and are counted', () => {
+        const { box, warnings } = read(p(span('Small', 'Hi')));
+        expect(box.html).toBe('<p>Hi</p>');
         expect(warnings).toEqual([{ code: 'text-simplified', count: 1 }]);
     });
 
