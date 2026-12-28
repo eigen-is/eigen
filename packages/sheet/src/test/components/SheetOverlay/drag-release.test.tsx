@@ -110,6 +110,34 @@ test.each([
     },
 );
 
+// The grid shows the next sheet then, whose cells no one pressed.
+test.each([
+    ['a move of cells', '.sheet-cs-draghandle', (grid: Grid) => grid.at(4, 3)],
+    ['a fill', '.sheet-cs-fillhandle', (grid: Grid) => grid.at(4, 3)],
+    ['a row resize', '.sheet-rows-change-size', () => ROW_EDGE],
+    ['a column resize', '.sheet-cols-change-size', () => COLUMN_EDGE],
+    ['a freeze of rows', '.sheet-rows-freeze-handle', () => ({ clientX: -5, clientY: 1 })],
+    ['a freeze of columns', '.sheet-cols-freeze-handle', () => ({ clientX: 1, clientY: -5 })],
+] as const)('%s ends when a peer deletes the sheet, and its release writes nothing', async (_, handle, from) => {
+    const grid = await mount();
+    await grid.step((ctx) => changeSheet(ctx, 's2'));
+    await grid.pressCell(4, 3);
+    await grid.step((ctx) => changeSheet(ctx, 's1'));
+    await grid.pressCell(4, 3);
+    const { left, top } = grid.find(handle).style;
+    await grid.send(handle, 'mousedown', from(grid));
+    await grid.send(CELLS, 'mousemove', grid.at(7, 5));
+    await grid.peers({ kind: 'sheet', delete: ['s1'] });
+    await grid.send(CELLS, 'mousemove', grid.at(8, 5));
+    await grid.send(CELLS, 'mouseup', grid.at(8, 5));
+    expect([grid.context().currentSheetId, grid.batches]).toEqual(['s2', []]);
+    if (handle.includes('freeze')) {
+        expect([grid.find(handle).style.left, grid.find(handle).style.top]).toEqual([left, top]);
+    }
+    await drag(grid, handle, from(grid), grid.at(7, 5), CELLS);
+    expect(grid.batches.length).toBe(1);
+});
+
 test("a press on the selection's border that a peer's row ends leaves no preview, and the next drag moves", async () => {
     const grid = await mount();
     await grid.pressCell(4, 3);

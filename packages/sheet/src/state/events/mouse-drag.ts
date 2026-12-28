@@ -64,7 +64,7 @@ export function handleOverlayMouseUp(
     fxInput: HTMLDivElement | null,
 ) {
     const { viewX, viewY, width, height } = sheetPoint(ctx, e, cellArea);
-    // Lines that move under a drag of cells or a fill end it before the release, so both ends run on every release, to
+    // Lines that move under a drag of cells or a fill, or another sheet on screen, end it before the release, so both ends run on every release, to
     // take the preview away.
     onCellsMoveEnd(ctx, apply, globalCache, e, cellArea, container);
     if (ctx.picker.picking) {
@@ -108,13 +108,16 @@ export function handleOverlayMouseUp(
 
     if (ctx.colsFreezeDragging) {
         ctx.colsFreezeDragging = false;
-        dropFreeze(ctx, apply, false, Math.min(viewX, width - LINE_RIGHT_MARGIN), container);
+        dropFreeze(ctx, apply, false, Math.min(viewX, width - LINE_RIGHT_MARGIN));
     }
 
     if (ctx.rowsFreezeDragging) {
         ctx.rowsFreezeDragging = false;
-        dropFreeze(ctx, apply, true, Math.min(viewY, height), container);
+        dropFreeze(ctx, apply, true, Math.min(viewY, height));
     }
+    // A freeze drag moved its handle by hand, also one another sheet on screen ended, so it goes where the pane ends.
+    place(container, '.sheet-rows-freeze-handle', 'top', getFrozenHandleTop(freezeOf(ctx)));
+    place(container, '.sheet-cols-freeze-handle', 'left', getFrozenHandleLeft(freezeOf(ctx)));
 
     onFillEnd(ctx, apply, globalCache, e, cellArea, container);
 }
@@ -232,13 +235,11 @@ function renderRowFreezeDrag(ctx: Context, e: MouseEvent, cellArea: HTMLDivEleme
 }
 
 // A freeze line dropped at `at` px into the view freezes the lines before the nearer edge of the line it is on, and at
-// the header edge none, keeping the other axis. The drag moved the handle by hand, so it goes where the pane now ends.
-function dropFreeze(ctx: Context, apply: Apply, rows: boolean, at: number, container: HTMLDivElement) {
+// the header edge none, keeping the other axis.
+function dropFreeze(ctx: Context, apply: Apply, rows: boolean, at: number) {
     const [start, end, line] = lineAt(at, rows ? ctx.visibledatarow : ctx.visibledatacolumn);
     const count = at > (start + end) / 2 ? line + 1 : line;
     freeze(ctx, apply, rows ? { rows: count } : { columns: count });
-    if (rows) place(container, '.sheet-rows-freeze-handle', 'top', getFrozenHandleTop(freezeOf(ctx)));
-    else place(container, '.sheet-cols-freeze-handle', 'left', getFrozenHandleLeft(freezeOf(ctx)));
 }
 
 // Moves a drag line or a handle by hand, outside React, as it follows every mouse move.

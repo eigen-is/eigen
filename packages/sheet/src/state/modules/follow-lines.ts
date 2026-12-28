@@ -11,6 +11,7 @@ import type { MovedCells } from '../../engine/book/log';
 import { LineMap } from '../../engine/book/record-lines';
 import type { Context } from '../context';
 import type { Selection, TakenCells, TakenRange } from '../types';
+import { endCellDrags } from '../view';
 import { cellSelection, focusOf } from './selection';
 
 // Where the lines `first` to `last` of one axis stand now, or null when none is left.
@@ -109,12 +110,7 @@ export function followLines(ctx: Context, moved: MovedCells, asked: readonly Op[
     }
     const onScreen = (op: PlaceOp) => op.sheet === sheet || (op.kind === 'move' && op.toSheet === sheet);
     if (![...moved.takenBack, ...moved.landed].some(onScreen)) return;
-    // A drag, an open list and the link card write the cells they began on, where other cells may stand now, so they end.
-    ctx.cellSelectMoving = false;
-    ctx.cellSelectExtending = false;
-    ctx.rowsResizing = false;
-    ctx.colsResizing = false;
-    ctx.validationListOpen = false;
+    endCellDrags(ctx);
     ctx.linkCard = undefined;
 }
 

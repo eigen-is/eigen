@@ -72,17 +72,29 @@ export function changeSheet(ctx: Context, id: string): void {
         },
     };
     closeCellEditor(ctx);
-    ctx.validationListOpen = false;
+    endCellDrags(ctx);
+    ctx.rowsFreezeDragging = false;
+    ctx.colsFreezeDragging = false;
+    ctx.selectionActive = false;
     ctx.activeObject = undefined;
     ctx.currentSheetId = id;
     const record = ctx.sheetViewRecord[id];
     ctx.scrollLeft = record?.scrollLeft ?? 0;
     ctx.scrollTop = record?.scrollTop ?? 0;
     ctx.scrollRequest = { left: ctx.scrollLeft, top: ctx.scrollTop };
-    ctx.selectionActive = false;
     ctx.selections = record?.selections;
     ctx.formulaRangeSelections = [];
     layOut(ctx);
+}
+
+// A drag of cells, a fill, a line resize and an open list write the cells they began on, where other cells may stand now,
+// so they end. The release of the mouse still takes the preview away.
+export function endCellDrags(ctx: Context): void {
+    ctx.cellSelectMoving = false;
+    ctx.cellSelectExtending = false;
+    ctx.rowsResizing = false;
+    ctx.colsResizing = false;
+    ctx.validationListOpen = false;
 }
 
 // A move about to select line `row` or `column` past the grid laid out, or a scroll that shows the room past its last
