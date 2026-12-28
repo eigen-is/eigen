@@ -39,7 +39,7 @@ import {
     LIST_LEVELS,
     untypedListFormat,
 } from '../../../ooxml/wordml';
-import { anchoredFigure, figureOf } from './drawings';
+import { anchoredFigureXml, figureOf } from './drawings';
 import { useFace } from './fonts';
 import { CLEAR_FLOATS, checkboxXml, itemOf, listOf } from './numbering';
 import type { Context } from './package';
@@ -49,7 +49,7 @@ import type { Styles } from './styles';
 import { codeBlockStyle, HAIRLINE_TWIPS } from './styles';
 import { tableOfContentsBlocks, withBookmark } from './table-of-contents';
 import { TABLE_LOOK, tableOf } from './tables';
-import { anchoredTextBox, inlineTextBox } from './text-boxes';
+import { anchoredTextBoxXml, inlineTextBox } from './text-boxes';
 
 type Spacing = { before?: number; after?: number; line?: number; exact?: true };
 
@@ -304,7 +304,7 @@ export function blocksOf(
             const { layout } = readFigureFrameAttrs(node.attrs ?? {});
             const outOfFlow = layout !== null && layout !== 'block';
             if (textblock && outOfFlow && (context.positions || !isPositioned(layout))) {
-                anchors += anchoredTextBox(node, textblock, context);
+                anchors += anchoredTextBoxXml(node, textblock, context);
                 continue;
             }
             if (inline.length > 0) flush();
@@ -313,7 +313,7 @@ export function blocksOf(
         }
         if (isFigureFrameNode(node.type)) {
             if (textblock && context.positions && isPositioned(readFigureFrameAttrs(node.attrs ?? {}).layout)) {
-                anchors += anchoredFigure(node, textblock, context);
+                anchors += anchoredFigureXml(node, textblock, context);
                 continue;
             }
             // A wrapped figure floats before the paragraph that holds it; a block one breaks the paragraph.

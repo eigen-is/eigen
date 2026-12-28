@@ -9,7 +9,7 @@ import { blipXml, cropXml, drawingShare, insetAttributes } from '../../../ooxml/
 import type { PackageImage } from '../../export-image';
 import { lineXml } from './lines';
 import type { Slide } from './package';
-import { boxGeometry, fillXml, spXml, xfrmXml } from './shapes';
+import { boxGeometryXml, fillXml, shapeXml, xfrmXml } from './shapes';
 
 // Without a stored crop the fit is the crop, as LibreOffice ignores a picture's fill rectangle. So a contained picture
 // keeps its element's box, and its border and rounded corners stay where the canvas draws them.
@@ -18,11 +18,11 @@ export function pictureXml(el: VectorImageElement, slide: Slide, opacity: number
     const line = isBordered(el) ? lineXml(slide, el, opacity) : '';
     if (!image) {
         if (el.mediaName) slide.deck.lost('images-dropped', el);
-        return line && spXml(slide, 'Border', el, boxGeometry(el), '<a:noFill/>', line);
+        return line && shapeXml(slide, 'Border', el, boxGeometryXml(el), '<a:noFill/>', line);
     }
     const crop = parseCrop(el.crop) ?? fitCrop(el.objectFit, image.media, el);
     const id = ++slide.shapes;
-    return `<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="Picture ${id}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill>${slideBlipXml(image, slide, opacity)}${cropXml(crop)}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${xfrmXml(slide, el, el.flipH, el.flipV)}${boxGeometry(el)}${line}</p:spPr></p:pic>`;
+    return `<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="Picture ${id}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill>${slideBlipXml(image, slide, opacity)}${cropXml(crop)}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${xfrmXml(slide, el, el.flipH, el.flipV)}${boxGeometryXml(el)}${line}</p:spPr></p:pic>`;
 }
 
 // A background places its picture with the fill rectangle, which LibreOffice reads where it ignores a background's

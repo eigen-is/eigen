@@ -34,7 +34,7 @@ export type ReadDeck = {
 
 // The page is the open deck's on an inserting Import…, which the file is fitted into, and none on a Convert or a
 // replace, whose deck takes the file's own.
-export type DeckOptions = { deck?: SlidePage; maxMediaBytes: number };
+export type ReadOptions = { deck?: SlidePage; maxMediaBytes: number };
 
 export type SlideFit = {
     page: SlidePage;

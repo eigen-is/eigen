@@ -14,12 +14,12 @@ import * as Y from 'yjs';
 import type { SlidesImportJob, SlidesImportTransformResult, TransformWarning } from '../../document/transform/protocol';
 import { toTransferableBuffer, toTransferableMedia } from '../../document/transform/protocol';
 import { importError } from '../messages';
-import type { DeckOptions, ReadDeck } from './deck';
+import type { ReadDeck, ReadOptions } from './deck';
 import { IMPORTED_STYLE } from './elements';
 import { readOdp } from './odp/from-odp';
 import { readPptx } from './pptx/from-pptx';
 
-const READERS: Record<ImportFormat<'eigenslides'>, (bytes: Uint8Array, options: DeckOptions) => ReadDeck> = {
+const READERS: Record<ImportFormat<'eigenslides'>, (bytes: Uint8Array, options: ReadOptions) => ReadDeck> = {
     pptx: readPptx,
     odp: readOdp,
 };

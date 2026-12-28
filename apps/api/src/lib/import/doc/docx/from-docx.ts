@@ -17,10 +17,10 @@ import { bandBlocks, checkedBands, checkedDoc, shownMedia, weighBlocks } from '.
 import { readDocxPackage } from './package';
 import { createReader, readBand, readDocument } from './paragraphs';
 
-export function readDocx(buffer: Buffer, options: ReadOptions): ReadDoc {
+export function readDocx(bytes: Uint8Array, options: ReadOptions): ReadDoc {
     try {
         const losses = lossCounter();
-        const pkg = readDocxPackage(buffer, losses.lost);
+        const pkg = readDocxPackage(bytes, losses.lost);
         const files = importMedia('docx', pkg.readMedia, options.maxMediaBytes, LAST_MARK.halfTurn);
         const reader = createReader(pkg, files, losses.lost, options.publicOrigin);
         const content = readDocument(reader);
@@ -55,7 +55,7 @@ export function readDocx(buffer: Buffer, options: ReadOptions): ReadDoc {
 // The doc as JSON, for the audit and the tests, its pictures bounded by the zip cap alone; the import encodes the doc
 // itself, with no copy between.
 export function docxToPmJson(
-    buffer: Buffer,
+    bytes: Uint8Array,
     { publicOrigin }: { publicOrigin?: string } = {},
 ): {
     json: JSONContent;
@@ -65,7 +65,7 @@ export function docxToPmJson(
     media: ImportedMedia[];
     warnings: TransformWarning[];
 } {
-    const { doc, bands, page, style, media, warnings } = readDocx(buffer, {
+    const { doc, bands, page, style, media, warnings } = readDocx(bytes, {
         publicOrigin,
         maxMediaBytes: MAX_DECOMPRESSED_BYTES,
     });

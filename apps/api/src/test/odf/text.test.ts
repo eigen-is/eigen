@@ -14,6 +14,7 @@ import {
 } from '../../lib/odf/text';
 import { contentPart } from '../fixtures/odf';
 import { withOdfWork } from '../fixtures/odf-work';
+import { present } from '../wait-test-helpers';
 
 const textStyle = (name: string, attributes: string) =>
     `<style:style style:name="${name}" style:family="text"><style:text-properties ${attributes}/></style:style>`;
@@ -27,11 +28,10 @@ const STYLES = [
 ].join('');
 
 function pieces(inline: string, whiteSpace?: 'kept', fields?: ReadonlyMap<string, string | null>): TextPiece[] {
-    const root = parseXml(contentPart(`<text:p>${inline}</text:p>`, STYLES));
-    const body = root && odfChild(root, 'office:body');
+    const root = present(parseXml(contentPart(`<text:p>${inline}</text:p>`, STYLES)), 'a root');
+    const body = odfChild(root, 'office:body');
     const text = body && odfChild(body, 'office:text');
-    const paragraph = text && odfChild(text, 'text:p');
-    if (!root || !paragraph) throw new Error('no paragraph');
+    const paragraph = present(text && odfChild(text, 'text:p'), 'a paragraph');
     return readText(paragraph, odfStyles(root, undefined), whiteSpace, fields);
 }
 
@@ -87,9 +87,9 @@ test.each<[string, TextProperties]>([
 });
 
 test.each([
-    ['fo:color="#1f4e79"', '#1F4E79'],
+    ['fo:color="#1f4e79"', '#1f4e79'],
     ['fo:color="#1f4e79" style:use-window-font-color="true"', undefined],
-    ['fo:color="#1f4e79" style:use-window-font-color="false"', '#1F4E79'],
+    ['fo:color="#1f4e79" style:use-window-font-color="false"', '#1f4e79'],
     ['fo:color="red;x:y"', undefined],
     ['', undefined],
 ])('the text color of %s', (attributes, color) => {

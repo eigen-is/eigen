@@ -46,7 +46,7 @@ So about a dozen files are papers with a typed reference list, nearly all from Z
 
 ## What Eigen does today
 
-A docx import keeps a complex field's result and drops its code (`fieldChar` in `apps/api/src/lib/import/doc/docx/runs.ts`), and reads through a `w:sdt` into its content, inline in `walkInline` and as blocks in `readBlocks` (`apps/api/src/lib/import/doc/docx/paragraphs.ts`). So a Word, Zotero or EndNote citation comes in as the text it last showed, `(Norling 2021)`, and a bibliography as its paragraphs. No warning counts it, and the text is right. What is lost is the link: edit the doc in Eigen, download it, and Zotero can no longer refresh it. For the 3 corpus files that is the whole loss.
+A docx import keeps a complex field's result and drops its code (`fieldChar` in `apps/api/src/lib/import/doc/docx/runs.ts`), and reads through a `w:sdt` into its content, inline in `readInlines` and as blocks in `readBlocks` (`apps/api/src/lib/import/doc/docx/paragraphs.ts`). So a Word, Zotero or EndNote citation comes in as the text it last showed, `(Norling 2021)`, and a bibliography as its paragraphs. No warning counts it, and the text is right. What is lost is the link: edit the doc in Eigen, download it, and Zotero can no longer refresh it. For the 3 corpus files that is the whole loss.
 
 ## Testing the brief
 

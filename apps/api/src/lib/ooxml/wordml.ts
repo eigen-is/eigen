@@ -5,7 +5,7 @@
 import type { EigenFont } from '@workspace/lib/constants/fonts';
 import type { BorderStyle, PageNumberKind } from '@workspace/lib/docs/eigendoc';
 import { MAX_HEADING_LEVEL, pxToPt, readTocLevels } from '@workspace/lib/docs/eigendoc';
-import { CODE_BLOCK_STYLE, untypedListType } from '../document/looks';
+import { OWN_STYLES, untypedListType } from '../document/looks';
 
 // The prefix of WordprocessingML's content types.
 export const WML = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
@@ -28,12 +28,12 @@ export const STYLE_NAMES = {
     Title: 'Title',
     Subtitle: 'Subtitle',
     Quote: 'Quote',
-    CodeBlock: CODE_BLOCK_STYLE,
+    CodeBlock: OWN_STYLES.codeBlock,
     Caption: 'caption',
     HorizontalRule: 'Horizontal Rule',
     PageBreak: 'Page Break',
-    Spacer: 'Spacer',
-    TaskDone: 'Task Done',
+    Spacer: OWN_STYLES.spacer,
+    TaskDone: OWN_STYLES.taskDone,
     // A header cell's paragraphs in a row with a body cell, which w:tblHeader can't mark.
     TableHeader: 'Table Header',
     Hyperlink: 'Hyperlink',

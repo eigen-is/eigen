@@ -7,14 +7,15 @@ import { normalizeAngle, serializeCrop } from '@workspace/lib/vector';
 import { escapeXml } from '@workspace/lib/xml';
 import type { XmlElement } from '../core/xml';
 import type { OdfName } from './odf';
-import { colorAndOpacity, odfAttr, percentOf, pt, readColor, readLength, readShare } from './odf';
+import { colorAndOpacity, odfAttr, odfChild, percentOf, pt, readColor, readLength, readShare } from './odf';
 import type { StylePool } from './style-pool';
 import type { OdfStyles, StyleChain } from './styles';
 
 type Lookup = Pick<StyleChain, 'property'>;
 type Resources = Pick<OdfStyles, 'drawing'>;
 
-const graphic = (chain: Lookup, ...names: OdfName[]) => chain.property('style:graphic-properties', ...names);
+// What a drawing's style says of how it is placed and painted.
+export const graphic = (chain: Lookup, ...names: OdfName[]) => chain.property('style:graphic-properties', ...names);
 
 type Size = { width: number; height: number };
 
@@ -96,6 +97,19 @@ export function placedBox(drawing: XmlElement, size: Partial<Size> = {}): Placed
     };
 }
 
+// The quarter turns the text takes over its drawing's, in degrees with the clock: its writing mode, or the angle a
+// PowerPoint text is turned by.
+export function textTurn(drawing: XmlElement, chain: Lookup): number {
+    const mode =
+        graphic(chain, 'loext:writing-mode', 'style:writing-mode') ??
+        chain.property('style:paragraph-properties', 'style:writing-mode') ??
+        '';
+    const geometry = odfChild(drawing, 'draw:enhanced-geometry');
+    const angle = Number(geometry && odfAttr(geometry, 'draw:text-rotate-angle')) || 0;
+    const turn = (mode.startsWith('tb') ? 90 : mode.startsWith('bt') ? 270 : 0) - angle;
+    return normalizeAngle(Math.round(turn / 90) * 90);
+}
+
 // A point of the drawing, such as the end of a line, where its transform puts it.
 export function placedPoint(drawing: XmlElement, point: Point): Point {
     return applied(readTransform(odfAttr(drawing, 'draw:transform')), point);
@@ -138,6 +152,30 @@ const ROUND_RECTANGLE_FORMULAS = [
 ]
     .map((formula, i) => `<draw:equation draw:name="f${i}" draw:formula="${formula}"/>`)
     .join('');
+
+// By draw:type, LibreOffice's own names and those it gives Office's presets.
+const RECTANGLES: ReadonlyMap<string, 'straight' | 'curved'> = new Map([
+    ['rectangle', 'straight'],
+    ['mso-spt202', 'straight'],
+    ['ooxml-rect', 'straight'],
+    ['flowchart-process', 'straight'],
+    ['ooxml-flowChartProcess', 'straight'],
+    ['round-rectangle', 'curved'],
+    ['ooxml-roundRect', 'curved'],
+]);
+
+// The corners of a shape that is a rectangle, undefined for any other. Office names no preset, so its rectangle is
+// known by a path around the whole view box.
+export function rectangleCorners(geometry: XmlElement): 'straight' | 'curved' | undefined {
+    const named = RECTANGLES.get(odfAttr(geometry, 'draw:type') ?? '');
+    if (named) return named;
+    const [, size] = odfAttr(geometry, 'svg:viewBox')?.match(/^0 0 (\d+ \d+)$/) ?? [];
+    const [width, height] = size?.split(' ') ?? [];
+    const around = `M 0 0 ${width} 0 ${width} ${height} 0 ${height} Z N`;
+    // The L of a line may be repeated for each point.
+    const path = odfAttr(geometry, 'draw:enhanced-path')?.replaceAll('L ', '');
+    return size && path === around ? 'straight' : undefined;
+}
 
 // The geometry of a rectangle with round corners. The radius, in the unit of the sides, counts in 21600ths of the shorter.
 export function roundRectangleXml({ width, height }: Size, radius: number): string {

@@ -17,7 +17,7 @@ import { colorXml, LINE_END_BY_ARROWHEAD, PRESET_DASH_BY_STYLE } from '../../../
 import type { BoxedPath } from '../lines';
 import { arrowLabel, barHeads, freedrawPaths, linearPath } from '../lines';
 import type { Slide } from './package';
-import { customXml, fillXml, presetXml, spXml, toEmu, xfrmXml } from './shapes';
+import { customXml, fillXml, presetXml, shapeXml, toEmu, xfrmXml } from './shapes';
 import { textBodyXml } from './text';
 
 type Stroke = { strokeColor: string; strokeWidth: number; strokeStyle: StrokeStyle };
@@ -82,7 +82,7 @@ export function linearXml(
     }
     const { box, commands, fill } = linearPath(el, points);
     const geometry = customXml(slide, box, pathXml(slide, commands), fill !== undefined);
-    return spXml(slide, 'Freeform', box, geometry, fill ? fillXml(fill, opacity, box) : '<a:noFill/>', line);
+    return shapeXml(slide, 'Freeform', box, geometry, fill ? fillXml(fill, opacity, box) : '<a:noFill/>', line);
 }
 
 // A segment of the slide, turned by angle about its middle.
@@ -103,7 +103,7 @@ export function freedrawXml(el: VectorLinearElement, slide: Slide, opacity: numb
     const paths = freedrawPaths(el);
     if (!paths) return '';
     const filledXml = (name: string, { box, commands }: BoxedPath, paint: FillPaint) =>
-        spXml(
+        shapeXml(
             slide,
             name,
             box,
@@ -129,7 +129,7 @@ export function arrowXml(el: VectorArrowElement, slide: Slide, opacity: number):
     const mask =
         slide.ground === undefined
             ? ''
-            : spXml(
+            : shapeXml(
                   slide,
                   'Mask',
                   label.mask,
@@ -137,5 +137,5 @@ export function arrowXml(el: VectorArrowElement, slide: Slide, opacity: number):
                   fillXml({ type: 'solid', color: slide.ground }, opacity),
                   NO_LINE,
               );
-    return xml + mask + spXml(slide, 'Label', label.box, presetXml('rect'), '<a:noFill/>', NO_LINE, text, true);
+    return xml + mask + shapeXml(slide, 'Label', label.box, presetXml('rect'), '<a:noFill/>', NO_LINE, text, true);
 }

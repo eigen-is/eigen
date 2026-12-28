@@ -1,6 +1,6 @@
 // Figures: the thumbnail Worker's PNG or JPEG, an SVG beside its PNG fallback, and charts, each a Word chart. A block
 // figure is a paragraph of its own and a wrapped one a floating table. One in front of or behind the text is an anchor
-// in the paragraph that holds it. The paragraph walker calls figureOf or anchoredFigure for each figure it meets.
+// in the paragraph that holds it. The paragraph walker calls figureOf or anchoredFigureXml for each figure it meets.
 
 import type { JSONContent } from '@tiptap/core';
 import { readChartSpec } from '@workspace/lib/charts';
@@ -143,7 +143,7 @@ export function figureOf(node: JSONContent, context: Context): Block[] {
 
 // A figure in front of or behind the text: an anchor run in the paragraph that holds it. A picture it can't write
 // writes nothing.
-export function anchoredFigure(node: JSONContent, textblock: JSONContent, context: Context): string {
+export function anchoredFigureXml(node: JSONContent, textblock: JSONContent, context: Context): string {
     const { pkg } = context;
     const paperPx = Math.floor(pkg.paper / TWIPS_PER_PX);
     const drawn = drawnFigure(node, pkg, paperPx, paperPx);

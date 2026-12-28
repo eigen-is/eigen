@@ -657,7 +657,7 @@ function readChartPartLook(parts: Parts, ptPerPx: number): Omit<ChartLook, 'seed
         strokeStyle: FLAT_CHART_LOOK.strokeStyle,
         corners: FLAT_CHART_LOOK.corners,
         roughness: FLAT_CHART_LOOK.roughness,
-        color: color?.toLowerCase() ?? FLAT_CHART_LOOK.color,
+        color: color ?? FLAT_CHART_LOOK.color,
         axisColor: axis?.color ?? FLAT_CHART_LOOK.axisColor,
         axisWidth,
         axisStyle: FLAT_CHART_LOOK.axisStyle,
