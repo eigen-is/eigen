@@ -106,6 +106,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **A drive that can't open** — the owner of the server gets a notification that names it, at most once a day, and the team's other drives stay in the sidebar. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Backups that miss a file** — a backup that can't read a file on the server fails or names what it left out, where it ended as a success without it
 - **Restoring a server with S3 drives** — `./eigen restore` no longer puts an older version over a file that finished uploading while the restore was being prepared
+- **Version history** — every version of the last 24 hours stays, where one you saved, or one from before a restore or an import, could be gone within the hour. While you work, Eigen saves one at most every ten minutes
 - **Servers that host no mail** — Eigen no longer gives mail apps its own address as the mail server, which could keep Thunderbird from finding your real provider
 - **Getting edit access back** — what you typed offline while someone took your edit access away is saved once you get it back, if the document was still shared with you and you kept it open
 - **Documents on a slow connection** — a large document opens on a slow connection, where it could keep loading forever. Closing a tab that is still reconnecting warns you about edits that aren't saved yet

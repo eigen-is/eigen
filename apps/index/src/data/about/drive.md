@@ -36,7 +36,7 @@ Select a file or folder and the panel beside the list shows [its last five event
 
 [Watch a file or folder](/support/drive/watch-for-changes) and you hear when someone else changes it.
 
-Documents, sheets, decks, boards and drawings keep [versions you can restore](/support/drive/file-versions), hourly at first and thinning out to monthly for a year.
+Documents, sheets, decks, boards and drawings keep [versions you can restore](/support/drive/file-versions), every one of the last 24 hours and fewer of the older ones.
 
 ## A folder on your computer
 

@@ -196,9 +196,9 @@ A script could also follow the document as a tab does and see every change while
 
 A script that reacts, such as "when this cell changes, send a mail", does need it. It can be added then without changing how a script is written.
 
-### A version before the first edit, and a rule that keeps it
+### A version before the first edit
 
-An undo step is gone after a reload, and a run that nobody started from an open tab has none. So a run saves a version before its first edit of a document, as the way back that stays. Today that version can be gone within hours: retention keeps the newest version of each hour, so a later version in the same hour replaces it. An import that replaces a document has the same problem now ([ROADMAP.md](../ROADMAP.md)). So that rule is fixed before phase 1.
+An undo step is gone after a reload, and a run that nobody started from an open tab has none. So a run saves a version before its first edit of a document, as the way back that stays. Every version of the last 24 hours stays ([STORAGE.md](../STORAGE.md#version-snapshots-live-inside-the-container)).
 
 ### A run from an open tab is one undo step
 
@@ -445,7 +445,7 @@ Starting values, to change with evidence. The program in the container enforces 
 | **4** | The chat sidebar | A chat beside the open document that edits it and works with the person's mail, files and calendar | L |
 | **5** | OAuth | Every member connects Claude with their own rights | M |
 
-Each phase is useful when the next one never comes, and OAuth can come any time after phase 2. Two things come before phase 1, and each is worth doing alone: the calendar checks in lib, and a retention rule that keeps the version before an import.
+Each phase is useful when the next one never comes, and OAuth can come any time after phase 2. One thing comes before phase 1 and is worth doing alone: the calendar checks in lib.
 
 ## Later
 
@@ -487,7 +487,7 @@ Each is asked on its own, right before it is built.
 
 - **Rights:** each action with a missing permission, without access to the target, as a guest and as a deactivated user. A free-busy calendar shows no details. A mail with a Drive link, an event that already has guests and a write into a public folder each ask for the second permission.
 - **Tokens:** an agent token on IMAP and DAV, an app password on `/mcp`, and a token on another person's address.
-- **Documents:** two tabs and a script edit at once and end the same. A row inserted between the load and the save, a restore and a fold each answer "changed" and write nothing, and a colleague's edit of another cell doesn't. Losing write access and a failed store each end in an error. The version from before a run is still there a day later.
+- **Documents:** two tabs and a script edit at once and end the same. A row inserted between the load and the save, a restore and a fold each answer "changed" and write nothing, and a colleague's edit of another cell doesn't. Losing write access and a failed store each end in an error. The version from before a run is still there 23 hours later.
 - **An agent's script:** it gets the token's permissions and no more, and the endpoint is off without the container.
 - **Undo:** ⌘Z after a run from an open tab takes back the whole run and nothing else, with a peer typing before and after it, and redo brings it back. A second tab of the same person gets no step. A start that names another person's socket gets none either.
 - **What waits:** a held mail is not sent before Send, and Cancel leaves the document as it was. Rows that move while the card is open refuse the save, and nothing is sent. A `save` after a held action is an error. A restart keeps a waiting run, and one between two mails sends neither twice. A right lost while the run waits refuses it. The list shows the true recipients whatever the script returns.

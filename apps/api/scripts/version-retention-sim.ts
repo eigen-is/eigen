@@ -1,25 +1,25 @@
 // Prints which version snapshots the real retention (selectSnapshotsToPrune with DEFAULT_RETENTION) keeps for a
-// pattern of editing, to tune its bucket counts. It models one snapshot per 30s auto-sync tick while editing, since
-// continuous editing crosses writesPerSnapshot every tick. A developer runs it by hand:
+// pattern of editing, to tune its bucket counts. It models one automatic snapshot every ten minutes while editing, the
+// most the tick makes, since continuous editing crosses writesPerSnapshot well within them. A developer runs it by hand:
 // `bun apps/api/scripts/version-retention-sim.ts`.
 
 import type { SnapshotEntry } from '../src/lib/versioning/retention';
-import { DEFAULT_RETENTION, selectSnapshotsToPrune } from '../src/lib/versioning/retention';
+import { DAY_MS, DEFAULT_RETENTION, HOUR_MS, selectSnapshotsToPrune } from '../src/lib/versioning/retention';
+import { AUTOMATIC_GAP_MS } from '../src/lib/versioning/snapshot';
 import { formatSnapshotTimestamp, parseSnapshotTimestamp } from '../src/lib/versioning/timestamp';
 
 const START = Date.parse('2026-06-01T09:00:00.000Z');
 
-function editingTimeline(days: number, sessionHours: number, tickMs: number): number[] {
+function editingTimeline(days: number, sessionHours: number): number[] {
     const ts: number[] = [];
     for (let day = 0; day < days; day++) {
-        const dayStart = START + day * 86_400_000;
-        for (let t = tickMs; t <= sessionHours * 3_600_000; t += tickMs) ts.push(dayStart + t);
+        const dayStart = START + day * DAY_MS;
+        for (let t = 0; t <= sessionHours * HOUR_MS; t += AUTOMATIC_GAP_MS) ts.push(dayStart + t);
     }
     return ts;
 }
 
-// Mirror Mount.snapshotContainerDataDb: append a snapshot, then prune (excluding the
-// just-written copy) with the real retention function.
+// Mirrors a snapshot of the server: the new one is stored, then the others are pruned by the real retention function.
 function simulate(timeline: number[]): SnapshotEntry[] {
     let stored: SnapshotEntry[] = [];
     for (const [i, t] of timeline.entries()) {
@@ -29,6 +29,7 @@ function simulate(timeline: number[]): SnapshotEntry[] {
             selectSnapshotsToPrune(
                 stored.filter((s) => s.id !== snap.id),
                 DEFAULT_RETENTION,
+                new Date(t),
             ).map((s) => s.id),
         );
         stored = stored.filter((s) => !prune.has(s.id));
@@ -44,10 +45,10 @@ function fmt(name: string): string {
 }
 
 for (const days of [3, 10]) {
-    const timeline = editingTimeline(days, 4, 30_000);
+    const timeline = editingTimeline(days, 4);
     const stored = simulate(timeline);
     console.log(
-        `\n${days} days, 4h/day continuous (snapshot every 30s): ${timeline.length} created → ${stored.length} stored`,
+        `\n${days} days, 4h/day continuous (snapshot every 10 min): ${timeline.length} created → ${stored.length} stored`,
     );
     for (const s of [...stored].sort((a, b) => a.name.localeCompare(b.name))) console.log(`   ${fmt(s.name)}`);
 }
