@@ -22,6 +22,7 @@ import type { Link } from '../links';
 import { linkTo } from '../links';
 import type { Marks } from '../marks';
 import { isSmallPrint, LINK_LOOKS, LINK_STYLE_COLORS, lookMarks, textColor } from '../marks';
+import { MAX_TABLES_OF_CONTENTS } from '../table-of-contents';
 import type { Item, ParagraphItem } from './assemble';
 import { readDrawing, readVml } from './drawings';
 import { byFace, fontMark, isMonospaceFont, symbolOf } from './fonts';
@@ -72,10 +73,6 @@ export type OpenToc = {
 // The part of one paragraph that a table of contents' result covers: its pieces from `from` up to `to`. Without `to`,
 // the result goes on past the paragraph's end. `opened` says that the field began in this paragraph.
 export type TocCut = { toc: OpenToc; from: number; to?: number; opened: boolean };
-
-// Each node draws the whole outline in the editor, so a crafted file of thousands of fields would make thousands of
-// lists of thousands of entries. The ones past it stay their paragraphs.
-const MAX_TABLES_OF_CONTENTS = 8;
 
 export type RunContext = {
     scope: Scope;
