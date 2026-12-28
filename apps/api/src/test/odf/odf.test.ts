@@ -86,7 +86,7 @@ test('a value past 4,096 characters is read only by who asks for a long one', ()
         if (!root) throw new Error('no root');
         return root;
     };
-    expect(odfAttr(element(4096), 'text:style-name')).toHaveLength(4096);
-    expect(odfAttr(element(4097), 'text:style-name')).toBeUndefined();
-    expect(odfLongAttr(element(4097), 'text:style-name')).toHaveLength(4097);
+    expect(odfAttr(element(1024), 'text:style-name')).toHaveLength(1024);
+    expect(odfAttr(element(1025), 'text:style-name')).toBeUndefined();
+    expect(odfLongAttr(element(1025), 'text:style-name')).toHaveLength(1025);
 });

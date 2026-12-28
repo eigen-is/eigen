@@ -65,7 +65,7 @@ const STRICT_NAMESPACES = new Map([
 
 // Parses a part, reading every Strict namespace it declares as the transitional one.
 export function parseOoxml(input: string | Uint8Array): XmlElement | null {
-    return parseXml(input, STRICT_NAMESPACES);
+    return parseXml(input, { aliases: STRICT_NAMESPACES });
 }
 
 // ── Markup compatibility ────────────────────────────────────────────────────────────────────────────────────────

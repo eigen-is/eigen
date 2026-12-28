@@ -4,7 +4,7 @@
 
 import { hexChannels, isHexColor } from '@workspace/lib/constants/colors';
 import type { XmlElement } from '../core/xml';
-import { xmlAttr, xmlChild, xmlChildren } from '../core/xml';
+import { parseXml, xmlAttr, xmlChild, xmlChildren } from '../core/xml';
 
 const OASIS = 'urn:oasis:names:tc:opendocument:xmlns:';
 
@@ -51,8 +51,17 @@ export function odfName(element: XmlElement): string | undefined {
     return prefix && `${prefix}:${element.local}`;
 }
 
-// Ten times the longest style name in 2,591 real files, and no other value but those of odfLongAttr comes near one.
-const MAX_VALUE_LENGTH = 4096;
+// The most on one element of 2,559 real files is 54.
+const MAX_ATTRIBUTES = 256;
+
+// Parses a part of an OpenDocument file. A lookup goes through an element's attributes, and what a style names is looked
+// into again by all that wear it, so a part with an element of too many is refused as a damaged one is.
+export function parseOdf(data: Uint8Array): XmlElement | null {
+    return parseXml(data, { maxAttributes: MAX_ATTRIBUTES });
+}
+
+// Twice the longest value in 2,591 real files but those of odfLongAttr.
+const MAX_VALUE_LENGTH = 1024;
 
 // A value past the bound reads as absent: a file of a few KB can hold one of megabytes, and a style's is read again for
 // every element that wears it.
