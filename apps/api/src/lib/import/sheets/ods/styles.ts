@@ -151,20 +151,23 @@ function cellAttrs(chain: StyleChain, styles: OdfStyles): CellAttrs {
     };
 }
 
-// What a cell's or a run's text wears past the font Eigen draws a plain cell in.
-function fontLook(properties: TextProperties, styles: OdfStyles): RunStyle {
-    const { bold, italic, underline, strike, sizePt, color } = properties;
-    const ff = properties.font === undefined ? undefined : styles.bundledFont(properties.font);
+// What a cell's or a run's text wears past the font Eigen draws a plain cell in. A run wears what it doesn't state as
+// the cell `under` it does.
+export function fontLook(properties: TextProperties, styles: OdfStyles, under: RunStyle = {}): RunStyle {
+    const { bold, italic, underline, strike, font, sizePt, color } = properties;
+    const flag = (stated: boolean | undefined, worn: 1 | undefined) => stated ?? worn === 1;
+    const ff = (font && styles.bundledFont(font)) ?? under.ff;
     // A length in centimeters is no whole number of points.
-    const fs = sizePt === undefined ? undefined : Math.round(sizePt * 100) / 100;
+    const fs = sizePt === undefined ? under.fs : Math.round(sizePt * 100) / 100;
+    const fc = color === undefined ? under.fc : color === AUTO_COLOR ? undefined : color.toUpperCase();
     return {
-        ...(bold && { bl: 1 }),
-        ...(italic && { it: 1 }),
-        ...(underline && { un: 1 }),
-        ...(strike && { cl: 1 }),
+        ...(flag(bold, under.bl) && { bl: 1 }),
+        ...(flag(italic, under.it) && { it: 1 }),
+        ...(flag(underline, under.un) && { un: 1 }),
+        ...(flag(strike, under.cl) && { cl: 1 }),
         ...(ff && ff !== SHEET_DEFAULT_FONT.name && { ff }),
         ...(fs && fs !== SHEET_DEFAULT_FONT_SIZE && { fs }),
-        ...(color && color !== AUTO_COLOR && { fc: color.toUpperCase() }),
+        ...(fc && { fc }),
     };
 }
 

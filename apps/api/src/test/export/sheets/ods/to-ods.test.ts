@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
+import type { CellLink } from '@workspace/lib/sheets';
 import { BORDER_STYLES } from '@workspace/lib/sheets';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import { readOds } from '../../../../lib/import/sheets/ods/from-ods';
@@ -51,6 +52,49 @@ describe('an ods export read back by the import', () => {
         const [sheet] = roundTrip({ cells: { A1: value }, looks: [['A1', { fa }]] });
         expect(cellAt(sheet, 'A1')?.v).toBeCloseTo(value, 8);
         expect(lookAt(sheet, 'A1').fa).toBe(fa);
+    });
+
+    test('keeps the runs of a text, over lines and in a cell with a look of its own', () => {
+        const cells = {
+            A1: { s: [{ v: ' a ' }, { v: ' b\nc ', bl: 1, fc: '#FF0000' }, { v: '\n d', fs: 14, un: 1 }] },
+            A2: { s: [{ v: 'none of it' }, { v: 'all', it: 1, ff: 'Source Serif 4', cl: 1, bl: 1 }] },
+        } as const;
+        const [sheet] = roundTrip({
+            cells: { A1: { s: [...cells.A1.s] }, A2: { s: [...cells.A2.s] } },
+            looks: [['A2', { bl: 1, fc: '#00FF00', fs: 18, ff: 'Source Serif 4', un: 1 }]],
+        });
+        expect(['A1', 'A2'].map((ref) => cellAt(sheet, ref))).toEqual([
+            { s: [{ v: ' a ' }, { v: ' b\nc \n', bl: 1, fc: '#FF0000' }, { v: ' d', fs: 14, un: 1 }] },
+            { s: [...cells.A2.s] },
+        ]);
+    });
+
+    test('keeps links on every kind of cell, and on an empty one', () => {
+        const web: CellLink = { type: 'webpage', address: 'https://a.example/?q="1"&b=ü' };
+        const place: CellLink = { type: 'range', ref: { sheet: 's2', rect: [1, 1, 2, 2] } };
+        const sheets = roundTrip(
+            {
+                cells: {
+                    A1: { v: 'text', link: web },
+                    A2: { v: 5, link: web },
+                    A3: { link: place },
+                    A4: { s: [{ v: 'a\n' }, { v: 'b', bl: 1 }], link: place },
+                    A5: { v: 'sheet', link: { type: 'sheet', sheet: 's2' } },
+                    A6: { v: 'bare', link: { type: 'webpage', address: 'a.example' } },
+                },
+            },
+            { name: "Q1 'net'", cells: { A1: 'there' } },
+        );
+        const there = sheets[1].id;
+        const range: CellLink = { type: 'range', ref: { sheet: there, rect: [1, 1, 2, 2] } };
+        expect(['A1', 'A2', 'A3', 'A4', 'A5', 'A6'].map((ref) => cellAt(sheets[0], ref))).toEqual([
+            { v: 'text', link: web },
+            { v: 5, link: web },
+            { link: range },
+            { s: [{ v: 'a\n' }, { v: 'b', bl: 1 }], link: range },
+            { v: 'sheet', link: { type: 'range', ref: { sheet: there, rect: [0, 0, 0, 0] } } },
+            { v: 'bare', link: { type: 'webpage', address: 'https://a.example' } },
+        ]);
     });
 
     test('keeps formulas and their values, one that reads another sheet too', () => {
@@ -177,7 +221,8 @@ test('what the file leaves out is counted', () => {
     const { warnings } = exportOds(
         bookOf({
             cells: {
-                A1: { v: 'site', link: { type: 'webpage', address: 'https://example.org/' } },
+                A1: { v: 'a script', link: { type: 'webpage', address: 'javascript:alert(1)' } },
+                A4: { v: 'gone', link: { type: 'sheet', sheet: 'gone' } },
                 A2: '=NOSUCH(1)',
                 A3: 5,
             },
@@ -203,7 +248,7 @@ test('what the file leaves out is counted', () => {
     expect(Object.fromEntries(warnings.map((warning) => [warning.code, 'count' in warning && warning.count]))).toEqual({
         'charts-dropped': 1,
         'validations-dropped': 1,
-        'links-dropped': 1,
+        'links-dropped': 2,
         'formulas-dropped': 1,
         'number-formats-dropped': 1,
     });

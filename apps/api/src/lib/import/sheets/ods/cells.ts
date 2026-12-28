@@ -1,32 +1,29 @@
-// The rows of an ods sheet as a grid: each cell's value, formula and look, the merges and the rows' heights. A row or a
-// cell may repeat to the end of the sheet. One that holds something is charged for every copy before the first is made,
-// and an empty one stays a single span however far it reaches.
+// The rows of an ods sheet as a grid: what each cell holds and wears, the merges and the rows' heights. A row or a cell
+// may repeat to the end of the sheet. One that holds something is charged for every copy before the first is made, and
+// an empty one stays a single span however far it reaches.
 
-import { ERROR_LITERALS } from '@workspace/formula/text';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
-import type { CellContent, Rect, Scalar, Span } from '@workspace/lib/sheets/ops';
+import type { Rect, Span } from '@workspace/lib/sheets/ops';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
-import type { Lost } from '../../../document/transform/protocol';
 import { odfAttr, odfElements, odfName, odfWork, readCount } from '../../../odf/odf';
-import type { OdfStyles } from '../../../odf/styles';
-import { readText } from '../../../odf/text';
 import { TOO_MANY_CELLS } from '../../messages';
 import type { Grid, GridCell, Look, LookSpan, RowLine } from '../grid';
 import { firstReaching, mergeList, showsEmpty, spanAt } from '../grid';
-import { finiteNumber, holdsResult, isoSerial, textLength, valueLength } from '../values';
+import { holdsResult, textLength, valueLength } from '../values';
 import type { ObjectFrame } from './drawing';
 import { countCellParts } from './left-out';
 import { mergeBorders } from './merge-borders';
-import type { OdsLooks, ShownAs } from './styles';
+import type { OdsLooks } from './styles';
+import type { ValueContext } from './values';
+import { readCell, runsOf } from './values';
 import { isHidden } from './worksheet';
 
 // What parsing a character of a formula takes. Its references count from its cell, so each copy parses it again.
 const FORMULA_CHAR_WORK = 8;
 
-type GridContext = {
-    styles: OdfStyles;
+type GridContext = ValueContext & {
     looks: OdsLooks;
     // The columns' own looks, ascending, which a cell without a style of its own or its row's wears.
     columns: readonly [Span, Look][];
@@ -40,7 +37,6 @@ type GridContext = {
     fixed(key: string): boolean;
     // Called once for a frame that holds an object, however often its cell repeats.
     onObject(placed: ObjectFrame): void;
-    lost: Lost;
 };
 
 export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid & { merges: Rect[] } {
@@ -93,8 +89,9 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
                 if (look) empties.wear(look, [left, right - 1]);
                 continue;
             }
-            const { formula, matrix, kind } = read;
-            charge(copies * (1 + (matrix?.columns ?? 0)), copies * (textLength(read.cell.v) + (formula?.length ?? 0)));
+            const { formula, matrix, kind, parts } = read;
+            const text = textLength(read.cell.v) + (formula?.length ?? 0) + textLength(read.href);
+            charge(copies * (1 + (matrix?.columns ?? 0) + (parts?.length ?? 0)), copies * text);
             context.chargeValue(copies * valueLength(read.cell));
             odfWork.charge((copies - 1) * (formula?.length ?? 0) * FORMULA_CHAR_WORK);
             const isMultiline = typeof read.cell.v === 'string' && read.cell.v.includes('\n');
@@ -103,10 +100,15 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
                     for (let at = c; at < c + (matrix?.columns ?? 0); at++) filled.set(at, r + (matrix?.rows ?? 1) - 1);
                     const key = formula === undefined ? undefined : context.stored(formula, r, c, !matrix);
                     if (formula !== undefined && key === undefined) lost('formulas-dropped');
-                    const cell = key === undefined ? read.cell : { ...read.cell, f: key };
+                    const own = borders.over(look ?? columnLook(c), r, c);
+                    const runs = parts && runsOf(parts, own.attrs, context.styles);
+                    const cell = runs
+                        ? { s: runs, ...(read.cell.link && { link: read.cell.link }) }
+                        : key === undefined
+                          ? read.cell
+                          : { ...read.cell, f: key };
                     const isFixed = key === undefined ? !matrix && r <= (filled.get(c) ?? -1) : context.fixed(key);
                     if (isFixed && holdsResult(cell)) lost('results-fixed');
-                    const own = borders.over(look ?? columnLook(c), r, c);
                     const shown = kind ? looks.showing(own, kind) : own;
                     cells.push({ row: r, column: c, look: isMultiline ? looks.wrapped(shown) : shown, cell });
                 }
@@ -189,92 +191,4 @@ function addLine(lines: [Span, RowLine][], rows: Span, line: RowLine, charge: Gr
     }
     charge(1, 0);
     lines.push([rows, line]);
-}
-
-type ReadCell = {
-    cell: CellContent;
-    // As the file writes it.
-    formula?: string;
-    // The size an array formula fills.
-    matrix?: { rows: number; columns: number };
-    kind?: ShownAs;
-};
-
-const ERRORS: ReadonlySet<string> = new Set(ERROR_LITERALS);
-
-// None when it holds no value, text or formula.
-function readCell(element: XmlElement, context: GridContext): ReadCell | undefined {
-    if (element.children.length === 0 && Object.keys(element.attributes).length === 0) return undefined;
-    const written = odfAttr(element, 'table:formula');
-    const type = odfAttr(element, 'calcext:value-type') ?? odfAttr(element, 'office:value-type');
-    if (written === undefined && type === undefined && element.children.length === 0) return undefined;
-    // A constant error is written as a formula of nothing else, as the format has no type for one. Excel gives it 0.
-    const constant = written?.slice(written.indexOf('=') + 1);
-    if (constant !== undefined && ERRORS.has(constant)) return { cell: { v: constant, e: 1 } };
-    if (type === 'error') {
-        const text = cellText(element, context) || odfAttr(element, 'office:string-value') || '';
-        const cell: CellContent = { v: ERRORS.has(text) ? text : '#VALUE!', e: 1 };
-        return { cell, ...(written !== undefined && formulaOf(element, written)) };
-    }
-    const { value, kind } = typedValue(element, type) ?? {
-        value: odfAttr(element, 'office:string-value') ?? cellText(element, context),
-    };
-    if (written !== undefined) return { cell: { v: value }, kind, ...formulaOf(element, written) };
-    return value === '' ? undefined : { cell: { v: value }, kind };
-}
-
-function formulaOf(element: XmlElement, formula: string): Pick<ReadCell, 'formula' | 'matrix'> {
-    const rows = odfAttr(element, 'table:number-matrix-rows-spanned');
-    const columns = odfAttr(element, 'table:number-matrix-columns-spanned');
-    if (rows === undefined && columns === undefined) return { formula };
-    return {
-        formula,
-        matrix: {
-            rows: readCount(rows, REFERENCE_ROW_COUNT),
-            columns: readCount(columns, REFERENCE_COLUMN_COUNT),
-        },
-    };
-}
-
-// The value a type's own attribute gives. None for a text, and for a number, date or time no spreadsheet computes,
-// which is the text the cell shows.
-function typedValue(element: XmlElement, type: string | undefined): { value: Scalar; kind?: ShownAs } | undefined {
-    const given = (value: Scalar | undefined, kind?: ShownAs) => (value === undefined ? undefined : { value, kind });
-    switch (type) {
-        case 'float':
-        case 'currency':
-            return given(finiteNumber(odfAttr(element, 'office:value') ?? ''));
-        case 'percentage':
-            return given(finiteNumber(odfAttr(element, 'office:value') ?? ''), 'percentage');
-        case 'date':
-            return given(isoSerial(odfAttr(element, 'office:date-value') ?? ''), 'date');
-        case 'time':
-            return given(durationDays(odfAttr(element, 'office:time-value') ?? ''), 'time');
-        case 'boolean':
-            return given(odfAttr(element, 'office:boolean-value') === 'true');
-        default:
-            return undefined;
-    }
-}
-
-const DURATION = /^(-?)P(?:(\d{1,9})D)?(?:T(?:(\d{1,9})H)?(?:(\d{1,9})M)?(?:(\d{1,9}(?:\.\d+)?)S)?)?$/;
-
-function durationDays(text: string): number | undefined {
-    const match = DURATION.exec(text);
-    if (!match) return undefined;
-    const [, sign, days = '0', hours = '0', minutes = '0', seconds = '0'] = match;
-    const size = Number(days) + (Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds)) / 86_400;
-    return sign ? -size : size;
-}
-
-// The paragraphs of a cell, a line each.
-function cellText(element: XmlElement, { styles }: GridContext): string {
-    const lines = odfElements(element)
-        .filter((child) => odfName(child) === 'text:p')
-        .map((paragraph) =>
-            readText(paragraph, styles, 'kept')
-                .map((piece) => (piece.kind === 'text' ? piece.text : piece.kind === 'break' ? '\n' : ''))
-                .join(''),
-        );
-    return lines.join('\n');
 }

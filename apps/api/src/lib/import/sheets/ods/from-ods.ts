@@ -3,7 +3,7 @@
 
 import { FUNCTIONS, staysFixed } from '@workspace/formula';
 import type { SheetFinder } from '@workspace/formula/text';
-import { intersect, MAX_STORED_LENGTH, parseOpenFormula, storedKey } from '@workspace/formula/text';
+import { intersect, MAX_STORED_LENGTH, parseOpenFormula, parseOpenRange, storedKey } from '@workspace/formula/text';
 import { ODS_MIME } from '@workspace/lib/constants/mime';
 import type { SheetContent } from '@workspace/lib/sheets/ops';
 import { generateKeyBetween } from '@workspace/lib/vector';
@@ -20,6 +20,7 @@ import { cellsAndBands } from '../bands';
 import { readBudget } from '../batches';
 import type { ReadOptions, ReadSheets } from '../book';
 import { identifySheets, outputBudget, requireSheets } from '../book';
+import { placeLink } from '../links';
 import { rowLines } from '../rows';
 import { readGrid } from './cells';
 import type { ObjectFrame, SheetObjects } from './drawing';
@@ -90,6 +91,7 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
                 chargeValue,
                 stored,
                 fixed,
+                place: (location) => placeLink(location, parseOpenRange(location, findSheet), { id, findSheet }),
                 onObject: (placed) => frames.push(placed),
                 lost: losses.lost,
             });

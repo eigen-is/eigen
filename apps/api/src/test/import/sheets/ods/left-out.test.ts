@@ -4,7 +4,6 @@ import { cellStyle, float, readParts, row, table } from '../../../fixtures/ods';
 const cellOf = (inside: string) => `<table:table-cell>${inside}</table:table-cell>`;
 const frame = (inside: string) => `<draw:frame>${inside}</draw:frame>`;
 const PICTURE = '<draw:image/>';
-const link = '<text:p><text:a>site</text:a></text:p>';
 const map = (style: string) => `<style:map style:condition="cell-content()&gt;5" style:apply-style-name="${style}"/>`;
 
 test.each([
@@ -20,7 +19,6 @@ test.each([
         { 'images-dropped': 2 },
     ],
     ['another program’s object', { body: table(row(cellOf(frame('<draw:object-ole/>')))) }, { 'objects-dropped': 1 }],
-    ['a link', { body: table(row(cellOf(link))) }, { 'links-dropped': 1 }],
     [
         'a validation',
         {

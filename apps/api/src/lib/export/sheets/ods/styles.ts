@@ -11,18 +11,30 @@ import {
     SHEET_DEFAULT_FONT,
     SHEET_DEFAULT_FONT_SIZE,
 } from '@workspace/lib/sheets';
-import type { CellAttrs } from '@workspace/lib/sheets/ops';
+import type { CellAttrs, RunStyle } from '@workspace/lib/sheets/ops';
 import { cssColorToHex } from '../../../document/colors';
 import type { Lost } from '../../../document/transform/protocol';
 import { dataStyle } from '../../../odf/data-styles';
 import { plainFrameStyle } from '../../../odf/drawing';
 import { pt } from '../../../odf/odf';
 import { stylePool } from '../../../odf/style-pool';
-import { textPropertiesXml } from '../../../odf/text';
+import type { TextProperties } from '../../../odf/text';
+import { AUTO_COLOR, textPropertiesXml } from '../../../odf/text';
 import { HORIZONTAL_ALIGN, isNumericRotation, VERTICAL_ALIGN } from '../cell-style';
 
 // The style every cell without one of its own wears.
 export const PLAIN = 'Default';
+
+// What a run states to wear none of its cell's.
+const PLAIN_TEXT = {
+    font: SHEET_DEFAULT_FONT.name,
+    sizePt: SHEET_DEFAULT_FONT_SIZE,
+    color: AUTO_COLOR,
+    bold: false,
+    italic: false,
+    underline: false,
+    strike: false,
+};
 
 // OpenDocument names the sides by the direction of the text.
 const TEXT_ALIGN = { left: 'start', center: 'center', right: 'end' };
@@ -34,6 +46,8 @@ export type OdsStyles = {
     // One that `fits` its text is measured again by a program that opens the file.
     row(px: number, fits: boolean): string;
     table(isShown: boolean): string;
+    // What a run of a cell's text wears otherwise than the cell, empty for nothing.
+    run(run: Readonly<RunStyle>, look: Readonly<CellAttrs>): string;
     // The frame of a chart.
     frame(): string;
     // The fonts the styles name, which the file must declare.
@@ -57,9 +71,23 @@ export function odsStyles(lost: Lost): OdsStyles {
         formats.set(code, name);
         return name;
     };
+    const textOf = (look: Readonly<RunStyle>): TextProperties => {
+        const font = cellFontName(look.ff);
+        if (font) fonts.add(font);
+        const color = look.fc ? cssColorToHex(look.fc) : undefined;
+        return {
+            font,
+            sizePt: look.fs === undefined ? undefined : cellFontSize(look.fs),
+            color: color && `#${color}`,
+            bold: look.bl === 1 || undefined,
+            italic: look.it === 1 || undefined,
+            underline: look.un === 1 || undefined,
+            strike: look.cl === 1 || undefined,
+        };
+    };
     const cellOf = (look: Readonly<CellAttrs>, wraps: boolean): string => {
         const format = look.fa === undefined ? undefined : formatOf(look.fa);
-        const [bg, fc] = [look.bg, look.fc].map((color) => (color ? cssColorToHex(color) : undefined));
+        const bg = look.bg ? cssColorToHex(look.bg) : undefined;
         const horizontal = look.ht === undefined ? undefined : HORIZONTAL_ALIGN[look.ht];
         const vertical = look.vt === undefined ? undefined : VERTICAL_ALIGN[look.vt];
         const box = [
@@ -75,17 +103,7 @@ export function odsStyles(lost: Lost): OdsStyles {
         ]
             .filter(Boolean)
             .join('');
-        const font = cellFontName(look.ff);
-        if (font) fonts.add(font);
-        const text = textPropertiesXml({
-            font,
-            sizePt: look.fs === undefined ? undefined : cellFontSize(look.fs),
-            color: fc && `#${fc}`,
-            bold: look.bl === 1 || undefined,
-            italic: look.it === 1 || undefined,
-            underline: look.un === 1 || undefined,
-            strike: look.cl === 1 || undefined,
-        });
+        const text = textPropertiesXml(textOf(look));
         const properties = [
             box && `<style:table-cell-properties${box}/>`,
             horizontal && `<style:paragraph-properties fo:text-align="${TEXT_ALIGN[horizontal]}"/>`,
@@ -120,6 +138,24 @@ export function odsStyles(lost: Lost): OdsStyles {
                 (name) =>
                     `<style:style style:name="${name}" style:family="table" style:master-page-name="${PLAIN}"><style:table-properties table:display="${isShown}"/></style:style>`,
             ),
+        run: (run, look) => {
+            const [own, under] = [textOf(run), textOf(look)];
+            const stated = <K extends keyof typeof PLAIN_TEXT>(key: K) =>
+                own[key] === under[key] ? undefined : (own[key] ?? PLAIN_TEXT[key]);
+            const text = textPropertiesXml({
+                font: stated('font'),
+                sizePt: stated('sizePt'),
+                color: stated('color'),
+                bold: stated('bold'),
+                italic: stated('italic'),
+                underline: stated('underline'),
+                strike: stated('strike'),
+            });
+            return (
+                text &&
+                pool.use('T', (name) => `<style:style style:name="${name}" style:family="text">${text}</style:style>`)
+            );
+        },
         frame: () => plainFrameStyle(pool),
         fonts: () => [...fonts],
         xml: pool.xml,

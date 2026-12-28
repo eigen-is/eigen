@@ -14,11 +14,14 @@ import type { ValueContext } from './values';
 import { cellValue } from './values';
 
 export type GridContext = ValueContext & {
-    styles: OdsStyles;
     // The frames that float over the sheet, under the key of the cell their corner is in, as valueKeys gives one.
     frames: ReadonlyMap<number, string>;
+    // The targets of the cells' links, under the same keys.
+    links: ReadonlyMap<number, string>;
     // The cells whose text holds a line break, under the same keys.
     multiline: ReadonlySet<number>;
+    // The cells whose text is in runs, under the same keys.
+    rich: ReadonlySet<number>;
     // The looks of the merges' first cells that differ from the cell's own, under the same keys.
     anchors: ReadonlyMap<number, Readonly<CellAttrs>>;
 };
@@ -36,7 +39,7 @@ export function spanWalk<T>(spans: Iterable<readonly [Span, T]>): (at: number) =
 }
 
 export function* rowsXml(sheet: Sheet, layout: LookLayout, context: GridContext): Generator<string> {
-    const values = ownKeys(sheet, context.frames);
+    const values = ownKeys(sheet, new Set([...context.frames.keys(), ...context.links.keys()]));
     const lineAt = spanWalk(sheet.lines('rows'));
     const looksAt = spanWalk(lookRows(layout));
     const mergesAt = spanWalk(mergeRows([...sheet.records('merge').values()].map(({ rect }) => rect)));
@@ -76,13 +79,18 @@ export function* rowsXml(sheet: Sheet, layout: LookLayout, context: GridContext)
     yield batch;
 }
 
-export function multilineCells(sheet: Sheet): GridContext['multiline'] {
+// The cells of a sheet whose text holds a line break, and those whose text is in runs.
+export function textCells(sheet: Sheet): Pick<GridContext, 'multiline' | 'rich'> {
     const multiline = new Set<number>();
+    const rich = new Set<number>();
     for (const { r, c } of sheet.values()) {
         const value = sheet.value(r, c);
-        if (typeof value === 'string' && value.includes('\n')) multiline.add(r * REFERENCE_COLUMN_COUNT + c);
+        if (typeof value !== 'string') continue;
+        const key = r * REFERENCE_COLUMN_COUNT + c;
+        if (value.includes('\n')) multiline.add(key);
+        if (sheet.content(r, c)?.s) rich.add(key);
     }
-    return multiline;
+    return { multiline, rich };
 }
 
 // A program draws the border round a merge as its first cell states it, where Eigen draws each side from the cells along
@@ -100,14 +108,14 @@ export function anchorLooks(sheet: Sheet): GridContext['anchors'] {
     return anchors;
 }
 
-// The cells written on their own, for a value or for the frames they hold, as valueKeys gives those of the values.
-function ownKeys(sheet: Sheet, frames: GridContext['frames']): Float64Array {
+// The cells written on their own, for a value or for what else they hold, as valueKeys gives those of the values.
+function ownKeys(sheet: Sheet, others: ReadonlySet<number>): Float64Array {
     const values = valueKeys(sheet);
-    if (frames.size === 0) return values;
-    const others = values.filter((key) => !frames.has(key));
-    const keys = new Float64Array(others.length + frames.size);
-    keys.set(others);
-    keys.set([...frames.keys()], others.length);
+    if (others.size === 0) return values;
+    const rest = values.filter((key) => !others.has(key));
+    const keys = new Float64Array(rest.length + others.size);
+    keys.set(rest);
+    keys.set([...others], rest.length);
     return keys.sort();
 }
 
@@ -205,7 +213,7 @@ function rowCells(sheet: Sheet, row: number, { columns, looks, merged, lastStyle
             .filter(Boolean)
             .join('');
         if (isValue) {
-            const value = cellValue(sheet, row, column, context);
+            const value = cellValue(sheet, row, column, context, context.links.get(key));
             const frames = context.frames.get(key) ?? '';
             xml += `<${tag}${attributes}${value.attributes}>${frames}${value.text}</${tag}>`;
             next++;

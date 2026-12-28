@@ -17,14 +17,13 @@ export function countSheetParts(spreadsheet: XmlElement, tables: readonly XmlEle
     }
 }
 
-// The drawings and links inside an element, at any depth. A frame that holds an object, which may be a chart, is handed
+// The drawings inside an element, at any depth. A frame that holds an object, which may be a chart, is handed
 // on and not counted.
 export function countCellParts(element: XmlElement, lost: Lost, onObject: (frame: XmlElement) => void): void {
     for (const child of odfElements(element)) {
         const name = odfName(child);
-        if (name === 'text:a') lost('links-dropped');
         // An object carries a picture of itself for programs that can't show it.
-        else if (name === 'draw:frame' && odfChild(child, 'draw:object')) onObject(child);
+        if (name === 'draw:frame' && odfChild(child, 'draw:object')) onObject(child);
         else if (name === 'draw:frame' && odfChild(child, 'draw:object-ole')) lost('objects-dropped');
         else if (name === 'draw:frame' && odfChild(child, 'draw:image')) lost('images-dropped');
         else countCellParts(child, lost, onObject);

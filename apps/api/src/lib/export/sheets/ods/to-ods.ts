@@ -4,7 +4,6 @@
 // write as yet, is counted through `lost`.
 
 import { ODS_MIME } from '@workspace/lib/constants/mime';
-import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
 import type { Book } from '@workspace/sheet/engine';
 import type { LossCounter } from '../../../document/transform/protocol';
@@ -13,11 +12,11 @@ import type { OdfPackageFile } from '../../../odf/package';
 import { odfRoot, odfRootStart, writePackage } from '../../../odf/package';
 import { fontFacesXml } from '../../../odf/text';
 import { activeTabOf, sheetNames } from '../book';
-import { anchorLooks, multilineCells } from './cells';
+import { anchorLooks, textCells } from './cells';
 import { framesOf } from './drawing';
 import { commonStylesXml, odsStyles } from './styles';
 import type { WorksheetContext } from './worksheet';
-import { collectStyles, worksheetXml } from './worksheet';
+import { collectStyles, linkTargets, worksheetXml } from './worksheet';
 
 const PREFIXES: OdfPrefix[] = [
     'calcext',
@@ -62,7 +61,8 @@ export function writeOds(book: Book, { title, lost }: { title: string; lost: Los
             isShown: sheet.fields.hide !== 1 || index === active,
             sheetName,
             frames: framesOf(sheet, { book, sheetName, frameStyle: styles.frame, charts, lost }),
-            multiline: multilineCells(sheet),
+            links: linkTargets(sheet, { sheetName, lost }),
+            ...textCells(sheet),
             anchors: anchorLooks(sheet),
             styles,
             lost,
@@ -71,7 +71,6 @@ export function writeOds(book: Book, { title, lost }: { title: string; lost: Los
     for (const [index, sheet] of tabs.entries()) {
         collectStyles(sheet, contexts[index]);
         for (const [type, code] of NOT_WRITTEN) for (const _ of sheet.records(type).keys()) lost(code);
-        for (const _ of sheet.links(WHOLE_GRID)) lost('links-dropped');
     }
     const fonts = fontFacesXml(styles.fonts());
     function* content(): Generator<string> {

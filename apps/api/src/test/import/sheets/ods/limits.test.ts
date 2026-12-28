@@ -75,11 +75,26 @@ describe('a small file that asks for much is refused before it gets it', () => {
                 ),
             ),
         ],
+        [
+            'the parts of a repeated text',
+            row(
+                words('<text:span text:style-name="b">a</text:span>b'.repeat(20), columnsRepeated(16_384)),
+                rowsRepeated(10),
+            ),
+        ],
     ])('%s', (_name, rows) => {
-        expect(refusal(() => readParts({ body: table(rows) }))).toEqual(TOO_MANY);
+        const automatic =
+            '<style:style style:name="b" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>';
+        expect(refusal(() => readParts({ body: table(rows), automatic }))).toEqual(TOO_MANY);
     });
 
-    test.each([['a text repeated', row(words('x'.repeat(30_000), columnsRepeated(16_384)))]])('%s', (_name, rows) => {
+    test.each([
+        ['a text repeated', row(words('x'.repeat(30_000), columnsRepeated(16_384)))],
+        [
+            'a link repeated',
+            row(words(`<text:a xlink:href="${'x'.repeat(30_000)}">a</text:a>`, columnsRepeated(16_384))),
+        ],
+    ])('%s', (_name, rows) => {
         expect(refusal(() => readParts({ body: table(rows) }))[0]).toBe(413);
     });
 
