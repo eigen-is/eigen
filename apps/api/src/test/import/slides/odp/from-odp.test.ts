@@ -90,11 +90,25 @@ describe('the background', () => {
         expect(slides[0].background).toBeNull();
     });
 
-    test('of a gradient is its first color, counted once however many slides show it', () => {
+    test('of a gradient is one at the angle the file says, and text without a color is read against its middle', () => {
+        const { slides, warnings } = readParts({
+            pages: page(words(p('Hi'))),
+            automatic: TEXT,
+            common: '<draw:gradient draw:name="g" draw:style="linear" draw:angle="30deg" draw:start-color="#112233" draw:end-color="#ffffff"/>',
+            masterAutomatic: pageStyle('Master', 'draw:fill="gradient" draw:fill-gradient-name="g"'),
+            masters,
+        });
+        expect(slides[0].background).toEqual({ type: 'gradient', from: '#112233', to: '#ffffff', angle: 150 });
+        // White would do on the dark end alone.
+        expect(slides[0].elements[0].color).toBe('#000000');
+        expect(warnings).toEqual([]);
+    });
+
+    test('of a hatch is its color, counted once however many slides show it', () => {
         const { slides, warnings } = readParts({
             pages: page('').repeat(3),
-            common: '<draw:gradient draw:name="g" draw:start-color="#112233" draw:end-color="#ffffff"/>',
-            masterAutomatic: pageStyle('Master', 'draw:fill="gradient" draw:fill-gradient-name="g"'),
+            common: '<draw:hatch draw:name="h" draw:color="#112233"/>',
+            masterAutomatic: pageStyle('Master', 'draw:fill="hatch" draw:fill-hatch-name="h"'),
             masters,
         });
         expect(slides.map(({ background }) => background)).toEqual(

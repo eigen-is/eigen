@@ -1,19 +1,19 @@
 // The odp writer's frame: the page layout, a page around its drawings and the master page it shows, and the state one
 // export carries from slide to slide. A background is its master's, since PowerPoint draws none a slide states itself.
 
-import type { BackgroundFill } from '@workspace/lib/types/background';
+import { mixOklab } from '@workspace/lib/background';
+import type { BackgroundFill, FillPaint } from '@workspace/lib/types/background';
 import type { VectorElement, VectorFrame } from '@workspace/lib/vector';
 import { parseBackgroundFill } from '@workspace/lib/vector';
 import { escapeXml } from '@workspace/lib/xml';
 import type { LossCounter } from '../../../document/transform/protocol';
-import { fillAttributes } from '../../../odf/drawing';
-import { pt } from '../../../odf/odf';
+import { colorAndOpacity, pt } from '../../../odf/odf';
 import type { OdfPackageFile } from '../../../odf/package';
 import type { StylePool } from '../../../odf/style-pool';
 import type { PackageImages } from '../../export-image';
 import { shownElements } from '../elements';
 import { notesXml } from './notes';
-import { elementXml } from './shapes';
+import { elementXml, paintAttributes } from './shapes';
 
 export type Deck = {
     // Points per px, and the deck's width in pt, which its speaker notes' size converts at.
@@ -62,23 +62,28 @@ function pageStyleXml(name: string, fill: string): string {
 // `number` is the slide's, counted from 1.
 export function slideXml(frame: VectorFrame, elements: VectorElement[], number: number, deck: Deck): string {
     const { automatic, masters } = deck;
-    const ground = groundOf(parseBackgroundFill(frame.background), frame, deck);
+    const background = parseBackgroundFill(frame.background);
+    const paint = pagePaint(background);
+    const ground = background?.type === 'solid' && paint.type === 'solid' ? paint.color : undefined;
     const shapes = shownElements(frame, elements, deck.byId).map((el) => elementXml(el, { deck, ground }));
     const style = automatic.use('dp', (name) => pageStyleXml(name, ''));
-    const fill = fillAttributes(ground ?? PAPER);
+    if (background?.type === 'image') deck.lost('images-dropped', frame);
+    const fill = paintAttributes(paint, deck);
     const master = masters.get(fill) ?? `Master${masters.size + 1}`;
     masters.set(fill, master);
     const name = frame.name ? ` draw:name="${escapeXml(frame.name)}"` : '';
     return `<draw:page${name} draw:style-name="${style}" draw:master-page-name="${master}">${shapes.join('')}${notesXml(frame, number, deck)}</draw:page>`;
 }
 
-// A gradient is drawn in the color it starts in, and a picture not at all.
-function groundOf(background: BackgroundFill | null, frame: VectorFrame, { lost }: Deck): string | undefined {
-    if (background?.type === 'gradient') lost('fills-simplified', frame);
-    if (background?.type === 'image') lost('images-dropped', frame);
-    return background?.type === 'solid'
-        ? background.color
-        : background?.type === 'gradient'
-          ? background.from
-          : undefined;
+// LibreOffice draws a page's background without its opacity, so a color goes out as it shows over the paper.
+function pagePaint(background: BackgroundFill | null): FillPaint {
+    if (background?.type === 'solid') return { type: 'solid', color: overPaper(background.color) };
+    if (background?.type === 'gradient')
+        return { ...background, from: overPaper(background.from), to: overPaper(background.to) };
+    return { type: 'solid', color: PAPER };
+}
+
+function overPaper(color: string): string {
+    const paint = colorAndOpacity(color);
+    return paint ? mixOklab(PAPER, paint.color, paint.opacity) : PAPER;
 }

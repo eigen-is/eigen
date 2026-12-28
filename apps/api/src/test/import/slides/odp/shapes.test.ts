@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { NewVectorElement } from '@workspace/lib/vector';
-import { solidFill } from '@workspace/lib/vector';
+import { parseFill, solidFill } from '@workspace/lib/vector';
 import type { OdpParts } from '../../../fixtures/odp';
 import { at, graphic, p, readParts } from '../../../fixtures/odp';
 import { PIXEL_PNG } from '../../../fixtures/pptx';
@@ -420,16 +420,34 @@ test('a size that is no size, or none at all, is no shape', () => {
     expect(warnings).toEqual([]);
 });
 
-test('a gradient, a hatch and a picture inside a shape are plain or gone, and counted', () => {
+const GRADIENTS = [
+    '<draw:gradient draw:name="linear" draw:style="linear" draw:angle="450" draw:start-color="#112233" draw:end-color="#eeeeee"/>',
+    '<draw:gradient draw:name="radial" draw:style="radial" draw:start-color="#112233" draw:end-color="#eeeeee"/>',
+].join('');
+
+// The canvas lays a gradient along its box, so one at an angle stands at another in a box that is no square.
+test('a gradient keeps its two colors and the angle it is drawn at', () => {
+    const automatic = graphic('G', 'draw:fill="gradient" draw:fill-gradient-name="linear" draw:stroke="none"');
+    const shapes = [100, 300].map((width) => `<draw:rect draw:style-name="G" ${at(10, 10, width, 100)}/>`).join('');
+    const { elements, warnings } = read(shapes, { automatic, common: GRADIENTS });
+    const [from, to] = ['#112233', '#eeeeee'];
+    expect(elements.map(({ fill }) => parseFill(fill ?? ''))).toEqual([
+        { type: 'gradient', from, to, angle: 135, style: 'solid' },
+        { type: 'gradient', from, to, angle: 108.435, style: 'solid' },
+    ]);
+    expect(warnings).toEqual([]);
+});
+
+test('a round gradient, a hatch and a picture inside a shape are simpler or gone, and counted', () => {
     const automatic = [
-        graphic('G', 'draw:fill="gradient" draw:fill-gradient-name="g" draw:stroke="none"'),
+        graphic('G', 'draw:fill="gradient" draw:fill-gradient-name="radial" draw:stroke="none"'),
         graphic('B', 'draw:fill="bitmap" draw:fill-image-name="b" draw:stroke="solid"'),
     ].join('');
-    const common = '<draw:gradient draw:name="g" draw:start-color="#112233" draw:end-color="#ffffff"/>';
+    const common = GRADIENTS;
     const shapes = `<draw:rect draw:style-name="G" ${BOX}/><draw:rect draw:style-name="B" ${BOX}/>`;
-    expect(read(shapes, { automatic, common }).elements.map(({ fill }) => fill)).toEqual([
-        solidFill('#112233'),
-        solidFill('transparent'),
+    expect(read(shapes, { automatic, common }).elements.map(({ fill }) => parseFill(fill ?? ''))).toMatchObject([
+        { type: 'gradient', from: '#112233', to: '#eeeeee' },
+        { type: 'solid', color: 'transparent' },
     ]);
     expect(lossesOf(shapes, { automatic, common })).toEqual(['fills-simplified 1', 'images-dropped 1']);
 });

@@ -86,7 +86,8 @@ export const at = (x: number, y: number, width: number, height: number) =>
 
 export const p = (text: string, attributes = '') => `<text:p ${attributes}>${text}</text:p>`;
 
-// A deck of one slide for each list of elements, white and without notes unless `frames` says so, as the writer turns it into a file.
+// A deck of one slide for each list of elements, white and without notes unless `frames` says so, as the writer turns
+// it into a file.
 export function writtenDeck(
     slides: NewVectorElement[][],
     media: PackageMedia[] = [],

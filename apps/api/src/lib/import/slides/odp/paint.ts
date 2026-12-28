@@ -1,9 +1,10 @@
 // How an odp's shapes and slides paint: the fill, the line and the background of a style as the canvas stores them. The
-// canvas has no gradient of LibreOffice's kinds here yet, no hatch of its lines and no picture in a shape, so each of
-// those is the nearest plain color or nothing, and counted.
+// canvas has no gradient but a linear one, no hatch of LibreOffice's lines and no picture in a shape, so each of those
+// is the nearest it has or nothing, and counted.
 
-import type { BackgroundFill } from '@workspace/lib/types/background';
-import { serializeFill } from '@workspace/lib/vector';
+import { mixOklab } from '@workspace/lib/background';
+import type { BackgroundFill, FillPaint } from '@workspace/lib/types/background';
+import { DEG_TO_RAD, normalizeAngle, serializeFill } from '@workspace/lib/vector';
 import type { XmlElement } from '../../../core/xml';
 import type { CountedWarningCode, Lost } from '../../../document/transform/protocol';
 import type { ReadFill } from '../../../odf/drawing';
@@ -24,21 +25,40 @@ const SIMPLER: ReadonlyMap<string, CountedWarningCode> = new Map([
 // LibreOffice's fill for a shape whose styles state none.
 const DEFAULT_FILL = '#729fcf';
 
-// The color a shape fills with, or undefined for none.
-export function fillColor(chain: StyleChain, styles: OdfStyles, lost: Lost): string | undefined {
+// What a shape in this box fills with, or undefined for nothing.
+export function shapePaint(chain: StyleChain, styles: OdfStyles, box: Size, lost: Lost): FillPaint | undefined {
     const fill = readFill((...names) => chain.property('style:graphic-properties', ...names), styles);
-    return paintedColor({ kind: fill.kind ?? 'solid', color: fill.color ?? DEFAULT_FILL }, lost);
+    return paintOf({ ...fill, kind: fill.kind ?? 'solid', color: fill.color ?? DEFAULT_FILL }, lost, box);
 }
 
-function paintedColor({ kind, color }: ReadFill, lost: Lost): string | undefined {
+type Size = { width: number; height: number };
+
+// A gradient lies along the units of its element's box on the canvas, and at its own angle on a slide, which the
+// default box gives.
+function paintOf(
+    { kind, color, gradient }: ReadFill,
+    lost: Lost,
+    { width, height }: Size = { width: 1, height: 1 },
+): FillPaint | undefined {
     if (kind === undefined || kind === 'none') return undefined;
-    const simpler = SIMPLER.get(kind);
+    const simpler = gradient?.shape === 'linear' ? undefined : SIMPLER.get(kind);
     if (simpler) lost(simpler);
-    return kind === 'bitmap' ? undefined : color;
+    if (kind === 'bitmap' || color === undefined) return undefined;
+    if (!gradient) return { type: 'solid', color };
+    const along = gradient.angle * DEG_TO_RAD;
+    const angle = Math.atan2(width * Math.sin(along), height * Math.cos(along)) / DEG_TO_RAD;
+    const { from, to } = gradient;
+    return { type: 'gradient', from, to, angle: normalizeAngle(Math.round(angle * 1000) / 1000) };
 }
 
-export function fillOf(color: string | undefined): string {
-    return color === undefined ? NO_FILL : serializeFill({ type: 'solid', color, style: 'solid' });
+export function fillOf(paint: FillPaint | undefined): string {
+    return paint ? serializeFill({ ...paint, style: 'solid' }) : NO_FILL;
+}
+
+// The color a text without one of its own is read against: a gradient's is the one halfway.
+export function groundOf(paint: BackgroundFill | null | undefined): string | undefined {
+    if (paint?.type === 'gradient') return mixOklab(paint.from, paint.to, 0.5);
+    return paint?.type === 'solid' ? paint.color : undefined;
 }
 
 // `fallback` is what the drawing has where no style says: a shape has a line, a frame none.
@@ -62,19 +82,14 @@ export function backgroundOf(page: XmlElement, { pkg, lost }: DeckWalk): Backgro
     const master = pkg.masterOf(page);
     const look = pageLook(pkg.styles, page);
     const own = readFill(look, pkg.styles);
-    if (own.kind !== undefined && own.kind !== 'none') return solidBackground(own, (code) => lost(code, page));
+    if (own.kind !== undefined && own.kind !== 'none') return paintOf(own, (code) => lost(code, page)) ?? null;
     if (!master || look('presentation:background-visible') === 'false') return null;
     const named = pkg.masterStyles.chain('presentation', `${odfAttr(master, 'style:name')}-background`);
     const [fill = own] = [
         readFill(pageLook(pkg.masterStyles, master), pkg.masterStyles),
         readFill((...names) => named.property('style:graphic-properties', ...names), pkg.masterStyles),
     ].filter(({ kind }) => kind !== undefined);
-    return solidBackground(fill, (code) => lost(code, master));
-}
-
-function solidBackground(fill: ReadFill, lost: Lost): BackgroundFill | null {
-    const color = paintedColor(fill, lost);
-    return color === undefined ? null : { type: 'solid', color };
+    return paintOf(fill, (code) => lost(code, master)) ?? null;
 }
 
 // What the drawing-page style of a page or a master states.

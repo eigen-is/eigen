@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { FLAT_CHART_LOOK, newChartSpecParts } from '@workspace/lib/charts';
 import type { NewVectorElement } from '@workspace/lib/vector';
-import { serializeFill, solidFill } from '@workspace/lib/vector';
+import { solidFill } from '@workspace/lib/vector';
 import type { XmlElement } from '../../../../lib/core/xml';
 import { parseXml, xmlElements } from '../../../../lib/core/xml';
 import { openZip } from '../../../../lib/core/zip';
@@ -350,17 +350,14 @@ test('a chart stands upright and opaque in a frame that draws nothing itself, an
 });
 
 test('what a drawing holds simpler or not at all is counted, once for each element', () => {
-    const gradient = serializeFill({ type: 'gradient', from: '#112233', to: '#ffffff', angle: 0, style: 'solid' });
     const media: PackageMedia = { name: 'a.png', contentType: 'image/png', data: PIXEL, width: 1, height: 1 };
-    const { content, losses } = written(
+    const { losses } = written(
         [
-            { ...AT, type: 'ellipse', fill: gradient },
             { ...AT, type: 'image', mediaName: 'a.png', corners: 'curved' },
             { ...AT, type: 'rectangle', html: '<blockquote><p>a</p><p>b</p></blockquote>' },
             { ...AT, type: 'chart', specData: '{' },
         ],
         [media],
     );
-    expect(styled(content, all(content, 'draw:custom-shape')[0], 'draw:fill-color')).toBe('#112233');
-    expect(losses).toEqual(['fills-simplified 1', 'shapes-simplified 1', 'text-simplified 1', 'charts-dropped 1']);
+    expect(losses).toEqual(['shapes-simplified 1', 'text-simplified 1', 'charts-dropped 1']);
 });

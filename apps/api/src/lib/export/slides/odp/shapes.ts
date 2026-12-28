@@ -14,6 +14,7 @@ import type {
 } from '@workspace/lib/vector';
 import {
     cornerRadius,
+    DEG_TO_RAD,
     drawsTextBody,
     isBordered,
     normalizeAngle,
@@ -25,6 +26,7 @@ import type { OdfStroke } from '../../../odf/drawing';
 import {
     boxAttributes,
     fillAttributes,
+    gradientAttributes,
     plainFrameStyle,
     roundRectangleXml,
     strokeAttributes,
@@ -61,7 +63,7 @@ export function elementXml(el: VectorElement, slide: Slide): string {
             return chartXml(el, deck);
     }
     const look: Look = {
-        fill: fillOf(parseFill(el.fill), opacity, () => deck.lost('fills-simplified', el)),
+        fill: paintAttributes(parseFill(el.fill), deck, opacity, el),
         stroke: isBordered(el) ? strokeAttributes(strokeOf(el, deck), opacity) : NO_STROKE,
         text: drawsTextBody(el) ? textOf(el, deck, opacity) : undefined,
     };
@@ -148,10 +150,18 @@ export function textBoxXml(box: Box, look: Look, deck: Deck): string {
     return `<draw:frame draw:style-name="${style}"${boxAttributes(at)}><draw:text-box>${look.text?.xml ?? ''}</draw:text-box></draw:frame>`;
 }
 
-// A gradient is drawn in the color it starts in.
-export function fillOf(paint: FillPaint, opacity: number, simplified: () => void): string {
-    if (paint.type === 'gradient') simplified();
-    return fillAttributes(paint.type === 'gradient' ? paint.from : paint.color, opacity);
+// The canvas lays an element's gradient along the units of its box, so the angle here is the one it has stretched. A
+// slide's is at its own, which the default box gives.
+export function paintAttributes(
+    paint: FillPaint,
+    { common }: Deck,
+    opacity = 1,
+    { width, height }: Pick<Box, 'width' | 'height'> = { width: 1, height: 1 },
+): string {
+    if (paint.type === 'solid') return fillAttributes(paint.color, opacity);
+    const along = paint.angle * DEG_TO_RAD;
+    const angle = Math.atan2(height * Math.sin(along), width * Math.cos(along)) / DEG_TO_RAD;
+    return gradientAttributes(common, { ...paint, angle }, opacity);
 }
 
 export function strokeOf(

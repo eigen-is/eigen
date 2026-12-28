@@ -26,7 +26,7 @@ import { customGeometry, HUNDREDTH_MM_PT } from './custom-geometry';
 import { readNotes } from './notes';
 import type { DeckWalk, Decoration } from './package';
 import { isUndisplayed } from './package';
-import { backgroundOf, fillColor, fillOf, pageLook, strokeOf } from './paint';
+import { backgroundOf, fillOf, groundOf, pageLook, shapePaint, strokeOf } from './paint';
 import { svgGeometry, svgSubpaths } from './svg-path';
 import { automaticColor, hasSlideField, richTextOf } from './text';
 
@@ -77,7 +77,7 @@ export function readSlide(deck: DeckWalk, page: XmlElement, number: number): Rea
     // The frame: its name, a title of at most 100 characters, weighs nothing besides.
     deck.weight.charge(1);
     const background = backgroundOf(page, deck);
-    const ground = background?.type === 'solid' ? background.color : WHITE;
+    const ground = groundOf(background) ?? WHITE;
     const fields = new Map([
         ['text:page-number', String(number)],
         [
@@ -307,15 +307,15 @@ function readShape(walk: Walk, shape: XmlElement, { box, skewed }: OnSlide, figu
     const outline = 'outline' in figure ? figure.outline : undefined;
     // What the canvas never draws loses nothing: a dropped outline's paint, a path's unpainted part.
     const lostIf = (drawn: boolean): Lost => (drawn ? lost : () => {});
-    const color = fillColor(chain, styles, lostIf('kind' in figure || !!outline?.some((g) => g.filled)));
-    const paint = { fill: fillOf(color), ...strokeOf(chain, styles, deck, holder === shape ? 'solid' : 'none') };
+    const fill = shapePaint(chain, styles, box, lostIf('kind' in figure || !!outline?.some((g) => g.filled)));
+    const paint = { fill: fillOf(fill), ...strokeOf(chain, styles, deck, holder === shape ? 'solid' : 'none') };
     const read = richTextOf(
         {
             holder,
             styles,
             chain,
             paragraphStyle: odfAttr(shape, 'draw:text-style-name'),
-            ground: color ?? ground,
+            ground: groundOf(fill) ?? ground,
             fields,
         },
         deck,

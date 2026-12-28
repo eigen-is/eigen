@@ -4,19 +4,19 @@
 import type { FillPaint } from '@workspace/lib/types/background';
 import type { Arrowhead, Point, VectorArrowElement, VectorLinearElement } from '@workspace/lib/vector';
 import { arrowRoute, linearLocalToScene, parseFill, parsePoints } from '@workspace/lib/vector';
-import { boxAttributes, strokeAttributes } from '../../../odf/drawing';
+import { boxAttributes, fillAttributes, strokeAttributes } from '../../../odf/drawing';
 import { pt } from '../../../odf/odf';
 import type { BoxedPath } from '../lines';
 import { arrowLabel, barHeads, freedrawPaths, linearPath } from '../lines';
 import type { Deck, Slide } from './package';
 import {
-    fillOf,
     freeformXml,
     graphicStyle,
     inPoints,
     inUnits,
     NO_FILL,
     NO_STROKE,
+    paintAttributes,
     pathData,
     RECTANGLE,
     shapeXml,
@@ -41,7 +41,7 @@ export function linearXml(
     }
     const path = linearPath(el, points);
     if (path.fill) {
-        const fill = fillOf(path.fill, opacity, () => deck.lost('fills-simplified', el));
+        const fill = paintAttributes(path.fill, deck, opacity, path.box);
         return shapeXml(path.box, freeformXml(inUnits(path.commands, path.box), true), { fill, stroke }, deck);
     }
     const style = graphicStyle({ fill: NO_FILL, stroke }, deck);
@@ -57,7 +57,7 @@ export function freedrawXml(el: VectorLinearElement, deck: Deck, opacity: number
     const paths = freedrawPaths(el);
     if (!paths) return '';
     const filled = ({ box, commands }: BoxedPath, paint: FillPaint) => {
-        const fill = fillOf(paint, opacity, () => deck.lost('fills-simplified', el));
+        const fill = paintAttributes(paint, deck, opacity, box);
         return shapeXml(box, freeformXml(inUnits(commands, box), true), { fill, stroke: NO_STROKE }, deck);
     };
     const fill = paths.fill ? filled(paths.fill, parseFill(el.fill)) : '';
@@ -77,12 +77,7 @@ export function arrowXml(el: VectorArrowElement, { deck, ground }: Slide, opacit
     const mask =
         ground === undefined
             ? ''
-            : shapeXml(
-                  label.mask,
-                  RECTANGLE,
-                  { fill: fillOf({ type: 'solid', color: ground }, opacity, () => {}), stroke: NO_STROKE },
-                  deck,
-              );
+            : shapeXml(label.mask, RECTANGLE, { fill: fillAttributes(ground, opacity), stroke: NO_STROKE }, deck);
     const text = textBody(label.paragraphs, label.text, deck);
     return xml + mask + textBoxXml(label.box, { fill: NO_FILL, stroke: NO_STROKE, text }, deck);
 }
