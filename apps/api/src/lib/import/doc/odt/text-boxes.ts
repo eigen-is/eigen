@@ -35,7 +35,9 @@ export function readBoxed(
         ? frameLook(reader, drawing, box, chain, room)
         : shapeLook(reader, drawing, chain, room);
     // Beside its text a shape holds its geometry.
-    const held = box ? odfElements(box) : odfElements(drawing).filter((child) => odfName(child)?.startsWith('text:'));
+    const held = box
+        ? odfElements(box)
+        : odfElements(drawing).filter((child) => /^(text:|table:table$)/.test(odfName(child) ?? ''));
     const boxed: Block[] = [];
     readBlocks(reader, held, boxed, {
         ...scopeInside(scope),

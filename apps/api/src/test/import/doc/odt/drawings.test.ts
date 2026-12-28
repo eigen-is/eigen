@@ -406,6 +406,14 @@ describe('text boxes', () => {
         expect(shapeOfParts({ body: p(`x<draw:g>${frame(FRAME)}${frame(FRAME)}</draw:g>`) })).toBe('p[x] p[b] p[b]');
     });
 
+    test('a table in a shape is its text, and is counted', () => {
+        const cell = (text: string) => `<loext:table-cell>${p(text)}</loext:table-cell>`;
+        const table = `<loext:table><loext:table-column table:number-columns-repeated="2"/><loext:table-row>${cell('b')}${cell('c')}</loext:table-row><loext:table-row><loext:table-cell table:number-columns-spanned="2">${p('d')}</loext:table-cell><loext:covered-table-cell/></loext:table-row></loext:table>`;
+        const result = read(p(`<draw:custom-shape>${p('a')}${table}${p('e')}</draw:custom-shape>`));
+        expect(result.shape).toBe('p[textBox[p[a] p[b] p[c] p[d] p[e]]]');
+        expect(result.warnings).toEqual([{ code: 'text-simplified', count: 1 }]);
+    });
+
     test('its text is light on a dark fill of the box, not of what is around it', () => {
         const body = p(frame(FRAME, 'draw:style-name="S"'));
         const { nodes } = nodesOf(body, styled('draw:fill="solid" draw:fill-color="#000000"'));

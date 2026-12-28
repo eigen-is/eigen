@@ -89,10 +89,12 @@ export const odfWork: Budget = {
 // No name of the standard is as long, so a file can't make one dear to look up.
 const MAX_NAME_LENGTH = 64;
 
-// The element's name as the standard writes it. One in any other namespace has none, so it matches no name.
+// The element's name as the standard writes it. One in any other namespace has none, so it matches no name. The standard
+// has no table in a shape, so LibreOffice writes that one's elements in a namespace of its own.
 export function odfName({ ns, local }: XmlElement): string | undefined {
     odfWork.charge(1);
     const prefix = local.length <= MAX_NAME_LENGTH && PREFIX_BY_NAMESPACE.get(ns);
+    if (prefix === 'loext' && /^(covered-)?table\b/.test(local)) return `table:${local}`;
     return prefix ? `${prefix}:${local}` : undefined;
 }
 
