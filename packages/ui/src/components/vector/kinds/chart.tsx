@@ -6,7 +6,7 @@
 import { chartSpecWrites, newChartSpecParts, readChartSpec, sampleChartSpec } from '@workspace/lib/charts';
 import type { ChartPresetName } from '@workspace/lib/types/chart';
 import type { Extent, NewVectorElement, Point, StyleDefaults } from '@workspace/lib/vector';
-import { convertToShapes } from '@workspace/lib/vector';
+import { convertToShapes, fitImageSize } from '@workspace/lib/vector';
 import { Button } from '@workspace/ui/components/button';
 import { ChartEditor, ChartLookSections, InlineChartDataDialog } from '@workspace/ui/components/charts';
 import { Shapes } from 'lucide-react';
@@ -25,9 +25,7 @@ export function newChartElement(
     page: Extent | undefined,
     style: StyleDefaults,
 ): NewVectorElement {
-    const size = page ? SLIDE_CHART_SIZE : DRAWING_CHART_SIZE;
-    const scale = page ? Math.min(1, page.width / size.width, page.height / size.height) : 1;
-    const [width, height] = [size.width * scale, size.height * scale];
+    const { width, height } = page ? fitImageSize(SLIDE_CHART_SIZE, page, 1) : DRAWING_CHART_SIZE;
     return {
         type: 'chart',
         x: center.x - width / 2,
