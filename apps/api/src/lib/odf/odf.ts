@@ -20,7 +20,7 @@ export function parseOdf(data: Uint8Array): XmlElement | null {
 
 const OASIS = 'urn:oasis:names:tc:opendocument:xmlns:';
 
-const NAMESPACES = {
+export const NAMESPACES = {
     calcext: 'urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0',
     chart: `${OASIS}chart:1.0`,
     config: `${OASIS}config:1.0`,
