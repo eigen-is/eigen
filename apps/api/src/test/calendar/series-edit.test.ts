@@ -484,7 +484,7 @@ describe('A rule kept on a series that moves to another day', () => {
         expect(await shown(o)).toEqual(['01-06T09:00 Weekly', '01-11T09:00 Weekly', '01-13T09:00 Weekly']);
     });
 
-    test('a monthly weekday counted again from a later date starts the series on the first such day', async () => {
+    test('a monthly weekday counted again from a later date starts on the first such day and keeps its last month', async () => {
         const o = await organizer();
         const { id } = await series(o, {
             startTime: new Date('2026-11-09T15:00:00Z'),
@@ -496,7 +496,9 @@ describe('A rule kept on a series that moves to another day', () => {
         const saved = await update(o, id, { scope: 'all', occurrence: '2026-12-14', ...wednesday });
         // 18 November 2026 is the third Wednesday.
         expect(saved.startTime).toEqual(new Date('2026-11-18T15:00:00Z'));
-        expect(await days(o)).toEqual(['2026-12-16', '2027-01-20', '2027-02-17']);
+        // The second Monday of March is the 8th, nine days before the third Wednesday, and still the last month.
+        expect(saved.rrule).toBe('FREQ=MONTHLY;BYDAY=+3WE;UNTIL=20270318T035959Z');
+        expect(await shown(o)).toEqual(['01-20T15:00 Weekly', '02-17T15:00 Weekly', '03-17T14:00 Weekly']);
     });
 
     test.each([

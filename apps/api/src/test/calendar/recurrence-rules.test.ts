@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { settleRule, shiftRRuleDays } from '../../lib/calendar/recurrence';
-import { seriesDay } from '../../lib/ical/wall-clock';
+import { expandWallClock, seriesDay } from '../../lib/ical/wall-clock';
 
 const NY = 'America/New_York';
 
@@ -107,6 +107,79 @@ describe('shiftRRuleDays', () => {
         ],
     ])('the UNTIL of %s moves with the days, so the series keeps its last date', (_, until, from, to, moved) => {
         expect(shift(`FREQ=WEEKLY;BYDAY=MO;${until}`, from, to)).toBe(`FREQ=WEEKLY;BYDAY=WE;${moved}`);
+    });
+
+    // How far a counted weekday moves differs by month, from the second Monday to the third Wednesday 2 days in December
+    // 2026 and 9 in April 2027, so the last date is the new rule's own date in the last month.
+    const day = (iso: string) => at(`${iso}T00:00:00Z`, null, true);
+    const inAmsterdam = (iso: string) => at(`${iso}T09:00:00Z`);
+    test.each([
+        [
+            'timed, across a clock change',
+            ['+2MO;UNTIL=20270412T215959Z', '+3WE;UNTIL=20270421T215959Z'],
+            [inAmsterdam('2026-12-14'), inAmsterdam('2026-12-16')],
+            ['2027-04-12', '2027-04-21'],
+        ],
+        [
+            'all-day',
+            ['+2MO;UNTIL=20270412', '+3WE;UNTIL=20270421'],
+            [day('2026-12-14'), day('2026-12-16')],
+            ['2027-04-12', '2027-04-21'],
+        ],
+        [
+            'every other month',
+            ['+2MO;INTERVAL=2;UNTIL=20270412', '+3WE;INTERVAL=2;UNTIL=20270421'],
+            [day('2026-12-14'), day('2026-12-16')],
+            ['2027-04-12', '2027-04-21'],
+        ],
+        [
+            "an UNTIL before that month's date",
+            ['+3WE;UNTIL=20270414', '+2MO;UNTIL=20270411'],
+            [day('2026-12-16'), day('2026-12-14')],
+            ['2027-03-17', '2027-03-08'],
+        ],
+        [
+            'the last weekday',
+            ['-1WE;UNTIL=20270526', '-1MO;UNTIL=20270531'],
+            [day('2026-12-30'), day('2026-12-28')],
+            ['2027-05-26', '2027-05-31'],
+        ],
+        [
+            'into the next month',
+            ['-1FR;UNTIL=20270326', '+1MO;UNTIL=20270405'],
+            [day('2026-10-30'), day('2026-11-02')],
+            ['2027-03-26', '2027-04-05'],
+        ],
+        [
+            'to a fifth weekday from the end, which June lacks',
+            ['-4MO;UNTIL=20270620', '-5MO;UNTIL=20270630'],
+            [day('2027-03-08'), day('2027-03-01')],
+            ['2027-06-07', '2027-05-03'],
+        ],
+        [
+            'from a fifth weekday from the end, which June lacks',
+            ['-5MO;UNTIL=20270620', '-4MO;UNTIL=20270606'],
+            [day('2027-03-01'), day('2027-03-08')],
+            ['2027-05-03', '2027-05-10'],
+        ],
+        [
+            'an UNTIL past the last year',
+            ['-1FR;UNTIL=99991231', '+1MO;UNTIL=22000101'],
+            [day('2026-10-30'), day('2026-11-02')],
+            ['2199-12-27', '2199-12-02'],
+        ],
+    ])('a monthly weekday that moves ends in the month it ended in: %s', (_, [was, moved], [from, to], last) => {
+        const lastDate = (start: ReturnType<typeof at>, rrule: string) =>
+            expandWallClock(
+                rrule,
+                start.startTime,
+                start.timezone,
+                start.startTime,
+                new Date('2200-01-01T00:00:00Z'),
+            ).at(-1)?.occurrenceDate;
+        const rrule = shift(`FREQ=MONTHLY;BYDAY=${was}`, from, to);
+        expect(rrule).toBe(`FREQ=MONTHLY;BYDAY=${moved}`);
+        expect([lastDate(from, `FREQ=MONTHLY;BYDAY=${was}`), lastDate(to, rrule)]).toEqual(last);
     });
 
     // Thursday 3 December 2026 at 10:00 in New York, its dates up to 7 January, and what it turns into.

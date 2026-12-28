@@ -193,6 +193,7 @@ export function shiftRRuleDays(
     if (offset === 0 && !(options.until && isStartMove(before, after))) return rrule;
 
     const weekdays = [options.byweekday ?? []].flat();
+    let counted = false;
     if (offset && weekdays.length === 1) {
         const day = weekdays[0];
         const { weekday, n } =
@@ -203,6 +204,7 @@ export function shiftRRuleDays(
             new Date(Date.UTC(toDay.getUTCFullYear(), toDay.getUTCMonth() + 1, 0)).getUTCDate() - toDay.getUTCDate();
         const nth = !n ? undefined : fromEnd ? -Math.ceil((daysLeft + 1) / 7) : nthWeekdayOfMonth(toDay.getUTCDate());
         options.byweekday = new Weekday((((weekday + offset) % 7) + 7) % 7, nth);
+        counted = !!nth && options.freq === RRule.MONTHLY;
     }
     const monthDays = [options.bymonthday ?? []].flat();
     if (monthDays.length === 1 && monthDays[0] === fromDay.getUTCDate()) {
@@ -215,7 +217,21 @@ export function shiftRRuleDays(
     const wall = before.timezone ? wallClockDate(before.startTime, before.timezone) : before.startTime;
     const clock = wall.getTime() - seriesDay(before).getTime();
     const lastDay = new Date(options.until.getTime() - clock);
-    return endBefore(options, daysAfter(lastDay, daysAlong(rrule, fromDay, offset) + 1), after);
+    if (!counted || lastDay.getTime() > MAX_RECURRENCE_START) {
+        return endBefore(options, daysAfter(lastDay, daysAlong(rrule, fromDay, offset) + 1), after);
+    }
+    // How far a counted weekday moves differs by month, so the end follows the new rule's date in the last month. A
+    // month without that date, such as a fifth Monday, still holds the end.
+    const months =
+        (toDay.getUTCFullYear() - fromDay.getUTCFullYear()) * 12 + toDay.getUTCMonth() - fromDay.getUTCMonth();
+    const monthStart = (later: number) =>
+        new Date(Date.UTC(lastDay.getUTCFullYear(), lastDay.getUTCMonth() + later, 1));
+    const oldDate = firstRepeatDay(rrule, occurrenceDateToString(monthStart(0)));
+    const newDate = firstRepeatDay(ruleText(options, after.allDay), occurrenceDateToString(monthStart(months)));
+    const isKept = !!oldDate && Date.parse(oldDate) <= lastDay.getTime();
+    const nextMonth = monthStart(months + 1);
+    const inMonth = newDate && new Date(newDate) < nextMonth;
+    return endBefore(options, inMonth ? daysAfter(new Date(newDate), isKept ? 1 : 0) : nextMonth, after);
 }
 
 // The UTC midnight some days after the day a wall-clock time falls on.
