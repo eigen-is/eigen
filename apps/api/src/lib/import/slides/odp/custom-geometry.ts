@@ -8,7 +8,7 @@ import type { XmlElement } from '../../../core/xml';
 import { elementWork, odfAttr, odfChildren, odfLongAttr } from '../../../odf/odf';
 import type { DrawnPath, GeometryPath, Pen, Point } from '../geometry';
 import { arcCurves, geometriesOf, inBox, subpathPen } from '../geometry';
-import { formulaValues } from './formulas';
+import { guideValues } from './guides';
 
 // The formulas of a shape measure its size in hundredths of a millimeter.
 const UNITS_PER_POINT = 2540 / 72;
@@ -42,7 +42,7 @@ type Extents = { width: number; height: number };
 
 // The geometries the element draws in a shape of these extents, in points, or undefined where geometriesOf finds none
 // or the read's budget is passed.
-export function enhancedGeometry(
+export function customGeometry(
     geometry: XmlElement,
     { width, height }: Extents,
     mirrored: boolean,
@@ -78,7 +78,7 @@ export function enhancedGeometry(
         return { width, height, longer };
     };
     const { width: viewWidth, height: viewHeight, longer } = extentsOf(0);
-    const valueFor = formulaValues(
+    const valueFor = guideValues(
         formulas,
         numbersOf(odfAttr(geometry, 'draw:modifiers')),
         new Map([

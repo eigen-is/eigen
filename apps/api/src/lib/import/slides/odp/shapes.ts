@@ -35,7 +35,7 @@ import type { Stroke } from '../elements';
 import { addElement, droppedBox, lineBetween, NO_FILL, NO_STROKE, pathsOf, pieBetween } from '../elements';
 import type { GeometryPath } from '../geometry';
 import { arcCurves, geometriesOf, inBox, subpathPen } from '../geometry';
-import { enhancedGeometry } from './enhanced-geometry';
+import { customGeometry } from './custom-geometry';
 import type { DeckWalk, Decoration } from './package';
 import { isUndisplayed } from './package';
 import { backgroundOf, fillColor, fillOf, pageLook, strokeOf } from './paint';
@@ -295,7 +295,7 @@ function figureOf({ deck }: Walk, shape: XmlElement, name: string, { own, mirror
         if (Number.isFinite(start) && Number.isFinite(end))
             return { kind: pieBetween(start / 60_000, end / 60_000, own, mirrored) };
     }
-    const outline = enhancedGeometry(geometry, own, mirrored, deck.work);
+    const outline = customGeometry(geometry, own, mirrored, deck.work);
     return outline?.length === 1 && outline[0].path === WHOLE_BOX && outline[0].stroked
         ? { kind: RECTANGLE }
         : { outline };
