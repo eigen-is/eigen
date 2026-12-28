@@ -1,6 +1,5 @@
 // The ods reader's entry: a file's bytes to the content of its sheets. A formula is stored by its key, as the workbook
-// holds it, and one Eigen can't store leaves its cell the value the file saved. What this reader leaves out as yet is
-// listed in docs/EXPORT.md.
+// holds it, and one Eigen can't store leaves its cell the value the file saved.
 
 import { FUNCTIONS, staysFixed } from '@workspace/formula';
 import type { SheetFinder } from '@workspace/formula/text';

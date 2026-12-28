@@ -324,7 +324,7 @@ What the plot leaves unsaid is read as LibreOffice draws it: no border, a white 
 
 An OpenDocument plot stacks one way and curves all of its lines or none. A chart that mixes either draws one way and counts as `charts-simplified`, as does a number format OpenDocument can't say, and what an Office part doesn't paint either: a sketch, a hatch, a dash, a gradient and rounded corners. Columns on two axes stand side by side in the file as in Eigen, which Office can't say, so those count nothing on the way out. A file that draws them over each other counts on the way in.
 
-`chartCost` weighs a chart before it is read: its elements at `elementWork` each, the cells and points its repeats make, and a table's cells once for every series, since any series may name them all. A format charges it for every frame that shows the chart, though the object is parsed once and a number format in it read once. Its texts charge the format's budget as they are read, as any text does. An object inside an object is never opened.
+`odfCharts` reads a chart once, however many frames show it, so a line's own width is the one its first frame gives it, as in a docx, and only the widths of the look follow each frame. Before the read the chart spends its cost from the format's budget (`chartCost`): its elements at `elementWork` each, its styles' too, their characters, the cells and points its repeats make, and a table's cells once for every series, since any series may name them all. One that costs more than is left is left out. Each frame's copy counts toward the size of the document, as in the Office readers. An object inside an object is never opened.
 
 ## A chart copies between apps with its numbers inline
 
