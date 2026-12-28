@@ -113,6 +113,36 @@ export function inBox(value: number, extent: number): number {
     return Number.isNaN(unit) ? 0 : round4(clamp(unit, PATH_COORD_MIN, PATH_COORD_MAX));
 }
 
+// An arc from a point, as cubics: four at most. Its angles, in radians and clockwise, are on the ellipse as drawn, so
+// each maps to the parametric angle that reaches it, keeping its turns. A sweep past a full turn retraces it, so a
+// caller stops it at one. A negative radius turns the mapping half a turn, so its ends can land a turn further apart:
+// the parametric sweep stops at one too.
+export function arcCurves(from: Point, radii: Point, start: number, sweep: number): Point[][] {
+    const parametric = (visual: number) => {
+        const turns = Math.round((visual - Math.atan2(Math.sin(visual), Math.cos(visual))) / (2 * Math.PI));
+        return Math.atan2(radii.x * Math.sin(visual), radii.y * Math.cos(visual)) + turns * 2 * Math.PI;
+    };
+    const first = parametric(start);
+    const last = first + clamp(parametric(start + sweep) - first, -2 * Math.PI, 2 * Math.PI);
+    const center = { x: from.x - radii.x * Math.cos(first), y: from.y - radii.y * Math.sin(first) };
+    const on = (t: number) => ({ x: center.x + radii.x * Math.cos(t), y: center.y + radii.y * Math.sin(t) });
+    const tangent = (t: number, k: number) => ({ x: -k * radii.x * Math.sin(t), y: k * radii.y * Math.cos(t) });
+    const count = Math.ceil(Math.abs(last - first) / (Math.PI / 2) - 1e-9);
+    const step = (last - first) / count;
+    // A quarter or less of an ellipse as one cubic: its control points 4/3·tan(θ/4) along the tangents.
+    const k = (4 / 3) * Math.tan(step / 4);
+    const curves: Point[][] = [];
+    let p0 = from;
+    for (let i = 1; i <= count; i++) {
+        const [a, b] = [first + (i - 1) * step, first + i * step];
+        const p3 = on(b);
+        const [t0, t3] = [tangent(a, k), tangent(b, k)];
+        curves.push([{ x: p0.x + t0.x, y: p0.y + t0.y }, { x: p3.x - t3.x, y: p3.y - t3.y }, p3]);
+        p0 = p3;
+    }
+    return curves;
+}
+
 // PowerPoint fills each path on its own and LibreOffice even-odd, while the canvas fills nonzero: each subpath winds by
 // how deep it lies among its path's others, the outermost clockwise, a hole in one the other way, an island in that
 // clockwise again. A contour inside another of its path is then a hole however the file wound it, and roughjs's even-odd

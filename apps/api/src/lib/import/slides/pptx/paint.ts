@@ -73,11 +73,6 @@ export function textColorOf(colors: DrawingTheme): string {
     return (slot && colors.scheme.get(slot)) ?? SLIDES_STYLE_DEFAULTS.color;
 }
 
-// A text color at 60% opacity, for the dashed outline of the box that marks a dropped object.
-export function mutedColor(color: string): string {
-    return `${color.slice(0, 7)}99`;
-}
-
 const placeholderColors = new WeakMap<DrawingTheme, Map<string | undefined, DrawingTheme>>();
 // Maps each slide's colors with a phClr back to the slide's own colors. A color other than phClr resolves the same
 // through either, so resolvedColor caches it once, under the slide's colors.

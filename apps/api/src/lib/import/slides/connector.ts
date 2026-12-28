@@ -1,18 +1,10 @@
-// The pptx reader's arrows that come as paths: a bent or curved connector with a head, and an open freeform with one,
-// which is how the pptx export writes an arrow of more than two points. Each becomes the arrow that draws it, so it
+// The arrows a deck's file holds as paths: a bent or curved connector with a head, and an open freeform with one, which
+// is how our own exports write an arrow of more than two points. Each becomes the arrow that draws it, so it
 // keeps its arrowheads. Lines at right angles are an elbow arrow with every bend pinned, so the router never moves
-// them, other lines a sharp arrow through their corners, and a curve a curved arrow through points along it. The shape
+// them, other lines a sharp arrow through their corners, and a curve a curved arrow through points along it. A shape
 // reader calls connectorArrow and freeformArrow with the path the shape draws, after the flips.
 
-import type {
-    Arrowhead,
-    Box,
-    NewVectorElement,
-    PathCommand,
-    Point,
-    Roundness,
-    VectorArrowElement,
-} from '@workspace/lib/vector';
+import type { Arrowhead, Box, NewVectorElement, PathCommand, Point, Roundness } from '@workspace/lib/vector';
 import {
     arrowCurveBeziers,
     bezierAt,
@@ -25,19 +17,7 @@ import {
     serializePoints,
     validateElbowPoints,
 } from '@workspace/lib/vector';
-
-type Connector = 'bent' | 'curved';
-
-export const CONNECTORS: ReadonlyMap<string, Connector> = new Map([
-    ['bentConnector2', 'bent'],
-    ['bentConnector3', 'bent'],
-    ['bentConnector4', 'bent'],
-    ['bentConnector5', 'bent'],
-    ['curvedConnector2', 'curved'],
-    ['curvedConnector3', 'curved'],
-    ['curvedConnector4', 'curved'],
-    ['curvedConnector5', 'curved'],
-]);
+import type { Stroke } from './elements';
 
 // A curve gets a point about every 40 px, so its last chord, which a head points along, is long enough for a whole
 // head. The canvas's curve through them stays within about a pixel of PowerPoint's. The cap bounds a hostile extent.
@@ -48,23 +28,21 @@ const MAX_STEPS_PER_CURVE = 8;
 // that curve, so it reads back as the arrow through those ends.
 const OWN_CURVE_PX = 1;
 
-type Stroke = Pick<VectorArrowElement, 'strokeColor' | 'strokeWidth' | 'strokeStyle'>;
-
-// `path` is the preset's path in the unit box, `box` the shape's place on the slide.
+// `path` is the connector's route in the unit box, `box` the shape's place on the slide.
 export function connectorArrow(
-    connector: Connector,
+    connector: 'bent' | 'curved',
     path: string,
     box: Box,
     stroke: Stroke,
     ends: Arrowhead[],
 ): NewVectorElement {
-    const polyline = polylineOf(parsePathCommands(path) ?? [], onSlide(box));
+    const polyline = polylineOf(parsePathCommands(path) ?? [], inScene(box));
     return connector === 'bent'
         ? arrowThrough(corners(polyline), 'sharp', stroke, ends)
         : arrowThrough(polyline, 'round', stroke, ends);
 }
 
-// A freeform of one open subpath, of lines only or of curves only, as the pptx export writes an arrow. Undefined for
+// A freeform of one open subpath, of lines only or of curves only, as our exports write an arrow. Undefined for
 // any other, which stays a path: no arrow draws a closed shape, nor lines and curves at once.
 export function freeformArrow(path: string, box: Box, stroke: Stroke, ends: Arrowhead[]): NewVectorElement | undefined {
     const commands = parsePathCommands(path) ?? [];
@@ -72,7 +50,7 @@ export function freeformArrow(path: string, box: Box, stroke: Stroke, ends: Arro
     const curves = drawn.filter(({ op }) => op === 'C' || op === 'Q').length;
     const lines = drawn.filter(({ op }) => op === 'L').length;
     if (drawn.length === 0 || (curves !== drawn.length && lines !== drawn.length)) return undefined;
-    const at = onSlide(box);
+    const at = inScene(box);
     const points = commands.map((command) => at(command.points[command.points.length - 1]));
     if (lines > 0) return arrowThrough(points, 'sharp', stroke, ends);
     const own = arrowCurveBeziers(points).every(([, c1, c2], i) => {
@@ -85,7 +63,7 @@ export function freeformArrow(path: string, box: Box, stroke: Stroke, ends: Arro
 }
 
 // A point of the unit box on the slide.
-function onSlide(box: Box): (p: Point) => Point {
+function inScene(box: Box): (p: Point) => Point {
     return (p) => linearLocalToScene(box, { x: p.x * box.width, y: p.y * box.height });
 }
 

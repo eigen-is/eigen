@@ -1,11 +1,11 @@
 // Where a pptx shape lands on a slide: a shape's center, extents, turn and flips carried through each enclosing group
-// and the slide's scale into a box in the frame, as PowerPoint draws it. The shape reader asks it for each shape's box
-// and whether that box is on the slide. Only arithmetic lives here, so nothing in it reads the file.
+// and the slide's scale into a box in the frame, as PowerPoint draws it. The shape reader asks it for each shape's box.
+// Only arithmetic lives here, so nothing in it reads the file.
 
+import type { Box } from '@workspace/lib/vector';
 import { normalizeAngle } from '@workspace/lib/vector';
 import { isSideways } from '../../../ooxml/drawingml';
 import type { Xfrm } from './inherit';
-import type { DeckWalk } from './package';
 
 // x' = a·x + c·y, y' = b·x + d·y: a turn after the flips, as DrawingML applies them about a box's center.
 type Turn = [a: number, b: number, c: number, d: number];
@@ -57,8 +57,6 @@ export function inFrame(outer: Place, xfrm: Xfrm): Place {
     return inGroup(outer, { ...xfrm, child: { x: 0, y: 0, cx: xfrm.cx, cy: xfrm.cy } });
 }
 
-export type Box = { x: number; y: number; width: number; height: number; angle: number };
-
 // A leaf's box in the frame. A mirrored one keeps its box, and a pie its mirrored arc.
 export type Placed = {
     box: Box;
@@ -87,31 +85,4 @@ export function place(placeIn: Place, xfrm: Xfrm): Placed {
         end: { x: x + corner.x, y: y + corner.y },
         xfrm,
     };
-}
-
-// A box wholly off the slide, such as a master's guide copied onto every slide, would be stored unseen past the frame
-// or drawn in the bands beside a letterboxed slide. A box a group scaled past what a double holds is on no slide.
-export function onSlide(box: Box, deck: DeckWalk): boolean {
-    if (![box.x, box.y, box.width, box.height].every(Number.isFinite)) return false;
-    const r = (box.angle * Math.PI) / 180;
-    const [cos, sin] = [Math.abs(Math.cos(r)), Math.abs(Math.sin(r))];
-    const [halfWidth, halfHeight] = [
-        (box.width * cos + box.height * sin) / 2,
-        (box.width * sin + box.height * cos) / 2,
-    ];
-    const [cx, cy] = [box.x + box.width / 2 - deck.offset.x, box.y + box.height / 2 - deck.offset.y];
-    return (
-        cx + halfWidth >= 0 &&
-        cx - halfWidth <= deck.slide.width &&
-        cy + halfHeight >= 0 &&
-        cy - halfHeight <= deck.slide.height
-    );
-}
-
-// A box turned about its center: a quarter turn, or three, swaps its sides.
-export function turned(box: Box, turn: number): Box {
-    if (turn === 0) return box;
-    const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
-    const [width, height] = turn % 180 === 0 ? [box.width, box.height] : [box.height, box.width];
-    return { x: cx - width / 2, y: cy - height / 2, width, height, angle: normalizeAngle(box.angle + turn) };
 }

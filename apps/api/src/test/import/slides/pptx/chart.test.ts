@@ -3,8 +3,8 @@ import { FLAT_CHART_LOOK, readChartSpec } from '@workspace/lib/charts';
 import { CHART_SPEC_PART_KEYS } from '@workspace/lib/types/chart';
 import { solidFill, TRANSPARENT_COLOR } from '@workspace/lib/vector';
 import { parseXml } from '../../../../lib/core/xml';
+import { MAX_DECK_WEIGHT } from '../../../../lib/import/slides/elements';
 import { MAX_PPTX_WORK, readPptx } from '../../../../lib/import/slides/pptx/from-pptx';
-import { MAX_PPTX_WEIGHT } from '../../../../lib/import/slides/pptx/shapes';
 import { CHART_CONTENT_TYPE, chartCost } from '../../../../lib/ooxml/ooxml-chart';
 import type { PptxFixture } from '../../../fixtures/pptx';
 import { box, buildPptx, graphicFrame, groupXfrm, grp, NS, PX, para, rel, sp } from '../../../fixtures/pptx';
@@ -337,7 +337,7 @@ describe('bounds', () => {
         const weight = CHART_SPEC_PART_KEYS.reduce((sum, key) => sum + Math.floor((one?.[key]?.length ?? 0) / 512), 1);
         expect(one?.type).toBe('chart');
         expect(weight).toBeGreaterThan(100);
-        const fits = Math.floor(MAX_PPTX_WEIGHT / (weight + 1));
+        const fits = Math.floor(MAX_DECK_WEIGHT / (weight + 1));
         expect(readPptx(many(fits - 1, HEAVY), OPTIONS).slides).toHaveLength(fits - 1);
         expect(() => readPptx(many(fits + 5, HEAVY), OPTIONS)).toThrow('This presentation is too large to import');
     });

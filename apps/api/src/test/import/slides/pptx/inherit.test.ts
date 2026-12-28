@@ -2,7 +2,7 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import type { NewVectorElement } from '@workspace/lib/vector';
 import * as xml from '../../../../lib/core/xml';
-import type { PptxDeck } from '../../../../lib/import/slides/pptx/from-pptx';
+import type { ReadDeck } from '../../../../lib/import/slides/deck';
 import { readPptx } from '../../../../lib/import/slides/pptx/from-pptx';
 import type { SlideTheme } from '../../../../lib/import/slides/pptx/inherit';
 import * as inherit from '../../../../lib/import/slides/pptx/inherit';
@@ -49,7 +49,7 @@ const MAX_SCANNED = 10_000_000;
 
 // Reads the deck counting what our xml lookups scan, up to MAX_SCANNED, so a read that scans a shared element again
 // for each inheritor fails at once.
-const readScanned = (pptx: Uint8Array, holds: (deck: PptxDeck) => void) =>
+const readScanned = (pptx: Uint8Array, holds: (deck: ReadDeck) => void) =>
     countCalls(MAX_SCANNED, countXmlScans, () => holds(readPptx(pptx, OPTIONS)));
 
 describe('placeholders', () => {

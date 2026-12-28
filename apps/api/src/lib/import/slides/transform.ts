@@ -13,8 +13,8 @@ import * as Y from 'yjs';
 import type { SlidesImportJob, SlidesImportTransformResult, TransformWarning } from '../../document/transform/protocol';
 import { toTransferableBuffer, toTransferableMedia } from '../../document/transform/protocol';
 import { importError } from '../messages';
+import { IMPORTED_STYLE } from './elements';
 import { readPptx } from './pptx/from-pptx';
-import { PPTX_STYLE } from './pptx/shapes';
 
 export function importPptxToSlidesUpdate(
     data: ArrayBuffer,
@@ -46,7 +46,7 @@ export function importPptxToSlidesUpdate(
                     ...(slide.background && { background: serializeBackgroundFill(slide.background) }),
                 });
                 for (const element of slide.elements)
-                    writeElementInDoc(doc, { ...element, frameId }, elementKeys[next++], PPTX_STYLE);
+                    writeElementInDoc(doc, { ...element, frameId }, elementKeys[next++], IMPORTED_STYLE);
             }
         });
         update = Y.encodeStateAsUpdate(doc);

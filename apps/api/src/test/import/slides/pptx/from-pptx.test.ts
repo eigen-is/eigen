@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { MAX_SLIDE_WIDTH, MIN_SLIDE_WIDTH, slideFontSize, slidePtToPx } from '@workspace/lib/vector';
 import { ApiError } from '../../../../lib/core/errors';
 import { MAX_MEDIA_PARTS } from '../../../../lib/import/media';
+import { MAX_DECK_WEIGHT, MAX_ELEMENTS } from '../../../../lib/import/slides/elements';
 import { MAX_PPTX_WORK, readPptx } from '../../../../lib/import/slides/pptx/from-pptx';
-import { MAX_ELEMENTS, MAX_PPTX_WEIGHT } from '../../../../lib/import/slides/pptx/shapes';
 import { box, buildPptx, NS, PIXEL_PNG, para, pic, pptxParts, rel, solid, sp, zipParts } from '../../../fixtures/pptx';
 
 const MAX_SLIDES = 500;
@@ -209,7 +209,7 @@ describe('limits', () => {
         });
     });
 
-    test(`the elements and their text are weighed against ${MAX_PPTX_WEIGHT} as they are written`, () => {
+    test(`the elements and their text are weighed against ${MAX_DECK_WEIGHT} as they are written`, () => {
         // A master's text, copied onto every slide: four 60,000-character boxes weigh 472 a slide, and its frame 1.
         const big = sp({ xfrm: box(0, 0, 1, 1), txBox: true, text: para('x'.repeat(60_000)) }).repeat(4);
         const slides = (count: number) => Array.from({ length: count }, () => ({}));

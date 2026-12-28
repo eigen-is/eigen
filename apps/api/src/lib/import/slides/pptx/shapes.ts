@@ -3,26 +3,9 @@
 // of the drawing PowerPoint cached of it. A shape takes what it leaves out from its placeholder and the theme, and
 // anything past the caps is refused. The deck reader calls it once per slide.
 
-import { escapeHtml } from '@workspace/lib/html';
 import { truncateText } from '@workspace/lib/validation';
-import type {
-    Arrowhead,
-    NewVectorElement,
-    StrokeStyle,
-    StyleDefaults,
-    VectorElementPatch,
-} from '@workspace/lib/vector';
-import {
-    isBordered,
-    isTransparentColor,
-    normalizeAngle,
-    parseFill,
-    SLIDES_STYLE_DEFAULTS,
-    serializeFill,
-    snapSlideFontSize,
-    TRANSPARENT_COLOR,
-} from '@workspace/lib/vector';
-import { CHARS_PER_UNIT } from '../../../core/budget';
+import type { Arrowhead, Box, NewVectorElement } from '@workspace/lib/vector';
+import { isBordered, normalizeAngle, serializeFill, TRANSPARENT_COLOR } from '@workspace/lib/vector';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
 import { xmlAttr, xmlElements } from '../../../core/xml';
@@ -54,10 +37,12 @@ import { CHART_NOT_IMPORTED, droppedChart } from '../../../ooxml/ooxml-chart';
 import type { Part } from '../../../ooxml/opc';
 import { PICTURE_NOT_IMPORTED } from '../../media';
 import { IMPORT_MESSAGES } from '../../messages';
+import { connectorArrow, freeformArrow } from '../connector';
+import { onSlide, turned } from '../deck';
+import type { Stroke } from '../elements';
+import { addElement, droppedBox, HAIRLINE_PX, lineBetween, NO_FILL, NO_STROKE, pathsOf } from '../elements';
 import type { GeometryPath } from '../geometry';
-import { closedPath } from '../geometry';
 import { frameChart } from './chart';
-import { CONNECTORS, connectorArrow, freeformArrow } from './connector';
 import { customGeometry } from './custom-geometry';
 import type { Guides } from './guides';
 import { evaluateGuides, guideListOf } from './guides';
@@ -77,26 +62,13 @@ import { cachedBy, charge, childOf, prefixedAttrOf } from './lookup';
 import type { DeckWalk } from './package';
 import { blipMedia, presentationAlternative } from './package';
 import type { GroupFill } from './paint';
-import { elementGradientAngle, fillIn, mutedColor, paintOf, styleFill, styleLine, textColorOf } from './paint';
-import type { Box, Place, Placed } from './placement';
-import { inFrame, inGroup, onSlide, place, turned } from './placement';
+import { elementGradientAngle, fillIn, paintOf, styleFill, styleLine, textColorOf } from './paint';
+import type { Place, Placed } from './placement';
+import { inFrame, inGroup, place } from './placement';
 import { PRESET_KINDS, presetGeometry } from './preset-geometry';
 import { richTextOf, verticalTurnOf } from './text';
 
-export const MAX_ELEMENTS = 20_000;
 const MAX_GROUP_DEPTH = 32;
-
-// An element is a Y.Map of about thirty fields, and a string costs per character besides: the weight caps both before
-// the update is built, and so the update the main thread reads back.
-export const MAX_PPTX_WEIGHT = 50_000;
-
-// How an imported element looks where the file says nothing: crisp, unframed, unfilled, never the editor's rounding.
-export const PPTX_STYLE: StyleDefaults = {
-    ...SLIDES_STYLE_DEFAULTS,
-    strokeColor: TRANSPARENT_COLOR,
-    corners: 'straight',
-    roughness: 0,
-};
 
 // What a dropped object leaves on the slide in its place, and the warning that counts it.
 const DROPPED = {
@@ -219,12 +191,7 @@ const DRAWN = new Map([
 ]);
 
 function push(walk: Walk, element: NewVectorElement): void {
-    walk.deck.elements.charge(1);
-    let weight = 1;
-    for (const value of Object.values(element))
-        if (typeof value === 'string') weight += Math.floor(value.length / CHARS_PER_UNIT);
-    walk.deck.weight.charge(weight);
-    walk.out.elements.push(element);
+    addElement(walk.out.elements, element, walk.deck);
 }
 
 // A drawn shape and what it inherits: its placeholder, what it and the layout's and master's placeholders it takes from
@@ -269,11 +236,11 @@ function readShape(walk: Walk, leaf: Leaf): void {
     const textBox = turned(textAt ?? box, turn);
     // What the canvas never draws loses nothing: a line's fill, a dropped outline's paint, a path's unpainted part.
     const lostIf = (drawn: boolean) => (drawn ? lost : UNDRAWN);
-    const paint = {
-        fill: fillOf(chain, walk, { group, style, box, lost: lostIf(native || !!outline?.some((g) => g.filled)) }),
-        ...strokeOf(lines, walk, lostIf(native || linear || !!outline?.some((g) => g.stroked))),
-    };
-    const painted = paint.fill !== TRANSPARENT_FILL_JSON || paint.strokeColor !== TRANSPARENT_COLOR;
+    const fill = fillOf(chain, walk, { group, style, box, lost: lostIf(native || !!outline?.some((g) => g.filled)) });
+    const stroke = strokeOf(lines, walk, lostIf(native || linear || !!outline?.some((g) => g.stroked)));
+    const paint = { fill, ...stroke };
+    const ends = [arrowheadOf(lines.lns, 'headEnd'), arrowheadOf(lines.lns, 'tailEnd')];
+    const painted = paint.fill !== NO_FILL || paint.strokeColor !== TRANSPARENT_COLOR;
     // The canvas insets a bordered element's text past its border too, where PowerPoint's inset runs from the edge.
     const framedBy = (stroke: Stroke) =>
         text && {
@@ -295,7 +262,7 @@ function readShape(walk: Walk, leaf: Leaf): void {
             ...textBox,
             ...text,
             ...NO_STROKE,
-            fill: TRANSPARENT_FILL_JSON,
+            fill: NO_FILL,
             corners: 'straight',
         });
     // A shape holding its text is drawn even unpainted.
@@ -317,25 +284,22 @@ function readShape(walk: Walk, leaf: Leaf): void {
     else if (kind) shapeAndText(kind);
     else if (geometry === 'pie') shapeAndText({ type: 'pie', ...pieAngles(shaped?.geom, placed) });
     else if (linear) {
-        if (paint.strokeColor !== TRANSPARENT_COLOR) push(walk, lineOf(placed, paint, lines.lns));
+        if (paint.strokeColor !== TRANSPARENT_COLOR)
+            push(walk, { ...lineBetween(placed.start, placed.end, stroke, ends), fill });
         textOnTop();
     } else if (outline) {
-        const ends = [arrowheadOf(lines.lns, 'headEnd'), arrowheadOf(lines.lns, 'tailEnd')];
         const headed = ends.some((end) => end !== 'none') && paint.strokeColor !== TRANSPARENT_COLOR;
         // A connector with a head is the arrow that draws it, and so is an open freeform line with one, which is how
         // the pptx export writes an arrow of more than two points. One without a head stays a path.
         const [line, ...more] = outline;
         const freeform =
-            geometry === 'custGeom' &&
-            more.length === 0 &&
-            line.stroked &&
-            (!line.filled || paint.fill === TRANSPARENT_FILL_JSON);
+            geometry === 'custGeom' && more.length === 0 && line.stroked && (!line.filled || paint.fill === NO_FILL);
         const arrow = !headed
             ? undefined
             : connector
-              ? connectorArrow(connector, line.path, box, paint, ends)
+              ? connectorArrow(connector, line.path, box, stroke, ends)
               : freeform
-                ? freeformArrow(line.path, box, paint, ends)
+                ? freeformArrow(line.path, box, stroke, ends)
                 : undefined;
         if (arrow) push(walk, arrow);
         else {
@@ -353,7 +317,7 @@ function readShape(walk: Walk, leaf: Leaf): void {
                             ...box,
                             path: line.path,
                             closed: line.closed,
-                            fill: TRANSPARENT_FILL_JSON,
+                            fill: NO_FILL,
                             ...NO_STROKE,
                         }
                       : undefined;
@@ -385,7 +349,7 @@ function readPicture(
     if (!mediaName) {
         // A blip naming no picture is an empty placeholder's prompt, not a picture.
         if (part || (blip && (prefixedAttrOf(blip, R_NS, 'embed') || prefixedAttrOf(blip, R_NS, 'link'))))
-            droppedBox(walk, shape, 'picture', box);
+            dropped(walk, shape, 'picture', box);
         return;
     }
     const lost: Lost = (code) => walk.deck.lost(code, shape);
@@ -423,7 +387,7 @@ function readGraphicFrame(walk: Walk, shape: XmlElement, { box, xfrm }: Placed, 
         // The drawing's shapes are loose on the slide: the canvas has no groups, and nothing lays them out again. A
         // drawing PowerPoint cached empty shows nothing, so the box stands in for it with the graphic's text.
         if (walk.out.elements.length > before) walk.deck.lost('diagrams-flattened', shape);
-        else droppedBox(walk, shape, kind, box, [DROPPED.diagram.label, ...diagramLines(diagram?.data)]);
+        else dropped(walk, shape, kind, box, [DROPPED.diagram.label, ...diagramLines(diagram?.data)]);
         return;
     }
     const chart =
@@ -431,7 +395,7 @@ function readGraphicFrame(walk: Walk, shape: XmlElement, { box, xfrm }: Placed, 
     if (chart && 'parts' in chart) {
         if (chart.simplified) walk.deck.lost('charts-simplified', shape);
         push(walk, { type: 'chart', ...box, ...chart.look, ...chart.parts });
-    } else droppedBox(walk, shape, kind, box, chart && droppedChart(chart.unsupported));
+    } else dropped(walk, shape, kind, box, chart && droppedChart(chart.unsupported));
 }
 
 const diagramTexts = cachedBy<null, string[]>();
@@ -450,35 +414,14 @@ function diagramLines(data: XmlElement | undefined): string[] {
 }
 
 // A loss the user can see on the slide, saying what was there.
-function droppedBox(walk: Walk, shape: XmlElement, what: Dropped, box: Box, lines = [DROPPED[what].label]): void {
+function dropped(walk: Walk, shape: XmlElement, what: Dropped, box: Box, lines = [DROPPED[what].label]): void {
     walk.deck.lost(DROPPED[what].code, shape);
-    const color = textColorOf(walk.inheritance.theme.colors);
-    // Unfilled, so a title or text it overlaps stays readable, as PowerPoint's chart plot area is see-through.
-    push(walk, {
-        type: 'rectangle',
-        autoFit: true,
-        ...box,
-        html: lines.map((line) => `<p>${escapeHtml(line)}</p>`).join(''),
-        fill: TRANSPARENT_FILL_JSON,
-        strokeColor: mutedColor(color),
-        strokeWidth: 2,
-        strokeStyle: 'dashed',
-        corners: 'straight',
-        color,
-        fontSize: snapSlideFontSize(Math.min(32, Math.max(12, box.height / 4)), walk.deck.slideWidth),
-        textAlign: 'center',
-        verticalAlign: 'center',
-    });
+    push(walk, droppedBox(lines, box, textColorOf(walk.inheritance.theme.colors), walk.deck.slideWidth));
 }
 
 function titleOf(body: XmlElement): string {
     return truncateText(drawingLines(body).join(' ').replace(/\s+/g, ' ').trim(), TITLE_MAX_LENGTH);
 }
-
-const TRANSPARENT_FILL_JSON = PPTX_STYLE.fill;
-
-type Stroke = { strokeColor: string; strokeWidth: number; strokeStyle: StrokeStyle };
-const NO_STROKE: Stroke = { strokeColor: TRANSPARENT_COLOR, strokeWidth: PPTX_STYLE.strokeWidth, strokeStyle: 'solid' };
 
 // The first fill the chain states, a placeholder's own before its layout's and master's. Without one, the fill is
 // p:style's fillRef, whose phClr is that style's color.
@@ -494,7 +437,7 @@ function fillOf(
     const paint = fill
         ? paintOf(fill, theme, options)
         : reference && paintOf(styleFill(theme, xmlAttr(reference, '', 'idx')), theme, { ...options, reference });
-    return paint ? serializeFill({ ...paint, style: 'solid' }) : TRANSPARENT_FILL_JSON;
+    return paint ? serializeFill({ ...paint, style: 'solid' }) : NO_FILL;
 }
 
 // The a:ln the chain states, nearest first, then the lnStyleLst entry p:style's lnRef names: each of width, dash, ends
@@ -507,10 +450,6 @@ function linesOf(chain: ShapeProperties[], walk: Walk, style: XmlElement | undef
     const lns = chain.flatMap((link) => link.ln ?? []);
     return { lns: entry ? [...lns, entry] : lns, entry, reference };
 }
-
-// PowerPoint and LibreOffice draw a line 0 wide as the thinnest they can, one device pixel; the canvas's thinnest is the
-// width field's first step.
-const HAIRLINE_PX = 1;
 
 // No a:ln and no lnRef, or neither stating a color, is no stroke. A gradient line strokes in its first color.
 function strokeOf(lines: Lines, walk: Walk, lost: Lost): Stroke {
@@ -535,6 +474,17 @@ function strokeOf(lines: Lines, walk: Walk, lost: Lost): Stroke {
 
 const LINES = new Set(['line', 'straightConnector1']);
 
+const CONNECTORS: ReadonlyMap<string, 'bent' | 'curved'> = new Map([
+    ['bentConnector2', 'bent'],
+    ['bentConnector3', 'bent'],
+    ['bentConnector4', 'bent'],
+    ['bentConnector5', 'bent'],
+    ['curvedConnector2', 'curved'],
+    ['curvedConnector3', 'curved'],
+    ['curvedConnector4', 'curved'],
+    ['curvedConnector5', 'curved'],
+]);
+
 const outlines = cachedBy<string, GeometryPath[] | undefined>();
 
 // A custGeom's or preset's paths in the shape's own extents, which are its guides' w and h, mirrored as the shape
@@ -550,49 +500,6 @@ function outlineOf(
             ? customGeometry(geom, xfrm.cx, xfrm.cy, mirrored)
             : presetGeometry(geometry, childOf(geom, A_NS, 'avLst'), xfrm.cx, xfrm.cy, mirrored),
     );
-}
-
-// Each geometry a path at the shape's box: a filled one in the shape's fill, shaded where it says, a stroked one in its
-// line. A filled path with an open subpath fills it closed, as PowerPoint does, and strokes it open beside.
-function pathsOf(outline: GeometryPath[], box: Box, paint: { fill: string } & Stroke): (NewVectorElement & Stroke)[] {
-    const paths: (NewVectorElement & Stroke)[] = [];
-    const { fill: shapeFill, ...stroke } = paint;
-    for (const { path, closed, filled, stroked, shade } of outline) {
-        const fill = filled ? shadedFill(shapeFill, shade) : TRANSPARENT_FILL_JSON;
-        const line = stroked ? stroke : NO_STROKE;
-        const fills = fill !== TRANSPARENT_FILL_JSON;
-        if (!fills && line.strokeColor === TRANSPARENT_COLOR) continue;
-        if (closed || !fills) paths.push({ type: 'path', ...box, path, closed, fill, ...line });
-        else {
-            paths.push({ type: 'path', ...box, path: closedPath(path), closed: true, fill, ...NO_STROKE });
-            if (line.strokeColor !== TRANSPARENT_COLOR)
-                paths.push({ type: 'path', ...box, path, closed: false, fill: TRANSPARENT_FILL_JSON, ...line });
-        }
-    }
-    return paths;
-}
-
-// A shading path's fill, the shape's blended toward white or black, a gradient's at both ends.
-function shadedFill(fill: string, shade: number | undefined): string {
-    if (shade === undefined) return fill;
-    const paint = parseFill(fill);
-    if (paint.type === 'solid') return serializeFill({ ...paint, color: shadedAsLibreOffice(paint.color, shade) });
-    return serializeFill({
-        ...paint,
-        from: shadedAsLibreOffice(paint.from, shade),
-        to: shadedAsLibreOffice(paint.to, shade),
-    });
-}
-
-// Each sRGB channel of a #rrggbb or #rrggbbaa, its alpha kept, as LibreOffice shades.
-function shadedAsLibreOffice(color: string, shade: number): string {
-    if (isTransparentColor(color)) return color;
-    const channels = [1, 3, 5].map((at) => {
-        const channel = Number.parseInt(color.slice(at, at + 2), 16);
-        const blended = shade > 0 ? channel + (255 - channel) * shade : channel * (1 + shade);
-        return Math.round(blended).toString(16).padStart(2, '0');
-    });
-    return `#${channels.join('')}${color.slice(7)}`;
 }
 
 // A pie's adj1 and adj2 are angles on the ellipse as drawn in its own box; the kind's are its box-normalized circle's,
@@ -624,29 +531,6 @@ const pieGuides = cachedBy<string, Guides | undefined>();
 function arrowheadOf(lns: XmlElement[], local: 'headEnd' | 'tailEnd'): Arrowhead {
     const decoration = lns.map((ln) => childOf(ln, A_NS, local)).find((found) => found !== undefined);
     return ARROWHEAD_BY_LINE_END.get((decoration && xmlAttr(decoration, '', 'type')) ?? 'none') ?? 'none';
-}
-
-function lineOf(placed: Placed, stroke: Stroke, lns: XmlElement[]): NewVectorElement {
-    const { start, end } = placed;
-    const x = Math.min(start.x, end.x);
-    const y = Math.min(start.y, end.y);
-    const line = {
-        x,
-        y,
-        width: Math.abs(end.x - start.x),
-        height: Math.abs(end.y - start.y),
-        angle: 0,
-        points: JSON.stringify([
-            [start.x - x, start.y - y],
-            [end.x - x, end.y - y],
-        ]),
-        roundness: 'sharp',
-        ...stroke,
-    } satisfies VectorElementPatch;
-    const [startArrowhead, endArrowhead] = [arrowheadOf(lns, 'headEnd'), arrowheadOf(lns, 'tailEnd')];
-    return startArrowhead === 'none' && endArrowhead === 'none'
-        ? { type: 'line', ...line }
-        : { type: 'arrow', ...line, startArrowhead, endArrowhead, elbow: false };
 }
 
 const UNDRAWN: Lost = () => {};

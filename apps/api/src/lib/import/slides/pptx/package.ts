@@ -3,7 +3,6 @@
 // shares.
 
 import type { NewVectorElement } from '@workspace/lib/vector';
-import type { Budget } from '../../../core/budget';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
 import { optional } from '../../../core/xml-package';
@@ -23,9 +22,10 @@ import {
 import type { MediaPart } from '../../media';
 import { IMPORT_MESSAGES, SAVE_AS_PPTX } from '../../messages';
 import { pictureMediaPart } from '../../office-media';
+import type { SlideFit } from '../deck';
+import { MAX_SLIDES } from '../deck';
+import type { DeckSize } from '../elements';
 import { cachedBy, charge, childOf, childrenOf, firstChildOf, prefixedAttrOf } from './lookup';
-
-const MAX_SLIDES = 500;
 
 // What PowerPoint saves a macro-enabled deck, a template and a slideshow as: each a presentation too, refused by name.
 const NOT_A_PRESENTATION = new Set([
@@ -67,28 +67,20 @@ export type PptxPackage = {
 
 type Diagram = { data: XmlElement | undefined; drawing: Part | undefined };
 
-export type Frame = { width: number; height: number };
-
 // What a walk over one deck shares: its budget, its pictures, its losses.
-export type DeckWalk = {
-    pkg: PptxPackage;
-    // The frame's px per EMU, where the slide's origin lands in the frame, and the slide's extent there.
-    scale: number;
-    // The deck's width in pt, whose half points a text size snaps to.
-    slideWidth: number;
-    offset: { x: number; y: number };
-    slide: Frame;
-    // The elements written and the update's weight, charged as each frame and element is written.
-    elements: Budget;
-    weight: Budget;
-    // A layout's or master's elements, by part and color map: read once, copied onto every slide that shows them.
-    decorations: Map<string, NewVectorElement[]>;
-    // A picture part's media name, its bytes read the first time a slide shows it; none when they don't read.
-    mediaName(part: MediaPart): string | undefined;
-    // Counts what the import leaves out or draws simpler, once for the shape of the file it is in (or the background),
-    // however many slides show that shape.
-    lost(code: CountedWarningCode, source: XmlElement): void;
-};
+export type DeckWalk = Omit<SlideFit, 'page'> &
+    DeckSize & {
+        pkg: PptxPackage;
+        // The deck's width in pt, whose half points a text size snaps to.
+        slideWidth: number;
+        // A layout's or master's elements, by part and color map: read once, copied onto every slide that shows them.
+        decorations: Map<string, NewVectorElement[]>;
+        // A picture part's media name, its bytes read the first time a slide shows it; none when they don't read.
+        mediaName(part: MediaPart): string | undefined;
+        // Counts what the import leaves out or draws simpler, once for the shape of the file it is in (or the background),
+        // however many slides show that shape.
+        lost(code: CountedWarningCode, source: XmlElement): void;
+    };
 
 // The package is read only through relationships and [Content_Types].xml, so an entry named outside them is never read.
 export function readPptxPackage(bytes: Uint8Array): PptxPackage {

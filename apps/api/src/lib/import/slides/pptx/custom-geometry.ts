@@ -8,7 +8,7 @@ import { xmlAttr, xmlElements } from '../../../core/xml';
 import { DEGREE } from '../../../ooxml/drawingml';
 import { A_NS, emu, isOn } from '../../../ooxml/ooxml';
 import type { DrawnPath, GeometryPath, Point, Segment, Subpath } from '../geometry';
-import { geometriesOf, inBox } from '../geometry';
+import { arcCurves, geometriesOf, inBox } from '../geometry';
 import type { GuideList, Guides } from './guides';
 import { evaluateGuides, guideListOf, guideValue, RADIANS_PER_UNIT } from './guides';
 import { affords, charge, childOf, spend } from './lookup';
@@ -117,43 +117,13 @@ function subpathsOf(path: XmlElement, guides: Guides, { width, height, mirrored 
         else if (command.local === 'quadBezTo' && points.length >= 2) draw('Q', points.slice(0, 2));
         else if (command.local === 'arcTo') {
             const radii = { x: value(command, 'wR'), y: value(command, 'hR') };
-            for (const curve of arcCurves(pen, radii, value(command, 'stAng'), value(command, 'swAng')))
-                draw('C', curve);
+            const start = (value(command, 'stAng') % FULL_TURN) * RADIANS_PER_UNIT;
+            const sweep = clamp(value(command, 'swAng'), -FULL_TURN, FULL_TURN) * RADIANS_PER_UNIT;
+            for (const curve of arcCurves(pen, radii, start, sweep)) draw('C', curve);
         } else if (command.local === 'close' && open && !open.closed && open.segments.length > 0) {
             open.closed = true;
             pen = start;
         }
     }
     return subpaths.filter((subpath) => subpath.segments.length > 0);
-}
-
-// arcTo's angles are on the ellipse as drawn, so each maps to the parametric angle that reaches it, keeping its turns. A
-// sweep past a full turn retraces it, so it stops at one: four quarters at most. A negative radius turns the mapping
-// half a turn, so its ends can land a turn further apart: the parametric sweep stops at one too.
-function arcCurves(from: Point, radii: Point, startAngle: number, sweepAngle: number): Point[][] {
-    const start = (startAngle % FULL_TURN) * RADIANS_PER_UNIT;
-    const sweep = clamp(sweepAngle, -FULL_TURN, FULL_TURN) * RADIANS_PER_UNIT;
-    const parametric = (visual: number) => {
-        const turns = Math.round((visual - Math.atan2(Math.sin(visual), Math.cos(visual))) / (2 * Math.PI));
-        return Math.atan2(radii.x * Math.sin(visual), radii.y * Math.cos(visual)) + turns * 2 * Math.PI;
-    };
-    const first = parametric(start);
-    const last = first + clamp(parametric(start + sweep) - first, -2 * Math.PI, 2 * Math.PI);
-    const center = { x: from.x - radii.x * Math.cos(first), y: from.y - radii.y * Math.sin(first) };
-    const on = (t: number) => ({ x: center.x + radii.x * Math.cos(t), y: center.y + radii.y * Math.sin(t) });
-    const tangent = (t: number, k: number) => ({ x: -k * radii.x * Math.sin(t), y: k * radii.y * Math.cos(t) });
-    const count = Math.ceil(Math.abs(last - first) / (Math.PI / 2) - 1e-9);
-    const step = (last - first) / count;
-    // A quarter or less of an ellipse as one cubic: its control points 4/3·tan(θ/4) along the tangents.
-    const k = (4 / 3) * Math.tan(step / 4);
-    const curves: Point[][] = [];
-    let p0 = from;
-    for (let i = 1; i <= count; i++) {
-        const [a, b] = [first + (i - 1) * step, first + i * step];
-        const p3 = on(b);
-        const [t0, t3] = [tangent(a, k), tangent(b, k)];
-        curves.push([{ x: p0.x + t0.x, y: p0.y + t0.y }, { x: p3.x - t3.x, y: p3.y - t3.y }, p3]);
-        p0 = p3;
-    }
-    return curves;
 }

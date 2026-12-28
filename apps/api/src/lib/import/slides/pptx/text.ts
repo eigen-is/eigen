@@ -3,21 +3,17 @@
 // East Asian vertical text, columns, superscript, subscript and highlight.
 
 import { bundledFont } from '@workspace/lib/constants/fonts';
-import { escapeHtml, LIGHT_EDITOR_HREF } from '@workspace/lib/html';
+import { LIGHT_EDITOR_HREF } from '@workspace/lib/html';
 import type { Textual } from '@workspace/lib/vector';
-import {
-    DEFAULT_TEXT_BOX_PROPS,
-    MAX_HTML_BYTES,
-    SLIDES_STYLE_DEFAULTS,
-    snapSlideFontSize,
-    TRANSPARENT_COLOR,
-} from '@workspace/lib/vector';
+import { DEFAULT_TEXT_BOX_PROPS, SLIDES_STYLE_DEFAULTS, TRANSPARENT_COLOR } from '@workspace/lib/vector';
 import type { XmlElement } from '../../../core/xml';
 import { xmlAttr, xmlText } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
 import { ALIGN_BY_ALGN, ALIGN_BY_ANCHOR, percent } from '../../../ooxml/drawingml';
 import { A_NS, EMU_PER_POINT, emu, isOn, ooxmlElements, R_NS } from '../../../ooxml/ooxml';
 import type { Relationship } from '../../../ooxml/opc';
+import type { RunStyle } from '../text';
+import { textBody } from '../text';
 import type { ShapeProperties, SlideTheme } from './inherit';
 import { charge, childOf, childrenOf, firstChildOf, prefixedAttrOf } from './lookup';
 import type { DeckWalk } from './package';
@@ -61,12 +57,6 @@ function isAutofit(child: XmlElement): boolean {
     return child.ns === A_NS && AUTOFITS.has(child.local);
 }
 
-type Marks = { bold: boolean; italic: boolean; underline: boolean; strike: boolean };
-type RunStyle = Marks & { fontFamily: string; size: number; color: string; letterSpacing: number };
-// Escaped text, or a <br> (no style: it takes its neighbors' marks).
-type Run = { html: string; style?: RunStyle; href?: string };
-type TextParagraph = { list: 'ul' | 'ol' | undefined; level: number; runs: Run[]; text: boolean; chain: XmlElement[] };
-
 // undefined when the body shows no text: an empty placeholder is not drawn. Each paragraph, its children and each run's
 // characters are charged to the read's work before they are read: a run costs however little it shows.
 export function richTextOf(
@@ -87,11 +77,9 @@ export function richTextOf(
     const fontRef = source.style && childOf(source.style, A_NS, 'fontRef');
     const context = { theme, pxPerEmu: pxPerEmu * fontScale, fontRef, rels: source.rels, lost };
 
-    // Characters per run style, so the box takes the style most of its text is in.
-    const covered = new Map<string, RunStyle & { chars: number }>();
-    const paragraphs: TextParagraph[] = [];
-    // The runs' HTML so far in UTF-16 units, each at least a byte: past the cap the canvas keeps, it is cut anyway.
-    let html = 0;
+    const text = textBody();
+    // What the first paragraph with text inherits from decides the box's alignment and line height.
+    let first: XmlElement[] | undefined;
     for (const paragraph of childrenOf(source.body, A_NS, 'p')) {
         const pPr = childOf(paragraph, A_NS, 'pPr');
         const lvl = Number((pPr && xmlAttr(pPr, '', 'lvl')) ?? 0);
@@ -108,83 +96,43 @@ export function richTextOf(
         const levels = [...shapeLevels, ...textLevels];
         const chain = pPr ? [pPr, ...levels] : levels;
         const bullet = firstOf(chain, (entry) => firstChildOf(entry, isBullet));
-        const runs: Run[] = [];
-        let text = false;
+        text.paragraph(bullet && BULLETS.get(bullet.local), level);
         const children = ooxmlElements(paragraph, presentationAlternative);
         charge(1 + children.length);
         for (const child of children) {
             if (child.ns !== A_NS) continue;
-            if (child.local === 'br' && html <= MAX_HTML_BYTES) {
-                runs.push({ html: '<br>' });
-                html += 4;
-            }
+            if (child.local === 'br') text.lineBreak();
             const t = (child.local === 'r' || child.local === 'fld') && childOf(child, A_NS, 't');
             if (!t) continue;
             const raw = xmlText(t);
             charge(t.children.length + raw.length);
             const value = raw.replace(/[\t\r\n]/g, ' ');
             const rPr = childOf(child, A_NS, 'rPr');
-            const style = runStyleOf(rPr, inherited, context);
-            const key = JSON.stringify(style);
-            const entry = covered.get(key) ?? { ...style, chars: 0 };
-            entry.chars += value.replace(/\s/g, '').length;
-            covered.set(key, entry);
-            text ||= value.length > 0;
-            if (html > MAX_HTML_BYTES) continue;
-            const escaped = escapeHtml(value.slice(0, MAX_HTML_BYTES + 1 - html));
-            html += escaped.length;
-            runs.push({ html: escaped, style, href: linkOf(rPr, context.rels) });
+            text.run(value, runStyleOf(rPr, inherited, context), linkOf(rPr, context.rels));
+            if (value) first ??= chain;
         }
-        paragraphs.push({ list: bullet && BULLETS.get(bullet.local), level, runs, text, chain });
     }
-    const counted = [...covered.values()].filter((style) => style.chars > 0);
-    const [box] = counted.sort((a, b) => b.chars - a.chars);
-    if (!box) return undefined;
-    // The box draws one size, color, font and letter spacing, so a run in another loses its own.
-    if (
-        counted.some(
-            (style) =>
-                style.size !== box.size ||
-                style.color !== box.color ||
-                style.fontFamily !== box.fontFamily ||
-                style.letterSpacing !== box.letterSpacing,
-        )
-    )
-        lost('text-simplified');
-    // A mark is the box's only when every character has it: the editor can't take one off a run.
-    const every = (mark: keyof Marks) => counted.every((style) => style[mark]);
-    const marks: Marks = {
-        bold: every('bold'),
-        italic: every('italic'),
-        underline: every('underline'),
-        strike: every('strike'),
-    };
+    const read = text.read(deck.slideWidth);
+    if (!read) return undefined;
+    const { mixed, ...bodyText } = read;
+    if (mixed) lost('text-simplified');
 
-    const first = paragraphs.find((paragraph) => paragraph.text)?.chain ?? [];
-    const lnSpc = firstOf(first, (pPr) => childOf(pPr, A_NS, 'lnSpc'));
+    const levels = first ?? [];
+    const lnSpc = firstOf(levels, (pPr) => childOf(pPr, A_NS, 'lnSpc'));
     const spacing = nonNegativePercent(lnSpc && attrOf(childOf(lnSpc, A_NS, 'spcPct'), 'val'));
     const points = Number(lnSpc && attrOf(childOf(lnSpc, A_NS, 'spcPts'), 'val'));
-    // Where the box takes it, the run's size is snapped: a 44 pt title shows 44 pt, not 44.000000001.
-    const fontSize = snapSlideFontSize(box.size, deck.slideWidth);
     const inset = (name: string) => {
         const value = emu(bodyAttr(name));
         return value !== undefined && value >= 0 ? value : DEFAULT_SIDE_INSET;
     };
     return {
-        html: htmlOf(paragraphs, marks),
-        fontFamily: box.fontFamily,
-        fontSize,
-        fontWeight: marks.bold ? 'bold' : 'normal',
-        fontStyle: marks.italic ? 'italic' : 'normal',
-        textDecoration: marks.underline ? 'underline' : marks.strike ? 'line-through' : 'none',
-        textAlign: ALIGN_BY_ALGN.get(firstOf(first, (pPr) => xmlAttr(pPr, '', 'algn')) ?? '') ?? 'left',
+        ...bodyText,
+        textAlign: ALIGN_BY_ALGN.get(firstOf(levels, (pPr) => xmlAttr(pPr, '', 'algn')) ?? '') ?? 'left',
         verticalAlign: ALIGN_BY_ANCHOR.get(bodyAttr('anchor') ?? '') ?? 'top',
-        color: box.color,
-        letterSpacing: box.letterSpacing,
         // lnSpcReduction comes off a percentage; a spacing in points is the file's own.
         lineHeight:
             Number.isFinite(points) && points > 0
-                ? ((points / 100) * EMU_PER_POINT * pxPerEmu) / fontSize
+                ? ((points / 100) * EMU_PER_POINT * pxPerEmu) / bodyText.fontSize
                 : SINGLE_LINE_HEIGHT * Math.max(0, (spacing ?? 1) - lineReduction),
         padding: ((inset('lIns') + inset('rIns')) / 2) * pxPerEmu,
     };
@@ -285,97 +233,6 @@ function linkOf(rPr: XmlElement | undefined, rels: ReadonlyMap<string, Relations
     return rel?.external && rel.type.endsWith('/hyperlink') && LIGHT_EDITOR_HREF.test(rel.target)
         ? rel.target
         : undefined;
-}
-
-type OpenList = { tag: 'ul' | 'ol'; level: number };
-
-// A paragraph's HTML token by token: an entity, a tag or one character.
-const HTML_TOKEN = /&[^;]*;|<[^>]*>|./gsu;
-
-function htmlPrefix(html: string, bytes: number): string {
-    let prefix = '';
-    let used = 0;
-    for (const [token] of html.matchAll(HTML_TOKEN)) {
-        used += Buffer.byteLength(token);
-        if (used > bytes) break;
-        prefix += token;
-    }
-    return prefix;
-}
-
-// Bulleted paragraphs nest as lists by level, each list inside the item before it. Cut at a paragraph so the canvas
-// reader keeps it whole, and every list still closed.
-function htmlOf(paragraphs: TextParagraph[], marks: Marks): string {
-    const closing = (open: OpenList[]) =>
-        open
-            .map((list) => `</li></${list.tag}>`)
-            .reverse()
-            .join('');
-    let html = '';
-    let bytes = 0;
-    let open: OpenList[] = [];
-    for (const paragraph of paragraphs) {
-        const next = [...open];
-        let piece = '';
-        const { list, level } = paragraph;
-        if (!list || !paragraph.text) {
-            piece = closing(next.splice(0));
-        } else {
-            while ((next.at(-1)?.level ?? -1) > level) piece += closing(next.splice(-1));
-            if (next.at(-1)?.level === level && next.at(-1)?.tag !== list) piece += closing(next.splice(-1));
-            if (next.at(-1)?.level === level) {
-                piece += '</li><li>';
-            } else {
-                piece += `<${list}><li>`;
-                next.push({ tag: list, level });
-            }
-        }
-        const inline = inlineOf(paragraph.runs, marks);
-        const size = Buffer.byteLength(`${piece}<p>${inline}</p>`);
-        const room = MAX_HTML_BYTES - bytes - Buffer.byteLength(closing(next));
-        if (size > room) {
-            // A first paragraph too long to fit keeps its start, cut between tokens.
-            if (!html)
-                return `${piece}<p>${htmlPrefix(inline, room - (size - Buffer.byteLength(inline)))}</p>${closing(next)}`;
-            break;
-        }
-        piece += `<p>${inline}</p>`;
-        html += piece;
-        bytes += size;
-        open = next;
-    }
-    return html + closing(open);
-}
-
-// A run's marks the box lacks, neighbors with the same marks sharing their tags.
-function inlineOf(runs: Run[], box: Marks): string {
-    const decoration = box.underline ? 'underline' : box.strike ? 'strike' : undefined;
-    let html = '';
-    let current = '';
-    let close = '';
-    for (const run of runs) {
-        if (run.style) {
-            const { style, href } = run;
-            const tags = [
-                style.bold && !box.bold && 'strong',
-                style.italic && !box.italic && 'em',
-                style.underline && decoration !== 'underline' && 'u',
-                style.strike && decoration !== 'strike' && 's',
-            ].filter((tag) => tag !== false);
-            const open = (href ? `<a href="${escapeHtml(href)}">` : '') + tags.map((tag) => `<${tag}>`).join('');
-            if (open !== current) {
-                html += close + open;
-                current = open;
-                close =
-                    tags
-                        .map((tag) => `</${tag}>`)
-                        .reverse()
-                        .join('') + (href ? '</a>' : '');
-            }
-        }
-        html += run.html;
-    }
-    return html + close;
 }
 
 function firstOf<T>(elements: XmlElement[], read: (element: XmlElement) => T | undefined): T | undefined {
