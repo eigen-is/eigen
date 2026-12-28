@@ -58,7 +58,8 @@ function moveAtRandom(seed: number, isSet = false) {
         ['weekdays', `FREQ=YEARLY;BYMONTH=${month};BYDAY=${nth}${weekday}`],
     ] as const;
     const [steps, rule] = isSet ? pick(sets) : pick(singles);
-    const endless = `${rule};INTERVAL=${1 + below(2)}`;
+    const interval = 1 + below(2);
+    const endless = `${rule};INTERVAL=${interval}`;
     const count = 2 + below(20);
     const until = at(datesOf(endless, at(start))[count - 1].occurrenceDate)
         .toISOString()
@@ -93,8 +94,9 @@ function moveAtRandom(seed: number, isSet = false) {
     };
     const old = datesOf(rrule, master.startTime).map((date) => date.occurrenceDate);
     const [opened, ...edited] = [1, 2, 3, 4].map(() => old[below(Math.min(old.length, 20))]);
-    // Beside a set, the opened date is edited too, and one edited date is no date of the rule.
-    const extra = later(start, 1 + below(20));
+    const target = later(opened, pick([1, -1]) * (1 + below(40)));
+    // Beside a set, the opened date is edited too, and so is an extra one, half the time on the day it goes to.
+    const extra = below(2) ? target : later(start, 1 + below(20));
     const keys = [...new Set(isSet ? [...edited, opened, extra] : edited)];
     const dates = keys.map((key) => ({
         ...master,
@@ -104,7 +106,6 @@ function moveAtRandom(seed: number, isSet = false) {
         parentEventId: master.id,
         recurrenceDate: key,
     }));
-    const target = later(opened, pick([1, -1]) * (1 + below(40)));
     const typed = { startTime: at(target), endTime: new Date(at(target).getTime() + length) };
     const ctx = { now: new Date(0), actorIsOrganizer: true };
     const { edits } = editSeries(buildResource([master]), { master, dates }, 'all', opened, typed, ctx);
@@ -114,55 +115,52 @@ function moveAtRandom(seed: number, isSet = false) {
     const now = moved.map((date) => date.occurrenceDate);
     // The clock and the zone stay, so each date starts at the wall-clock time it had.
     expect(moved.map((date) => date.startTime)).toEqual(now.map(at));
-    return { steps, rrule, start, zone, old, opened, target, keys, now, moves: [...(edit.moves ?? [])] };
+    const about = `seed ${seed}: ${rrule} from ${start} in ${zone}, ${opened} to ${target}, edited ${keys}`;
+    return { about, steps, rrule, interval, start, old, opened, target, keys, now, moves: [...(edit.moves ?? [])] };
 }
 
-// Where a date of the old series goes: as many days on, or to the new day of its month as many months on.
-function placeOf(key: string, { steps, opened, target, now }: ReturnType<typeof moveAtRandom>): string | undefined {
-    if (steps === 'days') return later(key, (Date.parse(target) - Date.parse(opened)) / DAY_MS);
-    const month = monthOf(key) + monthOf(target) - monthOf(opened);
-    if (steps === 'weekdays') return now.find((date) => monthOf(date) === month);
-    return dayOf(target) <= monthLength(month) ? occurrenceDateToString(dateIn(month, dayOf(target))) : undefined;
+// The dates the moved series should have: each as many days on, or the new day of its month as many months on.
+function datesAfter({ steps, rrule, interval, start, old, opened, target, now }: ReturnType<typeof moveAtRandom>) {
+    if (steps === 'days') return old.map((key) => later(key, (Date.parse(target) - Date.parse(opened)) / DAY_MS));
+    const along = monthOf(target) - monthOf(opened);
+    const step = rrule.includes('YEARLY') ? 12 * interval : interval;
+    const end = rrule.includes('UNTIL') && monthOf(old[old.length - 1]) + along;
+    const dates: string[] = [];
+    // Without an end the same number of dates, or more when the date the user moved would else fall after the last.
+    const goesOn = (month: number) => (end ? month <= end : dates.length < old.length || !dates.includes(target));
+    for (let month = monthOf(start) + along; goesOn(month); month += step) {
+        if (steps === 'weekdays') {
+            dates.push(now.find((date) => monthOf(date) === month) ?? `none in month ${month}`);
+        } else if (dayOf(target) <= monthLength(month)) {
+            dates.push(occurrenceDateToString(dateIn(month, dayOf(target))));
+        }
+    }
+    return dates;
 }
 
 test.each([0, 50, 100, 150, 200])('a moved series keeps its dates and its edits: fifty seeds from %i', (from) => {
     for (let seed = from; seed < from + 50; seed++) {
         const drawn = moveAtRandom(seed);
-        const { steps, rrule, start, zone, old, opened, target, keys, now, moves } = drawn;
-        const about = `seed ${seed}: ${rrule} from ${start} in ${zone}, ${opened} to ${target}`;
+        const { about, steps, old, opened, target, keys, now, moves } = drawn;
         expect({ about, now }).toEqual({ about, now: expect.arrayContaining([target]) });
-        const places = old.flatMap((key) => placeOf(key, drawn) ?? []);
-        if (steps !== 'month days' || Math.max(dayOf(opened), dayOf(target)) <= 28) {
-            expect({ about, now }).toEqual({ about, now: places });
-        } else {
-            // A month without the day has no date, so the same COUNT ends in another month, but never before the date
-            // the user moved.
-            const end = rrule.includes('UNTIL') ? '9999' : now[now.length - 1];
-            const kept = places.filter((place) => place <= end);
-            expect({ about, now }).toEqual({ about, now: expect.arrayContaining(kept) });
-            if (rrule.includes('COUNT') && now[now.length - 1] !== target) {
-                expect({ about, count: now.length }).toEqual({ about, count: old.length });
-            }
-        }
+        expect({ about, now }).toEqual({ about, now: datesAfter(drawn) });
         if (steps === 'weekdays') {
             const names = new Set(now.map(weekdayOf));
             const nths = Math.min(new Set(now.map(nthOf)).size, new Set(now.map(nthFromEnd)).size);
             expect({ about, names: names.size, nths }).toEqual({ about, names: 1, nths: 1 });
         }
-        // An edited date goes along with its series, or goes when the series has no such date.
-        const goes = keys.map((key): [string, string | null] => {
-            const place = placeOf(key, drawn);
-            return [key, place && now.includes(place) ? place : null];
-        });
-        expect({ about, moves }).toEqual({ about, moves: goes });
+        // An edited date goes along with its series, or goes when the series has no date in its month.
+        const placeOf = (key: string) =>
+            steps === 'days'
+                ? now[old.indexOf(key)]
+                : now.find((date) => monthOf(date) - monthOf(target) === monthOf(key) - monthOf(opened));
+        expect({ about, moves }).toEqual({ about, moves: keys.map((key) => [key, placeOf(key) ?? null]) });
     }
 });
 
 test('an edited date moved in a set of days is kept, and no two edited dates share a day', () => {
-    // Seed 1974 takes the opened date onto the one that is no date of the rule.
-    for (let seed = 1900; seed < 2000; seed++) {
-        const { rrule, start, opened, target, keys, moves } = moveAtRandom(seed, true);
-        const about = `seed ${seed}: ${rrule} from ${start}, ${opened} to ${target}, edited ${keys}`;
+    for (let seed = 0; seed < 100; seed++) {
+        const { about, opened, keys, moves } = moveAtRandom(seed, true);
         const went = new Map(moves);
         const places = keys.flatMap((key) => (went.has(key) ? (went.get(key) ?? []) : [key]));
         expect({ about, days: new Set(places).size }).toEqual({ about, days: places.length });
