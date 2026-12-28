@@ -224,7 +224,7 @@ export function imagesXml(names: (string | undefined)[]): string {
 // ── Fill, line and arrowheads ───────────────────────────────────────────────────────────────────────────────────
 
 // Its angle is a true one in CSS's terms, up at 0 and with the clock.
-export type Gradient = Omit<Extract<FillPaint, { type: 'gradient' }>, 'type'>;
+type Gradient = Omit<Extract<FillPaint, { type: 'gradient' }>, 'type'>;
 
 // `kind` is undefined where no style says how the drawing fills. The color of a gradient is the one it starts in, and
 // that of a hatch the one behind its lines, or of its lines where nothing is behind them. `shape` is how a gradient
