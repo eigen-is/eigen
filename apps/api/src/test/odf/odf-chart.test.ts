@@ -323,7 +323,7 @@ describe('the objects of a package', () => {
         const { charts, asked } = packageOf(chartEntry(), { 'Object 1/content.xml': chartContent() });
         const opened = ['./Object 1', 'Object 1', 'Object 1/'].map((href) => charts.open(href));
         expect(new Set(opened).size).toBe(1);
-        expect(opened[0]).toBeDefined();
+        expect(opened[0]?.cost).toBeGreaterThan(0);
         expect(asked.filter((path) => path === 'Object 1/content.xml')).toHaveLength(1);
     });
 
