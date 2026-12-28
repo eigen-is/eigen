@@ -616,7 +616,7 @@ test("a cropped, mirrored image's thumbnail shows the part the page shows, at mo
     function Panel() {
         const { startUpload } = useMediaResolver();
         useEffect(() => {
-            const { mediaName } = startUpload(new File(['png'], 'a.png', { type: 'image/png' }));
+            const mediaName = startUpload(new File(['png'], 'a.png', { type: 'image/png' }), () => {});
             editor.commands.updateFigure({ mediaName });
         }, [startUpload]);
         return createElement(FigurePropertiesPanel, { editor, onReplaceImage: () => {} });

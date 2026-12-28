@@ -200,4 +200,27 @@ describe.each([
         await act(async () => tab.shown.undo?.());
         expect(mediaNames(mine)).toEqual(['other.png']);
     });
+
+    test('whose file is stored stays in both drawings, its copy too, when only the answer is lost', async () => {
+        const { mine, theirs } = linkedDrawings();
+        const tab = await openTab('mine');
+        await act(async () => insert(tab));
+        await waitUntil(() => mediaNames(mine).length === 1, 'the picture');
+        const [name] = mediaNames(mine);
+        await act(
+            async () =>
+                void writeElementInDoc(theirs, { type: 'image', mediaName: name }, 'a5', VECTOR_STYLE_DEFAULTS, 'copy'),
+        );
+        await waitUntil(() => {
+            uploads.lose();
+            return uploads.stored.some((file) => file.name === name);
+        }, 'the file to be stored');
+        // Both draw the stored picture once the uploading tab knows what became of the file.
+        const drawn = () => tab.container.querySelectorAll('image[href*="/preview"]').length;
+        await waitUntil(() => drawn() === 2, 'the stored picture');
+        expect([mine, theirs].map(mediaNames)).toEqual([
+            [name, name],
+            [name, name],
+        ]);
+    });
 });

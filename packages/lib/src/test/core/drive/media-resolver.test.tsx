@@ -130,7 +130,7 @@ describe('a picture this tab uploads', () => {
                 </MediaResolverProvider>
             ),
         );
-        name = shown.media?.startUpload(new File(['png'], 'photo.png', { type: 'image/png' })).mediaName ?? '';
+        name = shown.media?.startUpload(new File(['png'], 'photo.png', { type: 'image/png' }), () => {}) ?? '';
         // Lists these files, and waits until this tab has that listing, which it knows by a file of its own.
         const relist = async (files: DrivePath[]) => {
             const marker = mediaFile({ id: 'marker', name: crypto.randomUUID() });

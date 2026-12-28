@@ -298,9 +298,7 @@ export function docEditorOptions({
                         const tr = view.state.tr.setSelection(Selection.near(view.state.doc.resolve(dropPos.pos)));
                         view.dispatch(tr);
                     }
-                    media()
-                        .uploadImage(editor, imageFile, settle)
-                        .catch(() => {});
+                    media().uploadImage(editor, imageFile, settle);
                     return true;
                 }
                 return false;
@@ -335,7 +333,7 @@ export function docEditorOptions({
                 const imageFile = paste.imageFiles[0];
                 if (imageFile && mediaFolderId) {
                     event.preventDefault();
-                    uploadImage(editor, imageFile, settle).catch(() => {});
+                    uploadImage(editor, imageFile, settle);
                     return true;
                 }
                 return false;

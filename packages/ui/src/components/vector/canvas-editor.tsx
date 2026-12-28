@@ -326,7 +326,8 @@ export function CanvasEditor({
     });
     // A coarse pointer, a finger or a stylus, gets a larger hit slop and drives the touch policy below.
     const coarse = useIsCoarsePointer();
-    const { resolveMediaUrl, resolveMediaUrlByPath, resolveMediaPath, startUpload, mediaFolderId } = useMediaResolver();
+    const { resolveMediaUrl, resolveMediaUrlByPath, resolveMediaPath, startUpload, removeUnlessStored, mediaFolderId } =
+        useMediaResolver();
     // A paste from another mount uploads a copied image's bytes into our media folder. mutateAsync is stable.
     const uploadFile = useUploadFile(ownerId, mountId);
     // The toolbar's Add image copies a Drive pick into the media folder first. mutateAsync is stable.
@@ -786,11 +787,11 @@ export function CanvasEditor({
             // The whole batch is one undo step.
             const ids = sealed(undoManager, () =>
                 addElements(
-                    measured.map(({ file }, i) => {
-                        const { mediaName, stored } = startUpload(file);
-                        void stored.then((ok) => ok || deleteImagesUntracked(mediaName));
-                        return { type: 'image' as const, ...boxes[i], mediaName };
-                    }),
+                    measured.map(({ file }, i) => ({
+                        type: 'image' as const,
+                        ...boxes[i],
+                        mediaName: startUpload(file, deleteImagesUntracked),
+                    })),
                 ),
             );
             setSelectedIds(ids);
@@ -869,6 +870,7 @@ export function CanvasEditor({
         resolveMediaPath,
         resolveMediaUrl,
         uploadFile: uploadFile.mutateAsync,
+        removeUnlessStored,
     });
 
     // The menus act on the whole selection through the same writes as the keys, each in one undo step.

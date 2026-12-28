@@ -126,6 +126,7 @@ async function renderClipboard(overrides: Partial<CanvasClipboardParams> = {}) {
         resolveMediaPath: () => undefined,
         resolveMediaUrl: () => null,
         uploadFile: async () => null,
+        removeUnlessStored: async () => undefined,
         ...overrides,
     };
     function Host() {

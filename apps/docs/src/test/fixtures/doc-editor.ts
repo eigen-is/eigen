@@ -12,10 +12,10 @@ type Options = Parameters<typeof docEditorOptions>[0];
 export const NO_MEDIA: ReturnType<Options['media']> = {
     mediaFolderId: 'media',
     resolveMediaPath: () => undefined,
-    uploadImage: async () => {},
+    uploadImage: () => {},
     uploadSvg: async () => {},
     insertFromDrive: async () => {},
-    replaceImage: async () => {},
+    replaceImage: () => {},
     replaceFromDrive: async () => {},
     pastedMediaName: () => '',
 };

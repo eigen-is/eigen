@@ -1,7 +1,8 @@
 // Turns the media names a document stores into URLs. A document keeps its pictures and attachments in a media folder
 // of its own and stores only their names, so a renderer such as a canvas image or a chat embed asks this provider for
 // the URL. It also uploads a new picture under a name the document can store at once, shows it from a local blob URL
-// until the server's copy is there, and finds a comment's thread by name in the document's chat folder.
+// until the server's copy is there, and has a picture taken out of the document only when its file is not stored. It
+// finds a comment's thread by name in the document's chat folder too.
 
 import type { ReactNode } from 'react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -31,9 +32,10 @@ type MediaResolverValue = {
     // True once a comment thread's name is known not to resolve, as isMediaMissing is for a picture.
     isChatMissing: (name: string) => boolean;
     mediaFolderId: string | null;
-    // `mediaName` resolves at once and is the name the file is stored under. `stored` turns false when the upload failed,
-    // and the caller then takes the name out of its document.
-    startUpload: (file: File) => { mediaName: string; stored: Promise<boolean> };
+    // Returns the name the file is stored under, which resolves at once. `remove` takes it out of the caller's document.
+    startUpload: (file: File, remove: (mediaName: string) => void) => string;
+    // For an upload under a name the document holds already, once it failed.
+    removeUnlessStored: (mediaName: string, remove: (mediaName: string) => void) => Promise<DrivePath | undefined>;
 };
 
 const MediaResolverContext = createContext<MediaResolverValue>({
@@ -47,6 +49,9 @@ const MediaResolverContext = createContext<MediaResolverValue>({
     mediaFolderId: null,
     startUpload: () => {
         throw new Error('startUpload called outside MediaResolverProvider');
+    },
+    removeUnlessStored: () => {
+        throw new Error('removeUnlessStored called outside MediaResolverProvider');
     },
 });
 
@@ -75,7 +80,7 @@ export function MediaResolverProvider({
     // The blob URL of each picture this tab is uploading. A ref, not state, so the start of an upload doesn't render every
     // image again, but its end does.
     const blobUrls = useRef(new Map<string, string>());
-    const [landed, setLanded] = useState<ReadonlyMap<string, DrivePath>>(() => new Map());
+    const [landed, setLanded] = useState<ReadonlyMap<string, DrivePath | undefined>>(() => new Map());
 
     useEffect(() => {
         const started = blobUrls.current;
@@ -84,31 +89,43 @@ export function MediaResolverProvider({
         };
     }, []);
 
+    // The connection can drop after the server stored the file, and others may have the picture in their copies by then.
+    // So it goes only when the listing says the file is not there, and stays when the listing can't be read.
+    const { refetch } = media;
+    const removeUnlessStored = useCallback(
+        async (mediaName: string, remove: (mediaName: string) => void): Promise<DrivePath | undefined> => {
+            const listing = await refetch();
+            if (!listing.isSuccess) return undefined;
+            const path = listing.data.find((file) => file.name === mediaName);
+            if (!path) remove(mediaName);
+            return path;
+        },
+        [refetch],
+    );
+
     const startUpload = useCallback(
-        (picked: File) => {
-            if (!mediaFolderId) return { mediaName: '', stored: Promise.resolve(false) };
+        (picked: File, remove: (mediaName: string) => void): string => {
+            if (!mediaFolderId) return '';
             const mediaName = newMediaName(picked.name);
             const file = new File([picked], mediaName, { type: picked.type });
             const blobUrl = URL.createObjectURL(file);
             blobUrls.current.set(mediaName, blobUrl);
-            const stored = uploadMutateAsync({ parentId: mediaFolderId, file })
+            void uploadMutateAsync({ parentId: mediaFolderId, file })
+                .catch(() => removeUnlessStored(mediaName, remove))
                 .then(async (path) => {
-                    // The server's copy loads before the image changes to it, so the image doesn't flash.
-                    const probe = new Image();
-                    probe.src = resolveMediaUrlByPath(path);
-                    await probe.decode().catch(() => {});
+                    if (path) {
+                        // The server's copy loads before the image changes to it, so the image doesn't flash.
+                        const probe = new Image();
+                        probe.src = resolveMediaUrlByPath(path);
+                        await probe.decode().catch(() => {});
+                    }
                     blobUrls.current.delete(mediaName);
                     setLanded((paths) => new Map(paths).set(mediaName, path));
-                    return true;
-                })
-                .catch(() => {
-                    blobUrls.current.delete(mediaName);
-                    return false;
-                })
-                .finally(() => URL.revokeObjectURL(blobUrl));
-            return { mediaName, stored };
+                    URL.revokeObjectURL(blobUrl);
+                });
+            return mediaName;
         },
-        [mediaFolderId, uploadMutateAsync],
+        [mediaFolderId, uploadMutateAsync, removeUnlessStored],
     );
 
     // The listing goes before what an upload returned, because it knows the thumbnail the server made since.
@@ -151,6 +168,7 @@ export function MediaResolverProvider({
             isChatMissing: (name: string) => !chatFolderId || chat.isMissing(name),
             mediaFolderId,
             startUpload,
+            removeUnlessStored,
         }),
         [
             resolveMediaUrl,
@@ -161,6 +179,7 @@ export function MediaResolverProvider({
             mediaFolderId,
             chatFolderId,
             startUpload,
+            removeUnlessStored,
         ],
     );
 

@@ -2,7 +2,7 @@
 // and the server-side previews of some file kinds, keyed by driveKeys so write hooks and drive events refresh
 // them. Views across the apps, such as Drive's folder view and a document app's index, read through them.
 
-import type { UseQueryResult } from '@tanstack/react-query';
+import type { QueryObserverResult, UseQueryResult } from '@tanstack/react-query';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { driveApi } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
@@ -78,9 +78,9 @@ export function useFolderLookup(
     mountId: string,
     folderId: string | null,
 ): {
-    contents: DrivePath[];
     findByName: (name: string) => DrivePath | undefined;
     isMissing: (name: string) => boolean;
+    refetch: () => Promise<QueryObserverResult<DrivePath[]>>;
 } {
     const attemptedRef = useRef(new Set<string>());
     const { data = [], refetch } = useQuery({
@@ -135,7 +135,7 @@ export function useFolderLookup(
     const isMissing = useCallback((name: string): boolean => missing.has(name), [missing]);
 
     // A context value memoizes on this object, and a fresh one per render would re-render every subscriber.
-    return useMemo(() => ({ contents: data, findByName, isMissing }), [data, findByName, isMissing]);
+    return useMemo(() => ({ findByName, isMissing, refetch }), [findByName, isMissing, refetch]);
 }
 
 // The signed-in user's files of one type over their own drive and every team's, merged on the server, and

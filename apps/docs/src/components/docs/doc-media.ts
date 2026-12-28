@@ -22,10 +22,10 @@ type EditorGetter = () => Editor | null;
 export type DocMedia = {
     mediaFolderId: string | null;
     resolveMediaPath: (mediaName: string) => DrivePath | undefined;
-    uploadImage: (editor: EditorGetter, file: File, settle?: EditorGetter) => Promise<void>;
+    uploadImage: (editor: EditorGetter, file: File, settle?: EditorGetter) => void;
     uploadSvg: (editor: EditorGetter, paste: ClassifiedSvg, settle?: EditorGetter) => Promise<void>;
     insertFromDrive: (editor: EditorGetter, paths: DrivePath[]) => Promise<void>;
-    replaceImage: (editor: EditorGetter, file: File, settle?: EditorGetter) => Promise<void>;
+    replaceImage: (editor: EditorGetter, file: File, settle?: EditorGetter) => void;
     replaceFromDrive: (editor: EditorGetter, paths: DrivePath[]) => Promise<void>;
     pastedMediaName: (item: EigenClipboardImageItem, settle: EditorGetter) => string;
 };
@@ -33,16 +33,15 @@ export type DocMedia = {
 export function useDocMedia(path: DrivePath): DocMedia {
     const uploadFile = useUploadFile(path.ownerId, path.mountId);
     const { mutateAsync: copyToMediaFolder } = useCopyToMediaFolder(path.ownerId, path.mountId);
-    const { mediaFolderId, startUpload, resolveMediaPath } = useMediaResolver();
+    const { mediaFolderId, startUpload, removeUnlessStored, resolveMediaPath } = useMediaResolver();
 
     const uploadWith =
         (place: (chain: ChainedCommands, mediaName: string) => ChainedCommands): DocMedia['uploadImage'] =>
-        async (editor, file, settle = editor) => {
+        (editor, file, settle = editor) => {
             const target = editor();
             if (!mediaFolderId || !file.type.startsWith('image/') || !target) return;
-            const { mediaName, stored } = startUpload(file);
+            const mediaName = startUpload(file, (name) => deleteFigures(settle(), name));
             place(target.chain().focus(), mediaName).run();
-            if (!(await stored)) deleteFigures(settle(), mediaName);
         };
     const uploadImage = uploadWith((chain, mediaName) => chain.setFigure({ mediaName }));
 
@@ -55,7 +54,7 @@ export function useDocMedia(path: DrivePath): DocMedia {
         uploadSvg: async (editor, { svg, items }, settle) => {
             if (!mediaFolderId) return;
             const file = await materializeClipboardSvg(svg, items, mediaFolderId, uploadFile.mutateAsync);
-            await uploadImage(editor, file, settle);
+            uploadImage(editor, file, settle);
         },
         insertFromDrive: async (editor, paths) => {
             if (!mediaFolderId) return;
@@ -83,7 +82,7 @@ export function useDocMedia(path: DrivePath): DocMedia {
             }
         },
         // The name a pasted image item goes in under: a new one while another document's file uploads into this one's
-        // media/, whose figures go when that fails rather than keep a name that resolves nowhere.
+        // media/, whose figures go when it didn't get there rather than keep a name that resolves nowhere.
         pastedMediaName: (item, settle) => {
             if (!needsReUpload(item.sourceParentId, mediaFolderId) || !mediaFolderId) return item.mediaName;
             const mediaName = newMediaName(item.mediaName);
@@ -94,7 +93,9 @@ export function useDocMedia(path: DrivePath): DocMedia {
                 mediaFolderId,
                 uploadFile.mutateAsync,
                 mediaName,
-            ).then((stored) => stored ?? deleteFigures(settle(), mediaName));
+            ).then((stored) => {
+                if (!stored) return removeUnlessStored(mediaName, (name) => deleteFigures(settle(), name));
+            });
             return mediaName;
         },
     };

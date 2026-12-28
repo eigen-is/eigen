@@ -13,6 +13,7 @@ const { act, createElement } = await import('react');
 const { useQueryClient } = await import('@tanstack/react-query');
 const { EditorContent } = await import('@tiptap/react');
 const { AuthProvider } = await import('@workspace/lib/auth');
+const { writeEigenClipboard } = await import('@workspace/lib/clipboard');
 const { handleDriveSSEvent, MediaResolverProvider } = await import('@workspace/lib/drive');
 const { DRIVE_MIME_DOC } = await import('@workspace/lib/types/drive');
 const { SSEventType } = await import('@workspace/lib/types/sse');
@@ -32,10 +33,12 @@ const path = drivePath({ name: 'Letter', mimeType: DRIVE_MIME_DOC });
 const picture = new File(['png'], 'photo.png', { type: 'image/png' });
 
 const uploads = answerUploads(path);
-const fetched = uploads.answerFetch();
+// Any other request is a pasted picture's download.
+const fetched = uploads.answerFetch(async () => new Response(picture));
 afterAll(() => fetched.mockRestore());
 afterEach(() => {
     jest.useRealTimers();
+    uploads.listing.fails = false;
 });
 
 // The doc's page in a tab of its own, with the editor and the media paths it uploads through.
@@ -218,4 +221,69 @@ test('a failed upload takes the picture and its copy out of both docs', async ()
         ['gone.png'],
         ['gone.png'],
     ]);
+});
+
+type Tab = Awaited<ReturnType<typeof openTab>>;
+
+function pastePicture({ editor }: Tab) {
+    const event = new ClipboardEvent('paste', { clipboardData: new DataTransfer(), bubbles: true });
+    const source = { sourcePathId: 'p', sourceParentId: 'elsewhere', sourceOwnerId: 'o', sourceMountId: 'm' };
+    writeEigenClipboard(event, {
+        version: 1,
+        items: [{ type: 'image', mediaName: 'photo.png', ...source, width: 120, height: 40 }],
+    });
+    editor.view.dom.dispatchEvent(event);
+}
+
+const PUTS: [string, (tab: Tab) => void][] = [
+    ['new', ({ media, editor }) => void media.uploadImage(() => editor, picture)],
+    [
+        'swapped-in',
+        ({ media, editor }) => {
+            editor.commands.setContent({ type: 'doc', content: [GONE] });
+            editor.commands.setNodeSelection(1);
+            void media.replaceImage(() => editor, picture);
+        },
+    ],
+    ['pasted', pastePicture],
+];
+
+test.each(PUTS)(
+    'a %s picture whose file is stored stays, copies too, when only the answer is lost',
+    async (_how, put) => {
+        const { mine, theirs } = linkedDocs();
+        const uploader = await openTab(mine);
+        const colleague = await openTab(theirs);
+        await act(async () => put(uploader));
+        const [name] = figureNames(uploader.editor.state.doc);
+        const copy = { type: 'paragraph', content: [{ type: 'figure', attrs: { mediaName: name } }] };
+        await act(async () => void colleague.editor.commands.insertContentAt(0, copy));
+
+        await waitUntil(() => {
+            uploads.lose();
+            return uploads.stored.some((file) => file.name === name);
+        }, 'the file to be stored');
+        // Both draw the stored picture once the uploading tab knows what became of the file.
+        await waitUntil(() => uploader.drawn().every((src) => src.includes('/preview')), 'the stored picture');
+        expect(uploader.drawn()).toHaveLength(2);
+        for (const { editor } of [uploader, colleague]) expect(figureNames(editor.state.doc)).toEqual([name, name]);
+    },
+);
+
+test('a picture whose upload failed stays while nobody can tell whether its file is stored', async () => {
+    jest.useFakeTimers();
+    const { mine } = linkedDocs();
+    const uploader = await openTab(mine);
+    await pass(0);
+    await act(async () => void uploader.media.uploadImage(() => uploader.editor, picture));
+    const names = figureNames(uploader.editor.state.doc);
+    uploads.listing.fails = true;
+    const { asked } = uploads.listing;
+    await act(async () => uploads.fail());
+    // The listing is asked twice, a second apart.
+    await pass(1_000);
+    expect(uploads.listing.asked).toBeGreaterThanOrEqual(asked + 2);
+    // The tab has let go of its own file.
+    expect(uploader.drawn()).toEqual(['loader']);
+    expect(figureNames(uploader.editor.state.doc)).toEqual(names);
 });
