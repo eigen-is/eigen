@@ -212,7 +212,7 @@ test('a chart stands upright and opaque in a frame that draws nothing itself, an
     const frames = all(content, 'draw:frame');
     expect(frames.map((frame) => odfAttr(frame, 'draw:transform'))).toEqual([undefined, undefined]);
     expect(frames.map((frame) => styled(content, frame, 'draw:stroke'))).toEqual(['none', 'none']);
-    expect(zip.names().filter((name) => /^Object.*xml$/.test(name))).toEqual([
+    expect(zip.names().filter((name) => /^Object.*content.xml$/.test(name))).toEqual([
         'Object 1/content.xml',
         'Object 2/content.xml',
     ]);

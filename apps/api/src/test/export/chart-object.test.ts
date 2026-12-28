@@ -42,9 +42,19 @@ test('each chart is a numbered object, which its frame links', () => {
     expect(files.map(({ name }) => name)).toEqual([
         'Object 1/',
         'Object 1/content.xml',
+        'Object 1/styles.xml',
         'Object 2/',
         'Object 2/content.xml',
+        'Object 2/styles.xml',
     ]);
+});
+
+test('a chart has a styles part, without which Excel and PowerPoint for the web leave it out', () => {
+    expect(added(spec).files).toContainEqual({
+        name: 'Object 1/styles.xml',
+        data: '<?xml version="1.0" encoding="UTF-8"?>\n<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" office:version="1.3"><office:styles/></office:document-styles>',
+        type: 'text/xml',
+    });
 });
 
 test.each<[string, ReturnType<typeof added>, number, string[]]>([
@@ -55,6 +65,6 @@ test.each<[string, ReturnType<typeof added>, number, string[]]>([
     ['one of cells no sheet of the file has is left out', added(ofCells), 0, ['charts-dropped']],
     ["one of the workbook's own cells is written", added(ofCells, { ranges: true }), 1, []],
 ])('%s', (_name, { object, files, losses }, written, expected) => {
-    expect([object !== undefined, files.length]).toEqual([written === 1, 2 * written]);
+    expect([object !== undefined, files.length]).toEqual([written === 1, 3 * written]);
     expect(losses).toEqual(expected);
 });

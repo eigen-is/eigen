@@ -1,6 +1,5 @@
 // The ods writer's drawings: a sheet's floating charts, each as a frame in the cell its corner lies in, which it moves
-// with. Excel for the web draws a chart there and none that a sheet holds beside its cells. The workbook writer adds the
-// charts' objects to the package. Pictures are not written yet.
+// with. The workbook writer adds the charts' objects to the package. Pictures are not written yet.
 
 import { readChartLook, readChartSpec } from '@workspace/lib/charts';
 import { pxToPt } from '@workspace/lib/docs/eigendoc';
