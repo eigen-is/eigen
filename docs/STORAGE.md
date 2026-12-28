@@ -191,7 +191,7 @@ Each snapshot prunes by the retention policy (`DEFAULT_RETENTION`). Every versio
 
 Each tier counts the hours or days the document was edited in, not the clock's, so a document worked on in bursts keeps an hourly trail of its sessions. A bucket is the version's own time divided by the interval, so the buckets never shift, and the prune after every snapshot never swaps a finished hour's version for a newer one. The 24 hours are the server clock's: a clock that jumped back leaves versions dated ahead, which stay and don't hold up the automatic ones.
 
-A prune can remove a whole day of versions while a person who opens the document waits for it. So it gives the event loop a turn between the rows, and off `local` it removes all their objects in one `deleteMany`.
+A prune can remove a whole day of versions while a person who opens the document waits for it. So it gives the event loop a turn between the rows, and off `local` it removes all their objects in one `deleteMany`. Accepted: a prune that fails or is stopped halfway leaves the objects of the rows it had removed, which costs space and no version.
 
 Accepted: whoever edits and leaves within ten minutes of the newest version gets no version of that state, and reopening without an edit makes none, so the next version also holds what came after, such as a colleague's edits. The text itself is safe, and a version at every close would add one for each short visit. Reopen if people miss the document as they left it.
 
