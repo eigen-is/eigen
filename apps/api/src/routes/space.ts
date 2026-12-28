@@ -20,9 +20,23 @@ const MAX_TIME = 8.64e15;
 
 // The settings a browser reads, named one by one: the file also holds the mounts and who got the away reply, which no
 // browser needs.
-function ownView({ theme, email, driveView, celebrations, docsView, calendarView }: UserSettings): UserSettingsView {
-    return { theme, email, driveView, celebrations, docsView, calendarView };
+function ownView({
+    theme,
+    email,
+    driveView,
+    chatFilesView,
+    celebrations,
+    docsView,
+    calendarView,
+}: UserSettings): UserSettingsView {
+    return { theme, email, driveView, chatFilesView, celebrations, docsView, calendarView };
 }
+
+const driveViewSchema = t.Object({
+    mode: t.Optional(t.Union([t.Literal('list'), t.Literal('grid')])),
+    sortKey: optionalEnum(DRIVE_SORT_KEYS),
+    sortDir: t.Optional(t.Union([t.Literal('asc'), t.Literal('desc')])),
+});
 
 export const spaceRouter = new Elysia({ name: 'space' })
     .use(betterAuth)
@@ -81,13 +95,8 @@ export const spaceRouter = new Elysia({ name: 'space' })
                         ),
                     }),
                 ),
-                driveView: t.Optional(
-                    t.Object({
-                        mode: t.Optional(t.Union([t.Literal('list'), t.Literal('grid')])),
-                        sortKey: optionalEnum(DRIVE_SORT_KEYS),
-                        sortDir: t.Optional(t.Union([t.Literal('asc'), t.Literal('desc')])),
-                    }),
-                ),
+                driveView: t.Optional(driveViewSchema),
+                chatFilesView: t.Optional(driveViewSchema),
                 celebrations: t.Optional(t.Boolean()),
                 docsView: t.Optional(t.Object({ textWidth: optionalEnum(DOCS_TEXT_WIDTHS) })),
                 calendarView: t.Optional(

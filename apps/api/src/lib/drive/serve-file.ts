@@ -50,8 +50,8 @@ export async function serveFile(
     });
 }
 
-// A file goes by the name Drive shows. Inside a document nobody sees or renames the stored name, which an
-// upload may have numbered, so an attachment there keeps the name it was uploaded with.
+// A file goes by the name Drive shows. Inside a document nobody can rename the stored name, which an upload may
+// have numbered, so an attachment there keeps the name it was uploaded with.
 export async function downloadName(mount: Mount, path: DrivePath): Promise<string> {
     const uploadedAs = path.details?.originalName;
     if (!uploadedAs || uploadedAs === path.name) return path.name;

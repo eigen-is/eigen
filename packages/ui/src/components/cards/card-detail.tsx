@@ -4,11 +4,11 @@
 // state, with nothing that acts. The host's comment lifecycle decides which state a card is in, and does the writes.
 
 import { useMyReference } from '@workspace/lib/auth';
-import { useResolveCardAttachments } from '@workspace/lib/comments';
+import { useResolveAttachments } from '@workspace/lib/chat';
 import { useAttachmentSubjects, useMediaResolver } from '@workspace/lib/drive';
-import type { ChatAttachment, CommentEntry } from '@workspace/lib/types/chat';
+import type { AttachmentDraft, ChatAttachment, CommentEntry } from '@workspace/lib/types/chat';
 import { isAttachmentReference } from '@workspace/lib/types/chat';
-import type { CardAttachmentDraft, CardFormPatch, CommentCard } from '@workspace/lib/types/comments';
+import type { CardFormPatch, CommentCard } from '@workspace/lib/types/comments';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
 import type { FileSubject } from '@workspace/lib/types/file-subject';
 import type { Reference } from '@workspace/lib/types/owner';
@@ -103,7 +103,7 @@ export function CardDetail({
 }: CardDetailProps) {
     const me = useMyReference();
     const { mediaFolderId } = useMediaResolver();
-    const resolveAttachments = useResolveCardAttachments(ownerId, mountId, mediaFolderId);
+    const resolveAttachments = useResolveAttachments(ownerId, mountId, mediaFolderId);
     const { subjectOf, subjectsOf } = useAttachmentSubjects(ownerId, mountId, mediaFolderId);
     // A chip's file actions open on right-click, and on touch through the long-press the chips share.
     const { contextMenu: chipMenu, bind } = useAttachmentChipMenu<FileSubject>(subjectOf);
@@ -138,21 +138,13 @@ export function CardDetail({
 
     const attachmentNames = card.attachments?.filter((name): name is string => typeof name === 'string') ?? [];
 
-    const handleEditSave = async (
-        patch: CardFormPatch,
-        drafts?: CardAttachmentDraft[],
-        assignee?: Reference | null,
-    ) => {
+    const handleEditSave = async (patch: CardFormPatch, drafts?: AttachmentDraft[], assignee?: Reference | null) => {
+        // First, since a failed copy or upload ends the Save, and then nobody is assigned either.
+        const attachments = drafts && (await resolveAttachments(drafts));
         // The same Save may rename the card. The new title goes along, so the activity row and the title cache don't
         // record the old name.
         if (assignee !== undefined) onAssign?.(chatName, assignee, patch.title ?? card.title);
-        if (!onUpdate) return;
-        if (drafts === undefined) {
-            await onUpdate(patch);
-            return;
-        }
-        const attachments = await resolveAttachments(drafts);
-        await onUpdate({ ...patch, attachments });
+        await onUpdate?.(attachments ? { ...patch, attachments } : patch);
     };
 
     // The assignee sits in the meta row: a picker when the user may reassign, else a plain chip. A read-only card with

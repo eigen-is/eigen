@@ -11,7 +11,8 @@ import { matchesCommentFilter, useCommentFilter } from '@workspace/lib/comments'
 import { DRAG_THRESHOLD_PX } from '@workspace/lib/constants/drag';
 import { useRecordHistory } from '@workspace/lib/drive';
 import { useDocCommentSearchHalf } from '@workspace/lib/search';
-import type { CardAttachmentDraft, CardFormPatch, CommentCard } from '@workspace/lib/types/comments';
+import type { AttachmentDraft } from '@workspace/lib/types/chat';
+import type { CardFormPatch, CommentCard } from '@workspace/lib/types/comments';
 import { commentMapName } from '@workspace/lib/types/comments';
 import type { DocCommentSearch } from '@workspace/lib/types/doc-search';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -188,7 +189,7 @@ export function StickiesBoard({
     const [scrollToTopOf, setScrollToTopOf] = useState<{ columnId: string; n: number } | null>(null);
 
     const onSaveNew = useCallback(
-        async (patch: CardFormPatch, attachments?: CardAttachmentDraft[], assignee?: Reference | null) => {
+        async (patch: CardFormPatch, attachments?: AttachmentDraft[], assignee?: Reference | null) => {
             if (!yjsDoc || !addTargetColumn) return;
             const targetColumnId = addTargetColumn;
             const card = await createCard({ ...patch, attachments, assignee }, (card) => {

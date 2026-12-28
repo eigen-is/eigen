@@ -85,6 +85,18 @@ export function refuseDocumentWrite(crumbs: readonly DrivePath[], adding?: Drive
     if (!intoOpenFolder) throw new ApiError(423, DOCUMENT_WRITE_ERROR);
 }
 
+// The chat whose media/ holds the file, or null for any other path, a comment thread's file included. The chain ends
+// with the path itself.
+export function chatOfMediaFile(chain: readonly DrivePath[]): DrivePath | null {
+    const [chat, media, file] = [chain.at(-3), chain.at(-2), chain.at(-1)];
+    const inMedia =
+        chat?.type === DRIVE_TYPE_CHAT &&
+        media?.type === DRIVE_TYPE_FOLDER &&
+        media.name === CONTAINER_MEDIA_FOLDER &&
+        file?.type === DRIVE_TYPE_FILE;
+    return inMedia && !isInsideDocument(chain.slice(0, -2)) ? chat : null;
+}
+
 // The index of the highest path with a link, for a visitor without a login, or null. Past its folders the chain may
 // hold only a file, or a collab document with at most its media/ and a file in it, so no raw database.
 export function canReadByLink(chain: readonly DrivePath[]): number | null {

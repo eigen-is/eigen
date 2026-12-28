@@ -274,8 +274,7 @@ describe('Comment Index', () => {
     });
 
     describe('edit and delete update index', () => {
-        // A thread of the test's own with two messages. A delete is soft and the list keeps the deleted message,
-        // so a test that met another's delete would edit or delete a message that is already gone.
+        // A thread of the test's own with two messages, so no test edits or deletes a message another one deleted.
         async function twoMessageThread(): Promise<{ docId: string; chat: DrivePath; lastId: string }> {
             const { docId, chatFolderId } = await newDoc('edit-delete-doc');
             const chat = await newThread(chatFolderId, 'edit-chat');
@@ -405,7 +404,7 @@ describe('Comment Index', () => {
             expect(await messageCount(chat)).toBe(before - 1);
         });
 
-        test('an edit answers 404 and the message stays deleted and empty', async () => {
+        test('an edit answers 404 and the message stays deleted', async () => {
             const { messagesPath, first } = await threadOfTwo();
             expect((await call(ctx.alice.user, 'DELETE', `${messagesPath}/${first.id}`)).status).toBe(200);
 
@@ -413,9 +412,7 @@ describe('Comment Index', () => {
             expect(edit.status).toBe(404);
 
             const messages = await assertJson<ChatMessage[]>(await call(ctx.alice.user, 'GET', messagesPath));
-            const deleted = findOrFail(messages, (m) => m.id === first.id);
-            expect(deleted.deletedAt).toBeInstanceOf(Date);
-            expect(deleted.content).toBe('');
+            expect(messages.map((m) => m.content)).toEqual(['second']);
         });
     });
 

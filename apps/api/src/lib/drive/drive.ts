@@ -76,6 +76,7 @@ import {
     callerOf,
     canReadFromAncestors,
     canWriteFromAncestors,
+    chatOfMediaFile,
     findContainerFromAncestors,
     grantsPublicRead,
     isInsideDocument,
@@ -427,7 +428,7 @@ export class Drive {
         return crumbs;
     }
 
-    // The path a person's write changes, such as by a rename, a trash or new bytes.
+    // The path a person's write changes, such as by a rename or new bytes.
     private async personPath(mount: Mount, pathId: string): Promise<ChangedPath> {
         const path = await mount.getActivePath(pathId);
         const chain = await mount.getBreadcrumb(pathId);
@@ -853,8 +854,16 @@ export class Drive {
     // The trash runs in the path's ACL chain. An ACL change that started first lands first, and the
     // trash then takes it away with the rest. One that comes after finds the path in the trash.
     public async deletePath(mountId: string, pathId: string, user: User): Promise<void> {
-        await this.personPath(this.getMount(mountId), pathId);
-        return this.removePath(mountId, pathId, (mount, item) => deletePath(this, mount, item, user));
+        const mount = this.getMount(mountId);
+        const path = await mount.getActivePath(pathId);
+        const chain = await mount.getBreadcrumb(pathId);
+        // A failed send leaves its files in the chat with no message, so there the document rule lets go of them.
+        const chat = chatOfMediaFile(chain);
+        const unnamed = chat !== null && !(await (await this.getChat(mountId, chat.id)).namesFile(path.name));
+        if (!unnamed) refuseDocumentWrite(chain);
+        return this.removePath(mountId, pathId, (_, item) =>
+            unnamed ? deleteForGood(this, mount, item) : deletePath(this, mount, item, user),
+        );
     }
 
     public async deletePaths(mountId: string, ids: readonly string[], user: User): Promise<BulkResult> {
