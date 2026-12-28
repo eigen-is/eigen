@@ -1,10 +1,12 @@
 // The filter menu a filtered column's header button opens: its footer says Apply, which hides the rows whose values or
 // colors were unticked, where they stand at Apply, and closes the menu, and Cancel closes it with the filter as it was.
 // Its sort rows sort the rows under the header by the column, and Clear filter takes the filter away and closes it.
+// As the menu closes the grid takes the keys again, unless something else took the focus.
 
 import { expect, test } from 'bun:test';
 import { field } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { nextTask } from '@workspace/ui/test/pointer-press';
 
 installHappyDom();
 
@@ -199,4 +201,32 @@ test('Tab stops at the arrow and the tick box of a year and a month, and only at
     expect(stops('2023')).toEqual(['Toggle 2023', '2023']);
     expect(stops('March')).toEqual(['Toggle March', 'March']);
     expect(stops('15')).toEqual(['15']);
+});
+
+test.each([
+    ['Apply', () => button('Apply')?.click()],
+    ['Cancel', () => button('Cancel')?.click()],
+    ['Clear filter', () => button('Clear filter')?.click()],
+    [
+        'Escape',
+        () => {
+            document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        },
+    ],
+])('%s hands the focus to the grid', async (_, close) => {
+    const menu = await openFilterMenu();
+    await act(async () => close());
+    await nextTask();
+    expect(menu.context().filterContextMenu).toBeUndefined();
+    expect(document.activeElement?.id).toBe('sheet-rich-text-editor');
+});
+
+test('what takes the focus as the menu closes keeps it', async () => {
+    const menu = await openFilterMenu();
+    const search = document.body.appendChild(document.createElement('input'));
+    await act(async () => search.focus());
+    await nextTask();
+    expect(menu.context().filterContextMenu).toBeUndefined();
+    expect(document.activeElement === search).toBe(true);
+    search.remove();
 });
