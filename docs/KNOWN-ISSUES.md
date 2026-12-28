@@ -14,6 +14,7 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 - **Two windows that both edit a calendar's shares overwrite each other** (S): Edit calendar sends the whole list once it was edited, so the later save gives access back to someone the first removed. In the app only the calendar's owner can, in two tabs or on two devices. Send only what to add and remove, as Drive's Share does (`acceptShares` in `apps/api/src/lib/calendar/shares.ts`).
 - **A team calendar shared by name with someone outside the team never loads for them** (S, a product choice): It shows in their list, but its events answer 403 (`checkCalendarAccess`). Refuse such a share, or let them in.
 - **A series that repeats several times a day treats each day as one date** (M, a design, a *migration*): A date is keyed by its day (`occurrenceDate`), so a delete or an edit of the 20:00 one hides 08:00 too, and the file then names 08:00, which a synced phone drops instead. Only an import, a CalDAV client or a mail makes such a series.
+- **A "last Monday" series dragged to the start of its month loses dates** (XS): Moved from Monday 29 to Monday 1 March, it still counts from the end and becomes `-5MO`, the fifth Monday from the end, which many months lack, so ten dates until December become four (`shiftRRuleDays` in `apps/api/src/lib/calendar/recurrence.ts`). Likely one line: let `fromEnd` count from the end only while `daysLeft` is under 28, else from the start.
 
 ## Mail
 
