@@ -6,7 +6,7 @@ category: Maintenance
 tags: [self-hosting, update, rollback, release, breaking]
 related: [self-hosting/back-up-and-restore, self-hosting/commands-and-files]
 order: 80
-updated: 2026-12-22
+updated: 2026-12-28
 ---
 
 An update is one command, and so is going back. Eigen backs itself up before every update, so you can go back to the version you had. The update to 0.5.0 is the exception: read [The update to 0.5.0](#the-update-to-050) before you run it.
@@ -68,6 +68,8 @@ Most updates do not change how your data is stored. Then the version before chec
 Spreadsheets can be an exception. An update may store a spreadsheet in a new form the first time someone opens it, and the check does not see that. After the rollback, the version before shows such a spreadsheet as unreadable. The release notes mark that update as breaking.
 
 When the version before cannot open the data, the rollback puts back the backup the update made instead, the way [`./eigen restore`](/support/self-hosting/back-up-and-restore#put-a-backup-back) does. Everything comes back as it was before the update. What people changed since is lost. The data it replaces is kept aside, not deleted. Like a restore, it needs `data/` as a plain folder inside the install folder, on the same disk, with room to unpack the backup.
+
+When a drive keeps its files in an S3 bucket, that backup does not hold them. A chat or comment thread someone opened since the update can then stay closed on the version before. It opens again once you update again. The release notes mark that update as breaking.
 
 When the check stops before it can tell, for example because the server ran out of memory, the rollback stops too, and Eigen keeps running on your data as it is. Fix what it says, then run `./eigen rollback` again.
 

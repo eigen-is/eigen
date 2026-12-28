@@ -5,8 +5,8 @@
 // file picked from Drive is copied into the room only by the send, so one removed again never gets there. The
 // composer can't send until the room's media folder is known, so no staged file is ever skipped. A whisper or an emote
 // goes out as the text the box wrote, its person a mention token, for the server to parse. The message a file came with
-// is looked for page by page, and a search nobody waits for any more stops and stays silent. A scroll up never cancels a
-// reload of the room, which is how a deleted message leaves it.
+// is looked for page by page, and a search nobody waits for any more stops and stays silent. A deleted message leaves
+// the room by a reload, so a scroll up never cancels one.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import type { ChatMessage } from '../../../../types/chat';

@@ -33,6 +33,6 @@ An edited message shows "(edited)" next to the timestamp.
 
 <div class="eigen-callout">
 
-A deleted message, and the files attached to it, are removed from the chat for good. The start of its text can stay in the chat's activity and in notifications, and saved versions, copies and backups can still hold all of it.
+A deleted message is removed from the chat for good. Its files go too, unless another message uses them. The start of its text can stay in the chat's **Recent activity** in Drive and in notifications, and saved versions, copies, and backups can still hold all of it.
 
 </div>

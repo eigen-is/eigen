@@ -362,7 +362,7 @@ describe('Chat', () => {
     });
 
     // A tab can still ask from a message someone just deleted. An empty answer would read as nothing newer, or as the
-    // start of the chat, so the tab hears so and reloads.
+    // start of the chat.
     test('a page asked from a message that is gone answers 404, either way', async () => {
         const chatId = await newChat();
         await postOk(alice(), chatId, { content: 'one' });
