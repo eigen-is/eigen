@@ -16,17 +16,18 @@ import { arrowRoute, parseFill, parsePoints, pointsBounds } from '@workspace/lib
 import { colorXml, LINE_END_BY_ARROWHEAD, PRESET_DASH_BY_STYLE } from '../../../ooxml/drawingml';
 import type { BoxedPath } from '../lines';
 import { arrowLabel, barHeads, freedrawPaths, linearPath } from '../lines';
-import type { Slide } from './package';
-import { customXml, fillXml, presetXml, shapeXml, toEmu, xfrmXml } from './shapes';
+import type { Deck, Slide } from './package';
+import type { Look } from './shapes';
+import { customXml, fillXml, NO_FILL, presetXml, shapeXml, toEmu, xfrmXml } from './shapes';
 import { textBodyXml } from './text';
 
 export const NO_LINE = '<a:ln><a:noFill/></a:ln>';
 
 // Eigen draws every stroke with round caps.
 export function lineXml(
-    slide: Slide,
     stroke: Stroke,
     opacity: number,
+    deck: Deck,
     ends: [Arrowhead, Arrowhead] = ['none', 'none'],
 ): string {
     const color = stroke.strokeWidth > 0 ? colorXml(stroke.strokeColor, opacity) : null;
@@ -35,7 +36,7 @@ export function lineXml(
     const end = (tag: string, head: Arrowhead) =>
         LINE_END_BY_ARROWHEAD[head] ? `<a:${tag} type="${LINE_END_BY_ARROWHEAD[head]}" w="lg" len="lg"/>` : '';
     return [
-        `<a:ln w="${toEmu(slide, stroke.strokeWidth)}" cap="rnd"><a:solidFill>${color}</a:solidFill>`,
+        `<a:ln w="${toEmu(stroke.strokeWidth, deck)}" cap="rnd"><a:solidFill>${color}</a:solidFill>`,
         dash ? `<a:prstDash val="${dash}"/>` : '',
         `<a:round/>${end('headEnd', ends[0])}${end('tailEnd', ends[1])}</a:ln>`,
     ].join('');
@@ -50,12 +51,12 @@ const PATH_COMMANDS: Record<PathCommand['op'], string> = {
 };
 
 // A path's commands, in px from its box's corner, in the EMU of the custGeom's path, which spans the box.
-export function pathXml(slide: Slide, commands: PathCommand[]): string {
+export function pathXml(commands: PathCommand[], deck: Deck): string {
     return commands
         .map(({ op, points }) => {
             const tag = PATH_COMMANDS[op];
             if (points.length === 0) return `<a:${tag}/>`;
-            const pts = points.map((p) => `<a:pt x="${toEmu(slide, p.x)}" y="${toEmu(slide, p.y)}"/>`);
+            const pts = points.map((p) => `<a:pt x="${toEmu(p.x, deck)}" y="${toEmu(p.y, deck)}"/>`);
             return `<a:${tag}>${pts.join('')}</a:${tag}>`;
         })
         .join('');
@@ -66,25 +67,25 @@ export function pathXml(slide: Slide, commands: PathCommand[]): string {
 export function linearXml(
     el: VectorLinearElement | VectorArrowElement,
     points: Point[],
-    slide: Slide,
     opacity: number,
+    slide: Slide,
     ends: [Arrowhead, Arrowhead] = ['none', 'none'],
 ): string {
     if (points.length === 0) return '';
-    const line = lineXml(slide, el, opacity, ends);
+    const line = lineXml(el, opacity, slide.deck, ends);
     // A two-point line keeps the fill it holds, which the line preset's area of nothing never paints.
     if (points.length === 2) {
         const [from, to] = points.map((p) => ({ x: el.x + p.x, y: el.y + p.y }));
-        const fill = el.type === 'line' ? fillXml(parseFill(el.fill), opacity, el) : '<a:noFill/>';
-        return segmentXml(slide, from, to, el.angle, fill, line);
+        const fill = el.type === 'line' ? fillXml(parseFill(el.fill), opacity, el) : NO_FILL;
+        return segmentXml(from, to, el.angle, { fill, line }, slide);
     }
     const { box, commands, fill } = linearPath(el, points);
-    const geometry = customXml(slide, box, pathXml(slide, commands), fill !== undefined);
-    return shapeXml(slide, 'Freeform', box, geometry, fill ? fillXml(fill, opacity, box) : '<a:noFill/>', line);
+    const geometry = customXml(box, pathXml(commands, slide.deck), fill !== undefined, slide.deck);
+    return shapeXml('Freeform', box, geometry, { fill: fill ? fillXml(fill, opacity, box) : NO_FILL, line }, slide);
 }
 
 // A segment of the slide, turned by angle about its middle.
-function segmentXml(slide: Slide, from: Point, to: Point, angle: number, fill: string, line: string): string {
+function segmentXml(from: Point, to: Point, angle: number, { fill, line }: Look, slide: Slide): string {
     const bounds = pointsBounds([from, to]);
     const box = {
         x: bounds.minX,
@@ -94,46 +95,46 @@ function segmentXml(slide: Slide, from: Point, to: Point, angle: number, fill: s
         angle,
     };
     const id = ++slide.shapes;
-    return `<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="${id}" name="Line ${id}"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr>${xfrmXml(slide, box, to.x < from.x, to.y < from.y)}${presetXml('line')}${fill}${line}</p:spPr></p:cxnSp>`;
+    return `<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="${id}" name="Line ${id}"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr>${xfrmXml(box, slide.deck, to.x < from.x, to.y < from.y)}${presetXml('line')}${fill}${line}</p:spPr></p:cxnSp>`;
 }
 
-export function freedrawXml(el: VectorLinearElement, slide: Slide, opacity: number): string {
+export function freedrawXml(el: VectorLinearElement, opacity: number, slide: Slide): string {
     const paths = freedrawPaths(el);
     if (!paths) return '';
     const filledXml = (name: string, { box, commands }: BoxedPath, paint: FillPaint) =>
         shapeXml(
-            slide,
             name,
             box,
-            customXml(slide, box, pathXml(slide, commands), true),
-            fillXml(paint, opacity, box),
-            NO_LINE,
+            customXml(box, pathXml(commands, slide.deck), true, slide.deck),
+            { fill: fillXml(paint, opacity, box), line: NO_LINE },
+            slide,
         );
     const fill = paths.fill ? filledXml('Fill', paths.fill, parseFill(el.fill)) : '';
     return fill + filledXml('Ink', paths.ink, { type: 'solid', color: el.strokeColor });
 }
 
-export function arrowXml(el: VectorArrowElement, slide: Slide, opacity: number): string {
-    const points = arrowRoute(el, slide.deck.byId) ?? parsePoints(el.points);
+export function arrowXml(el: VectorArrowElement, opacity: number, slide: Slide): string {
+    const { deck, ground } = slide;
+    const points = arrowRoute(el, deck.byId) ?? parsePoints(el.points);
     // DrawingML has no rounded elbow, so the bends are square.
-    if (el.elbow && el.roundness === 'round' && points.length > 2) slide.deck.lost('shapes-simplified', el);
-    let xml = linearXml(el, points, slide, opacity, [el.startArrowhead, el.endArrowhead]);
+    if (el.elbow && el.roundness === 'round' && points.length > 2) deck.lost('shapes-simplified', el);
+    let xml = linearXml(el, points, opacity, slide, [el.startArrowhead, el.endArrowhead]);
     for (const [from, to] of barHeads(el, points))
-        xml += segmentXml(slide, from, to, 0, '<a:noFill/>', lineXml(slide, el, opacity));
+        xml += segmentXml(from, to, 0, { fill: NO_FILL, line: lineXml(el, opacity, deck) }, slide);
     const label = arrowLabel(el, points, opacity);
     if (!label) return xml;
-    const text = textBodyXml(slide, label.paragraphs, label.text);
+    const text = textBodyXml(label.paragraphs, label.text, slide);
     // The mask paints the slide's solid color under the label.
     const mask =
-        slide.ground === undefined
+        ground === undefined
             ? ''
             : shapeXml(
-                  slide,
                   'Mask',
                   label.mask,
                   presetXml('rect'),
-                  fillXml({ type: 'solid', color: slide.ground }, opacity),
-                  NO_LINE,
+                  { fill: fillXml({ type: 'solid', color: ground }, opacity), line: NO_LINE },
+                  slide,
               );
-    return xml + mask + shapeXml(slide, 'Label', label.box, presetXml('rect'), '<a:noFill/>', NO_LINE, text, true);
+    const look: Look = { fill: NO_FILL, line: NO_LINE, text, txBox: true };
+    return xml + mask + shapeXml('Label', label.box, presetXml('rect'), look, slide);
 }
