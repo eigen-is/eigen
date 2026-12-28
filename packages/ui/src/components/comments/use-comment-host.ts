@@ -35,13 +35,12 @@ export type CommentLifecycleBundle = ReturnType<typeof useCommentLifecycle> & {
     deleteDialog: ReturnType<typeof useDialogValue<CommentCard>>;
 };
 
-type Opener = 'click' | 'follow' | 'return';
-
 export type CommentHost = {
     lifecycle: CommentLifecycleBundle;
-    // What opened the open thread: a click here, the person you follow, or the return of a comment deleted while its
-    // thread was open. Undefined for a link or a reload.
-    openedBy: Opener | undefined;
+    // Whether only the URL opened the open thread, such as a link, a reload or forward.
+    landed: boolean;
+    // Whether the open thread's reply box takes the focus: only when a click here opened it.
+    focusComposer: boolean;
     // Whether the open thread holds an unsent reply, which is lost as the thread closes.
     hasDraft: boolean;
     // Opens a thread the person you follow opened, if this document has a comment for it.
@@ -63,24 +62,25 @@ export function useCommentHost({ listPanel, ...lifecycleArgs }: CommentHostArgs)
     );
     const lifecycle = useCommentLifecycle({ ...lifecycleArgs, chat });
     const { cards, allComments, openCard, openCardDeleted, chatMissing } = lifecycle;
-    const [opened, setOpened] = useState<{ chat: string; by: Opener } | null>(null);
+    // The thread an open here asked for, set before the URL has it.
+    const [opened, setOpened] = useState<{ chat: string; focus: boolean } | null>(null);
     const [shown, setShown] = useState({ chat, deleted: false });
     if (chat !== shown.chat) {
         setShown({ chat, deleted: false });
-        // A thread keeps what opened it until it closes, so forward to it again is a landing.
-        if (!chat) setOpened(null);
+        // Back or forward to a thread is a landing, also to one a click opened before.
+        if (opened?.chat !== chat) setOpened(null);
     }
     // Edit mode is pinned to a card id, so Edit can name a card before the URL opens it.
     const [editCardId, setEditCardId] = useState<string | null>(null);
     const [hasDraft, setHasDraft] = useState(false);
     const deleteDialog = useDialogValue<CommentCard>();
 
-    const openedBy = chat && chat === opened?.chat ? opened.by : undefined;
+    const focusComposer = !!opened?.focus && opened.chat === chat;
     // An undo can bring the comment back while you type in the document, so its reply box must not take the focus then.
-    if (chat && openedBy === 'click' && openCardDeleted) setOpened({ chat, by: 'return' });
+    if (focusComposer && openCardDeleted) setOpened({ ...opened, focus: false });
 
-    const openThread = (chatName: string, by: Opener = 'click') => {
-        setOpened({ chat: chatName, by });
+    const openThread = (chatName: string, focus = true) => {
+        setOpened({ chat: chatName, focus });
         history.open({ panel, chat: chatName });
     };
     // The server's row of a comment, which outlives its card.
@@ -141,9 +141,10 @@ export function useCommentHost({ listPanel, ...lifecycleArgs }: CommentHostArgs)
             deleteDialog,
         },
         hasDraft,
-        openedBy,
+        landed: !opened,
+        focusComposer,
         openFollowed: (chatName) => {
-            if (findCardIdByChatName(cards, chatName) || hasRow(chatName)) openThread(chatName, 'follow');
+            if (findCardIdByChatName(cards, chatName) || hasRow(chatName)) openThread(chatName, false);
         },
         showList: (next) => history.open({ panel: next }),
         close: history.close,

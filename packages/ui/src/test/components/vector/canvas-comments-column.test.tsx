@@ -616,6 +616,18 @@ test('a click from a deleted comment to another opens that one with its reply bo
     expect(thread).toEqual({ chatName: 'thread-2.eigenchat', autoFocus: true });
 });
 
+test('a click from an open comment to another reveals neither anchor', async () => {
+    anchorCard();
+    addCard('card-2', 'thread-2.eigenchat');
+    await openCanvas(['/']);
+    await act(async () => openCard('card-1'));
+    await settle();
+    await act(async () => openCard('card-2'));
+    await settle();
+    expect(thread.chatName).toBe('thread-2.eigenchat');
+    expect(reveal).not.toHaveBeenCalled();
+});
+
 test('the editor stays mounted through the list, a thread, back and close', async () => {
     await openCanvas(['/']);
     await act(async () => toggleComments());

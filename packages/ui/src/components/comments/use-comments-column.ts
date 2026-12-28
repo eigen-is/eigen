@@ -57,7 +57,10 @@ export function useCommentsColumn({ provider, follow, reveal, ...hostArgs }: Com
     // A tablet's panel is too narrow to read a conversation in, so only there a thread widens the column.
     const threadWidth = isTablet ? 'detail' : 'panel';
     const listPanel = panel ?? 'comments';
-    const { lifecycle, openedBy, hasDraft, openFollowed, showList, close } = useCommentHost({ ...hostArgs, listPanel });
+    const { lifecycle, landed, focusComposer, hasDraft, openFollowed, showList, close } = useCommentHost({
+        ...hostArgs,
+        listPanel,
+    });
     const open = !!panel || !!chat;
 
     useFollowComments({
@@ -82,7 +85,7 @@ export function useCommentsColumn({ provider, follow, reveal, ...hostArgs }: Com
 
     // A thread only the URL opened, such as a link or a reload, reveals its anchor once, as soon as its comment has
     // loaded. The column is at its thread width by then.
-    const landedCardId = chat && !openedBy && !isMobile ? lifecycle.openCard?.id : undefined;
+    const landedCardId = landed && !isMobile ? lifecycle.openCard?.id : undefined;
     const revealLanded = useEffectEvent((cardId: string) => reveal?.(cardId, 0));
     useEffect(() => {
         if (landedCardId) revealLanded(landedCardId);
@@ -107,7 +110,7 @@ export function useCommentsColumn({ provider, follow, reveal, ...hostArgs }: Com
             back: () => showList(listPanel),
             close,
             revealOpenCard: reveal && openCardId && !isMobile ? () => reveal(openCardId, 0) : undefined,
-            focusComposer: openedBy === 'click',
+            focusComposer,
             // The find bar sits in the document, which the column covers on a phone.
             onSearchOpenChange: (searchOpen) => {
                 if (searchOpen && isMobile && open) close();
