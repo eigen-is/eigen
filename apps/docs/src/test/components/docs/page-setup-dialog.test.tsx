@@ -25,13 +25,6 @@ const button = (label: string) =>
     [...(dialog()?.querySelectorAll<HTMLButtonElement>('[data-slot="dialog-footer"] button') ?? [])].find(
         (b) => b.textContent === label,
     );
-// Radix portals the open list to the body.
-const options = () =>
-    [...document.querySelectorAll('[data-slot="select-content"] [role="option"]')].map((option) => ({
-        label: option.textContent?.trim(),
-        disabled: option.hasAttribute('data-disabled'),
-    }));
-
 const click = (element: Element | null | undefined) =>
     act(async () => {
         if (!element) throw new Error('nothing to click');
@@ -39,6 +32,13 @@ const click = (element: Element | null | undefined) =>
         element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
         element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
+
+// Radix portals the open list to the body.
+const options = () => [...document.querySelectorAll('[data-slot="select-content"] [role="option"]')];
+async function pickPaper(name: string) {
+    await click(field('Paper size'));
+    await click(options().find((option) => option.textContent?.startsWith(name)));
+}
 
 const margins = () =>
     ['Top', 'Bottom', 'Left', 'Right'].map((side) => {
@@ -137,10 +137,10 @@ test('a cm field shows two decimals, as its step, but keeps what is typed until 
     expect(top.value).toBe('2.50');
 });
 
-test("the paper sizes are Google's eleven, with no Custom entry for a standard page", async () => {
+test("the paper sizes are Google's eleven, and Custom", async () => {
     await render();
     await click(field('Paper size'));
-    expect(options().map(({ label }) => label)).toEqual([
+    expect(options().map((option) => option.textContent)).toEqual([
         'Letter (21.6 cm × 27.9 cm)',
         'Tabloid (27.9 cm × 43.2 cm)',
         'Legal (21.6 cm × 35.6 cm)',
@@ -152,22 +152,42 @@ test("the paper sizes are Google's eleven, with no Custom entry for a standard p
         'A5 (14.8 cm × 21.0 cm)',
         'B4 (25.0 cm × 35.3 cm)',
         'B5 (17.6 cm × 25.0 cm)',
+        'Custom',
     ]);
 });
 
-test('a page of no standard size shows as a Custom entry nobody can pick', async () => {
-    await render({ ...DEFAULT_PAGE_SETUP, width: 148, height: 105 });
-    expect(field('Paper size').textContent).toBe('Custom (10.5 cm × 14.8 cm)');
-    expect(field('Landscape').getAttribute('aria-checked')).toBe('true');
-    await click(field('Paper size'));
-    expect(options().at(-1)).toEqual({ label: 'Custom (10.5 cm × 14.8 cm)', disabled: true });
+test('a writer picks Custom, types a size, and Apply stores it', async () => {
+    await render();
+    await pickPaper('Custom');
+    expect(field('Paper size').textContent).toBe('Custom');
+    await type('Width', '14.8');
+    await type('Height', '10.5');
+    await click(button('Apply'));
+    expect(onSetupChange.mock.calls).toEqual([
+        [DEFAULT_PAGE_SETUP, { ...DEFAULT_PAGE_SETUP, width: 148, height: 105 }],
+    ]);
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
+});
+
+test.each([
+    ['under 5 cm', '4.99'],
+    ["past Word's 22 inches", '55.89'],
+    ['empty', ''],
+])('a custom side that is %s shows an error, and Apply does nothing', async (_, value) => {
+    await render();
+    await pickPaper('Custom');
+    await type('Height', value);
+    expect(dialog()?.textContent).toContain('Width and height must be 5 to 55.88 cm.');
+    await click(button('Apply'));
+    expect(onSetupChange).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(document.activeElement === field('Height')).toBe(true);
 });
 
 test('Landscape turns the paper, and a size picked then keeps the orientation', async () => {
     await render();
     await click(field('Landscape'));
-    await click(field('Paper size'));
-    await click([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent?.startsWith('Letter')));
+    await pickPaper('Letter');
     expect(field('Paper size').textContent).toBe('Letter (21.6 cm × 27.9 cm)');
     await type('Top', '2.54');
     await click(button('Apply'));
@@ -260,8 +280,7 @@ test('Apply stores the margins the dialog showed for a page whose stored margins
     await render(readPageSetup(page.toJSON()));
     expect(margins()).toEqual(['2.00', '2.00', '9.25', '9.25']);
 
-    await click(field('Paper size'));
-    await click([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent?.startsWith('A3')));
+    await pickPaper('A3');
     await click(button('Apply'));
     const [[from, to] = []] = onSetupChange.mock.calls;
     if (!from || !to) throw new Error('Apply wrote nothing');

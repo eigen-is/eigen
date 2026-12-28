@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2952 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2955 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (358)
+## Components (360)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -67,6 +67,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ChatPlayerSuggest` | `@workspace/ui/components/chat` | packages/ui/src/components/chat/chat-player-suggest.tsx |
 | `ChatSlashSuggest` | `@workspace/ui/components/chat` | packages/ui/src/components/chat/chat-slash-suggest.tsx |
 | `Checkbox` | `@workspace/ui/components/checkbox` | packages/ui/src/components/checkbox.tsx |
+| `CmInput` | `@workspace/ui/components/cm-input` | packages/ui/src/components/cm-input.tsx |
 | `CodeBlock` | `@workspace/ui/components/code-block` | packages/ui/src/components/code-block.tsx |
 | `CodeBlockActions` | `@workspace/ui/components/code-block` | packages/ui/src/components/code-block.tsx |
 | `CodeBlockContent` | `@workspace/ui/components/code-block` | packages/ui/src/components/code-block.tsx |
@@ -282,6 +283,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `NavigationMenuTrigger` | `@workspace/ui/components/navigation-menu` | packages/ui/src/components/navigation-menu.tsx |
 | `NumberField` | `@workspace/ui/components/number-field` | packages/ui/src/components/number-field.tsx |
 | `OptionSelect` | `@workspace/ui/components/option-select` | packages/ui/src/components/option-select.tsx |
+| `PageSizeFields` | `@workspace/ui/components/page-size-fields` | packages/ui/src/components/page-size-fields.tsx |
 | `Popover` | `@workspace/ui/components/popover` | packages/ui/src/components/popover.tsx |
 | `PopoverAnchor` | `@workspace/ui/components/popover` | packages/ui/src/components/popover.tsx |
 | `PopoverContent` | `@workspace/ui/components/popover` | packages/ui/src/components/popover.tsx |
@@ -1367,7 +1369,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1621)
+## Utilities & constants (1622)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2039,12 +2041,12 @@ rather than inlining `queryClient.invalidateQueries`.
 | `linkCardAnchor` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/link-click.ts |
 | `linkHref` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/link-click.ts |
 | `listTypeOfStyle` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/ordered-list.ts |
-| `matchPaperSize` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/page.ts |
 | `mathAsText` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/equation-paste.ts |
 | `MAX_HEADING_LEVEL` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/heading.ts |
 | `MAX_PAPER_MM` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/page.ts |
 | `MAX_PAPER_PX` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/page.ts |
 | `MAX_TEXT_BOX_PADDING` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/text-box.ts |
+| `MIN_PAPER_MM` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/page.ts |
 | `MIN_TABLE_COLUMN_PX` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/table.ts |
 | `MIN_TEXT_MM` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/page.ts |
 | `mmToPt` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/page.ts |
@@ -2899,6 +2901,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `readImageSizeFromUrl` | `@workspace/ui/components/media` | packages/ui/src/components/media/read-image-size.ts |
 | `focusLeftToEditor` | `@workspace/ui/components/menubar` | packages/ui/src/components/menubar.tsx |
 | `pressClosesMenu` | `@workspace/ui/components/menubar` | packages/ui/src/components/menubar.tsx |
+| `isPageSizeInRange` | `@workspace/ui/components/page-size-fields` | packages/ui/src/components/page-size-fields.tsx |
 | `PREVIEW_BODY_MAX_HEIGHT` | `@workspace/ui/components/preview-lightbox` | packages/ui/src/components/preview-lightbox.tsx |
 | `previewFitStyle` | `@workspace/ui/components/preview-lightbox` | packages/ui/src/components/preview-lightbox.tsx |
 | `FILL_STYLE_OPTIONS` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/paint-sections.tsx |
