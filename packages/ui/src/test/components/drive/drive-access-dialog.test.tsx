@@ -289,7 +289,7 @@ const click = (target: Element | null | undefined) =>
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
 
 const contactField = () => {
-    const input = dialog()?.querySelector<HTMLInputElement>('input[placeholder="Enter email addresses"]');
+    const input = dialog()?.querySelector<HTMLInputElement>('input[placeholder="Add people by name or email…"]');
     if (!input) throw new Error('the dialog has no contact field');
     return input;
 };
@@ -1070,7 +1070,7 @@ test('a viewer who may only look sees the list and Close alone', async () => {
     isGuest = true;
     await open();
     expect(dialog()?.textContent).toContain('You can view who has access.');
-    expect(dialog()?.querySelector('input[placeholder="Enter email addresses"]')).toBeNull();
+    expect(dialog()?.querySelector('input[placeholder="Add people by name or email…"]')).toBeNull();
     expect(footerButtons().map((b) => b.textContent)).toEqual(['Close']);
 
     // Four people collapse the list under a header the keyboard opens.
@@ -1090,7 +1090,7 @@ test('the owner of an item in the trash sees the list and Close alone', async ()
     sharedPath = { ...notes, trashedAt: new Date('2026-09-21T09:00:00Z') };
     await open();
     expect(dialog()?.textContent).toContain('You can view who has access.');
-    expect(dialog()?.querySelector('input[placeholder="Enter email addresses"]')).toBeNull();
+    expect(dialog()?.querySelector('input[placeholder="Add people by name or email…"]')).toBeNull();
     expect(footerButtons().map((b) => b.textContent)).toEqual(['Close']);
 });
 
@@ -1101,7 +1101,7 @@ test('a member who may not write sees the list, a line that says so and Close al
     await open();
     expect(dialog()?.textContent).toContain('You can view who has access.');
     expect(dialog()?.textContent).not.toContain('Sharing is restricted by the owner.');
-    expect(dialog()?.querySelector('input[placeholder="Enter email addresses"]')).toBeNull();
+    expect(dialog()?.querySelector('input[placeholder="Add people by name or email…"]')).toBeNull();
     expect(footerButtons().map((b) => b.textContent)).toEqual(['Close']);
 });
 
@@ -1109,7 +1109,7 @@ test('an editor edits the list, unless the owner restricted sharing', async () =
     isEffectiveOwner = false;
     sharedPath = sharedNotes(MY_EDITOR_ENTRY);
     await open();
-    expect(dialog()?.querySelector('input[placeholder="Enter email addresses"]')).not.toBeNull();
+    expect(dialog()?.querySelector('input[placeholder="Add people by name or email…"]')).not.toBeNull();
     expect(footerButtons().map((b) => b.textContent)).toEqual(['Cancel', 'Save']);
     await unmount();
 
@@ -1127,7 +1127,7 @@ test('someone who edits only through the signed-in link, by-name viewer or not, 
         await open();
         await settle();
         expect(dialog()?.textContent).toContain('You can view who has access.');
-        expect(dialog()?.querySelector('input[placeholder="Enter email addresses"]')).toBeNull();
+        expect(dialog()?.querySelector('input[placeholder="Add people by name or email…"]')).toBeNull();
         expect(footerButtons().map((b) => b.textContent)).toEqual(['Close']);
         await unmount();
     }
@@ -1151,7 +1151,7 @@ test('an editor by name, through a team or through a folder above edits the list
         breadcrumb = [...chain];
         await open();
         await settle();
-        expect(dialog()?.querySelector('input[placeholder="Enter email addresses"]')).not.toBeNull();
+        expect(dialog()?.querySelector('input[placeholder="Add people by name or email…"]')).not.toBeNull();
         expect(button('Save')).toBeDefined();
         await unmount();
     }

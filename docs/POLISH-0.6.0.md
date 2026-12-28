@@ -58,7 +58,6 @@ The document first stores a temporary name, so a second write must follow. Each 
 
 Found by putting pictures of the apps side by side. Sizes are small, one to ten lines unless a row says more.
 
-- [ ] **The field to add a person hides that names work** (XS, run): Share and Edit calendar say "Enter email addresses", New chat says "Add people by name or email...". Use New chat's words as the default `placeholder` of `ContactAddRow`.
 - [ ] **The three dots and the notification bell have no black label** (S, run, about 25 lines): `KebabTrigger`, `ContextMenuButton` and `NotificationBell` get the tooltip the other icon buttons show, as `CommentFilterButton` joins it with a menu. It must not stay open over the menu.
 - [ ] **A team without its picture** (S, run, about 40 lines): The menus that pick a team in Share, Edit calendar and New chat show a people icon, where the sidebars show the team's picture. It is the third copy of that menu, so make it one in `packages/ui`.
 - [ ] **People stand 4 pixels left of "Me" and "Unassigned"** (XS, run): The list in `MemberCommandList` lacks the padding its pinned rows have.

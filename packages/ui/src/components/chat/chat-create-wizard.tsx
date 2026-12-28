@@ -324,7 +324,6 @@ function ChatCreateForm({
                                     emptySubmitsForm
                                     // The suggestions leave out the people already picked and the user, as the share dialog's do.
                                     excludeIds={[...pickedEmails, myEmail]}
-                                    placeholder="Add people by name or email…"
                                 />
                             </div>
                             <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-(--app-dialog-p) pb-2">
