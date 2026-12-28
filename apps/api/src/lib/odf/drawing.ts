@@ -124,6 +124,28 @@ export function plainFrameStyle(pool: StylePool, extra = ''): string {
     );
 }
 
+const ROUND_RECTANGLE_FORMULAS = [
+    '45',
+    '$0 *sin(?f0 *(pi/180))',
+    '?f1 *3163/7636',
+    'left+?f2 ',
+    'top+?f2 ',
+    'right-?f2 ',
+    'bottom-?f2 ',
+    'left+$0 ',
+    'top+$0 ',
+    'bottom-$0 ',
+    'right-$0 ',
+]
+    .map((formula, i) => `<draw:equation draw:name="f${i}" draw:formula="${formula}"/>`)
+    .join('');
+
+// The geometry of a rectangle with round corners. The radius, in the unit of the sides, counts in 21600ths of the shorter.
+export function roundRectangleXml({ width, height }: Size, radius: number): string {
+    const modifier = Math.min(10_800, Math.round((radius / Math.min(width, height)) * 21_600));
+    return `<draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:path-stretchpoint-x="10800" draw:path-stretchpoint-y="10800" draw:text-areas="?f3 ?f4 ?f5 ?f6" draw:type="round-rectangle" draw:modifiers="${modifier}" draw:enhanced-path="M ?f7 0 X 0 ?f8 L 0 ?f9 Y ?f7 21600 L ?f10 21600 X 21600 ?f9 L 21600 ?f8 Y ?f10 0 Z N">${ROUND_RECTANGLE_FORMULAS}<draw:handle draw:handle-position="$0 top" draw:handle-switched="true" draw:handle-range-x-minimum="0" draw:handle-range-x-maximum="10800"/></draw:enhanced-geometry>`;
+}
+
 // ── Pictures ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 // A fo:clip as shares of the picture, before a mirror as Eigen's own crop. `natural` is the picture's own size, which its
@@ -145,6 +167,12 @@ export function clipAttribute(crop: ImageCrop | null, natural: Size): string {
     const { width, height } = natural;
     const sides = [crop.t * height, crop.r * width, crop.b * height, crop.l * width];
     return ` fo:clip="rect(${sides.map(pt).join(', ')})"`;
+}
+
+// Writer cuts a picture after it mirrors it, where a slide and Eigen cut it before. This is the crop of the one in the
+// terms of the other, both ways.
+export function mirroredCrop({ l, t, r, b }: ImageCrop, flips: { flipH: boolean; flipV: boolean }): ImageCrop {
+    return { l: flips.flipH ? r : l, t: flips.flipV ? b : t, r: flips.flipH ? l : r, b: flips.flipV ? t : b };
 }
 
 // LibreOffice mirrors a picture across alone, so one upside down is half a turn of one mirrored across, both ways.

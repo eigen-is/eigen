@@ -24,7 +24,13 @@ import {
     scaledPathCommands,
 } from '@workspace/lib/vector';
 import type { OdfStroke } from '../../../odf/drawing';
-import { boxAttributes, fillAttributes, plainFrameStyle, strokeAttributes } from '../../../odf/drawing';
+import {
+    boxAttributes,
+    fillAttributes,
+    plainFrameStyle,
+    roundRectangleXml,
+    strokeAttributes,
+} from '../../../odf/drawing';
 import { addChartObject } from '../../chart-object';
 import { plainLookLosses } from '../elements';
 import { paragraphsOf, textBoxOf } from '../text';
@@ -64,7 +70,7 @@ export function elementXml(el: VectorElement, slide: Slide): string {
     switch (el.type) {
         case 'rectangle': {
             const radius = cornerRadius(el);
-            if (!el.autoFit) return shapeXml(el, radius > 0 ? roundRectangle(el, radius) : RECTANGLE, look, deck);
+            if (!el.autoFit) return shapeXml(el, radius > 0 ? roundRectangleXml(el, radius) : RECTANGLE, look, deck);
             // A rounded preset insets its text by its corners, where Eigen's keeps the box, so a painted rounded text
             // box is its outline, and an unpainted one shows no corners.
             const outline = rectOutline({ x: 0, y: 0, width: el.width, height: el.height }, radius, 0);
@@ -175,28 +181,6 @@ const ELLIPSE =
     '<draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:glue-points="10800 0 3163 3163 0 10800 3163 18437 10800 21600 18437 18437 21600 10800 18437 3163" draw:text-areas="3163 3163 18437 18437" draw:type="ellipse" draw:enhanced-path="U 10800 10800 10800 10800 0 360 Z N"/>';
 const DIAMOND =
     '<draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:glue-points="10800 0 0 10800 10800 21600 21600 10800" draw:text-areas="5400 5400 16200 16200" draw:type="diamond" draw:enhanced-path="M 10800 0 L 21600 10800 10800 21600 0 10800 10800 0 Z N"/>';
-
-const ROUND_RECTANGLE_FORMULAS = [
-    '45',
-    '$0 *sin(?f0 *(pi/180))',
-    '?f1 *3163/7636',
-    'left+?f2 ',
-    'top+?f2 ',
-    'right-?f2 ',
-    'bottom-?f2 ',
-    'left+$0 ',
-    'top+$0 ',
-    'bottom-$0 ',
-    'right-$0 ',
-]
-    .map((formula, i) => `<draw:equation draw:name="f${i}" draw:formula="${formula}"/>`)
-    .join('');
-
-// The radius counts in 21600ths of the shorter side.
-function roundRectangle({ width, height }: Box, radius: number): string {
-    const modifier = Math.min(10_800, Math.round((radius / Math.min(width, height)) * 21_600));
-    return `<draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:path-stretchpoint-x="10800" draw:path-stretchpoint-y="10800" draw:text-areas="?f3 ?f4 ?f5 ?f6" draw:type="round-rectangle" draw:modifiers="${modifier}" draw:enhanced-path="M ?f7 0 X 0 ?f8 L 0 ?f9 Y ?f7 21600 L ?f10 21600 X 21600 ?f9 L 21600 ?f8 Y ?f10 0 Z N">${ROUND_RECTANGLE_FORMULAS}<draw:handle draw:handle-position="$0 top" draw:handle-switched="true" draw:handle-range-x-minimum="0" draw:handle-range-x-maximum="10800"/></draw:enhanced-geometry>`;
-}
 
 const PIE_DEGREE = 60_000;
 
