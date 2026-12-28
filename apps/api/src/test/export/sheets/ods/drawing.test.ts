@@ -63,6 +63,11 @@ test('a chart reads back at its place, on the cells it names, with no table a pr
     expect([warnings, back.warnings]).toEqual([[], []]);
 });
 
+test('a chart of a sheet with a dot in its name reads back', () => {
+    const { warnings, back } = exported({ c: chart('a0', BOX) }, { name: 'Sheet.1' });
+    expect([warnings, back.warnings]).toEqual([[], []]);
+});
+
 test('one far from any value still has its cell, and those over each other keep their order', () => {
     const far = { ...BOX, x: 5000, y: 9000 };
     const { charts } = exported({ b: chart('a2', BOX), a: chart('a1', { ...BOX, width: 200 }), c: chart('a3', far) });

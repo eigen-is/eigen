@@ -22,7 +22,7 @@ export {
 } from './text/parser';
 export { printA1, printStored, printXlsx, storedKey } from './text/printer';
 export { referencesOf } from './text/shapes';
-export { findSheetByName, quoteSheetName, sheetFinder, sheetNameKey } from './text/sheet-name';
+export { findSheetByName, inQuotes, quoteSheetName, sheetFinder, sheetNameKey } from './text/sheet-name';
 export type { Table, TableFinder } from './text/tables';
 export { resolveTables } from './text/tables';
 export { tokens } from './text/tokens';

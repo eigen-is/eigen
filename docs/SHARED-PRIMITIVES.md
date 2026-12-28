@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2946 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2947 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1367,7 +1367,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1615)
+## Utilities & constants (1616)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1411,6 +1411,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `GRID_COLUMNS` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
 | `GRID_ROWS` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
 | `hostClasses` | `@workspace/formula/text` | packages/formula/src/edit/transform.ts |
+| `inQuotes` | `@workspace/formula/text` | packages/formula/src/text/sheet-name.ts |
 | `intersect` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |
 | `isLegacy` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |
 | `isLine` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
