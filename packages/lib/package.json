@@ -97,7 +97,6 @@
     "./constants": "./src/constants/index.ts",
     "./constants/*": "./src/constants/*.ts",
     "./validation": "./src/validation/index.ts",
-    "./validation/password-address": "./src/validation/password-address.ts",
     "./docs/eigendoc": "./src/docs/eigendoc/index.ts",
     "./doc-search": "./src/doc-search/index.ts",
     "./sheets": "./src/sheets/index.ts",

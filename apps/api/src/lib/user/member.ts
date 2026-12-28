@@ -6,8 +6,13 @@
 
 import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
 import type { AssignableRole, OrgRole } from '@workspace/lib/types/admin';
-import { addressDomain, isSsoAddress, memberAddress, validateEmailAddress } from '@workspace/lib/validation';
-import { isPasswordAddress } from '@workspace/lib/validation/password-address';
+import {
+    addressDomain,
+    isPasswordAddress,
+    isSsoAddress,
+    memberAddress,
+    validateEmailAddress,
+} from '@workspace/lib/validation';
 import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import { account, member, user as userTable } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../auth/auth';

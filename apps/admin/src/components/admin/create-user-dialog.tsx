@@ -13,13 +13,13 @@ import {
     addressDomain,
     addressLocalPart,
     FIELD_MESSAGES,
+    isPasswordAddress,
     isSsoAddress,
     MIN_PASSWORD_LENGTH,
     memberAddress,
     validateEmailAddress,
     validateUsername,
 } from '@workspace/lib/validation';
-import { isPasswordAddress } from '@workspace/lib/validation/password-address';
 import { Field, FieldLabel } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { LoadingState, SwitchRow } from '@workspace/ui/components/layout/app';
