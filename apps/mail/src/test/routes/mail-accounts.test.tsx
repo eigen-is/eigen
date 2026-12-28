@@ -182,6 +182,7 @@ afterAll(() => {
 const { subjectFromMailAttachment } = await import('@workspace/lib/file-subject');
 const { act, createElement } = await import('react');
 const { useQueryClient } = await import('@tanstack/react-query');
+const { detectPlatform } = await import('@tanstack/react-hotkeys');
 const { handleMailSSEvent } = await import('@workspace/lib/mail');
 const { createMemoryHistory, createRouter, RouterProvider } = await import('@tanstack/react-router');
 const { CommandPaletteProvider } = await import('@workspace/ui/components/layout/app');
@@ -690,11 +691,12 @@ test.each(['Reply', 'Reply all', 'Forward'])('a %s whose message loads after a s
     expect(page.href()).toBe(`/${SALES}/inbox`);
 });
 
+const MOD = detectPlatform() === 'mac' ? { metaKey: true } : { ctrlKey: true };
 const paletteRows = () => [...document.querySelectorAll('[cmdk-item]')].map((row) => row.textContent ?? '');
 const paletteShows = (text: string) => paletteRows().some((row) => row.includes(text));
 async function typeInPalette(text: string) {
     await act(async () => {
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true }));
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', bubbles: true, ...MOD }));
     });
     const input = document.querySelector('[cmdk-input]');
     if (!(input instanceof HTMLInputElement)) throw new Error('no palette');

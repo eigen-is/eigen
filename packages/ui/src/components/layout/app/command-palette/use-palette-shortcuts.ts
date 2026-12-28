@@ -1,19 +1,10 @@
-import { useCommandPalette } from '@workspace/lib/command-palette';
-import { useEffect } from 'react';
+// Opens and closes the command palette on Mod+K, from anywhere on the page, a text field included. The app shell's
+// palette runner calls it, for a signed-in user only.
 
-// Captures Mod+K from anywhere — including inside other inputs. The palette is the
-// project's only Mod+K consumer (verified) so the global capture is safe.
+import { useHotkey } from '@tanstack/react-hotkeys';
+import { useCommandPalette } from '@workspace/lib/command-palette';
+
 export function usePaletteShortcuts(): void {
     const { setOpen } = useCommandPalette();
-    useEffect(() => {
-        const handler = (e: KeyboardEvent) => {
-            const mod = e.metaKey || e.ctrlKey;
-            if (mod && (e.key === 'k' || e.key === 'K')) {
-                e.preventDefault();
-                setOpen((prev) => !prev);
-            }
-        };
-        window.addEventListener('keydown', handler);
-        return () => window.removeEventListener('keydown', handler);
-    }, [setOpen]);
+    useHotkey('Mod+K', () => setOpen((open) => !open));
 }

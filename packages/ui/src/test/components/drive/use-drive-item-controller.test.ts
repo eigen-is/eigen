@@ -89,6 +89,7 @@ test('Delete and Backspace run the row that shows the delete key, even after ano
             key,
             target: list,
             currentTarget: list,
+            nativeEvent: new KeyboardEvent('keydown', { key }),
             preventDefault: () => {},
             stopPropagation: () => {},
         } as unknown as KeyboardEvent<HTMLElement>);

@@ -3,6 +3,8 @@
 // menu, ⌘A selects every row and Esc clears a selection of two or more. The list spreads the returned handleKeyDown on
 // its focusable container, and the hook keeps the focus there while nothing else holds it and no dialog or menu is open.
 
+import { matchesKeyboardEvent } from '@tanstack/react-hotkeys';
+import { SELECT_ALL_HOTKEY } from '@workspace/lib/constants/hotkeys';
 import type { KeyboardEvent, RefObject } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { isKeyboardContextMenu } from '../components/context-menu/use-context-menu';
@@ -179,7 +181,7 @@ export function useKeyboardListNavigation<T>({
         const onControl = e.target instanceof Element && e.target.closest(OWNS_ENTER_AND_SPACE) !== null;
         if (onControl && (e.key === 'Enter' || e.key === ' ')) return;
 
-        if (selection && (e.key === 'a' || e.key === 'A') && (e.metaKey || e.ctrlKey)) {
+        if (selection && matchesKeyboardEvent(e.nativeEvent, SELECT_ALL_HOTKEY)) {
             e.preventDefault();
             selection.selectAll();
             return;

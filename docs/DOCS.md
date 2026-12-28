@@ -652,7 +652,7 @@ Format › Line & paragraph spacing has Google's Single, 1.15, 1.5 and Double, t
 
 All caps and small caps are the `caps` attribute of the `textStyle` mark (`packages/lib/src/docs/eigendoc/nodes/caps.ts`), `'all'` or `'small'`, beside the font's name. The typed letters never change: the editor and every export draw the capitals with CSS, `text-transform: uppercase` and `font-variant-caps: small-caps`. So search, a plain-text copy and toggling caps off all get back what was typed, as with Word's `w:caps` and `w:smallCaps`. One attribute holds both because Word's two properties exclude each other, and where a paste or a docx sets both, all caps wins, as Word draws it. Small caps are written as the longhand, because the `font-variant` shorthand would turn the ligatures the editor switches off back on.
 
-Mod-Shift-A toggles all caps, as in Word. Small caps get no key: Word's Mod-Shift-K reaches the command palette, whose listener takes Mod+K with or without Shift (`use-palette-shortcuts.ts`).
+Mod-Shift-A toggles all caps, as in Word. Small caps get no key. Word's Mod-Shift-K does nothing here: the command palette opens on Mod+K without Shift only.
 
 ## The PDF fakes small caps where the font has none
 
