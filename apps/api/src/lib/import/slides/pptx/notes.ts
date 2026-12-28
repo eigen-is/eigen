@@ -4,6 +4,7 @@
 import { CHARS_PER_UNIT } from '../../../core/budget';
 import type { XmlElement } from '../../../core/xml';
 import { P_NS } from '../../../ooxml/ooxml';
+import { withoutEndLines } from '../text';
 import type { SlideInheritance } from './inherit';
 import { placeholderOf, spTreeOf } from './inherit';
 import { cachedBy, childOf, firstChildOf } from './lookup';
@@ -31,21 +32,4 @@ const pageNotes = cachedBy<null, string>();
 // The page's other placeholders hold the slide's picture, a header, a footer, the date and the slide number.
 function isNotesBody(shape: XmlElement): boolean {
     return placeholderOf(shape)?.type === 'body';
-}
-
-// A paragraph of only spaces or breaks shows as an empty line too.
-function withoutEndLines(html: string): string {
-    let end = html.length;
-    while (html.endsWith('</p>', end)) {
-        const start = html.lastIndexOf('<p>', end - 1);
-        if (
-            html
-                .slice(start, end)
-                .replace(/<[^>]*>/g, '')
-                .trim()
-        )
-            break;
-        end = start;
-    }
-    return html.slice(0, end);
 }

@@ -3,21 +3,18 @@
 
 import { DOCUMENT_FONT } from '@workspace/lib/constants/fonts';
 import type { Extent, VectorFrame } from '@workspace/lib/vector';
-import { DEFAULT_TEXT_BOX_PROPS, slidePtToPx } from '@workspace/lib/vector';
 import { THEME_TYPE, themeXml } from '../../../ooxml/drawingml';
 import { R_NS } from '../../../ooxml/ooxml';
 import type { PackagePart } from '../../../ooxml/opc';
 import { partRelationships, relationshipsXml } from '../../../ooxml/opc';
 import { NOTES_MASTER_TYPE, NOTES_SLIDE_TYPE } from '../../../ooxml/presentationml';
-import { paragraphsOf } from '../text';
+import { NOTES_FONT_SIZE, notesTextBox, paragraphsOf } from '../text';
 import type { Deck } from './package';
 import { COLOR_MAP, GROUP_PROPERTIES, NAMESPACES } from './package';
 import { textBodyXml } from './text';
 
 // The notes page, A4-like and upright, in EMU.
 export const NOTES_PAGE = { cx: 6_858_000, cy: 9_144_000 };
-// PowerPoint's own size for notes, in pt.
-const NOTES_FONT_SIZE = 12;
 
 // `slideSize` is the deck's, whose shape the slide's picture on the page takes.
 export function notesParts(frames: VectorFrame[], slideSize: Extent, deck: Deck): PackagePart[] {
@@ -26,20 +23,11 @@ export function notesParts(frames: VectorFrame[], slideSize: Extent, deck: Deck)
         const part = partRelationships();
         part.relate('notesMaster', '../notesMasters/notesMaster1.xml');
         part.relate('slide', `../slides/slide${i + 1}.xml`);
-        const text = textBodyXml({ deck, part, shapes: 1, ground: undefined }, paragraphsOf(notes), {
-            ...DEFAULT_TEXT_BOX_PROPS,
-            fontFamily: DOCUMENT_FONT,
-            fontSize: slidePtToPx(NOTES_FONT_SIZE, deck.slideWidth),
-            color: '#000000',
-            bold: false,
-            italic: false,
-            underline: false,
-            strike: false,
-            inset: 0,
-            wrap: true,
-            autoFit: false,
-            opacity: 1,
-        });
+        const text = textBodyXml(
+            { deck, part, shapes: 1, ground: undefined },
+            paragraphsOf(notes),
+            notesTextBox(deck.slideWidth),
+        );
         const xml = `<p:notes ${NAMESPACES}><p:cSld>${pageTree('', '', text)}</p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>`;
         return [
             [`ppt/notesSlides/notesSlide${i + 1}.xml`, xml, NOTES_SLIDE_TYPE],

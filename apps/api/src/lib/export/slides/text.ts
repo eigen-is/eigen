@@ -2,9 +2,10 @@
 // stylesheet lays it out, the lengths that stylesheet gives a list and a quote, and the typography around them. Sizes
 // are in the frame's px, which a writer turns into its format's own.
 
+import { DOCUMENT_FONT } from '@workspace/lib/constants/fonts';
 import { isElement } from '@workspace/lib/html';
 import type { TextAlign, VectorTextualElement, VerticalAlign } from '@workspace/lib/vector';
-import { isBordered, isTextBox } from '@workspace/lib/vector';
+import { DEFAULT_TEXT_BOX_PROPS, isBordered, isTextBox, slidePtToPx } from '@workspace/lib/vector';
 import { JSDOM } from 'jsdom';
 import { canvasTextValue } from '../../document/prose-css';
 
@@ -65,6 +66,27 @@ export function textBoxOf(el: VectorTextualElement, opacity: number): TextBox {
         wrap: true,
         autoFit: isTextBox(el) && el.verticalAlign === 'top',
         opacity,
+    };
+}
+
+// PowerPoint's own size for speaker notes, in pt.
+export const NOTES_FONT_SIZE = 12;
+
+// Speaker notes store no look of their own.
+export function notesTextBox(slideWidth: number): TextBox {
+    return {
+        ...DEFAULT_TEXT_BOX_PROPS,
+        fontFamily: DOCUMENT_FONT,
+        fontSize: slidePtToPx(NOTES_FONT_SIZE, slideWidth),
+        color: '#000000',
+        bold: false,
+        italic: false,
+        underline: false,
+        strike: false,
+        inset: 0,
+        wrap: true,
+        autoFit: false,
+        opacity: 1,
     };
 }
 

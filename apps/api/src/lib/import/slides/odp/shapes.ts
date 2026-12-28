@@ -5,7 +5,7 @@
 
 import { truncateText } from '@workspace/lib/validation';
 import type { Box, NewVectorElement, Point } from '@workspace/lib/vector';
-import { normalizeAngle, pointsBounds, TRANSPARENT_COLOR } from '@workspace/lib/vector';
+import { DEG_TO_RAD, normalizeAngle, pointsBounds, TRANSPARENT_COLOR } from '@workspace/lib/vector';
 import { droppedChart } from '../../../charts/file-chart';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
@@ -30,11 +30,12 @@ import type { DrawnShape, Dropped, Figure } from '../elements';
 import { addElement, DROPPED, droppedBox, NO_FILL, pieBetween, shapeElements } from '../elements';
 import { arcCurves, geometriesOf, subpathPen, unitBox } from '../geometry';
 import { customGeometry, HUNDREDTH_MM_PT } from './custom-geometry';
+import { readNotes } from './notes';
 import type { DeckWalk, Decoration } from './package';
 import { isUndisplayed } from './package';
-import { backgroundOf, fillColor, fillOf, pageLook, strokeOf } from './paint';
+import { backgroundOf, fillOf, groundOf, pageLook, shapePaint, strokeOf } from './paint';
 import { svgGeometry, svgSubpaths } from './svg-path';
-import { automaticColor, hasSlideField, textOf } from './text';
+import { automaticColor, hasSlideField, richTextOf } from './text';
 
 // The name LibreOffice and PowerPoint give a page nobody named.
 const DEFAULT_NAME = /^(page|slide)\d+$/i;
@@ -83,7 +84,7 @@ export function readSlide(deck: DeckWalk, page: XmlElement, number: number): Rea
     // The frame: its name, a title of at most 100 characters, weighs nothing besides.
     deck.weight.charge(1);
     const background = backgroundOf(page, deck);
-    const ground = background?.type === 'solid' ? background.color : WHITE;
+    const ground = groundOf(background) ?? WHITE;
     const fields = new Map([
         ['text:page-number', String(number)],
         [
@@ -102,7 +103,7 @@ export function readSlide(deck: DeckWalk, page: XmlElement, number: number): Rea
     return {
         name: truncateText(walk.title || (DEFAULT_NAME.test(name) ? '' : name), SLIDE_NAME_MAX_LENGTH),
         background,
-        notes: '',
+        notes: readNotes(deck, page, fields),
         elements: walk.elements,
     };
 }
@@ -296,27 +297,16 @@ function ellipseOf(shape: XmlElement, mirrored: boolean): Figure {
 
 // `holder` is the element with the shape's text, when that is not the shape.
 function readShape(walk: Walk, shape: XmlElement, { box, skewed }: OnSlide, figure: Figure, holder = shape): void {
-    const { deck, styles, ground, fields } = walk;
+    const { deck, styles, ground } = walk;
     // Counted once for the shape, however many slides show it.
     const lost: Lost = (code) => deck.lost(code, shape);
     const chain = chainOf(styles, shape);
     const outline = 'outline' in figure ? figure.outline : undefined;
     // What the canvas never draws loses nothing: a dropped outline's paint, a path's unpainted part.
     const lostIf = (drawn: boolean): Lost => (drawn ? lost : () => {});
-    const color = fillColor(chain, styles, lostIf('kind' in figure || !!outline?.some((g) => g.filled)));
-    const paint = { fill: fillOf(color), ...strokeOf(chain, styles, deck, holder === shape ? 'solid' : 'none') };
-    const read = textOf(
-        {
-            holder,
-            styles,
-            chain,
-            paragraphStyle: odfAttr(shape, 'draw:text-style-name'),
-            ground: color ?? ground,
-            fields,
-        },
-        deck,
-        lost,
-    );
+    const fill = shapePaint(chain, styles, box, lostIf('kind' in figure || !!outline?.some((g) => g.filled)));
+    const paint = { fill: fillOf(fill), ...strokeOf(chain, styles, deck, holder === shape ? 'solid' : 'none') };
+    const read = readWords(walk, shape, holder, groundOf(fill) ?? ground);
     if (odfAttr(shape, 'presentation:class') === 'title') walk.title ||= read?.line ?? '';
     const painted = paint.fill !== NO_FILL || paint.strokeColor !== TRANSPARENT_COLOR;
     if (skewed && (painted || read)) lost('shapes-simplified');
@@ -332,6 +322,13 @@ function readShape(walk: Walk, shape: XmlElement, { box, skewed }: OnSlide, figu
         text: read?.text,
         textBox: turn === 0 ? undefined : turned(box, turn),
     });
+}
+
+// The text in `holder`, the shape or an element of it, read against the color behind it.
+function readWords({ deck, styles, fields }: Walk, shape: XmlElement, holder: XmlElement, ground: string) {
+    const paragraphStyle = odfAttr(shape, 'draw:text-style-name');
+    const source = { holder, styles, chain: chainOf(styles, shape), paragraphStyle, ground, fields };
+    return richTextOf(source, deck, (code) => deck.lost(code, shape));
 }
 
 // ── Frames ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -407,6 +404,7 @@ function readLine(walk: Walk, shape: XmlElement, name: string): void {
     const chain = chainOf(styles, shape);
     const paint = { fill: NO_FILL, ...strokeOf(chain, styles, deck, 'solid') };
     const ends = [readArrowhead(chain, styles, 'start'), readArrowhead(chain, styles, 'end')];
+    const words = () => readWords(walk, shape, shape, walk.ground)?.text;
     const type = name === 'draw:connector' ? (odfAttr(shape, 'draw:type') ?? 'standard') : 'line';
     if (type === 'line') {
         const [from, to] = [inFrame(deck, start), inFrame(deck, end)];
@@ -414,7 +412,17 @@ function readLine(walk: Walk, shape: XmlElement, name: string): void {
         // LibreOffice draws nothing of a line with no length.
         if (maxX === x && maxY === y) return;
         const box = { x, y, width: maxX - x, height: maxY - y, angle: 0 };
-        if (onSlide(box, deck)) pushShape(walk, shape, { figure: { line: [from, to] }, box, paint, ends });
+        if (!onSlide(box, deck)) return;
+        // The text runs along the line, and its box grows down from it.
+        const width = Math.hypot(box.width, box.height);
+        const along = {
+            x: x + (box.width - width) / 2,
+            y: y + box.height / 2,
+            width,
+            height: 0,
+            angle: normalizeAngle(Math.atan2(to.y - from.y, to.x - from.x) / DEG_TO_RAD),
+        };
+        pushShape(walk, shape, { figure: { line: [from, to] }, box, paint, ends, text: words(), textBox: along });
         return;
     }
     const stored = odfAttr(shape, 'svg:d');
@@ -439,7 +447,7 @@ function readLine(walk: Walk, shape: XmlElement, name: string): void {
     const subpaths = svgSubpaths(route, unitBox({ x: minX, y: minY, width, height }));
     const outline = geometriesOf([{ filled: false, stroked: true, subpaths }], odfWork);
     const figure: Figure = { outline, route: type === 'curve' ? 'curved' : 'bent' };
-    pushShape(walk, shape, { figure, box, paint, ends });
+    pushShape(walk, shape, { figure, box, paint, ends, text: words() });
 }
 
 // PowerPoint states no route, so it is the one a connector takes with nothing around it: across, over and across.
