@@ -76,8 +76,9 @@ export function slideXml(frame: VectorFrame, elements: VectorElement[], number: 
     const fill = picture ?? paintAttributes(under, deck);
     const master = masters.get(fill) ?? `Master${masters.size + 1}`;
     masters.set(fill, master);
-    const name = frame.name ? ` draw:name="${escapeXml(frame.name)}"` : '';
-    return `<draw:page${name} draw:style-name="${style}" draw:master-page-name="${master}">${shapes.join('')}${notesXml(frame, number, deck)}</draw:page>`;
+    // LibreOffice's own name for a slide without one, as PowerPoint refuses a file with two such slides.
+    const name = escapeXml(frame.name || `page${number}`);
+    return `<draw:page draw:name="${name}" draw:style-name="${style}" draw:master-page-name="${master}">${shapes.join('')}${notesXml(frame, number, deck)}</draw:page>`;
 }
 
 // LibreOffice draws a page's background without its opacity, so a color goes out as it shows over the paper.

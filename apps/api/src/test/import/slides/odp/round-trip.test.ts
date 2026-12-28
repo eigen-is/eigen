@@ -14,7 +14,7 @@ import {
     solidFill,
 } from '@workspace/lib/vector';
 import sharp from 'sharp';
-import { MAX_DECOMPRESSED_BYTES } from '../../../../lib/core/zip';
+import { MAX_DECOMPRESSED_BYTES, openZip } from '../../../../lib/core/zip';
 import { toTransferableBuffer } from '../../../../lib/document/transform/protocol';
 import type { PackageMedia } from '../../../../lib/export/export-image';
 import { readOdp } from '../../../../lib/import/slides/odp/from-odp';
@@ -328,6 +328,21 @@ test('the slides keep their order and their backgrounds, and the deck its size',
     const white = { type: 'solid', color: '#ffffff' } as const;
     expect(deck.slides.map(({ background }) => background)).toEqual([blue, white, blue, down]);
     expect(deck.page).toEqual({ slideSize: '16:9', slideWidth: 720 });
+});
+
+// PowerPoint refuses a file in which two slides have no name.
+test('a slide without a name has a number for one in the file, and none after it', () => {
+    const names = ['', 'A & "B"', '', ''];
+    const frames = names.map((name) => ({ name }));
+    const { odp } = writtenDeck([[], [], [], []], [], undefined, frames);
+    const content = openZip(Buffer.from(odp)).read('content.xml')?.toString() ?? '';
+    expect([...content.matchAll(/<draw:page draw:name="([^"]*)"/g)].map(([, name]) => name)).toEqual([
+        'page1',
+        'A &amp; &quot;B&quot;',
+        'page3',
+        'page4',
+    ]);
+    expect(read(odp).slides.map(({ name }) => name)).toEqual(names);
 });
 
 test('a picture behind a slide fills it or fits in it as before, and one that is gone is counted', () => {
