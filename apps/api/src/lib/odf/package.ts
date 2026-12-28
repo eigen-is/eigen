@@ -138,9 +138,10 @@ function settingsXml(settings: Record<string, boolean | string>): string {
         ([name, value]) =>
             `<config:config-item config:name="${name}" config:type="${typeof value}">${value}</config:config-item>`,
     );
-    return odfRoot(
-        'document-settings',
-        ['office', 'config', 'ooo'],
-        `<office:settings><config:config-item-set config:name="ooo:configuration-settings">${items.join('')}</config:config-item-set></office:settings>`,
-    );
+    // The schema takes no empty set.
+    const set =
+        items.length === 0
+            ? ''
+            : `<office:settings><config:config-item-set config:name="ooo:configuration-settings">${items.join('')}</config:config-item-set></office:settings>`;
+    return odfRoot('document-settings', ['office', 'config', 'ooo'], set);
 }
