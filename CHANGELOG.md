@@ -113,6 +113,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Security
 
+- **Sign-in codes for guests** — a guest signs in with six letters, far harder to guess than six digits. A code works for an hour, and asking again within it mails the same code, so either mail works
 - **Forged cursors** — someone with only read access can no longer use a broken cursor to delete other people's new text in Docs, keep a doc from opening, or close the editor in Slides, Vector and Stickies
 - **Forged content in Docs** — someone who can edit a doc can no longer give its text a color, font or link that covers the whole app, or store a broken table, code block or link that keeps others from opening it
 - **Access you took away** — saving the **Share** dialog in Drive, or a calendar's name or color, no longer gives access back to someone removed in another window after you opened it

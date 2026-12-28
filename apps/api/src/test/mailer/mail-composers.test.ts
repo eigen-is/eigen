@@ -135,23 +135,28 @@ describe('composeCollaboratorsEmail', () => {
 
 describe('composeOtpEmail', () => {
     test('a guest code, with the domain-bound trailer that pins iOS AutoFill to this site', () => {
-        const mail = composeOtpEmail('guest@example.com', '654321', 'Acme', 'acme.example.com');
-        expect(mail.subject).toBe('Your guest access code');
+        const mail = composeOtpEmail('guest@example.com', 'RTFWWQ', 'Acme & Sons', 'acme.example.com');
+        expect(mail.subject).toBe('Your Eigen sign-in code is RTFWWQ');
         expect(mail.to).toEqual([{ name: '', address: 'guest@example.com' }]);
-        expect(mail.text).toStartWith('Use the code below to access your shared documents: 654321\n');
-        expect(mail.text).toContain('shared documents');
-        expect(mail.text).toContain('only the newest works');
-        expect(mail.html).toContain('only the newest works');
-        expect(mail.html).toContain('654321');
-        expect(mail.text).toContain('@acme.example.com #654321');
-        // Branded shell: footer line carries org name
-        expect(mail.html).toContain('Acme');
+        expect(mail.text).toBe(
+            [
+                "Here's your sign-in code",
+                'Copy and paste the code below to sign in to Acme & Sons and open what was shared with you.',
+                'RTFWWQ',
+                'The code works for 1 hour.',
+                "Didn't ask for a code? You can ignore this mail.",
+                '@acme.example.com #RTFWWQ',
+            ].join('\n\n'),
+        );
+        expect(mail.html).toContain('sign in to Acme &amp; Sons and open');
+        expect(mail.html).toContain('>RTFWWQ<');
+        expect(mail.html).toContain('The code works for 1 hour.');
     });
 
     test('omits domain trailer when running on localhost', () => {
-        const mail = composeOtpEmail('a@b.test', '111111', 'Acme', 'localhost');
+        const mail = composeOtpEmail('a@b.test', 'RTFWWQ', 'Acme', 'localhost');
         expect(mail.text).not.toContain('@localhost');
-        expect(mail.text).not.toContain('#111111');
+        expect(mail.text).not.toContain('#RTFWWQ');
     });
 });
 

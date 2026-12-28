@@ -12,7 +12,7 @@ import { getHome } from '../../lib/home';
 import { reconcileShares } from '../../lib/share';
 import { getEntriesForTarget } from '../../lib/share/registry';
 import { getUserByEmail } from '../../lib/user';
-import { mailing } from '../mail-test-helpers';
+import { guestCodeIn, mailing } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
 import {
     addMember,
@@ -29,7 +29,7 @@ import {
     freshUser,
     getTestContext,
 } from '../setup';
-import { findOrFail, present } from '../wait-test-helpers';
+import { findOrFail } from '../wait-test-helpers';
 
 describe('Share Registry', () => {
     let ctx: TestContext;
@@ -345,8 +345,7 @@ describe('Share Registry', () => {
                     );
                     expect(otpRes.status).toBe(200);
 
-                    const otp = present(mailsTo(guestEmail)[0], 'the code mail').text.match(/\b(\d{6})\b/)?.[1];
-                    if (!otp) throw new Error('OTP not found in email body');
+                    const otp = guestCodeIn(mailsTo(guestEmail)[0]);
 
                     const verifyRes = await ctx.app.handle(
                         new Request('http://localhost/guest-auth/verify-otp', {

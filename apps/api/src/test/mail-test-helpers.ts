@@ -19,7 +19,7 @@ import * as mailer from '../lib/mailer/mailer';
 import type { SSECollector } from './setup';
 import { assertJson, sendJson } from './setup';
 import { TEST_DATA_DIR } from './test-env';
-import { findOrFail } from './wait-test-helpers';
+import { findOrFail, present } from './wait-test-helpers';
 
 // One spelling of the mail layout for every mail test that reaches past the API and touches the files.
 export const mailRootOf = (ownerId: string) => join(homeDirUnder(TEST_DATA_DIR, ownerId), 'eigen.mail');
@@ -177,3 +177,8 @@ export type CaughtMail = {
     sent: () => OutboundMail[];
     to: (address: string) => OutboundMail[];
 };
+
+// The code a guest's code mail carries.
+export function guestCodeIn(mail: OutboundMail | undefined): string {
+    return present(mail?.text.match(/\b[A-Z]{6}\b/)?.[0], `a code in the mail: ${mail?.text}`);
+}

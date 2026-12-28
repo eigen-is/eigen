@@ -7,7 +7,7 @@ import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getPublicConfig, updateServerConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import { getUserByEmail } from '../../lib/user';
-import { mailing } from '../mail-test-helpers';
+import { guestCodeIn, mailing } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
 import { assertJson, authedRequest, extractSessionToken, getTestContext, removeMember } from '../setup';
 import { eventually, present } from '../wait-test-helpers';
@@ -149,7 +149,7 @@ describe('a new user joins the default team', () => {
                     }),
                 );
                 expect(requested.status).toBe(200);
-                const otp = to(email)[0]?.text.match(/\b(\d{6})\b/)?.[1];
+                const otp = guestCodeIn(to(email)[0]);
                 const verified = await ctx.app.handle(
                     new Request('http://localhost/guest-auth/verify-otp', {
                         method: 'POST',

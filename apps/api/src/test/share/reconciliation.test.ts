@@ -12,7 +12,7 @@ import { addRegistryEntry } from '../../lib/share/registry';
 import type { User } from '../../lib/user';
 import { getUserByEmail, getUserById } from '../../lib/user';
 import * as userRows from '../../lib/user/user';
-import { mailing } from '../mail-test-helpers';
+import { guestCodeIn, mailing } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
@@ -123,9 +123,8 @@ describe('share reconciliation', () => {
 
         const otp = await mailing(async ({ sent }) => {
             await requestOtp(email, '192.0.2.71');
-            return sent()[0]?.text.match(/\b(\d{6})\b/)?.[1];
+            return guestCodeIn(sent()[0]);
         });
-        if (!otp) throw new Error('no code in the mail');
         const signIn = await verifyOtpAndSignIn(email, otp, { ip: '192.0.2.71', browser: null });
         const sessionToken = extractSessionToken(signIn.headers);
         const guest = present(await getUserByEmail(email), 'the guest');

@@ -1,5 +1,5 @@
 // The limits on guest sign-in codes. Asking for a code costs a slot per email and per IP for an hour, so open
-// signup cannot be used to mail codes to anyone without end, and each code gets a fixed number of guesses. A
+// signup cannot be used to mail codes to anyone without end, and each request brings a fixed number of guesses. A
 // successful sign-in hands back its email's slots, and the network's slots of the codes that email asked for from
 // there. The state lives in this process, which is enough while Eigen runs one API process.
 
@@ -15,7 +15,7 @@ const emailRequests = new WindowLimiter(WINDOW_MS, MAX_OTP_REQUESTS_PER_EMAIL);
 const ipRequests = new WindowLimiter(WINDOW_MS, MAX_OTP_REQUESTS_PER_IP);
 // Never checked, only counted: how many of an IP's hits a sign-in by one of its emails hands back.
 const ipEmailRequests = new WindowLimiter(WINDOW_MS, MAX_OTP_REQUESTS_PER_EMAIL);
-// The window outlasts a code, and a new code resets its email, so the count is per code.
+// A request starts both the count and the code's hour anew, so no guess ages out while its code lives.
 const guesses = new WindowLimiter(WINDOW_MS, MAX_OTP_GUESSES);
 
 export function checkOtpRateLimit(email: string, ip: string): void {
@@ -32,7 +32,7 @@ export function refundOtpRequests(email: string, ip: string): void {
     ipRequests.release(ip, ipEmailRequests.release(`${ip} ${email}`));
 }
 
-// Counts one guess against the email's live code; false once the code is out of guesses.
+// Counts one guess against the email's live code; false once it is out of guesses.
 export function countOtpGuess(email: string): boolean {
     return guesses.take(email);
 }
