@@ -8,7 +8,6 @@ import {
     REFERENCE_ROW_COUNT,
     SHEET_DEFAULT_COL_WIDTH,
     SHEET_DEFAULT_ROW_HEIGHT,
-    sheetFloatingBox,
 } from '@workspace/lib/sheets';
 import type { ChartRecord, ImageRecord, SheetContent } from '@workspace/lib/sheets/ops';
 import { generateKeyBetween, normalizeAngle } from '@workspace/lib/vector';
@@ -37,6 +36,7 @@ import type { OoxmlPackage, Relationship } from '../../../ooxml/opc';
 import { relTarget } from '../../../ooxml/opc';
 import type { MediaPart } from '../../media';
 import { pictureMediaPart } from '../../office-media';
+import { floatingBox, linesLength } from '../floating';
 
 export type Drawing = {
     // The sheet whose records the drawing's charts and pictures join, its lines and default sizes read.
@@ -286,24 +286,4 @@ function anchorBox(
     }
     if (kind === 'oneCellAnchor') return from && size && floatingBox({ ...point(from), ...size });
     return position && size && floatingBox({ ...position, ...size });
-}
-
-// The laid-out pixels of the first `count` lines, a hidden one none and one without a size the default.
-function linesLength(lines: SheetContent['rows'], fallback: number, count: number): number {
-    let length = count * fallback;
-    for (const [[first, last], { size, hidden }] of lines) {
-        if (first >= count) break;
-        length += (Math.min(last, count - 1) - first + 1) * ((hidden ? 0 : (size ?? fallback)) - fallback);
-    }
-    return length;
-}
-
-// Rounded to whole px and held on the grid by sheetFloatingBox, the clamp every sheet writer uses.
-function floatingBox({ x, y, width, height }: Box): Box {
-    return sheetFloatingBox({
-        x: Math.round(x),
-        y: Math.round(y),
-        width: Math.round(width),
-        height: Math.round(height),
-    });
 }
