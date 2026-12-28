@@ -1,5 +1,5 @@
 // A mouse drags a slide in the rail at once, and a finger only after a hold, so a swipe scrolls. A held slide let go in
-// place opens its menu. Real scrolling and a menu that stays open after the finger leaves are proven in a browser.
+// place opens its menu. Real scrolling and a menu that stays open after the finger leaves need a browser.
 import { afterEach, describe, expect, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { SlideSize, VectorFrame } from '@workspace/lib/vector';
@@ -20,6 +20,8 @@ const deck = (size: SlideSize): VectorFrame[] =>
 let moves: { id: string; afterId: string | null }[] = [];
 let unmount = async () => {};
 afterEach(async () => {
+    // Cancels a drag the test left running, which listens on in the document and would drop its slide in the next test.
+    await send(window, new Event('resize'));
     await unmount();
     moves = [];
 });
