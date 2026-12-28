@@ -14,6 +14,8 @@ import { writeZip } from '../core/zip';
 import type { OdfPrefix } from './odf';
 import { namespaceDeclarations, odfAttr, odfChild, odfChildren, parseOdf } from './odf';
 
+const XML_DECLARATION = '<?xml version="1.0" encoding="UTF-8"?>\n';
+
 // The version of the standard whose features the writers use, and whose schema their files meet.
 const ODF_VERSION = '1.3';
 
@@ -28,6 +30,11 @@ const DOCUMENT_KINDS: ReadonlyMap<string, string> = new Map([
 
 // Longer than any type's name.
 const MAX_MIMETYPE_BYTES = 256;
+
+// The objects a writer knows, by the type the manifest gives their folder.
+const OBJECT_TYPES = { chart: 'application/vnd.oasis.opendocument.chart' } as const;
+
+export type ObjectKind = keyof typeof OBJECT_TYPES;
 
 // The format's words for an encrypted file, which name the application that removes the password, and for one past the
 // budget.
@@ -76,6 +83,23 @@ export function odfRootStart(local: string, prefixes: readonly OdfPrefix[]): str
 // A picture's type is known by its extension; any other file states its own.
 export type OdfPackageFile = ZipWriteEntry & { type?: string };
 
+// Excel and PowerPoint for the web leave out an object without a styles.xml, though it has nothing to say.
+const OBJECT_STYLES = odfRoot('document-styles', ['office'], '<office:styles/>');
+
+// The entries of one object: its folder, which the manifest gives the object's type, its content and its styles.
+const OBJECT_ENTRIES = 3;
+
+// Adds an object to `files`, which holds the package's objects alone, and returns the draw:object that shows it.
+export function addObject(files: OdfPackageFile[], kind: ObjectKind, content: string): string {
+    const folder = `Object ${files.length / OBJECT_ENTRIES + 1}`;
+    files.push(
+        { name: `${folder}/`, data: '', type: OBJECT_TYPES[kind] },
+        { name: `${folder}/content.xml`, data: `${XML_DECLARATION}${content}`, type: 'text/xml' },
+        { name: `${folder}/styles.xml`, data: `${XML_DECLARATION}${OBJECT_STYLES}`, type: 'text/xml' },
+    );
+    return `<draw:object xlink:href="./${folder}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>`;
+}
+
 type OdfFile = {
     mimetype: string;
     title: string;
@@ -119,7 +143,7 @@ export function writePackage({ mimetype, title, content, styles, settings, files
 }
 
 function* withDeclaration(xml: ZipWriteEntry['data']): Generator<Uint8Array | string> {
-    yield '<?xml version="1.0" encoding="UTF-8"?>\n';
+    yield XML_DECLARATION;
     if (typeof xml === 'function') yield* xml();
     else yield xml;
 }
