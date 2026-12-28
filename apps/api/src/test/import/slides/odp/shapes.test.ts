@@ -1,0 +1,327 @@
+import { describe, expect, test } from 'bun:test';
+import type { NewVectorElement } from '@workspace/lib/vector';
+import { solidFill } from '@workspace/lib/vector';
+import type { OdpParts } from '../../../fixtures/odp';
+import { at, graphic, p, readParts } from '../../../fixtures/odp';
+import { PIXEL_PNG } from '../../../fixtures/pptx';
+
+const AUTOMATIC = [
+    graphic('Red', 'draw:fill="solid" draw:fill-color="#ff0000" draw:stroke="none"'),
+    graphic('Bare', 'draw:fill="none" draw:stroke="none"'),
+    graphic('Line', 'draw:fill="none" draw:stroke="solid" svg:stroke-width="2pt" svg:stroke-color="#0000ff"'),
+    graphic('Head', 'svg:stroke-width="2pt" svg:stroke-color="#0000ff" draw:marker-end="Arrow"'),
+].join('');
+const COMMON = '<draw:marker draw:name="Arrow" svg:viewBox="0 0 20 30" svg:d="m10 0-10 30h20z"/>';
+const BOX = at(100, 50, 200, 100);
+// In px, two to a point.
+const PLACE = { x: 200, y: 100, width: 400, height: 200, angle: 0 };
+
+function read(shapes: string, parts: OdpParts = {}) {
+    const { slides, warnings } = readParts({ shapes, automatic: AUTOMATIC, common: COMMON, ...parts });
+    return { elements: slides[0].elements, warnings };
+}
+const elementsOf = (shapes: string) => read(shapes).elements;
+const lossesOf = (shapes: string, parts?: OdpParts) =>
+    read(shapes, parts).warnings.map((warning) => ('count' in warning ? `${warning.code} ${warning.count}` : ''));
+
+const custom = (geometry: string, { place = BOX, style = 'Red', text = '' } = {}) =>
+    `<draw:custom-shape draw:style-name="${style}" ${place}>${text}<draw:enhanced-geometry ${geometry}</draw:custom-shape>`;
+const path = (d: string, attributes = '') =>
+    custom(`svg:viewBox="0 0 100 100" draw:type="non-primitive" draw:enhanced-path="${d}" ${attributes}/>`);
+
+describe('a shape Eigen has a kind for is of that kind', () => {
+    test.each<[string, string, NewVectorElement]>([
+        ['a rectangle', custom('draw:type="rectangle"/>'), { type: 'rectangle', corners: 'straight' }],
+        ['a rounded one', custom('draw:type="round-rectangle"/>'), { type: 'rectangle', corners: 'curved' }],
+        ['an ellipse', custom('draw:type="ellipse"/>'), { type: 'ellipse' }],
+        ['a diamond', custom('draw:type="diamond"/>'), { type: 'diamond', corners: 'straight' }],
+        ["PowerPoint's own name", custom('draw:type="ooxml-roundRect"/>'), { type: 'rectangle', corners: 'curved' }],
+        [
+            'a rectangle nobody named',
+            path('M 0 0 L 100 0 L 100 100 L 0 100 Z N'),
+            { type: 'rectangle', corners: 'straight' },
+        ],
+        ['a plain one', `<draw:rect draw:style-name="Red" ${BOX}/>`, { type: 'rectangle', corners: 'straight' }],
+        [
+            'a plain rounded one',
+            `<draw:rect draw:style-name="Red" ${BOX} draw:corner-radius="1cm"/>`,
+            { type: 'rectangle', corners: 'curved' },
+        ],
+        ['a plain ellipse', `<draw:ellipse draw:style-name="Red" ${BOX}/>`, { type: 'ellipse' }],
+        [
+            // Counted against the clock from three o'clock, where Eigen counts with it.
+            'a slice of one',
+            `<draw:ellipse draw:style-name="Red" ${BOX} draw:kind="section" draw:start-angle="0" draw:end-angle="90"/>`,
+            { type: 'pie', startAngle: 270, sweepAngle: 90 },
+        ],
+    ])('%s', (_name, shape, kind) => {
+        const { elements, warnings } = read(shape);
+        expect(elements).toEqual([
+            {
+                ...PLACE,
+                ...kind,
+                fill: solidFill('#ff0000'),
+                strokeColor: 'transparent',
+                ...(elements[0].strokeWidth !== undefined && { strokeWidth: elements[0].strokeWidth }),
+                ...(elements[0].strokeStyle !== undefined && { strokeStyle: elements[0].strokeStyle }),
+            },
+        ]);
+        expect(warnings).toEqual([]);
+    });
+});
+
+describe('any other shape is the path it draws', () => {
+    test.each([
+        ['a triangle', path('M 50 0 L 100 100 0 100 Z N'), 'M 0.5 0 L 1 1 L 0 1 Z'],
+        [
+            'a view box that starts elsewhere',
+            `${polygon('-10 10 20 20', '-10,10 10,10 0,30')}`,
+            'M 0 0 L 1 0 L 0.5 1 Z',
+        ],
+        [
+            'an SVG path in short relative commands',
+            `<draw:path draw:style-name="Red" ${BOX} svg:viewBox="0 0 10 10" svg:d="m5 0 5 5h-10z"/>`,
+            'M 0.5 0 L 1 0.5 L 0 0.5 Z',
+        ],
+        [
+            'formulas, modifiers and the names of its sides',
+            custom(
+                'svg:viewBox="0 0 100 100" draw:modifiers="25" draw:enhanced-path="M ?f0 0 L right ?f1 0 bottom Z N"><draw:equation draw:name="f0" draw:formula="$0*2"/><draw:equation draw:name="f1" draw:formula="if(?f0-50,1,max(?f0,80)/2)"/></draw:enhanced-geometry>',
+            ).replace('/></draw:custom-shape>', '</draw:custom-shape>'),
+            'M 0.5 0 L 1 0.4 L 0 1 Z',
+        ],
+        ['mirrored', path('M 0 0 L 100 0 0 50 Z N', 'draw:mirror-horizontal="true"'), 'M 1 0.5 L 0 0 L 1 0 Z'],
+        [
+            "LibreOffice's own copy of a PowerPoint path before the standard one",
+            path('M 0 0 L 9 9 N', 'drawooo:enhanced-path="M 0 0 L 100 0 0 100 Z N"'),
+            'M 0 0 L 1 0 L 0 1 Z',
+        ],
+    ])('%s', (_name, shape, d) => {
+        const { elements, warnings } = read(shape);
+        expect(elements).toMatchObject([{ ...PLACE, type: 'path', path: d, closed: true, fill: solidFill('#ff0000') }]);
+        expect(warnings).toEqual([]);
+    });
+
+    function polygon(viewBox: string, points: string) {
+        return `<draw:polygon draw:style-name="Red" ${BOX} svg:viewBox="${viewBox}" draw:points="${points}"/>`;
+    }
+
+    // Each half an ellipse of the whole box, over its top, from the left to the right.
+    test.each([
+        ['W', 'W 0 0 100 100 0 50 100 50'],
+        ['V, which moves first', 'M 7 7 V 0 0 100 100 0 50 100 50'],
+        ['T', 'T 50 50 50 50 180 360'],
+        ['G', 'M 0 50 G 50 50 180 180'],
+        ['X, two quarters', 'M 0 50 Y 50 0 X 100 50'],
+    ])('an arc by %s', (_name, d) => {
+        expect(elementsOf(path(`${d} N`))).toMatchObject([
+            { path: 'M 0 0.5 C 0 0.2239 0.2239 0 0.5 0 C 0.7761 0 1 0.2239 1 0.5 Z' },
+        ]);
+    });
+
+    test('corners keep their size where the shape is stretched, and what names a far side follows it', () => {
+        const [shape] = elementsOf(
+            path(
+                'M 0 0 L 100 10 right bottom 10 100 Z N',
+                'draw:path-stretchpoint-x="50" draw:path-stretchpoint-y="50"',
+            ),
+        );
+        // Twice as wide as high, so ten units are a twentieth of its width.
+        expect(shape).toMatchObject({ path: 'M 0 0 L 1 0.1 L 1 1 L 0.05 1 Z' });
+    });
+
+    test('a path that is not filled only draws its line', () => {
+        const shape = custom('svg:viewBox="0 0 10 10" draw:enhanced-path="F M 0 0 L 10 10 N"/>', { style: 'Line' });
+        expect(elementsOf(shape)).toMatchObject([{ path: 'M 0 0 L 1 1', closed: false, strokeColor: '#0000ff' }]);
+    });
+
+    test('two paths of a shape are two elements, the darker one darker', () => {
+        const shapes = elementsOf(path('M 0 0 L 100 0 0 100 Z N I M 100 100 L 100 0 0 100 Z N'));
+        expect(shapes.map(({ fill }) => fill)).toEqual([solidFill('#ff0000'), solidFill('#cc0000')]);
+    });
+});
+
+describe('a turned or mirrored shape', () => {
+    const half = Math.PI / 6;
+    // LibreOffice turns about the corner of the page and then moves, and its angles go against the clock.
+    const place = `svg:width="200pt" svg:height="100pt" draw:transform="rotate (${-half}) translate (100pt 50pt)"`;
+
+    test('turns about its center', () => {
+        const [shape] = elementsOf(custom('draw:type="rectangle"/>', { place }));
+        const [cos, sin] = [Math.cos(half), Math.sin(half)];
+        expect(shape.angle).toBeCloseTo(30, 6);
+        expect([Number(shape.x) + 200, Number(shape.y) + 100].map((n) => Math.round(n * 1000))).toEqual(
+            [200 + 200 * cos - 100 * sin, 100 + 200 * sin + 100 * cos].map((n) => Math.round(n * 1000)),
+        );
+    });
+
+    test.each([
+        ['one way turns the other way', 'draw:mirror-horizontal="true"', 330],
+        ['both ways turns as it says', 'draw:mirror-horizontal="true" draw:mirror-vertical="true"', 30],
+    ])('mirrored %s, as LibreOffice draws it', (_name, mirror, angle) => {
+        const [shape] = elementsOf(custom(`draw:type="rectangle" ${mirror}/>`, { place }));
+        expect(shape.angle).toBeCloseTo(angle, 6);
+    });
+});
+
+describe('text in a shape', () => {
+    test('is held by a kind and by a path of one piece', () => {
+        const text = p('Hi');
+        const [box, star] = elementsOf(
+            custom('draw:type="ellipse"/>', { text }) +
+                custom('svg:viewBox="0 0 9 9" draw:enhanced-path="M 0 0 L 9 0 0 9 Z N"/>', { text }),
+        );
+        expect(box).toMatchObject({ type: 'ellipse', html: '<p>Hi</p>' });
+        expect(star).toMatchObject({ type: 'path', html: '<p>Hi</p>' });
+    });
+
+    test('lies over a shape of several paths', () => {
+        const d = 'M 0 0 L 9 0 0 9 Z N M 9 9 L 9 0 0 9 Z N';
+        const shapes = elementsOf(custom(`svg:viewBox="0 0 9 9" draw:enhanced-path="${d}"/>`, { text: p('Hi') }));
+        expect(shapes.map(({ type }) => type)).toEqual(['path', 'path', 'rectangle']);
+        expect(shapes[2]).toMatchObject({ html: '<p>Hi</p>', fill: solidFill('transparent'), autoFit: true });
+    });
+
+    test('in a frame is a text box, and an empty frame nothing', () => {
+        const frame = (inner: string) =>
+            `<draw:frame draw:style-name="Bare" ${BOX}><draw:text-box>${inner}</draw:text-box></draw:frame>`;
+        const [box, ...rest] = elementsOf(frame(p('Hi')) + frame(p('')));
+        expect(box).toMatchObject({ ...PLACE, type: 'rectangle', autoFit: true, html: '<p>Hi</p>' });
+        expect(rest).toEqual([]);
+    });
+
+    test('set along a path is kept as text, and counted', () => {
+        const shape = custom('draw:type="fontwork-wave" draw:text-path="true"/>', { text: p('Wave') });
+        expect(elementsOf(shape)).toMatchObject([{ type: 'rectangle', html: '<p>Wave</p>' }]);
+        expect(lossesOf(shape)).toEqual(['shapes-simplified 1']);
+    });
+});
+
+describe('a line', () => {
+    const line = (style: string, ends = 'svg:x1="100pt" svg:y1="50pt" svg:x2="300pt" svg:y2="150pt"', name = 'line') =>
+        `<draw:${name} draw:style-name="${style}" ${ends}/>`;
+
+    test('is a line, and an arrow where it has a head', () => {
+        const place = { ...PLACE, points: '[[0,0],[400,200]]', strokeColor: '#0000ff', strokeWidth: 4 };
+        expect(elementsOf(line('Line') + line('Head'))).toMatchObject([
+            { ...place, type: 'line' },
+            { ...place, type: 'arrow', startArrowhead: 'none', endArrowhead: 'triangle' },
+        ]);
+    });
+
+    test('of no length, or drawn in nothing, is not there', () => {
+        const ends = 'svg:x1="9pt" svg:y1="9pt" svg:x2="9pt" svg:y2="9pt"';
+        expect(elementsOf(line('Line', ends) + line('Bare'))).toEqual([]);
+    });
+
+    test('a connector runs where the file says, whatever it is attached to', () => {
+        // In hundredths of a millimeter, where a point is 35.28.
+        const route = 'draw:start-shape="gone" svg:d="M0 0h3528v3528h3528" svg:viewBox="0 0 7056 3528"';
+        const ends = 'svg:x1="100pt" svg:y1="50pt" svg:x2="300pt" svg:y2="150pt"';
+        const [arrow] = elementsOf(line('Head', `${ends} ${route}`, 'connector'));
+        expect(arrow).toMatchObject({ type: 'arrow', elbow: true, endArrowhead: 'triangle' });
+        const points: number[][] = JSON.parse(String('points' in arrow ? arrow.points : ''));
+        expect(points.map((point) => point.map(Math.round))).toEqual([
+            [0, 0],
+            [200, 0],
+            [200, 200],
+            [400, 200],
+        ]);
+    });
+
+    test('a connector that says no route goes across, over and across', () => {
+        const [arrow] = elementsOf(line('Head', undefined, 'connector'));
+        expect(arrow).toMatchObject({ points: '[[0,0],[200,0],[200,200],[400,200]]' });
+    });
+});
+
+describe('groups', () => {
+    const rect = `<draw:rect draw:style-name="Red" ${BOX}/>`;
+
+    test('fall apart into their shapes, each where it says it is', () => {
+        const elements = elementsOf(`<draw:g><draw:g>${rect}</draw:g><draw:a>${rect}</draw:a></draw:g>`);
+        expect(elements).toMatchObject([PLACE, PLACE]);
+    });
+
+    test('nested past what any program makes are refused', () => {
+        const nested = (depth: number) => `${'<draw:g>'.repeat(depth)}${rect}${'</draw:g>'.repeat(depth)}`;
+        expect(elementsOf(nested(32)).length).toBe(1);
+        expect(() => elementsOf(nested(33))).toThrow('This presentation is too large to import');
+    });
+});
+
+describe('a picture', () => {
+    const files = [{ name: 'Pictures/a.png', data: PIXEL_PNG }];
+    const picture = (href: string, style = 'Bare') =>
+        `<draw:frame draw:style-name="${style}" ${BOX}><draw:image xlink:href="${href}"/></draw:frame>`;
+
+    test('is one, stored once however often it is shown', () => {
+        const { slides, media, warnings } = readParts({
+            shapes: picture('Pictures/a.png').repeat(2),
+            automatic: AUTOMATIC,
+            files,
+        });
+        expect(media.map(({ contentType }) => contentType)).toEqual(['image/png']);
+        const image = { ...PLACE, type: 'image', mediaName: media[0].name, crop: '', flipH: false, opacity: 100 };
+        expect(slides[0].elements).toMatchObject([image, image]);
+        expect(warnings).toEqual([]);
+    });
+
+    test.each([
+        ['outside the file', 'https://eigen.test/a.png'],
+        ['on the server', '/etc/a.png'],
+        ['above the file', '../a.png'],
+        ['missing', 'Pictures/b.png'],
+        ['of a type no browser draws', 'Pictures/a.wmf'],
+    ])('%s leaves a box that says so', (_name, href) => {
+        const shape = picture(href);
+        expect(read(shape, { files }).elements).toMatchObject([{ ...PLACE, html: '<p>Picture not imported</p>' }]);
+        expect(lossesOf(shape, { files })).toEqual(['images-dropped 1']);
+    });
+});
+
+describe('what Eigen has no element for leaves a box that says what was there', () => {
+    const frame = (inner: string) => `<draw:frame draw:style-name="Bare" ${BOX}>${inner}</draw:frame>`;
+    const image = '<draw:image xlink:href="Pictures/a.png"/>';
+    const manifest =
+        '<manifest:file-entry manifest:full-path="Object 1/" manifest:media-type="application/vnd.oasis.opendocument.chart"/>';
+
+    test.each([
+        ['a table', frame(`<table:table/>${image}`), 'Table not imported', 'tables-dropped 1'],
+        ['a chart', frame(`<draw:object xlink:href="./Object 1"/>${image}`), 'Chart not imported', 'charts-dropped 1'],
+        [
+            'any other object',
+            frame(`<draw:object xlink:href="./Object 2"/>${image}`),
+            'Embedded object not imported',
+            'objects-dropped 1',
+        ],
+        ['a form field', `<draw:control ${BOX}/>`, 'Object not imported', 'objects-dropped 1'],
+    ])('%s', (_name, shape, label, loss) => {
+        expect(read(shape, { manifest }).elements).toMatchObject([{ ...PLACE, html: `<p>${label}</p>` }]);
+        expect(lossesOf(shape, { manifest })).toEqual([loss]);
+    });
+});
+
+test('a size that is no size, or none at all, is no shape', () => {
+    const sizes = ['NaNpt', 'INFpt', '0pt', '-5pt', '5', ''];
+    const shapes = sizes.map(
+        (size) => `<draw:rect draw:style-name="Red" svg:x="1pt" svg:y="1pt" svg:width="${size}" svg:height="${size}"/>`,
+    );
+    const { elements, warnings } = read(shapes.join(''));
+    expect(elements).toEqual([]);
+    expect(warnings).toEqual([]);
+});
+
+test('a gradient, a hatch and a picture inside a shape are plain or gone, and counted', () => {
+    const automatic = [
+        graphic('G', 'draw:fill="gradient" draw:fill-gradient-name="g" draw:stroke="none"'),
+        graphic('B', 'draw:fill="bitmap" draw:fill-image-name="b" draw:stroke="solid"'),
+    ].join('');
+    const common = '<draw:gradient draw:name="g" draw:start-color="#112233" draw:end-color="#ffffff"/>';
+    const shapes = `<draw:rect draw:style-name="G" ${BOX}/><draw:rect draw:style-name="B" ${BOX}/>`;
+    expect(read(shapes, { automatic, common }).elements.map(({ fill }) => fill)).toEqual([
+        solidFill('#112233'),
+        solidFill('transparent'),
+    ]);
+    expect(lossesOf(shapes, { automatic, common })).toEqual(['fills-simplified 1', 'images-dropped 1']);
+});

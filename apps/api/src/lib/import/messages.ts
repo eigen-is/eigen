@@ -36,6 +36,12 @@ export const IMPORT_MESSAGES: Record<ImportFormat, { tooLarge: string; invalid: 
         passwordProtected:
             'This presentation is password-protected. Remove the password in PowerPoint and import it again.',
     },
+    odp: {
+        tooLarge: 'This presentation is too large to import',
+        invalid: 'Not a valid odp file',
+        passwordProtected:
+            'This presentation is password-protected. Remove the password in LibreOffice and import it again.',
+    },
 };
 
 // The refusals only a spreadsheet has: a row or column past the grid, or more cells than the cap, and more text in

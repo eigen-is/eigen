@@ -14,13 +14,13 @@ import type { SlidesImportJob } from '../../../lib/document/transform/protocol';
 import { toTransferableBuffer } from '../../../lib/document/transform/protocol';
 import { runImportToSlidesUpdate } from '../../../lib/document/transform/run-transform';
 import { presetGeometry } from '../../../lib/import/slides/pptx/preset-geometry';
-import { importPptxToSlidesUpdate } from '../../../lib/import/slides/transform';
+import { importToSlidesUpdate } from '../../../lib/import/slides/transform';
 import { box, buildPptx, cxn, graphicFrame, PIXEL_PNG, PX, para, pic, rel, solid, sp, xfrm } from '../../fixtures/pptx';
 import { rejectionOf } from '../../rejection-test-helpers';
 
 // pptx bytes → the transform's update → the deck writer: what a deck holds after a Convert and after an Import.
 
-const JOB = { maxMediaBytes: 35 * 1024 * 1024 };
+const JOB = { sourceFormat: 'pptx' as const, maxMediaBytes: 35 * 1024 * 1024 };
 
 const PPTX = buildPptx({
     masters: [
@@ -55,7 +55,7 @@ const byFrame = (elements: VectorElement[], frameId: string) => elements.filter(
 
 describe('a pptx converted to a deck', () => {
     test('holds its slides as frames and its shapes as validated elements, the master beneath', () => {
-        const { update, images, warnings } = importPptxToSlidesUpdate(toTransferableBuffer(PPTX), JOB);
+        const { update, images, warnings } = importToSlidesUpdate(toTransferableBuffer(PPTX), JOB);
         const doc = new Y.Doc();
         replaceSlidesInYjs(doc, readSlidesUpdate(new Uint8Array(update)));
         const scene = readVectorFromDoc(doc);
@@ -119,9 +119,7 @@ describe('a pptx converted to a deck', () => {
                 sldSz: `<p:sldSz cx="${cx}" cy="${cy}"/>`,
                 slides: [{ shapes: sp({ xfrm: xfrm(0, 0, cx, cy), spPr: solid('FF0000') }) }],
             });
-            const { update } = importPptxToSlidesUpdate(toTransferableBuffer(pptx), {
-                maxMediaBytes: JOB.maxMediaBytes,
-            });
+            const { update } = importToSlidesUpdate(toTransferableBuffer(pptx), JOB);
             const doc = new Y.Doc();
             replaceSlidesInYjs(doc, readSlidesUpdate(new Uint8Array(update)));
             expect(doc.getMap('meta').get('background')).toBe(DEFAULT_SCENE_META.background);
@@ -152,7 +150,7 @@ describe('a pptx converted to a deck', () => {
         const wide = buildPptx({
             slides: [{ shapes: sp({ xfrm: xfrm(0, 0, 12192000, 6858000), spPr: solid('FF0000') }) }],
         });
-        const { update } = importPptxToSlidesUpdate(toTransferableBuffer(wide), {
+        const { update } = importToSlidesUpdate(toTransferableBuffer(wide), {
             ...JOB,
             deck: { slideSize: '4:3', slideWidth: 720 },
         });
@@ -172,7 +170,7 @@ describe('a pptx converted to a deck', () => {
             SLIDES_STYLE_DEFAULTS,
             'own',
         );
-        const { update } = importPptxToSlidesUpdate(toTransferableBuffer(PPTX), JOB);
+        const { update } = importToSlidesUpdate(toTransferableBuffer(PPTX), JOB);
         insertSlidesIntoYjs(doc, readSlidesUpdate(new Uint8Array(update)), undefined);
         const scene = readVectorFromDoc(doc);
         expect(scene.frames.map((frame) => frame.name)).toEqual(['Mine', 'Welcome', '']);
@@ -194,7 +192,7 @@ describe('a pptx converted to a deck', () => {
         const doc = new Y.Doc();
         replaceSlidesInYjs(
             doc,
-            readSlidesUpdate(new Uint8Array(importPptxToSlidesUpdate(toTransferableBuffer(far), JOB).update)),
+            readSlidesUpdate(new Uint8Array(importToSlidesUpdate(toTransferableBuffer(far), JOB).update)),
         );
         expect(readVectorFromDoc(doc).elements[0].width).toBe(1_000_000);
     });
@@ -205,7 +203,7 @@ describe('a pptx converted to a deck', () => {
         const pptx = buildPptx({
             slides: [{ shapes: presets.map((geom) => cxn({ xfrm: box(100, 100, 300, 200), geom, ln })).join('') }],
         });
-        const { update, warnings } = importPptxToSlidesUpdate(toTransferableBuffer(pptx), JOB);
+        const { update, warnings } = importToSlidesUpdate(toTransferableBuffer(pptx), JOB);
         const doc = new Y.Doc();
         replaceSlidesInYjs(doc, readSlidesUpdate(new Uint8Array(update)));
         const arrows = readVectorFromDoc(doc).elements.flatMap((el) => (el.type === 'arrow' ? [el] : []));
@@ -224,7 +222,7 @@ describe('a pptx converted to a deck', () => {
 
     test('runs in the transform process, its warnings and refusals crossing the boundary', async () => {
         spyOn(console, 'log').mockImplementation(() => {});
-        const job: SlidesImportJob = { kind: 'import', sourceFormat: 'pptx', targetType: 'eigenslides', ...JOB };
+        const job: SlidesImportJob = { kind: 'import', targetType: 'eigenslides', ...JOB };
         const { update, images } = await runImportToSlidesUpdate(job, toTransferableBuffer(PPTX), {});
         const doc = new Y.Doc();
         replaceSlidesInYjs(doc, readSlidesUpdate(new Uint8Array(update)));

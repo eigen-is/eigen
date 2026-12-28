@@ -17,7 +17,7 @@ import {
     Folder,
     Presentation,
 } from 'lucide-react';
-import { DOCX_MIME, ODS_MIME, ODT_MIME, PPTX_MIME, XLSX_MIME } from '../constants/mime';
+import { DOCX_MIME, ODP_MIME, ODS_MIME, ODT_MIME, PPTX_MIME, XLSX_MIME } from '../constants/mime';
 import type { DrivePathType } from '../types';
 import { DRIVE_TYPE_FOLDER, getEigenDocInfoByMime, isEmlFile, isIcsFile, isImageMime, isVCardFile } from '../types';
 import { apps } from './apps';
@@ -46,11 +46,7 @@ const CODE_MIMES = new Set([
 
 const SPREADSHEET_MIMES = new Set(['application/vnd.ms-excel', XLSX_MIME, ODS_MIME, 'text/csv']);
 
-const PRESENTATION_MIMES = new Set([
-    'application/vnd.ms-powerpoint',
-    PPTX_MIME,
-    'application/vnd.oasis.opendocument.presentation',
-]);
+const PRESENTATION_MIMES = new Set(['application/vnd.ms-powerpoint', PPTX_MIME, ODP_MIME]);
 
 const WORD_MIMES = new Set(['application/msword', DOCX_MIME, ODT_MIME]);
 

@@ -25,7 +25,7 @@ const PREFIXES: OdfPrefix[] = [
     'text',
     'xlink',
 ];
-const XMLNS = namespaceDeclarations(PREFIXES);
+export const XMLNS = namespaceDeclarations(PREFIXES);
 
 export type OdtParts = {
     // What office:text holds.

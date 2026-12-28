@@ -12,7 +12,7 @@ import { EIGEN_DOC_TYPE_INFO } from './drive';
 export const CONVERT_SOURCES = {
     eigensheets: { formats: ['xlsx', 'ods'], type: 'sheets' },
     eigendoc: { formats: ['docx', 'odt'], type: 'doc' },
-    eigenslides: { formats: ['pptx'], type: 'slides' },
+    eigenslides: { formats: ['pptx', 'odp'], type: 'slides' },
 } as const satisfies Record<string, { formats: readonly string[]; type: EigenDocType }>;
 export type ConvertTarget = keyof typeof CONVERT_SOURCES;
 export type ImportFormat<T extends ConvertTarget = ConvertTarget> = (typeof CONVERT_SOURCES)[T]['formats'][number];

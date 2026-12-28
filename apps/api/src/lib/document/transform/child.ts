@@ -124,9 +124,10 @@ async function runImport(
             const { warnings, ...result } = importToEigendocUpdate(request.data, request);
             return { ok: true, result, warnings };
         }
-        case 'pptx': {
-            const { importPptxToSlidesUpdate } = await import('../../import/slides/transform');
-            const { warnings, ...result } = importPptxToSlidesUpdate(request.data, request);
+        case 'pptx':
+        case 'odp': {
+            const { importToSlidesUpdate } = await import('../../import/slides/transform');
+            const { warnings, ...result } = importToSlidesUpdate(request.data, request);
             return { ok: true, result, warnings };
         }
     }

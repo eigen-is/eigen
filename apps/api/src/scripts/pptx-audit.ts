@@ -386,14 +386,17 @@ async function pptxRoundtripChild(
 ): Promise<void> {
     const Y = await import('yjs');
     const { readVectorFromDoc } = await import('@workspace/lib/vector');
-    const { importPptxToSlidesUpdate } = await import('../lib/import/slides/transform');
+    const { importToSlidesUpdate } = await import('../lib/import/slides/transform');
     const { sanitizeSceneHtml } = await import('../lib/export/sanitize');
     const { MAX_DECOMPRESSED_BYTES } = await import('../lib/core/zip');
     const module: unknown = await import(options.writer);
     const write = typeof module === 'object' && module !== null && 'writePptx' in module && module.writePptx;
     if (!isWriter(write)) throw new Error(`${options.writer} exports no writePptx`);
     const read = async (data: ArrayBuffer): Promise<Deck & { warnings: TransformWarning[] }> => {
-        const { update, images, warnings } = importPptxToSlidesUpdate(data, { maxMediaBytes: MAX_DECOMPRESSED_BYTES });
+        const { update, images, warnings } = importToSlidesUpdate(data, {
+            sourceFormat: 'pptx',
+            maxMediaBytes: MAX_DECOMPRESSED_BYTES,
+        });
         const doc = new Y.Doc();
         Y.applyUpdate(doc, new Uint8Array(update));
         const media = images.map(({ name, contentType, data }) => ({ name, contentType, data: Buffer.from(data) }));

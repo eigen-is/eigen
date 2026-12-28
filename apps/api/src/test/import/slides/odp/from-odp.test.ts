@@ -1,0 +1,174 @@
+import { describe, expect, test } from 'bun:test';
+import { ApiError } from '../../../../lib/core/errors';
+import { importToSlidesUpdate } from '../../../../lib/import/slides/transform';
+import { buildOdt } from '../../../fixtures/odf';
+import { at, buildOdp, graphic, masterPage, p, page, readParts } from '../../../fixtures/odp';
+
+const RED = graphic('Red', 'draw:fill="solid" draw:fill-color="#ff0000" draw:stroke="none"');
+const TEXT = graphic('Text', 'draw:fill="none" draw:stroke="none"');
+const pageStyle = (name: string, properties: string) =>
+    `<style:style style:name="${name}" style:family="drawing-page"><style:drawing-page-properties ${properties}/></style:style>`;
+const rect = (attributes = '') => `<draw:rect draw:style-name="Red" ${at(10, 10, 20, 20)} ${attributes}/>`;
+const words = (inner: string, attributes = '') =>
+    `<draw:frame draw:style-name="Text" ${at(10, 10, 200, 20)} ${attributes}><draw:text-box>${inner}</draw:text-box></draw:frame>`;
+const htmlOf = (elements: { html?: string }[]) => elements.map(({ html }) => html);
+
+describe('the slides', () => {
+    test('come in order, by the names somebody gave them', () => {
+        const { slides } = readParts({
+            pages: ['Start', 'page2', 'Slide3', ''].map((name) => page('', `draw:name="${name}"`)).join(''),
+        });
+        expect(slides.map(({ name }) => name)).toEqual(['Start', '', '', '']);
+    });
+
+    test.each([
+        ['16:9', 'fo:page-width="28cm" fo:page-height="15.75cm"', '16:9', 793.7],
+        ['4:3', 'fo:page-width="10in" fo:page-height="7.5in"', '4:3', 720],
+        ['no size, which is 4:3', '', '4:3', 793.7],
+        ['a size that is none', 'fo:page-width="0cm" fo:page-height="NaNcm"', '4:3', 793.7],
+    ] as const)('of %s make a deck of that shape', (_name, size, slideSize, slideWidth) => {
+        const { page } = readParts({ size });
+        expect(page.slideSize).toBe(slideSize);
+        expect(page.slideWidth).toBeCloseTo(slideWidth, 0);
+    });
+
+    test('in a deck that is open fill its frame', () => {
+        const { slides } = readParts(
+            {
+                shapes: `<draw:rect draw:style-name="Red" ${at(0, 0, 960, 540)}/>`,
+                automatic: RED,
+            },
+            { slideSize: '4:3', slideWidth: 720 },
+        );
+        // Between bands, as 16:9 is wider than the frame.
+        expect(slides[0].elements).toMatchObject([{ x: 0, y: 180, width: 1920, height: 1080 }]);
+    });
+});
+
+describe('the background', () => {
+    const automatic = pageStyle('Own', 'draw:fill="solid" draw:fill-color="#112233"');
+    const masterAutomatic = pageStyle('Master', 'draw:fill="solid" draw:fill-color="#445566"');
+    const masters = masterPage('', 'draw:style-name="Master"');
+
+    test("is the page's own, or else its master's", () => {
+        const { slides } = readParts({
+            pages: page('', 'draw:style-name="Own"') + page(''),
+            automatic,
+            masterAutomatic,
+            masters,
+        });
+        expect(slides.map(({ background }) => background)).toEqual([
+            { type: 'solid', color: '#112233' },
+            { type: 'solid', color: '#445566' },
+        ]);
+    });
+
+    test('of a master a slide hides is none', () => {
+        const { slides } = readParts({
+            pages: page('', 'draw:style-name="Own"'),
+            automatic: pageStyle('Own', 'presentation:background-visible="false"'),
+            masterAutomatic,
+            masters,
+        });
+        expect(slides[0].background).toBeNull();
+    });
+
+    test('of a gradient is its first color, counted once however many slides show it', () => {
+        const { slides, warnings } = readParts({
+            pages: page('').repeat(3),
+            common: '<draw:gradient draw:name="g" draw:start-color="#112233" draw:end-color="#ffffff"/>',
+            masterAutomatic: pageStyle('Master', 'draw:fill="gradient" draw:fill-gradient-name="g"'),
+            masters,
+        });
+        expect(slides.map(({ background }) => background)).toEqual(
+            Array.from({ length: 3 }, () => ({ type: 'solid', color: '#112233' })),
+        );
+        expect(warnings).toEqual([{ code: 'fills-simplified', count: 1 }]);
+    });
+});
+
+describe('what a slide shows of its master', () => {
+    const footer = words(p('<presentation:footer/>'), 'presentation:class="footer"');
+    const number = words(p('Page <text:page-number/>'), 'presentation:class="page-number"');
+    const prompt = words(p('Click to add a title'), 'presentation:class="title"');
+    const masters = masterPage(rect() + prompt + footer + number);
+    const shown = pageStyle('Shown', 'presentation:display-footer="true" presentation:display-page-number="true"');
+
+    test('is its shapes beneath the slide, and never a prompt', () => {
+        const { slides } = readParts({
+            pages: page(words(p('Hi'))).repeat(2),
+            automatic: TEXT,
+            masterAutomatic: RED + TEXT,
+            masters,
+        });
+        for (const { elements } of slides)
+            expect(elements).toMatchObject([{ type: 'rectangle', x: 20 }, { html: '<p>Hi</p>' }]);
+    });
+
+    test('is a footer and a number where the slide asks for them, filled in for that slide', () => {
+        const { slides } = readParts({
+            pages: `<presentation:footer-decl presentation:name="f1">Annual  report</presentation:footer-decl>${page('', 'draw:style-name="Shown" presentation:use-footer-name="f1"')}${page('', 'draw:style-name="Shown"')}`,
+            automatic: shown,
+            masterAutomatic: RED + TEXT,
+            masters,
+        });
+        expect(slides.map(({ elements }) => htmlOf(elements))).toEqual([
+            [undefined, '<p>Annual  report</p>', '<p>Page 1</p>'],
+            [undefined, '<p>Page 2</p>'],
+        ]);
+    });
+
+    test('is nothing where the slide hides it', () => {
+        const { slides } = readParts({
+            pages: page('', 'draw:style-name="Bare"'),
+            automatic: pageStyle('Bare', 'presentation:background-objects-visible="false"'),
+            masterAutomatic: RED,
+            masters,
+        });
+        expect(slides[0].elements).toEqual([]);
+    });
+});
+
+test('what a slide show leaves out is not on the slide', () => {
+    const { slides } = readParts({
+        shapes:
+            rect('draw:layer="Hidden"') +
+            rect('drawooo:display="none"') +
+            rect('presentation:placeholder="true"') +
+            rect('draw:layer="layout"'),
+        automatic: RED,
+        masters: `<draw:layer-set><draw:layer draw:name="layout"/></draw:layer-set><draw:layer-set><draw:layer draw:name="Hidden" draw:display="none"/></draw:layer-set>${masterPage('')}`,
+    });
+    expect(slides[0].elements.length).toBe(1);
+});
+
+describe('a file that is no presentation is refused in words that say why', () => {
+    const refusal = (bytes: Uint8Array): [number, string] => {
+        try {
+            importToSlidesUpdate(new Uint8Array(bytes).buffer, { sourceFormat: 'odp', maxMediaBytes: 1_000_000 });
+        } catch (error) {
+            if (error instanceof ApiError) return [error.status, error.message];
+            throw error;
+        }
+        throw new Error('expected a refusal');
+    };
+
+    test.each<[string, Uint8Array, string]>([
+        ['no zip', Buffer.from('hello'), 'Not a valid odp file'],
+        [
+            'a text document',
+            buildOdt({ body: '' }),
+            'This file is an OpenDocument text document, not an OpenDocument presentation',
+        ],
+        [
+            'one behind a password',
+            buildOdp({
+                manifest:
+                    '<manifest:file-entry manifest:full-path="content.xml"><manifest:encryption-data/></manifest:file-entry>',
+            }),
+            'This presentation is password-protected. Remove the password in LibreOffice and import it again.',
+        ],
+    ])('%s', (_name, bytes, message) => {
+        expect(refusal(bytes)).toEqual([400, message]);
+    });
+});

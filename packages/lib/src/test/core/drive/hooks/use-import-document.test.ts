@@ -113,7 +113,7 @@ test('a file from the device no format of the document matches is refused withou
     fetchCalls.length = 0;
     toasts.length = 0;
     const { toasts: shown } = await importFrom('device', { success: true, summary: null }, 200, 'notes.txt');
-    expect(shown).toEqual(['error: Only .pptx files can be imported into Slides']);
+    expect(shown).toEqual(['error: Only .pptx and .odp files can be imported into Slides']);
     expect(fetchCalls).toEqual([]);
 });
 
