@@ -1,6 +1,9 @@
+// The textStyle mark's `caps` attribute: Word's all caps and small caps, which draw capitals over the letters as typed.
+// It is one attribute, as the two exclude each other. getDocExtensions gives it to the editor and the server's import
+// and export alike, and the editor's text menu and its key set it.
+
 import { Extension, isMarkActive } from '@tiptap/core';
 
-// Word's w:caps and w:smallCaps: capitals drawn over the letters as typed. One attribute, as the two exclude each other.
 export type Caps = 'all' | 'small';
 
 declare module '@tiptap/core' {
@@ -61,7 +64,7 @@ export const TextCaps = Extension.create({
         };
     },
 
-    // Word's all caps; its small caps key, Mod-Shift-K, opens the command palette.
+    // Word's key for all caps. Its small caps key, Mod-Shift-K, is not bound.
     addKeyboardShortcuts() {
         return {
             'Mod-Shift-a': () => this.editor.commands.toggleCaps('all'),

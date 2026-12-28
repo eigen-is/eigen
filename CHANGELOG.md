@@ -15,7 +15,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Cells that don't fit a rule** — while you edit a data validation rule in Sheets, the panel counts the cells that break it. On a computer, **Show** takes you to the next one
 - **Combo charts** — in Docs, Sheets, Slides and Vector, a **Combo** chart mixes columns, lines and areas, with a second axis on the right if you like. Excel, Word and PowerPoint files keep them, coming in and going out
 - **Lines in charts** — a line can show a dot on each value, be drawn as a curve and have its own width
-- **What an Office file left out** — when you convert an Excel, Word or PowerPoint file in Drive, a message counts what didn't come across, the tracked changes it accepted and the Excel formula results that no longer update
+- **What an Office file left out** — when you convert an Excel, Word or PowerPoint file in Drive, a message counts what didn't come across, the tracked insertions and deletions it accepted in a Word file, and the Excel formula results that no longer update
 - **Quick preview of a board** — select a Stickies board in Drive and press Space to see its columns and cards
 - **Your own folders in Mail** — **+** beside **Folders** makes one, and a folder's pencil renames or deletes it. A deleted folder's mail moves to Trash
 - **An expiry date on shared links in Drive** — under **General access** in the **Share** dialog, **Add expiry** closes a link after the day you pick. People you added by name keep their access. Thanks to [Tobias Sattler](https://github.com/seitsu)
@@ -97,7 +97,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Pop-ups in chat** — a new message in the chat or comment thread you are looking at no longer raises a pop-up. A message that arrives while the tab is in the background stays unread until you come back to it. Thanks to [Prowin7](https://github.com/Prowin7)
 - **The newest message in Chat** — stays in view when you attach a file, type a long message or make the window smaller. The message box could slide over it
 - **Messages that fail to send in Chat** — their files no longer stay behind in the chat, where a second try added them twice
-- **Emails to many people** — a long guest list or a share with many people no longer loses emails at a mail server that takes only so many at once. Moving a series no longer drops someone invited to only some of its dates
+- **Invitations and share emails** — a long guest list or a share with many people no longer loses emails at a mail server that takes only so many at once. Moving a series no longer drops someone invited to only some of its dates
 - **Repeating events in Calendar** — a link to a daily event in the afternoon opens the right day, not the day before. An invitation to a series with fifty or more deleted dates no longer shows them again
 - **Huge invitations in Calendar** — an invitation with thousands of guests or dates no longer freezes Calendar. It lists at most 500 guests, and a view shows at most 500 dates of one event
 - **Team calendars update live** — a change to a team's calendar, or to one shared with a team, shows for members who have Calendar open, without a reload. Thanks to [Tobias Sattler](https://github.com/seitsu)
