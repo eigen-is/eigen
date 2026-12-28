@@ -44,9 +44,10 @@ installHappyDom();
 
 const EIGEN_MIME = 'application/eigen-clipboard';
 
-// A minimal DataTransfer stand-in: the read functions under test only ever call getData.
 function stubClipboard(map: Record<string, string>): DataTransfer {
-    return { getData: (type: string) => map[type] ?? '' } as unknown as DataTransfer;
+    const data = new DataTransfer();
+    for (const [type, value] of Object.entries(map)) data.setData(type, value);
+    return data;
 }
 
 const sampleData = (): EigenClipboardData => ({
@@ -221,12 +222,15 @@ describe('reUploadImage', () => {
     test('a drawing whose preview fails is not copied without its pictures, and a toast says so', async () => {
         const logged = spyOn(console, 'error').mockImplementation(() => {});
         const toastError = spyOn(toast, 'error');
-        const { result, uploaded } = await copyOn(drawing, new Response('', { status: 503 }));
-        expect(result).toBeNull();
-        expect(uploaded).toEqual([]);
-        expect(toastError.mock.calls).toEqual([['Could not load the pasted image']]);
-        toastError.mockRestore();
-        logged.mockRestore();
+        try {
+            const { result, uploaded } = await copyOn(drawing, new Response('', { status: 503 }));
+            expect(result).toBeNull();
+            expect(uploaded).toEqual([]);
+            expect(toastError.mock.calls).toEqual([['Could not load the pasted image']]);
+        } finally {
+            toastError.mockRestore();
+            logged.mockRestore();
+        }
     });
 });
 
@@ -465,20 +469,16 @@ describe('writeEigenClipboardAsync', () => {
 });
 
 describe('copyToClipboard', () => {
-    // biome-ignore lint/suspicious/noExplicitAny: test-only globalThis injection
-    const gg = globalThis as any;
-
     test('a refused write toasts why, and no success', async () => {
         const success = spyOn(toast, 'success');
         const error = spyOn(toast, 'error');
-        const origNavigator = gg.navigator;
-        gg.navigator = { clipboard: { writeText: () => Promise.reject(new Error('Document is not focused.')) } };
+        const write = spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('Document is not focused.'));
         try {
             await copyToClipboard('https://example.org', 'Link copied to clipboard');
             expect(success).not.toHaveBeenCalled();
             expect(error).toHaveBeenCalledWith('Document is not focused.');
         } finally {
-            gg.navigator = origNavigator;
+            write.mockRestore();
             success.mockRestore();
             error.mockRestore();
         }

@@ -109,6 +109,14 @@ describe('shiftRRuleDays', () => {
         expect(shift(`FREQ=WEEKLY;BYDAY=MO;${until}`, from, to)).toBe(`FREQ=WEEKLY;BYDAY=WE;${moved}`);
     });
 
+    test('the UNTIL of a yearly counted weekday moves with the days too', () => {
+        const from = at('2026-12-14T00:00:00Z', null, true);
+        const to = at('2026-12-16T00:00:00Z', null, true);
+        expect(shift('FREQ=YEARLY;BYMONTH=12;BYDAY=+2MO;UNTIL=20281225', from, to)).toBe(
+            'FREQ=YEARLY;BYMONTH=12;BYDAY=+3WE;UNTIL=20281227',
+        );
+    });
+
     // How far a counted weekday moves differs by month, from the second Monday to the third Wednesday 2 days in December
     // 2026 and 9 in April 2027. The new rule names one day a month, so the end only says which month is the last.
     const day = (iso: string) => at(`${iso}T00:00:00Z`, null, true);

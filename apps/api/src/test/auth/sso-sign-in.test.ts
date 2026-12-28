@@ -316,10 +316,13 @@ describe('signing in through a login system', () => {
     test('with a password, an address better-auth takes at sign-in signs in, and any other is 400 and makes nothing', async () => {
         const password = 'testpassword123';
         const cyrillic = `stub-${crypto.randomUUID()}.xn--p1ai`;
-        await register(crypto.randomUUID(), cyrillic);
-        await updateServerConfig({ memberDomains: { [cyrillic]: true } });
+        const munich = `stub-${crypto.randomUUID()}.xn--mnchen-3ya.de`;
+        for (const international of [cyrillic, munich]) {
+            await register(crypto.randomUUID(), international);
+            await updateServerConfig({ memberDomains: { [international]: true } });
+        }
         const tag = crypto.randomUUID();
-        for (const email of [`jan+${tag}@${domain}`, `o'brien-${tag}@${domain}`]) {
+        for (const email of [`jan+${tag}@${domain}`, `o'brien-${tag}@${domain}`, `jan-${tag}@${munich}`]) {
             await assertJson<{ id: string }>(await createMember({ name: 'Taken', email, password, role: 'member' }));
             expect({ email, signsIn: await signsIn(email, password) }).toEqual({ email, signsIn: true });
         }

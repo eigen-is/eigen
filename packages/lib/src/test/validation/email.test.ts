@@ -13,7 +13,6 @@ import {
     addressLocalPart,
     cleanAddress,
     EMAIL_MAX_LENGTH,
-    isPasswordAddress,
     isSsoAddress,
     memberAddress,
     parseEmailAddress,
@@ -52,21 +51,6 @@ test.each([
     `${String.fromCharCode(0x212a)}ai@acme.com`,
 ])('%p does not sign in by SSO', (value) => {
     expect(isSsoAddress(value)).toBe(false);
-});
-
-// The API's SSO sign-in test asks better-auth the same.
-test.each([
-    ['jan@acme.com', true],
-    ['jan+x@acme.com', true],
-    ["o'brien@acme.com", true],
-    ['jan@xn--mnchen-3ya.de', true],
-    [`j${String.fromCharCode(0xfc)}rgen@acme.com`, false],
-    ['.jan@acme.com', false],
-    ['a..b@acme.com', false],
-    ['a&b@acme.com', false],
-    ['jan@xn--e1afmkfd.xn--p1ai', false],
-])('a password signs in %p: %p', (address, signsIn) => {
-    expect(isPasswordAddress(address)).toBe(signsIn);
 });
 
 test.each([

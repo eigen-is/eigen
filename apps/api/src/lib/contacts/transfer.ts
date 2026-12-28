@@ -120,7 +120,8 @@ export async function importCards(contacts: Contacts, bytes: Uint8Array): Promis
                 }
                 if (!parsed.uid) body = withMintedUid(parsed);
 
-                // A UID is not a safe filename (Apple's `…:ABPerson`, `urn:uuid:`), so mint one; If-None-Match: * keeps the write a create.
+                // A UID is not a safe filename (Apple's `…:ABPerson`, `urn:uuid:`), so mint one. If-None-Match: * keeps
+                // the write a create.
                 const put = await davStore.putCard(contacts, `${crypto.randomUUID()}.vcf`, body, {
                     ifMatch: null,
                     ifNoneMatch: '*',
