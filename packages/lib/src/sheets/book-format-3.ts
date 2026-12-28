@@ -123,7 +123,7 @@ function ruleOf(rule: unknown, own: string, find: Find): DataValidationRule | un
 
 // An option past its bound is left out, not cut, as a cut one would no longer match the cells that hold it.
 function optionsOf(text: string): ListOption[] {
-    return listOptions(text)
+    return listOptions(text.split(','))
         .filter((option) => option.text.length <= MAX_SHORT_TEXT)
         .slice(0, MAX_LIST_OPTIONS);
 }

@@ -166,9 +166,6 @@ export function encodeEscapes(text: string): string {
     });
 }
 
-// A number as a rule's operand holds it, unquoted. Any other operand is a reference, a function or a quoted string.
-export const NUMERIC = /^-?(?:\d+(?:\.\d*)?|\.\d+)$/;
-
 // The engine's top and bottom rules as a top10 rule's flags, one table both ways.
 export const TOP10_CONDITION = new Map<ConditionalFormatConditionName, { percent: boolean; bottom: boolean }>([
     ['top10', { percent: false, bottom: false }],
