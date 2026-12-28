@@ -18,7 +18,7 @@ import {
 import type { StyleChain } from '../../../odf/styles';
 import type { Block } from './assemble';
 import { isPageBreak, placePageBreak, quoteOf } from './assemble';
-import type { Reader, Scope } from './paragraphs';
+import type { Reader, Scope } from './package';
 import { readBlocks, scopeInside } from './paragraphs';
 import type { Role } from './styles';
 import { firstStated } from './styles';

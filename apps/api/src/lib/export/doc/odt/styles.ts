@@ -29,7 +29,7 @@ import { strokeResourcesXml } from '../../../odf/drawing';
 import { pt, styleNameOf } from '../../../odf/odf';
 import type { TextProperties } from '../../../odf/text';
 import { textPropertiesXml } from '../../../odf/text';
-import type { Context } from './paragraphs';
+import type { Context } from './package';
 
 // Lengths in twips, as every look in the export is, and the line in 240ths of the font's own.
 type ParagraphLook = {
@@ -70,9 +70,9 @@ function paragraphPropertiesXml(look: ParagraphLook): string {
         after !== undefined && ` fo:margin-bottom="${length(after)}"`,
         line !== undefined && ` fo:line-height="${Math.round((line / SINGLE_LINE) * 100)}%"`,
         align !== undefined && ` fo:text-align="${align}"`,
-        bar && ` fo:border-left="${borderValue(QUOTE_LOOK.border)}" fo:padding-left="${pt(QUOTE_LOOK.border.space)}"`,
+        bar && ` fo:border-left="${borderOf(QUOTE_LOOK.border)}" fo:padding-left="${pt(QUOTE_LOOK.border.space)}"`,
         box && CODE_BOX,
-        rule && ` fo:border-bottom="${borderValue(RULE_LOOK.border)}"`,
+        rule && ` fo:border-bottom="${borderOf(RULE_LOOK.border)}"`,
         look.breakBefore && ' fo:break-before="page"',
         look.keepNext && ' fo:keep-with-next="always"',
         look.unbroken && ' fo:keep-together="always"',
@@ -81,7 +81,7 @@ function paragraphPropertiesXml(look: ParagraphLook): string {
 }
 
 // A border's width is in eighths of a point.
-export function borderValue({ sz, color }: { sz: number; color: string }): string {
+export function borderOf({ sz, color }: { sz: number; color: string }): string {
     return `${pt(sz / 8)} solid #${color}`;
 }
 
@@ -93,7 +93,7 @@ export function pxBorder({ width, style, color }: Exclude<Border, 'none'>): stri
 const CODE_BOX = [
     ` fo:background-color="#${CODE_BLOCK_LOOK.fill}"`,
     ...Object.entries(CODE_BLOCK_LOOK.borders).map(
-        ([side, border]) => ` fo:border-${side}="${borderValue(border)}" fo:padding-${side}="${pt(border.space)}"`,
+        ([side, border]) => ` fo:border-${side}="${borderOf(border)}" fo:padding-${side}="${pt(border.space)}"`,
     ),
 ].join('');
 

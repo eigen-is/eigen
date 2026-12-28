@@ -16,7 +16,7 @@ import { hexColor, isFill } from '../colors';
 import type { CellAttrs } from '../table-cells';
 import { hoistAlignment, storedFill, storedSide } from '../table-cells';
 import { columnWidths, fillerCell, fittedColumns, MAX_MERGED_ROWS } from '../table-grid';
-import type { Reader, Scope } from './paragraphs';
+import type { Reader, Scope } from './package';
 import { readFlow, scopeInside } from './paragraphs';
 import { borderOf } from './styles';
 

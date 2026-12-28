@@ -8,9 +8,10 @@ import { CELL_BORDER, TABLE_CELL_PADDING, TABLE_MARGIN } from '../../../document
 import { pt } from '../../../odf/odf';
 import type { GridCell } from '../table-grid';
 import { cellFill, laidOutColumns, placedCells } from '../table-grid';
-import type { Block, Context } from './paragraphs';
+import type { Context } from './package';
+import type { Block } from './paragraphs';
 import { ALIGNMENTS, flowXml } from './paragraphs';
-import { borderValue, PARAGRAPH, paragraphStyle, pxBorder, takePageBreak } from './styles';
+import { borderOf, PARAGRAPH, paragraphStyle, pxBorder, takePageBreak } from './styles';
 
 // The reader takes no table of more columns.
 const MAX_COLUMNS = 1000;
@@ -125,7 +126,7 @@ function cellXml(cell: GridCell | undefined, column: number, { pkg, numbered }: 
 function bordersXml(cell: JSONContent | undefined): string {
     const values = CELL_BORDER_SIDES.map(([name]) => {
         const border = readBorder(cell?.attrs?.[name]);
-        if (!border) return borderValue(CELL_BORDER);
+        if (!border) return borderOf(CELL_BORDER);
         return border === 'none' ? border : pxBorder(border);
     });
     const [first] = values;

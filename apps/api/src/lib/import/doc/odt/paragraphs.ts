@@ -2,21 +2,16 @@
 // heading, list and table becomes a block, and what only wraps blocks, such as a section, is read through.
 
 import type { JSONContent } from '@tiptap/core';
-import type { PageSetup } from '@workspace/lib/docs/eigendoc';
 import { isFigureFrameNode, ptToPx } from '@workspace/lib/docs/eigendoc';
-import type { Budget } from '../../../core/budget';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
 import { CODE_LOOK, TASK_DONE_LOOK } from '../../../document/looks';
 import { lowlight } from '../../../document/lowlight';
-import type { LossCounter } from '../../../document/transform/protocol';
 import { odfAttr, odfElements, odfName } from '../../../odf/odf';
-import type { OdfPackage } from '../../../odf/package';
-import type { OdfStyles, StyleChain } from '../../../odf/styles';
+import type { StyleChain } from '../../../odf/styles';
 import type { TextPiece } from '../../../odf/text';
 import { readText, textAlignOf } from '../../../odf/text';
 import { IMPORT_MESSAGES } from '../../messages';
-import type { odfPictures } from '../../odf-media';
 import { MAX_INLINE_NODES } from '../blocks';
 import { isLightNeutral, markColor } from '../colors';
 import { isFigureOnly, isFrameOnly, isInFlowFigure } from '../figures';
@@ -25,10 +20,11 @@ import { openingCheckbox, trimStart } from '../tasks';
 import type { Block, ParagraphBlock } from './assemble';
 import { assembleBlocks, captionOf, isPageBreak, placePageBreak, placeTable, placeTask, quoteBlock } from './assemble';
 import { readDrawing } from './drawings';
-import type { Around, ListCounts, StyleCounts } from './numbering';
+import type { Around } from './numbering';
 import { outlineLabel, readList, UNLISTED } from './numbering';
+import type { Reader, Scope } from './package';
 import { FIELDS, readInlines } from './runs';
-import type { Edges, Normal, Place, Role, TextLook } from './styles';
+import type { Edges, Place, Role, TextLook } from './styles';
 import {
     fontSizeOf,
     formatAttrs,
@@ -40,36 +36,6 @@ import {
     textLook,
 } from './styles';
 import { marginOf, readTable } from './tables';
-
-export type Reader = {
-    pkg: OdfPackage;
-    styles: OdfStyles;
-    picture: ReturnType<typeof odfPictures>;
-    counts: ListCounts;
-    // The numbers the headings have reached.
-    outline: StyleCounts;
-    normal: Normal;
-    page: PageSetup;
-    // The text column's width.
-    columnPx: number;
-    // Charged for what a repeated column, cell or row adds to the doc, before it is made.
-    repeats: Budget;
-    publicOrigin: string | undefined;
-    lost: LossCounter['lost'];
-};
-
-// Whether a flow is the document's or a header's or footer's, the tables and the flows of any kind around it, the width in
-// px and the fill of the cell or box that holds it, whether that is a text box or a frame, and the space in px before the
-// paragraph a drawing hangs from.
-export type Scope = {
-    story: 'body' | 'band';
-    tables: number;
-    flows: number;
-    room: number | undefined;
-    fill?: string;
-    box?: true;
-    spaceBefore?: number;
-};
 
 // Each flow hands its blocks to the one around it, so every level costs a file its whole length again. Real files stop
 // at 10.

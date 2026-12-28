@@ -14,7 +14,7 @@ import { fillAttributes, roundRectangleXml, strokeAttributes } from '../../../od
 import { pt } from '../../../odf/odf';
 import { contentHeight } from '../content-height';
 import { boxStyle, contextInside, frameXml, hangingStand, isInFlow, standOf } from './drawings';
-import type { Context } from './paragraphs';
+import type { Context } from './package';
 import { flowXml } from './paragraphs';
 import { pxBorder } from './styles';
 

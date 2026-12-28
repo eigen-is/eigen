@@ -15,7 +15,8 @@ import { addFace } from '../font-files';
 import { linkedRuns } from '../links';
 import { highlightFill, storedTextStyle } from '../marks';
 import { figureXml } from './drawings';
-import type { Block, Context } from './paragraphs';
+import type { Context } from './package';
+import type { Block } from './paragraphs';
 import { blocksOf } from './paragraphs';
 import type { Face } from './styles';
 import { CODE_STYLE, LINK_STYLE, VISITED_LINK_STYLE } from './styles';
@@ -25,7 +26,7 @@ import { textBoxXml } from './text-boxes';
 // a heading's or a title's size, which sizes the code in it, and the face it draws in. `node` is that textblock.
 type TextblockLook = { node: JSONContent; italic: boolean; sizePt: number | undefined; face: Face };
 
-export function inlinesXml(
+export function runsXml(
     nodes: JSONContent[],
     context: Context,
     textblock: TextblockLook,

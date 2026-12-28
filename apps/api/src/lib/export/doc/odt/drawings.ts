@@ -33,7 +33,7 @@ import { textXml } from '../../../odf/text';
 import { addChartObject } from '../../odf-chart';
 import { addFace } from '../font-files';
 import { figureMediaKey } from '../pasted-media';
-import type { Context } from './paragraphs';
+import type { Context } from './package';
 import { ALIGNMENTS } from './paragraphs';
 import { spanXml } from './runs';
 import { CAPTION, faceOf, PARAGRAPH, paragraphStyle } from './styles';

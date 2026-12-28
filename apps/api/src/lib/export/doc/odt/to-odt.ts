@@ -11,19 +11,17 @@ import { stripEigenExtension } from '@workspace/lib/types/drive';
 import type { EigendocBands } from '../../../document/doc';
 import { CODE_LOOK } from '../../../document/looks';
 import { codeHighlighter } from '../../../document/lowlight';
-import type { LossCounter } from '../../../document/transform/protocol';
 import type { OdfPrefix } from '../../../odf/odf';
 import type { OdfPackageFile } from '../../../odf/package';
 import { odfRoot, writePackage } from '../../../odf/package';
 import { stylePool } from '../../../odf/style-pool';
 import { fontFacesXml } from '../../../odf/text';
-import type { PackageMedia } from '../../export-image';
+import type { WriteOptions } from '../../export-image';
 import { packageImages } from '../../export-image';
 import type { FontSlot } from '../font-files';
 import { faceFiles } from '../font-files';
-import type { BandContent } from './package';
+import type { BandContent, Context } from './package';
 import { pageStylesXml } from './package';
-import type { Context } from './paragraphs';
 import { flowXml } from './paragraphs';
 import { commonStylesXml } from './styles';
 
@@ -73,12 +71,7 @@ export function writeOdt(
         page,
         style: normal,
     }: { json: JSONContent; bands: EigendocBands; page: PageSetup; style: NormalStyle },
-    {
-        title,
-        media,
-        publicOrigin,
-        lost,
-    }: { title: string; media: PackageMedia[]; publicOrigin?: string; lost: LossCounter['lost'] },
+    { title, media, publicOrigin, lost }: WriteOptions,
 ): Uint8Array {
     const images = packageImages(media, 'Pictures');
     const automatic = stylePool();

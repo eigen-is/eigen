@@ -19,7 +19,7 @@ import type { Marks } from '../marks';
 import { LINK_LOOKS, LINK_STYLE_COLORS, lookMarks, textColor } from '../marks';
 import type { Block } from './assemble';
 import { readDrawing } from './drawings';
-import type { Reader, Scope } from './paragraphs';
+import type { Reader, Scope } from './package';
 import { readBlocks, scopeInside } from './paragraphs';
 import type { TextLook } from './styles';
 import { fontSizeOf, hexOf } from './styles';

@@ -15,7 +15,8 @@ import {
     untypedListType,
 } from '../../../document/looks';
 import { NUMBER_FORMATS, pt } from '../../../odf/odf';
-import type { Block, Context } from './paragraphs';
+import type { Context } from './package';
+import type { Block } from './paragraphs';
 import { blocksOf, flowXml } from './paragraphs';
 import { spanXml } from './runs';
 import { faceOf, PARAGRAPH, paragraphStyle, SPACER } from './styles';
