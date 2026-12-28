@@ -276,7 +276,7 @@ export function CanvasEditor({
         updateElements,
         updateElementsUntracked,
         deleteElements,
-        deleteElementsUntracked,
+        deleteImagesUntracked,
         duplicateElements,
         replaceElement,
         reorderElements,
@@ -766,8 +766,7 @@ export function CanvasEditor({
         [containerRef, viewportRef],
     );
 
-    // Their sizes are read first, so the adds run as one synchronous batch and one undo step: an await between adds
-    // could split it past the undo window.
+    // Their sizes are read first, so the images go in with one write.
     const insertImageFiles = useCallback(
         async (files: File[], anchor: Point) => {
             if (!mediaFolderId) return; // no folder to upload into
@@ -785,36 +784,18 @@ export function CanvasEditor({
             );
 
             // The whole batch is one undo step.
-            const pending: { id: string; promise: Promise<DrivePath | null> }[] = [];
-            sealed(undoManager, () => {
-                for (const [i, { file }] of measured.entries()) {
-                    const { pendingName, promise } = startUpload(file);
-                    const id = addElement({ type: 'image', ...boxes[i], mediaName: pendingName });
-                    if (id) pending.push({ id, promise });
-                }
-            });
-            setSelectedIds(pending.map((p) => p.id));
-
-            for (const { id, promise } of pending) {
-                promise
-                    // Untracked, so the drop's insert stays its one undo step, as a paste's does. Peers still receive
-                    // the real name.
-                    .then((result) =>
-                        result ? updateElementUntracked(id, { mediaName: result.name }) : deleteElementsUntracked([id]),
-                    )
-                    .catch(() => {});
-            }
+            const ids = sealed(undoManager, () =>
+                addElements(
+                    measured.map(({ file }, i) => {
+                        const { mediaName, stored } = startUpload(file);
+                        void stored.then((ok) => ok || deleteImagesUntracked(mediaName));
+                        return { type: 'image' as const, ...boxes[i], mediaName };
+                    }),
+                ),
+            );
+            setSelectedIds(ids);
         },
-        [
-            mediaFolderId,
-            imagePlacements,
-            startUpload,
-            addElement,
-            updateElementUntracked,
-            deleteElementsUntracked,
-            setSelectedIds,
-            undoManager,
-        ],
+        [mediaFolderId, imagePlacements, startUpload, addElements, deleteImagesUntracked, setSelectedIds, undoManager],
     );
 
     // They are measured by the copy's own path, because by name the media listing from before the copy would miss them.
@@ -880,7 +861,7 @@ export function CanvasEditor({
         updateElements,
         updateElementsUntracked,
         deleteElements,
-        deleteElementsUntracked,
+        deleteImagesUntracked,
         undoManager,
         viewportCenterScene,
         insertImageFiles,

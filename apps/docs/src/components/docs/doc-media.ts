@@ -1,16 +1,15 @@
 // The images a Docs editor puts in the doc: a file picked, dropped or pasted, one from Drive or another document, and
-// the picture Replace image swaps in. A file or an image pasted from another doc goes in at once under a pending name
-// while it is stored in the doc's media folder, and swapFigureMediaName then gives it the stored one, even in a note
-// closed by then. An image from Drive, and the pictures of a pasted drawing, are stored there first.
+// the picture Replace image swaps in. A file or an image pasted from another doc goes in at once, under the name it is
+// then stored by in the doc's media folder, and comes out again when that fails, even from a note closed by then. An
+// image from Drive, and the pictures of a pasted drawing, are stored there first.
 
 import type { ChainedCommands, Editor } from '@tiptap/react';
 import type { ClassifiedSvg } from '@workspace/lib/clipboard';
 import { materializeClipboardSvg, needsReUpload, reUploadImage } from '@workspace/lib/clipboard';
-import { pendingMediaName, useCopyToMediaFolder, useMediaResolver, useUploadFile } from '@workspace/lib/drive';
+import { useCopyToMediaFolder, useMediaResolver, useUploadFile } from '@workspace/lib/drive';
 import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { isCropping, setCropping } from './extensions/figure-frame';
-import { STORY_EDIT } from './extensions/story';
+import { newMediaName } from '@workspace/lib/validation';
 
 // What Replace image clears: the new picture takes its own size and ratio on load, and a crop was of the old one. The
 // flips stay, as in Google Slides.
@@ -18,8 +17,8 @@ const NEW_PICTURE = { width: null, height: null, crop: null };
 
 type EditorGetter = () => Editor | null;
 
-// Editors come as getters, as an editor's own paste handler is made before the editor is. `settle` is the one that holds
-// the image once its upload is done: for one put in a note, the body, as the note's may have moved on to another.
+// Editors come as getters, as an editor's own paste handler is made before the editor is. `settle` is the one a failed
+// upload is taken out of: for an image put in a note, the body, as the note's may have moved on to another.
 export type DocMedia = {
     mediaFolderId: string | null;
     resolveMediaPath: (mediaName: string) => DrivePath | undefined;
@@ -41,10 +40,9 @@ export function useDocMedia(path: DrivePath): DocMedia {
         async (editor, file, settle = editor) => {
             const target = editor();
             if (!mediaFolderId || !file.type.startsWith('image/') || !target) return;
-            const { pendingName, promise } = startUpload(file);
-            place(target.chain().focus(), pendingName).run();
-            const result = await promise;
-            swapFigureMediaName(settle(), pendingName, result?.name ?? null);
+            const { mediaName, stored } = startUpload(file);
+            place(target.chain().focus(), mediaName).run();
+            if (!(await stored)) deleteFigures(settle(), mediaName);
         };
     const uploadImage = uploadWith((chain, mediaName) => chain.setFigure({ mediaName }));
 
@@ -84,47 +82,32 @@ export function useDocMedia(path: DrivePath): DocMedia {
                     .run();
             }
         },
-        // The name a pasted image item goes in under: a pending one while another document's file uploads into this
-        // one's media/, whose figures go when that fails rather than keep a name that resolves nowhere.
+        // The name a pasted image item goes in under: a new one while another document's file uploads into this one's
+        // media/, whose figures go when that fails rather than keep a name that resolves nowhere.
         pastedMediaName: (item, settle) => {
             if (!needsReUpload(item.sourceParentId, mediaFolderId) || !mediaFolderId) return item.mediaName;
-            const pendingName = pendingMediaName();
+            const mediaName = newMediaName(item.mediaName);
             void reUploadImage(
                 item.sourcePathId,
                 item.sourceOwnerId,
                 item.sourceMountId,
                 mediaFolderId,
                 uploadFile.mutateAsync,
-                item.mediaName,
-            ).then((stored) => swapFigureMediaName(settle(), pendingName, stored?.mediaName ?? null));
-            return pendingName;
+                mediaName,
+            ).then((stored) => stored ?? deleteFigures(settle(), mediaName));
+            return mediaName;
         },
     };
 }
 
-// `newName` is null when the upload failed. Always an undo step: a new figure can take over an old one's Yjs element, and
-// undo brings the old one back only over writes it tracked.
-function swapFigureMediaName(editor: Editor | null, pendingName: string, newName: string | null) {
+// Every figure of a picture whose upload failed, copies included. Always an undo step: a new figure can take over an old
+// one's Yjs element, and undo brings the old one back only over writes it tracked.
+function deleteFigures(editor: Editor | null, mediaName: string) {
     if (!editor || editor.isDestroyed) return;
-    const positions: number[] = [];
-    editor.state.doc.descendants((node, pos) => {
-        if (node.type.name === 'figure' && node.attrs.mediaName === pendingName) positions.push(pos);
+    const { doc, tr } = editor.state;
+    doc.descendants((node, pos) => {
+        if (node.type.name !== 'figure' || node.attrs.mediaName !== mediaName) return;
+        tr.delete(tr.mapping.map(pos), tr.mapping.map(pos + node.nodeSize));
     });
-    if (positions.length === 0) return;
-    editor.commands.command(({ tr, dispatch }) => {
-        for (const pos of positions.reverse()) {
-            const node = tr.doc.nodeAt(pos);
-            if (!node) continue;
-            if (newName === null) {
-                tr.delete(pos, pos + node.nodeSize);
-            } else {
-                tr.setNodeAttribute(pos, 'mediaName', newName);
-                // Crop mode knows its picture by name.
-                if (isCropping(editor.state) && pos === tr.selection.from) setCropping(tr, newName);
-            }
-        }
-        // A story's image takes its name too, a change to a story the body otherwise never makes.
-        if (dispatch) dispatch(tr.setMeta(STORY_EDIT, true));
-        return true;
-    });
+    if (tr.docChanged) editor.view.dispatch(tr);
 }

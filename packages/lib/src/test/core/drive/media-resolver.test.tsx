@@ -1,6 +1,5 @@
-// What a renderer reads to swap its loader for the missing look: a name that cannot resolve reads missing,
-// one still uploading in this tab never does. A comment thread reads missing the same way. And which URL a small
-// copy of a picture draws.
+// What a renderer reads to swap its loader for the missing look: a name that cannot resolve reads missing, one that may
+// still be uploading doesn't. A comment thread reads missing the same way. And which URL a small copy of a picture draws.
 import { describe, expect, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { driveKeys } from '../../../core/drive/hooks/keys';
@@ -11,9 +10,7 @@ import { renderHook } from '../../render-hook';
 // react-dom needs a DOM to render the provider into.
 installHappyDom();
 
-const { MediaResolverProvider, pendingMediaName, useMediaResolver } = await import(
-    '../../../core/drive/media-resolver'
-);
+const { MediaResolverProvider, useMediaResolver } = await import('../../../core/drive/media-resolver');
 
 // A document without a media folder: nothing it names can resolve, and nothing is fetched.
 async function resolverWithoutMediaFolder() {
@@ -24,22 +21,16 @@ async function resolverWithoutMediaFolder() {
     ));
 }
 
-test('two images that wait on an upload at once have names of their own', () => {
-    expect(pendingMediaName()).not.toBe(pendingMediaName());
-});
-
 describe('isMediaMissing', () => {
-    test('a document with no media folder reads every stored name missing', async () => {
-        const { latest, unmount } = await resolverWithoutMediaFolder();
-        expect(latest.isMediaMissing('photo.png')).toBe(true);
-        await unmount();
-    });
-
-    test('an upload still pending in this tab never reads missing', async () => {
-        const { latest, unmount } = await resolverWithoutMediaFolder();
-        expect(latest.isMediaMissing(pendingMediaName())).toBe(false);
-        await unmount();
-    });
+    // The pending name is what a document from before 0.6.0 holds of an upload that never landed.
+    test.each(['photo.png', 'pending:0a0ff3a2-6f0b-4c5e-9d6e-3f1f6f5a1c11'])(
+        'a document with no media folder reads %s missing',
+        async (name) => {
+            const { latest, unmount } = await resolverWithoutMediaFolder();
+            expect(latest.isMediaMissing(name)).toBe(true);
+            await unmount();
+        },
+    );
 });
 
 describe('isChatMissing', () => {

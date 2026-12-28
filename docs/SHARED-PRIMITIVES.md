@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2941 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2943 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1365,7 +1365,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1612)
+## Utilities & constants (1614)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2129,7 +2129,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `mountMimeContentQueryConfig` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/reads.ts |
 | `movesAcrossDrives` | `@workspace/lib/drive` | packages/lib/src/core/drive/drive-actions.ts |
 | `patchDrivePaths` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/keys.ts |
-| `pendingMediaName` | `@workspace/lib/drive` | packages/lib/src/core/drive/media-resolver.tsx |
 | `sendByDrive` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/writes.ts |
 | `sortDrivePaths` | `@workspace/lib/drive` | packages/lib/src/core/drive/drive-sort.ts |
 | `toastExportSummary` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/use-export-document.ts |
@@ -2475,12 +2474,15 @@ rather than inlining `queryClient.invalidateQueries`.
 | `MAILBOX_CONTROL_CHARS` | `@workspace/lib/validation` | packages/lib/src/validation/mailbox-name.ts |
 | `mailboxNameProblem` | `@workspace/lib/validation` | packages/lib/src/validation/mailbox-name.ts |
 | `MAX_RESTART_WAIT_SECONDS` | `@workspace/lib/validation` | packages/lib/src/validation/restart.ts |
+| `mayStillUpload` | `@workspace/lib/validation` | packages/lib/src/validation/media-name.ts |
 | `memberAddress` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `mentionsAsText` | `@workspace/lib/validation` | packages/lib/src/validation/mention-token.ts |
 | `MIN_PASSWORD_LENGTH` | `@workspace/lib/validation` | packages/lib/src/validation/password.ts |
 | `NAME_MAX_BYTES` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
+| `newMediaName` | `@workspace/lib/validation` | packages/lib/src/validation/media-name.ts |
 | `NO_CONTROL_PATTERN` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
 | `ON_DEMAND_BACKUP_REASONS` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
+| `originalMediaName` | `@workspace/lib/validation` | packages/lib/src/validation/media-name.ts |
 | `parseBackupArtifactName` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |
 | `parseBackupAuthRows` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
 | `parseBackupManifest` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |

@@ -452,8 +452,8 @@ const TiptapEditor = ({
         applyPageNumberPreset(bands, preset, pageSetup, writeSetup);
         enterBand(entryBand(preset.band));
     };
-    // An image goes where the caret is and settles into that editor. A story's settles in the body, which holds every
-    // story.
+    // An image goes where the caret is. One in a story whose upload fails is taken out through the body, which holds
+    // every story.
     const insertTarget = () => activeEditor;
     const settleTarget = storyEditor ? () => editor : insertTarget;
 

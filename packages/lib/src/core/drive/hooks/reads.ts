@@ -13,6 +13,7 @@ import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveLocationValue } from '@workspace/lib/types/drive-view';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
+import { mayStillUpload } from '@workspace/lib/validation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppError, retryWhenTransformBusy } from '../../api-error';
 import { driveKeys } from './keys';
@@ -68,6 +69,8 @@ export function useFolderContent(ownerId: string, mountId: string, pathId: strin
     return useQuery(folderContentQueryConfig(ownerId, mountId, pathId));
 }
 
+const UPLOAD_REFRESH_MS = 30_000;
+
 // A collaborator's upload reaches a document's Yjs state before this cache, so a name that misses refetches
 // the folder once, and isMissing turns true when that refetch settled without it.
 export function useFolderLookup(
@@ -79,8 +82,15 @@ export function useFolderLookup(
     findByName: (name: string) => DrivePath | undefined;
     isMissing: (name: string) => boolean;
 } {
-    const { data = [], refetch } = useFolderContent(ownerId, mountId, folderId || '');
     const attemptedRef = useRef(new Set<string>());
+    const { data = [], refetch } = useQuery({
+        ...folderContentQueryConfig(ownerId, mountId, folderId || ''),
+        // An event tells most tabs that an upload landed. A visitor's gets none, so it asks while it waits for one.
+        refetchInterval: ({ state }) => {
+            const waits = (name: string) => mayStillUpload(name) && !state.data?.some((f) => f.name === name);
+            return [...attemptedRef.current].some(waits) && UPLOAD_REFRESH_MS;
+        },
+    });
     const refetchQueuedRef = useRef(false);
     const [missing, setMissing] = useState<ReadonlySet<string>>(() => new Set());
 

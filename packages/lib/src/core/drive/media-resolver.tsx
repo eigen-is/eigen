@@ -1,26 +1,15 @@
 // Turns the media names a document stores into URLs. A document keeps its pictures and attachments in a media folder
 // of its own and stores only their names, so a renderer such as a canvas image or a chat embed asks this provider for
-// the URL. It also shows a picture this tab is still uploading from a local blob URL until the upload lands, and finds
-// a comment's thread by name in the document's chat folder.
+// the URL. It also uploads a new picture under a name the document can store at once, shows it from a local blob URL
+// until the server's copy is there, and finds a comment's thread by name in the document's chat folder.
 
 import type { ReactNode } from 'react';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { DrivePath } from '../../types/drive';
+import { mayStillUpload, newMediaName } from '../../validation';
 import { getDrivePreviewUrl, getDriveThumbnailUrl } from '../api';
 import { useFolderLookup } from './hooks/reads';
 import { useUploadFile } from './hooks/writes';
-
-const PENDING_PREFIX = 'pending:';
-
-// A media name that exists only in this tab until its upload lands. Every host that shows an image before its upload
-// finishes, such as a paste onto the canvas, writes one.
-export function pendingMediaName(): string {
-    return `${PENDING_PREFIX}${crypto.randomUUID()}`;
-}
-
-function isPendingMediaName(name: string): boolean {
-    return name.startsWith(PENDING_PREFIX);
-}
 
 // For a file a copy or an upload just returned: a lookup by name reads the media folder's listing, which doesn't hold
 // that file yet.
@@ -35,13 +24,16 @@ type MediaResolverValue = {
     resolveMediaThumbnailUrl: (name: string) => string | null;
     resolveMediaUrlByPath: (path: DrivePath) => string;
     resolveMediaPath: (name: string) => DrivePath | undefined;
-    // True once a name is known not to resolve, so a renderer swaps its loader for a missing look.
+    // True once a name is known not to resolve, so a renderer swaps its loader for a missing look. A picture another tab
+    // may still be uploading is not missing.
     isMediaMissing: (name: string) => boolean;
     resolveChatId: (name: string) => string | null;
     // True once a comment thread's name is known not to resolve, as isMediaMissing is for a picture.
     isChatMissing: (name: string) => boolean;
     mediaFolderId: string | null;
-    startUpload: (file: File) => { pendingName: string; promise: Promise<DrivePath | null> };
+    // `mediaName` resolves at once and is the name the file is stored under. `stored` turns false when the upload failed,
+    // and the caller then takes the name out of its document.
+    startUpload: (file: File) => { mediaName: string; stored: Promise<boolean> };
 };
 
 const MediaResolverContext = createContext<MediaResolverValue>({
@@ -80,70 +72,72 @@ export function MediaResolverProvider({
     // mutateAsync keeps its identity across renders. The whole mutation object doesn't, and depending on it would
     // rebuild startUpload, and with it the context value, on every render.
     const { mutateAsync: uploadMutateAsync } = useUploadFile(ownerId, mountId);
-    // A ref, not state, so the context value stays the same and an upload doesn't render every image again. A renderer
-    // reads it when its media name changes.
-    const pendingRef = useRef(new Map<string, string>());
+    // This tab's uploads by name: a blob URL until the server's copy has loaded, then the path the upload returned. A
+    // ref, not state, so the start of an upload doesn't render every image again, but its landing does.
+    const uploads = useRef(new Map<string, string | DrivePath>());
+    const [landed, setLanded] = useState(0);
 
     useEffect(() => {
-        const pending = pendingRef.current;
+        const started = uploads.current;
         return () => {
-            for (const blobUrl of pending.values()) {
-                URL.revokeObjectURL(blobUrl);
-            }
+            for (const upload of started.values()) if (typeof upload === 'string') URL.revokeObjectURL(upload);
         };
     }, []);
 
     const startUpload = useCallback(
-        (file: File) => {
-            if (!mediaFolderId) {
-                return { pendingName: '', promise: Promise.resolve(null) };
-            }
-            const pendingName = pendingMediaName();
+        (picked: File) => {
+            if (!mediaFolderId) return { mediaName: '', stored: Promise.resolve(false) };
+            const mediaName = newMediaName(picked.name);
+            const file = new File([picked], mediaName, { type: picked.type });
             const blobUrl = URL.createObjectURL(file);
-            pendingRef.current.set(pendingName, blobUrl);
-
-            const settle = () => {
-                URL.revokeObjectURL(blobUrl);
-                pendingRef.current.delete(pendingName);
-            };
-
-            const promise = uploadMutateAsync({ parentId: mediaFolderId, file })
-                .then(async (result) => {
-                    // The server's copy loads before the swap, so the image doesn't flash. The blob URL is revoked a
-                    // task later, after the caller's new media name has rendered.
+            uploads.current.set(mediaName, blobUrl);
+            const stored = uploadMutateAsync({ parentId: mediaFolderId, file })
+                .then(async (path) => {
+                    // The server's copy loads before the image changes to it, so the image doesn't flash.
                     const probe = new Image();
-                    probe.src = getDrivePreviewUrl(ownerId, mountId, result.id, result.updatedAt);
+                    probe.src = resolveMediaUrlByPath(path);
                     await probe.decode().catch(() => {});
-                    setTimeout(settle, 0);
-                    return result;
+                    uploads.current.set(mediaName, path);
+                    setLanded((count) => count + 1);
+                    return true;
                 })
                 .catch(() => {
-                    settle();
-                    return null;
-                });
-
-            return { pendingName, promise };
+                    uploads.current.delete(mediaName);
+                    return false;
+                })
+                .finally(() => URL.revokeObjectURL(blobUrl));
+            return { mediaName, stored };
         },
-        [mediaFolderId, ownerId, mountId, uploadMutateAsync],
+        [mediaFolderId, uploadMutateAsync],
+    );
+
+    // The listing goes before what an upload returned, because it knows the thumbnail the server made since.
+    const resolveMediaPath = useCallback(
+        (name: string): DrivePath | undefined => {
+            const upload = uploads.current.get(name);
+            return typeof upload === 'string' ? undefined : (media.findByName(name) ?? upload);
+        },
+        [media, landed],
     );
 
     const resolveMediaUrl = useCallback(
         (name: string): string | null => {
-            if (isPendingMediaName(name)) return pendingRef.current.get(name) ?? null;
-            const file = media.findByName(name);
-            return file ? getDrivePreviewUrl(ownerId, mountId, file.id, file.updatedAt) : null;
+            const upload = uploads.current.get(name);
+            if (typeof upload === 'string') return upload;
+            const path = resolveMediaPath(name);
+            return path ? resolveMediaUrlByPath(path) : null;
         },
-        [media, ownerId, mountId],
+        [resolveMediaPath],
     );
 
     const resolveMediaThumbnailUrl = useCallback(
         (name: string): string | null => {
-            const file = isPendingMediaName(name) ? undefined : media.findByName(name);
-            return file?.thumbnail
-                ? getDriveThumbnailUrl(ownerId, mountId, file.thumbnail, file.updatedAt)
+            const path = resolveMediaPath(name);
+            return path?.thumbnail
+                ? getDriveThumbnailUrl(ownerId, mountId, path.thumbnail, path.updatedAt)
                 : resolveMediaUrl(name);
         },
-        [media, ownerId, mountId, resolveMediaUrl],
+        [ownerId, mountId, resolveMediaPath, resolveMediaUrl],
     );
 
     const value = useMemo<MediaResolverValue>(
@@ -151,16 +145,25 @@ export function MediaResolverProvider({
             resolveMediaUrl,
             resolveMediaThumbnailUrl,
             resolveMediaUrlByPath,
-            resolveMediaPath: (name: string) => media.findByName(name),
+            resolveMediaPath,
             // The editor routes mount this only after the document's listing loaded, so a null
             // folder id means the document has no such folder, not that it is still unknown.
-            isMediaMissing: (name: string) => !isPendingMediaName(name) && (!mediaFolderId || media.isMissing(name)),
+            isMediaMissing: (name: string) => !mayStillUpload(name) && (!mediaFolderId || media.isMissing(name)),
             resolveChatId: (name: string) => chat.findByName(name)?.id ?? null,
             isChatMissing: (name: string) => !chatFolderId || chat.isMissing(name),
             mediaFolderId,
             startUpload,
         }),
-        [resolveMediaUrl, resolveMediaThumbnailUrl, media, chat, mediaFolderId, chatFolderId, startUpload],
+        [
+            resolveMediaUrl,
+            resolveMediaThumbnailUrl,
+            resolveMediaPath,
+            media,
+            chat,
+            mediaFolderId,
+            chatFolderId,
+            startUpload,
+        ],
     );
 
     return <MediaResolverContext value={value}>{children}</MediaResolverContext>;

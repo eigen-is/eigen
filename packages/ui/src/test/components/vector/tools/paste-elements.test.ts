@@ -109,10 +109,11 @@ describe('planElementsPaste', () => {
         expect(plan.arrowRemaps).toEqual([{ index: 1, startBinding: '{"elementId":"r1"}', endBinding: '' }]);
     });
 
-    test('an image from another container gets a pending name and a re-upload entry', () => {
+    test('an image from another container gets a name of its own here and a re-upload under it', () => {
         const plan = planElementsPaste([image('i1', 'photo.png')], [imageItem('photo.png', 'other-media')], 'media-1');
-        expect(plan.partials[0]?.mediaName).toStartWith('pending:');
-        expect(plan.crossMount).toEqual([{ index: 0, item: imageItem('photo.png', 'other-media') }]);
+        const mediaName = plan.partials[0]?.mediaName ?? '';
+        expect(mediaName).toMatch(/^photo~.+\.png$/);
+        expect(plan.crossMount).toEqual([{ mediaName, item: imageItem('photo.png', 'other-media') }]);
     });
 
     test('an image already in our media/ keeps its name and needs no re-upload', () => {
@@ -123,7 +124,7 @@ describe('planElementsPaste', () => {
 
     test('an image with no item beside it is dropped, and the later indices still line up', () => {
         // No item ⇒ it was copied mid-upload, so its bytes are fetchable from nowhere.
-        const plan = planElementsPaste([image('i1', 'pending.png'), arrow('a1', '')], [], 'media-1');
+        const plan = planElementsPaste([image('i1', 'uploading.png'), arrow('a1', '')], [], 'media-1');
         expect(plan.partials).toHaveLength(1);
         expect(plan.partials[0]?.type).toBe('arrow');
         expect(plan.arrowRemaps[0]?.index).toBe(0);
