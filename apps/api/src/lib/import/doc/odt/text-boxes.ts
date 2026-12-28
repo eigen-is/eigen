@@ -16,7 +16,7 @@ import { meanPadding, textBoxNode } from '../text-boxes';
 import type { Block } from './assemble';
 import { assembleBlocks, captionOf, isCaptionText, isFilled } from './assemble';
 import type { Spot } from './drawings';
-import type { Reader, Scope } from './paragraphs';
+import type { Reader, Scope } from './package';
 import { readBlocks, scopeInside } from './paragraphs';
 import { borderOf, borderPx, hexOf } from './styles';
 

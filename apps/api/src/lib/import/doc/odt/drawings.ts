@@ -19,7 +19,7 @@ import { PICTURE_NOT_IMPORTED } from '../../media';
 import { alignedIn, floatSide, isInFlowFigure, pictureSize, UNSIZED } from '../figures';
 import type { Block } from './assemble';
 import { captionOf } from './assemble';
-import type { Reader, Scope } from './paragraphs';
+import type { Reader, Scope } from './package';
 import { readBoxed } from './text-boxes';
 
 const EMBEDDED = new Set(['draw:object', 'draw:object-ole', 'draw:floating-frame', 'draw:plugin', 'draw:applet']);

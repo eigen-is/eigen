@@ -1,15 +1,51 @@
-// The odt reader's frame: which page of the file the doc takes, and the headers and footers that print on it. A file
-// has any number of page styles, each a master page that a paragraph names to start a new page in, where a doc has one
-// page. It takes the last one, as it takes a docx's last section, and one that another follows as that one's first page.
+// The odt reader's frame: the state one read carries, which page of the file the doc takes, and the headers and footers
+// that print on it. A file has any number of page styles, each a master page that a paragraph names to start a new page
+// in, where a doc has one page. It takes the last one, as it takes a docx's last section, and one that another follows as
+// that one's first page.
 
 import type { BandRoot, PageSetup } from '@workspace/lib/docs/eigendoc';
 import { FIRST_PAGE_BAND, ptToMm, readPageSetup } from '@workspace/lib/docs/eigendoc';
+import type { Budget } from '../../../core/budget';
 import type { XmlElement } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
 import type { OdfName } from '../../../odf/odf';
 import { odfAttr, odfChild, odfChildren, odfElements, odfName, odfText, readLength } from '../../../odf/odf';
+import type { OdfPackage } from '../../../odf/package';
 import type { OdfStyles } from '../../../odf/styles';
+import type { odfPictures } from '../../odf-media';
+import type { ListCounts, StyleCounts } from './numbering';
+import type { Normal } from './styles';
 import { firstStated } from './styles';
+
+export type Reader = {
+    pkg: OdfPackage;
+    styles: OdfStyles;
+    picture: ReturnType<typeof odfPictures>;
+    counts: ListCounts;
+    // The numbers the headings have reached.
+    outline: StyleCounts;
+    normal: Normal;
+    page: PageSetup;
+    // The text column's width.
+    columnPx: number;
+    // Charged for what a repeated column, cell or row adds to the doc, before it is made.
+    repeats: Budget;
+    publicOrigin: string | undefined;
+    lost: Lost;
+};
+
+// Whether a flow is the document's or a header's or footer's, the tables and the flows of any kind around it, the width in
+// px and the fill of the cell or box that holds it, whether that is a text box or a frame, and the space in px before the
+// paragraph a drawing hangs from.
+export type Scope = {
+    story: 'body' | 'band';
+    tables: number;
+    flows: number;
+    room: number | undefined;
+    fill?: string;
+    box?: true;
+    spaceBefore?: number;
+};
 
 type MasterPage = { element: XmlElement; page: PageSetup };
 

@@ -1,9 +1,68 @@
-// The odt writer's document frame: the page's layout, which gives its paper and margins, and its master page, which
-// prints the headers and footers. The writer's entry walks what those hold and packages the frame in styles.xml.
+// The odt writer's document frame: the state one write carries, the page's layout, which gives its paper and margins,
+// and its master page, which prints the headers and footers. The writer's entry walks what those hold and packages the frame in styles.xml.
 
-import type { PageSetup } from '@workspace/lib/docs/eigendoc';
+import type { NormalStyle, PageSetup } from '@workspace/lib/docs/eigendoc';
 import { mmToPt } from '@workspace/lib/docs/eigendoc';
+import type { CodeHighlighter } from '../../../document/lowlight';
+import type { Lost } from '../../../document/transform/protocol';
 import { pt } from '../../../odf/odf';
+import type { OdfPackageFile } from '../../../odf/package';
+import type { StylePool } from '../../../odf/style-pool';
+import type { PackageImages } from '../../export-image';
+import type { Faces } from '../font-files';
+import type { OwnFormat } from './styles';
+
+type Package = {
+    normal: NormalStyle;
+    automatic: StylePool;
+    // The faces its text draws in, whose files it carries.
+    faces: Faces;
+    // The named styles only some docs need, a deeper quote's, a quoted block's and a code language's.
+    ownStyles: Map<string, string>;
+    // Whether a page break waits for the block after it.
+    pageBreak: boolean;
+    // The export's one highlighter, so its code blocks share one budget.
+    highlight: CodeHighlighter;
+    images: PackageImages;
+    charts: OdfPackageFile[];
+    publicOrigin: string | undefined;
+    pageless: boolean;
+    lost: Lost;
+};
+
+// Where a block stands. Lengths are in twips.
+export type Context = {
+    pkg: Package;
+    // The width of the flow, and how far into it the list items and quotes around the block put its text.
+    column: number;
+    indent: number;
+    // The quotes and the numbered lists around it.
+    quotes: number;
+    numbered: number;
+    // The space the container keeps below its last block, which that block takes where its own is less.
+    closing: number;
+    // Whether it is the last of a header or footer, whose last block has no space after.
+    ends?: boolean;
+    // The space after each paragraph in a list item, which owns the spacing of what it holds.
+    after?: number;
+    // Whether it opens its flow, where a heading has no space above.
+    first?: boolean;
+    // The types of the blocks around it.
+    previous?: string;
+    next?: string;
+    // The list level that holds it, from 1, and where that level's text starts.
+    list?: { level: number; text: number };
+    // The style a table cell or a frame gives its paragraphs, unless they are in a done task.
+    cell?: 'Table Contents' | 'Table Heading' | 'Frame contents';
+    // The paper's width in px, which a figure in front of or behind the text may take, and a column of a page-less doc's
+    // table. None where neither reaches past the text, such as in a header, a cell or a text box.
+    positions?: number;
+    // The alignment that cell gives a paragraph that states none.
+    align?: OwnFormat['align'];
+    done?: boolean;
+    // Whether the task that holds it is done, for its first block, which draws the checkbox.
+    checkbox?: boolean;
+};
 
 // What each header and footer holds, by its element, page 1's own as -first.
 export type BandContent = Partial<Record<(typeof BANDS)[number], string>>;

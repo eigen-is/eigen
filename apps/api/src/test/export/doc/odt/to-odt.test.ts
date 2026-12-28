@@ -108,6 +108,25 @@ describe('styles', () => {
         expect(face && odfAttr(face, 'svg:font-family')).toBe("'Source Serif 4'");
     });
 
+    test.each<[string, OdfName, string]>([
+        ['Title', 'fo:font-size', '26pt'],
+        ['Title', 'fo:margin-bottom', '3pt'],
+        ['Subtitle', 'fo:font-size', '15pt'],
+        ['Heading_20_1', 'fo:font-size', '21pt'],
+        ['Heading_20_1', 'fo:margin-top', '31.5pt'],
+        ['Heading_20_6', 'fo:color', '#666666'],
+        ['Quotations', 'fo:border-left', '2.25pt solid #D1D5DB'],
+        ['Quotations', 'fo:font-style', 'italic'],
+        ['Task_20_Done', 'style:text-line-through-style', 'solid'],
+        ['Caption', 'fo:font-size', '9pt'],
+        ['Code_20_Block', 'fo:background-color', '#1E1E2E'],
+        ['Source_20_Text', 'style:font-name', 'JetBrains Mono'],
+        ['Source_20_Text', 'fo:color', '#DC2626'],
+        ['Internet_20_link', 'style:text-underline-style', 'solid'],
+    ])('%s states %s as the editor draws it', (name, attribute, value) => {
+        expect(stated(write([p('a')]), name, attribute)).toBe(value);
+    });
+
     test('blocks of one look share one automatic style', () => {
         const bold = (value: string) => ({ ...text(value), marks: [{ type: 'bold' }] });
         const written = write([
@@ -309,6 +328,17 @@ test('LibreOffice is told of the spacings, borders, tabs and fonts that are not 
         UseFormerTextWrapping: 'false',
         UseOldNumbering: 'false',
     });
+});
+
+test('a task opens with the checkbox a click changes, and no block after it does', () => {
+    const item = (checked: boolean) => ({ type: 'taskItem', attrs: { checked }, content: [p('a'), p('b')] });
+    const { content } = write([{ type: 'taskList', content: [item(true), item(false)] }]);
+    expect(all(content, 'text:p').map(textOf)).toEqual(['☒a', 'b', '☐a', 'b']);
+    const boxes = all(content, 'loext:content-control');
+    expect(boxes.map((box) => odfAttr(box, 'loext:checkbox'))).toEqual(['true', 'true']);
+    expect(boxes.map((box) => odfAttr(box, 'loext:checked'))).toEqual(['true', 'false']);
+    expect(boxes.map((box) => odfAttr(box, 'loext:checked-state'))).toEqual(['☒', '☒']);
+    expect(boxes.map((box) => odfAttr(box, 'loext:unchecked-state'))).toEqual(['☐', '☐']);
 });
 
 test('a list closes around a table, which stands where the text of its item does', () => {

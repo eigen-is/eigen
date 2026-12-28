@@ -22,18 +22,18 @@ import type { ReadDoc, ReadOptions } from '../blocks';
 import { bandBlocks, checkedBands, checkedDoc, MAX_DOC_WEIGHT, shownMedia, weighBlocks } from '../blocks';
 import { placeAnchors } from '../figures';
 import { LIST_LEVELS, listCounts } from './numbering';
+import type { Reader } from './package';
 import { isPageless, readPage } from './package';
-import type { Reader } from './paragraphs';
 import { readFlow } from './paragraphs';
 import { readNormal } from './styles';
 
 // The largest of 1,326 real files takes two fifths of it.
 const MAX_ODT_WORK = 40_000_000;
 
-export function readOdt(buffer: Buffer, options: ReadOptions): ReadDoc {
+export function readOdt(bytes: Uint8Array, options: ReadOptions): ReadDoc {
     try {
         const messages = IMPORT_MESSAGES.odt;
-        const pkg = openPackage(buffer, ODT_MIME, messages, MAX_ODT_WORK);
+        const pkg = openPackage(bytes, ODT_MIME, messages, MAX_ODT_WORK);
         const content = pkg.part('content.xml');
         const body = content && odfChild(content, 'office:body');
         const text = body && odfChild(body, 'office:text');

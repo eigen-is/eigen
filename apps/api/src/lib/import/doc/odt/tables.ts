@@ -11,17 +11,14 @@ import { TABLE_CELL_PADDING } from '../../../document/looks';
 import type { OdfName } from '../../../odf/odf';
 import { odfAttr, odfElements, odfName, readCount, readLength, readShare } from '../../../odf/odf';
 import { IMPORT_MESSAGES } from '../../messages';
-import { MAX_DOC_WEIGHT, SLOTS_PER_UNIT, sizeOf } from '../blocks';
+import { MAX_DOC_WEIGHT, MAX_TABLE_DEPTH, SLOTS_PER_UNIT, sizeOf } from '../blocks';
 import { hexColor, isFill } from '../colors';
 import type { CellAttrs } from '../table-cells';
 import { hoistAlignment, storedFill, storedSide } from '../table-cells';
 import { columnWidths, fillerCell, fittedColumns, MAX_MERGED_ROWS } from '../table-grid';
-import type { Reader, Scope } from './paragraphs';
+import type { Reader, Scope } from './package';
 import { readFlow, scopeInside } from './paragraphs';
 import { borderOf } from './styles';
-
-// Each table nests three nodes deep, and deep nesting overflows the transform process's stack.
-const MAX_TABLE_DEPTH = 8;
 
 // Fitting the columns can cost their number squared. No real table comes near.
 const MAX_COLUMNS = 1000;

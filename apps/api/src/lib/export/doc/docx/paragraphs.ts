@@ -19,9 +19,9 @@ import {
     BLOCK_MARGINS,
     CODE_BLOCK_LOOK,
     cssPt,
+    INNER_MARGINS,
     LIST_LEVEL,
     nodeLook,
-    proseTwips,
     QUOTE_LOOK,
     TITLE_SELECTORS,
     textMetrics,
@@ -236,7 +236,7 @@ const BLOCKS = new Map<string, (node: JSONContent, context: Context) => Block[]>
     [
         'listItem',
         (node, context) =>
-            itemOf(node, context, proseTwips('.eigen-prose li', 'margin-bottom'), (first) =>
+            itemOf(node, context, INNER_MARGINS.listItem, (first) =>
                 context.list ? { ...first, props: { ...first.props, numPr: context.list, ind: undefined } } : first,
             ),
     ],
@@ -247,8 +247,7 @@ const BLOCKS = new Map<string, (node: JSONContent, context: Context) => Block[]>
             const undone = context.style === 'TaskDone' ? context.undone : context.style;
             const item: Context = checked ? { ...context, style: 'TaskDone', undone } : { ...context, style: undone };
             context.pkg.checkboxes = true;
-            const after = proseTwips('.eigen-prose ul[data-type="taskList"] li', 'margin-bottom');
-            return itemOf(node, item, after, (first, inner) => ({
+            return itemOf(node, item, INNER_MARGINS.taskItem, (first, inner) => ({
                 ...first,
                 props: { ...first.props, ind: { left: inner.indent, hanging: LIST_LEVEL } },
                 runs: checkboxXml(checked) + first.runs,

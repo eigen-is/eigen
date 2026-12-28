@@ -6,9 +6,17 @@ import type { JSONContent } from '@tiptap/core';
 import type { FigureLayout } from '@workspace/lib/docs/eigendoc';
 import { figurePlacement, isFigureFrameNode, readFigureFrameAttrs, twipsToPt } from '@workspace/lib/docs/eigendoc';
 import { readIntIn } from '@workspace/lib/guards';
-import { BLOCK_MARGINS, CHECKBOX_GLYPHS, LIST_LEVEL, proseTwips, untypedListType } from '../../../document/looks';
+import {
+    BLOCK_MARGINS,
+    CHECKBOX_GLYPHS,
+    INNER_MARGINS,
+    LIST_LEVEL,
+    proseTwips,
+    untypedListType,
+} from '../../../document/looks';
 import { NUMBER_FORMATS, pt } from '../../../odf/odf';
-import type { Block, Context } from './paragraphs';
+import type { Context } from './package';
+import type { Block } from './paragraphs';
 import { blocksOf, flowXml } from './paragraphs';
 import { spanXml } from './runs';
 import { faceOf, PARAGRAPH, paragraphStyle, SPACER } from './styles';
@@ -18,8 +26,6 @@ const LEVELS = 10;
 
 // Below a numbered list that another one follows.
 const RUNS_ON = proseTwips('.eigen-prose ol:has(+ ol)', 'margin-bottom');
-const ITEM_AFTER = proseTwips('.eigen-prose li', 'margin-bottom');
-const TASK_AFTER = proseTwips('.eigen-prose ul[data-type="taskList"] li', 'margin-bottom');
 
 export function listOf(node: JSONContent, context: Context): Block[] {
     const { list: outer, indent, numbered, closing, next } = context;
@@ -36,7 +42,7 @@ export function listOf(node: JSONContent, context: Context): Block[] {
         indent: text,
         list: { level, text },
         numbered: numbered + (ordered ? 1 : 0),
-        after: tasks ? TASK_AFTER : ITEM_AFTER,
+        after: INNER_MARGINS[tasks ? 'taskItem' : 'listItem'],
     };
     // Only an outermost list has a margin of its own.
     const margin = ordered && next === 'orderedList' ? RUNS_ON : BLOCK_MARGINS[ordered ? 'ol' : 'ul'];
@@ -56,8 +62,13 @@ export function listOf(node: JSONContent, context: Context): Block[] {
         const last = index === nodes.length - 1;
         const end = { closing: last ? below : 0, ends: last && context.ends };
         const floats = holdsFloat(child);
-        const own: Context = { ...item, ...(floats ? { closing: 0 } : end), checkbox: undefined };
-        if (tasks) own.checkbox = own.done = child.attrs?.['checked'] === true;
+        const checkbox = tasks ? child.attrs?.['checked'] === true : undefined;
+        const own: Context = {
+            ...item,
+            ...(floats ? { closing: 0 } : end),
+            checkbox,
+            done: checkbox ?? context.done,
+        };
         const number = index === 0 && start !== 1 ? ` text:start-value="${start}"` : '';
         let inner = '';
         let opened = false;
@@ -113,8 +124,11 @@ function listStyle({ pkg }: Context, type: string | undefined, base: number): st
     const levels = Array.from({ length: LEVELS }, (_, index) => {
         const level = index + 1;
         const text = base + LIST_LEVEL * level;
-        const label = type === '' ? 'nothing' : `listtab" text:list-tab-stop-position="${pt(twipsToPt(text))}`;
-        const alignment = `<style:list-level-label-alignment text:label-followed-by="${label}" fo:margin-left="${pt(twipsToPt(text))}" fo:text-indent="${pt(-twipsToPt(LIST_LEVEL))}"/>`;
+        const tab =
+            type === ''
+                ? 'text:label-followed-by="nothing"'
+                : `text:label-followed-by="listtab" text:list-tab-stop-position="${pt(twipsToPt(text))}"`;
+        const alignment = `<style:list-level-label-alignment ${tab} fo:margin-left="${pt(twipsToPt(text))}" fo:text-indent="${pt(-twipsToPt(LIST_LEVEL))}"/>`;
         const properties = `<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">${alignment}</style:list-level-properties>`;
         return type === undefined
             ? `<text:list-level-style-bullet text:level="${level}" text:bullet-char="•">${properties}</text:list-level-style-bullet>`

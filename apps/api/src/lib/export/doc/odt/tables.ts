@@ -8,9 +8,10 @@ import { CELL_BORDER, TABLE_CELL_PADDING, TABLE_MARGIN } from '../../../document
 import { pt } from '../../../odf/odf';
 import type { GridCell } from '../table-grid';
 import { cellFill, laidOutColumns, placedCells } from '../table-grid';
-import type { Block, Context } from './paragraphs';
+import type { Context } from './package';
+import type { Block } from './paragraphs';
 import { ALIGNMENTS, flowXml } from './paragraphs';
-import { borderValue, PARAGRAPH, paragraphStyle, pxBorder, takePageBreak } from './styles';
+import { borderOf, PARAGRAPH, paragraphStyle, pxBorder, takePageBreak } from './styles';
 
 // The reader takes no table of more columns.
 const MAX_COLUMNS = 1000;
@@ -23,8 +24,8 @@ export function tableOf(node: JSONContent, context: Context): Block[] {
     const room = column - indent;
     // A page-less doc's table in the body, outside a list or a quote, keeps its widths, as the editor draws it past the
     // text; nested ones fit their column, as there.
-    const wide = !context.cell && !context.list && context.quotes === 0;
-    const columnPx = laidOutColumns(widths, ptToPx(twipsToPt(room)), wide ? pkg.pagelessPaperPx : undefined);
+    const wide = pkg.pageless && !context.list && context.quotes === 0;
+    const columnPx = laidOutColumns(widths, ptToPx(twipsToPt(room)), wide ? context.positions : undefined);
     // A table that stores no width fills its room, and a column without one takes what the others leave, as LibreOffice
     // gives them. Neither says a width, so both read back with none.
     const sized = widths.some((width) => width !== undefined);
@@ -125,7 +126,7 @@ function cellXml(cell: GridCell | undefined, column: number, { pkg, numbered }: 
 function bordersXml(cell: JSONContent | undefined): string {
     const values = CELL_BORDER_SIDES.map(([name]) => {
         const border = readBorder(cell?.attrs?.[name]);
-        if (!border) return borderValue(CELL_BORDER);
+        if (!border) return borderOf(CELL_BORDER);
         return border === 'none' ? border : pxBorder(border);
     });
     const [first] = values;
