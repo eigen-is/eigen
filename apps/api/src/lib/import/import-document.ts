@@ -299,7 +299,7 @@ async function saveImportedImages(
 ): Promise<void> {
     if (images.length === 0) return;
     const mediaFolder = await drive.getChildByName(docPath.mountId, docPath.id, CONTAINER_MEDIA_FOLDER);
-    if (!mediaFolder) throw new ApiError(500, 'Document media folder not found');
+    if (!mediaFolder) throw new ApiError(404, 'Document media folder not found');
     await enforceMountQuota(docPath.ownerId, docPath.mountId, imagesSize(images));
     for (const image of images) {
         const data = Buffer.from(image.data);

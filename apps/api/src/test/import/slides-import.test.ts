@@ -517,6 +517,30 @@ describe('Import… into a deck', () => {
         expect((await readDeck(deck.id)).frames.map((frame) => frame.name)).toEqual(['Own slide', 'Welcome', '']);
     });
 
+    test.each(['insert', 'replace'] as const)(
+        'a deck trashed while the file is transformed answers 404 on %s',
+        async (mode) => {
+            const deck = await seededDeck(`import-trashed-${mode}`);
+            const alice = present(await getUserById(ctx.alice.user.id), 'alice');
+            const { drive } = await getHome(alice.id);
+            const { path } = await drive.resolveFile(mountId, deck.id);
+            const realRun = documentTransformRunner.run.bind(documentTransformRunner);
+            const runSpy = spyOn(documentTransformRunner, 'run').mockImplementation(async (request, opts) => {
+                const response = await realRun(request, opts);
+                if (request.kind === 'import') await drive.deletePath(mountId, deck.id, alice);
+                return response;
+            });
+            try {
+                const refusal = await rejectionOf(
+                    importIntoDocument(drive, path, Buffer.from(PPTX), { mode }, alice, 'foreground'),
+                );
+                expect(refusal).toMatchObject({ status: 404 });
+            } finally {
+                runSpy.mockRestore();
+            }
+        },
+    );
+
     test('write revoked while the pictures are saved blocks the slides', async () => {
         const deck = await seededDeck('import-acl-race-media');
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${deck.id}/acl`, {
