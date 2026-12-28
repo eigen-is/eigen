@@ -21,6 +21,7 @@ export function useMailTextPreview(ownerId: string, messageId: string, index: nu
         },
         enabled: enabled && !!ownerId && !!messageId,
         staleTime: STALE_TIME.FIVE_MINUTES,
+        retry: retryWhenTransformBusy,
     });
 }
 
