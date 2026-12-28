@@ -100,6 +100,34 @@ function wholePx(px: number): number {
     return Math.round(px) || 0;
 }
 
+const ASCII_WHITESPACE = /^[ \t\r\n]*$/;
+
+export function isWhitespace(node: JSONContent): boolean {
+    return node.type === 'text' && ASCII_WHITESPACE.test(node.text ?? '');
+}
+
+// A figure in front of or behind the text is out of the flow, so it counts as whitespace: a heading that anchors one
+// stays a heading, and it takes no caption.
+export function isFigureOnly(inlines: JSONContent[]): boolean {
+    return inlines.some(isInFlowFigure) && holdsOnlyFrames(inlines);
+}
+
+// A paragraph that holds only figures or text boxes, with one of them in the flow, is aligned and spaced as a figure's:
+// its alignment is the frame's, and its space past the figure's margin its own.
+export function isFrameOnly(inlines: JSONContent[]): boolean {
+    return inlines.some(isInFlowFrame) && holdsOnlyFrames(inlines);
+}
+
+const holdsOnlyFrames = (inlines: JSONContent[]): boolean =>
+    inlines.every((node) => isFigureFrameNode(node.type) || isWhitespace(node));
+
+// A picture or a chart in the flow. A text box in the flow is no figure: it takes no caption, and a paragraph that holds
+// one beside text keeps its role.
+export const isInFlowFigure = (node: JSONContent): boolean => node.type !== 'textBox' && isInFlowFrame(node);
+
+const isInFlowFrame = (node: JSONContent): boolean =>
+    isFigureFrameNode(node.type) && !isPositioned(readFigureFrameAttrs(node.attrs ?? {}).layout);
+
 // An equation is set off from the text and equations beside it by a space where none is.
 export function inlineText(nodes: JSONContent[]): string {
     let text = '';

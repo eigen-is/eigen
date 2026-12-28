@@ -33,9 +33,9 @@ import { chartCost, chartPart, readChart, readChartPartLook } from '../../../oox
 import { EMU_PER_TWIP, FLOATING_WRAPS } from '../../../ooxml/wordml';
 import { IMAGE_TYPES, mediaPart, PICTURE_NOT_IMPORTED } from '../../media';
 import { declaredImageType } from '../../office-media';
-import { figureInBox, floatSide, inlineText, pictureSize, UNSIZED } from '../figures';
+import { figureInBox, floatSide, inlineText, isFigureOnly, pictureSize, UNSIZED } from '../figures';
 import type { Item, ParagraphItem } from './assemble';
-import { isCaptionLike, isFigureOnly, paraOf } from './assemble';
+import { isCaptionLike, paraOf } from './assemble';
 import { descendants, extentOf, loneGraphic, roundedInt, vmlPx, vmlStyle, wordAlternative } from './package';
 import type { Reader, Scope } from './paragraphs';
 import { readBlocks } from './paragraphs';
@@ -125,7 +125,8 @@ export function readDrawing(reader: Reader, drawing: XmlElement, context: RunCon
         const content = boxed.filter((item) => item.kind !== 'para' || !item.empty);
         const paras = content.filter((item): item is ParagraphItem => item.kind === 'para');
         const [head, ...tail] = paras;
-        const inner = head && isFigureOnly(head) ? head.inlines.filter((node) => isFigureFrameNode(node.type)) : [];
+        const inner =
+            head && isFigureOnly(head.inlines) ? head.inlines.filter((node) => isFigureFrameNode(node.type)) : [];
         const [boxedFigure] = inner;
         const onlyParas = paras.length > 0 && paras.length === content.length;
         if (onlyParas && figures.length === 1 && paras.every(isCaptionLike)) {

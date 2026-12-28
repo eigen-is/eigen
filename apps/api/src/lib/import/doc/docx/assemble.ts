@@ -3,17 +3,10 @@
 // through it.
 
 import type { JSONContent } from '@tiptap/core';
-import {
-    isFigureFrameNode,
-    isPositioned,
-    ptToTwips,
-    readFigureFrameAttrs,
-    readParagraphFormat,
-    twipsToPt,
-} from '@workspace/lib/docs/eigendoc';
+import { isFigureFrameNode, ptToTwips, readParagraphFormat, twipsToPt } from '@workspace/lib/docs/eigendoc';
 import { BLOCK_MARGINS, CODE_BLOCK_LOOK, FIGURE_MARGIN, QUOTE_LOOK, TABLE_MARGIN } from '../../../document/looks';
 import { LIST_FORMATS, LIST_LEVELS, LIST_TYPES, untypedListFormat } from '../../../ooxml/wordml';
-import { inlineText } from '../figures';
+import { inlineText, isFigureOnly, isFrameOnly, isInFlowFigure, isWhitespace } from '../figures';
 import type { ListRef } from './numbering';
 import type { Role } from './styles';
 
@@ -73,12 +66,6 @@ export const MAX_QUOTE_DEPTH = 8;
 
 const INDENT_TOLERANCE = 60;
 
-const ASCII_WHITESPACE = /^[ \t\r\n]*$/;
-
-export function isWhitespace(node: JSONContent): boolean {
-    return node.type === 'text' && ASCII_WHITESPACE.test(node.text ?? '');
-}
-
 export function buildBlocks(raw: Item[]): JSONContent[] {
     const items = attachFloatsAndCaptions(joinDeletedMarks(raw));
     assignQuotes(items);
@@ -89,28 +76,6 @@ export function buildBlocks(raw: Item[]): JSONContent[] {
 export function isCaptionLike(para: ParagraphItem): boolean {
     return !para.empty && (para.role.kind === 'caption' || (para.small && !para.list && !para.task));
 }
-
-// A figure in front of or behind the text is out of the flow, so it counts as whitespace: a heading that anchors one
-// stays a heading, and it takes no caption.
-export function isFigureOnly(para: ParagraphItem): boolean {
-    return para.inlines.some(isInFlowFigure) && holdsOnlyFrames(para);
-}
-
-// A paragraph that holds only figures or text boxes, with one of them in the flow, is aligned and spaced as a figure's:
-// its alignment is the frame's, and its space past the figure's margin its own.
-function isFrameOnly(para: ParagraphItem): boolean {
-    return para.inlines.some(isInFlowFrame) && holdsOnlyFrames(para);
-}
-
-const holdsOnlyFrames = (para: ParagraphItem): boolean =>
-    para.inlines.every((node) => isFigureFrameNode(node.type) || isWhitespace(node));
-
-// A picture or a chart in the flow. A text box in the flow is no figure: it takes no caption, and a paragraph that holds
-// one beside text keeps its role.
-const isInFlowFigure = (node: JSONContent): boolean => node.type !== 'textBox' && isInFlowFrame(node);
-
-const isInFlowFrame = (node: JSONContent): boolean =>
-    isFigureFrameNode(node.type) && !isPositioned(readFigureFrameAttrs(node.attrs ?? {}).layout);
 
 // A blank line before a page ends there and would draw as a blank page in Eigen, whose empty lines are taller than Word's.
 function isBlank(item: Item | undefined): boolean {
@@ -169,7 +134,7 @@ function attachFloatsAndCaptions(raw: Item[]): Item[] {
             // A block figure takes the next line in the Caption style or its look; a wrapped one only a caption in
             // its own frame.
             const previous = items.at(-1);
-            if (previous?.kind === 'para' && isFigureOnly(previous)) {
+            if (previous?.kind === 'para' && isFigureOnly(previous.inlines)) {
                 const figures = previous.inlines.filter(isInFlowFigure);
                 const last = figures.at(-1);
                 const caption = last?.attrs?.['layout']
@@ -681,7 +646,7 @@ function figureSpaceBefore(para: ParagraphItem, below: number): number | undefin
 
 function textblockOf(para: ParagraphItem, edge: number | undefined, above?: number, below = 0): JSONContent {
     const { textAlign, inlines: content } = para;
-    if (isFrameOnly(para)) {
+    if (isFrameOnly(para.inlines)) {
         for (const figure of content) {
             if (isFigureFrameNode(figure.type) && figure.attrs && !figure.attrs['layout'] && !figure.attrs['alignment'])
                 figure.attrs['alignment'] = textAlign === 'center' || textAlign === 'right' ? textAlign : 'left';

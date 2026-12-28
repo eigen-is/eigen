@@ -51,12 +51,12 @@ import type { MediaFiles } from '../../media';
 import { IMPORT_MESSAGES } from '../../messages';
 import { MAX_INLINE_NODES } from '../blocks';
 import { isFill, isLightNeutral, markColor } from '../colors';
-import { placeAnchors } from '../figures';
+import { isFigureOnly, isWhitespace, placeAnchors } from '../figures';
 import { dropOwn, isBodySizedRun } from '../marks';
 import { openingCheckbox, trimStart } from '../tasks';
 import { storyParagraphs } from '../text-boxes';
 import type { Item, ParagraphItem } from './assemble';
-import { buildBlocks, isFigureOnly, isWhitespace, paraOf } from './assemble';
+import { buildBlocks, paraOf } from './assemble';
 import type { DocxChart } from './drawings';
 import type { FontTable, Theme } from './fonts';
 import { byFace, fontMark, isMonospaceFont, latinFace, readFontTable, readTheme } from './fonts';
@@ -656,7 +656,7 @@ function paragraphItems(
         if (label && index === 0) para.labelled = true;
         // A framed paragraph holding only an image or a chart is a wrapped figure.
         if (props.frame) para.frame = props.frame;
-        if (props.frame && isFigureOnly(para)) {
+        if (props.frame && isFigureOnly(para.inlines)) {
             for (const node of content)
                 if (node.attrs && !node.attrs['layout']) node.attrs['layout'] = `wrap-${props.frame}`;
         }
