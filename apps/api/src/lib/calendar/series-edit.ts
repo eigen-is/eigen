@@ -215,13 +215,16 @@ function seriesEdits(
     return edits;
 }
 
-// The form and an organizer's message restate every field, so a bound is written only where it moved against the row.
+// The form and an organizer's message restate every field, so a bound is written only where it moved against the row. An
+// end is written beside a new start too, since a file may state a length in its place, which would move the end.
 export function moved(patch: EventPatch, row: CalendarEvent): EventPatch {
+    const startMoved = !!patch.startTime && patch.startTime.getTime() !== row.startTime.getTime();
+    const endMoved = patch.endTime?.getTime() !== row.endTime.getTime();
     return {
         ...patch,
         title: patch.title?.trim(),
-        startTime: patch.startTime?.getTime() !== row.startTime.getTime() ? patch.startTime : undefined,
-        endTime: patch.endTime?.getTime() !== row.endTime.getTime() ? patch.endTime : undefined,
+        startTime: startMoved ? patch.startTime : undefined,
+        endTime: startMoved || endMoved ? patch.endTime : undefined,
         allDay: patch.allDay !== row.allDay ? patch.allDay : undefined,
     };
 }
