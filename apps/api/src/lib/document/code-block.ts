@@ -16,7 +16,7 @@ export function codeBlockLanguage(styleName: string): string | undefined {
     return CODE_BLOCK_LANGUAGE.exec(styleName)?.[1];
 }
 
-export type CodeToken = { text: string; look: TextLook };
+type CodeToken = { text: string; look: TextLook };
 
 // The highlighted text in order. A token in another takes what its own look leaves out from that one.
 export function codeTokens(tree: HastNode): CodeToken[] {

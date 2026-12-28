@@ -20,11 +20,9 @@ import { odfAttr, odfElements, odfName, readBorder, readCount, readLength } from
 import type { OdfStyle, OdfStyles, StyleChain } from '../../../odf/styles';
 import type { TextPiece, TextProperties } from '../../../odf/text';
 import { readTextProperties, textAlignOf } from '../../../odf/text';
+import { MAX_QUOTE_DEPTH } from '../blocks';
 import { CODE_PARAGRAPH_STYLES } from '../code-styles';
 import { isBodySizedRun } from '../marks';
-
-// Each quote nests a node, and deep nesting overflows the transform process's stack.
-const MAX_QUOTE_DEPTH = 8;
 
 // LibreOffice's Quotations, whose deeper levels and what is in them Eigen's own files add, and Word's two quotes, which
 // it writes in the language it runs in.

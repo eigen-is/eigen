@@ -40,6 +40,10 @@ export const MAX_DOC_TEXT = 16_000_000;
 // y-tiptap spreads a paragraph's children into one call, which overflows near 500,000; the docx corpus's most is 274.
 export const MAX_INLINE_NODES = 50_000;
 
+// Each table nests three nodes and each quote one, and deep nesting overflows the transform process's stack.
+export const MAX_TABLE_DEPTH = 8;
+export const MAX_QUOTE_DEPTH = 8;
+
 // A TableMap slot, a column of a row however spanned or padded, costs about 16 bytes, a unit 1.3 KB and more.
 export const SLOTS_PER_UNIT = 64;
 

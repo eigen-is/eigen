@@ -6,6 +6,7 @@ import type { JSONContent } from '@tiptap/core';
 import { isFigureFrameNode, ptToTwips, readParagraphFormat, twipsToPt } from '@workspace/lib/docs/eigendoc';
 import { BLOCK_MARGINS, CODE_BLOCK_LOOK, FIGURE_MARGIN, QUOTE_LOOK, TABLE_MARGIN } from '../../../document/looks';
 import { LIST_FORMATS, LIST_LEVELS, LIST_TYPES, untypedListFormat } from '../../../ooxml/wordml';
+import { MAX_QUOTE_DEPTH } from '../blocks';
 import { inlineText, isFigureOnly, isFrameOnly, isInFlowFigure, isWhitespace } from '../figures';
 import type { ListRef } from './numbering';
 import type { Role } from './styles';
@@ -60,9 +61,6 @@ export type Item =
     // A quote in a list item: where its first line starts, which says which open item holds it.
     | { kind: 'block'; node: JSONContent; itemAt?: number }
     | { kind: 'float'; figure: JSONContent };
-
-// Deeper quotes join the deepest, so a hostile indent can't nest without end.
-export const MAX_QUOTE_DEPTH = 8;
 
 const INDENT_TOLERANCE = 60;
 

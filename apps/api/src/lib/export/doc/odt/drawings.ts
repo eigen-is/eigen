@@ -40,7 +40,7 @@ import { CAPTION, faceOf, PARAGRAPH, paragraphStyle } from './styles';
 
 // Where a drawing stands: the properties its style places it with, the attributes its frame does, and the most px it
 // may be wide, also where it stores no width.
-export type Stand = { properties: string; attributes: string; room: number; unsized: number };
+type Stand = { properties: string; attributes: string; room: number; unsized: number };
 
 // The figure or chart as a frame of `width` px.
 type Drawn = { width: number; xml: (stand: Pick<Stand, 'properties' | 'attributes'>) => string };
