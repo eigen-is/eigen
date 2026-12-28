@@ -1,3 +1,4 @@
+export * from './avatar-stack';
 export * from './collapsible-user-list';
 export * from './contact-detail-card';
 export * from './owner-info-popover';

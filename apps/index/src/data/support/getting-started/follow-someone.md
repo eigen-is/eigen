@@ -6,14 +6,14 @@ category: Sharing
 tags: [collaboration, follow, cursor, docs, sheets, slides, stickies, vector, getting-started]
 related: [getting-started/how-sharing-works, slides/present, drive/share-a-file]
 order: 9
-updated: 2026-12-26
+updated: 2026-12-28
 ---
 
 When you work on something together, you can see who else has it open and let your screen go where theirs goes. That helps when someone says "look at the third table". It works in Docs, Sheets, Slides, Stickies, and Vector.
 
 ## See who is there
 
-The top bar shows a picture of everyone who has the document open, each with a ring in the color of their cursor. Rest your mouse on a picture to see the name. With more than three people, the **+** button after the pictures, such as **+2**, opens a list of everyone.
+The top bar shows a picture of everyone who has the document open. Rest your mouse on a picture to see the name. With more than three people, the **+** button after the pictures, such as **+2**, opens a list of everyone.
 
 On a phone you see one picture, with a number when there are more people. Tap it for the list.
 
@@ -22,7 +22,7 @@ You see the owner, the people the document is shared with by name or through a t
 ## Follow someone
 
 1. Click the person's picture, or their name in the list.
-2. A bar at the bottom says who you follow, such as "Following Anna de Vries". Your view now goes where theirs goes, and you see their mouse with their name.
+2. A bar at the bottom says who you follow, such as "Following Anna de Vries". Your view now goes where theirs goes, and you see their mouse with their name. Their picture gets a pink ring.
 
 You can follow someone and be followed when you may only view the document, too. The other person isn't told that you follow them. Your own cursor or selection stays where it was, unless they go to another slide or sheet.
 
