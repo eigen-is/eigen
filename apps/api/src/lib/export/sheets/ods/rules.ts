@@ -209,7 +209,7 @@ function quoted(text: string): string {
     return `"${text.replaceAll('"', '""')}"`;
 }
 
-// None for a tick box, which is the editor's own.
+// None for a tick box, which is the editor's own, and for a list Excel can't open.
 function validationCondition(
     rule: DataValidationRule,
     { row, column }: SingleRange,
@@ -218,6 +218,8 @@ function validationCondition(
     const cell = `[.${toA1(row[0], column[0])}]`;
     switch (rule.type) {
         case 'list': {
+            // Excel opens the file repaired and read-only for an option with a quote in it, in LibreOffice's file too.
+            if ('options' in rule && rule.options.some(({ text }) => text.includes('"'))) return undefined;
             const items =
                 'options' in rule
                     ? rule.options.map(({ text }) => quoted(text)).join(';')
