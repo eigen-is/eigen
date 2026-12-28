@@ -2,7 +2,7 @@
 // into a chart or an image record of its sheet. Shapes are not read. A chart's refs may name any sheet, so the
 // drawings are placed once every sheet has its id.
 
-import { exceedsChartSpecBytes, newChartSpecParts } from '@workspace/lib/charts';
+import { newChartSpecParts } from '@workspace/lib/charts';
 import {
     REFERENCE_COLUMN_COUNT,
     REFERENCE_ROW_COUNT,
@@ -129,7 +129,7 @@ export function placeDrawings(drawings: readonly Drawing[], context: DrawingCont
         }
     }
 
-    // By the cells it names, else by its caches; none when the reader can't draw it or it is too large to store.
+    // By the cells it names, else by its caches; none when the reader can't draw it.
     function chartOf(root: XmlElement): ChartPartRead | undefined {
         if (charts.has(root)) return charts.get(root);
         const read = readChart(root, {
@@ -137,8 +137,7 @@ export function placeDrawings(drawings: readonly Drawing[], context: DrawingCont
             data: { ranges: context.sheetId },
             emuPerPx: EMU_PER_PX,
         });
-        const known = 'spec' in read && { parts: newChartSpecParts(read.spec), simplified: read.simplified };
-        const chart = known && !exceedsChartSpecBytes(known.parts) ? known : undefined;
+        const chart = 'spec' in read ? { parts: newChartSpecParts(read.spec), simplified: read.simplified } : undefined;
         charts.set(root, chart);
         return chart;
     }
