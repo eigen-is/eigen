@@ -140,6 +140,25 @@ describe('an import summary', () => {
         );
     });
 
+    // The text is as the author suggested it, so this is no loss and comes after every one.
+    test('accepted tracked changes are said last', () => {
+        expect(lossSummary([{ code: 'deletions-accepted', count: 1 }], 'import')).toBe(
+            '1 tracked deletion was accepted.',
+        );
+        expect(
+            lossSummary(
+                [
+                    { code: 'deletions-accepted', count: 1 },
+                    { code: 'insertions-accepted', count: 2 },
+                    { code: 'toc-entries-changed', count: 1 },
+                ],
+                'import',
+            ),
+        ).toBe(
+            "1 table of contents now lists the document's headings; 2 tracked insertions and 1 tracked deletion were accepted.",
+        );
+    });
+
     test("an xlsx's dropped conditional formats and validations have their nouns", () => {
         expect(
             lossSummary(

@@ -30,7 +30,7 @@ import {
     QUOTE_LOOK,
     TASK_DONE_LOOK,
 } from '../../../document/looks';
-import type { Lost } from '../../../document/transform/protocol';
+import type { CountedWarningCode, LossCounter } from '../../../document/transform/protocol';
 import type { DrawingTheme } from '../../../ooxml/drawingml';
 import { drawingTheme } from '../../../ooxml/drawingml';
 import { isAlternateContent, W_NS } from '../../../ooxml/ooxml';
@@ -71,6 +71,14 @@ import { readTable } from './tables';
 // in their place.
 export const WRAPPERS = new Set(['customXml', 'ins', 'moveTo', 'smartTag']);
 
+// Word's tracked changes, which the doc takes as accepted.
+const TRACKED_CHANGES = new Map<string, CountedWarningCode>([
+    ['ins', 'insertions-accepted'],
+    ['moveTo', 'insertions-accepted'],
+    ['del', 'deletions-accepted'],
+    ['moveFrom', 'deletions-accepted'],
+]);
+
 // y-tiptap spreads a paragraph's children into one call, which overflows near 500,000; the corpus's most is 274.
 export const MAX_INLINE_NODES = 50_000;
 
@@ -109,7 +117,8 @@ export type Reader = {
     // What the doc can't hold, by kind: SmartArt, whose graphic the schema can't hold, a chart that came in as words, an
     // earlier section whose page differs from the doc's, a picture a band anchored, which it holds as a block figure,
     // and what a band drops (a picture behind the text or a VML one, a letterhead or a watermark, a note reference).
-    lost: Lost;
+    // Tracked changes count here too, as the doc shows them accepted.
+    lost: LossCounter['lost'];
     publicOrigin: string | undefined;
 };
 
@@ -132,7 +141,7 @@ export type Scope = {
 export function createReader(
     pkg: DocxPackage,
     files: MediaFiles,
-    lost: Lost,
+    lost: LossCounter['lost'],
     publicOrigin: string | undefined,
 ): Reader {
     const defaults = wChild(wChild(wChild(pkg.styles, 'docDefaults'), 'rPrDefault'), 'rPr');
@@ -309,11 +318,18 @@ function weightOf(nodes: JSONContent[]): number {
     return nodes.reduce((sum, node) => sum + 1 + (node.marks?.length ?? 0) + weightOf(node.content ?? []), 0);
 }
 
+// Counted by its element, as a note read at two depths meets its changes twice.
+export function countTrackedChange(reader: Reader, element: XmlElement): void {
+    const code = element.ns === W_NS ? TRACKED_CHANGES.get(element.local) : undefined;
+    if (code) reader.lost(code, element);
+}
+
 // flatMap, not a spread push: a body inside one content control can hold more items than a call takes arguments.
 export function readBlocks(reader: Reader, elements: XmlElement[], scope: Scope): Item[] {
     return elements.flatMap((element): Item[] => {
         if (isAlternateContent(element)) return readBlocks(reader, wordAlternative(element), scope);
         if (element.ns !== W_NS) return [];
+        countTrackedChange(reader, element);
         if (element.local === 'p') return readParagraph(reader, element, scope);
         // A table of contents' result holds no table, so one ends a result the file ends late or never.
         if (element.local === 'tbl')

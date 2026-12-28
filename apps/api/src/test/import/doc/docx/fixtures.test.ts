@@ -57,10 +57,16 @@ describe('docx fixtures', () => {
         expect(new Set(aligns)).toEqual(new Set(['right']));
     });
 
-    test('POI tracked changes: insertions are read, deletions are not', async () => {
-        const words = texts((await imported('poi-delins.docx')).json).join(' ');
+    test('POI tracked changes: insertions are read, deletions are not, and both are counted', async () => {
+        const { json, warnings } = await imported('poi-delins.docx');
+        const words = texts(json).join(' ');
         expect(words).toContain('Apache Tika 0.3 has been released');
         expect(words).not.toContain('Maang Tika');
+        // Of its 32 w:ins and 4 w:del, the rest mark only the end of a paragraph.
+        expect(warnings).toEqual([
+            { code: 'insertions-accepted', count: 13 },
+            { code: 'deletions-accepted', count: 2 },
+        ]);
     });
 
     // Its numbers, letters and roman numerals by level are what an untyped list draws by depth, so they store no type.

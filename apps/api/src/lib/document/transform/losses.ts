@@ -1,8 +1,8 @@
-// The one sentence a user reads about what a transform left out or drew simpler, built from the counted warnings a
-// reader or a writer returns. An Import… answers with it for its toast, a Convert for its dialog, and the export
-// route sends it in a header for the toast after a download or a print. Each kind of loss has one noun and one outcome
-// here, so it reads alike in every format and both ways. The sentence holds counts and fixed words only, never a name
-// from the document.
+// The one sentence a user reads about what a transform left out, drew simpler or changed, such as the tracked changes
+// it accepted, built from the counted warnings a reader or a writer returns. An Import… answers with it for its toast, a
+// Convert for its dialog, and the export route sends it in a header for the toast after a download or a print. Each kind
+// has one noun and one outcome here, so it reads alike in every format and both ways. The sentence holds counts and
+// fixed words only, never a name from the document.
 
 import type { CountedWarningCode, TransformWarning } from './protocol';
 
@@ -19,6 +19,7 @@ const OUTCOMES = [
     'flattened',
     'unshown',
     'updated',
+    'accepted',
 ] as const;
 type Outcome = (typeof OUTCOMES)[number];
 
@@ -32,6 +33,7 @@ const SAID_EITHER_WAY: Record<Exclude<Outcome, 'dropped'>, OneAndMany> = {
     flattened: ['lost its layout', 'lost their layout'],
     unshown: ["can't be shown", "can't be shown"],
     updated: ["now lists the document's headings", "now list the document's headings"],
+    accepted: ['was accepted', 'were accepted'],
 };
 const PREDICATES: Record<'import' | 'export', Record<Outcome, OneAndMany>> = {
     import: { ...SAID_EITHER_WAY, dropped: ['was not imported', 'were not imported'] },
@@ -78,6 +80,8 @@ const LOSSES: Record<CountedWarningCode, { noun: OneAndMany; what: Outcome }> = 
     'images-unshown': { noun: ['picture', 'pictures'], what: 'unshown' },
     // Word's saved entries differ from the headings the table of contents lists now.
     'toc-entries-changed': { noun: ['table of contents', 'tables of contents'], what: 'updated' },
+    'insertions-accepted': { noun: ['tracked insertion', 'tracked insertions'], what: 'accepted' },
+    'deletions-accepted': { noun: ['tracked deletion', 'tracked deletions'], what: 'accepted' },
 };
 
 // "2 tables and 1 SmartArt graphic were not imported; 5 shapes were simplified.", or null when nothing was lost. A

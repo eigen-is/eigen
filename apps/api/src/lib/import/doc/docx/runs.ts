@@ -26,7 +26,7 @@ import { readDrawing, readVml } from './drawings';
 import { byFace, fontMark, isMonospaceFont, symbolOf } from './fonts';
 import { onOff, w, wChild, wordAlternative } from './package';
 import type { Reader, Scope } from './paragraphs';
-import { readNote } from './paragraphs';
+import { countTrackedChange, readNote } from './paragraphs';
 import type { DocxRunProps, Role } from './styles';
 import { ABSORBED, mergeRun, readRunProps, TOGGLES } from './styles';
 
@@ -119,6 +119,7 @@ export function walkInline(reader: Reader, elements: XmlElement[], context: RunC
             walkInline(reader, xmlElements(element), context);
             continue;
         }
+        countTrackedChange(reader, element);
         if (SKIPPED_INLINE.has(element.local)) continue;
         switch (element.local) {
             case 'r':

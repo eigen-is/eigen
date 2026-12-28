@@ -171,7 +171,7 @@ export type DocumentTransformRequest =
     | MailBodyJob
     | TextBodyJob;
 
-// The warnings that count what a read skipped, an import left out or left as a fixed value, or an export cut.
+// The warnings that count what a read skipped, an import left out, left as a fixed value or accepted, or an export cut.
 export const COUNTED_WARNING_CODES = [
     'corrupt-blobs-skipped',
     'blocks-flattened',
@@ -208,6 +208,8 @@ export const COUNTED_WARNING_CODES = [
     'cell-formats-dropped',
     'links-dropped',
     'toc-entries-changed',
+    'insertions-accepted',
+    'deletions-accepted',
 ] as const;
 export type CountedWarningCode = (typeof COUNTED_WARNING_CODES)[number];
 
@@ -226,7 +228,7 @@ export type LossCounter = {
 // Counts one loss of this kind, where the caller has no source to count it once for.
 export type Lost = (code: CountedWarningCode) => void;
 
-// What a reader or a writer left out, counted by kind as it goes.
+// What a reader or a writer left out or changed, counted by kind as it goes.
 export function lossCounter(): LossCounter {
     const losses = new Map<CountedWarningCode, { count: number; sources: Set<object> }>();
     return {
