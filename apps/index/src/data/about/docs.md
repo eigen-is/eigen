@@ -1,6 +1,6 @@
 ---
 title: Docs
-description: Documents you write together, with comments, footnotes, equations and Word files, on your own server.
+description: Documents you write together, with comments, footnotes, equations, and Word and OpenDocument files, on your own server.
 ---
 
 eigen|docs⟩ is [where you write](/support/docs/get-started) in Eigen. You work on a page, and it saves as you type, so there is no Save button. Other people can write in the same document at the same time.

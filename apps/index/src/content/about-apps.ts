@@ -61,24 +61,24 @@ export const appPrinciples = {
     docs: [
         {
             principle: 'Office compatible',
-            line: 'Reads and writes .docx files.',
-            tags: ['.docx'],
+            line: 'Reads and writes .docx and .odt files.',
+            tags: ['.docx', '.odt'],
             article: 'docs/import-word',
         },
     ],
     sheets: [
         {
             principle: 'Office compatible',
-            line: 'Reads and writes .xlsx files.',
-            tags: ['.xlsx'],
+            line: 'Reads and writes .xlsx and .ods files.',
+            tags: ['.xlsx', '.ods'],
             article: 'sheets/import-excel',
         },
     ],
     slides: [
         {
             principle: 'Office compatible',
-            line: 'Reads and writes .pptx files.',
-            tags: ['.pptx'],
+            line: 'Reads and writes .pptx and .odp files.',
+            tags: ['.pptx', '.odp'],
             article: 'slides/import-powerpoint',
         },
     ],
