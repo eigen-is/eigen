@@ -155,7 +155,18 @@ function codeBlockLook() {
 // The paragraph styles of Eigen's own that a reader knows again by name, the same in every document file.
 export const OWN_STYLES = { codeBlock: 'Code Block', spacer: 'Spacer', taskDone: 'Task Done' } as const;
 
-export const CODE_BLOCK_STYLE = OWN_STYLES.codeBlock;
+// LibreOffice's name for the style of a quote. A deeper one, and what stands in one, have names of Eigen's own after it,
+// such as Quotations 2 Code Block.
+export function quoteStyleName(depth: number, inner?: string): string {
+    return `Quotations${depth > 1 ? ` ${depth}` : ''}${inner ? ` ${inner}` : ''}`;
+}
+
+const QUOTE_STYLE = /^Quotations(?: (\d+))?(?: (.+))?$/i;
+
+export function quoteOfStyle(styleName: string): { depth: number; inner: string | undefined } | undefined {
+    const [found, depth = '1', inner] = QUOTE_STYLE.exec(styleName) ?? [];
+    return found === undefined ? undefined : { depth: Number(depth), inner };
+}
 
 export const CODE_BLOCK_LOOK = codeBlockLook();
 
