@@ -1,8 +1,13 @@
-// Spreadsheets built part by part, as another program or a hostile hand would write them, not by Eigen's own writer.
+// Spreadsheets built part by part, as another program or a hostile hand would write them, and the ods export as the
+// transform calls it.
 
 import { ODS_MIME } from '@workspace/lib/constants/mime';
+import type { Book } from '@workspace/sheet/engine';
 import type { ZipWriteEntry } from '../../lib/core/zip';
-import { writeZip } from '../../lib/core/zip';
+import { openZip, writeZip } from '../../lib/core/zip';
+import type { TransformWarning } from '../../lib/document/transform/protocol';
+import { lossCounter } from '../../lib/document/transform/protocol';
+import { writeOds } from '../../lib/export/sheets/ods/to-ods';
 import { readOds } from '../../lib/import/sheets/ods/from-ods';
 import type { OdfPrefix } from '../../lib/odf/odf';
 import { namespaceDeclarations } from '../../lib/odf/odf';
@@ -68,3 +73,16 @@ export const cellStyle = (name: string, properties: string, attributes = '') =>
 
 export const filled = (name: string, color: string) =>
     cellStyle(name, `<style:table-cell-properties fo:background-color="${color}"/>`);
+
+export function exportOds(book: Book): { bytes: Uint8Array; warnings: TransformWarning[] } {
+    const losses = lossCounter();
+    const bytes = writeOds(book, { title: '', lost: losses.lost });
+    return { bytes, warnings: losses.warnings() };
+}
+
+// The content part the export writes for a book.
+export function writtenContent(book: Book): string {
+    const data = openZip(exportOds(book).bytes).read('content.xml');
+    if (!data) throw new Error('no content.xml');
+    return new TextDecoder().decode(data);
+}

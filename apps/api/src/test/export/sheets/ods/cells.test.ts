@@ -1,0 +1,68 @@
+import { describe, expect, test } from 'bun:test';
+import { BATCH_CHARS } from '../../../../lib/export/sheets/book';
+import { lookLayout } from '../../../../lib/export/sheets/looks';
+import { rowsXml } from '../../../../lib/export/sheets/ods/cells';
+import { odsStyles } from '../../../../lib/export/sheets/ods/styles';
+import { writtenContent } from '../../../fixtures/ods';
+import type { SheetSpec } from '../../../fixtures/sheets-book';
+import { bookOf } from '../../../fixtures/sheets-book';
+
+const COLUMNS = 16_384;
+const ROWS = 1_048_576;
+
+// The rows a sheet is written as, each run of alike rows once, without the names of their styles.
+function rowsOf(spec: SheetSpec): string[] {
+    const content = writtenContent(bookOf(spec)).replace(/ table:style-name="[^"]*"/g, '');
+    return [...content.matchAll(/<table:table-row.*?<\/table:table-row>/g)].map(([row]) => row);
+}
+
+// How many lines the elements of an axis cover, their repeats counted.
+function covered(xml: string, axis: 'rows' | 'columns', element: RegExp): number {
+    return [...xml.matchAll(element)].reduce(
+        (sum, [tag]) => sum + Number(tag.match(new RegExp(`${axis}-repeated="(\\d+)"`))?.[1] ?? 1),
+        0,
+    );
+}
+
+describe('the rows of a sheet', () => {
+    test('cover the grid, in few elements where rows are alike', () => {
+        const rows = rowsOf({ cells: { B2: 1, B900000: 2 }, looks: [['C5:D800000', { bg: '#FF0000' }]] });
+        expect(rows.length).toBeLessThan(10);
+        expect(covered(rows.join(''), 'rows', /<table:table-row[^>]*>/g)).toBe(ROWS);
+    });
+
+    test('a look over the whole grid is a few hundred characters', () => {
+        const rows = rowsOf({ cells: { A1: 1 }, looks: [['A1:XFD1048576', { bg: '#FF0000' }]] });
+        expect(rows.join('').length).toBeLessThan(1000);
+    });
+
+    test('a look that ends at a column is worn past the values, and one of a whole row to its end', () => {
+        const [first, second] = rowsOf({
+            cells: { A1: 1, A2: 1 },
+            looks: [
+                ['C1', { bg: '#FF0000' }],
+                ['A2:XFD2', { bg: '#00FF00' }],
+            ],
+        });
+        expect(covered(first, 'columns', /<table:table-cell[^>]*>/g)).toBe(3);
+        expect(covered(second, 'columns', /<table:table-cell[^>]*>/g)).toBe(COLUMNS);
+    });
+
+    test('a merge states its size once, and covers the cells under it', () => {
+        const rows = rowsOf({ cells: { A1: 1 }, merges: ['B2:D4'] });
+        expect(rows.slice(1, 3)).toEqual([
+            '<table:table-row><table:table-cell/><table:table-cell table:number-columns-spanned="3" table:number-rows-spanned="3"/><table:covered-table-cell table:number-columns-repeated="2"/></table:table-row>',
+            '<table:table-row table:number-rows-repeated="2"><table:table-cell/><table:covered-table-cell table:number-columns-repeated="3"/></table:table-row>',
+        ]);
+    });
+
+    test('are handed over in pieces, none much larger than a batch', () => {
+        const text = 'x'.repeat(BATCH_CHARS / 100);
+        const cells = Object.fromEntries(Array.from({ length: 250 }, (_, row) => [`A${row + 1}`, text]));
+        const [sheet] = bookOf({ cells }).sheets();
+        const context = { styles: odsStyles(() => {}), lost: () => {}, sheetName: () => undefined };
+        const batches = [...rowsXml(sheet, lookLayout(sheet), context)];
+        expect(batches.length).toBeGreaterThan(2);
+        for (const batch of batches) expect(batch.length).toBeLessThan(1.1 * BATCH_CHARS);
+    });
+});

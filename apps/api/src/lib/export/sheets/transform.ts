@@ -1,5 +1,5 @@
-// A spreadsheet's export inside the transform process: the HTML download, the document WeasyPrint prints, and the
-// xlsx. Each returns its bytes and the warnings that count what it left out.
+// A spreadsheet's export inside the transform process: the HTML download, the document WeasyPrint prints, the xlsx and
+// the ods. Each returns its bytes and the warnings that count what it left out.
 
 import { engineBook } from '@workspace/sheet/engine';
 import type * as Y from 'yjs';
@@ -52,6 +52,11 @@ export async function renderEigensheetsExport(
             const media = await withSvgFallbacks(await loadMedia(mediaNamesIn(images)));
             const xlsx = writeXlsx(book, { title, media, lost: losses.lost });
             return { data: toTransferableBuffer(xlsx), warnings: [...warnings, ...losses.warnings()] };
+        }
+        case 'ods': {
+            const { writeOds } = await import('./ods/to-ods');
+            const ods = writeOds(book, { title, lost: losses.lost });
+            return { data: toTransferableBuffer(ods), warnings: [...warnings, ...losses.warnings()] };
         }
     }
 }

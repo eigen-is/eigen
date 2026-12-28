@@ -3,6 +3,8 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import type * as Y from 'yjs';
 import { EXPORT_CSP } from '../../lib/export/sanitize';
 import { getHome } from '../../lib/home/get-home';
+import { readOds } from '../../lib/import/sheets/ods/from-ods';
+import { readXlsx } from '../../lib/import/sheets/xlsx/from-xlsx';
 import { buildGoldenOps, buildGoldenSheets, GOLDEN_ROW1_TOTAL, seedSheetsDoc } from '../fixtures/heavy-sheets';
 import { cellAt, formulaAt, importedSheets } from '../fixtures/imported-sheets';
 import { warmWeasyPrint, weasyPrintPython } from '../pdf-test-helpers';
@@ -67,17 +69,18 @@ describe('Sheets export route — response contract', () => {
         expect(html).not.toMatch(/<script/i);
     });
 
-    test('xlsx export serves a workbook with the spreadsheet content type', async () => {
-        const res = await exportRequest(ctx.alice.user, mountId, sheetsPath.id, 'xlsx');
+    test.each([
+        ['xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', readXlsx],
+        ['ods', 'application/vnd.oasis.opendocument.spreadsheet', readOds],
+    ])('%s export serves a workbook with its own content type', async (format, type, read) => {
+        const res = await exportRequest(ctx.alice.user, mountId, sheetsPath.id, format);
         expect(res.status).toBe(200);
-        expect(res.headers.get('content-type')).toBe(
-            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        );
-        expect(res.headers.get('content-disposition')).toBe('attachment; filename="Export Contract.xlsx"');
+        expect(res.headers.get('content-type')).toBe(type);
+        expect(res.headers.get('content-disposition')).toBe(`attachment; filename="Export Contract.${format}"`);
 
         const buffer = Buffer.from(await res.arrayBuffer());
         expect(buffer.subarray(0, 2).toString()).toBe('PK');
-        const sheets = importedSheets(buffer);
+        const sheets = importedSheets(buffer, read);
         expect(sheets.map(({ fields }) => fields.name)).toEqual(['Dashboard', 'Data', 'Empty']);
         expect(cellAt(sheets[0], 'A2')?.v).toBe('Region 1');
         expect(cellAt(sheets[0], 'B2')?.v).toBe(48);
@@ -98,7 +101,7 @@ describe('Sheets export route — response contract', () => {
 describe('Sheets export route — a workbook the book cannot open', () => {
     const REFUSAL = 'This workbook does not open (unreadable) and cannot be exported';
 
-    test.each(['html', 'xlsx'])('refuses the %s export of an old v2 snapshot with 409', async (format) => {
+    test.each(['html', 'xlsx', 'ods'])('refuses the %s export of an old v2 snapshot with 409', async (format) => {
         const old = await sheetsFile(`Old Snapshot ${format}`, (doc) =>
             doc.getMap('state').set('snapshot', '{"version":2,"computed":true,"sheets":[]}'),
         );

@@ -66,7 +66,12 @@ export function packagePath(href: string | undefined): string | undefined {
 
 // A part's root element, such as document-content, with the prefixes its XML uses.
 export function odfRoot(local: string, prefixes: readonly OdfPrefix[], xml: string): string {
-    return `<office:${local}${namespaceDeclarations(prefixes)} office:version="${ODF_VERSION}">${xml}</office:${local}>`;
+    return `${odfRootStart(local, prefixes)}${xml}</office:${local}>`;
+}
+
+// The start tag alone, for a part written in pieces.
+export function odfRootStart(local: string, prefixes: readonly OdfPrefix[]): string {
+    return `<office:${local}${namespaceDeclarations(prefixes)} office:version="${ODF_VERSION}">`;
 }
 
 // A picture's type is known by its extension; any other file states its own.

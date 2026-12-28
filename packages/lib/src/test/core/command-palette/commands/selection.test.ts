@@ -127,6 +127,7 @@ describe('download as', () => {
         expect(titles(ctx)).toEqual([
             ['Move to trash', 'Budget'],
             ['Download as Microsoft Excel (.xlsx)', 'Budget'],
+            ['Download as OpenDocument Spreadsheet (.ods)', 'Budget'],
             ['Download as PDF (.pdf)', 'Budget'],
             ['Download as Web page (.html)', 'Budget'],
         ]);

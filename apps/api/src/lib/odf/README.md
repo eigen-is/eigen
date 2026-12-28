@@ -132,7 +132,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 
 - `openPackage(bytes, mimetype, { passwordProtected, tooLarge }): XmlPackage`: `mimetype` is the type the reader takes. A template of it is taken too.
 - `packagePath(href): string | undefined`: the file inside the package a link names.
-- `odfRoot(local, prefixes, xml): string`: a part's root element.
+- `odfRoot(local, prefixes, xml): string`: a part's root element. `odfRootStart(local, prefixes)` is its start tag alone, for a part written in pieces. A sheet with formulas declares `of` too, the prefix of their text.
 - `writePackage({ mimetype, title, content, styles, settings, files }): Uint8Array`: `content` is whole or a function that gives it in pieces. A file that is no picture states its own `type` for the manifest. `settings` are LibreOffice's own compatibility settings. Once a file states one, LibreOffice reads each it leaves out as its first versions behaved, so a writer states all it relies on.
 
 ### styles.ts
@@ -147,7 +147,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 
 ### text.ts
 
-- `readText(paragraph, styles, spaces): TextPiece[]`: the paragraph as pieces in order: text with its look and link, a break, or an object such as a drawing, which each format reads its own way.
+- `readText(paragraph, styles, spaces, whiteSpace?): TextPiece[]`: the paragraph as pieces in order: text with its look and link, a break, or an object such as a drawing, which each format reads its own way. White space collapses as the standard says, except in a spreadsheet's cell (`'kept'`), where LibreOffice writes it raw and reads it raw.
 - `readTextProperties(chain): ReadProperties`: what a chain says of a run's look.
 - `readTextColor(chain): string | undefined`: the color of a run as `#RRGGBB`, or none for the program's own text color.
 - `textXml(text, collapsing): string`, `textPropertiesXml(properties): string`, `fontFacesXml(fonts): string`.
@@ -171,7 +171,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 - It reads no encrypted file, no flat XML file (`.fodt`) and no macros.
 - It doesn't read a conditional style or a style's percentage lengths.
 - It reads of a run's look only bold and italic.
-- It holds no page layouts, header or footer styles, drawings, charts or formulas.
+- It holds no page layouts, header or footer styles, drawings or charts. Formulas are `@workspace/formula/text`'s.
 
 ## Tests
 
@@ -185,6 +185,6 @@ bun test --preload ./src/test/preload.ts ./src/test/odf
 
 ## Further reading
 
-- [EXPORT.md](../../../../../docs/EXPORT.md): the odt reader and writer.
+- [EXPORT.md](../../../../../docs/EXPORT.md): the odt and ods readers and writers.
 - [ooxml/README.md](../ooxml/README.md): the same for the Office formats.
 - [DOCUMENT-TRANSFORMS.md](../../../../../docs/DOCUMENT-TRANSFORMS.md): the transform process and the package's parse budget.

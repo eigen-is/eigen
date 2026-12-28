@@ -14,7 +14,7 @@ import type { DocumentReferences } from '../references';
 
 // `pdf-html` is the HTML stage of the PDF export. WeasyPrint stays a subprocess of the main thread, so the
 // transform returns the document it renders from.
-export type SheetExportFormat = 'html' | 'xlsx' | 'pdf-html';
+export type SheetExportFormat = 'html' | 'xlsx' | 'ods' | 'pdf-html';
 export type DocumentExportFormat = 'html' | 'pdf-html';
 // Only eigendoc exports to docx and odt and only eigenslides to pptx; the other routes reject them.
 export type EigendocExportFormat = DocumentExportFormat | 'docx' | 'odt';

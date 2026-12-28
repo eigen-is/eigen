@@ -1,0 +1,71 @@
+// The ods writer's entry: a workbook's book to the bytes of an OpenDocument spreadsheet, run in the transform process.
+// The sheets are written as the zip takes them, so a book of millions of cells is never held as text. Its automatic
+// styles stand before them in the file, so they are collected first. What the file can't hold, or this writer doesn't
+// write as yet, is counted through `lost`.
+
+import { ODS_MIME } from '@workspace/lib/constants/mime';
+import { SHEET_DEFAULT_FONT } from '@workspace/lib/sheets';
+import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
+import { stripEigenExtension } from '@workspace/lib/types/drive';
+import type { Book } from '@workspace/sheet/engine';
+import type { LossCounter } from '../../../document/transform/protocol';
+import type { OdfPrefix } from '../../../odf/odf';
+import { odfRoot, odfRootStart, writePackage } from '../../../odf/package';
+import { fontFacesXml } from '../../../odf/text';
+import { activeTabOf, sheetNames } from '../book';
+import { commonStylesXml, odsStyles } from './styles';
+import type { WorksheetContext } from './worksheet';
+import { collectStyles, worksheetXml } from './worksheet';
+
+const PREFIXES: OdfPrefix[] = ['calcext', 'fo', 'loext', 'number', 'of', 'office', 'style', 'svg', 'table', 'text'];
+
+// How Excel and Google Sheets match a criterion, as the engine does: `*` and `?` stand for characters, a pattern is no
+// regular expression, and the whole cell counts.
+const CALCULATION =
+    '<table:calculation-settings table:case-sensitive="false" table:automatic-find-labels="false" table:use-regular-expressions="false" table:use-wildcards="true"/>';
+
+const NOT_WRITTEN = [
+    ['image', 'images-dropped'],
+    ['chart', 'charts-dropped'],
+    ['conditionalFormat', 'conditional-formats-dropped'],
+    ['validation', 'validations-dropped'],
+] as const;
+
+export function writeOds(book: Book, { title, lost }: { title: string; lost: LossCounter['lost'] }): Uint8Array {
+    const tabs = book.sheets();
+    const names = sheetNames(
+        tabs.map(({ fields }) => fields),
+        lost,
+    );
+    const written = new Map(tabs.map(({ id }, index) => [id, names[index]]));
+    const active = activeTabOf(tabs);
+    const styles = odsStyles(lost);
+    const contexts = tabs.map(
+        ({ fields }, index): WorksheetContext => ({
+            name: names[index],
+            isShown: fields.hide !== 1 || index === active,
+            sheetName: (id) => written.get(id),
+            styles,
+            lost,
+        }),
+    );
+    for (const [index, sheet] of tabs.entries()) {
+        collectStyles(sheet, contexts[index]);
+        for (const [type, code] of NOT_WRITTEN) for (const _ of sheet.records(type).keys()) lost(code);
+        for (const _ of sheet.links(WHOLE_GRID)) lost('links-dropped');
+    }
+    const fonts = fontFacesXml([SHEET_DEFAULT_FONT.name]);
+    function* content(): Generator<string> {
+        yield `${odfRootStart('document-content', PREFIXES)}${fonts}<office:automatic-styles>${styles.xml()}</office:automatic-styles><office:body><office:spreadsheet>${CALCULATION}`;
+        for (const [index, sheet] of tabs.entries()) yield* worksheetXml(sheet, contexts[index]);
+        yield '</office:spreadsheet></office:body></office:document-content>';
+    }
+    return writePackage({
+        mimetype: ODS_MIME,
+        title: stripEigenExtension(title),
+        content,
+        styles: odfRoot('document-styles', PREFIXES, `${fonts}${commonStylesXml()}`),
+        settings: {},
+        files: [],
+    });
+}

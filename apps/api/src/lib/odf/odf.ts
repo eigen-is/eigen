@@ -17,6 +17,8 @@ const NAMESPACES = {
     manifest: `${OASIS}manifest:1.0`,
     meta: `${OASIS}meta:1.0`,
     number: `${OASIS}datastyle:1.0`,
+    // The prefix of a formula's text, which no element or attribute has.
+    of: `${OASIS}of:1.2`,
     office: `${OASIS}office:1.0`,
     ooo: 'http://openoffice.org/2004/office',
     style: `${OASIS}style:1.0`,

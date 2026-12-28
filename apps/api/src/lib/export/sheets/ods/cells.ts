@@ -1,0 +1,147 @@
+// The rows of an ods sheet, handed over a batch at a time so a sheet of millions of cells is never one string. Every row
+// and column of the grid is written, as LibreOffice does: a row the file leaves out takes a height of its own, and a
+// column's look reaches only the cells that are there. Rows without a value that are written alike are one element
+// that repeats, and so are the empty cells of a row, so a look over the whole grid is a few lines of XML.
+
+import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT, sheetDefaultRowHeight } from '@workspace/lib/sheets';
+import type { LineAttrs, Rect, Span } from '@workspace/lib/sheets/ops';
+import type { Sheet } from '@workspace/sheet/engine';
+import { BATCH_CHARS, valueKeys } from '../book';
+import { trackLength } from '../cell-style';
+import type { LookColumns, LookLayout, LookRows } from '../looks';
+import type { OdsStyles } from './styles';
+import type { ValueContext } from './values';
+import { cellValue } from './values';
+
+export type GridContext = ValueContext & { styles: OdsStyles };
+
+// Walks ascending spans from the start of an axis: what holds a line, and the last line from there that is held alike.
+export function spanWalk<T>(spans: Iterable<readonly [Span, T]>): (at: number) => { held?: T; last: number } {
+    const walk = spans[Symbol.iterator]();
+    let next = walk.next();
+    return (at) => {
+        while (!next.done && next.value[0][1] < at) next = walk.next();
+        if (next.done) return { last: Number.POSITIVE_INFINITY };
+        const [[first, last], held] = next.value;
+        return first <= at ? { held, last } : { last: first - 1 };
+    };
+}
+
+export function* rowsXml(sheet: Sheet, layout: LookLayout, context: GridContext): Generator<string> {
+    const values = valueKeys(sheet);
+    const lineAt = spanWalk(sheet.lines('rows'));
+    const looksAt = spanWalk(lookRows(layout));
+    const mergesAt = spanWalk(mergeRows([...sheet.records('merge').values()].map(({ rect }) => rect)));
+    // The last column whose look an empty cell must be there to wear.
+    const lastStyled = layout.columns.at(-1)?.last ?? 0;
+    const defaultHeight = sheetDefaultRowHeight(sheet.fields);
+    let next = 0;
+    let batch = '';
+    for (let row = 0; row < REFERENCE_ROW_COUNT; ) {
+        const valueRow =
+            next < values.length ? Math.floor(values[next] / REFERENCE_COLUMN_COUNT) : Number.POSITIVE_INFINITY;
+        const line = lineAt(row);
+        const looks = looksAt(row);
+        const merges = mergesAt(row);
+        const last =
+            valueRow === row
+                ? row
+                : Math.min(line.last, looks.last, merges.last, valueRow - 1, REFERENCE_ROW_COUNT - 1);
+        const start = next;
+        while (next < values.length && values[next] < (row + 1) * REFERENCE_COLUMN_COUNT) next++;
+        const cells = rowCells(sheet, row, {
+            columns: values.subarray(start, next).map((key) => key - row * REFERENCE_COLUMN_COUNT),
+            looks: looks.held,
+            merges: merges.held ?? [],
+            lastStyled,
+            context,
+        });
+        const attributes = `${lineAttributes(line.held ?? {}, defaultHeight, context.styles)}${repeated('rows', last - row + 1)}`;
+        batch += `<table:table-row${attributes}>${cells}</table:table-row>`;
+        if (batch.length >= BATCH_CHARS) {
+            yield batch;
+            batch = '';
+        }
+        row = last + 1;
+    }
+    yield batch;
+}
+
+export function repeated(lines: 'rows' | 'columns', count: number): string {
+    return count > 1 ? ` table:number-${lines}-repeated="${count}"` : '';
+}
+
+// A row of the default height is fixed, as the editor draws it. One that grew to fit its text fits it again.
+export function lineAttributes({ size, custom, hidden }: LineAttrs, defaultHeight: number, styles: OdsStyles): string {
+    const px = trackLength(size) ?? defaultHeight;
+    const name = styles.row(px, px !== defaultHeight && custom !== 1);
+    return ` table:style-name="${name}"${hidden ? ' table:visibility="collapse"' : ''}`;
+}
+
+function* lookRows(layout: LookLayout): Generator<readonly [Span, LookRows]> {
+    for (const rows of layout.rows()) yield [[rows.first, rows.last], rows];
+}
+
+// The rows that hold a part of a merge, by runs in which each merge is at its first row or past it, and the merges over
+// each run by column.
+function* mergeRows(rects: Rect[]): Generator<readonly [Span, readonly Rect[]]> {
+    const starts = rects.toSorted((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const edges = [...new Set(rects.flatMap(([top, , bottom]) => [top, top + 1, bottom + 1]))].sort((a, b) => a - b);
+    let held: Rect[] = [];
+    let started = 0;
+    for (const [index, row] of edges.entries()) {
+        held = held.filter(([, , bottom]) => bottom >= row);
+        while (started < starts.length && starts[started][0] === row) held.push(starts[started++]);
+        if (held.length > 0) yield [[row, edges[index + 1] - 1], held.toSorted((a, b) => a[1] - b[1])];
+    }
+}
+
+type Row = {
+    // The columns of the cells that hold a value.
+    columns: Float64Array;
+    looks: LookRows | undefined;
+    merges: readonly Rect[];
+    lastStyled: number;
+    context: GridContext;
+};
+
+function rowCells(sheet: Sheet, row: number, { columns, looks, merges, lastStyled, context }: Row): string {
+    const lookAt = spanWalk((looks?.cells ?? []).map(({ first, last, look }: LookColumns) => [[first, last], look]));
+    const mergeAt = spanWalk(merges.map((rect) => [[rect[1], rect[3]], rect]));
+    const end = looks?.style ? REFERENCE_COLUMN_COUNT - 1 : lastStyled;
+    let xml = '';
+    let next = 0;
+    for (let column = 0; ; ) {
+        const isValue = next < columns.length && columns[next] === column;
+        const valueColumn = next < columns.length ? columns[next] : Number.POSITIVE_INFINITY;
+        const look = lookAt(column);
+        const merge = mergeAt(column);
+        const isAnchor = merge.held !== undefined && merge.held[0] === row && merge.held[1] === column;
+        let last = isValue || isAnchor ? column : Math.min(valueColumn - 1, look.last, merge.last);
+        // Past everything the row holds, only the columns' looks are left to show.
+        if (last === Number.POSITIVE_INFINITY) {
+            if (column > end && xml) return xml;
+            last = Math.max(end, column);
+        }
+        const tag = merge.held && !isAnchor ? 'table:covered-table-cell' : 'table:table-cell';
+        const worn = look.held ?? looks?.style;
+        const attributes = [
+            worn && ` table:style-name="${context.styles.cell(worn)}"`,
+            isAnchor && merge.held && spanned(merge.held),
+            repeated('columns', last - column + 1),
+        ]
+            .filter(Boolean)
+            .join('');
+        if (isValue) {
+            const value = cellValue(sheet, row, column, context);
+            xml += `<${tag}${attributes}${value.attributes}>${value.text}</${tag}>`;
+            next++;
+        } else xml += `<${tag}${attributes}/>`;
+        column = last + 1;
+        if (column >= REFERENCE_COLUMN_COUNT) return xml;
+    }
+}
+
+function spanned([top, left, bottom, right]: Rect): string {
+    return ` table:number-columns-spanned="${right - left + 1}" table:number-rows-spanned="${bottom - top + 1}"`;
+}

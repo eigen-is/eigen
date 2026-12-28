@@ -2,7 +2,7 @@
 // transform process renders it, and a PDF is that document through WeasyPrint. The media the document names is
 // prepared here, beside the Mount, and what the writer left out comes back as a summary for the user.
 
-import { DOCX_MIME, ODT_MIME, PPTX_MIME, XLSX_MIME } from '@workspace/lib/constants/mime';
+import { DOCX_MIME, ODS_MIME, ODT_MIME, PPTX_MIME, XLSX_MIME } from '@workspace/lib/constants/mime';
 import { DRIVE_MIME_DOC, DRIVE_MIME_SHEETS, DRIVE_MIME_SLIDES, DRIVE_MIME_VECTOR } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { EIGEN_DOC_TYPE_INFO, isCollabType, stripEigenExtension } from '@workspace/lib/types/drive';
@@ -38,6 +38,7 @@ const EXPORT_ENVELOPES = {
     html: { transformFormat: 'html', contentType: 'text/html; charset=utf-8', extension: 'html' },
     pdf: { transformFormat: 'pdf-html', contentType: 'application/pdf', extension: 'pdf' },
     xlsx: { transformFormat: 'xlsx', contentType: XLSX_MIME, extension: 'xlsx' },
+    ods: { transformFormat: 'ods', contentType: ODS_MIME, extension: 'ods' },
     docx: { transformFormat: 'docx', contentType: DOCX_MIME, extension: 'docx' },
     odt: { transformFormat: 'odt', contentType: ODT_MIME, extension: 'odt' },
     pptx: { transformFormat: 'pptx', contentType: PPTX_MIME, extension: 'pptx' },
