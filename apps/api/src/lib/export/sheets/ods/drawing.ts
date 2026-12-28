@@ -9,7 +9,7 @@ import { resolveRangeChartData } from '@workspace/sheet/engine';
 import type { Lost } from '../../../document/transform/protocol';
 import { boxAttributes } from '../../../odf/drawing';
 import type { OdfPackageFile } from '../../../odf/package';
-import { addChartObject } from '../../chart-object';
+import { addChartObject } from '../../odf-chart';
 import { sheetAxis, trackAt } from '../cell-style';
 
 // What every sheet's drawings share: the book its chart ranges read, the names its sheets are written under, the style
