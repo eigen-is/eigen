@@ -12,25 +12,21 @@ installHappyDom();
 
 const { act, createElement } = await import('react');
 const { ContextMenuAnchor, useContextMenu } = await import('@workspace/ui/components/context-menu');
-const { useSlideDnd } = await import('../../../components/slides/hooks/use-slide-dnd');
 const { SlidePanel } = await import('../../../components/slides/slide-panel');
 
 const deck = (size: SlideSize): VectorFrame[] =>
     ['f1', 'f2'].map((id, i) => ({ id, index: `a${i}`, name: '', ...SLIDE_SIZES[size], background: '', notes: '' }));
 
-let lifted: string[] = [];
 let moves: { id: string; afterId: string | null }[] = [];
 let unmount = async () => {};
 afterEach(async () => {
     await unmount();
-    lifted = [];
     moves = [];
 });
 
-// The editor owns the drag and the slide menu, which a reader doesn't get. This harness owns them the same way, and its
-// menu says which slide it is for.
+// The editor owns the slide menu, which a reader doesn't get. This harness owns it the same way, and its menu says which
+// slide it is for.
 function Rail({ frames, canEdit }: { frames: VectorFrame[]; canEdit: boolean }) {
-    const dnd = useSlideDnd({ frames, moveFrame: (id, afterId) => moves.push({ id, afterId }) });
     const slideMenu = useContextMenu<string>();
     return createElement(
         'div',
@@ -41,13 +37,7 @@ function Rail({ frames, canEdit }: { frames: VectorFrame[]; canEdit: boolean }) 
             elements: [],
             activeFrameId: 'f1',
             onSelectFrame: () => {},
-            onDragStart: (event) => {
-                lifted.push(String(event.active.id));
-                dnd.handleDragStart(event);
-            },
-            onDragEnd: dnd.handleDragEnd,
-            onDragCancel: dnd.handleDragCancel,
-            dragActiveId: dnd.dragActiveId,
+            moveFrame: (id, afterId) => moves.push({ id, afterId }),
         }),
         createElement(ContextMenuAnchor, { contextMenu: slideMenu, children: slideMenu.item }),
     );
@@ -56,11 +46,12 @@ function Rail({ frames, canEdit }: { frames: VectorFrame[]; canEdit: boolean }) 
 async function renderRail(size: SlideSize = '16:9', canEdit = true) {
     const rendered = await renderInDocument(createElement(Rail, { frames: deck(size), canEdit }));
     unmount = rendered.unmount;
-    const [first, second] = rendered.container.querySelectorAll('[aria-roledescription="sortable"]');
+    const [first, second] = rendered.container.querySelectorAll<HTMLElement>('[aria-roledescription="sortable"]');
     if (!first || !second) throw new Error('the rail rendered no sortable slides');
     return { first, second };
 }
 
+const isLifted = (slide: HTMLElement) => slide.style.opacity === '0.3';
 const overlay = () => document.querySelector<HTMLElement>('.border-primary');
 const menuText = () => document.querySelector('[role="menu"]')?.textContent ?? 'no menu';
 
@@ -112,7 +103,7 @@ test('a mouse that drags a slide away and back opens no menu', async () => {
     const { second } = await renderRail();
     await mouse('mousedown', second, 10);
     await mouse('mousemove', document, 40);
-    expect(lifted).toEqual(['f2']);
+    expect(isLifted(second)).toBe(true);
     await mouse('mousemove', document, 10);
     await mouse('mouseup', document, 10);
     await waitUntil(() => overlay() === null, 'the drop');
@@ -124,11 +115,11 @@ describe('a finger on the slide rail', () => {
         const { first, second } = await renderRail();
         await finger('start', first, 60);
         await finger('move', first, 30);
-        expect(lifted).toEqual([]);
+        expect(isLifted(first)).toBe(false);
         await finger('end', first, 30);
         // By the time a hold on the other slide lifts it, the swiped one would have been lifted too.
         await hold(second);
-        expect(lifted).toEqual(['f2']);
+        expect([first, second].map(isLifted)).toEqual([false, true]);
     });
 
     test('a held slide let go in place opens its menu', async () => {

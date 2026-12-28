@@ -2,7 +2,7 @@
 // rewrites a single fractional index. A finger drags after a hold, so a swipe scrolls the rail. A phone gets SlideStrip
 // instead: the same thumbnails in one row under the deck, which only jumps to a slide, since a phone never edits a deck.
 
-import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core';
+import type { DragEndEvent } from '@dnd-kit/core';
 import { closestCenter, DndContext, DragOverlay, MouseSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS, getEventCoordinates } from '@dnd-kit/utilities';
@@ -14,6 +14,7 @@ import { parseBackgroundFill } from '@workspace/lib/vector';
 import type { useContextMenu } from '@workspace/ui/components/context-menu';
 import { FrameThumbnail } from '@workspace/ui/components/vector';
 import { useMemo } from 'react';
+import { useSlideDnd } from './hooks/use-slide-dnd';
 
 // A stable empty list, so a slide with no elements does not hand the thumbnail's memo a fresh array.
 const EMPTY_ELEMENTS: VectorElement[] = [];
@@ -30,10 +31,7 @@ type SlidePanelProps = {
     elements: VectorElement[];
     activeFrameId: string;
     onSelectFrame: (frameId: string) => void;
-    onDragStart: (event: DragStartEvent) => void;
-    onDragEnd: (event: DragEndEvent) => void;
-    onDragCancel: () => void;
-    dragActiveId: string | null;
+    moveFrame: (id: string, afterId: string | null) => void;
     // The editor's slide menu, absent for a reader, who neither opens it nor drags a slide.
     slideMenu?: ReturnType<typeof useContextMenu<string>>;
     matchedFrameIds?: ReadonlySet<string>;
@@ -44,14 +42,12 @@ export function SlidePanel({
     elements,
     activeFrameId,
     onSelectFrame,
-    onDragStart,
-    onDragEnd,
-    onDragCancel,
-    dragActiveId,
+    moveFrame,
     slideMenu,
     matchedFrameIds,
 }: SlidePanelProps) {
     const sensors = useSensors(useSensor(MouseSensor, MOUSE_DRAG), useSensor(TouchSensor, TOUCH_DRAG));
+    const { dragActiveId, handleDragStart, handleDragEnd, handleDragCancel } = useSlideDnd({ frames, moveFrame });
     const { resolveMediaUrl } = useMediaResolver();
 
     const dragged = frames.find((frame) => frame.id === dragActiveId);
@@ -59,8 +55,8 @@ export function SlidePanel({
 
     // A finger's hold is the drag's, so the menu opens on a lifted slide let go in place. The delta counts what the rail
     // scrolled too, so a finger that came back over a scrolled rail let the slide go somewhere else.
-    const handleDragEnd = (event: DragEndEvent) => {
-        onDragEnd(event);
+    const handleDrop = (event: DragEndEvent) => {
+        handleDragEnd(event);
         const { active, activatorEvent, delta } = event;
         const press = getEventCoordinates(activatorEvent);
         if (activatorEvent.type !== 'touchstart' || !press) return;
@@ -81,9 +77,9 @@ export function SlidePanel({
                 <DndContext
                     sensors={sensors}
                     collisionDetection={closestCenter}
-                    onDragStart={onDragStart}
-                    onDragEnd={handleDragEnd}
-                    onDragCancel={onDragCancel}
+                    onDragStart={handleDragStart}
+                    onDragEnd={handleDrop}
+                    onDragCancel={handleDragCancel}
                 >
                     <SortableContext
                         items={frames.map((frame) => frame.id)}
