@@ -122,7 +122,7 @@ A page is asked for by the id of a message a tab holds, and someone may just hav
 
 The text can outlive the message elsewhere: in saved versions, copies and backups, in the first characters a history row and a notification hold, and in the search text until the next index. Bun's SQLite on Linux doesn't overwrite freed space (`secure_delete` is off), so on a `local` or `local-key` mount the bytes also stay in the stored `data.db` until a later write uses the space, and a version can hold them too. An `s3` object is a fresh copy without them.
 
-Accepted: when deleting a file throws, no event goes out and a comment thread's reply count stays one too high, since the message is gone and a second delete answers 404. A storage that refuses a delete is only logged, so that takes a rarer failure, such as a mount that closes. Reopen if a count is seen off.
+Accepted: when deleting a file throws, no event goes out and a comment thread's reply count stays one too high and its search text keeps the message until the next write, since the message is gone and a second delete answers 404. A storage that refuses a delete is only logged, so that takes a rarer failure, such as a mount that closes. Reopen if a count is seen off.
 
 Accepted: a tab that hears no event, because its stream is down or its user reads the chat only through its visibility, gets a 404 at each scroll up after its oldest loaded message is deleted. It keeps what it shows, and reloads when the tab is shown again or the stream is back.
 

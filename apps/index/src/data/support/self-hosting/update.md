@@ -69,7 +69,7 @@ Spreadsheets can be an exception. An update may store a spreadsheet in a new for
 
 When the version before cannot open the data, the rollback puts back the backup the update made instead, the way [`./eigen restore`](/support/self-hosting/back-up-and-restore#put-a-backup-back) does. Everything comes back as it was before the update. What people changed since is lost. The data it replaces is kept aside, not deleted. Like a restore, it needs `data/` as a plain folder inside the install folder, on the same disk, with room to unpack the backup.
 
-When a drive keeps its files in an S3 bucket, that backup does not hold them. A chat or comment thread someone opened since the update can then stay closed on the version before. It opens again once you update again. The release notes mark that update as breaking.
+A drive that keeps its files in an S3 bucket is an exception in both cases. The check does not look at those files, and the backup does not hold them. A chat or comment thread someone opened since the update can then stay closed on the version before. It opens again once you update again. The release notes mark that update as breaking.
 
 When the check stops before it can tell, for example because the server ran out of memory, the rollback stops too, and Eigen keeps running on your data as it is. Fix what it says, then run `./eigen rollback` again.
 
