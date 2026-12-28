@@ -8,12 +8,12 @@ import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
 
-let archives: ServerArchive[] = [];
+let archives: ServerArchive[] | undefined = [];
 const mutation = { isPending: false, mutate: () => {}, mutateAsync: async () => {} };
 const realAdmin = { ...(await import('@workspace/lib/admin')) };
 mock.module('@workspace/lib/admin', () => ({
     ...realAdmin,
-    useServerArchives: () => ({ data: { archives, hasS3Mounts: false }, isLoading: false, error: null }),
+    useServerArchives: () => ({ data: archives && { archives, hasS3Mounts: false }, error: null }),
     useServerBackupJobs: () => ({ data: [], isError: false }),
     useStartServerBackup: () => mutation,
     useUploadServerArchive: () => mutation,
@@ -45,8 +45,8 @@ const archive = (patch: Partial<ServerArchive> = {}): ServerArchive => ({
 
 let unmount = async () => {};
 afterEach(() => unmount());
-async function render(shown: ServerArchive) {
-    archives = [shown];
+async function render(shown?: ServerArchive) {
+    archives = shown && [shown];
     ({ unmount } = await renderInDocument(createElement(ServerArchivesSection, { uploadSaved: false })));
 }
 
@@ -72,6 +72,12 @@ test.each([
 ] satisfies [string, Partial<ServerArchive>, boolean][])('%s offers Restore: %#', async (_name, patch, offered) => {
     await render(archive(patch));
     expect(button('Restore') !== undefined).toBe(offered);
+});
+
+test('a list that waits for the network never says that there are no backups', async () => {
+    await render();
+    expect(document.querySelectorAll('[aria-label="Loading"]')).toHaveLength(1);
+    expect(document.body.textContent).not.toContain('No backups yet.');
 });
 
 test('the users a backup lacks open from one line', async () => {

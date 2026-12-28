@@ -16,10 +16,9 @@ type BackupPanelProps = {
     // A finished job keeps its line until it is dismissed.
     jobs: BackupJob[];
     jobsFailed: boolean;
-    isLoading: boolean;
-    // Only while there are no backups to show.
+    // Undefined until the backups are there, or when they failed to load.
+    count: number | undefined;
     error: Error | null;
-    isEmpty: boolean;
     // DetailLists, newest backup first.
     children: ReactNode;
 };
@@ -30,16 +29,15 @@ export function BackupPanel({
     controls,
     jobs,
     jobsFailed,
-    isLoading,
+    count,
     error,
-    isEmpty,
     children,
 }: BackupPanelProps) {
     const [dismissed, setDismissed] = useState<string[]>([]);
 
     let list = children;
-    if (isLoading || error) list = <LoadStatus what="the backups" error={error} />;
-    else if (isEmpty) list = <p className="text-sm text-muted-foreground">No backups yet.</p>;
+    if (count === undefined) list = <LoadStatus what="the backups" error={error} />;
+    else if (count === 0) list = <p className="text-sm text-muted-foreground">No backups yet.</p>;
 
     return (
         <SettingsSection title={title} description={description}>

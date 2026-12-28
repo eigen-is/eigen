@@ -96,7 +96,7 @@ export function BackupSection({ ownerId, ownerName }: BackupSectionProps) {
     const confirm = confirmDialog.value;
     const fileInput = useRef<HTMLInputElement>(null);
 
-    const { data, isLoading, error } = useBackupArtifacts(ownerId);
+    const { data, error } = useBackupArtifacts(ownerId);
     const { data: jobs = [], isError: jobsFailed } = useBackupJobs(ownerId);
     const startBackup = useStartBackup(ownerId);
     const isOwner = useIsOrgOwner();
@@ -174,9 +174,8 @@ export function BackupSection({ ownerId, ownerName }: BackupSectionProps) {
                 }
                 jobs={jobs.slice(0, 1)}
                 jobsFailed={jobsFailed}
-                isLoading={isLoading}
-                error={data ? null : error}
-                isEmpty={artifacts.length + safetyCopies.length === 0}
+                count={data && artifacts.length + safetyCopies.length}
+                error={error}
             >
                 {artifacts.length > 0 && (
                     <DetailList>

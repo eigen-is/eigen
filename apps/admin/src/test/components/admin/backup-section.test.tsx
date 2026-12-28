@@ -1,6 +1,7 @@
 // Uploading an archive is the owner's alone: another admin's Backup section offers no Upload backup. A team's archive
 // holds its mounts' secrets, so another admin can't create or download one either. A restore or delete asks first in
-// one red confirm that names the copy it acts on, and a restore of the whole account names the person or team.
+// one red confirm that names the copy it acts on, and a restore of the whole account names the person or team. A list
+// that isn't there yet says so or waits, and never that there are no backups.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { BackupArtifact, BackupSafetyCopy } from '@workspace/lib/types/backup';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -11,12 +12,18 @@ installHappyDom();
 
 let isOwner = false;
 const backups: { artifacts: BackupArtifact[]; safetyCopies: BackupSafetyCopy[] } = { artifacts: [], safetyCopies: [] };
+// A read that waits for the network or that failed has no backups to give.
+const loaded: { data: typeof backups | undefined; error: Error | null } = {
+    data: backups,
+    error: null,
+};
+let backupRead = loaded;
 const mutation = { isPending: false, mutate: () => {}, mutateAsync: async () => {} };
 const realAdmin = { ...(await import('@workspace/lib/admin')) };
 mock.module('@workspace/lib/admin', () => ({
     ...realAdmin,
     useIsOrgOwner: () => isOwner,
-    useBackupArtifacts: () => ({ data: backups, isLoading: false, error: null }),
+    useBackupArtifacts: () => backupRead,
     useBackupJobs: () => ({ data: [], isError: false }),
     useStartBackup: () => mutation,
     useUploadBackup: () => mutation,
@@ -48,6 +55,7 @@ let unmount = async () => {};
 afterEach(async () => {
     await unmount();
     isOwner = false;
+    backupRead = loaded;
     backups.artifacts = [];
     backups.safetyCopies = [];
 });
@@ -65,6 +73,19 @@ test('the owner sees Upload backup, and another admin does not', async () => {
         createElement(BackupSection, { ownerId: 'user-1', ownerName: 'Ada Lovelace' }),
     ));
     expect(document.body.textContent).toContain('Upload backup');
+});
+
+test.each([
+    { read: 'waits for the network', error: null, shown: undefined },
+    { read: 'failed', error: new Error('Server error (500)'), shown: 'Could not load the backups. Server error (500)' },
+])('a list whose read $read never says that there are no backups', async ({ error, shown }) => {
+    backupRead = { data: undefined, error };
+    ({ unmount } = await renderInDocument(
+        createElement(BackupSection, { ownerId: 'user-1', ownerName: 'Ada Lovelace' }),
+    ));
+    expect(document.body.textContent).not.toContain('No backups yet.');
+    expect(document.querySelectorAll('[aria-label="Loading"]')).toHaveLength(shown ? 0 : 1);
+    expect(document.body.textContent).toContain(shown ?? 'Backups');
 });
 
 test("a team's archive is created and downloaded by the owner alone", async () => {
