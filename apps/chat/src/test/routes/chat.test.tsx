@@ -86,7 +86,7 @@ const room = {
     viewer: undefined,
     handleSendMessage: async (content: string) => {
         sent.push(content);
-        return true;
+        return 'sent';
     },
     handleEditMessage: async () => {},
     handleDeleteMessage: async () => {},

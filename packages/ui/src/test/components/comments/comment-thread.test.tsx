@@ -21,7 +21,7 @@ const room: { messages: ChatMessage[] } & Record<string, unknown> = {
     roomMembers: [],
     readOnly: false,
     disabled: false,
-    handleSendMessage: async () => {},
+    handleSendMessage: async () => 'sent',
     handleEditMessage: async () => {},
     handleDeleteMessage: async () => {},
     driveAttachments: [],

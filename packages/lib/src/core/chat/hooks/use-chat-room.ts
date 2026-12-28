@@ -1,14 +1,14 @@
 // Everything a chat room view needs, in one hook: the messages in order, the members, the attachments waiting to be
 // sent, the search for the message a file came with, and the send handler, which also runs slash commands such as /help
-// or /invite. Such a command leaves the attachments waiting, and a send that fails takes its files back out of the
-// chat. A typed whisper or an emote goes out as the box wrote it, its person a mention token, and the server parses it.
-// A /reply goes to whoever last whispered to the viewer. A chat file and a comment thread on a document both render
-// through it, each keyed by the chat's id, as its state is one room's.
+// or /invite. Such a command, run or refused, leaves the attachments waiting, and a send that fails takes its files
+// back out of the chat. A typed whisper or an emote goes out as the box wrote it, its person a mention token, and the
+// server parses it. A /reply goes to whoever last whispered to the viewer. A chat file and a comment thread on a
+// document both render through it, each keyed by the chat's id, as its state is one room's.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { CONTAINER_MEDIA_FOLDER } from '../../../constants/container';
-import type { AttachmentDraft, ChatMessage, RoomMember } from '../../../types/chat';
+import type { AttachmentDraft, ChatMessage, RoomMember, SendOutcome } from '../../../types/chat';
 import type { DrivePath } from '../../../types/drive';
 import { stripEigenExtension } from '../../../types/drive';
 import { readerRefs } from '../../../types/drive-access';
@@ -37,7 +37,7 @@ export type ChatRoomState = {
     disabled: boolean;
     viewer: Reference | undefined;
     mediaFolderId: string | null;
-    handleSendMessage: (rawContent: string, files?: readonly File[]) => Promise<boolean>;
+    handleSendMessage: (rawContent: string, files?: readonly File[]) => Promise<SendOutcome>;
     handleEditMessage: (messageId: string, content: string) => Promise<ChatMessage>;
     handleDeleteMessage: (messageId: string) => Promise<{ success: boolean }>;
     hasOlderMessages: boolean;
@@ -164,17 +164,16 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
         setPendingDriveAttachments((prev) => prev.filter((pending) => pending !== attachment));
     }, []);
 
-    // Resolves to whether the message took the files. A command that runs here takes nothing, so the composer keeps
-    // them.
+    // Only a sent message takes the files. A refused command says why in the chat, and a send that fails rejects.
     const handleSendMessage = useCallback(
-        async (rawContent: string, files?: readonly File[]): Promise<boolean> => {
+        async (rawContent: string, files?: readonly File[]): Promise<SendOutcome> => {
             if (!rawContent.trim() && (!files || files.length === 0) && pendingDriveAttachments.length === 0) {
-                return false;
+                return 'refused';
             }
 
             if (isUnknownCommand(rawContent)) {
                 addLocalMessage(`Unknown command: ${rawContent.split(' ')[0]}\nType /help to see available commands.`);
-                return false;
+                return 'refused';
             }
 
             let message: { content: string; type?: 'whisper'; whisperTo?: Reference } = { content: rawContent };
@@ -182,20 +181,20 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
             switch (local?.kind) {
                 case 'error': {
                     addLocalMessage(local.error);
-                    return false;
+                    return 'refused';
                 }
                 case 'help': {
                     const lines = COMMANDS_HELP.map((c) => `  ${c.cmd}  —  ${c.desc}`).join('\n');
                     addLocalMessage(`Available commands:\n${lines}`);
-                    return false;
+                    return 'ran';
                 }
                 case 'inspect': {
                     addLocalMessage(`inspect:${local.target}`);
-                    return false;
+                    return 'ran';
                 }
                 case 'whoami': {
                     if (viewer) addLocalMessage(`inspect:${viewer}`);
-                    return false;
+                    return 'ran';
                 }
                 case 'invite': {
                     const result = await inviteToChat.mutateAsync({ member: local.target });
@@ -204,13 +203,13 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
                             ? `${local.target} already has access.`
                             : `You invited ${local.target}.`,
                     );
-                    return false;
+                    return 'ran';
                 }
                 case 'reply': {
                     const whisper = messages.findLast((msg) => msg.type === 'whisper' && msg.whisperTo === viewer);
                     if (!whisper) {
                         addLocalMessage('No one has whispered to you yet.');
-                        return false;
+                        return 'refused';
                     }
                     message = { content: local.content, type: 'whisper', whisperTo: whisper.author };
                 }
@@ -227,7 +226,7 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
                     ...message,
                     attachments: attachments.length > 0 ? attachments : undefined,
                 });
-                return true;
+                return 'sent';
             } catch (error) {
                 // A document keeps the files of its threads. In a chat of its own the server refuses a file that a stored
                 // message names after all, which the sender need not hear.

@@ -44,10 +44,6 @@ The document first stores a temporary name, so a second write must follow. Each 
 - [ ] **An org admin outside a team can make a chat room in it** (XS, the owner's choice): `requireTeamAccess` allows it and CHAT.md says so, while elsewhere a team's data is for its members only (`requireSelfOrMember`). The advice is members only: change the call in `routes/chat.ts`, not the guard, which the team routes use too, and the line in CHAT.md.
 - [ ] **Tests that a route uses its access check** (S, each proven by breaking the code): the SCIM key is tested on 3 of 10 routes, so loop over all of them (`auth/scim.test.ts`, 12 lines); an export by someone without access (`export/document-export-route.test.ts`, 15 lines); a convert by someone who can't write, where a later check still refuses it (`import/import-document.test.ts`, 15 lines).
 
-## Round 6: What people see
-
-- [ ] **A message edited into a whisper is no whisper** (S, server half run): Editing your own message in Chat into `/whisper <someone> secret` saves it as a normal message that everyone in the chat reads. Refuse such an edit, on the server too. Beside it: a refused `/reply` loses the typed text, and the server stores a post with a space before `/whisper` as a normal message and takes a whisper without a recipient (both from other clients only).
-
 ## Round 8: Clean-ups and tests
 
 - [ ] **Options nobody uses** (S, about -25 lines): `lineNumbers` and `startLine` of `CodeBlockContent`, `disabled` of `ChoiceMenuSub`, `enabled` of `useSharedCalendars`, `status` of `buildXmlResponse`, the message of `requireRead`, two placeholders of `CardForm`. `multiSelect` and `multiple` of `DrivePickerWithUpload` always go together: make them one.

@@ -1,10 +1,10 @@
 // The composer under a chat room or a comment thread: the message box, the files staged with it and the buttons
 // beside it. It clears as soon as a message goes, and the room's send handler decides where it goes. If that send
-// fails, the text, its pills and the files come back, and a slash command that runs in the browser leaves the files
-// it had no use for. A whisper with files waits until they are removed.
+// fails, or a slash command is refused, the text, its pills and the files come back. A command that runs in the
+// browser leaves the files it had no use for. A whisper with files waits until they are removed.
 
 import { rethrowUntoasted } from '@workspace/lib/api-error';
-import type { AttachmentDraft, RoomMember } from '@workspace/lib/types/chat';
+import type { AttachmentDraft, RoomMember, SendOutcome } from '@workspace/lib/types/chat';
 import type { Reference } from '@workspace/lib/types/owner';
 import { Paperclip, Send } from 'lucide-react';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
@@ -21,8 +21,7 @@ export type ChatMessageInputHandle = {
 };
 
 type ChatMessageInputProps = {
-    // Resolves to whether the send took the files.
-    onSend: (rawContent: string, files?: File[]) => Promise<boolean>;
+    onSend: (rawContent: string, files?: File[]) => Promise<SendOutcome>;
     disabled: boolean;
     readOnly: boolean;
     placeholder: string;
@@ -95,8 +94,9 @@ export const ChatMessageInput = forwardRef<ChatMessageInputHandle, ChatMessageIn
         // The box cleared at once, so the user may have started the next message.
         const restoreFiles = () => setFiles((next) => (next.length > 0 ? next : files));
         onSend(message, files.length > 0 ? files : undefined)
-            .then((filesTaken) => {
-                if (!filesTaken) restoreFiles();
+            .then((outcome) => {
+                if (outcome === 'refused') boxRef.current?.putBack(sent);
+                if (outcome !== 'sent') restoreFiles();
             })
             .catch((error: unknown) => {
                 boxRef.current?.putBack(sent);
