@@ -10,7 +10,7 @@ import type { CellAttrs, LineAttrs } from '@workspace/lib/sheets/ops';
 import type { Lost } from '../../../document/transform/protocol';
 import { numberFormats } from '../../../odf/data-styles';
 import { odfAttr, odfChildren, readLength } from '../../../odf/odf';
-import type { OdfStyles, StyleChain } from '../../../odf/styles';
+import type { OdfStyle, OdfStyles, StyleChain } from '../../../odf/styles';
 import { readTextColor, readTextProperties } from '../../../odf/text';
 import { MAX_ROW_HEIGHT_PT } from '../../../ooxml/spreadsheetml';
 import type { Look, RowLine } from '../grid';
@@ -58,19 +58,20 @@ export function odsLooks(styles: OdfStyles, lost: Lost): OdsLooks {
         formats.set(name, format);
         return format;
     };
-    // A conditional format is on the style of each cell it covers, which names the style it applies.
+    // Each style is asked once, however many build on it. A conditional format is on the style of each cell it covers,
+    // which names the style it applies.
     const applied = new Set<string | undefined>();
+    const formatNameOf = memo(({ element }: OdfStyle): { name?: string } => {
+        for (const rule of odfChildren(element, 'style:map')) {
+            const target = odfAttr(rule, 'style:apply-style-name');
+            if (!applied.has(target)) lost('conditional-formats-dropped');
+            applied.add(target);
+        }
+        return { name: odfAttr(element, 'style:data-style-name') };
+    });
     const lookOf = (name: string): Look => {
         const chain = styles.chain('table-cell', name);
-        for (const { element } of chain.styles)
-            for (const rule of odfChildren(element, 'style:map')) {
-                const target = odfAttr(rule, 'style:apply-style-name');
-                if (!applied.has(target)) lost('conditional-formats-dropped');
-                applied.add(target);
-            }
-        const format = chain.styles
-            .map(({ element }) => odfAttr(element, 'style:data-style-name'))
-            .find((dataStyle) => dataStyle !== undefined);
+        const format = chain.styles.map(formatNameOf).find((dataStyle) => dataStyle.name !== undefined)?.name;
         const fa = format === undefined ? undefined : formatOf(format);
         return { attrs: { ...cellAttrs(chain), ...(fa && { fa }) }, isDate: fa !== undefined && isDateFormat(fa) };
     };
