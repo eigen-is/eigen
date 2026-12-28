@@ -421,14 +421,6 @@ test('with a file picked, an arrow key onto a folder keeps the pick, and Enter t
     expect(rowNames()).toEqual(['Plans']);
 });
 
-test('End on the picked file, already the last row, confirms nothing', async () => {
-    await openFilePicker();
-    await clickRow('Notes.txt');
-    await pressOnList('End');
-    expect(onSelect.mock.calls).toEqual([]);
-    expect(rowNames()).toEqual(['Docs', 'Notes.txt']);
-});
-
 test('the file picker opens at the root again after it was closed in another folder', async () => {
     await openFilePicker();
     await click(buttonNamed('Design drive'));

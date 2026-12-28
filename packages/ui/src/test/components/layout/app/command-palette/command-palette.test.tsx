@@ -17,7 +17,6 @@ afterAll(() => {
 });
 
 const { act, createElement, Fragment } = await import('react');
-const { detectPlatform } = await import('@tanstack/react-hotkeys');
 const { Pencil } = await import('lucide-react');
 const { useCommandPalette } = await import('@workspace/lib/command-palette');
 const { CommandPaletteProvider } = await import(
@@ -27,8 +26,6 @@ const { CommandPalette } = await import('../../../../../components/layout/app/co
 const { usePaletteShortcuts } = await import(
     '../../../../../components/layout/app/command-palette/use-palette-shortcuts'
 );
-
-const MOD = detectPlatform() === 'mac' ? { metaKey: true } : { ctrlKey: true };
 
 const item = drivePath({ id: 'notes-1', name: 'notes.txt', mimeType: 'text/plain', parentId: 'root' });
 
@@ -89,7 +86,7 @@ async function mountField() {
     const input = container.querySelector('input');
     const press = (key: string, shiftKey = false) =>
         act(async () => {
-            const init = { ...MOD, key, shiftKey, code: 'KeyK', bubbles: true, cancelable: true };
+            const init = { ctrlKey: true, key, shiftKey, code: 'KeyK', bubbles: true, cancelable: true };
             input?.dispatchEvent(new KeyboardEvent('keydown', init));
         });
     return { open: () => input?.dataset['open'], press, unmount };

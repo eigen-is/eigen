@@ -1,7 +1,7 @@
 // The Delete key runs the listing's delete row and no other destructive row, and the menu key opens the menu at the
 // row or tile under the cursor. A folder is a drop target only where the view can move items and Move to applies to
-// the dragged ones and the folder is in their drive, and a drop moves them in one batch. A key that moves the cursor
-// opens the row it lands on, unless that row is already open.
+// the dragged ones and the folder is in their drive, and a drop moves them in one batch. While a row is open, a key
+// that moves the cursor opens the row it lands on, and does nothing on the open row.
 import { expect, test } from 'bun:test';
 import { DELETE_HOTKEY } from '@workspace/lib/constants/hotkeys';
 import type { DrivePath } from '@workspace/lib/types/drive';

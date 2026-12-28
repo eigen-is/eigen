@@ -10,11 +10,9 @@ installHappyDom();
 
 const { act, createElement, useRef, useState } = await import('react');
 const { createPortal } = await import('react-dom');
-const { detectPlatform } = await import('@tanstack/react-hotkeys');
 const { useKeyboardListNavigation } = await import('../../hooks/use-keyboard-list-navigation');
 
 type Row = { id: string };
-const MOD = detectPlatform() === 'mac' ? { metaKey: true } : { ctrlKey: true };
 const ROWS: Row[] = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
 
 // The selection is a frozen stand-in for what useListSelection holds after ⌘A.
@@ -222,7 +220,7 @@ describe('useKeyboardListNavigation select all', () => {
         const selected: string[] = [];
         const selection = { ...selectionOf([]), selectAll: () => selected.push('all') };
         const { list, keydown, unmount } = await mountList(0, selection);
-        expect((await keydown(list, key, { ...MOD, code: 'KeyA' })).defaultPrevented).toBe(true);
+        expect((await keydown(list, key, { ctrlKey: true, code: 'KeyA' })).defaultPrevented).toBe(true);
         expect(selected).toEqual(['all']);
         await unmount();
     });
