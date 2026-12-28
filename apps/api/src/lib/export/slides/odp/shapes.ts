@@ -53,20 +53,20 @@ export function elementXml(el: VectorElement, slide: Slide): string {
     for (const code of plainLookLosses(el)) deck.lost(code, el);
     switch (el.type) {
         case 'image':
-            return pictureXml(el, deck, opacity);
+            return pictureXml(el, opacity, deck);
         case 'line':
-            return linearXml(el, parsePoints(el.points), deck, opacity);
+            return linearXml(el, parsePoints(el.points), opacity, deck);
         case 'freedraw':
-            return freedrawXml(el, deck, opacity);
+            return freedrawXml(el, opacity, deck);
         case 'arrow':
-            return arrowXml(el, slide, opacity);
+            return arrowXml(el, opacity, slide);
         case 'chart':
             return chartXml(el, deck);
     }
     const look: Look = {
         fill: paintAttributes(parseFill(el.fill), deck, opacity, el),
         stroke: isBordered(el) ? strokeAttributes(strokeOf(el, deck), opacity) : NO_STROKE,
-        text: drawsTextBody(el) ? textOf(el, deck, opacity) : undefined,
+        text: drawsTextBody(el) ? textOf(el, opacity, deck) : undefined,
     };
     switch (el.type) {
         case 'rectangle': {
@@ -116,7 +116,7 @@ function chartXml(el: VectorChartElement, deck: Deck): string {
     return `<draw:frame draw:style-name="${plainFrameStyle(deck.automatic)}"${box}>${object}</draw:frame>`;
 }
 
-function textOf(el: VectorTextualElement, deck: Deck, opacity: number): TextBody {
+function textOf(el: VectorTextualElement, opacity: number, deck: Deck): TextBody {
     const paragraphs = paragraphsOf(el.html);
     // A paragraph has no border here, so a quote keeps its indent and fade but loses its bar.
     if (paragraphs.some((paragraph) => paragraph.quotes > 0)) deck.lost('text-simplified', el);

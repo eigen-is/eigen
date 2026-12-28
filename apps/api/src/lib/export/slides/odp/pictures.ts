@@ -12,7 +12,7 @@ import { graphicStyle, inPoints, NO_FILL, NO_STROKE, RECTANGLE, shapeXml, stroke
 
 // Without a stored crop the fit is the crop, so a contained picture keeps its element's box and its border stays where
 // the canvas draws it.
-export function pictureXml(el: VectorImageElement, deck: Deck, opacity: number): string {
+export function pictureXml(el: VectorImageElement, opacity: number, deck: Deck): string {
     const image = deck.images.image(el.mediaName);
     const stroke = isBordered(el) ? strokeAttributes(strokeOf(el, deck), opacity) : NO_STROKE;
     if (cornerRadius(el) > 0) deck.lost('shapes-simplified', el);

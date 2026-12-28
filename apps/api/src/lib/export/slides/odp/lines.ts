@@ -29,8 +29,8 @@ import { textBody } from './text';
 export function linearXml(
     el: VectorLinearElement | VectorArrowElement,
     points: Point[],
-    deck: Deck,
     opacity: number,
+    deck: Deck,
     ends: [Arrowhead, Arrowhead] = ['none', 'none'],
 ): string {
     if (points.length === 0) return '';
@@ -53,7 +53,7 @@ function segmentXml(from: Point, to: Point, stroke: string, deck: Deck): string 
     return `<draw:line draw:style-name="${graphicStyle({ fill: NO_FILL, stroke }, deck)}" svg:x1="${at(from.x)}" svg:y1="${at(from.y)}" svg:x2="${at(to.x)}" svg:y2="${at(to.y)}"/>`;
 }
 
-export function freedrawXml(el: VectorLinearElement, deck: Deck, opacity: number): string {
+export function freedrawXml(el: VectorLinearElement, opacity: number, deck: Deck): string {
     const paths = freedrawPaths(el);
     if (!paths) return '';
     const filled = ({ box, commands }: BoxedPath, paint: FillPaint) => {
@@ -64,11 +64,11 @@ export function freedrawXml(el: VectorLinearElement, deck: Deck, opacity: number
     return fill + filled(paths.ink, { type: 'solid', color: el.strokeColor });
 }
 
-export function arrowXml(el: VectorArrowElement, { deck, ground }: Slide, opacity: number): string {
+export function arrowXml(el: VectorArrowElement, opacity: number, { deck, ground }: Slide): string {
     const points = arrowRoute(el, deck.byId) ?? parsePoints(el.points);
     // No line has a rounded elbow, so the bends are square.
     if (el.elbow && el.roundness === 'round' && points.length > 2) deck.lost('shapes-simplified', el);
-    let xml = linearXml(el, points, deck, opacity, [el.startArrowhead, el.endArrowhead]);
+    let xml = linearXml(el, points, opacity, deck, [el.startArrowhead, el.endArrowhead]);
     for (const [from, to] of barHeads(el, points))
         xml += segmentXml(from, to, strokeAttributes(strokeOf(el, deck), opacity), deck);
     const label = arrowLabel(el, points, opacity);
