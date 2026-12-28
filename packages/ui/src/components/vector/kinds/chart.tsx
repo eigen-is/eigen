@@ -5,7 +5,7 @@
 
 import { chartSpecWrites, newChartSpecParts, readChartSpec, sampleChartSpec } from '@workspace/lib/charts';
 import type { ChartPresetName } from '@workspace/lib/types/chart';
-import type { NewVectorElement, Point, StyleDefaults } from '@workspace/lib/vector';
+import type { Extent, NewVectorElement, Point, StyleDefaults } from '@workspace/lib/vector';
 import { convertToShapes } from '@workspace/lib/vector';
 import { Button } from '@workspace/ui/components/button';
 import { ChartEditor, ChartLookSections, InlineChartDataDialog } from '@workspace/ui/components/charts';
@@ -14,16 +14,20 @@ import type { KindEditDialogProps, KindPanelSectionProps } from './index';
 
 // A canvas chart's own sizes, which differ from CHART_DEFAULT_SIZE, the size of a doc's or a sheet's new chart: Google
 // Drawings inserts a chart at 640 × 400, and on a 16:9 slide (1920 × 1080) a new chart fills most of it.
-const NEW_CHART_SIZE = { infinite: { width: 640, height: 400 }, frame: { width: 1200, height: 675 } };
+const DRAWING_CHART_SIZE = { width: 640, height: 400 };
+const SLIDE_CHART_SIZE = { width: 1200, height: 675 };
 
-// In the host's font, which the spec carries from then on.
+// In the host's font, which the spec carries from then on. `page` is the slide it goes on, which a chart too large for it
+// shrinks to.
 export function newChartElement(
     preset: ChartPresetName,
     center: Point,
-    viewport: 'infinite' | 'frame',
+    page: Extent | undefined,
     style: StyleDefaults,
 ): NewVectorElement {
-    const { width, height } = NEW_CHART_SIZE[viewport];
+    const size = page ? SLIDE_CHART_SIZE : DRAWING_CHART_SIZE;
+    const scale = page ? Math.min(1, page.width / size.width, page.height / size.height) : 1;
+    const [width, height] = [size.width * scale, size.height * scale];
     return {
         type: 'chart',
         x: center.x - width / 2,

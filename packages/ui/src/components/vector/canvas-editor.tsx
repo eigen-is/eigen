@@ -879,11 +879,11 @@ export function CanvasEditor({
     const insertChart = useCallback(
         (preset: ChartPresetName) => {
             const id = sealed(undoManager, () =>
-                addElement(newChartElement(preset, viewportCenterScene(), viewport, styleDefaults)),
+                addElement(newChartElement(preset, viewportCenterScene(), frame, styleDefaults)),
             );
             if (id) setSelectedIds([id]);
         },
-        [undoManager, addElement, viewportCenterScene, viewport, styleDefaults, setSelectedIds],
+        [undoManager, addElement, viewportCenterScene, frame, styleDefaults, setSelectedIds],
     );
 
     // Images insert only where there is a folder to upload into, which a new drawing has, and not while a text editor
