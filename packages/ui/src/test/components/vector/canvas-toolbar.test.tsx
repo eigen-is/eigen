@@ -174,6 +174,18 @@ test("an editor's Edit menu puts the clipboard rows above the tools", async () =
     expect(disabledRows()).toEqual(['Undo', 'Redo']);
 });
 
+test('each row of the Edit menu leads with an icon, and the tool lock has its check behind its shortcut', async () => {
+    await render({ toolLocked: true });
+    await openMenu('Edit');
+    const rows = [...document.querySelectorAll('[role="menu"] :is([role="menuitem"], [role="menuitemcheckbox"])')];
+    const withoutIcon = rows.filter((row) => row.firstElementChild?.tagName.toLowerCase() !== 'svg').map(rowLabel);
+    expect(withoutIcon).toEqual([]);
+    const lock = document.querySelector('[role="menuitemcheckbox"]');
+    expect(
+        [...(lock?.children ?? [])].slice(1).map((part) => part.textContent || !!part.querySelector('.lucide-check')),
+    ).toEqual(['Q', true]);
+});
+
 test('with nothing selected only Paste of the clipboard rows stays enabled', async () => {
     await render();
     await openMenu('Edit');

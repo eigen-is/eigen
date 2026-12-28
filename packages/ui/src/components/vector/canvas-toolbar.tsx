@@ -8,7 +8,7 @@ import { useYjsUndoState } from '@workspace/lib/collab';
 import { useIsCompactToolbar } from '@workspace/lib/media';
 import type { DrivePath, EigenDocType } from '@workspace/lib/types/drive';
 import type { LucideIcon } from 'lucide-react';
-import { ImagePlus, MessageSquarePlus } from 'lucide-react';
+import { ImagePlus, MessageSquarePlus, Pin } from 'lucide-react';
 import type { ReactNode, RefObject } from 'react';
 import type * as Y from 'yjs';
 import { CHART_TYPE_OPTIONS } from '../charts';
@@ -162,7 +162,7 @@ export function CanvasToolbar({
                                         <DropdownMenuSeparator />
                                         <ToolMenuItems tools={EDIT_TOOLS} setTool={setTool} />
                                         <DropdownMenuCheckboxItem checked={toolLocked} onCheckedChange={setToolLocked}>
-                                            Keep selected tool
+                                            <Pin className="h-4 w-4" /> Keep selected tool
                                             <DropdownMenuShortcut>{TOOL_LOCK_KEY}</DropdownMenuShortcut>
                                         </DropdownMenuCheckboxItem>
                                     </>

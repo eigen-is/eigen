@@ -316,7 +316,7 @@ An opened item's body is built from the parts in `packages/ui/src/components/lay
 
 ## A choice is a submenu with a check
 
-**A row that shows a current option or an on state draws a check on its left, and nothing else does.** Google's menus work this way, so a user reads every Eigen menu alike, and a screen reader hears each row as checked or not.
+**A row that shows a current option or an on state draws a check at its right edge, and nothing else does.** So every label and icon of a menu starts on one line, with no empty place in front of a choice's rows, and a menu reads as a select or a list of people does, whose check is at the right too (the owner, 28 Dec 2026; Google's menus have it at the left). The place at the right is always kept free, so nothing jumps, and a shortcut or a count stands beside the check. A toggle in a menu of actions gets an icon, as its neighbours have. A screen reader hears each row as checked or not.
 
 - A choice goes through `ChoiceMenuItems` in `dropdown-menu.tsx`: one row per option, the current one checked, each a `menuitemradio`. In a menu of actions it is `ChoiceMenuSub`, a submenu named for the property (Theme ▸, Assign to ▸). A menu whose trigger already names the choice lists the options directly.
 - An on/off setting is one `DropdownMenuCheckboxItem`. A label only some of the selection has is `checked="indeterminate"`.

@@ -1520,6 +1520,8 @@ test.each([
         await openMenu('Tools');
         const item = document.querySelector<HTMLElement>('[role="menuitemcheckbox"]');
         expect(item?.textContent?.trim()).toBe('Show outline');
+        // It leads with an icon, as Word count does, so the two names line up.
+        expect(item?.firstElementChild?.tagName.toLowerCase()).toBe('svg');
         expect(item?.getAttribute('aria-checked')).toBe(String(shown));
         await act(async () => item?.click());
         expect(onToggleOutline).toHaveBeenCalledTimes(1);

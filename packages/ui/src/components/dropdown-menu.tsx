@@ -1,13 +1,14 @@
 // shadcn's DropdownMenu on Radix, and the rows every menu in the app is built from, such as a kebab, a context menu or
 // a bar menu. A row takes the Radix parts of the menu it sits in: a DropdownMenu's by default, the Menubar's inside a
 // bar menu, which MenuRows provides. On a phone a submenu opens as a page of its menu, with a back row, instead of a
-// panel beside it. ChoiceMenuSub and ChoiceMenuItems draw a choice as a submenu with a check on the current option. A
-// closing menu leaves the focus with a dialog its row opened, and otherwise gives it back to its trigger, without a
-// focus ring if a pointer opened it.
+// panel beside it. ChoiceMenuSub and ChoiceMenuItems draw a choice as a submenu with a check at the right of the
+// current option. A closing menu leaves the focus with a dialog its row opened, and otherwise gives it back to its
+// trigger, without a focus ring if a pointer opened it.
 
 import { useIsMobile } from '@workspace/lib/media';
 import { handFocusReturnTo } from '@workspace/ui/hooks/use-focus-return';
 import { cn } from '@workspace/ui/lib/utils';
+import type { LucideIcon } from 'lucide-react';
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, MinusIcon } from 'lucide-react';
 import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
 import type * as React from 'react';
@@ -74,7 +75,12 @@ const NO_TRIGGER_FOCUS: TriggerFocus = { trigger: null, byPointer: false, keepsF
 const TriggerFocusContext = createContext<{ state: RefObject<TriggerFocus>; modal: boolean } | null>(null);
 
 const subTriggerClassName =
-    "focus:bg-accent focus:text-accent-foreground data-[state=open]:bg-accent data-[state=open]:text-accent-foreground [&_svg:not([class*='text-'])]:text-muted-foreground flex cursor-default items-center gap-4 rounded-sm px-2 py-1.5 text-sm whitespace-nowrap outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[inset]:pl-10 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
+    "focus:bg-accent focus:text-accent-foreground data-[state=open]:bg-accent data-[state=open]:text-accent-foreground [&_svg:not([class*='text-'])]:text-muted-foreground flex cursor-default items-center gap-4 rounded-sm px-2 py-1.5 text-sm whitespace-nowrap outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
+
+// The label starts where every other row's does. The right padding keeps the mark's place free, checked or not, so
+// nothing in the row moves and a shortcut or a count at its right edge stands beside the mark.
+const checkRowClassName =
+    "focus:bg-accent focus:text-accent-foreground [&_svg:not([class*='text-'])]:text-muted-foreground relative flex cursor-default items-center gap-4 rounded-sm py-1.5 pr-10 pl-2 text-sm whitespace-nowrap outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
 
 // A row is hidden unless the active page matches the page it sits on.
 function useRowHidden(): boolean {
@@ -258,12 +264,10 @@ function DropdownMenuContent({
 
 function DropdownMenuItem({
     className,
-    inset,
     variant = 'default',
     onPointerLeave,
     ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Item> & {
-    inset?: boolean;
     variant?: 'default' | 'destructive';
 }) {
     const Parts = useContext(MenuPartsContext);
@@ -271,7 +275,6 @@ function DropdownMenuItem({
     return (
         <Parts.Item
             data-slot="dropdown-menu-item"
-            data-inset={inset}
             data-variant={variant}
             // A closed menu stays on the page while it animates out, under a dialog its row opened. As that dialog covers
             // the row, Radix would focus the menu, and the dialog would take the focus back with its field's text selected.
@@ -280,13 +283,23 @@ function DropdownMenuItem({
                 if (event.currentTarget.closest('[role="menu"][data-state="closed"]')) event.preventDefault();
             }}
             className={cn(
-                "focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:!text-destructive [&_svg:not([class*='text-'])]:text-muted-foreground relative flex cursor-default items-center gap-4 rounded-sm px-2 py-1.5 text-sm whitespace-nowrap outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[inset]:pl-10 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+                "focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:!text-destructive [&_svg:not([class*='text-'])]:text-muted-foreground relative flex cursor-default items-center gap-4 rounded-sm px-2 py-1.5 text-sm whitespace-nowrap outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
                 props.onClick || props.asChild ? 'cursor-pointer' : 'cursor-default',
                 className,
                 hidden && 'hidden',
             )}
             {...props}
         />
+    );
+}
+
+// The mark of a checked row, in the color of its label, where the row's own icon is muted.
+function CheckMark({ icon: Icon }: { icon: LucideIcon }) {
+    const Parts = useContext(MenuPartsContext);
+    return (
+        <Parts.ItemIndicator className="pointer-events-none absolute right-2">
+            <Icon className="size-4 text-current" />
+        </Parts.ItemIndicator>
     );
 }
 
@@ -301,20 +314,12 @@ function DropdownMenuCheckboxItem({
     return (
         <Parts.CheckboxItem
             data-slot="dropdown-menu-checkbox-item"
-            className={cn(
-                "focus:bg-accent focus:text-accent-foreground relative flex cursor-default items-center gap-4 rounded-sm py-1.5 pr-2 pl-10 text-sm whitespace-nowrap outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-                className,
-                hidden && 'hidden',
-            )}
+            className={cn(checkRowClassName, className, hidden && 'hidden')}
             checked={checked}
             {...props}
         >
-            <span className="pointer-events-none absolute left-2 flex size-4 items-center justify-center">
-                <Parts.ItemIndicator>
-                    {checked === 'indeterminate' ? <MinusIcon className="size-4" /> : <CheckIcon className="size-4" />}
-                </Parts.ItemIndicator>
-            </span>
             {children}
+            <CheckMark icon={checked === 'indeterminate' ? MinusIcon : CheckIcon} />
         </Parts.CheckboxItem>
     );
 }
@@ -344,37 +349,22 @@ function DropdownMenuRadioItem({
     return (
         <Parts.RadioItem
             data-slot="dropdown-menu-radio-item"
-            className={cn(
-                "focus:bg-accent focus:text-accent-foreground relative flex cursor-default items-center gap-4 rounded-sm py-1.5 pr-2 pl-10 text-sm whitespace-nowrap outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-                className,
-                hidden && 'hidden',
-            )}
+            className={cn(checkRowClassName, className, hidden && 'hidden')}
             {...props}
         >
-            <span className="pointer-events-none absolute left-2 flex size-4 items-center justify-center">
-                <Parts.ItemIndicator>
-                    <CheckIcon className="size-4" />
-                </Parts.ItemIndicator>
-            </span>
             {children}
+            <CheckMark icon={CheckIcon} />
         </Parts.RadioItem>
     );
 }
 
-function DropdownMenuLabel({
-    className,
-    inset,
-    ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Label> & {
-    inset?: boolean;
-}) {
+function DropdownMenuLabel({ className, ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Label>) {
     const Parts = useContext(MenuPartsContext);
     const hidden = useRowHidden();
     return (
         <Parts.Label
             data-slot="dropdown-menu-label"
-            data-inset={inset}
-            className={cn('px-2 py-1.5 text-sm font-medium data-[inset]:pl-10', className, hidden && 'hidden')}
+            className={cn('px-2 py-1.5 text-sm font-medium', className, hidden && 'hidden')}
             {...props}
         />
     );
@@ -428,12 +418,9 @@ function DropdownMenuSub({ children, ...props }: React.ComponentProps<typeof Dro
 
 function DropdownMenuSubTrigger({
     className,
-    inset,
     children,
     ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.SubTrigger> & {
-    inset?: boolean;
-}) {
+}: React.ComponentProps<typeof DropdownMenuPrimitive.SubTrigger>) {
     const Parts = useContext(MenuPartsContext);
     const menu = useContext(MobileMenuContext);
     const sub = useContext(SubContext);
@@ -455,7 +442,6 @@ function DropdownMenuSubTrigger({
                 {...props}
                 ref={triggerRef}
                 data-slot="dropdown-menu-sub-trigger"
-                data-inset={inset}
                 onSelect={(event) => {
                     event.preventDefault();
                     menu.push(sub.id);
@@ -471,7 +457,6 @@ function DropdownMenuSubTrigger({
     return (
         <Parts.SubTrigger
             data-slot="dropdown-menu-sub-trigger"
-            data-inset={inset}
             className={cn(subTriggerClassName, className)}
             {...props}
         >
