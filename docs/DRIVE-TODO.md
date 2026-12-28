@@ -24,3 +24,4 @@ The backlog for Drive: its routes, the mount layer under them and the Drive app.
 
 - **A letter with two accents isn't found without them** (S): `ke hoach` misses `Kế hoạch.docx`, because `unicode61` strips only one accent by default. `remove_diacritics 2` strips both. It is a tokenizer change too, so it needs the same migration as the row on half-typed words, for names and bodies, and mail and comment search have the same limit.
 
+- **The file picker shows two rows as picked** (S, a design choice): In a picker that takes one file, pick a file and press an arrow key onto the folder beside it: both rows have the same stripe and wash, so nothing says that **Select** takes the file while Enter opens the folder. Drive's own list needs the wash under the cursor (`updateSelection` in `use-keyboard-list-navigation.ts`), so only the picker would draw the cursor's row with the stripe alone.
