@@ -22,11 +22,8 @@ type Places = LineMap | MoveOp | ReorderOp;
 
 type Cell = { sheet: string; row: number; column: number };
 
-// `asked` are the tab's own batches the worker had not answered before this message. The one exception to following
-// is a place an own edit fills, a new line or the target of a cut-paste: the person asked for it where they stand, so a
-// selection standing there keeps its row, or its column, from the moment the edit is sent, under a peer's lines too,
-// since the edit lands on the lines it names. A cell open there stays for an asked edit only: a line a press gives back
-// holds its old text.
+// `asked` are the tab's own batches the worker had not answered before this message. The person already sees the grid
+// with them, so an address on a place one of them names stays there instead of following.
 export function followLines(ctx: Context, moved: MovedCells, asked: readonly Op[]): void {
     const takenBack = moved.takenBack.map((op) => ({ op, places: placesOf(undone(op)) }));
     const landed = moved.landed.map((op) => ({ op, places: placesOf(op) }));
@@ -66,13 +63,13 @@ export function followLines(ctx: Context, moved: MovedCells, asked: readonly Op[
     const last = ctx.selections?.at(-1);
     const stands = isOpen ? { row, column } : last && focusOf(last);
     const made = isOpen || !moved.own ? asked : [...asked, ...moved.landed];
-    const stays = (rows: boolean) => stands !== undefined && made.some((op) => fills(op, rows, { sheet, ...stands }));
+    const stays = (rows: boolean) => stands !== undefined && made.some((op) => names(op, rows, { sheet, ...stands }));
     const held: Follow = (rows, first, last) => (stays(rows) ? [first, last] : here(rows, first, last));
     // A field that picks a range takes a selection that moved for a pick. An open cell takes the selection along.
     if (isOpen || !ctx.pickingRange) ctx.selections = selectionsAfter(held, ctx.selections);
     if (isOpen) {
         const cell = through<Cell>({ sheet, row, column }, (at, places) => {
-            const kept = places instanceof LineMap ? stays(places.rows) : stays(true) || stays(false);
+            const kept = 'rows' in places ? stays(places.rows) : stays(true) || stays(false);
             return kept ? at : cellAfter(at, places);
         });
         // Cut to another sheet, the cell is as gone from this one as a deleted one.
@@ -130,9 +127,13 @@ function undone(op: PlaceOp): PlaceOp {
     return { kind: 'move', sheet: op.toSheet, from: movedBy(op, op.from), toSheet: op.sheet, toRow, toColumn };
 }
 
-// Whether the edit fills the cell's row, or its column: an insert of that line, or a cut-paste onto the cell.
-function fills(op: Op, rows: boolean, { sheet, row, column }: Cell): boolean {
-    if (op.kind === 'move') return op.toSheet === sheet && covers(movedBy(op, op.from), row, column);
+// Whether the edit names the cell's row, or its column, as the place it changes: an insert of that line, or a cut-paste
+// from or onto the cell.
+function names(op: Op, rows: boolean, { sheet, row, column }: Cell): boolean {
+    if (op.kind === 'move') {
+        const onto = op.toSheet === sheet && covers(movedBy(op, op.from), row, column);
+        return onto || (op.sheet === sheet && covers(op.from, row, column));
+    }
     if (op.kind !== 'lines' || !op.insert || op.sheet !== sheet || op.rows !== rows) return false;
     const line = rows ? row : column;
     return op.spans.some(([first, last]) => first <= line && line <= last);

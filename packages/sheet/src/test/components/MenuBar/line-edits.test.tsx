@@ -16,6 +16,7 @@ const { toast } = await import('sonner');
 const { CELL_EDITOR, mountWorkbook } = await import('../mounted-workbook');
 const { selectionTextOffsets, selectTextOffsets } = await import('../../../state/modules/cursor');
 const { CELL_GONE } = await import('../../../state/notices');
+const { moveCells } = await import('../../../state/writers/cells');
 const { createFilter, sortRange } = await import('../../../state/writers/data');
 
 const toastError = spyOn(toast, 'error');
@@ -27,10 +28,10 @@ afterEach(() => {
 });
 
 // B3 selected, whose rule takes only yes, a no or a formula.
-async function mount(cells?: SheetSpec['cells']) {
+async function mount(cells?: SheetSpec['cells'], merges?: string[]) {
     const rule: DataValidationRule = { ...listRule(['yes', 'no']), reject: 1 };
     const records: SheetSpec['records'] = { validation: { v: { ranges: [[2, 1, 2, 1]], order: 'a0', rule } } };
-    const grid = await mountWorkbook([{ id: 's1', name: 'One', cells, records }], () => null);
+    const grid = await mountWorkbook([{ id: 's1', name: 'One', cells, merges, records }], () => null);
     await grid.pressCell(2, 1);
     const openMenu = async (label: string) => {
         const menu = [...grid.container.querySelectorAll('button[aria-haspopup="menu"]')].find(
@@ -280,6 +281,8 @@ test("Enter types into the open cell where someone else's sort took it, and undo
         ['four', 'one', 'two', 'three'],
         'mine',
     ]);
+    // The editor is drawn at the selection.
+    expect(grid.context().selections?.map(({ row }) => row)).toEqual([[2, 2]]);
     await grid.key(CELL_EDITOR, { key: 'Enter', keyCode: 13 });
     expect(grid.column().slice(0, 4)).toEqual(['four', 'one', 'mine', 'three']);
     expect(grid.context().selections?.map(({ row }) => row)).toEqual([[3, 3]]);
@@ -297,6 +300,29 @@ test('Enter types into the open cell where Undo of an own sort took it', async (
     await grid.undo();
     await grid.key(CELL_EDITOR, { key: 'Enter', keyCode: 13 });
     expect(grid.column().slice(0, 4)).toEqual(['one', 'mine', 'three', 'four']);
+});
+
+test('Enter types into the open merge where someone else moved it, whose editor covers the whole merge there', async () => {
+    const grid = await mount({ B2: 'two' }, ['B2:C3']);
+    await grid.pressCell(1, 1);
+    await grid.type(CELL_EDITOR, 'mine');
+    await grid.peers({ kind: 'move', sheet: 's1', from: [1, 1, 2, 2], toSheet: 's1', toRow: 5, toColumn: 0 });
+    expect(grid.context().selections).toMatchObject([{ row: [5, 6], column: [0, 1], row_focus: 5, column_focus: 0 }]);
+    await grid.key(CELL_EDITOR, { key: 'Enter', keyCode: 13 });
+    expect(grid.book().sheet('s1')?.value(5, 0)).toBe('mine');
+});
+
+test('a text typed where the person just cut a block from stays there, and the block keeps its own', async () => {
+    const grid = await mount(NAMES);
+    workers.keep(true);
+    await grid.step((ctx, apply) => moveCells(ctx, apply, 's1', [1, 0, 1, 0], 6, 0));
+    await grid.pressCell(1, 0);
+    await grid.type(CELL_EDITOR, 'mine');
+    await act(async () => workers.deliver());
+    workers.keep(false);
+    await grid.shown();
+    await grid.key(CELL_EDITOR, { key: 'Enter', keyCode: 13 });
+    expect(grid.column()).toEqual(['one', 'mine', 'three', 'four', null, null, 'two', null, null]);
 });
 
 test('Enter types nothing over cells someone else pasted on the open one, and Escape gives the grid back', async () => {

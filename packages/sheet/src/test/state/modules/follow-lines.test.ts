@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
-import type { LinesOp, Op, PlaceOp } from '@workspace/lib/sheets/ops';
+import type { LinesOp, Op, PlaceOp, ReorderOp } from '@workspace/lib/sheets/ops';
 import { loadBook } from '../../../engine/book/load-book';
 import type { MovedCells } from '../../../engine/book/log';
 import { Log } from '../../../engine/book/log';
@@ -130,6 +130,15 @@ describe('the selection', () => {
     });
 });
 
+test('an open cell goes with a sort of columns, and the selection with it', () => {
+    const op: ReorderOp = { kind: 'reorder', sheet: 'S', rect: [0, 0, 9, 2], rows: false, order: [1, 2, 0] };
+    const ctx = after({ editingCellPosition: [3, 1], selections: [selected([3, 3], [1, 1])] }, op);
+    expect([ctx.editingCellPosition, ctx.selections]).toMatchObject([
+        [3, 0],
+        [{ row: [3, 3], column: [0, 0], row_focus: 3, column_focus: 0 }],
+    ]);
+});
+
 describe("the tab's own line edits", () => {
     const rowGone = linesOp(true, false, 0, 1);
     const held = { selections: [selected([3, 3], [1, 1])] };
@@ -164,17 +173,43 @@ describe("the tab's own line edits", () => {
         expect(afterLines(held, peers, [rowHere]).selections).toEqual([selected([3, 3], [2, 2])]);
     });
 
-    test("hold both on the target of a cut-paste the person asked for, under a peer's row that lands first too", () => {
-        const paste = moveOp([7, 1, 8, 1], 2, 1);
-        for (const landed of [[paste], [rowAbove], [rowAbove, paste]]) {
-            const ctx = afterLines(open, { takenBack: [], landed, own: false }, [paste]);
-            expect([ctx.editingCellPosition, ctx.editingCellGone, ctx.selections]).toEqual([
-                [3, 1],
-                undefined,
-                held.selections,
-            ]);
-        }
-        expect(after(open, paste).editingCellGone).toBe(true);
+    test.each([
+        ['target', moveOp([7, 1, 8, 1], 2, 1)],
+        ['source', moveOp([2, 1, 3, 1], 7, 1)],
+    ])(
+        "hold both on the %s of a cut-paste the person asked for, under a peer's row that lands first too",
+        (_, paste) => {
+            for (const landed of [[paste], [rowAbove], [rowAbove, paste]]) {
+                const ctx = afterLines(open, { takenBack: [], landed, own: false }, [paste]);
+                expect([ctx.editingCellPosition, ctx.editingCellGone, ctx.selections]).toEqual([
+                    [3, 1],
+                    undefined,
+                    held.selections,
+                ]);
+            }
+            // Without having asked for it the cell goes along, or is gone.
+            const theirs = after(open, paste);
+            expect(theirs.editingCellGone ?? theirs.editingCellPosition).not.toEqual([3, 1]);
+            const elsewhere = { ...paste, sheet: 'T', toSheet: 'T' };
+            const other = afterLines(open, { takenBack: [], landed: [rowAbove], own: false }, [elsewhere]);
+            expect(other.editingCellPosition).toEqual([4, 1]);
+        },
+    );
+
+    const sort: ReorderOp = { kind: 'reorder', sheet: 'S', rect: [2, 0, 4, 3], rows: true, order: [1, 2, 0] };
+    test.each<[string, LinesOp, PlaceOp, number[]]>([
+        ["stays on a new row under a peer's sort of rows", rowHere, sort, [3, 1]],
+        ["goes with its row in a new column under a peer's sort of rows", linesOp(false, true, 1, 1), sort, [2, 1]],
+        ["stays on a new row under a peer's cut-paste", rowHere, moveOp([3, 1, 3, 1], 8, 2), [3, 1]],
+        [
+            "stays in a new column under a peer's cut-paste",
+            linesOp(false, true, 1, 1),
+            moveOp([3, 1, 3, 1], 8, 2),
+            [3, 1],
+        ],
+    ])('a cell %s', (_, asked, theirs, to) => {
+        const ctx = afterLines(open, { takenBack: [], landed: [theirs], own: false }, [asked]);
+        expect([ctx.editingCellPosition, ctx.editingCellGone]).toEqual([to, undefined]);
     });
 
     test('leave the selection on a line a press gives back, and move a cell open there off its text', () => {
@@ -219,6 +254,7 @@ test('cells that move on the sheet on screen end a drag, an open list and the li
     expect(left(after(held, { ...rowAbove, sheet: 'T' }))).toEqual(keys);
     const fromT = { ...moveOp([0, 0, 0, 0], 3, 1), sheet: 'T' };
     expect([left(after(held, fromT)), left(after(held, { ...fromT, toSheet: 'T' }))]).toEqual([[], keys]);
+    expect(left(after(held, moveOp([0, 0, 0, 0], 3, 1, 'T')))).toEqual([]);
 });
 
 describe('a copied range and the format painter', () => {

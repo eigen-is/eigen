@@ -73,6 +73,15 @@ test.each<[string, Op, [row: number, column: number]]>([
     expect(grid.title()).toBeUndefined();
 });
 
+test('Apply writes the link on the sheet a peer cut the cell to', async () => {
+    const grid = await mount();
+    await grid.openDialog();
+    await grid.peers({ kind: 'move', sheet: 's1', from: [2, 1, 2, 1], toSheet: 's2', toRow: 0, toColumn: 0 });
+    await type('Link address', PAGE.address);
+    await grid.click('Apply');
+    expect([grid.book().sheet('s2')?.content(0, 0), grid.content(0, 0)]).toEqual([{ v: 'three', link: PAGE }, null]);
+});
+
 test('Apply writes the link on the cell where an undo on its way as the dialog opened moved it', async () => {
     const grid = await mount();
     workers.keep(true);

@@ -19,9 +19,8 @@ import type { Workbook } from './workbook';
 // Why the tab's person is told something about an own edit or a press.
 export type Notice = 'edit-lost' | 'no-undo' | 'step-too-large' | 'undo-lost' | 'redo-lost' | 'too-large';
 
-// The edits of one message that moved cells, such as inserted rows or a sort, and whose they are: those taken back,
-// newest first, then those that landed. One that lands again is the same object in both lists, which a post keeps, as a
-// structured clone does.
+// The edits of one message that moved cells: those taken back, newest first, then those that landed. One that lands
+// again is the same object in both lists, which the clone a post makes keeps.
 export type MovedCells = { takenBack: PlaceOp[]; landed: PlaceOp[]; own: boolean };
 
 // What a message did to the book: `wrote` is null when any part of the book may now read differently, and `made` is
