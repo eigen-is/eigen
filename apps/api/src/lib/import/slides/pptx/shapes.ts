@@ -4,23 +4,13 @@
 // placeholder and the theme, and anything past the caps is refused. The deck reader calls it once per slide.
 
 import { truncateText } from '@workspace/lib/validation';
-import type { Arrowhead, Box, NewVectorElement } from '@workspace/lib/vector';
-import { serializeFill, TRANSPARENT_COLOR } from '@workspace/lib/vector';
+import type { Box, NewVectorElement } from '@workspace/lib/vector';
 import { droppedChart } from '../../../charts/file-chart';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
 import { xmlAttr, xmlElements } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
-import {
-    ARROWHEAD_BY_LINE_END,
-    DEFAULT_LINE_WIDTH_EMU,
-    DEGREE,
-    diagramTextBodies,
-    drawingLines,
-    lineWidthEmu,
-    readCrop,
-    strokeStyleOf,
-} from '../../../ooxml/drawingml';
+import { DEGREE, diagramTextBodies, drawingLines, readCrop } from '../../../ooxml/drawingml';
 import {
     A_NS,
     C_NS,
@@ -38,17 +28,8 @@ import type { Part } from '../../../ooxml/opc';
 import { IMPORT_MESSAGES } from '../../messages';
 import type { ReadSlide } from '../deck';
 import { MAX_GROUP_DEPTH, onSlide, SLIDE_NAME_MAX_LENGTH, turned } from '../deck';
-import type { Dropped, Figure, Stroke } from '../elements';
-import {
-    addElement,
-    DROPPED,
-    droppedBox,
-    HAIRLINE_PX,
-    NO_FILL,
-    NO_STROKE,
-    pieBetween,
-    shapeElements,
-} from '../elements';
+import type { Dropped, Figure } from '../elements';
+import { addElement, DROPPED, droppedBox, pieBetween, shapeElements } from '../elements';
 import type { GeometryPath } from '../geometry';
 import { frameChart } from './chart';
 import { customGeometry } from './custom-geometry';
@@ -71,7 +52,17 @@ import { readNotes } from './notes';
 import type { DeckWalk } from './package';
 import { blipMedia, presentationAlternative } from './package';
 import type { GroupFill } from './paint';
-import { backgroundOf, elementGradientAngle, fillIn, paintOf, styleFill, styleLine, textColorOf } from './paint';
+import {
+    arrowheadOf,
+    backgroundOf,
+    elementGradientAngle,
+    fillIn,
+    fillOf,
+    linesOf,
+    paintOf,
+    strokeOf,
+    textColorOf,
+} from './paint';
 import type { Place, Placed } from './placement';
 import { inFrame, inGroup, place } from './placement';
 import { PRESET_KINDS, presetGeometry } from './preset-geometry';
@@ -172,7 +163,7 @@ function readTree(walk: Walk, shapes: XmlElement[], placeIn: Place, depth: numbe
         // The p:style the shape paints by: a placeholder with none of its own takes its layout's or master's.
         const style = chain.find((link) => link.style)?.style;
         if (shape.local === 'graphicFrame') readGraphicFrame(walk, shape, placed, placeIn, depth);
-        else if (shape.local === 'pic') readPicture(walk, shape, chain, linesOf(chain, walk, style), placed);
+        else if (shape.local === 'pic') readPicture(walk, shape, chain, style, placed);
         else {
             // A SmartArt drawing's shape sets its text in a box of its own, turned by the shape's turn and its own.
             const text = readXfrm(childOf(shape, DSP_NS, 'txXfrm'));
@@ -213,7 +204,7 @@ function readShape(walk: Walk, leaf: Leaf): void {
     const geometry = shaped?.geometry ?? 'rect';
     const figure = figureOf(geometry, shaped?.geom, placed);
     const body = childOf(shape, shape.ns, 'txBody');
-    const lines = linesOf(chain, walk, style);
+    const lines = linesOf(chain, theme, style);
     const source = body && {
         body,
         inherited: chain.slice(1),
@@ -232,8 +223,8 @@ function readShape(walk: Walk, leaf: Leaf): void {
     const outline = 'outline' in figure ? figure.outline : undefined;
     const filled = 'kind' in figure || !!outline?.some((g) => g.filled);
     const stroked = !('outline' in figure) || !!outline?.some((g) => g.stroked);
-    const fill = fillOf(chain, walk, { group, style, box, lost: lostIf(filled) });
-    const paint = { fill, ...strokeOf(lines, walk, lostIf(stroked)) };
+    const fill = fillOf(chain, theme, { group, style, box, lost: lostIf(filled) });
+    const paint = { fill, ...strokeOf(lines, theme, walk.deck, lostIf(stroked)) };
     // A straight rectangle is a text box where txBox marks it, and with text as a placeholder, such as a title, or where
     // its body grows it. Any other marked shape has its text in a box on top.
     const cNvSpPr = childOf(nonVisualOf(shape) ?? shape, shape.ns, 'cNvSpPr');
@@ -259,9 +250,11 @@ function readPicture(
     walk: Walk,
     shape: XmlElement,
     chain: ShapeProperties[],
-    lines: Lines,
+    style: XmlElement | undefined,
     { box, mirrored }: Placed,
 ): void {
+    const { theme } = walk.inheritance;
+    const lines = linesOf(chain, theme, style);
     const blipFill = ooxmlChild(shape, shape.ns, 'blipFill', presentationAlternative);
     const blip = blipFill && childOf(blipFill, A_NS, 'blip');
     const part = blipMedia(walk.deck.pkg, walk.part, blip);
@@ -278,7 +271,7 @@ function readPicture(
     push(walk, {
         type: 'image',
         ...box,
-        ...strokeOf(lines, walk, lost),
+        ...strokeOf(lines, theme, walk.deck, lost),
         mediaName,
         objectFit: 'fill',
         crop: crop ?? '',
@@ -343,55 +336,6 @@ function titleOf(body: XmlElement): string {
     return truncateText(drawingLines(body).join(' ').replace(/\s+/g, ' ').trim(), SLIDE_NAME_MAX_LENGTH);
 }
 
-// The first fill the chain states, a placeholder's own before its layout's and master's. Without one, the fill is
-// p:style's fillRef, whose phClr is that style's color.
-function fillOf(
-    chain: ShapeProperties[],
-    walk: Walk,
-    { group, style, box, lost }: { group: GroupFill | undefined; style: XmlElement | undefined; box: Box; lost: Lost },
-): string {
-    const { theme } = walk.inheritance;
-    const options = { group, angle: elementGradientAngle(box.width, box.height), lost };
-    const fill = chain.find((link) => link.fill)?.fill;
-    const reference = style && childOf(style, A_NS, 'fillRef');
-    const paint = fill
-        ? paintOf(fill, theme, options)
-        : reference && paintOf(styleFill(theme, xmlAttr(reference, '', 'idx')), theme, { ...options, reference });
-    return paint ? serializeFill({ ...paint, style: 'solid' }) : NO_FILL;
-}
-
-// The a:ln the chain states, nearest first, then the lnStyleLst entry p:style's lnRef names: each of width, dash, ends
-// and color comes from the first that states it.
-type Lines = { lns: XmlElement[]; entry: XmlElement | undefined; reference: XmlElement | undefined };
-
-function linesOf(chain: ShapeProperties[], walk: Walk, style: XmlElement | undefined): Lines {
-    const reference = style && childOf(style, A_NS, 'lnRef');
-    const entry = reference && styleLine(walk.inheritance.theme, xmlAttr(reference, '', 'idx'));
-    const lns = chain.flatMap((link) => link.ln ?? []);
-    return { lns: entry ? [...lns, entry] : lns, entry, reference };
-}
-
-// No a:ln and no lnRef, or neither stating a color, is no stroke. A gradient line strokes in its first color.
-function strokeOf(lines: Lines, walk: Walk, lost: Lost): Stroke {
-    const ln = lines.lns.find((found) => fillIn(found) !== undefined);
-    const fill = fillIn(ln);
-    const reference = ln === lines.entry ? lines.reference : undefined;
-    const paint = fill && paintOf(fill, walk.inheritance.theme, { reference, lost });
-    if (fill && paint?.type === 'gradient') lost('fills-simplified');
-    const color = paint?.type === 'gradient' ? paint.from : paint?.color;
-    if (!color || color === TRANSPARENT_COLOR) return NO_STROKE;
-    const width =
-        lines.lns.map((found) => lineWidthEmu(xmlAttr(found, '', 'w'))).find((found) => found !== undefined) ??
-        DEFAULT_LINE_WIDTH_EMU;
-    const preset = lines.lns.map((found) => childOf(found, A_NS, 'prstDash')).find((found) => found !== undefined);
-    const dash = preset && xmlAttr(preset, '', 'val');
-    return {
-        strokeColor: color,
-        strokeWidth: width > 0 ? width * walk.deck.scale : HAIRLINE_PX,
-        strokeStyle: strokeStyleOf(dash),
-    };
-}
-
 const LINES = new Set(['line', 'straightConnector1']);
 
 const CONNECTORS: ReadonlyMap<string, 'bent' | 'curved'> = new Map([
@@ -447,11 +391,5 @@ function pieOf(preset: XmlElement | undefined, { xfrm, mirrored }: Placed): NewV
 
 // A pie's avLst evaluated once for its extents, however many shapes its placeholder places.
 const pieGuides = cachedBy<string, Guides | undefined>();
-
-// An a:ln's headEnd or tailEnd, the nearest that states one, as the arrowhead that draws closest.
-function arrowheadOf(lns: XmlElement[], local: 'headEnd' | 'tailEnd'): Arrowhead {
-    const decoration = lns.map((ln) => childOf(ln, A_NS, local)).find((found) => found !== undefined);
-    return ARROWHEAD_BY_LINE_END.get((decoration && xmlAttr(decoration, '', 'type')) ?? 'none') ?? 'none';
-}
 
 const UNDRAWN: Lost = () => {};

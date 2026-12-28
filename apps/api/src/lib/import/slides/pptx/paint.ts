@@ -4,15 +4,33 @@
 // paint through it.
 
 import type { BackgroundFill, FillPaint } from '@workspace/lib/types/background';
-import { DEG_TO_RAD, normalizeAngle, SLIDES_STYLE_DEFAULTS, TRANSPARENT_COLOR } from '@workspace/lib/vector';
+import type { Arrowhead, Box } from '@workspace/lib/vector';
+import {
+    DEG_TO_RAD,
+    normalizeAngle,
+    SLIDES_STYLE_DEFAULTS,
+    serializeFill,
+    TRANSPARENT_COLOR,
+} from '@workspace/lib/vector';
 import type { XmlElement } from '../../../core/xml';
 import { xmlAttr, xmlElements } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
 import type { DrawingTheme } from '../../../ooxml/drawingml';
-import { DEGREE, drawingColor, isColorChoice, percent } from '../../../ooxml/drawingml';
+import {
+    ARROWHEAD_BY_LINE_END,
+    DEFAULT_LINE_WIDTH_EMU,
+    DEGREE,
+    drawingColor,
+    isColorChoice,
+    lineWidthEmu,
+    percent,
+    strokeStyleOf,
+} from '../../../ooxml/drawingml';
 import { A_NS, isOn, P_NS } from '../../../ooxml/ooxml';
 import type { Part } from '../../../ooxml/opc';
-import type { SlideInheritance, SlideTheme } from './inherit';
+import type { Stroke } from '../elements';
+import { HAIRLINE_PX, NO_FILL, NO_STROKE } from '../elements';
+import type { ShapeProperties, SlideInheritance, SlideTheme } from './inherit';
 import { cachedBy, charge, childOf, childrenOf, firstChildOf } from './lookup';
 import type { DeckWalk } from './package';
 import { blipMedia } from './package';
@@ -209,16 +227,70 @@ function backgroundGradientAngle(width: number, height: number): GradientAngle {
 }
 
 // A style matrix entry: a bgRef or fillRef idx of 1–999 picks from fillStyleLst, 1001 and up from bgFillStyleLst.
-export function styleFill(theme: SlideTheme, idx: string | undefined): XmlElement | undefined {
+function styleFill(theme: SlideTheme, idx: string | undefined): XmlElement | undefined {
     const index = Number(idx);
     if (!Number.isInteger(index) || index < 1) return undefined;
     return index >= 1001 ? theme.formats.backgrounds[index - 1001] : theme.formats.fills[index - 1];
 }
 
 // An lnRef's a:ln in lnStyleLst, idx 1 and up; 0 is no line.
-export function styleLine(theme: SlideTheme, idx: string | undefined): XmlElement | undefined {
+function styleLine(theme: SlideTheme, idx: string | undefined): XmlElement | undefined {
     const index = Number(idx);
     return Number.isInteger(index) && index >= 1 ? theme.formats.lines[index - 1] : undefined;
+}
+
+// The first fill the chain states, a placeholder's own before its layout's and master's. Without one, the fill is
+// p:style's fillRef, whose phClr is that style's color.
+export function fillOf(
+    chain: ShapeProperties[],
+    theme: SlideTheme,
+    { group, style, box, lost }: { group: GroupFill | undefined; style: XmlElement | undefined; box: Box; lost: Lost },
+): string {
+    const options = { group, angle: elementGradientAngle(box.width, box.height), lost };
+    const fill = chain.find((link) => link.fill)?.fill;
+    const reference = style && childOf(style, A_NS, 'fillRef');
+    const paint = fill
+        ? paintOf(fill, theme, options)
+        : reference && paintOf(styleFill(theme, xmlAttr(reference, '', 'idx')), theme, { ...options, reference });
+    return paint ? serializeFill({ ...paint, style: 'solid' }) : NO_FILL;
+}
+
+// The a:ln the chain states, nearest first, then the lnStyleLst entry p:style's lnRef names: each of width, dash, ends
+// and color comes from the first that states it.
+type Lines = { lns: XmlElement[]; entry: XmlElement | undefined; reference: XmlElement | undefined };
+
+export function linesOf(chain: ShapeProperties[], theme: SlideTheme, style: XmlElement | undefined): Lines {
+    const reference = style && childOf(style, A_NS, 'lnRef');
+    const entry = reference && styleLine(theme, xmlAttr(reference, '', 'idx'));
+    const lns = chain.flatMap((link) => link.ln ?? []);
+    return { lns: entry ? [...lns, entry] : lns, entry, reference };
+}
+
+// No a:ln and no lnRef, or neither stating a color, is no stroke. A gradient line strokes in its first color.
+export function strokeOf(lines: Lines, theme: SlideTheme, { scale }: Pick<DeckWalk, 'scale'>, lost: Lost): Stroke {
+    const ln = lines.lns.find((found) => fillIn(found) !== undefined);
+    const fill = fillIn(ln);
+    const reference = ln === lines.entry ? lines.reference : undefined;
+    const paint = fill && paintOf(fill, theme, { reference, lost });
+    if (fill && paint?.type === 'gradient') lost('fills-simplified');
+    const color = paint?.type === 'gradient' ? paint.from : paint?.color;
+    if (!color || color === TRANSPARENT_COLOR) return NO_STROKE;
+    const width =
+        lines.lns.map((found) => lineWidthEmu(xmlAttr(found, '', 'w'))).find((found) => found !== undefined) ??
+        DEFAULT_LINE_WIDTH_EMU;
+    const preset = lines.lns.map((found) => childOf(found, A_NS, 'prstDash')).find((found) => found !== undefined);
+    const dash = preset && xmlAttr(preset, '', 'val');
+    return {
+        strokeColor: color,
+        strokeWidth: width > 0 ? width * scale : HAIRLINE_PX,
+        strokeStyle: strokeStyleOf(dash),
+    };
+}
+
+// An a:ln's headEnd or tailEnd, the nearest that states one, as the arrowhead that draws closest.
+export function arrowheadOf(lns: XmlElement[], local: 'headEnd' | 'tailEnd'): Arrowhead {
+    const decoration = lns.map((ln) => childOf(ln, A_NS, local)).find((found) => found !== undefined);
+    return ARROWHEAD_BY_LINE_END.get((decoration && xmlAttr(decoration, '', 'type')) ?? 'none') ?? 'none';
 }
 
 // The slide's p:bg, else its layout's, else its master's (88% of decks paint from the master).
