@@ -260,6 +260,15 @@ describe('Mail transfer routes', () => {
         expect((await inbox(alice)).length).toBe(before);
     });
 
+    test('a message with too many headers is a 413 that says so, and nothing is written', async () => {
+        const before = (await inbox(alice)).length;
+
+        const res = await importRequest(alice, `X-Padding: ${'x'.repeat(1024 * 1024)}\r\n${message('Too many')}`);
+        expect(res.status).toBe(413);
+        expect(await res.text()).toContain('This message has too many headers');
+        expect((await inbox(alice)).length).toBe(before);
+    });
+
     test('a body over EML_MAX_BYTES is 413 before the body is read', async () => {
         // The body is not a message (a 400 if it were ever parsed), so a 413 can only come from the
         // Content-Length check that runs first.

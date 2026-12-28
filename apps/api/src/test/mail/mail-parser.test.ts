@@ -626,3 +626,18 @@ describe('A boundary counts only as a line of its own', () => {
         expect(parseMail(Buffer.from(mail)).text).toBe('\na --B\n--Bx\n-- \nsecond');
     });
 });
+
+describe('The headers of a message and its parts share one limit', () => {
+    const mailOf = (count: number, headLength: number) => {
+        const part = `--B\r\n${'X: '.padEnd(headLength, 'x')}\r\n\r\nbody\r\n`;
+        return Buffer.from(`Content-Type: multipart/mixed; boundary=B\r\n\r\n${part.repeat(count)}--B--`);
+    };
+
+    test('900 parts with ordinary headers read', () => {
+        expect(parseMail(mailOf(900, 1000)).text?.split('\n')).toHaveLength(900);
+    });
+
+    test('parts whose headers pass it together are refused', () => {
+        expect(() => parseMail(mailOf(3, 400_000))).toThrow('This message has too many headers');
+    });
+});
