@@ -197,7 +197,8 @@ export async function importIntoDocument(
 }
 
 // Every format commits in one order: the pictures before the write that names them, since an open tab looks each name
-// up once, and the document opened last, since it can close during any earlier await and a write into it is lost.
+// up once, the version after them, so it holds what a colleague did meanwhile, and the document opened last, since it
+// can close during any earlier await and a write into it is lost.
 async function commitImport(
     { drive, path, user, signal }: { drive: DriveLike; path: DrivePath; user: User; signal?: AbortSignal },
     images: TransformMedia[],
@@ -205,8 +206,8 @@ async function commitImport(
     write: (doc: Y.Doc) => void,
 ): Promise<void> {
     signal?.throwIfAborted();
-    if (replace) await drive.saveVersion(path.mountId, path.id);
     await saveImportedImages(drive, path, images, user);
+    if (replace) await drive.saveVersion(path.mountId, path.id);
     await requireWritePermission(drive, path, user);
     write((await drive.getCollabDocument(path.mountId, path.id)).doc);
 }

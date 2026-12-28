@@ -438,7 +438,6 @@ describe('Eigendoc docx import/convert', () => {
             saveSpy.mockRestore();
         }
         expect(await readDocJson(docPath.id)).toEqual(before);
-        expect(await mediaNames(docPath.id)).toEqual([]);
     });
 
     test('convert rejects a stored .docx over the upload limit with 413', async () => {
