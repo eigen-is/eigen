@@ -88,6 +88,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Keys in a Sheets filter** — once its menu closes, the arrow keys and typing work in the grid without a click. Enter and Space fold and unfold years and months, and a screen reader says whether one is open. Thanks to [Jay](https://github.com/jay23606)
 - **Unusual file names in Drive** — a quick preview of a PDF, video or sound file with # or ? in its name opens, and a file such as `say "hi".txt` keeps its quotes when you upload it
 - **People in a document after a short lost connection** — the cursors of others come back as soon as your connection does. They could stay away for up to 18 seconds
+- **Pictures that upload slowly** — in Docs, Slides and Vector, a picture that takes over a minute to upload stays, where a colleague's open tab could remove it for everyone. One undo in Docs takes it out, where a loader stayed
 - **Wide tables in Docs** — a table wider than the page scrolls sideways with the mouse, a trackpad or a finger. Its last columns were cut off
 - **Uploading many files at once** — while someone uploads hundreds of files to Drive in one go, Eigen keeps working for everyone else. It could stand still for seconds
 - **Sharing inside a shared folder** — someone you share a file with keeps it when you stop sharing its folder, whichever you shared first. Thanks to [Tobias Sattler](https://github.com/seitsu)

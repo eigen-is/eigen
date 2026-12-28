@@ -54,7 +54,7 @@ Two flavors a single consumer reads would paste twice. So a pure image or chart 
 
 ## A pasted image re-uploads as the pasting user
 
-An image item carries the media file's name and source identifiers, not its bytes. On paste, `needsReUpload` compares `sourceParentId` with the target's media folder. When they differ, `reUploadImage` downloads the source and uploads it into the target's `media/`, and the document stores the new name, which may differ after a collision rename ([MEDIA-REFERENCES.md](MEDIA-REFERENCES.md)).
+An image item carries the media file's name and source identifiers, not its bytes. On paste, `needsReUpload` compares `sourceParentId` with the target's media folder. When they differ, `reUploadImage` downloads the source and uploads it into the target's `media/`, under a name Docs, Slides and Vector make before the upload ([MEDIA-REFERENCES.md](MEDIA-REFERENCES.md#a-new-picture-has-its-stored-name-before-its-upload)). Sheets and a pasted SVG's pictures store the name the upload returned, which may differ after a collision rename.
 
 The download runs as the pasting user, with credentials. A user who cannot read the source gets a "Could not load the pasted image" toast and no image. A reference confers no access, so an image payload does not carry across logins.
 
@@ -86,7 +86,7 @@ A sheets menu copy has no native event either, and the async writer cannot set t
 
 `buildElementsClipboardItem` (`packages/lib/src/vector/clipboard.ts`) copies the whole stored record of every selected element (`storedElementFields`), so a canvas-to-canvas paste restores exactly what was copied, including any field a future kind adds. `readElementsClipboardItem` runs each record back through `readElementFromFields`. A forged record meets the same validator as a hostile peer write, and there is no second field list to drift.
 
-The paste planner (`packages/ui/src/components/vector/tools/paste-elements.ts`) drops each record's id, index and seed, clears `commentCardIds`, and runs rich text's `html` through `sanitizeToLightEditorHtml`. Pasted arrows rebind to the pasted copies of their shapes, and a binding to a shape left behind is cleared. Every add and the arrow remap are one undo step. A cross-mount image lands under a pending name and swaps in its real name untracked, or is deleted when the re-upload fails.
+The paste planner (`packages/ui/src/components/vector/tools/paste-elements.ts`) drops each record's id, index and seed, clears `commentCardIds`, and runs rich text's `html` through `sanitizeToLightEditorHtml`. Pasted arrows rebind to the pasted copies of their shapes, and a binding to a shape left behind is cleared. Every add and the arrow remap are one undo step. An image from another `media/` folder goes in at once under the name its copy is stored by ([MEDIA-REFERENCES.md](MEDIA-REFERENCES.md#a-new-picture-has-its-stored-name-before-its-upload)), and is deleted untracked when the re-upload fails.
 
 Beside the `elements` item the copy writes an `image` item per image, which is both what other apps place and the canvas' re-upload manifest, a `text` item per rich-text box and a `chart` item per chart. A canvas paste reads the `elements` item and ignores the rest, so a chart copied between Vector and Slides is the exact record.
 
@@ -104,7 +104,7 @@ A selection already at the viewport center would move by almost nothing and land
 
 ## A canvas cut deletes only what it copied
 
-A copy leaves out any image whose media path does not resolve yet, such as a pending upload, because nobody could fetch its bytes. `buildSelectionData` returns the ids it actually serialized, and both cut paths delete those, not the selection. Cutting an element the copy dropped would leave its only copy on the undo stack. Instead the image stays, and a toast says it is still uploading. The menu cut deletes only after the async write succeeds.
+A copy leaves out any image whose media path does not resolve yet, such as one still uploading, because nobody could fetch its bytes. `buildSelectionData` returns the ids it actually serialized, and both cut paths delete those, not the selection. Cutting an element the copy dropped would leave its only copy on the undo stack. Instead the image stays, and a toast says it is still uploading. The menu cut deletes only after the async write succeeds.
 
 ## A canvas paste that places nothing leaves the event alone
 
