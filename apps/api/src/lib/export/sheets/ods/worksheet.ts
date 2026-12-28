@@ -1,7 +1,7 @@
 // A sheet of an ods around its rows: its tab, its view, its filter, its links and its columns, each run of them with its
 // width, its hidden flag and the look its cells wear unless they name their own.
 
-import { quoteSheetName, rangeToA1, toA1 } from '@workspace/formula/text';
+import { inQuotes, rangeToA1, toA1 } from '@workspace/formula/text';
 import type { CellLink } from '@workspace/lib/sheets';
 import {
     REFERENCE_COLUMN_COUNT,
@@ -55,7 +55,7 @@ export function filtersXml(sheets: readonly Sheet[], names: readonly string[]): 
         const area = filterArea(sheet);
         if (!area) return [];
         const [top, left, bottom, right] = area;
-        const name = quoteSheetName(names[index]);
+        const name = inQuotes(names[index]);
         const address = `${name}.${toA1(top, left)}:${name}.${toA1(bottom, right)}`;
         return `<table:database-range table:name="__Anonymous_Sheet_DB__${index}" table:target-range-address="${escapeXml(address)}" table:display-filter-buttons="true"/>`;
     });
@@ -81,7 +81,7 @@ function locationOf(
     const name = sheetName(link.type === 'sheet' ? link.sheet : link.ref.sheet);
     if (name === undefined) return undefined;
     const [top, left, bottom, right] = link.type === 'sheet' ? [0, 0, 0, 0] : link.ref.rect;
-    return `#${quoteSheetName(name)}.${rangeToA1({ row: [top, bottom], column: [left, right] })}`;
+    return `#${inQuotes(name)}.${rangeToA1({ row: [top, bottom], column: [left, right] })}`;
 }
 
 // Every style the sheet will name, asked for before the first sheet is written.

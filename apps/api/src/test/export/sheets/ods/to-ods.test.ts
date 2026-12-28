@@ -240,6 +240,42 @@ describe('an ods export read back by the import', () => {
         ]);
     });
 
+    test.each(['Sheet.1', "It's 5%", 'A1', '$x'])('keeps what names the sheet %s', (name) => {
+        const range = { sheet: 'sheet-0', rect: [0, 0, 2, 1] satisfies [number, number, number, number] };
+        const spec: SheetSpec = {
+            id: 'sheet-0',
+            name,
+            cells: { A1: 1, A2: { v: 'to it', link: { type: 'range', ref: range } } },
+            records: {
+                filter: { 'sheet-0': { rect: range.rect } },
+                conditionalFormat: {
+                    'sheet-0/format-1': {
+                        type: 'default',
+                        look: { bl: 1 },
+                        conditionName: 'greaterThan',
+                        conditionValue: ['1'],
+                        ranges: [range.rect],
+                        order: 'a0',
+                    },
+                },
+                validation: {
+                    'sheet-0/validation-1': {
+                        rule: { type: 'list', source: range },
+                        ranges: [[0, 2, 4, 2]],
+                        order: 'a0',
+                    },
+                },
+            },
+        };
+        const { bytes, warnings } = exportOds(bookOf(spec));
+        expect(warnings).toEqual([]);
+        const [sheet] = importedBook(bytes, readOds).sheets;
+        expect(sheet.fields.name).toBe(name);
+        expect(cellAt(sheet, 'A2')?.link).toEqual({ type: 'range', ref: range });
+        const { filter, conditionalFormat, validation } = spec.records ?? {};
+        expect(sheet.records).toMatchObject({ filter, conditionalFormat, validation });
+    });
+
     test('keeps the names, the order and the hidden ones of its sheets', () => {
         const sheets = roundTrip({ name: "It's <1>" }, { name: 'Off', fields: { hide: 1 } }, { name: 'Été' });
         expect(sheets.map(({ fields }) => [fields.name, fields.hide ?? 0])).toEqual([

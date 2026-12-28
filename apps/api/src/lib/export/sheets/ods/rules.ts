@@ -3,7 +3,7 @@
 // which is all Excel reads. A validation stands once before the sheets, and every cell it is on names it. What the file
 // can't hold is dropped and counted.
 
-import { quoteSheetName, rangeToA1, toA1 } from '@workspace/formula/text';
+import { inQuotes, rangeToA1, toA1 } from '@workspace/formula/text';
 import type { DataValidationRule, ScaleStop, SingleRange, ValueCondition } from '@workspace/lib/sheets';
 import { isRuleNumber, isValueCondition, stopValue, VALUE_COUNT } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, DefaultRuleRecord, Rect, SheetRef } from '@workspace/lib/sheets/ops';
@@ -71,12 +71,12 @@ export function validationsXml(validations: readonly string[]): string {
 
 // A place with the sheet at both its ends, as LibreOffice writes one.
 function addressOf(sheet: string, [top, left, bottom, right]: Rect): string {
-    const name = quoteSheetName(sheet);
+    const name = inQuotes(sheet);
     return `${name}.${toA1(top, left)}:${name}.${toA1(bottom, right)}`;
 }
 
 function cellAddress(sheet: string, { row, column }: SingleRange): string {
-    return `${quoteSheetName(sheet)}.${toA1(row[0], column[0])}`;
+    return `${inQuotes(sheet)}.${toA1(row[0], column[0])}`;
 }
 
 // The rule of a format, and the map that holds it on a style where one can.
@@ -102,7 +102,7 @@ function formatXml(
     if (!condition) return undefined;
     const style = context.styles.conditional(record.look);
     const [[row, column]] = record.ranges;
-    const base = escapeXml(`${quoteSheetName(context.name)}.${toA1(row, column)}`);
+    const base = escapeXml(`${inQuotes(context.name)}.${toA1(row, column)}`);
     const { listed, mapped } = condition;
     return {
         rule: `<calcext:condition calcext:apply-style-name="${style}" calcext:value="${escapeXml(listed)}" calcext:base-cell-address="${base}"/>`,
@@ -249,7 +249,7 @@ function sourceText(source: SheetRef | null, sheetName: ValueContext['sheetName'
     if (!source || name === undefined) return '#REF!';
     const [top, left, bottom, right] = source.rect;
     const range = rangeToA1({ row: [top, bottom], column: [left, right] }, true);
-    return `[$${quoteSheetName(name)}.${range.replace(':', ':.')}]`;
+    return `[$${inQuotes(name)}.${range.replace(':', ':.')}]`;
 }
 
 function validationXml(name: string, condition: string, rule: DataValidationRule, base: string): string {
