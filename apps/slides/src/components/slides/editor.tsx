@@ -36,7 +36,6 @@ import {
 } from '@workspace/ui/components/vector';
 import { ArrowDownToLine, ArrowUpToLine, CopyPlus, FileSliders, Play, Plus, Presentation, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSlideDnd } from './hooks/use-slide-dnd';
 import { PageSetupDialog } from './page-setup-dialog';
 import { PresentMode, presentStep } from './present-mode';
 import { seedDeck } from './seed-deck';
@@ -78,10 +77,6 @@ export function SlideEditor({
         index: frameIndex,
         step: stepFrame,
     } = useActiveFrame(doc.frames, doc.elements, setSelectedIds);
-    const { dragActiveId, handleDragStart, handleDragEnd } = useSlideDnd({
-        frames: doc.frames,
-        moveFrame: doc.moveFrame,
-    });
     const { tool, setTool, toolLocked, setToolLocked } = useTool();
     // The picture in crop mode lives here, so the panel's button and the canvas share it.
     const [croppingId, setCroppingId] = useState<string | null>(null);
@@ -427,9 +422,7 @@ export function SlideEditor({
                     elements={doc.elements}
                     activeFrameId={frameId}
                     onSelectFrame={setFrameId}
-                    onDragStart={handleDragStart}
-                    onDragEnd={handleDragEnd}
-                    dragActiveId={dragActiveId}
+                    moveFrame={doc.moveFrame}
                     slideMenu={canEdit ? slideMenu : undefined}
                     matchedFrameIds={matchedFrameIds}
                 />

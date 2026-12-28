@@ -5,7 +5,7 @@ type: how-to
 tags: [slides, presentation, reorder]
 related: [slides/create-and-edit]
 order: 30
-updated: 2026-12-13
+updated: 2026-12-28
 ---
 
 Each slide in your presentation appears as a numbered thumbnail in the panel on the left. Add blank slides, duplicate one to reuse its layout, and drag them into any order.
@@ -27,3 +27,5 @@ Right-click the thumbnail and choose **Delete slide**. A presentation always kee
 ## Reorder slides
 
 Drag a thumbnail to a new position in the panel. The other thumbnails move aside to show where it will land.
+
+On a tablet, swipe to scroll the panel. Press and hold a thumbnail until it lifts, then drag it. If you let go without moving it, its menu opens.

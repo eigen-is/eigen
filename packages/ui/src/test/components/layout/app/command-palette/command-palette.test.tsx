@@ -1,5 +1,6 @@
-// The palette has no Radix trigger, since Mod+K or the search pill opens it. Like every dialog, it gives the focus back
-// when it closes, to whatever had it when it opened, such as a Drive listing, whose keys then work without a click.
+// The palette has no Radix trigger, since Mod+K or the search pill opens it. Mod+K works while the user types and on a
+// keyboard with other letters. Like every dialog, the palette gives the focus back when it closes, to whatever had it
+// when it opened, such as a Drive listing, whose keys then work without a click.
 import { afterAll, expect, mock, test } from 'bun:test';
 import type { CommandContext } from '@workspace/lib/types/command-palette';
 import { drivePath } from '../../../../drive-path';
@@ -22,6 +23,9 @@ const { CommandPaletteProvider } = await import(
     '../../../../../components/layout/app/command-palette/command-palette-provider'
 );
 const { CommandPalette } = await import('../../../../../components/layout/app/command-palette/command-palette');
+const { usePaletteShortcuts } = await import(
+    '../../../../../components/layout/app/command-palette/use-palette-shortcuts'
+);
 
 const item = drivePath({ id: 'notes-1', name: 'notes.txt', mimeType: 'text/plain', parentId: 'root' });
 
@@ -69,6 +73,41 @@ async function mountPalette() {
     await settle();
     return { list, ran, settle, unmount };
 }
+
+// A text field on a page with the palette's shortcut.
+async function mountField() {
+    function Host() {
+        usePaletteShortcuts();
+        return createElement('input', { 'data-open': useCommandPalette().open });
+    }
+    const { container, unmount } = await renderInDocument(
+        createElement(CommandPaletteProvider, null, createElement(Host)),
+    );
+    const input = container.querySelector('input');
+    const press = (key: string, shiftKey = false) =>
+        act(async () => {
+            const init = { ctrlKey: true, key, shiftKey, code: 'KeyK', bubbles: true, cancelable: true };
+            input?.dispatchEvent(new KeyboardEvent('keydown', init));
+        });
+    return { open: () => input?.dataset['open'], press, unmount };
+}
+
+// A Russian keyboard types л on the key of the K.
+test.each(['k', 'K', 'л'])('Mod+K opens the palette from a text field when the key types %s', async (key) => {
+    const { open, press, unmount } = await mountField();
+    await press(key);
+    expect(open()).toBe('true');
+    await press(key);
+    expect(open()).toBe('false');
+    await unmount();
+});
+
+test('Shift+Mod+K does nothing', async () => {
+    const { open, press, unmount } = await mountField();
+    await press('K', true);
+    expect(open()).toBe('false');
+    await unmount();
+});
 
 test('Escape closes the palette and gives the focus back to the list it opened from', async () => {
     const { settle, unmount } = await mountPalette();

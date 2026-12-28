@@ -76,6 +76,19 @@ describe('paragraphs and headings', () => {
     });
 });
 
+test('tracked changes are accepted and counted, a deletion inside an insertion as one of each', () => {
+    const region = (changes: string) => `<text:changed-region>${changes}</text:changed-region>`;
+    const deletion = '<text:deletion><text:p>gone</text:p></text:deletion>';
+    const { doc, warnings } = readParts({
+        body: `<text:tracked-changes>${region('<text:insertion/>')}${region(`${deletion}<text:insertion/>`)}${region('<text:format-change/>')}</text:tracked-changes><text:p>a</text:p>`,
+    });
+    expect(shapeOf(doc.toJSON())).toBe('p[a]');
+    expect(warnings).toEqual([
+        { code: 'insertions-accepted', count: 2 },
+        { code: 'deletions-accepted', count: 1 },
+    ]);
+});
+
 describe('bold and italic', () => {
     test.each([
         ['a span marks its text', `<text:p>a${span('B', 'b')}${span('B', span('I', 'c'))}</text:p>`, 'p[ab{b}b{i{c}}]'],

@@ -11,7 +11,7 @@ const Y = await import('yjs');
 const { WebsocketProvider } = await import('y-websocket');
 const { act, createElement, useEffect, useRef } = await import('react');
 const realCollab = await import('@workspace/lib/collab');
-const { MediaResolverProvider, PENDING_PREFIX } = await import('@workspace/lib/drive');
+const { MediaResolverProvider, pendingMediaName } = await import('@workspace/lib/drive');
 const { generateNKeysBetween, readVectorFromDoc, VECTOR_STYLE_DEFAULTS, writeElementInDoc } = await import(
     '@workspace/lib/vector'
 );
@@ -60,7 +60,7 @@ async function openAMinute(canEdit: boolean): Promise<number> {
     const [key] = generateNKeysBetween(null, null, 1);
     writeElementInDoc(
         doc,
-        { type: 'image', x: 0, y: 0, width: 100, height: 100, mediaName: `${PENDING_PREFIX}lost` },
+        { type: 'image', x: 0, y: 0, width: 100, height: 100, mediaName: pendingMediaName() },
         key,
         VECTOR_STYLE_DEFAULTS,
         'img',

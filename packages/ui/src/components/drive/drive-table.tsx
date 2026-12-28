@@ -73,6 +73,7 @@ export type DriveViewProps = {
 };
 
 export type DriveTableProps = DriveViewProps & {
+    clicksOnMove?: (item: DrivePath) => boolean;
     hideModified?: boolean;
     hideOwner?: boolean;
     hideShared?: boolean;
@@ -120,6 +121,7 @@ export function DriveTable({
     items,
     activeItemId,
     onItemClick,
+    clicksOnMove,
     isItemDisabled,
     getItemHref,
     onQuickLook,
@@ -163,6 +165,7 @@ export function DriveTable({
         scrollToIndex: virtualizer.scrollToIndex,
         selection,
         onItemClick,
+        clicksOnMove,
         onQuickLook,
         onSelectionChange,
         actions,

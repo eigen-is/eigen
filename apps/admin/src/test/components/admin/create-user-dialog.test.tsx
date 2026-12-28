@@ -161,8 +161,8 @@ test('a member on an SSO domain signs in with SSO by default, with no password',
     expect(createUser.mock.calls).toEqual([[{ name: 'Kai', email: 'kai@acme.com', role: 'member' }]]);
 });
 
-// An SSO address must be plain to sign in, so a passwordless account with any other could never.
-test('with the switch on, an address that is not plain is refused under the field; with it off, it goes', async () => {
+// An SSO address must be plain to sign in, so a passwordless account with any other could never. A password takes more.
+test('an address that neither SSO nor a password signs in is refused under the field, and one with a + needs a password', async () => {
     ({ unmount } = await renderInDocument(createElement(Toolbar)));
     await type('Name', 'Jürgen');
     // A Kelvin sign lower-cases to a plain k, so the address is checked as it was typed.
@@ -178,9 +178,23 @@ test('with the switch on, an address that is not plain is refused under the fiel
     await pick(field(SSO_ONLY));
     await type('Password', 'correct horse');
     await create();
+    expect(messageUnder(USERNAME)).toBe(FIELD_MESSAGES.invalidEmail);
+    expect(createUser).not.toHaveBeenCalled();
+    await type(USERNAME, 'jan+x@acme.com');
+    await create();
     expect(createUser.mock.calls).toEqual([
-        [{ name: 'Jürgen', email: 'jürgen@acme.com', password: 'correct horse', role: 'member' }],
+        [{ name: 'Jürgen', email: 'jan+x@acme.com', password: 'correct horse', role: 'member' }],
     ]);
+});
+
+// better-auth's password sign-in takes no domain that ends in an xn-- label.
+test('on a mail domain a password cannot sign in on, a username is refused under the field', async () => {
+    config = { data: { ...CONFIG, mailDomain: 'xn--e1afmkfd.xn--p1ai' } };
+    ({ unmount } = await renderInDocument(createElement(Toolbar)));
+    await fill({ Name: 'Ada', Username: 'ada', Password: 'correct horse' });
+    await create();
+    expect(messageUnder(USERNAME)).toBe(FIELD_MESSAGES.invalidEmail);
+    expect(createUser).not.toHaveBeenCalled();
 });
 
 test('an address typed with spaces around it is checked and sent trimmed', async () => {

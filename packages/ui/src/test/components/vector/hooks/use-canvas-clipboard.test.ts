@@ -113,7 +113,7 @@ async function renderClipboard(overrides: Partial<CanvasClipboardParams> = {}) {
     const noop = () => {};
     const params: CanvasClipboardParams = {
         canEdit: true,
-        textEditingRef: { current: false },
+        keysEnabled: true,
         containerRef: { current: null },
         frame: SLIDE,
         styleDefaults: VECTOR_STYLE_DEFAULTS,

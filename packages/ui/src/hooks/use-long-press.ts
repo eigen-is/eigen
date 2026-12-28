@@ -10,11 +10,7 @@ const LONG_PRESS_MS = 500;
 const MOVE_CANCEL_PX = 10;
 
 // A callback that returns false opened nothing, so its press leaves the click that follows alone.
-export function useLongPress<T>(
-    onLongPress: (item: T, x: number, y: number) => unknown,
-    opts?: { disabled?: boolean },
-) {
-    const disabled = opts?.disabled ?? false;
+export function useLongPress<T>(onLongPress: (item: T, x: number, y: number) => unknown) {
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const start = useRef<{ x: number; y: number } | null>(null);
     const fired = useRef(false);
@@ -27,11 +23,6 @@ export function useLongPress<T>(
         start.current = null;
     }, []);
 
-    // A disable mid-press, such as losing write access, drops the pending timer.
-    useEffect(() => {
-        if (disabled) cancel();
-    }, [disabled, cancel]);
-
     // The host's unmount drops the timer. For a list-level instance a row removed mid-press still fires, for a
     // stale item whose actions fail harmlessly.
     useEffect(() => cancel, [cancel]);
@@ -43,7 +34,7 @@ export function useLongPress<T>(
                 // native contextmenu can leave by eating the click that resets it.
                 cancel();
                 fired.current = false;
-                if (disabled || e.pointerType !== 'touch') return;
+                if (e.pointerType !== 'touch') return;
                 const x = e.clientX;
                 const y = e.clientY;
                 start.current = { x, y };
@@ -69,7 +60,7 @@ export function useLongPress<T>(
                 fired.current = false;
             },
         }),
-        [disabled, onLongPress, cancel],
+        [onLongPress, cancel],
     );
 
     return { bind };

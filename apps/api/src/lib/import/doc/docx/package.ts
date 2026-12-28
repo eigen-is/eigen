@@ -12,7 +12,7 @@ import type { XmlElement } from '../../../core/xml';
 import { xmlAttr, xmlElements } from '../../../core/xml';
 import { optional } from '../../../core/xml-package';
 import type { ZipReader } from '../../../core/zip';
-import type { Lost } from '../../../document/transform/protocol';
+import type { LossCounter, Lost } from '../../../document/transform/protocol';
 import type { DrawingTheme } from '../../../ooxml/drawingml';
 import { R_NS, W_NS } from '../../../ooxml/ooxml';
 import type { OoxmlPackage, Part } from '../../../ooxml/opc';
@@ -97,23 +97,23 @@ export type Reader = {
     page: PageSetup;
     columnTwips: number;
     columnPx: number;
-    // What the doc can't hold, by kind: SmartArt, whose graphic the schema can't hold, a chart that came in as words, an
-    // earlier section whose page differs from the doc's, a picture a band anchored, which it holds as a block figure,
-    // and what a band drops (a picture behind the text or a VML one, a letterhead or a watermark, a note reference).
-    lost: Lost;
+    // What the doc can't hold, and the tracked changes it takes as accepted, counted by kind.
+    lost: LossCounter['lost'];
     publicOrigin: string | undefined;
 };
 
-// Per part: its relationships, the story it tells (only the body's breaks page, and only the body's pictures float), the
-// tables around it, the table style, the cell's width in px, whether the text sits on a fill the schema drops, the
-// cell fill drawn behind it, whether it is a shape's text, and whether a text box's.
+// Where the walk is. Only the body's breaks page, and only its pictures float.
 export type Scope = {
     part: Part;
     story: 'body' | 'note' | 'band';
+    // How many tables are around it.
     tables: number;
     tableRun?: DocxRunProps;
+    // The cell's width in px.
     room?: number;
+    // On a fill the schema drops.
     onFill?: boolean;
+    // The cell fill drawn behind it.
     fill?: string;
     inShape?: boolean;
     // Inside a text box, whose paragraphs own no spacing and whose pictures draw in line.

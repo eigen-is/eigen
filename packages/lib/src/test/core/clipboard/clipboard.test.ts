@@ -19,6 +19,7 @@ import {
     readClipboardBox,
     readEigenClipboard,
     readSvgClipboardWithItems,
+    reUploadImage,
     svgToImageDataUri,
     svgToImageFile,
     writeEigenClipboardAsync,
@@ -43,9 +44,10 @@ installHappyDom();
 
 const EIGEN_MIME = 'application/eigen-clipboard';
 
-// A minimal DataTransfer stand-in: the read functions under test only ever call getData.
 function stubClipboard(map: Record<string, string>): DataTransfer {
-    return { getData: (type: string) => map[type] ?? '' } as unknown as DataTransfer;
+    const data = new DataTransfer();
+    for (const [type, value] of Object.entries(map)) data.setData(type, value);
+    return data;
 }
 
 const sampleData = (): EigenClipboardData => ({
@@ -169,12 +171,68 @@ const svgWith = (...names: string[]): string => {
     return `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">${images}</svg>`;
 };
 
-// A fetch stub for reUploadImage's credentialed download leg — every ref resolves to a tiny blob.
-// `preconnect` is carried over from the real fetch so the stub satisfies Bun's `typeof fetch`.
-function stubFetch(): void {
-    const impl = async () => new Response(new Blob(['x'], { type: 'image/png' }), { status: 200 });
+// A fetch stub for reUploadImage's credentialed download leg — every ref resolves to a tiny blob, unless the test
+// answers per URL. `preconnect` is carried over from the real fetch so the stub satisfies Bun's `typeof fetch`.
+function stubFetch(answer = (_url: string) => new Response(new Blob(['x'], { type: 'image/png' }))): void {
+    const impl = async (url: string | URL | Request) => answer(String(url));
     globalThis.fetch = Object.assign(impl, { preconnect: globalThis.fetch.preconnect });
 }
+
+describe('reUploadImage', () => {
+    const drawing = svgWith('a.png');
+    const inlined = '<svg xmlns="http://www.w3.org/2000/svg"><image href="data:image/png;base64,AAAA"/></svg>';
+    const svgResponse = (svg: string) => new Response(svg, { headers: { 'Content-Type': 'image/svg+xml' } });
+
+    // Copies the stored file p1 on. Its download answers `stored` and its preview answers `preview`.
+    async function copyOn(stored: string, preview: Response) {
+        const asked: string[] = [];
+        stubFetch((url) => {
+            const route = url.slice(url.lastIndexOf('/') + 1);
+            asked.push(route);
+            return route === 'preview' ? preview : svgResponse(stored);
+        });
+        const uploads: File[] = [];
+        const result = await reUploadImage(
+            'p1',
+            'o-source',
+            'mt-source',
+            'media-target',
+            async ({ file }) => {
+                uploads.push(file);
+                return makeDrivePath({ id: 'new1', name: file.name });
+            },
+            'drawing.svg',
+        );
+        return { asked, result, uploaded: await Promise.all(uploads.map((file) => file.text())), uploads };
+    }
+
+    test('a drawing that names pictures beside it is copied with the pictures built in', async () => {
+        const { result, uploaded, uploads } = await copyOn(drawing, svgResponse(inlined));
+        expect(uploaded).toEqual([inlined]);
+        expect(uploads.map(({ name, type }) => [name, type])).toEqual([['drawing.svg', 'image/svg+xml']]);
+        expect(result).toEqual({ mediaName: 'drawing.svg', pathId: 'new1', parentId: 'media-target' });
+    });
+
+    test('an SVG that names no pictures is copied as stored, and its preview is not asked for', async () => {
+        const { asked, uploaded } = await copyOn(SVG, svgResponse(inlined));
+        expect(uploaded).toEqual([SVG]);
+        expect(asked).toEqual(['download']);
+    });
+
+    test('a drawing whose preview fails is not copied without its pictures, and a toast says so', async () => {
+        const logged = spyOn(console, 'error').mockImplementation(() => {});
+        const toastError = spyOn(toast, 'error');
+        try {
+            const { result, uploaded } = await copyOn(drawing, new Response('', { status: 503 }));
+            expect(result).toBeNull();
+            expect(uploaded).toEqual([]);
+            expect(toastError.mock.calls).toEqual([['Could not load the pasted image']]);
+        } finally {
+            toastError.mockRestore();
+            logged.mockRestore();
+        }
+    });
+});
 
 describe('materializeClipboardSvg', () => {
     test('rewrites a re-uploaded ref to its final (collision-renamed) name', async () => {
@@ -411,20 +469,16 @@ describe('writeEigenClipboardAsync', () => {
 });
 
 describe('copyToClipboard', () => {
-    // biome-ignore lint/suspicious/noExplicitAny: test-only globalThis injection
-    const gg = globalThis as any;
-
     test('a refused write toasts why, and no success', async () => {
         const success = spyOn(toast, 'success');
         const error = spyOn(toast, 'error');
-        const origNavigator = gg.navigator;
-        gg.navigator = { clipboard: { writeText: () => Promise.reject(new Error('Document is not focused.')) } };
+        const write = spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('Document is not focused.'));
         try {
             await copyToClipboard('https://example.org', 'Link copied to clipboard');
             expect(success).not.toHaveBeenCalled();
             expect(error).toHaveBeenCalledWith('Document is not focused.');
         } finally {
-            gg.navigator = origNavigator;
+            write.mockRestore();
             success.mockRestore();
             error.mockRestore();
         }

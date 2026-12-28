@@ -34,8 +34,8 @@ const SHUTDOWN_DRAIN_BUDGET_MS = 20_000;
 // a big download to a slow client, meets closed databases.
 const SHUTDOWN_REQUEST_BOUND_MS = 10_000;
 
-// How long a shutdown waits for the deliveries into other homes before it closes the homes. A delivery
-// that hangs, such as on a stalled bucket, is given up after it, so the upload time above stays whole.
+// How long a shutdown waits for the deliveries into other homes, and mails such as a share's, before it closes the
+// homes. One that hangs, such as on a stalled bucket, is given up after it, so the upload time above stays whole.
 const SHUTDOWN_DELIVERY_BOUND_MS = 10_000;
 
 recoverRestoresAfterRestart();
@@ -102,7 +102,7 @@ async function gracefulShutdown(signal: string) {
     await drainBackupJobs();
     // A delivery reopens its recipient's home, so every delivery still running finishes before the homes close.
     if (!(await settlesWithin(drainHomeDeliveries(), SHUTDOWN_DELIVERY_BOUND_MS))) {
-        console.warn(`[shutdown] gave up waiting for home pushes after ${SHUTDOWN_DELIVERY_BOUND_MS} ms`);
+        console.warn(`[shutdown] gave up waiting for deliveries after ${SHUTDOWN_DELIVERY_BOUND_MS} ms`);
     }
     // Each mount uploads its queue during its close, until this deadline. That runs after the last writes
     // of the close are queued and before metadata.db closes.

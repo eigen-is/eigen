@@ -25,6 +25,8 @@ export type UseDriveItemControllerOptions = {
     // Held by the caller, such as DriveList, so the selection survives a switch between list and grid.
     selection?: UseListSelectionReturn<DrivePath>;
     onItemClick?: (item: DrivePath) => void;
+    // Which rows a key may click as the cursor moves onto them while a row is open; every row when omitted.
+    clicksOnMove?: (item: DrivePath) => boolean;
     onQuickLook?: (item: DrivePath) => void;
     onSelectionChange?: (items: readonly DrivePath[]) => void;
     // Absent in a picker, whose rows have no actions, and in a listing with rows of its own, such as Trash.
@@ -43,6 +45,7 @@ export function useDriveItemController({
     containerRef,
     selection: externalSelection,
     onItemClick,
+    clicksOnMove,
     onQuickLook,
     onSelectionChange,
     actions,
@@ -94,7 +97,8 @@ export function useDriveItemController({
         onSelect: handleItemSelect,
         onQuickLook: onQuickLook ? handleQuickLook : undefined,
         containerRef,
-        shouldNotify: () => !!activeItemId,
+        // A click on the row already open does more, such as confirm a picker's file.
+        shouldNotify: (item) => !!activeItemId && item.id !== activeItemId && (clicksOnMove?.(item) ?? true),
         // Delete and Backspace run the row the menu marks with DELETE_HOTKEY. Like the menu, it acts on the
         // whole selection when more than one row is selected.
         onDelete: actions

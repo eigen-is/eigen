@@ -56,16 +56,16 @@ function copyOrCut(editor: Editor, type: 'copy' | 'cut') {
 const copy = (content: object[]) => copyOrCut(source(content), 'copy');
 
 // A paste into an empty docs editor whose comments map holds `cardIds`, its images stored under `pastedMediaName`.
-async function paste(
+function paste(
     clipboard: ReturnType<typeof copy>,
-    pastedMediaName: (item: EigenClipboardImageItem) => Promise<string | null> = async (item) => item.mediaName,
+    pastedMediaName: (item: EigenClipboardImageItem) => string = (item) => item.mediaName,
     cardIds: ReadonlySet<string> = new Set(),
 ) {
     const target = new Editor({
         extensions: getDocExtensions(),
         editorProps: { transformPastedHTML: (html) => cleanPastedHTML(html, PAGE, cardIds, DOCUMENT_FONT) },
     });
-    await insertEigenItems(target, clipboard.eigen?.items ?? [], clipboard.html, pastedMediaName, 600);
+    insertEigenItems(target, clipboard.eigen?.items ?? [], clipboard.html, pastedMediaName, 600);
     return target;
 }
 
@@ -82,7 +82,7 @@ function blocks(editor: Editor): string[][] {
     return result;
 }
 
-test('a docs copy pastes its heading, list, marks and figure back in order, the image under its new name', async () => {
+test('a docs copy pastes its heading, list, marks and figure back in order, the image under its new name', () => {
     const content = (mediaName: string, ...commentMarks: object[]): object[] => [
         { type: 'heading', attrs: { level: 1 }, content: [text('Title')] },
         {
@@ -95,9 +95,9 @@ test('a docs copy pastes its heading, list, marks and figure back in order, the 
         paragraph(text('Bold', { type: 'bold' }), text(' and noted', ...commentMarks)),
         paragraph(figure(mediaName)),
     ];
-    const target = await paste(
+    const target = paste(
         copy(content('chart.png', { type: 'comment', attrs: { cardId: 'elsewhere' } })),
-        async (item) => `copy-${item.mediaName}`,
+        (item) => `copy-${item.mediaName}`,
     );
     const expected = new Editor({
         extensions: getDocExtensions(),
@@ -106,14 +106,14 @@ test('a docs copy pastes its heading, list, marks and figure back in order, the 
     expect(target.getJSON()).toEqual(expected.getJSON());
 });
 
-test('a copy of text and an image pastes both, in document order', async () => {
+test('a copy of text and an image pastes both, in document order', () => {
     const clipboard = copy([
         paragraph(text('Intro')),
         paragraph(figure('chart.png')),
         paragraph(text('One')),
         paragraph(text('Two')),
     ]);
-    expect(blocks(await paste(clipboard))).toEqual([['Intro'], ['chart.png'], ['One'], ['Two']]);
+    expect(blocks(paste(clipboard))).toEqual([['Intro'], ['chart.png'], ['One'], ['Two']]);
 });
 
 // A menu's Copy fires the native copy, which the browser sends to the element that holds the page's selection.
@@ -172,12 +172,12 @@ function figureAttrs(editor: Editor) {
 }
 const firstFigure = (editor: Editor) => editor.state.doc.firstChild?.firstChild?.attrs;
 
-test('a cropped, mirrored figure copies its frame, crop and flip, and pastes back whole within Docs', async () => {
+test('a cropped, mirrored figure copies its frame, crop and flip, and pastes back whole within Docs', () => {
     const clipboard = copy([paragraph(cropped('chart.png'))]);
     expect(clipboard.eigen?.items).toMatchObject([
         { width: 200, height: 50, crop: '0.5 0 0 0', flipH: true, flipV: true },
     ]);
-    expect(firstFigure(await paste(clipboard))).toMatchObject(cropped('chart.png').attrs);
+    expect(firstFigure(paste(clipboard))).toMatchObject(cropped('chart.png').attrs);
 });
 
 // The picture is laid out larger than its frame, so the drawn width is the frame's, here in a narrower column.
@@ -195,9 +195,9 @@ test("a cropped figure's copied box is the frame as drawn, not the whole picture
 
 // Without a docs copy's HTML, such as from Sheets, the items are placed. A crop needs the frame's height, which a picture
 // without one leaves to its ratio.
-test('an image item with a crop keeps its height, and one without keeps its own ratio', async () => {
+test('an image item with a crop keeps its height, and one without keeps its own ratio', () => {
     const { eigen } = copy([paragraph(cropped('chart.png')), paragraph(figure('map.png'))]);
-    const target = await paste({ eigen, html: '', text: '', files: [], imageFiles: [] });
+    const target = paste({ eigen, html: '', text: '', files: [], imageFiles: [] });
     const figures: unknown[] = [];
     target.state.doc.descendants((node) => {
         if (node.type.name === 'figure') figures.push(node.attrs);
@@ -209,23 +209,23 @@ test('an image item with a crop keeps its height, and one without keeps its own 
 test.each([
     ['wider than the column', { width: 3000, height: 1500 }, 600, 300],
     ['taller than the largest paper', { width: 100, height: MAX_PAPER_PX * 2 }, 50, MAX_PAPER_PX],
-])('a cropped image item %s keeps its shape', async (_what, size, width, height) => {
+])('a cropped image item %s keeps its shape', (_what, size, width, height) => {
     const { eigen } = copy([paragraph(cropped('chart.png'))]);
     const items = (eigen?.items ?? []).map((item) => ({ ...item, ...size }));
-    const target = await paste({ eigen: { version: 1, items }, html: '', text: '', files: [], imageFiles: [] });
+    const target = paste({ eigen: { version: 1, items }, html: '', text: '', files: [], imageFiles: [] });
     const { width: w, height: h } = figureAttrs(target);
     expect(w).toBeCloseTo(width, 6);
     expect(h).toBeCloseTo(height, 6);
 });
 
 // A figure whose file does not resolve, as one still uploading, has no item; its paragraph stays in the text.
-test('a figure that does not resolve is left out', async () => {
+test('a figure that does not resolve is left out', () => {
     const clipboard = copy([
         paragraph(text('One')),
         paragraph(figure('pending:upload')),
         paragraph(text('Two'), figure('chart.png')),
     ]);
-    expect(blocks(await paste(clipboard))).toEqual([['One'], [], ['Two', 'chart.png']]);
+    expect(blocks(paste(clipboard))).toEqual([['One'], [], ['Two', 'chart.png']]);
 });
 
 // Slides and sheets read the text item, so an equation beside an image keeps its linear form there.
@@ -268,47 +268,37 @@ test("a copy's items leave a note's text and images out", () => {
     ).toEqual(['Claim.', 'chart.png']);
 });
 
-test('a figure whose re-upload fails is left out', async () => {
-    const clipboard = copy([paragraph(text('One'), figure('chart.png'))]);
-    expect(blocks(await paste(clipboard, async () => null))).toEqual([['One']]);
-});
-
-test('an image cut and pasted in its own document keeps its comment card', async () => {
+test('an image cut and pasted in its own document keeps its comment card', () => {
     const clipboard = copy([paragraph({ type: 'figure', attrs: { mediaName: 'chart.png', commentCardId: 'here' } })]);
-    const target = await paste(clipboard, undefined, new Set(['here']));
+    const target = paste(clipboard, undefined, new Set(['here']));
     expect(target.state.doc.firstChild?.firstChild?.attrs.commentCardId).toBe('here');
 });
 
-test('a paste re-uploads its images at once, and an image copied twice once', async () => {
+test('an image pasted twice is asked its name once', () => {
     const clipboard = copy([paragraph(figure('chart.png'), figure('map.png'), figure('chart.png'))]);
-    const started: string[] = [];
-    const { promise: uploaded, resolve: upload } = Promise.withResolvers<void>();
-    const pasting = paste(clipboard, async (item) => {
-        started.push(item.mediaName);
-        await uploaded;
+    const asked: string[] = [];
+    const target = paste(clipboard, (item) => {
+        asked.push(item.mediaName);
         return `copy-${item.mediaName}`;
     });
-    expect(started).toEqual(['chart.png', 'map.png']);
-
-    upload();
-    expect(blocks(await pasting)).toEqual([['copy-chart.png', 'copy-map.png', 'copy-chart.png']]);
-    expect(started).toEqual(['chart.png', 'map.png']);
+    expect(asked).toEqual(['chart.png', 'map.png']);
+    expect(blocks(target)).toEqual([['copy-chart.png', 'copy-map.png', 'copy-chart.png']]);
 });
 
 // ProseMirror's own cut deletes the selection first, so the payload is written before it runs.
-test('an image cut from one document pastes into another under the name its re-upload gives', async () => {
+test('an image cut from one document pastes into another under the name its re-upload gives', () => {
     const cutFrom = source([paragraph(text('Intro'), figure('chart.png'))]);
     const cut = copyOrCut(cutFrom, 'cut');
     expect(blocks(cutFrom)).toEqual([[]]);
 
-    const target = await paste(cut, async (item) => `copy-${item.mediaName}`);
+    const target = paste(cut, (item) => `copy-${item.mediaName}`);
     expect(blocks(target)).toEqual([['Intro', 'copy-chart.png']]);
 });
 
 // Slides and sheets write no ProseMirror HTML, so their items are placed one by one.
-test('a payload beside no docs HTML pastes its items in order', async () => {
+test('a payload beside no docs HTML pastes its items in order', () => {
     const { eigen } = copy([paragraph(text('Intro')), paragraph(figure('chart.png')), paragraph(text('One'))]);
-    expect(blocks(await paste({ eigen, html: '', text: '', files: [], imageFiles: [] }))).toEqual([
+    expect(blocks(paste({ eigen, html: '', text: '', files: [], imageFiles: [] }))).toEqual([
         ['Intro'],
         ['chart.png'],
         ['One'],
@@ -316,7 +306,7 @@ test('a payload beside no docs HTML pastes its items in order', async () => {
 });
 
 // Heading 6 draws an italic mark upright, as Google Docs does, which reads the run by its look.
-test('a copy writes an italic mark in Heading 6 upright and pastes it back as the mark', async () => {
+test('a copy writes an italic mark in Heading 6 upright and pastes it back as the mark', () => {
     const heading = (level: number) => ({
         type: 'heading',
         attrs: { level },
@@ -331,7 +321,7 @@ test('a copy writes an italic mark in Heading 6 upright and pastes it back as th
         ['H5', ''],
     ]);
 
-    const target = await paste(clipboard);
+    const target = paste(clipboard);
     const expected = new Editor({ extensions: getDocExtensions(), content: { type: 'doc', content } });
     expect(target.getJSON()).toEqual(expected.getJSON());
 });
@@ -340,7 +330,7 @@ test('a copy writes an italic mark in Heading 6 upright and pastes it back as th
 // carries every size, and color the page draws it in on the p, the body's color left to the target, and a paste here
 // reads the node from its data-type.
 // happy-dom computes no nested CSS, so the page's look is stubbed.
-test('a copy writes the title and subtitle look inline and pastes them back as the nodes', async () => {
+test('a copy writes the title and subtitle look inline and pastes them back as the nodes', () => {
     const content = [
         { type: 'title', content: [text('Report')] },
         { type: 'subtitle', content: [text('Third quarter')] },
@@ -367,7 +357,7 @@ test('a copy writes the title and subtitle look inline and pastes them back as t
         [undefined, '', ''],
     ]);
 
-    const target = await paste(clipboard);
+    const target = paste(clipboard);
     const expected = new Editor({ extensions: getDocExtensions(), content: { type: 'doc', content } });
     expect(target.getJSON()).toEqual(expected.getJSON());
 });
@@ -401,17 +391,17 @@ test("a copy leaves a quote's color off every title and writes the subtitle's ow
 });
 
 // ProseMirror's copy writes a font as its CSS stack, which the paste reads back as the font.
-test.each(EIGEN_FONTS.map((font) => font.name))('a run in %s copies and pastes back in it', async (font) => {
+test.each(EIGEN_FONTS.map((font) => font.name))('a run in %s copies and pastes back in it', (font) => {
     const clipboard = copy([paragraph(text('Body', { type: 'textStyle', attrs: { fontFamily: font } }))]);
-    const marks = (await paste(clipboard)).state.doc.firstChild?.firstChild?.marks ?? [];
+    const marks = paste(clipboard).state.doc.firstChild?.firstChild?.marks ?? [];
     const fontFamily = marks.find((mark) => mark.type.name === 'textStyle')?.attrs['fontFamily'];
     expect(fontFamily).toBe(font === DOCUMENT_FONT ? undefined : font);
 });
 
 // A text item is plain, so its text lands as typed, never read as markup.
-test('a text item pastes its text literally', async () => {
+test('a text item pastes its text literally', () => {
     const item = buildTextClipboardItem({ text: 'if a<b and c>d then\nAT&amp;T', box: { width: 100, height: 20 } });
-    const target = await paste({ eigen: { version: 1, items: [item] }, html: '', text: '', files: [], imageFiles: [] });
+    const target = paste({ eigen: { version: 1, items: [item] }, html: '', text: '', files: [], imageFiles: [] });
     expect(blocks(target)).toEqual([['if a<b and c>d then'], ['AT&amp;T']]);
 });
 
@@ -433,7 +423,7 @@ const LOOK: ChartLook = {
 
 // A chart writes its item for the other apps, and within Docs pastes back whole through the docs HTML, alone or
 // beside a figure.
-test('a chart copies and pastes back whole within Docs, alone or beside a figure', async () => {
+test('a chart copies and pastes back whole within Docs, alone or beside a figure', () => {
     const chart = {
         type: 'chart',
         attrs: {
@@ -466,11 +456,11 @@ test('a chart copies and pastes back whole within Docs, alone or beside a figure
         height: 200,
         look: LOOK,
     });
-    expect(chartsIn(await paste(alone))).toEqual([chart.attrs]);
+    expect(chartsIn(paste(alone))).toEqual([chart.attrs]);
 
     const beside = copy([paragraph(figure('a.png'), chart)]);
     expect(beside.eigen?.items.map((item) => item.type)).toEqual(['image', 'chart']);
-    expect(chartsIn(await paste(beside))).toEqual([chart.attrs]);
+    expect(chartsIn(paste(beside))).toEqual([chart.attrs]);
 
     const placeholder = copy([paragraph(text('a'), { ...chart, attrs: { ...chart.attrs, specData: '{' } })]);
     expect(placeholder.eigen).toBeUndefined();
@@ -478,13 +468,13 @@ test('a chart copies and pastes back whole within Docs, alone or beside a figure
 
 // Sheets, Slides and Vector write no docs HTML: a chart item lands as a chart node, its width capped at the column
 // with its shape kept, and its sizes otherwise as they came.
-test('a chart item from another app pastes as a chart, capped at the column', async () => {
+test('a chart item from another app pastes as a chart, capped at the column', () => {
     const parts = sampleChartParts('line');
     const items = [
         { type: 'chart' as const, parts, width: 400.5, height: 250.25, look: LOOK },
         { type: 'chart' as const, parts, width: 1200, height: 675, look: FLAT_CHART_LOOK },
     ];
-    const target = await paste({ eigen: { version: 1, items }, html: '', text: '', files: [], imageFiles: [] });
+    const target = paste({ eigen: { version: 1, items }, html: '', text: '', files: [], imageFiles: [] });
     const charts: Record<string, unknown>[] = [];
     target.state.doc.descendants((node) => {
         if (node.type.name === 'chart') charts.push(node.attrs);

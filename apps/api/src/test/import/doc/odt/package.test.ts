@@ -111,7 +111,7 @@ describe('the page', () => {
         const deleted = `<text:tracked-changes><text:changed-region><text:deletion>${on('B')}</text:deletion></text:changed-region></text:tracked-changes>`;
         expect(pageOf({ ...parts, body: `${deleted}<text:p>a</text:p>` })).toMatchObject({
             bands: { header: 'p[one]' },
-            warnings: [],
+            warnings: [{ code: 'deletions-accepted', count: 1 }],
         });
     });
 });

@@ -88,7 +88,7 @@ export function readNote(reader: Reader, elements: XmlElement[], scope: Scope): 
     return { type: 'footnote', attrs: { id: newStoryId() }, content };
 }
 
-// Reads the elements onto the end of `into`. Anything else a flow may hold, such as a tracked deletion, is left out.
+// Reads the elements onto the end of `into`. Anything else a flow may hold, such as a form, is left out.
 export function readBlocks(
     reader: Reader,
     elements: XmlElement[],
@@ -139,6 +139,15 @@ export function readBlocks(
             readBlocks(reader, odfElements(element), into, scope, around);
         } else if (WRAPPERS.has(name) && !isHidden(element))
             readBlocks(reader, odfElements(element), into, scope, around);
+        else if (name === 'text:tracked-changes') countTrackedChanges(reader, element);
+    }
+}
+
+// The doc takes each change as accepted: what was inserted stands in the text, and what was deleted only here.
+function countTrackedChanges(reader: Reader, changes: XmlElement): void {
+    for (const region of odfChildren(changes, 'text:changed-region')) {
+        for (const _ of odfChildren(region, 'text:insertion')) reader.lost('insertions-accepted');
+        for (const _ of odfChildren(region, 'text:deletion')) reader.lost('deletions-accepted');
     }
 }
 

@@ -1,11 +1,12 @@
-// The images a Docs editor puts in the doc: a file picked, dropped or pasted, one from Drive, and the picture Replace
-// image swaps in. A file is drawn at once under a pending name while it uploads into the doc's media folder, and
-// swapFigureMediaName then gives it the stored one. An image from Drive is copied there first.
+// The images a Docs editor puts in the doc: a file picked, dropped or pasted, one from Drive or another document, and
+// the picture Replace image swaps in. A file or an image pasted from another doc goes in at once under a pending name
+// while it is stored in the doc's media folder, and swapFigureMediaName then gives it the stored one, even in a note
+// closed by then. An image from Drive, and the pictures of a pasted drawing, are stored there first.
 
 import type { ChainedCommands, Editor } from '@tiptap/react';
 import type { ClassifiedSvg } from '@workspace/lib/clipboard';
 import { materializeClipboardSvg, needsReUpload, reUploadImage } from '@workspace/lib/clipboard';
-import { useCopyToMediaFolder, useMediaResolver, useUploadFile } from '@workspace/lib/drive';
+import { pendingMediaName, useCopyToMediaFolder, useMediaResolver, useUploadFile } from '@workspace/lib/drive';
 import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isCropping, setCropping } from './extensions/figure-frame';
@@ -27,7 +28,7 @@ export type DocMedia = {
     insertFromDrive: (editor: EditorGetter, paths: DrivePath[]) => Promise<void>;
     replaceImage: (editor: EditorGetter, file: File, settle?: EditorGetter) => Promise<void>;
     replaceFromDrive: (editor: EditorGetter, paths: DrivePath[]) => Promise<void>;
-    pastedMediaName: (item: EigenClipboardImageItem) => Promise<string | null>;
+    pastedMediaName: (item: EigenClipboardImageItem, settle: EditorGetter) => string;
 };
 
 export function useDocMedia(path: DrivePath): DocMedia {
@@ -43,8 +44,7 @@ export function useDocMedia(path: DrivePath): DocMedia {
             const { pendingName, promise } = startUpload(file);
             place(target.chain().focus(), pendingName).run();
             const result = await promise;
-            const settled = settle();
-            if (settled && !settled.isDestroyed) swapFigureMediaName(settled, pendingName, result?.name ?? null);
+            swapFigureMediaName(settle(), pendingName, result?.name ?? null);
         };
     const uploadImage = uploadWith((chain, mediaName) => chain.setFigure({ mediaName }));
 
@@ -84,31 +84,31 @@ export function useDocMedia(path: DrivePath): DocMedia {
                     .run();
             }
         },
-        // The name a pasted image item is stored under: another document's file is re-uploaded into this
-        // one's media/ first, and skipped if that fails rather than falling back to an unresolvable name.
-        pastedMediaName: async (item) => {
+        // The name a pasted image item goes in under: a pending one while another document's file uploads into this
+        // one's media/, whose figures go when that fails rather than keep a name that resolves nowhere.
+        pastedMediaName: (item, settle) => {
             if (!needsReUpload(item.sourceParentId, mediaFolderId) || !mediaFolderId) return item.mediaName;
-            const result = await reUploadImage(
+            const pendingName = pendingMediaName();
+            void reUploadImage(
                 item.sourcePathId,
                 item.sourceOwnerId,
                 item.sourceMountId,
                 mediaFolderId,
                 uploadFile.mutateAsync,
                 item.mediaName,
-            );
-            return result?.mediaName ?? null;
+            ).then((stored) => swapFigureMediaName(settle(), pendingName, stored?.mediaName ?? null));
+            return pendingName;
         },
     };
 }
 
-// Gives the figures that wait on an upload their stored name, or takes them out when it failed: `newName` null.
-export function swapFigureMediaName(editor: Editor, pendingName: string, newName: string | null) {
+// `newName` is null when the upload failed. Always an undo step: a new figure can take over an old one's Yjs element, and
+// undo brings the old one back only over writes it tracked.
+export function swapFigureMediaName(editor: Editor | null, pendingName: string, newName: string | null) {
+    if (!editor || editor.isDestroyed) return;
     const positions: number[] = [];
     editor.state.doc.descendants((node, pos) => {
-        if (node.type.name === 'figure' && node.attrs.mediaName === pendingName) {
-            positions.push(pos);
-        }
-        return true;
+        if (node.type.name === 'figure' && node.attrs.mediaName === pendingName) positions.push(pos);
     });
     if (positions.length === 0) return;
     editor.commands.command(({ tr, dispatch }) => {

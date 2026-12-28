@@ -60,7 +60,7 @@ Many mail servers read `jan+x@acme.com`, `"jan"@acme.com` or `jan%evil.com@acme.
 
 The guards read the address as the login system sent it, not as better-auth passes it on. better-auth lower-cases it first, and that can turn a foreign letter into a plain one: a Kelvin sign becomes a `k`.
 
-Someone with an address such as `jan+x@acme.com` can't use SSO. An admin can give them an account with a password, unless the domain is also the mail domain, where every address must be a plain one. An address with a letter outside ASCII, such as `jürgen@acme.com`, can't sign in at all, because better-auth's password sign-in refuses it too ([KNOWN-ISSUES.md](KNOWN-ISSUES.md#sharing-teams-and-accounts)).
+Someone with an address such as `jan+x@acme.com` can't use SSO. An admin can give them an account with a password, unless the domain is also the mail domain, where every address must be a plain one. better-auth's password sign-in has a rule of its own (`isPasswordAddress`, beside `isSsoAddress`), and an address that passes neither, such as `jürgen@acme.com`, could never sign in. So Create user and `createMember` refuse it.
 
 ## A first sign-in makes a plain member
 

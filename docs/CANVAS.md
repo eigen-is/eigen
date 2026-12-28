@@ -228,7 +228,7 @@ Double-click, or Enter on the one selected element, opens the text of any elemen
 
 Enter does what a double-click on the element does, so it also opens an arrow's label, a chart's data dialog and a picture's crop mode, which it closes too. `useCanvasKeyboard` acts, and takes the key, only for a sole selection and only when focus is on the canvas or the page, so a focused button or rail thumbnail keeps its own Enter.
 
-During a text session the canvas keymap is disabled, because its undo and redo run in text fields too, so ⌘Z would undo on the canvas as well as in the text editor. It is off while the focus sits in the comments column too, which has no focus trap, so Delete there or ⌘Z in a reply box leaves the canvas alone. The viewport freezes so the editor stays on its element.
+During a text session the canvas keymap is disabled, because its undo and redo run in text fields too, so ⌘Z would undo on the canvas as well as in the text editor. The viewport freezes so the editor stays on its element. The keymap is off behind a dialog too, and while the focus sits in the comments column, which has no focus trap, so Delete there or ⌘Z in a reply box leaves the canvas alone. ⌘C, ⌘X and ⌘V stand down with it (`keysEnabled`). A press on the canvas, or on a grip or a handle of the selection, takes the focus and so brings the keys back. A press on a comment's mark leaves the focus in the reply box.
 
 The floating toolbar of a selection is drawn at the end of the page (`toolbarParent` of `LightEditor`), not in the element's layer, whose scale and rotation would draw it small and turned. React still sends its events through the text box, so a press on it keeps the session. Tiptap keeps a toolbar while the focus is anywhere in its parent, here the whole page, and through the first blur after a press on it, so `LightEditor` hides it itself once the focus leaves the text for anything but the toolbar.
 
@@ -240,7 +240,7 @@ A text box's height only grows (`textBoxFitHeight`): the stored height is the us
 
 ## Escape is layered per host, on purpose
 
-On the canvas Escape goes to the innermost active mode: rich-text editing, then a mid-gesture cancel, then crop mode, then deselect, then the select tool. The text editor stops propagation. `ObjectTransform` claims a resize in the capture phase. The canvas' bubble-phase listener handles the rest, and calls `preventDefault` on an Escape it used, so the comments column beside it, which hears Escape last, closes only on one with nothing left to cancel. Slides adds present mode as the outer layer. Don't extract a shared Escape router: the per-host phase ordering is what makes the innermost mode win.
+On the canvas Escape goes to the innermost active mode: rich-text editing, then a mid-gesture cancel, then crop mode, then back to the select tool, then deselect. The text editor stops propagation. `ObjectTransform` claims a resize in the capture phase. The canvas' bubble-phase listener handles the rest, and calls `preventDefault` on an Escape it used, so the comments column beside it, which hears Escape last, closes only on one with nothing left to cancel. Slides adds present mode as the outer layer. Don't extract a shared Escape router: the per-host phase ordering is what makes the innermost mode win.
 
 ## Touch policy lives beside the canvas
 
