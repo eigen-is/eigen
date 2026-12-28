@@ -4,12 +4,12 @@
 
 import type { JSONContent } from '@tiptap/core';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
-import { IMAGE_MIME_BY_EXTENSION } from '../../../core/image-types';
 import type { XmlElement } from '../../../core/xml';
 import { xmlElements, xmlTrimmedText } from '../../../core/xml';
 import { odfAttr, odfChild, odfChildren, odfName, readLength } from '../../../odf/odf';
 import { packagePath } from '../../../odf/package';
-import { IMAGE_TYPES, mediaPart, PICTURE_NOT_IMPORTED } from '../../media';
+import { IMAGE_TYPES, PICTURE_NOT_IMPORTED } from '../../media';
+import { odfMediaPart } from '../../odf-media';
 import { pictureSize, UNSIZED } from '../figures';
 import type { Block } from './assemble';
 import type { Reader, Scope } from './paragraphs';
@@ -45,7 +45,8 @@ function pictureOf(reader: Reader, frame: XmlElement, images: XmlElement[], afte
     const alt = xmlTrimmedText(odfChild(frame, 'svg:desc')) || xmlTrimmedText(odfChild(frame, 'svg:title')) || null;
     const hrefs = images.map((image) => odfAttr(image, 'xlink:href'));
     for (const href of hrefs) {
-        const mediaName = mediaNameOf(reader, packagePath(href));
+        const part = odfMediaPart(reader.zip, href, IMAGE_TYPES);
+        const mediaName = part && reader.files.name(part);
         if (!mediaName) continue;
         const style = reader.styles.chain('graphic', odfAttr(frame, 'draw:style-name'));
         // Four lengths, so no longer than this.
@@ -61,13 +62,6 @@ function pictureOf(reader: Reader, frame: XmlElement, images: XmlElement[], afte
     if (outside && alt) content.push({ type: 'hardBreak' }, { type: 'text', text: alt });
     after.push({ kind: 'block', node: { type: 'paragraph', content }, quote: 0 });
     return [];
-}
-
-function mediaNameOf(reader: Reader, path: string | undefined): string | undefined {
-    if (!path) return undefined;
-    const contentType = IMAGE_MIME_BY_EXTENSION.get(path.slice(path.lastIndexOf('.') + 1).toLowerCase());
-    const part = mediaPart(reader.zip, path, contentType, IMAGE_TYPES);
-    return part && reader.files.name(part);
 }
 
 // In px. A side that is no length above zero is unknown.

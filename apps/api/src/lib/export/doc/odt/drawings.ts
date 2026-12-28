@@ -6,6 +6,7 @@ import type { JSONContent } from '@tiptap/core';
 import { ptToPx, pxToPt, readFigureAttrs, twipsToPt } from '@workspace/lib/docs/eigendoc';
 import { escapeXmlText } from '@workspace/lib/xml';
 import { FIGURE_MARGIN } from '../../../document/looks';
+import { imagesXml } from '../../../odf/drawing';
 import { pt } from '../../../odf/odf';
 import { textXml } from '../../../odf/text';
 import { figureMediaKey } from '../pasted-media';
@@ -38,12 +39,7 @@ export function figureXml(node: JSONContent, context: Context, after: Block[]): 
             `<style:style style:name="${style}" style:family="graphic" style:parent-style-name="Graphics"><style:graphic-properties fo:margin-top="${pt(twipsToPt(FIGURE_MARGIN.top))}" fo:margin-bottom="${pt(twipsToPt(FIGURE_MARGIN.bottom))}" style:vertical-pos="top" style:vertical-rel="baseline"/></style:style>`,
     );
     const size = `svg:width="${pt(pxToPt(drawn))}" svg:height="${pt(pxToPt(drawn * ratio))}"`;
-    const pictures = [image.svgPart, image.part]
-        .filter((part) => part !== undefined)
-        .map(
-            (part) =>
-                `<draw:image xlink:href="Pictures/${part}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>`,
-        );
+    const pictures = imagesXml([image.svgPart, image.part]);
     const alt = attrs.alt ? `<svg:desc>${escapeXmlText(attrs.alt)}</svg:desc>` : '';
-    return `<draw:frame draw:style-name="${style}" text:anchor-type="as-char" ${size}>${pictures.join('')}${alt}</draw:frame>`;
+    return `<draw:frame draw:style-name="${style}" text:anchor-type="as-char" ${size}>${pictures}${alt}</draw:frame>`;
 }
