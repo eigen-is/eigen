@@ -1,7 +1,8 @@
 // An OpenDocument file is a zip that names its own type, lists its files in a manifest and holds its text in
-// content.xml and its named styles in styles.xml. An object in it, a chart or a formula, is a folder with parts of its own.
-// openPackage opens an uploaded one for a format's reader and starts the work the read may do. It refuses an encrypted
-// file and one of another type before it parses any content. writePackage writes the parts a format's writer made.
+// content.xml and its named styles in styles.xml. An object in it, a chart or a formula, is a folder with parts of its
+// own. openPackage opens an uploaded one for a format's reader and starts the work the read may do. It refuses an
+// encrypted file and one of another type before it parses any content. writePackage writes the parts a format's writer
+// made.
 
 import { escapeXml } from '@workspace/lib/xml';
 import { ApiError } from '../core/errors';
