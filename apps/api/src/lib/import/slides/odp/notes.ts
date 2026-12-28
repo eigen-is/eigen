@@ -6,9 +6,10 @@ import type { XmlElement } from '../../../core/xml';
 import { odfAttr, odfChild, odfChildren } from '../../../odf/odf';
 import { withoutEndLines } from '../text';
 import type { DeckWalk } from './package';
+import type { TextSource } from './text';
 import { richTextOf } from './text';
 
-export function readNotes(deck: DeckWalk, page: XmlElement): string {
+export function readNotes(deck: DeckWalk, page: XmlElement, fields: TextSource['fields']): string {
     const { styles } = deck.pkg;
     const notesPage = odfChild(page, 'presentation:notes');
     const frame = notesPage && odfChildren(notesPage, 'draw:frame').find(isNotesBody);
@@ -20,7 +21,7 @@ export function readNotes(deck: DeckWalk, page: XmlElement): string {
         chain: styles.chain('presentation', odfAttr(frame, 'presentation:style-name')),
         paragraphStyle: odfAttr(frame, 'draw:text-style-name'),
         ground: '#ffffff',
-        fields: new Map<string, string>(),
+        fields,
     };
     const notes = withoutEndLines(richTextOf(source, deck, () => {}, true)?.text.html ?? '');
     deck.weight.charge(Math.floor(notes.length / CHARS_PER_UNIT));

@@ -96,7 +96,7 @@ export function readSlide(deck: DeckWalk, page: XmlElement, number: number): Rea
     return {
         name: truncateText(walk.title || (DEFAULT_NAME.test(name) ? '' : name), SLIDE_NAME_MAX_LENGTH),
         background,
-        notes: readNotes(deck, page),
+        notes: readNotes(deck, page, fields),
         elements: walk.elements,
     };
 }
@@ -419,7 +419,7 @@ function readLine(walk: Walk, shape: XmlElement, name: string): void {
     const chain = chainOf(styles, shape);
     const paint = { fill: NO_FILL, ...strokeOf(chain, styles, deck, 'solid') };
     const ends = [readArrowhead(chain, styles, 'start'), readArrowhead(chain, styles, 'end')];
-    const text = readWords(walk, shape, shape, walk.ground)?.text;
+    const words = () => readWords(walk, shape, shape, walk.ground)?.text;
     const type = name === 'draw:connector' ? (odfAttr(shape, 'draw:type') ?? 'standard') : 'line';
     if (type === 'line') {
         const [from, to] = [inFrame(deck, start), inFrame(deck, end)];
@@ -437,7 +437,7 @@ function readLine(walk: Walk, shape: XmlElement, name: string): void {
             height: 0,
             angle: normalizeAngle(Math.atan2(to.y - from.y, to.x - from.x) / DEG_TO_RAD),
         };
-        pushShape(walk, shape, { figure: { line: [from, to] }, box, paint, ends, text, textBox: along });
+        pushShape(walk, shape, { figure: { line: [from, to] }, box, paint, ends, text: words(), textBox: along });
         return;
     }
     const stored = odfAttr(shape, 'svg:d');
@@ -462,7 +462,7 @@ function readLine(walk: Walk, shape: XmlElement, name: string): void {
     const subpaths = svgSubpaths(route, unitBox({ x: minX, y: minY, width, height }));
     const outline = geometriesOf([{ filled: false, stroked: true, subpaths }], odfWork);
     const figure: Figure = { outline, route: type === 'curve' ? 'curved' : 'bent' };
-    pushShape(walk, shape, { figure, box, paint, ends, text });
+    pushShape(walk, shape, { figure, box, paint, ends, text: words() });
 }
 
 // PowerPoint states no route, so it is the one a connector takes with nothing around it: across, over and across.

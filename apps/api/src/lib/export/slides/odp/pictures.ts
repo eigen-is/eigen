@@ -1,5 +1,5 @@
-// The odp writer's pictures and those behind a slide. A picture is one frame in its element's box, with its crop or fit, its flips and its
-// border on it, so the odp reader reads back one element. A frame has square corners.
+// The odp writer's pictures and those behind a slide. A picture is one frame in its element's box, with its crop or fit,
+// its flips and its border on it, so the odp reader reads back one element. A frame has square corners.
 
 import type { BackgroundFill } from '@workspace/lib/types/background';
 import type { VectorFrame, VectorImageElement } from '@workspace/lib/vector';

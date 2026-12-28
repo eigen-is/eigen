@@ -64,12 +64,11 @@ function pageStyleXml(name: string, fill: string): string {
 export function slideXml(frame: VectorFrame, elements: VectorElement[], number: number, deck: Deck): string {
     const { automatic, masters } = deck;
     const background = parseBackgroundFill(frame.background);
-    const paint = pagePaint(background);
-    const ground = background?.type === 'solid' && paint.type === 'solid' ? paint.color : undefined;
+    const ground = background?.type === 'solid' ? overPaper(background.color) : undefined;
     const shapes = shownElements(frame, elements, deck.byId).map((el) => elementXml(el, { deck, ground }));
     const style = automatic.use('dp', (name) => pageStyleXml(name, ''));
     const picture = background?.type === 'image' ? backgroundAttributes(background, frame, deck) : undefined;
-    const fill = picture ?? paintAttributes(paint, deck);
+    const fill = picture ?? paintAttributes(pagePaint(background), deck);
     const master = masters.get(fill) ?? `Master${masters.size + 1}`;
     masters.set(fill, master);
     const name = frame.name ? ` draw:name="${escapeXml(frame.name)}"` : '';

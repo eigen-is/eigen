@@ -39,6 +39,12 @@ describe("a slide's notes", () => {
         expect(readParts({ shapes: notesPage(others) }).slides[0].elements).toEqual([]);
     });
 
+    test('say the number of their slide', () => {
+        const inner = p('Slide <text:page-number>&lt;number&gt;</text:page-number>');
+        const { slides } = readParts({ pages: page('') + page(notesPage(frame('notes', inner))) });
+        expect(slides[1].notes).toBe('<p>Slide 2</p>');
+    });
+
     test('are none where nobody wrote any', () => {
         for (const inner of ['', p(''), p('<text:line-break/>')])
             expect(notesOf(notesPage(frame('notes', inner)), graphic('Text', ''))).toBe('');
