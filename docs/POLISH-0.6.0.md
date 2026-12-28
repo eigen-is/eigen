@@ -6,12 +6,6 @@ No new features until 0.6.0 ships: we make what is there solid, consistent and s
 
 **How sure a row is** stands in it. *Run* means it was reproduced against the real code, *read* means nobody ran it, so reproduce it first. A fix named here is a hint, not a spec. Line counts are estimates. Effort is XS / S / M / L.
 
-## Round 1: Sheets, what you type lands where you type it
-
-About twenty fixes since 0.5.2 are about the open cell. Its address is kept twice: the text is drawn at the selection and saved to another field, and every menu row must remember to save it first (`saveEditThen`, 12 places).
-
-- [ ] **One address for the open cell** (M, design tried in part): Draw the text where it is saved, and let `Session.step` save the open text before any edit that needs it, so the 12 `saveEditThen` places go. About +20 lines. It touches every edit, so it needs all sheet tests on it.
-
 ## Round 2: Calendar, moving a series keeps every date
 
 - [ ] **A monthly series loses dates when all of it moves** (M, run): Every third month on the 28th, moved from 28 April to 1 May for all events, has 1 April and 1 July and no 1 May. Monthly on the 1st until 15 September, moved one day back, loses one date. The code counts in days while months differ in length, and three searches repair the result, the reason for six fixes so far. Count in months for monthly and yearly rules: one function gives the rule, the start and the new place of each changed date. Two designers came to it apart from each other, and a prototype made 0 mistakes in 70,975 random moves where today's code made 1,828. About -35 lines. Still to prove: time zones, all-day events and the route. 3,500 lines of tests pin today's behavior. The "last Monday" row in [KNOWN-ISSUES.md](KNOWN-ISSUES.md) is in the same function, `shiftRRuleDays`, so the plan says whether this closes it.

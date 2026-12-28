@@ -25,6 +25,8 @@ export function handleHeaderMouseDown(
     axis: Axis,
 ) {
     if (swallowMenuPress(ctx, globalCache, e)) return;
+    // The overlay has asked the open edit to end, and one still open keeps the press from the header.
+    if (e.button === 2 && ctx.editingCellPosition.length > 0) return;
     deselectFloatingObject(ctx);
 
     const point = sheetPoint(ctx, e, cellArea);

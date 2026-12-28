@@ -71,8 +71,8 @@ export function saveEdit(ctx: Context, apply: Apply): boolean {
     return false;
 }
 
-// Runs an edit that moves the open cell or leaves it, such as New sheet or a row inserted from a menu. The open edit is
-// saved first, in a step of its own, as a step applies once, and a refused one stays open with nothing else done.
+// Runs a menu's edit that moves the open cell, leaves it or writes over it. The open edit is saved first, in a step of
+// its own, as a step applies once, and a refused one stays open with nothing else done.
 export function saveEditThen(setContext: (recipe: Recipe) => void, edit: Recipe): void {
     setContext(saveEdit);
     setContext((ctx, apply, derive) => {

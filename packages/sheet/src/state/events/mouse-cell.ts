@@ -26,7 +26,7 @@ import {
 import type { Apply } from '../session';
 import type { GlobalCache, Selection } from '../types';
 import { toggleTickBox } from '../writers/cells';
-import { commitEdit } from '../writers/typing';
+import { commitEdit, saveEdit } from '../writers/typing';
 
 // A glyph outranks the selection's drag handles, so a handle asks this before its mousedown starts a drag, outside a
 // recipe. The press then bubbles to the cell area, whose handleCellAreaMouseDown does the glyph's job.
@@ -188,6 +188,12 @@ export type ContextMenuPoint = {
 
 // What a right click lands on: a cell, a row's or a column's header, or the select-all corner.
 export type SheetMenuArea = 'cell' | 'row' | 'column' | 'corner';
+
+// Ends the open edit before a right press or a long press selects a cell for the menu, as a left press does. False where
+// it stays open, as its text is refused or a formula waits for its cells, and the press then opens no menu.
+export function endEditForMenu(ctx: Context, apply: Apply): boolean {
+    return !takesFormulaReference(ctx) && saveEdit(ctx, apply);
+}
 
 export function handleContextMenu(
     ctx: Context,

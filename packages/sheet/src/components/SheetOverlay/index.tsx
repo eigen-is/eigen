@@ -16,6 +16,7 @@ import { useFreeze } from '../../hooks/useFreeze';
 import {
     commentHoverAt,
     computeOverlayRegions,
+    endEditForMenu,
     followScroll,
     getCellHyperlink,
     getCellRowColumn,
@@ -72,6 +73,18 @@ export const SheetOverlay: React.FC = () => {
     } = useSheetContextMenu('corner');
     const cornerLongPress = useLongPress<null>((_item, x, y) => cornerOpenAt(x, y)).bind(null);
     const containerRef = useRef<HTMLDivElement>(null);
+    // Asked on the press of any area, as the contextmenu event can come after the browser moved the caret.
+    const endEditOnRightPress = useCallback(
+        (event: React.MouseEvent) => {
+            if (event.button !== 2 || !(event.target instanceof Element)) return;
+            if (event.target.closest('.sheet-input-box, .sheet-mousedown-cancel')) return;
+            setContext((ctx, apply) => {
+                if (!endEditForMenu(ctx, apply)) event.preventDefault();
+            });
+        },
+        [setContext],
+    );
+
     const cellAreaMouseDown = useCallback(
         (event: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
             const { nativeEvent } = event;
@@ -301,6 +314,7 @@ export const SheetOverlay: React.FC = () => {
             tabIndex={-1}
             // Radix closes an open menu on the pointerdown, before the mousedown of the cells or a header reads this.
             onPointerDownCapture={() => notePress(globalCache)}
+            onMouseDownCapture={endEditOnRightPress}
             style={{
                 width: tableContentSize[0],
                 height: tableContentSize[1],

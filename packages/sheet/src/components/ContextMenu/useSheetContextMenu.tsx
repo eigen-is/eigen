@@ -37,12 +37,14 @@ import { useDialog } from '../../hooks/useDialog';
 import type { Axis, ContextMenuPoint, SheetMenuArea } from '../../state';
 import {
     activeCell,
+    endEditForMenu,
     flushPendingCopy,
     handleContextMenu,
     handleCopy,
     handleCut,
     handleLink,
     hasComment,
+    restoreEditorSelection,
 } from '../../state';
 import { clearCells } from '../../state/writers/cells';
 import { createFilter, sortSelection } from '../../state/writers/data';
@@ -76,20 +78,33 @@ export function useSheetContextMenu(area: SheetMenuArea): {
 
     const onContextMenu = useCallback(
         (e: React.MouseEvent) => {
+            const input = refs.cellInput.current;
+            const inEditor = e.target instanceof Node && input?.contains(e.target);
+            // The press kept the edit open, and a menu would act on its cell. WebKit moves the caret on the way here.
+            if (input && !inEditor && getContext().editingCellPosition.length > 0) {
+                e.preventDefault();
+                restoreEditorSelection(input);
+                return;
+            }
             select(e.nativeEvent);
             if (getContext().pickingRange) e.preventDefault();
             else openMenu(e, true);
         },
-        [getContext, select, openMenu],
+        [getContext, select, openMenu, refs.cellInput],
     );
 
     // A long press on touch selects and opens the same way, at a point on screen.
     const openAtPoint = useCallback(
         (x: number, y: number) => {
+            let ended = false;
+            setContext((ctx, apply) => {
+                ended = endEditForMenu(ctx, apply);
+            });
+            if (!ended) return;
             select({ clientX: x, clientY: y });
             if (!getContext().pickingRange) openMenuAt(true, x, y);
         },
-        [getContext, select, openMenuAt],
+        [getContext, setContext, select, openMenuAt],
     );
 
     return {
@@ -271,7 +286,7 @@ function DeleteItem({ axis, label }: { axis: Axis; label: string }) {
 function ClearItem({ label }: { label: string }) {
     const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem onClick={() => setContext(clearCells)}>
+        <DropdownMenuItem onClick={() => saveEditThen(setContext, clearCells)}>
             <X className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -359,7 +374,7 @@ function TickBoxItem() {
     const { setContext } = useContext(WorkbookContext);
     const selected = useWorkbook((c) => c.selections?.[0] != null);
     return (
-        <DropdownMenuItem disabled={!selected} onClick={() => setContext(insertTickBox)}>
+        <DropdownMenuItem disabled={!selected} onClick={() => saveEditThen(setContext, insertTickBox)}>
             <SquareCheck className="size-4" />
             Tick box
         </DropdownMenuItem>

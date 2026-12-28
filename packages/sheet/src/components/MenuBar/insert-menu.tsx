@@ -129,7 +129,7 @@ export function InsertMenu() {
                 <Link className="h-4 w-4" /> Link
             </DropdownMenuItem>
 
-            <DropdownMenuItem disabled={row == null} onClick={() => setContext(insertTickBox)}>
+            <DropdownMenuItem disabled={row == null} onClick={() => saveEditThen(setContext, insertTickBox)}>
                 <CheckSquare className="h-4 w-4" /> Tick box
             </DropdownMenuItem>
 

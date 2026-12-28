@@ -88,10 +88,9 @@ const MENUS: [string, (grid: Grid) => Promise<void>][] = [
     ["Delete in a row header's menu", fromRowHeader('Delete row')],
 ];
 
-// A formula that takes a reference stays open under a press on a header, where any other text is saved by the press.
-test.each(MENUS)('%s saves the formula being typed, then changes the lines', async (_, choose) => {
+test.each(MENUS)('%s saves the text being typed, then changes the lines', async (_, choose) => {
     const grid = await mount();
-    await grid.type(CELL_EDITOR, '=SUM(');
+    await grid.type(CELL_EDITOR, 'yes');
     await choose(grid);
     expect(grid.batches.map((ops) => ops.map(({ kind }) => kind).filter((kind) => kind !== 'format'))).toEqual([
         ['input'],
@@ -139,7 +138,9 @@ async function mountSort() {
 const clickButton = (label: string) =>
     act(async () => [...document.querySelectorAll('button')].find(({ textContent }) => textContent === label)?.click());
 const fromCell = (row: string) => async (grid: Grid) => {
-    await grid.send('.sheet-cell-table', 'contextmenu', { ...grid.at(2, 1), button: 2 });
+    const at = { ...grid.at(2, 1), button: 2 };
+    await grid.send('.sheet-cell-table', 'mousedown', at);
+    await grid.send('.sheet-cell-table', 'contextmenu', at);
     await clickRow(row);
 };
 

@@ -97,7 +97,9 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: WorkbookMenuBarP
                                                     <Trash2 className="h-4 w-4" /> Delete
                                                 </DropdownMenuSubTrigger>
                                                 <DropdownMenuSubContent>
-                                                    <DropdownMenuItem onClick={() => setContext(clearCells)}>
+                                                    <DropdownMenuItem
+                                                        onClick={() => saveEditThen(setContext, clearCells)}
+                                                    >
                                                         Clear contents
                                                     </DropdownMenuItem>
                                                     <DropdownMenuItem onClick={() => deleteSelected(true)}>
