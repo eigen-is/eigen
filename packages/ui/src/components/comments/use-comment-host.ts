@@ -129,7 +129,7 @@ export function useCommentHost({ listPanel, ...lifecycleArgs }: CommentHostArgs)
             },
             openCardForEdit: (cardId) => {
                 setEditCardId(cardId);
-                setOpenCardId(cardId);
+                if (cards[cardId]) openThread(cards[cardId].chatName, false);
             },
             // A deleted card can stay active for a moment, and its changed form would ask before the thread closes.
             openCardEditing: !gone && !!openCardId && openCardId === editCardId,

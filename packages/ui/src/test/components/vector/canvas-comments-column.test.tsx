@@ -12,6 +12,7 @@ import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { DocSearchController } from '@workspace/lib/types/doc-search';
 import type { Follow } from '../../../components/collab';
 import { NO_FOLLOW, receivePeers } from '../../awareness-peers';
+import { contextMenuEvent } from '../../context-menu-event';
 import { drivePath } from '../../drive-path';
 import { type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
@@ -175,9 +176,9 @@ const anchorCard = (x = 0) => {
     writeElementInDoc(doc, box, key, VECTOR_STYLE_DEFAULTS, 'box');
 };
 
-const addCard = (id: string, chatName: string) => {
+const addCard = (id: string, chatName: string, title = 'The title') => {
     const card = new Y.Map<unknown>();
-    card.set('title', 'The title');
+    card.set('title', title);
     card.set('description', '');
     card.set('chatName', chatName);
     doc.getMap('comments').set(id, card);
@@ -321,11 +322,7 @@ test('the first card in the list starts one gutter under the bar, as an opened o
 });
 
 test('the list opens filtered on Open, the button shows how many comments pass, and Clear filters shows them all', async () => {
-    const card = new Y.Map<unknown>();
-    card.set('title', 'Done');
-    card.set('description', '');
-    card.set('chatName', 'thread-2.eigenchat');
-    doc.getMap('comments').set('card-2', card);
+    addCard('card-2', 'thread-2.eigenchat', 'Done');
     const resolved: CommentEntry = {
         chatName: 'thread-2.eigenchat',
         status: 'resolved',
@@ -626,6 +623,16 @@ test('a click from an open comment to another reveals neither anchor', async () 
     await settle();
     expect(thread.chatName).toBe('thread-2.eigenchat');
     expect(reveal).not.toHaveBeenCalled();
+});
+
+test("a row menu's Edit comment leaves the focus to the edit form over the thread", async () => {
+    await openCanvas(['/?panel=comments']);
+    await act(async () => listRow()?.dispatchEvent(contextMenuEvent('right-click')));
+    await settle();
+    await clickRow('Edit comment');
+    await settle();
+    expect(document.querySelector<HTMLInputElement>('[role="dialog"] input')?.value).toBe('The title');
+    expect(thread).toEqual({ chatName: 'thread-1.eigenchat', autoFocus: false });
 });
 
 test('the editor stays mounted through the list, a thread, back and close', async () => {
