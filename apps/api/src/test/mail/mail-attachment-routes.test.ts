@@ -1,10 +1,11 @@
-import { beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
+import { beforeAll, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import { ICS_MAX_BYTES } from '@workspace/lib/constants/calendar';
 import { VCARD_MAX_BYTES } from '@workspace/lib/constants/contact';
 import { MAILBOX_DRAFTS } from '@workspace/lib/constants/mailboxes';
 import { TEXT_PREVIEW_MAX_BYTES } from '@workspace/lib/constants/preview';
 import { EML_MIME, ICS_MIME } from '@workspace/lib/types/file-kinds';
 import type { EmlPreview, IcsPreview, TextPreviewResult, VCardPreview } from '@workspace/lib/types/preview';
+import { textTransformRunner } from '../../lib/document/transform/runner';
 import { getHome } from '../../lib/home';
 import { mailboxRows, setMessageFlags } from '../mail-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
@@ -431,6 +432,29 @@ describe('Mail attachment routes', () => {
         const preview = await assertJson<TextPreviewResult>(res);
         expect(preview.mode).toBe('markdown');
         expect(preview.body).toContain('<h1>Title</h1>');
+    });
+
+    test('a code part whose rendering is too slow shows its escaped text, stored like any body', async () => {
+        const run = spyOn(textTransformRunner, 'run').mockImplementation(async () => ({
+            ok: false as const,
+            error: { code: 'timeout' as const, message: 'Document transform timed out' },
+        }));
+        const warn = spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+            const res = await authedRequest(ctx.alice.user.sessionToken, textPreviewUrl(3));
+            const preview = await assertJson<TextPreviewResult>(res);
+            expect(preview.mode).toBe('code');
+            expect(preview.body).toBe('<pre><code>&lt;?xml version=&quot;1.0&quot;?&gt;&lt;rss/&gt;</code></pre>');
+            expect(res.headers.get('etag')).not.toBeNull();
+            // A reader who leaves ends the job.
+            expect(run.mock.calls[0][1]).toMatchObject({
+                priority: 'foreground',
+                signal: expect.any(AbortSignal),
+            });
+        } finally {
+            warn.mockRestore();
+            run.mockRestore();
+        }
     });
 
     // A sender picks the content type, so a part wearing an eigen mime is still only its own bytes: it

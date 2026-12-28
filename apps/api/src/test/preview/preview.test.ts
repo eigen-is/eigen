@@ -12,13 +12,18 @@ import { DRIVE_MIME_SLIDES } from '@workspace/lib/types/drive';
 import { EML_MIME, ICS_MIME } from '@workspace/lib/types/file-kinds';
 import sharp from 'sharp';
 import * as Y from 'yjs';
-import type { CollabPreviewJob, DocumentTransformResponse } from '../../lib/document/transform/protocol';
+import type {
+    CollabPreviewJob,
+    DocumentTransformResponse,
+    TransformError,
+} from '../../lib/document/transform/protocol';
 import type { TransformPriority } from '../../lib/document/transform/runner';
-import { documentTransformRunner } from '../../lib/document/transform/runner';
+import { BUSY_MESSAGE, documentTransformRunner, textTransformRunner } from '../../lib/document/transform/runner';
 import { SharedDrive } from '../../lib/drive/shared-drive';
 import { getHome } from '../../lib/home/get-home';
 import { Mount } from '../../lib/mount/mount';
 import { isExiftoolCandidate } from '../../lib/preview/exiftool-preview';
+import { renderMarkdownPreviewBody } from '../../lib/preview/markdown-render';
 import {
     COLLAB_STATE_FORMAT,
     EML_FORMAT,
@@ -29,7 +34,6 @@ import {
     TEXT_FORMAT,
     VCARD_FORMAT,
 } from '../../lib/preview/preview-cache';
-import { generateTextPreview } from '../../lib/preview/text-preview';
 import { isVideoCandidate } from '../../lib/preview/video-preview';
 import { generateImagePreview, saveThumbnail } from '../../lib/shared/thumbnails';
 import { createGetLocalDatabase } from '../fault-storage-helpers';
@@ -40,6 +44,7 @@ import {
     seedVectorDoc,
 } from '../fixtures/golden-documents';
 import { createTestMountConfig, overwriteFile, seedFile } from '../mount-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import {
     app,
     authedRequest,
@@ -151,7 +156,7 @@ describe('Preview', () => {
         ['a rule right above a link', '---\nhttps://eigen.is\n\n---\n\nEnd'],
         ['a block that never closes', '---\ntitle: Test\n\nEnd'],
     ])('markdown with %s has no frontmatter block', (_case, content) => {
-        const { body } = generateTextPreview(content, 'markdown', 'notes.md');
+        const body = renderMarkdownPreviewBody(content);
         expect(body).toContain('<hr>');
         expect(body).toContain('<p>End</p>');
         expect(body).not.toContain('<pre>');
@@ -162,14 +167,28 @@ describe('Preview', () => {
         ['a key in another script', '日付: 2026'],
         ['a list under its first key', 'tags:\n  - a'],
     ])('markdown frontmatter with %s and nothing after it is a block', (_case, yaml) => {
-        const { body } = generateTextPreview(`--- \n${yaml}\n--- `, 'markdown', 'notes.md');
+        const body = renderMarkdownPreviewBody(`--- \n${yaml}\n--- `);
         expect(body.trim()).toBe(`<pre><code>${yaml}</code></pre>`);
     });
 
     test('a byte order mark does not hide what a markdown file starts with', () => {
-        expect(generateTextPreview('\uFEFF# Title', 'markdown', 'notes.md').body).toContain('<h1>Title</h1>');
-        const { body } = generateTextPreview('\uFEFF---\r\ntitle: Test\r\n---\r\nText', 'markdown', 'notes.md');
+        expect(renderMarkdownPreviewBody('\uFEFF# Title')).toContain('<h1>Title</h1>');
+        const body = renderMarkdownPreviewBody('\uFEFF---\r\ntitle: Test\r\n---\r\nText');
         expect(body).toContain('<pre><code>title: Test</code></pre>');
+    });
+
+    // DOMPurify answers a parse that ran out of memory with nothing, which would show the file as empty.
+    test('markdown whose parse fails is an error, not an empty page', () => {
+        // Past its wrapper, the one parser every jsdom window calls.
+        const { implementation } = require('jsdom/lib/jsdom/living/domparsing/DOMParser-impl.js');
+        const parse = spyOn(implementation.prototype, 'parseFromString').mockImplementation(() => {
+            throw new RangeError('Out of memory');
+        });
+        try {
+            expect(() => renderMarkdownPreviewBody('# Title')).toThrow('could not be parsed');
+        } finally {
+            parse.mockRestore();
+        }
     });
 
     test('markdown remote image cannot beacon a viewer', async () => {
@@ -1071,6 +1090,75 @@ describe('a failed preview', () => {
             expect(previewRuns(run, 'eigenvector')).toBe(2);
         } finally {
             errorSpy.mockRestore();
+            run.mockRestore();
+        }
+    });
+});
+
+// A code or a Markdown file renders in a child, apart from the main thread and the documents' jobs. Its text shows
+// whatever happens to that job.
+describe('a text file whose rendering fails', () => {
+    const CODE = 'const a = "<b>";';
+    const files = [
+        {
+            fileName: 'a.js',
+            mimeType: 'text/javascript',
+            plain: '<pre><code>const a = &quot;&lt;b&gt;&quot;;</code></pre>',
+        },
+        { fileName: 'a.md', mimeType: 'text/markdown', plain: '<p>const a = &quot;&lt;b&gt;&quot;;</p>' },
+    ];
+
+    function answerRuns(error: TransformError) {
+        return spyOn(textTransformRunner, 'run').mockImplementation(async () => ({ ok: false as const, error }));
+    }
+
+    test.each(
+        files.flatMap((file) => (['timeout', 'out-of-memory', 'crashed'] as const).map((code) => ({ ...file, code }))),
+    )('$fileName after $code shows its escaped text, and is not rendered again', async (row) => {
+        const { fileName, mimeType, plain, code } = row;
+        const { mount, path } = await previewMount(`plain-${fileName}-${code}`, fileName, mimeType, Buffer.from(CODE));
+        const run = answerRuns({ code, message: 'Document transform failed' });
+        const warn = spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+            for (let i = 0; i < 2; i++) {
+                expect((await getTextPreview(mount, path, foreground))?.value.body).toBe(plain);
+            }
+            expect(run).toHaveBeenCalledTimes(1);
+        } finally {
+            warn.mockRestore();
+            run.mockRestore();
+        }
+    });
+
+    test('a child that never took the job answers busy, and the next open renders', async () => {
+        const { mount, path } = await previewMount('text-busy', 'a.js', 'text/javascript', Buffer.from(CODE));
+        const run = answerRuns({ code: 'crashed', message: 'Document transform failed', beforeAck: true });
+        try {
+            const refused = await rejectionOf(getTextPreview(mount, path, foreground));
+            expect(refused).toMatchObject({ status: 503, message: BUSY_MESSAGE });
+        } finally {
+            run.mockRestore();
+        }
+        expect((await getTextPreview(mount, path, foreground))?.value.body).toContain('hljs-keyword');
+    });
+
+    test('a file whose colored markup would be too large shows its text', async () => {
+        const text = `[${'1,'.repeat(130_000)}1]`;
+        const { mount, path } = await previewMount('text-large', 'a.json', 'application/json', Buffer.from(text));
+        expect((await getTextPreview(mount, path, foreground))?.value.body).toBe(`<pre><code>${text}</code></pre>`);
+    });
+
+    test('a file renders at the priority of its reader, and a .txt needs no job', async () => {
+        const run = spyOn(textTransformRunner, 'run');
+        try {
+            const code = await previewMount('text-priority', 'a.js', 'text/javascript', Buffer.from(CODE));
+            await getTextPreview(code.mount, code.path, async () => 'background');
+            expect(run.mock.calls.map(([, { priority }]) => priority)).toEqual(['background']);
+
+            const text = await previewMount('text-no-job', 'a.txt', 'text/plain', Buffer.from(CODE));
+            await getTextPreview(text.mount, text.path, foreground);
+            expect(run).toHaveBeenCalledTimes(1);
+        } finally {
             run.mockRestore();
         }
     });

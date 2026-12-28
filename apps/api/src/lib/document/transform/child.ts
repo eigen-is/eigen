@@ -6,6 +6,7 @@
 import { isSafeFileName } from '@workspace/lib/validation';
 import type * as Y from 'yjs';
 import { ApiError } from '../../core/errors';
+import { MAX_PREVIEW_BODY_BYTES } from '../../preview/preview-marker';
 import { sanitizeMedia } from '../media';
 import { peakRss } from './peak-rss';
 import type {
@@ -25,6 +26,7 @@ import type {
     ImportTransformJob,
     ParentMediaReply,
     PreviewResult,
+    TextBodyJob,
     TransformResult,
     TransformWarning,
 } from './protocol';
@@ -162,6 +164,19 @@ async function buildBytesPreviewJson(request: BytesPreviewJob & { data: ArrayBuf
     }
 }
 
+async function renderTextBody(request: TextBodyJob): Promise<string> {
+    switch (request.documentType) {
+        case 'code': {
+            const { renderCodePreviewBody } = await import('../../preview/code-render');
+            return renderCodePreviewBody(request.text, request.fileName);
+        }
+        case 'markdown': {
+            const { renderMarkdownPreviewBody } = await import('../../preview/markdown-render');
+            return renderMarkdownPreviewBody(request.text);
+        }
+    }
+}
+
 // The document-sourced kinds dispatch off one materialized doc, so the skipped-blob warning is appended once by the
 // caller rather than in every arm.
 async function renderCollabRequest(
@@ -214,6 +229,13 @@ async function handleRequest({ jobId, request, deadlineAt }: ChildRequestEnvelop
     if (request.kind === 'mail-body') {
         const { sanitizeForReader } = await import('../../mail/mail-sanitize');
         return { ok: true, result: { html: sanitizeForReader(request.html) }, warnings: [] };
+    }
+
+    if (request.kind === 'text-body') {
+        const body = await renderTextBody(request);
+        // Colored markup can be many times its text, and the main thread copies and stores it.
+        if (Buffer.byteLength(body) > MAX_PREVIEW_BODY_BYTES) throw new Error('The rendered text is too large');
+        return { ok: true, result: { body }, warnings: [] };
     }
 
     // Every other kind reads a stored document, so materialization is shared.

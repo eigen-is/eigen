@@ -1,8 +1,9 @@
 // Runs the API's document transforms in child processes: a runner admits jobs into a bounded queue with two priorities
 // and gives each a child of its own, killed after it. An overloaded or failing runner refuses with a 503 and never falls
-// back to the main thread, whose event-loop freeze it exists to remove. There are two. The document runner, for work
+// back to the main thread, whose event-loop freeze it exists to remove. There are three. The document runner, for work
 // such as previews, exports and imports, runs one child at a time, so one Yjs heap exists at once, and a heavy process
-// of the API's own, such as the PDF render, holds its slot. The mail runner cleans the HTML of a message someone opens.
+// of the API's own, such as the PDF render, holds its slot. The mail runner cleans the HTML of a message someone opens,
+// and the text runner renders a code or Markdown file's preview.
 
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -49,6 +50,8 @@ export const TRANSFORM_LIMITS: Record<
     references: { deadlineMs: 60_000, admissionCostMs: 15_000 },
     // A message opens as plain text once its HTML takes longer, so its reader waits for neither.
     'mail-body': { deadlineMs: 5_000, admissionCostMs: 1_000 },
+    // A file shows as plain text once its rendering takes longer, which counts the cold start of its child.
+    'text-body': { deadlineMs: 10_000, admissionCostMs: 1_000 },
 };
 
 const MAX_QUEUED_JOBS = 16;
@@ -538,4 +541,11 @@ export const mailTransformRunner = new DocumentTransformRunner({
     maxActiveChildren: 2,
     memoryLimitKiB: 2 * 1024 * 1024,
     preload: 'mail-body',
+});
+
+// Apart from the others, so a slow file delays no document or message. Two children, so one slow file doesn't delay the
+// next.
+export const textTransformRunner = new DocumentTransformRunner({
+    maxActiveChildren: 2,
+    memoryLimitKiB: 2 * 1024 * 1024,
 });

@@ -1,8 +1,8 @@
 // The preview cache: a file's previews, each built for one version and kept in the mount's previewsDir. The drive,
-// mail and collab routes call it, for example through getTextPreview, getScreenPreview and getCollabState. The preview
-// of a collab document, a .vcf, an .eml or an .ics is built in the transform process, a plain text file's and an
-// image's here. A name stamped with the version and the format lets a new version or renderer write a new file, so a
-// response can be cached long.
+// mail and collab routes call it, for example through getTextPreview, getScreenPreview and getCollabState. A preview
+// that parses or renders what a person wrote, such as a collab document, a code file or an .eml, is built in the
+// transform process, a .txt's and an image's here. A name stamped with the version and the format lets a new version or
+// renderer write a new file, so a response can be cached long.
 
 import { once } from 'node:events';
 import * as fs from 'node:fs';
@@ -25,6 +25,7 @@ import type { EmlPreviewJob, IcsPreviewJob, PreviewResult, VCardPreviewJob } fro
 import {
     runBytesTransformToText,
     runFileTransformToText,
+    runTextBody,
     runTransformToCollabState,
     TransformFailedError,
 } from '../document/transform/run-transform';
@@ -37,7 +38,7 @@ import { isExiftoolCandidate } from './exiftool-preview';
 import { parseIcsPreview } from './ics-preview';
 import { generateDocumentPreview } from './preview-document';
 import { inlineSvgMediaRefs } from './svg-media-inline';
-import { generateTextPreview } from './text-preview';
+import { plainTextPreviewBody } from './text-preview';
 import { parseVCardPreview } from './vcard-preview';
 
 type ImagePreview = { type: 'image'; data: Buffer; contentType: string };
@@ -392,15 +393,19 @@ export async function getTextPreview(
         (priority) =>
             documentType
                 ? generateDocumentPreview(documentType, mount, drivePath, priority)
-                : generateFileTextPreview(mount, drivePath),
+                : generateFileTextPreview(mount, drivePath, priority),
         firstMiss,
     );
 }
 
-async function generateFileTextPreview(mount: Mount, drivePath: DrivePath): Promise<PreviewResult | null> {
+async function generateFileTextPreview(
+    mount: Mount,
+    drivePath: DrivePath,
+    priority: TransformPriority,
+): Promise<PreviewResult | null> {
     const bytes = await mount.readBytes(drivePath.id);
     if (!bytes) return null;
-    const preview = await getBytesTextPreview(bytes, drivePath.name, drivePath.mimeType);
+    const preview = await getBytesTextPreview(bytes, drivePath.name, drivePath.mimeType, { priority });
     return bodyOnly(preview?.body ?? null);
 }
 
@@ -408,14 +413,15 @@ export async function getBytesTextPreview(
     bytes: ArrayBuffer | Uint8Array,
     fileName: string,
     contentType: string,
-    charset?: string,
+    // A mail part carries the charset its sender declared; Drive bytes have none and read as UTF-8.
+    { charset = 'utf-8', ...opts }: { charset?: string; priority?: TransformPriority; signal?: AbortSignal },
 ): Promise<TextPreviewResult | null> {
     const mode = getBytesTextPreviewMode(contentType, fileName);
     if (mode === null) return null;
     if (bytes.byteLength > TEXT_PREVIEW_MAX_BYTES) return null;
-    // A mail part carries the charset its sender declared; Drive bytes have none and read as UTF-8.
-    const buffer = Buffer.from(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes));
-    return generateTextPreview(decodeCharset(buffer, charset ?? 'utf-8'), mode, fileName);
+    const text = decodeCharset(Buffer.from(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)), charset);
+    const rendered = mode === 'plaintext' ? null : await runTextBody({ documentType: mode, fileName, text }, opts);
+    return { body: rendered ?? plainTextPreviewBody(text, mode), mode };
 }
 
 const VCARD_PREVIEW_JOB: VCardPreviewJob = { kind: 'preview', documentType: 'vcard' };
