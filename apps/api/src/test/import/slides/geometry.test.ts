@@ -251,9 +251,9 @@ describe('the budget', () => {
     });
 
     test("that can't cover a step is not spent on it, and the shape is undrawn", () => {
-        // 500 curves, whose chords are past it.
+        // 500 curves of a closed line, whose chords are past it.
         const waves = Array.from({ length: 500 }, (_, i) => `C ${i / 500} 0 ${i / 500} 1 ${(i + 1) / 500} 0.5`);
-        const curves = filled(`M 0 0.5 ${waves.join(' ')}`);
+        const curves = filled(`M 0 0.5 ${waves.join(' ')} Z`);
         expect(leftAfter(5000, (work) => expect(geometriesOf([curves], work)).toBeUndefined())).toBe(5000);
         // 1,000 lines past MAX_PATH_COMMANDS, whose simplifying pass is.
         const zigzag = Array.from({ length: 1000 }, (_, i) => `L ${(i + 1) / 1000} ${i % 2}`);
