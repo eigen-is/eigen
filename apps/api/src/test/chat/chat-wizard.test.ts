@@ -57,6 +57,19 @@ async function byMembers(token: string, ownerId: string, members: string): Promi
     return (await assertJson<{ matches: ChatMatch[] }>(res)).matches;
 }
 
+function createRoom(
+    token: string,
+    ownerId: string,
+    roomMountId: string,
+    body: Record<string, unknown>,
+): Promise<Response> {
+    return authedRequest(token, `/chat/${ownerId}/${roomMountId}/rooms`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+    });
+}
+
 describe('Chat wizard — chats folder', () => {
     let ctx: TestContext;
 
@@ -320,19 +333,6 @@ describe('Chat wizard — create with members', () => {
     let aliceEmail: string;
     let bobEmail: string;
 
-    function createRoom(
-        token: string,
-        ownerId: string,
-        roomMountId: string,
-        body: Record<string, unknown>,
-    ): Promise<Response> {
-        return authedRequest(token, `/chat/${ownerId}/${roomMountId}/rooms`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-        });
-    }
-
     async function setUserAclEmail(value: boolean): Promise<void> {
         await authedRequest(ctx.alice.user.sessionToken, '/settings/server', {
             method: 'PUT',
@@ -565,19 +565,6 @@ describe('Chat wizard — create with members', () => {
 
 describe('Chat wizard — team create', () => {
     let ctx: TestContext;
-
-    function createRoom(
-        token: string,
-        ownerId: string,
-        mountId: string,
-        body: Record<string, unknown>,
-    ): Promise<Response> {
-        return authedRequest(token, `/chat/${ownerId}/${mountId}/rooms`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-        });
-    }
 
     // A team of its own with Alice as a member and a drive.
     async function newTeamDrive(): Promise<{ teamOwner: string; teamMountId: string; teamRootId: string }> {
