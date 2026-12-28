@@ -188,3 +188,11 @@ test('comments on equally much text are in the same order in every tab', () => {
         ['here', 'b'],
     ]);
 });
+
+test('text typed on after a new comment stays out of it when a colleague types in between', () => {
+    const { me, peer, everywhere } = twoTabs();
+    add('c2', 6, 10)(me);
+    type(peer);
+    me.view.dispatch(me.state.tr.insertText('!'));
+    expect(everywhere()).toEqual([['word', 'c1'], [' '], ['heXre', 'c2'], ['!']]);
+});
