@@ -55,7 +55,7 @@ const FONT_FIELDS = ['fontSize', 'fontFamily', 'fontWeight', 'letterSpacing'] as
 
 type CanvasClipboardParams = {
     canEdit: boolean;
-    // Whether the canvas has the keyboard, and with it the native clipboard. A menu's rows ask only canEdit.
+    // Whether the canvas has the keyboard, and with it the native clipboard. The menu's Cut and Paste ask only canEdit.
     keysEnabled: boolean;
     // The canvas surface. A text run selected outside it, such as in a comment, owns copy and cut.
     containerRef: { current: HTMLDivElement | null };

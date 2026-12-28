@@ -459,8 +459,10 @@ export function CanvasEditor({
         return m;
     }, [ordered, committedById]);
 
+    // An open dialog, or the detail column with the focus in it, has the keys, and neither traps Delete.
     const dialogOpen = useDialogOpen();
     const focusInDetail = useFocusInDetail();
+    const keysElsewhere = dialogOpen || focusInDetail;
     // `busy` hides the point handles while any canvas gesture or overlay owns the surface.
     const drawing = useDrawingTools({
         tool,
@@ -484,7 +486,7 @@ export function CanvasEditor({
         deleteElements,
         setSelectedIds,
         undoManager,
-        focusInDetail,
+        keysElsewhere,
     });
 
     // The elements with their live preview boxes: the map a bound arrow follows while its shape is dragged. It is built
@@ -518,9 +520,9 @@ export function CanvasEditor({
         return out;
     };
 
-    // All hotkeys stand down for a text editor, whose ⌘Z would undo here too, and for a dialog or the detail column, which
-    // don't trap Delete. An open menu keeps only undo and redo.
-    const keysEnabled = canEdit && !textEditing && !dialogOpen && !focusInDetail;
+    // All hotkeys stand down for a text editor too, whose ⌘Z would undo here as well. An open menu keeps only undo and
+    // redo.
+    const keysEnabled = canEdit && !textEditing && !keysElsewhere;
     const menuOpen = useMenuOpen();
     useCanvasKeyboard({
         enabled: keysEnabled,
@@ -596,7 +598,7 @@ export function CanvasEditor({
     const escRef = useRef({ cropping, hasSelection: false, tool, toolLocked });
     escRef.current = { cropping, hasSelection: selectedIds.length > 0, tool, toolLocked };
     useEffect(() => {
-        if (dialogOpen || focusInDetail) return;
+        if (keysElsewhere) return;
         const onKeyDown = (e: KeyboardEvent) => {
             // A menu or a palette input owns its own Escape. A menu closes in the capture phase and is gone before
             // this runs, but Radix marks the Escape it handled as prevented.
@@ -630,7 +632,7 @@ export function CanvasEditor({
         };
         document.addEventListener('keydown', onKeyDown);
         return () => document.removeEventListener('keydown', onKeyDown);
-    }, [frozenRef, setTool, setSelectedIds, setCroppingId, dialogOpen, focusInDetail]);
+    }, [frozenRef, setTool, setSelectedIds, setCroppingId, keysElsewhere]);
 
     // Opens the label editor on an arrow's label, the one plain-text editor on the canvas. arrowLabelEditing shapes the
     // session, and the canvas only selects and opens.

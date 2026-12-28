@@ -1,7 +1,8 @@
 // A canvas beside a detail column, such as a comment thread: while the focus sits in the column, the canvas's keys stand
 // down, so Delete on its button keeps the selected element or point, ⌘Z in its reply box undoes nothing on the canvas,
 // and Esc closes the column at once. Otherwise Esc goes to the canvas first: one it uses to deselect leaves the column
-// open for the next, and with nothing to cancel the column closes at once.
+// open for the next, and with nothing to cancel the column closes at once. A dialog over the canvas has the keys too. A
+// press on a grip brings them back to the canvas, and one on a comment's mark leaves the focus in the reply box.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import { CANVAS_PROPS } from '../../canvas-props';
@@ -221,6 +222,16 @@ test("Delete on the column's button keeps a selected point of a line", async () 
     await act(async () => resolve.blur());
     await press(document.body, { key: 'Delete', code: 'Delete' });
     expect(linePointCount()).toBe(2);
+});
+
+test('Delete and Esc in a dialog over the canvas leave a selected point of a line alone', async () => {
+    await renderLineWithPointSelected();
+    await act(async () => document.body.append(dialog));
+    const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    await act(async () => dialog.dispatchEvent(esc));
+    expect(esc.defaultPrevented).toBe(false);
+    await press(dialog, { key: 'Delete', code: 'Delete' });
+    expect(linePointCount()).toBe(3);
 });
 
 test('⌘Z in the reply box undoes nothing on the canvas', async () => {
