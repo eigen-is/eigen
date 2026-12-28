@@ -5,7 +5,7 @@ import { MAILBOX_DRAFTS } from '@workspace/lib/constants/mailboxes';
 import { TEXT_PREVIEW_MAX_BYTES } from '@workspace/lib/constants/preview';
 import { EML_MIME, ICS_MIME } from '@workspace/lib/types/file-kinds';
 import type { EmlPreview, IcsPreview, TextPreviewResult, VCardPreview } from '@workspace/lib/types/preview';
-import { textTransformRunner } from '../../lib/document/transform/runner';
+import { documentTransformRunner } from '../../lib/document/transform/runner';
 import { getHome } from '../../lib/home';
 import { mailboxRows, setMessageFlags } from '../mail-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
@@ -435,7 +435,7 @@ describe('Mail attachment routes', () => {
     });
 
     test('a code part whose rendering is too slow shows its escaped text, stored like any body', async () => {
-        const run = spyOn(textTransformRunner, 'run').mockImplementation(async () => ({
+        const run = spyOn(documentTransformRunner, 'run').mockImplementation(async () => ({
             ok: false as const,
             error: { code: 'timeout' as const, message: 'Document transform timed out' },
         }));

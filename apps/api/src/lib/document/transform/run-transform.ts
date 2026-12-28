@@ -35,14 +35,13 @@ import type {
     TransformResultFor,
     TransformWarning,
 } from './protocol';
-import type { DocumentTransformRunner, RunOptions, TransformPriority } from './runner';
+import type { RunOptions, TransformPriority } from './runner';
 import {
     BUSY_MESSAGE,
     documentTransformRunner,
     mailTransformRunner,
     TOO_LARGE_TO_EXPORT,
     TRANSFORM_LIMITS,
-    textTransformRunner,
 } from './runner';
 
 // What a caller still decides, since the limits belong to the job kind and the capture is timed here. `prepMs` is the
@@ -73,12 +72,6 @@ export class TransformFailedError extends Error {
     }
 }
 
-function runnerFor(kind: DocumentTransformRequest['kind']): DocumentTransformRunner {
-    if (kind === 'mail-body') return mailTransformRunner;
-    if (kind === 'text-body') return textTransformRunner;
-    return documentTransformRunner;
-}
-
 async function runTransformRequest<R extends DocumentTransformRequest>(
     request: R,
     opts: TransformOptions & { captureMs?: number },
@@ -87,7 +80,7 @@ async function runTransformRequest<R extends DocumentTransformRequest>(
     const limits = TRANSFORM_LIMITS[request.kind];
     // The caller's preparation counts against the deadline, so a job has one deadline end to end. A job whose
     // preparation spent it all times out at once.
-    const runner = runnerFor(request.kind);
+    const runner = request.kind === 'mail-body' ? mailTransformRunner : documentTransformRunner;
     const response = await runner.run(request, {
         ...rest,
         ...limits,
