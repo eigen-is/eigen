@@ -463,6 +463,7 @@ export function CanvasEditor({
     const dialogOpen = useDialogOpen();
     const focusInDetail = useFocusInDetail();
     const keysElsewhere = dialogOpen || focusInDetail;
+    const menuOpen = useMenuOpen();
     // `busy` hides the point handles while any canvas gesture or overlay owns the surface.
     const drawing = useDrawingTools({
         tool,
@@ -486,7 +487,7 @@ export function CanvasEditor({
         deleteElements,
         setSelectedIds,
         undoManager,
-        keysElsewhere,
+        keysElsewhere: keysElsewhere || menuOpen,
     });
 
     // The elements with their live preview boxes: the map a bound arrow follows while its shape is dragged. It is built
@@ -523,7 +524,6 @@ export function CanvasEditor({
     // All hotkeys stand down for a text editor too, whose ⌘Z would undo here as well. An open menu keeps only undo and
     // redo.
     const keysEnabled = canEdit && !textEditing && !keysElsewhere;
-    const menuOpen = useMenuOpen();
     useCanvasKeyboard({
         enabled: keysEnabled,
         menuOpen,
