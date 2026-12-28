@@ -119,16 +119,18 @@ export type Reader = {
     publicOrigin: string | undefined;
 };
 
-// Per part: its relationships, the story it tells (only the body's breaks page, and only the body's pictures float), the
-// tables around it, the table style, the cell's width in px, whether the text sits on a fill the schema drops, the
-// cell fill drawn behind it, whether it is a shape's text, and whether a text box's.
+// Where the walk is. Only the body's breaks page, and only its pictures float.
 export type Scope = {
     part: Part;
     story: 'body' | 'note' | 'band';
+    // How many tables are around it.
     tables: number;
     tableRun?: DocxRunProps;
+    // The cell's width in px.
     room?: number;
+    // On a fill the schema drops.
     onFill?: boolean;
+    // The cell fill drawn behind it.
     fill?: string;
     inShape?: boolean;
     // Inside a text box, whose paragraphs own no spacing and whose pictures draw in line.
@@ -227,9 +229,8 @@ export function readDocument(reader: Reader): JSONContent[] {
     return placeAnchors(buildBlocks(items), reader.normal);
 }
 
-// A header or footer part's blocks, read as the body's are, through the part's own relationships, its lists counting
-// on their own as a band's do in Eigen. A band's last block draws no space after (PAGE_BAND_CLASS), so one the docx sets
-// there isn't kept.
+// A header's or footer's lists count on their own, as a band's do in Eigen, and its last block draws no space after, so
+// one the docx sets there isn't kept.
 export function readBand(reader: Reader, part: Part): JSONContent[] {
     reader.fields.length = 0;
     reader.openToc = undefined;
@@ -262,11 +263,8 @@ function noteElements(pkg: DocxPackage): Map<string, { part: Part; note: XmlElem
     return notes;
 }
 
-// A note's paragraphs, read through its part's own relationships, once per depth however often it is referenced: each
-// copy past the first is charged as the pieces no tag counts are. A note referenced in a note is its text there; one
-// referenced deeper, or from inside itself, is dropped, so the walk nests at most twice and a note's text is the same
-// whichever reference reads it first. Its lists count on their own, as a note's do in Eigen. Undefined for a note the
-// file lacks.
+// A note referenced in a note is its text there. One referenced deeper, or from inside itself, is dropped, so the walk
+// nests at most twice and a note's text is the same whichever reference reads it first.
 export function readNote(reader: Reader, type: 'footnote' | 'endnote', id: string): JSONContent[] | undefined {
     const note = `${type}-${id}`;
     const key = `${note}@${reader.openNotes.length}`;
@@ -609,9 +607,8 @@ function paragraphItems(
     let numbered = false;
     for (const [index, half] of halves.entries()) {
         if (index > 0) items.push({ kind: 'break' });
-        // A task's heading is a paragraph (assemble.ts), and only the half that takes the task is one. In an italic
-        // node an italic mark is a run Word draws upright, and Google Docs writes the node's own look as direct
-        // formatting.
+        // A task's heading is a paragraph, and only the half that takes the task is one. In an italic node an italic mark
+        // is a run Word draws upright.
         const look = !numbered && task ? {} : roleLook;
         for (const piece of half)
             if (piece.kind === 'node' && piece.italic !== undefined && piece.italic !== !!look.italic)
@@ -713,9 +710,8 @@ function betweenBodyBlocks(scope: Scope): boolean {
     return scope.story === 'body' && scope.tables === 0 && !scope.inShape;
 }
 
-// A heading, a table or the body's end inside a table of contents' result, which holds none, means the file ends the
-// field late or never. What the field held stays its paragraphs, counted as flattened. Left open, the field would hold
-// the next table of contents as one nested in it.
+// Ends a field the file ends late or never, whose paragraphs then stay. Left open, it would hold the next table of
+// contents as one nested in it.
 function abandonToc(reader: Reader, toc = reader.openToc): Item[] {
     if (!toc) return [];
     if (reader.openToc === toc) reader.openToc = undefined;

@@ -1,5 +1,5 @@
 // Imports a file into an open document, such as a .docx into a doc or an .xlsx into a sheet, from the user's
-// computer or from Drive. The server writes it into the document, which saves a version first, so a success
+// computer or from Drive. The server writes it into the document, and a replace saves a version first, so a success
 // refreshes the document's row and its version list.
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';

@@ -114,9 +114,8 @@ export type CardProjection = Omit<CardRowInput, 'id' | 'uri' | 'eigenId' | 'data
 // `avatar` is the cache URL only — inline photo bytes never enter the index.
 export type CardData = NonNullable<(typeof schema.contacts.$inferSelect)['data']>;
 
-// Runs inside the transaction that bumped the ctag, so a card write and a label fan-out leave one shape behind.
-// A missing label is minted with its deterministic color, and its id comes back so the caller emits LABEL_CREATED
-// after the transaction.
+// Runs inside the transaction that bumped the ctag, and answers the ids of the labels it made, which the caller
+// announces once the transaction is done.
 export function indexCard(tx: Tx, row: CardRowInput, categories: string[], ctag: number): string[] {
     // eigenId stays out of the update: the self-link is resolved apart and spread back in.
     const { id: _id, eigenId: _eigenId, ...update } = row;

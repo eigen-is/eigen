@@ -65,9 +65,8 @@ export function isSeriesMove(before: Schedule, after: Schedule): boolean {
     return isStartMove(before, after) || after.rrule !== before.rrule || length(after) !== length(before);
 }
 
-// Where the organizer's move of a series takes each edited and cancelled date by key, null for one that goes, and each
-// edited date's new times. `yielded` says which keys were dates of the old rule, `moved` where the user's move alone
-// puts the start, and `picked` that the rule is a new one.
+// Where a move takes each edited or cancelled date, null for one that goes. `yielded` says which keys were dates of the
+// old rule, `moved` where the user's move alone puts the start, and `picked` that the rule is a new one.
 export function seriesMoves(
     before: Series,
     yielded: (key: string) => boolean,

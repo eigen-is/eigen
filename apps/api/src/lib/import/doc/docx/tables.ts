@@ -376,9 +376,8 @@ function unsizedColumns(rows: Row[]): Set<number> {
     return unsized;
 }
 
-// Twips to px, within the room's whole px, which the writer's column holds: a column too thin to draw takes the floor
-// and the others scale into what is left, rounded at the running sum so they fill it exactly. At most one pass per
-// column, of at most 63.
+// Twips to px within the room: a column too thin to draw takes the floor and the others scale into what is left,
+// rounded at the running sum so they fill it exactly.
 function scaled(grid: number[], room: number): number[] {
     const px = grid.map((width) => (width > 0 ? width / TWIPS_PER_PX : 0));
     const total = px.reduce((sum, width) => sum + width, 0);

@@ -14,9 +14,8 @@ import { addRegistryEntry } from '../share';
 import type { User } from '../user';
 import { mailAddressOf, referenceOfUser, resolveReferences } from '../user/references';
 
-// 'registered' skips the share email for a registered user, who still hears in the app, and an address
-// without an account keeps the mail as its only invite. 'all' also skips those, for an internal grant
-// that carries its own invite.
+// 'registered' skips the email of whoever has an account, as they hear in the app, and 'all' everyone's, for a grant that
+// carries its own invite.
 export type ACLPropagationOptions = { suppressShareEmail?: 'registered' | 'all' };
 
 // The last fan-out of each path that has not finished. The next one of that path waits for it: an add and a revoke
