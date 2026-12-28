@@ -20,15 +20,20 @@ import { addOfficeChart } from '../../office-chart';
 import { drawnAngle, plainLookLosses, roundedOutline } from '../elements';
 import { paragraphsOf, textBoxOf } from '../text';
 import { arrowXml, freedrawXml, linearXml, lineXml, NO_LINE, pathXml } from './lines';
-import type { Slide } from './package';
+import type { Deck, Slide } from './package';
 import { pictureXml } from './pictures';
 import { textBodyXml } from './text';
+
+// How a shape is painted, and its text body. A text box is marked txBox.
+export type Look = { fill: string; line: string; text?: string; txBox?: boolean };
+
+export const NO_FILL = '<a:noFill/>';
 
 // ST_Coordinate's bound, which every offset, extent and path point stays within.
 const MAX_COORDINATE = 27_273_042_316_900;
 
-export function toEmu(slide: Slide, px: number): number {
-    return Math.min(MAX_COORDINATE, Math.max(-MAX_COORDINATE, pxToEmu(px, slide.deck.scale)));
+export function toEmu(px: number, { scale }: Deck): number {
+    return Math.min(MAX_COORDINATE, Math.max(-MAX_COORDINATE, pxToEmu(px, scale)));
 }
 
 function degrees(radians: number): number {
@@ -36,133 +41,98 @@ function degrees(radians: number): number {
 }
 
 export function elementXml(el: VectorElement, slide: Slide): string {
+    const { deck } = slide;
     const opacity = el.opacity / 100;
-    for (const code of plainLookLosses(el)) slide.deck.lost(code, el);
-    // A shape writes a text body only once it holds text. A text box writes one even empty, as PowerPoint does.
-    const text = drawsTextBody(el) ? textXml(el, slide, opacity) : '';
+    for (const code of plainLookLosses(el)) deck.lost(code, el);
+    switch (el.type) {
+        case 'image':
+            return pictureXml(el, opacity, slide);
+        case 'line':
+            return linearXml(el, parsePoints(el.points), opacity, slide);
+        case 'freedraw':
+            return freedrawXml(el, opacity, slide);
+        case 'arrow':
+            return arrowXml(el, opacity, slide);
+        case 'chart':
+            return chartXml(el, slide);
+    }
+    const look: Look = {
+        fill: fillXml(parseFill(el.fill), opacity, el),
+        line: lineXml(el, opacity, deck),
+        // A shape writes a text body only once it holds text. A text box writes one even empty, as PowerPoint does.
+        text: drawsTextBody(el) ? textXml(el, opacity, slide) : undefined,
+    };
     switch (el.type) {
         case 'rectangle': {
-            const fill = fillXml(parseFill(el.fill), opacity, el);
-            const line = lineXml(slide, el, opacity);
-            if (!el.autoFit) return shapeXml(slide, 'Rectangle', el, boxGeometryXml(el), fill, line, text);
-            // A text box is marked txBox.
+            if (!el.autoFit) return shapeXml('Rectangle', el, boxGeometryXml(el), look, slide);
             const outline = roundedOutline(el);
-            const geometry = outline ? outlineGeometryXml(outline, el, slide) : presetXml('rect');
-            return shapeXml(slide, 'Text', el, geometry, fill, line, text, true);
+            const geometry = outline ? outlineGeometryXml(outline, el, deck) : presetXml('rect');
+            return shapeXml('Text', el, geometry, { ...look, txBox: true }, slide);
         }
         case 'ellipse':
-            return shapeXml(
-                slide,
-                'Ellipse',
-                el,
-                presetXml('ellipse'),
-                fillXml(parseFill(el.fill), opacity, el),
-                lineXml(slide, el, opacity),
-                text,
-            );
+            return shapeXml('Ellipse', el, presetXml('ellipse'), look, slide);
         case 'diamond': {
             const outline = roundedOutline(el);
-            const geometry = outline ? outlineGeometryXml(outline, el, slide) : presetXml('diamond');
-            return shapeXml(
-                slide,
-                'Diamond',
-                el,
-                geometry,
-                fillXml(parseFill(el.fill), opacity, el),
-                lineXml(slide, el, opacity),
-                text,
-            );
+            const geometry = outline ? outlineGeometryXml(outline, el, deck) : presetXml('diamond');
+            return shapeXml('Diamond', el, geometry, look, slide);
         }
         case 'pie': {
             const adj1 = drawingAngle(drawnAngle(el, el.startAngle));
             const adj2 = drawingAngle(drawnAngle(el, el.startAngle + el.sweepAngle));
+            const slice = presetXml('pie', { adj1, adj2 });
             // A pie whose angles meet draws the whole disc. So a slice that thin draws nothing, and one that full
             // draws the disc. The thin one keeps its text, in its geometry unpainted.
-            if (adj1 === adj2 && el.sweepAngle < 180)
-                return (
-                    text && shapeXml(slide, 'Pie', el, presetXml('pie', { adj1, adj2 }), '<a:noFill/>', NO_LINE, text)
-                );
-            const geometry =
-                el.sweepAngle >= 360 || adj1 === adj2 ? presetXml('ellipse') : presetXml('pie', { adj1, adj2 });
+            const meets = adj1 === adj2;
+            if (meets && el.sweepAngle < 180)
+                return look.text ? shapeXml('Pie', el, slice, { ...look, fill: NO_FILL, line: NO_LINE }, slide) : '';
             // A gradient spans the whole ellipse's box here, at its angle; the canvas paints it across the slice's own.
-            return shapeXml(
-                slide,
-                'Pie',
-                el,
-                geometry,
-                fillXml(parseFill(el.fill), opacity, el),
-                lineXml(slide, el, opacity),
-                text,
-            );
+            return shapeXml('Pie', el, meets || el.sweepAngle >= 360 ? presetXml('ellipse') : slice, look, slide);
         }
-        case 'image':
-            return pictureXml(el, slide, opacity);
-        case 'line':
-            return linearXml(el, parsePoints(el.points), slide, opacity);
-        case 'freedraw':
-            return freedrawXml(el, slide, opacity);
-        case 'arrow':
-            return arrowXml(el, slide, opacity);
         case 'path': {
+            const commands = scaledPathCommands(el.path, el.width, el.height);
+            const geometry = customXml(el, pathXml(commands, deck), el.closed, deck);
             // An open path only strokes, as on the canvas.
-            const fill = el.closed ? fillXml(parseFill(el.fill), opacity, el) : '<a:noFill/>';
-            const geometry = customXml(
-                slide,
-                el,
-                pathXml(slide, scaledPathCommands(el.path, el.width, el.height)),
-                el.closed,
-            );
-            return shapeXml(slide, 'Freeform', el, geometry, fill, lineXml(slide, el, opacity), text);
+            return shapeXml('Freeform', el, geometry, el.closed ? look : { ...look, fill: NO_FILL }, slide);
         }
-        case 'chart':
-            return chartXml(el, slide);
     }
 }
 
-function textXml(el: VectorTextualElement, slide: Slide, opacity: number): string {
+function textXml(el: VectorTextualElement, opacity: number, slide: Slide): string {
     const paragraphs = paragraphsOf(el.html);
     // A text body has no paragraph border, so a quote keeps its indent and fade but loses its bar.
     if (paragraphs.some((paragraph) => paragraph.quotes > 0)) slide.deck.lost('text-simplified', el);
-    return textBodyXml(slide, paragraphs, textBoxOf(el, opacity));
+    return textBodyXml(paragraphs, textBoxOf(el, opacity), slide);
 }
 
 // A graphic frame showing the chart's own part. The frame can't turn or fade a chart, so the chart is drawn upright and
 // opaque. A chart addOfficeChart leaves out draws nothing, as the canvas draws only its placeholder.
 function chartXml(el: VectorChartElement, slide: Slide): string {
+    const { deck, part } = slide;
     const rId = addOfficeChart(
-        slide.deck.charts,
+        deck.charts,
         readChartSpec(el).spec,
-        { look: readChartLook(el), frame: { width: el.width, height: el.height, emuPerPx: slide.deck.scale } },
-        { target: '../charts/', relate: slide.part.relate, lost: (code) => slide.deck.lost(code, el), layer: el },
+        { look: readChartLook(el), frame: { width: el.width, height: el.height, emuPerPx: deck.scale } },
+        { target: '../charts/', relate: part.relate, lost: (code) => deck.lost(code, el), layer: el },
     );
     if (!rId) return '';
     const id = ++slide.shapes;
-    const offset = `<a:off x="${toEmu(slide, el.x)}" y="${toEmu(slide, el.y)}"/>`;
-    const extent = `<a:ext cx="${toEmu(slide, el.width)}" cy="${toEmu(slide, el.height)}"/>`;
+    const offset = `<a:off x="${toEmu(el.x, deck)}" y="${toEmu(el.y, deck)}"/>`;
+    const extent = `<a:ext cx="${toEmu(el.width, deck)}" cy="${toEmu(el.height, deck)}"/>`;
     return [
         `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${id}" name="Chart ${id}"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>`,
         `<p:xfrm>${offset}${extent}</p:xfrm>${chartGraphicXml(rId)}</p:graphicFrame>`,
     ].join('');
 }
 
-export function shapeXml(
-    slide: Slide,
-    name: string,
-    box: Box,
-    geometry: string,
-    fill: string,
-    line: string,
-    text = '',
-    txBox = false,
-): string {
+export function shapeXml(name: string, box: Box, geometry: string, look: Look, slide: Slide): string {
     const id = ++slide.shapes;
-    const textBox = txBox ? ' txBox="1"' : '';
-    return `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${name} ${id}"/><p:cNvSpPr${textBox}/><p:nvPr/></p:nvSpPr><p:spPr>${xfrmXml(slide, box)}${geometry}${fill}${line}</p:spPr>${text}</p:sp>`;
+    const { fill, line, text = '', txBox } = look;
+    return `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${name} ${id}"/><p:cNvSpPr${txBox ? ' txBox="1"' : ''}/><p:nvPr/></p:nvSpPr><p:spPr>${xfrmXml(box, slide.deck)}${geometry}${fill}${line}</p:spPr>${text}</p:sp>`;
 }
 
-export function xfrmXml(slide: Slide, box: Box, flipH = false, flipV = false): string {
+export function xfrmXml(box: Box, deck: Deck, flipH = false, flipV = false): string {
     const attrs = xfrmAttributes({ angle: box.angle, flipH, flipV });
-    return `<a:xfrm${attrs}><a:off x="${toEmu(slide, box.x)}" y="${toEmu(slide, box.y)}"/><a:ext cx="${toEmu(slide, box.width)}" cy="${toEmu(slide, box.height)}"/></a:xfrm>`;
+    return `<a:xfrm${attrs}><a:off x="${toEmu(box.x, deck)}" y="${toEmu(box.y, deck)}"/><a:ext cx="${toEmu(box.width, deck)}" cy="${toEmu(box.height, deck)}"/></a:xfrm>`;
 }
 
 export function presetXml(preset: string, guides: Record<string, number> = {}): string {
@@ -179,12 +149,12 @@ export function boxGeometryXml(el: Box & { corners: Corners }): string {
 }
 
 // A rounded outline is its core's edges pushed out by the radius, joined by arcs about the core's corners.
-function outlineGeometryXml({ core, radius }: { core: Point[]; radius: number }, box: Box, slide: Slide): string {
-    const pt = (p: Point) => `<a:pt x="${toEmu(slide, p.x)}" y="${toEmu(slide, p.y)}"/>`;
-    const r = toEmu(slide, radius);
+function outlineGeometryXml({ core, radius }: { core: Point[]; radius: number }, box: Box, deck: Deck): string {
+    const pt = (p: Point) => `<a:pt x="${toEmu(p.x, deck)}" y="${toEmu(p.y, deck)}"/>`;
+    const r = toEmu(radius, deck);
     if (core.length === 1) {
         const circle = `<a:moveTo>${pt({ x: core[0].x + radius, y: core[0].y })}</a:moveTo><a:arcTo wR="${r}" hR="${r}" stAng="0" swAng="${360 * DEGREE}"/>`;
-        return customXml(slide, box, `${circle}<a:close/>`, true);
+        return customXml(box, `${circle}<a:close/>`, true, deck);
     }
     // The core winds clockwise with y pointing down, so the outward normal of the edge from v to w is (dy, -dx). Its
     // angle is where the arc at w starts.
@@ -202,12 +172,12 @@ function outlineGeometryXml({ core, radius }: { core: Point[]; radius: number },
         path += `<a:lnTo>${pt({ x: w.x + radius * Math.cos(n), y: w.y + radius * Math.sin(n) })}</a:lnTo>`;
         path += `<a:arcTo wR="${r}" hR="${r}" stAng="${drawingAngle(degrees(n))}" swAng="${drawingAngle(degrees(next - n))}"/>`;
     }
-    return customXml(slide, box, `${path}<a:close/>`, true);
+    return customXml(box, `${path}<a:close/>`, true, deck);
 }
 
-export function customXml(slide: Slide, box: { width: number; height: number }, path: string, filled: boolean): string {
-    const w = Math.max(1, toEmu(slide, box.width));
-    const h = Math.max(1, toEmu(slide, box.height));
+export function customXml(box: { width: number; height: number }, path: string, filled: boolean, deck: Deck): string {
+    const w = Math.max(1, toEmu(box.width, deck));
+    const h = Math.max(1, toEmu(box.height, deck));
     return `<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="r" b="b"/><a:pathLst><a:path w="${w}" h="${h}"${filled ? '' : ' fill="none"'}>${path}</a:path></a:pathLst></a:custGeom>`;
 }
 

@@ -20,7 +20,7 @@ const costs = cachedBy<null, number>();
 // another type or damaged, or costs more work than the read has left.
 export function frameChart(deck: DeckWalk, from: Part, data: XmlElement, colors: DrawingTheme): FrameChart | undefined {
     const reference = childOf(data, C_NS, 'chart');
-    const root = deck.pkg.chart(from, reference && prefixedAttrOf(reference, R_NS, 'id'));
+    const root = deck.pkg.chart(from, prefixedAttrOf(reference, R_NS, 'id'));
     return (
         root &&
         read(root, colors, () => {

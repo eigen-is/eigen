@@ -8,6 +8,7 @@ import type {
     Box,
     PathCommand,
     Point,
+    Stroke,
     VectorChartElement,
     VectorElement,
     VectorTextualElement,
@@ -164,10 +165,7 @@ export function paintAttributes(
     return gradientAttributes(common, { ...paint, angle }, opacity);
 }
 
-export function strokeOf(
-    { strokeColor, strokeWidth, strokeStyle }: Pick<VectorElement, 'strokeColor' | 'strokeWidth' | 'strokeStyle'>,
-    { scale }: Deck,
-): OdfStroke {
+export function strokeOf({ strokeColor, strokeWidth, strokeStyle }: Stroke, { scale }: Deck): OdfStroke {
     return { color: strokeColor, widthPt: strokeWidth * scale, style: strokeStyle };
 }
 

@@ -4,7 +4,7 @@
 // them, other lines a sharp arrow through their corners, and a curve a curved arrow through points along it.
 // shapeElements calls connectorArrow and freeformArrow with the path the shape draws, after the flips.
 
-import type { Arrowhead, Box, NewVectorElement, PathCommand, Point, Roundness } from '@workspace/lib/vector';
+import type { Arrowhead, Box, NewVectorElement, PathCommand, Point, Roundness, Stroke } from '@workspace/lib/vector';
 import {
     arrowCurveBeziers,
     bezierAt,
@@ -17,7 +17,6 @@ import {
     serializePoints,
     validateElbowPoints,
 } from '@workspace/lib/vector';
-import type { Stroke } from './elements';
 
 // A curve gets a point about every 40 px, so its last chord, which a head points along, is long enough for a whole
 // head. The canvas's curve through them stays within about a pixel of PowerPoint's. The cap bounds a hostile extent.

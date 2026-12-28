@@ -4,6 +4,7 @@
 
 import { mixOklab } from '@workspace/lib/background';
 import type { BackgroundFill, FillPaint } from '@workspace/lib/types/background';
+import type { Stroke } from '@workspace/lib/vector';
 import { DEG_TO_RAD, normalizeAngle, serializeFill } from '@workspace/lib/vector';
 import type { XmlElement } from '../../../core/xml';
 import type { CountedWarningCode, Lost } from '../../../document/transform/protocol';
@@ -12,7 +13,6 @@ import { readFill, readStroke } from '../../../odf/drawing';
 import type { OdfName } from '../../../odf/odf';
 import { odfAttr, readLength, readShare } from '../../../odf/odf';
 import type { OdfStyles, StyleChain } from '../../../odf/styles';
-import type { Stroke } from '../elements';
 import { HAIRLINE_PX, NO_FILL, NO_STROKE } from '../elements';
 import type { DeckWalk } from './package';
 

@@ -36,7 +36,7 @@ function readDeck(bytes: Uint8Array, options: ReadOptions): ReadDeck {
     const pkg = readPptxPackage(bytes);
     const sldSz = childOf(pkg.presentation.root, P_NS, 'sldSz');
     const side = (name: string, fallback: number) => {
-        const value = Number(sldSz && xmlAttr(sldSz, '', name));
+        const value = Number(xmlAttr(sldSz, '', name));
         return Number.isFinite(value) && value > 0 ? Math.min(MAX_SLIDE_EMU, Math.max(MIN_SLIDE_EMU, value)) : fallback;
     };
     const cx = side('cx', DEFAULT_SLIDE_EMU.cx);

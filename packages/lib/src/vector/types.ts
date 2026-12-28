@@ -80,6 +80,9 @@ export type VectorElementBase = {
     seed: number;
 };
 
+// How a line or a border is drawn, in the fields an element stores it in.
+export type Stroke = Pick<VectorElementBase, 'strokeColor' | 'strokeWidth' | 'strokeStyle'>;
+
 // A serialized Fill, its paint and hatch style as JSON. An empty or malformed one reads as the transparent solid
 // fill.
 type Fillable = { fill: string };

@@ -143,13 +143,10 @@ function isSvgExtension(extension: XmlElement): boolean {
 
 // The picture an a:blip shows: its svgBlip extension's, else its own.
 export function blipMedia(pkg: PptxPackage, from: Part, blip: XmlElement | undefined): MediaPart | undefined {
-    const extensions = blip && childOf(blip, A_NS, 'extLst');
-    const extension = extensions && firstChildOf(extensions, isSvgExtension);
-    const svg = extension && childOf(extension, ASVG_NS, 'svgBlip');
-    return (
-        pkg.media(from, svg && prefixedAttrOf(svg, R_NS, 'embed')) ??
-        pkg.media(from, blip && prefixedAttrOf(blip, R_NS, 'embed'))
-    );
+    const extensions = childOf(blip, A_NS, 'extLst');
+    const extension = firstChildOf(extensions, isSvgExtension);
+    const svg = childOf(extension, ASVG_NS, 'svgBlip');
+    return pkg.media(from, prefixedAttrOf(svg, R_NS, 'embed')) ?? pkg.media(from, prefixedAttrOf(blip, R_NS, 'embed'));
 }
 
 // Requires names prefixes, not namespaces: PowerPoint's spellings of the namespaces this reader reads. Not a14, whose

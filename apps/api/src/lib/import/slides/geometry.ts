@@ -3,13 +3,15 @@
 // alike, and simplifies a path past the canvas's caps. A deck's reader hands it the subpaths of its format's own
 // geometry, such as a pptx's custGeom.
 
-import type { Point } from '@workspace/lib/vector';
+import type { Bounds, Point } from '@workspace/lib/vector';
 import {
     clamp,
+    distanceToSegment,
     MAX_PATH_BYTES,
     MAX_PATH_COMMANDS,
     PATH_COORD_MAX,
     PATH_COORD_MIN,
+    pointsBounds,
     round4,
 } from '@workspace/lib/vector';
 import type { Budget } from '../../core/budget';
@@ -64,7 +66,7 @@ export function geometriesOf(paths: Iterable<DrawnPath>, work: Budget): Geometry
         const lone = drawn.length === 1 && !drawn[0].closed;
         const subpaths = filled && !lone ? windByNesting(drawn, work) : drawn;
         if (!subpaths) return undefined;
-        const box = boundsOf(subpaths.flatMap(pointsOf));
+        const box = pointsBounds(subpaths.flatMap(pointsOf));
         const key = `${filled} ${stroked} ${shade}`;
         const last = lastPainted.get(key);
         const full = painted.length >= MAX_SHAPE_PATHS;
@@ -204,13 +206,13 @@ export function arcCurves(from: Point, radii: Point, start: number, sweep: numbe
 function windByNesting(subpaths: readonly Subpath[], work: Budget): Subpath[] | undefined {
     // Each subpath's probe against each other's bounds; then the outlines and the tests the probes take, before either.
     if (!work.spend(subpaths.length * (subpaths.length - 1))) return undefined;
-    const bounds = subpaths.map((subpath) => boundsOf(pointsOf(subpath)));
+    const bounds = subpaths.map((subpath) => pointsBounds(pointsOf(subpath)));
     // The middle of the first segment, on the curve, where a chord's middle would lie inside it: as far inside the
     // contour around as the subpath is, and off a vertex it may share with it.
     const probes = subpaths.map(({ start, segments }) => pointOn(start, segments[0], 0.5));
     const around = probes.map((probe, i) =>
-        bounds.flatMap(([min, max], j) =>
-            j !== i && probe.x >= min.x && probe.x <= max.x && probe.y >= min.y && probe.y <= max.y ? [j] : [],
+        bounds.flatMap(({ minX, minY, maxX, maxY }, j) =>
+            j !== i && probe.x >= minX && probe.x <= maxX && probe.y >= minY && probe.y <= maxY ? [j] : [],
         ),
     );
     const lengths = subpaths.map(outlineLengthOf);
@@ -278,20 +280,9 @@ function pointOn(from: Point, { points }: Segment, t: number): Point {
     return controls[0];
 }
 
-type Bounds = [min: Point, max: Point];
-
-function boundsOf(points: Point[]): Bounds {
-    const [min, max] = [{ ...points[0] }, { ...points[0] }];
-    for (const { x, y } of points) {
-        [min.x, min.y] = [Math.min(min.x, x), Math.min(min.y, y)];
-        [max.x, max.y] = [Math.max(max.x, x), Math.max(max.y, y)];
-    }
-    return [min, max];
-}
-
 // Sharing an edge is no overlap: bricks laid side by side stay one path.
-function overlap([aMin, aMax]: Bounds, [bMin, bMax]: Bounds): boolean {
-    return aMin.x < bMax.x && bMin.x < aMax.x && aMin.y < bMax.y && bMin.y < aMax.y;
+function overlap(a: Bounds, b: Bounds): boolean {
+    return a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY;
 }
 
 // Twice the signed area, positive for a clockwise outline (y down).
@@ -354,7 +345,7 @@ function simplified(subpath: Subpath, tolerance: number, work: Budget): Subpath 
     for (const segment of subpath.segments) {
         const end = segment.points[segment.points.length - 1];
         const from = run[run.length - 1];
-        if (segment.op === 'L' || segment.points.every((p) => distance(p, from, end) <= tolerance)) {
+        if (segment.op === 'L' || segment.points.every((p) => distanceToSegment(p, from, end) <= tolerance)) {
             run.push(end);
             continue;
         }
@@ -381,7 +372,7 @@ function reduced(points: Point[], tolerance: number, work: Budget): Point[] {
         let farthest = -1;
         let most = tolerance;
         for (let i = from + 1; i < to; i++) {
-            const d = distance(points[i], points[from], points[to]);
+            const d = distanceToSegment(points[i], points[from], points[to]);
             if (d > most) [farthest, most] = [i, d];
         }
         if (farthest < 0) continue;
@@ -392,12 +383,4 @@ function reduced(points: Point[], tolerance: number, work: Budget): Point[] {
         }
     }
     return points.filter((_, i) => kept[i]);
-}
-
-// From p to the segment a–b.
-function distance(p: Point, a: Point, b: Point): number {
-    const [dx, dy] = [b.x - a.x, b.y - a.y];
-    const length = dx * dx + dy * dy;
-    const t = length > 0 ? clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / length, 0, 1) : 0;
-    return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
 }
