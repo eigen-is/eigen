@@ -93,6 +93,7 @@ function ContactsRoute() {
         <ContactsListToolbar
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
+            sortBy={sortBy}
             onSortChange={filterType === 'team' ? undefined : setSortBy}
             onImportClick={filterType === 'team' ? undefined : () => setImportOpen(true)}
         />

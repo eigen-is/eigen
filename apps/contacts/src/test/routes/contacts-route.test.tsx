@@ -13,7 +13,7 @@ import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { Contact } from '@workspace/lib/types/contact';
 import { contextMenuEvent } from '@workspace/ui/test/context-menu-event';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { clickRow, menuRows, openSubmenu } from '@workspace/ui/test/menu-rows';
+import { checkRows, clickRow, menuRows, openSubmenu } from '@workspace/ui/test/menu-rows';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 // Team ids as the server makes them, so each team's owner id is a reference.
@@ -162,11 +162,17 @@ test('a label that is gone, such as one just deleted, goes back to All contacts'
     expect(rows()).toEqual(['Ada Lovelace', 'Grace Hopper', 'Me Myself']);
 });
 
-test('sorting by last name reorders the list and keeps each card named as it is', async () => {
+test('sorting by last name reorders the list, keeps each card named as it is, and checks the choice', async () => {
     await open('/book/all');
-    await click(document.querySelector('.lucide-arrow-up-down')?.closest('button'));
-    await click([...document.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent === 'Last name'));
+    const sortButton = () => document.querySelector('button[aria-label="Sort by"]');
+    await click(sortButton());
+    await clickRow('Last name');
     expect(rows()).toEqual(['Grace Hopper', 'Ada Lovelace', 'Me Myself']);
+    await click(sortButton());
+    expect(checkRows()).toEqual([
+        ['First name', 'false'],
+        ['Last name', 'true'],
+    ]);
 });
 
 test('a search finds a card by the domain its row shows', async () => {
