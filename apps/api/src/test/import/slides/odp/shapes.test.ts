@@ -102,6 +102,12 @@ describe('any other shape is the path it draws', () => {
         expect(warnings).toEqual([]);
     });
 
+    test('each path in the size the file gives it, before that of the box', () => {
+        const d = 'M 0 0 L 200 0 0 50 Z N M 0 0 L 50 0 0 100 Z N';
+        const triangle = { path: 'M 0 0 L 1 0 L 0 1 Z' };
+        expect(elementsOf(path(d, 'drawooo:sub-view-size="200 50 50 100"'))).toMatchObject([triangle, triangle]);
+    });
+
     function polygon(viewBox: string, points: string) {
         return `<draw:polygon draw:style-name="Red" ${BOX} svg:viewBox="${viewBox}" draw:points="${points}"/>`;
     }

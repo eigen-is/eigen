@@ -60,7 +60,7 @@ export function enhancedGeometry(
     const [left = 0, top = 0, boxWidth = 0, boxHeight = 0] = numbersOf(
         odfAttr(geometry, 'svg:viewBox') ?? DEFAULT_VIEW_BOX,
     );
-    // Where the box has no size, each path may have one, or it draws in the shape's own.
+    // LibreOffice may state a size for each path, before the box's. With neither, a path draws in the shape's own.
     const sizes = numbersOf(odfLongAttr(geometry, 'drawooo:sub-view-size'));
     // A shape with a stretch point scales as its shorter side does, so its corners stay as they are and its box is
     // longer than the view box says. Only `right` and `bottom` follow, and a path's own value on that edge.
@@ -68,8 +68,8 @@ export function enhancedGeometry(
         numberOf(odfAttr(geometry, name)),
     );
     const extentsOf = (index: number) => {
-        const width = boxWidth || sizes[2 * index] || own.width;
-        const height = boxHeight || sizes[2 * index + 1] || own.height;
+        const width = sizes[2 * index] || boxWidth || own.width;
+        const height = sizes[2 * index + 1] || boxHeight || own.height;
         const scale = Math.min(own.width / width, own.height / height);
         const longer = {
             width: stretchX === undefined || scale === 0 ? width : own.width / scale,
