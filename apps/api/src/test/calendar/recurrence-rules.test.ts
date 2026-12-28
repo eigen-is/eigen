@@ -147,9 +147,9 @@ describe('shiftRRuleDays', () => {
             ['2027-03-17', '2027-03-08'],
         ],
         [
-            'into the next month',
+            'into the next month, in the next year',
             ['-1FR;UNTIL=20270326', '+1MO;UNTIL=20270430'],
-            [day('2026-10-30'), day('2026-11-02')],
+            [day('2026-12-25'), day('2027-01-04')],
             ['2027-03-26', '2027-04-05'],
         ],
         [
