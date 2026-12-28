@@ -7,7 +7,8 @@
 import { EXCEL_FUTURE_FUNCTIONS, isExcelName } from '../functions/excel-names';
 import { NA } from '../values/errors';
 import { ERROR_LITERALS, SYMBOLS, Token } from './lexer';
-import type { ParseFailure, SheetFinder } from './parser';
+import type { ParseFailure, RangeText, SheetFinder } from './parser';
+import { parseRangeText } from './parser';
 import type { SheetNames } from './printer';
 import { cornersAt, numberText } from './printer';
 import { inQuotes } from './sheet-name';
@@ -120,6 +121,12 @@ export function parseOpenFormula(
     const [, prefix, body] = FORMULA.exec(text) ?? ['', '', text];
     const a1 = prefix === EXCEL_GRAMMAR ? body : a1Text(body);
     return a1 === null ? { reason: 'syntax', at: 0 } : parseXlsx(a1, hostRow, hostColumn, findSheet);
+}
+
+// The cells an address outside a formula names, such as $'My Sheet'.A1:.B2, as parseRangeText reads A1 text.
+export function parseOpenRange(address: string, findSheet: SheetFinder): RangeText | null {
+    const a1 = a1Reference(address);
+    return a1 === null ? null : parseRangeText(a1, findSheet);
 }
 
 // The table:formula of a tree in the spellings of an xlsx, or null when it holds what LibreOffice does not read: a

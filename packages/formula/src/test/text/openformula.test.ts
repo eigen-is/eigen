@@ -6,6 +6,7 @@ import type { FormulaNode } from '../../text';
 import {
     isLegacy,
     parseOpenFormula,
+    parseOpenRange,
     parseStored,
     parseXlsx,
     printA1,
@@ -74,6 +75,24 @@ describe('a formula both ways', () => {
 
 // Every name Excel has comes back as itself or as the older name of the same function, or the formula is not written:
 // the names LibreOffice 26.8 answered #NAME? to in each spelling a file could give them.
+describe('an address outside a formula', () => {
+    test.each<[string, unknown]>([
+        ['.B2', { rect: [1, 1, 1, 1] }],
+        ['$Data.$B$2:.$C$9', { sheet: 'data', rect: [1, 1, 8, 2] }],
+        ["'Data'.C9:'Data'.B2", { sheet: 'data', rect: [1, 1, 8, 2] }],
+        ['Data.B2:C3', { sheet: 'data', rect: [1, 1, 2, 2] }],
+        ['Data.B:.B', { sheet: 'data', rect: [0, 1, 1_048_575, 1] }],
+        ['Gone.A1', { missing: 'Gone', rect: [0, 0, 0, 0] }],
+        ['Data.A1 Data.B2', null],
+        ["'file:///x.ods'#$Data.A1", null],
+        ['Data', null],
+        ['', null],
+    ])('%p', (address, cells) => {
+        const find = (name: string) => (name === 'Data' ? { id: 'data' } : undefined);
+        expect(parseOpenRange(address, find)).toEqual(cells);
+    });
+});
+
 describe('the names of functions', () => {
     const names = [...EXCEL_2007_FUNCTIONS, ...EXCEL_FUTURE_FUNCTIONS];
     const spelled = names.map((name): [string, string | null] => [name, file(`=${name}(1)`)]);

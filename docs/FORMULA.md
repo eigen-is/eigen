@@ -47,7 +47,7 @@ One lexer and one Pratt parser in `src/text/` read every spelling into the same 
 | Typed | `parseA1`, `printA1` | A1 as a person types it; a sheet name becomes an id |
 | Stored | `parseStored`, `printStored` | What a cell holds: offsets in R1C1, sheets by id, so `=Data!$B$2` is `=[id]!R2C2` |
 | File | `parseXlsx`, `printXlsx` | An xlsx `<f>`: A1 without the `=`, with Excel's prefixes |
-| OpenFormula | `parseOpenFormula`, `printOpenFormula` | An ods `table:formula`: `of:=SUM([.A1:.B2];[$Data.C3])` |
+| OpenFormula | `parseOpenFormula`, `printOpenFormula`, `parseOpenRange` | An ods `table:formula`: `of:=SUM([.A1:.B2];[$Data.C3])`, and an address alone: `$Data.A1:.B2` |
 
 The stored text is canonical: equal formulas print equal text. Text that does not parse is not refused. It is stored behind a second `=`, which no grammar reads as a formula, so it shows again exactly as typed and evaluates to `#ERROR!` (`storedText` in `src/text/typed.ts`).
 
