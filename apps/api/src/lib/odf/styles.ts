@@ -158,7 +158,8 @@ function levelOf(listStyle: XmlElement, level: number): XmlElement | undefined {
     return odfElements(listStyle).find((element) => odfAttr(element, 'text:level') === String(level));
 }
 
-function lookup(styles: readonly XmlElement[]): Lookup {
+// What these styles state, nearest first, for a caller that leaves some of a chain out.
+export function lookup(styles: readonly XmlElement[]): Lookup {
     // Most paragraphs of a file ask the same of a few styles.
     const answers = new Map<string, string | undefined>();
     return {
