@@ -6,7 +6,12 @@
 
 import { useMyReference } from '@workspace/lib/auth';
 import { withDrivePicks } from '@workspace/lib/chat';
-import { DEFAULT_CARD_COLOR, EIGEN_STICKIES_COLORS } from '@workspace/lib/constants';
+import {
+    DEFAULT_CARD_COLOR,
+    EIGEN_STICKIES_COLORS,
+    readableTextColor,
+    softMark,
+} from '@workspace/lib/constants/colors';
 import type { AttachmentDraft, ChatAttachment } from '@workspace/lib/types/chat';
 import type { CardFormPatch } from '@workspace/lib/types/comments';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
@@ -28,7 +33,7 @@ import { AttachmentDraftChips } from '../attachment/attachment-draft-chips';
 import { AssigneeChip } from '../comments/assignee-chip';
 import { AssigneePicker } from '../comments/assignee-picker';
 import { DrivePickerWithUpload } from '../drive/drive-picker-with-upload';
-import { ColorPicker } from '../media/color-picker';
+import { ColorSwatch } from '../media/color-swatch';
 
 type CardFormProps = {
     // Edit hands on only the changed fields, so an unchanged save writes nothing. Create always hands on a trimmed
@@ -192,13 +197,23 @@ export function CardForm({
                     <div className="flex min-w-0 flex-wrap items-center justify-between gap-4">
                         <div className="flex shrink-0 items-center gap-2">
                             <Label>Color</Label>
-                            <ColorPicker
-                                value={color}
-                                onChange={setColor}
-                                colors={EIGEN_STICKIES_COLORS}
-                                showReset={false}
-                                soft
-                            />
+                            {/* The strong dot of each color, as the filter shows it: the pale ones a card stores look
+                                alike in dark mode. */}
+                            <div className="flex gap-1">
+                                {EIGEN_STICKIES_COLORS[0].map((c) => (
+                                    <ColorSwatch
+                                        key={c.value}
+                                        title={c.name}
+                                        fill={softMark(c.value)}
+                                        selected={c.value === color}
+                                        aria-pressed={c.value === color}
+                                        checkColor={readableTextColor(softMark(c.value))}
+                                        onClick={() => setColor(c.value)}
+                                        // The field being typed in keeps the focus.
+                                        onMouseDown={(e) => e.preventDefault()}
+                                    />
+                                ))}
+                            </div>
                         </div>
                         {members && me && (
                             <div className="flex min-w-0 items-center gap-2">
