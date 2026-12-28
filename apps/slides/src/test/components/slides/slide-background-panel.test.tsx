@@ -17,6 +17,7 @@ const deck: VectorFrame[] = ['a', 'b', 'c'].map((id, i) => ({
     name: '',
     ...SLIDE_SIZES['16:9'],
     background: '',
+    notes: '',
 }));
 const red = { type: 'solid', color: '#ff0000' } as const;
 const painted = JSON.stringify(red);

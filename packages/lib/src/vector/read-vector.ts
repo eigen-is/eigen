@@ -14,6 +14,7 @@ import {
     clampNum,
     color,
     coord,
+    htmlField,
     isYMapLike,
     labelText,
     num,
@@ -114,6 +115,7 @@ function readFrames(framesMap: Y.Map<unknown>, size: Extent): VectorFrame[] {
             width: size.width,
             height: size.height,
             background: serializeBackgroundFill(parseBackgroundFill(str(value.get('background'), ''))),
+            notes: htmlField(value.get('notes')),
         });
     }
     return syncInvalidIndices(orderByFractionalIndex(frames));

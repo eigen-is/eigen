@@ -98,7 +98,7 @@ describe('a chart in the canvas exports', () => {
         const slide = { ...labelled, frameId: 'frame-1' };
         const deck: VectorScene = {
             elements: [slide],
-            frames: [{ id: 'frame-1', index: 'a0', name: '', background: '', ...SLIDE_SIZES['16:9'] }],
+            frames: [{ id: 'frame-1', index: 'a0', name: '', background: '', notes: '', ...SLIDE_SIZES['16:9'] }],
             meta: DEFAULT_SCENE_META,
         };
         const html = decode((await renderEigenslidesHtml(docOf(deck), 'html', 'Deck', async () => [])).data);
@@ -112,7 +112,7 @@ describe('a chart in the canvas exports', () => {
         const slide = chartElement(SLIDES_STYLE_DEFAULTS, { frameId: 'frame-1' });
         const deck: VectorScene = {
             elements: [slide],
-            frames: [{ id: 'frame-1', index: 'a0', name: '', background: '', ...SLIDE_SIZES['16:9'] }],
+            frames: [{ id: 'frame-1', index: 'a0', name: '', background: '', notes: '', ...SLIDE_SIZES['16:9'] }],
             meta: DEFAULT_SCENE_META,
         };
         const html = decode((await renderEigenslidesHtml(docOf(deck), 'html', 'Deck', async () => [])).data);

@@ -1,6 +1,6 @@
 // The slides editor: a deck drawn by the shared canvas engine in frame mode, one slide at a time.
 // The slide route mounts it for an open deck. It adds what the engine has no word for, such as the
-// slide rail, the phone's slide strip, present mode, page setup and the slide background panel.
+// slide rail, the phone's slide strip, present mode, page setup, the slide background and the speaker notes.
 
 import { useAuth } from '@workspace/lib/auth';
 import { useCopyToMediaFolder, useMediaResolver, useUploadFile } from '@workspace/lib/drive';
@@ -41,6 +41,7 @@ import { PageSetupDialog } from './page-setup-dialog';
 import { PresentMode, presentStep } from './present-mode';
 import { seedDeck } from './seed-deck';
 import { SlideBackgroundPanel } from './slide-background-panel';
+import { SlideNotesPanel } from './slide-notes-panel';
 import { SlidePanel, SlideStrip } from './slide-panel';
 import { slideView } from './slide-view';
 
@@ -399,17 +400,20 @@ export function SlideEditor({
                     emptyTitle="Slide"
                     emptySection={
                         frame ? (
-                            <SlideBackgroundPanel
-                                frames={doc.frames}
-                                frameId={frame.id}
-                                background={background}
-                                backgroundImageUrl={backgroundImageUrl}
-                                updateFrames={updateFrames}
-                                onUploadImage={uploadBackgroundImage}
-                                onPickImageFromDrive={(paths) => {
-                                    void pickBackgroundImage(paths);
-                                }}
-                            />
+                            <>
+                                <SlideBackgroundPanel
+                                    frames={doc.frames}
+                                    frameId={frame.id}
+                                    background={background}
+                                    backgroundImageUrl={backgroundImageUrl}
+                                    updateFrames={updateFrames}
+                                    onUploadImage={uploadBackgroundImage}
+                                    onPickImageFromDrive={(paths) => {
+                                        void pickBackgroundImage(paths);
+                                    }}
+                                />
+                                <SlideNotesPanel frame={frame} updateFrame={updateFrame} />
+                            </>
                         ) : null
                     }
                 />

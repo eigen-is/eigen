@@ -10,6 +10,7 @@ function frames(...ids: string[]): VectorFrame[] {
         name: '',
         ...SLIDE_SIZES['16:9'],
         background: '',
+        notes: '',
     }));
 }
 
