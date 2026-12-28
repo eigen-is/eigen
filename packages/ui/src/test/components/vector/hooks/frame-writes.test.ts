@@ -103,10 +103,13 @@ describe('frame writes', () => {
         expect(cloned[0].id).not.toBe('a');
     });
 
-    test('duplicateFrame copies the name and background, and clones keep their frame-relative spot', () => {
+    test('duplicateFrame copies the name, background and notes, and clones keep their frame-relative spot', () => {
         const { doc, ids } = docWithFrames(1);
         updateFramesInDoc(doc, [
-            { id: ids[0], fields: { name: 'Cover', background: '{"type":"solid","color":"#ffffff"}' } },
+            {
+                id: ids[0],
+                fields: { name: 'Cover', background: '{"type":"solid","color":"#ffffff"}', notes: 'Say hello' },
+            },
         ]);
         addElement(doc, 'a', ids[0], { x: 40, y: 60 });
         const copy = duplicateFrameInDoc(doc, ids[0]);
@@ -114,6 +117,7 @@ describe('frame writes', () => {
         const clone = scene.frames.find((f) => f.id === copy);
         expect(clone?.name).toBe('Cover');
         expect(clone?.background).toBe('{"type":"solid","color":"#ffffff"}');
+        expect(clone?.notes).toBe('Say hello');
         expect(scene.elements.find((el) => el.frameId === copy)).toMatchObject({ x: 40, y: 60 });
     });
 

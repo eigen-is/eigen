@@ -60,7 +60,7 @@ describe('sceneLayers', () => {
                 shape({ id: 'out', type: 'rectangle', frameId: 'f2' }),
                 shape({ id: 'loose', type: 'rectangle' }),
             ]),
-            frames: [{ id: 'f1', index: 'a0', name: '', width: 1920, height: 1080, background: '' }],
+            frames: [{ id: 'f1', index: 'a0', name: '', width: 1920, height: 1080, background: '', notes: '' }],
         };
         const layers = sceneLayers(framed, { frameId: 'f1' });
         expect(layers.map((l) => l.id)).toEqual(['in']);

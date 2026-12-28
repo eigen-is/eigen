@@ -15,7 +15,12 @@ import {
     TEN_INCH_SLIDE_WIDTH,
 } from '../../vector/frames';
 import { ELEMENT_FIELDS } from '../../vector/kinds';
-import { MAX_ARROW_LABEL_BYTES, MAX_ARROW_LABEL_LINES, MAX_HTML_DEPTH } from '../../vector/kinds/read-fields';
+import {
+    MAX_ARROW_LABEL_BYTES,
+    MAX_ARROW_LABEL_LINES,
+    MAX_HTML_BYTES,
+    MAX_HTML_DEPTH,
+} from '../../vector/kinds/read-fields';
 import { readVectorFromDoc } from '../../vector/read-vector';
 import { sceneToSvg } from '../../vector/scene-to-svg';
 import {
@@ -1098,6 +1103,7 @@ describe('readVectorFromDoc — the canvas model', () => {
                 width: 1920,
                 height: 1080,
                 background: '{"type":"solid","color":"#ffffff"}',
+                notes: '',
             },
         ]);
         expect(scene.elements[0]).toMatchObject({
@@ -1123,6 +1129,26 @@ describe('readVectorFromDoc — the canvas model', () => {
         const [frame] = readVectorFromDoc(doc).frames;
         expect(new TextEncoder().encode(frame.name).length).toBeLessThanOrEqual(MAX_ARROW_LABEL_BYTES);
         expect(frame.name).toBe('☃'.repeat(Math.floor(MAX_ARROW_LABEL_BYTES / 3)));
+    });
+
+    test.each([
+        ['no key', undefined, ''],
+        ['a forged number', 7, ''],
+        ['no text', '', ''],
+        [
+            'rich text',
+            '<p>Hi <strong>you</strong></p><p></p><p>go</p>',
+            '<p>Hi <strong>you</strong></p><p></p><p>go</p>',
+        ],
+        ['plain text', 'just words', 'just words'],
+        ['markup no editor writes', '<table><p>cell', '<p>cell</p>'],
+        ['more than the cap', '☃'.repeat(MAX_HTML_BYTES), '☃'.repeat(Math.floor(MAX_HTML_BYTES / 3))],
+    ])("a frame's notes stored as %s read as a text box's html", (_name, stored, read) => {
+        const doc = new Y.Doc();
+        writeFrame(doc, 'f1');
+        const frame = doc.getMap('frames').get('f1');
+        if (stored !== undefined && frame instanceof Y.Map) frame.set('notes', stored);
+        expect(readVectorFromDoc(doc).frames[0].notes === read).toBe(true);
     });
 
     test('a frameId whose frame is gone re-homes to the lowest-index frame', () => {

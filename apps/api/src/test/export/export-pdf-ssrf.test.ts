@@ -106,6 +106,14 @@ describe('export sanitize — SSRF surface', () => {
         expect(kept.at(-1)).toBe(empty);
     });
 
+    test("a slide's notes are filtered to the text box's tags", () => {
+        const scene = buildGoldenDeckScene();
+        const [frame] = scene.frames;
+        const notes = '<p>Say <a href="javascript:x">it</a></p><img src="http://169.254.169.254/">';
+        const kept = sanitizeSceneHtml({ ...scene, frames: [{ ...frame, notes }, frame] }).frames;
+        expect(kept).toEqual([{ ...frame, notes: '<p>Say <a>it</a></p>' }, frame]);
+    });
+
     test("a document's name can't close the <title> it stands in", () => {
         const html = exportHtmlDocument({ title: '</title><h1>x</h1>', css: '', body: '', cssFamilies: [] });
         expect(html).toContain('<title>&lt;/title&gt;&lt;h1&gt;x&lt;/h1&gt;</title>');

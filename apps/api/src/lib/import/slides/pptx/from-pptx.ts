@@ -13,6 +13,7 @@ import { fitSlide } from '../deck';
 import { deckSize } from '../elements';
 import { createInheritance } from './inherit';
 import { childOf, withWorkBudget } from './lookup';
+import { readNotes } from './notes';
 import type { DeckWalk } from './package';
 import { readPptxPackage } from './package';
 import { backgroundOf } from './paint';
@@ -64,7 +65,7 @@ function readDeck(bytes: Uint8Array, options: DeckOptions): ReadDeck {
         if (!part) return [];
         const slide = inheritance(part);
         const { elements, title } = readSlideShapes(deck, slide);
-        return [{ name: title, background: backgroundOf(slide, deck), elements }];
+        return [{ name: title, background: backgroundOf(slide, deck), notes: readNotes(deck, slide), elements }];
     });
 
     return { slides, media: files.media, warnings: losses.warnings(), page };

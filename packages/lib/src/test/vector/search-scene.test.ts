@@ -12,6 +12,7 @@ const frame = (id: string, index: string): VectorFrame => ({
     name: id,
     ...SLIDE_SIZES['16:9'],
     background: '',
+    notes: '',
 });
 
 const framed = (elements: VectorScene['elements'], frames: VectorFrame[]): VectorScene => ({
