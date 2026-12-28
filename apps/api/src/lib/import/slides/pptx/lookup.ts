@@ -1,5 +1,6 @@
 // The pptx reader's lookups into an element, each scan of many children done once, and the work budget a read
-// charges, so whatever a file repeats or keys a cache by costs the read no more than its cap.
+// charges, so whatever a file repeats or keys a cache by costs the read no more than its cap. An absent element holds
+// nothing and costs nothing, so lookups chain.
 
 import type { Budget } from '../../../core/budget';
 import { budget } from '../../../core/budget';
@@ -10,8 +11,7 @@ import { IMPORT_MESSAGES } from '../../messages';
 // Every lookup the reader makes into an element goes through here. An element of a layout, master, theme or the
 // presentation is looked into again for every slide, shape, paragraph and run that inherits it, and among its children
 // a file can put any number of junk elements: each element's children are scanned once, whatever is looked up later.
-// One of a few children is scanned each time instead, which costs no more than the index and keeps no memory. An absent
-// element holds nothing and costs nothing, so lookups chain.
+// One of a few children is scanned each time instead, which costs no more than the index and keeps no memory.
 const SCANNED_BELOW = 16;
 
 // What the read under way may still do, in children scanned, colors resolved, characters, shapes and charts read. The

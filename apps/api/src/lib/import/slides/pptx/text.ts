@@ -158,7 +158,7 @@ export function verticalTurnOf(source: TextSource, lost: Lost): number {
         .find((found) => xmlAttr(found, '', 'vert') !== undefined);
     const vert = xmlAttr(bodyPr, '', 'vert') ?? 'horz';
     const approximate = APPROXIMATE_TURNS.get(vert);
-    if (bodyPr && approximate !== undefined) {
+    if (approximate !== undefined) {
         lost('text-simplified');
         return approximate;
     }

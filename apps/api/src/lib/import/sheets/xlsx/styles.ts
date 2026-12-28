@@ -147,7 +147,7 @@ export function dxfLook(dxf: XmlElement | undefined, palette: ThemePalette): Rul
     const { fc, bl, it, un, cl } = fontLook(xmlChild(dxf, SML_NS, 'font'), palette);
     const pattern = xmlChild(xmlChild(dxf, SML_NS, 'fill'), SML_NS, 'patternFill');
     const color = (name: string) => resolveColor(xmlChild(pattern, SML_NS, name), palette);
-    const bg = pattern && xmlAttr(pattern, '', 'patternType') !== 'none' && (color('fgColor') ?? color('bgColor'));
+    const bg = xmlAttr(pattern, '', 'patternType') !== 'none' && (color('fgColor') ?? color('bgColor'));
     return {
         ...(fc && { fc }),
         ...(bg && { bg }),

@@ -4,7 +4,7 @@
 import { ERROR_LITERALS, serialAt } from '@workspace/formula/text';
 import type { CellContent } from '@workspace/lib/sheets/ops';
 
-// A number as a file writes one, such as 1E-7. Anything beside the number makes it a calculation.
+// A number as a file writes one, such as 1E-7.
 export const NUMBER_LITERAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 
 export const ERRORS: ReadonlySet<string> = new Set(ERROR_LITERALS);

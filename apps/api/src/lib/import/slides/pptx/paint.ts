@@ -270,8 +270,8 @@ export function strokeOf(lines: Lines, theme: SlideTheme, { scale }: Pick<DeckWa
     const ln = lines.lns.find((found) => fillIn(found) !== undefined);
     const fill = fillIn(ln);
     const reference = ln === lines.entry ? lines.reference : undefined;
-    const paint = fill && paintOf(fill, theme, { reference, lost });
-    if (fill && paint?.type === 'gradient') lost('fills-simplified');
+    const paint = paintOf(fill, theme, { reference, lost });
+    if (paint?.type === 'gradient') lost('fills-simplified');
     const color = paint?.type === 'gradient' ? paint.from : paint?.color;
     if (!color || color === TRANSPARENT_COLOR) return NO_STROKE;
     const width =
