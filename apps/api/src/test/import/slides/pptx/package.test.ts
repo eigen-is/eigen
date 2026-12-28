@@ -21,21 +21,15 @@ import {
     textBox,
     zipParts,
 } from '../../../fixtures/pptx';
+import { refusal } from '../../../fixtures/refusal';
 
 // The package walk: what a pptx must be to be read, and the parts a relationship may hand the reader.
 
 const OPTIONS = { maxMediaBytes: 35 * 1024 * 1024 };
 
-function refusal(bytes: Uint8Array): { status: number; message: string } {
-    try {
-        readPptx(bytes, OPTIONS);
-    } catch (error) {
-        if (error instanceof Error && 'status' in error && typeof error.status === 'number')
-            return { status: error.status, message: error.message };
-        throw error;
-    }
-    throw new Error('expected a refusal');
-}
+const INVALID: [number, string] = [400, 'Not a valid pptx file'];
+const TOO_LARGE: [number, string] = [413, 'This presentation is too large to import'];
+const refusalOf = (bytes: Uint8Array) => refusal(() => readPptx(bytes, OPTIONS));
 
 const text = (words: string) => sp({ xfrm: box(0, 0, 100, 100), txBox: true, text: para(words) });
 const htmlOf = (bytes: Uint8Array) =>
@@ -71,9 +65,10 @@ describe('a pptx package', () => {
             `${PML}.template.main+xml`,
             `${PML}.slideshow.main+xml`,
         ]) {
-            const refused = refusal(buildPptx({ slides: [{}], mainType: type }));
-            expect(refused.status).toBe(400);
-            expect(refused.message).toContain('.pptx');
+            expect(refusalOf(buildPptx({ slides: [{}], mainType: type }))).toEqual([
+                400,
+                'Only .pptx presentations can be imported. Save the file as a .pptx in PowerPoint and import it again.',
+            ]);
         }
     });
 
@@ -82,23 +77,21 @@ describe('a pptx package', () => {
             slides: [{}],
             mainType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml',
         });
-        expect(refusal(docx)).toEqual({ status: 400, message: 'Not a valid pptx file' });
+        expect(refusalOf(docx)).toEqual(INVALID);
         const parts = pptxParts({ slides: [{}] });
         delete parts['_rels/.rels'];
-        expect(refusal(zipParts(parts))).toEqual({ status: 400, message: 'Not a valid pptx file' });
-        expect(refusal(new TextEncoder().encode('not a zip'))).toEqual({
-            status: 400,
-            message: 'Not a valid pptx file',
-        });
+        expect(refusalOf(zipParts(parts))).toEqual(INVALID);
+        expect(refusalOf(new TextEncoder().encode('not a zip'))).toEqual(INVALID);
     });
 
     test('an encrypted package gets the password message', () => {
         const ole = new Uint8Array(4096);
         ole.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
         ole.set(Buffer.from('EncryptedPackage', 'utf16le'), 1024);
-        const refused = refusal(ole);
-        expect(refused.status).toBe(400);
-        expect(refused.message).toContain('password-protected');
+        expect(refusalOf(ole)).toEqual([
+            400,
+            'This presentation is password-protected. Remove the password in PowerPoint and import it again.',
+        ]);
     });
 
     test('a relationship reaches only a part of the type it names, inside ppt/', () => {
@@ -132,7 +125,7 @@ describe('a pptx package', () => {
         parts['ppt/slideLayouts/slideLayout1.xml'] = '<p:sldLayout';
         expect(htmlOf(zipParts(parts))).toEqual(['<p>stays</p>']);
         parts['ppt/slides/slide1.xml'] = '<p:sld';
-        expect(refusal(zipParts(parts))).toEqual({ status: 400, message: 'Not a valid pptx file' });
+        expect(refusalOf(zipParts(parts))).toEqual(INVALID);
     });
 
     test('pictures are only png, jpeg, gif and svg parts inside ppt/, never another part an image relationship names', () => {
@@ -168,28 +161,26 @@ describe('a pptx package', () => {
     });
 
     test(`every part it parses spends the package's one budget of ${MAX_PACKAGE_XML_BYTES} bytes and ${MAX_PACKAGE_XML_TAGS} tags`, () => {
-        const tooLarge = { status: 413, message: 'This presentation is too large to import' };
         const tagged = buildPptx({
             slides: [{ shapes: `<p:extLst>${'<a/>'.repeat(MAX_PACKAGE_XML_TAGS)}</p:extLst>` }],
         });
-        expect(refusal(tagged)).toEqual(tooLarge);
+        expect(refusalOf(tagged)).toEqual(TOO_LARGE);
         const padded = buildPptx({ slides: [{ shapes: ' '.repeat(MAX_PACKAGE_XML_BYTES) }] });
-        expect(refusal(padded)).toEqual(tooLarge);
+        expect(refusalOf(padded)).toEqual(TOO_LARGE);
         // Two slides each under the budget spend it together.
         const half = { shapes: ' '.repeat(MAX_PACKAGE_XML_BYTES / 2 + 1) };
-        expect(refusal(buildPptx({ slides: [half, half] }))).toEqual(tooLarge);
+        expect(refusalOf(buildPptx({ slides: [half, half] }))).toEqual(TOO_LARGE);
         // Under it, the same shapes read.
         expect(() => readPptxPackage(buildPptx({ slides: [{ shapes: '<a/>'.repeat(1000) }] }))).not.toThrow();
     });
 
     test('[Content_Types].xml and a chart part spend it too, refusing the file before anything is read from them', () => {
-        const tooLarge = { status: 413, message: 'This presentation is too large to import' };
         const parts = pptxParts({ slides: [{ shapes: text('types') }] });
         parts['[Content_Types].xml'] = String(parts['[Content_Types].xml']).replace(
             '</Types>',
             `${' '.repeat(MAX_PACKAGE_XML_BYTES)}</Types>`,
         );
-        expect(refusal(zipParts(parts))).toEqual(tooLarge);
+        expect(refusalOf(zipParts(parts))).toEqual(TOO_LARGE);
         // A chart part past the budget refuses the deck, not only its box: a damaged one costs only its box.
         const C = 'http://schemas.openxmlformats.org/drawingml/2006/chart';
         const chart = buildPptx({
@@ -204,7 +195,7 @@ describe('a pptx package', () => {
                 'ppt/charts/chart1.xml': `<c:chartSpace xmlns:c="${C}">${' '.repeat(MAX_PACKAGE_XML_BYTES)}</c:chartSpace>`,
             },
         });
-        expect(refusal(chart)).toEqual(tooLarge);
+        expect(refusalOf(chart)).toEqual(TOO_LARGE);
     });
 
     test('a part a relationship names as the wrong kind is still read as its own kind for another', () => {
@@ -252,7 +243,7 @@ describe('a pptx package', () => {
             types: diagram.types,
             files: diagram.files,
         });
-        expect(refusal(bytes)).toEqual({ status: 413, message: 'This presentation is too large to import' });
+        expect(refusalOf(bytes)).toEqual(TOO_LARGE);
     });
 
     test('the relationship types match by their last segment, as a Strict package spells them', () => {
