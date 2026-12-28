@@ -189,13 +189,19 @@ describe('charts', () => {
         expect(warnings).toEqual([{ code: 'objects-dropped', count: 1 }]);
     });
 
-    test('one large object in many frames is charged for each, and those past the budget are left out', () => {
-        const spread = 'table:number-rows-repeated="2000"';
-        const wide = chartTable(row(cell('')) + row(cell(1, 'table:number-columns-repeated="60"'), spread));
-        const parts = chartParts(chartContent({ plot: series(), table: wide }));
-        const { doc, warnings } = readParts({ body: p(frame(object)).repeat(200), ...parts });
-        const charts = JSON.stringify(doc.toJSON()).split('"type":"chart"').length - 1;
-        expect(charts).toBeGreaterThan(5);
-        expect(warnings).toEqual([{ code: 'charts-dropped', count: 200 - charts }]);
+    test('one object in many frames is a chart in each, and more copies than a doc holds refuse it', () => {
+        const labels = Array.from({ length: 250 }, () => row(cell('a'.repeat(200)))).join('');
+        const parts = chartParts(chartContent({ plot: series(), table: chartTable(row(cell('')) + labels) }));
+        const { doc, warnings } = readParts({ body: p(frame(object)).repeat(100), ...parts });
+        expect(JSON.stringify(doc.toJSON()).split('"type":"chart"').length - 1).toBe(100);
+        expect(warnings).toEqual([]);
+        expect(() => readParts({ body: p(frame(object)).repeat(600), ...parts })).toThrow('too large');
+    });
+
+    test('one that costs more than the read has left leaves a line, and the doc comes in', () => {
+        const parts = chartParts(chartContent({ title: '<text:s text:c="2000000000"/>' }));
+        const { shape, warnings } = read(p(`a${frame(object)}`), parts);
+        expect(shape).toBe('p[a] p[Chart not imported]');
+        expect(warnings).toEqual([{ code: 'charts-dropped', count: 1 }]);
     });
 });

@@ -114,11 +114,9 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
         }
         requireSheets(sheets, invalid);
         placeCharts(objects, {
-            charts: odfCharts(pkg),
-            sheetId: (name) => findSheet(name)?.id,
+            charts: odfCharts(pkg, { data: { ranges: (name) => findSheet(name)?.id }, work: reads.elements }),
             spend: reads.elements.spend,
             charge,
-            spaces,
             lost: losses.lost,
         });
         return { sheets, formulas: [...texts.keys()], media: [], warnings: losses.warnings() };

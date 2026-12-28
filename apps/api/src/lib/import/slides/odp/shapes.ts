@@ -35,7 +35,6 @@ import type { Stroke } from '../elements';
 import { addElement, droppedBox, lineBetween, NO_FILL, NO_STROKE, pathsOf, pieBetween } from '../elements';
 import type { GeometryPath } from '../geometry';
 import { arcCurves, geometriesOf, inBox, subpathPen } from '../geometry';
-import { frameChart } from './chart';
 import { customGeometry } from './custom-geometry';
 import type { DeckWalk, Decoration } from './package';
 import { isUndisplayed } from './package';
@@ -434,8 +433,9 @@ function readFrame(walk: Walk, frame: XmlElement): void {
     const images = odfChildren(frame, 'draw:image');
     if (held) {
         const href = odfAttr(held, 'xlink:href');
-        const isChart = walk.deck.pkg.charts.isChart(href);
-        const chart = isChart ? frameChart(walk.deck, href) : undefined;
+        const { charts } = walk.deck.pkg;
+        const isChart = charts.isChart(href);
+        const chart = isChart ? charts.read(href, 1 / walk.deck.scale) : undefined;
         if (chart && 'parts' in chart) {
             if (chart.simplified) walk.deck.lost('charts-simplified', frame);
             push(walk, { type: 'chart', ...placed.box, ...chart.look, ...chart.parts });

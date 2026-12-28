@@ -3,7 +3,7 @@ import type { ChartPresetName, ChartSpec } from '@workspace/lib/types/chart';
 import { budget } from '../../lib/core/budget';
 import { parseXml } from '../../lib/core/xml';
 import type { ZipWriteEntry } from '../../lib/core/zip';
-import type { OdfChart } from '../../lib/odf/odf-chart';
+import type { OdfCharts } from '../../lib/odf/odf-chart';
 import { CHART_MEDIA_TYPE, odfCharts } from '../../lib/odf/odf-chart';
 import { present } from '../wait-test-helpers';
 import { axesOf } from './chart-parts';
@@ -11,8 +11,6 @@ import { XMLNS } from './odf';
 
 // OpenDocument charts for the suites: objects built part by part as another program or a hostile hand would write them,
 // and one opened as each format's reader opens it.
-
-export const spaces = (most = 10_000) => budget(most, 'too many spaces');
 
 // The manifest entry that says a folder holds a chart.
 export const chartEntry = (folder = 'Object 1/') =>
@@ -25,14 +23,24 @@ export const chartFile = (content: string, folder = 'Object 1'): ZipWriteEntry =
     data: content,
 });
 
-// A chart object's content.xml as a package's `Object 1` holds it.
-export function openChart(content: string): OdfChart {
+type ReadOptions = Partial<Parameters<typeof odfCharts>[1]> & { styles?: string };
+
+// A package whose `Object 1` is a chart with this content.xml.
+export function chartPackage(
+    content: string,
+    { data = 'table', work = budget(10_000_000, 'too much work'), styles = '' }: ReadOptions = {},
+): OdfCharts {
     const parts = new Map([
         ['META-INF/manifest.xml', manifestPart(chartEntry())],
         ['Object 1/content.xml', content],
+        ['Object 1/styles.xml', styles],
     ]);
-    const charts = odfCharts({ part: (path) => parseXml(parts.get(path) ?? '') ?? undefined });
-    return present(charts.open('./Object 1'), 'the chart');
+    return odfCharts({ part: (path) => parseXml(parts.get(path) ?? '') ?? undefined }, { data, work });
+}
+
+// That chart as a box of so many points per px shows it.
+export function readObject(content: string, { ptPerPx = 0.75, ...options }: ReadOptions & { ptPerPx?: number } = {}) {
+    return present(chartPackage(content, options).read('./Object 1', ptPerPx), 'the chart');
 }
 
 export type ChartParts = {

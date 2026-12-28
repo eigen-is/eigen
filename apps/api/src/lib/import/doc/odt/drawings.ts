@@ -3,14 +3,12 @@
 // such as a formula, is left out and counted.
 
 import type { JSONContent } from '@tiptap/core';
-import { CHART_DEFAULT_SIZE, CHART_MAX_SIDE, newChartSpecParts } from '@workspace/lib/charts';
+import { CHART_DEFAULT_SIZE, CHART_MAX_SIDE } from '@workspace/lib/charts';
 import { ptToPx, pxToPt } from '@workspace/lib/docs/eigendoc';
 import { CHART_NOT_IMPORTED, droppedChart } from '../../../charts/file-chart';
 import type { XmlElement } from '../../../core/xml';
 import { xmlElements, xmlTrimmedText } from '../../../core/xml';
 import { odfAttr, odfChild, odfChildren, odfName, readLength } from '../../../odf/odf';
-import type { OdfChart } from '../../../odf/odf-chart';
-import { readChart, readChartLook } from '../../../odf/odf-chart';
 import { packagePath } from '../../../odf/package';
 import { IMAGE_TYPES, PICTURE_NOT_IMPORTED } from '../../media';
 import { odfMediaPart } from '../../odf-media';
@@ -39,7 +37,7 @@ export function readDrawing(
     if (embedded) {
         const href = odfAttr(embedded, 'xlink:href');
         if (reader.charts.isChart(href)) {
-            readChartFrame(reader, drawing, reader.charts.open(href), into, after);
+            readChartFrame(reader, drawing, href, into, after);
             return;
         }
         reader.lost('objects-dropped');
@@ -63,7 +61,7 @@ export function readDrawing(
 function readChartFrame(
     reader: Reader,
     frame: XmlElement,
-    chart: OdfChart | undefined,
+    href: string | undefined,
     into: JSONContent[],
     after: Block[],
 ): void {
@@ -75,19 +73,14 @@ function readChartFrame(
         width: Math.max(1, Math.round(drawn.width * scale)),
         height: Math.max(1, Math.round(drawn.height * scale)),
     };
-    const ptPerPx = pxToPt(drawn.width) / size.width;
-    const read =
-        chart && reader.spaces.spend(chart.cost)
-            ? readChart(chart, { data: 'table', ptPerPx, spaces: reader.spaces })
-            : undefined;
-    if (chart && read && 'spec' in read) {
-        if (read.simplified) reader.lost('charts-simplified');
-        const attrs = { ...newChartSpecParts(read.spec), ...readChartLook(chart, ptPerPx), ...size };
-        into.push({ type: 'chart', attrs });
+    const chart = reader.charts.read(href, pxToPt(drawn.width) / size.width);
+    if (chart && 'parts' in chart) {
+        if (chart.simplified) reader.lost('charts-simplified');
+        into.push({ type: 'chart', attrs: { ...chart.parts, ...chart.look, ...size } });
         return;
     }
     reader.lost('charts-dropped');
-    leaveLine(read && 'unsupported' in read ? droppedChart(read.unsupported) : [CHART_NOT_IMPORTED], after);
+    leaveLine(chart ? droppedChart(chart.unsupported) : [CHART_NOT_IMPORTED], after);
 }
 
 // A frame may hold one picture in several formats, best first, such as an SVG and its PNG: the first Eigen keeps. One

@@ -32,6 +32,7 @@ export function readOdt(buffer: Buffer, options: ReadOptions): ReadDoc {
         if (!text) throw new ApiError(400, messages.invalid);
         const losses = lossCounter();
         const files = importMedia('odt', pkg.readMedia, options.maxMediaBytes, LAST_MARK.halfTurn);
+        const spaces = budget(MAX_DOC_TEXT, messages.tooLarge);
         const blocks = readFlow(
             {
                 zip: pkg.zip,
@@ -43,9 +44,9 @@ export function readOdt(buffer: Buffer, options: ReadOptions): ReadDoc {
                 counts: listCounts(),
                 roleOf: oncePer(styleRole),
                 listLevel: oncePer(readListLevel),
-                charts: odfCharts(pkg),
+                charts: odfCharts(pkg, { data: 'table', work: spaces }),
                 columnPx: Math.floor(pageColumnWidth(pagePx(DEFAULT_PAGE_SETUP))),
-                spaces: budget(MAX_DOC_TEXT, messages.tooLarge),
+                spaces,
                 repeats: budget(MAX_DOC_WEIGHT, messages.tooLarge),
                 publicOrigin: options.publicOrigin,
                 lost: losses.lost,

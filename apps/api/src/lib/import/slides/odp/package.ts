@@ -67,7 +67,7 @@ const DEFAULT_SLIDE = { width: 793.7, height: 595.3 };
 // A slide's side is an inch at least, as in PowerPoint.
 const MIN_SIDE_PT = 72;
 
-export function readOdpPackage(bytes: Uint8Array): OdpPackage {
+export function readOdpPackage(bytes: Uint8Array, work: Budget): OdpPackage {
     const messages = IMPORT_MESSAGES.odp;
     const pkg = openPackage(bytes, ODP_MIME, messages);
     const content = pkg.part('content.xml');
@@ -105,7 +105,7 @@ export function readOdpPackage(bytes: Uint8Array): OdpPackage {
         onHiddenLayer: (shape) => hidden.has(odfAttr(shape, 'draw:layer') ?? 'layout'),
         slide: slideSize(common, pages[0] && masterOf(pages[0])),
         declared: (kind, name) => declarations.get(`${kind} ${name}`),
-        charts: odfCharts(pkg),
+        charts: odfCharts(pkg, { data: 'table', work }),
     };
 }
 

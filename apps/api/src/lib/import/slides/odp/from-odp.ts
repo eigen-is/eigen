@@ -21,7 +21,8 @@ const MAX_ODP_WORK = 20_000_000;
 export function readOdp(bytes: Uint8Array, options: DeckOptions): ReadDeck {
     try {
         const messages = IMPORT_MESSAGES.odp;
-        const pkg = readOdpPackage(bytes);
+        const work = budget(MAX_ODP_WORK, messages.tooLarge);
+        const pkg = readOdpPackage(bytes, work);
         const { page, ...fit } = fitSlide(pkg.slide.width, pkg.slide.height, 1, options.deck);
         const files = importMedia('odp', pkg.readMedia, options.maxMediaBytes, LAST_MARK.quarterTurn);
         const losses = lossCounter();
@@ -31,7 +32,7 @@ export function readOdp(bytes: Uint8Array, options: DeckOptions): ReadDeck {
             ...fit,
             ...deckSize(messages.tooLarge),
             slideWidth: page.slideWidth,
-            work: budget(MAX_ODP_WORK, messages.tooLarge),
+            work,
             decorations: new Map(),
             picture: (part) => {
                 const name = files.name(part);

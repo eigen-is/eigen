@@ -1,7 +1,7 @@
 // Reads an OpenDocument chart, an object with a content.xml of its own in an odt, an ods or an odp, as a ChartSpec and
-// the look the chart writer maps onto it. Each format's importer calls it for the charts its frames show. A chart the
-// spec can't draw as the file draws it is never read as a different chart: it is no spec, with its title and kind for
-// the caller to show instead. The writer shares this module's tables of OpenDocument's names.
+// the look the chart writer maps onto it. Each format's importer opens a file's charts with odfCharts and asks for the
+// one each frame shows. A chart the spec can't draw as the file draws it is never read as a different chart: it is no
+// spec, with its title and kind for the caller to show instead. The writer shares this module's tables of names.
 
 import { numberDisplay } from '@workspace/formula/format';
 import { parseA1Range } from '@workspace/formula/text';
@@ -11,6 +11,7 @@ import {
     FLAT_CHART_LOOK,
     MAX_CHART_POINTS,
     MAX_CHART_SERIES,
+    newChartSpecParts,
 } from '@workspace/lib/charts';
 import type {
     CellRangeRef,
@@ -23,9 +24,10 @@ import type {
     LegendPosition,
 } from '@workspace/lib/types/chart';
 import { solidFill, TRANSPARENT_COLOR } from '@workspace/lib/vector';
-import type { ChartRead, FileChart, FileSeries, FileValueAxis } from '../charts/file-chart';
+import type { ChartPartRead, ChartRead, FileChart, FileSeries, FileValueAxis } from '../charts/file-chart';
 import { seriesWidths, specOf } from '../charts/file-chart';
 import type { Budget } from '../core/budget';
+import { budget } from '../core/budget';
 import type { XmlElement } from '../core/xml';
 import { xmlElements } from '../core/xml';
 import type { XmlPackage } from '../core/xml-package';
@@ -44,14 +46,8 @@ import { readText, readTextColor, readTextProperties } from './text';
 // follow, such as one over two sheets, brings in the table's numbers inline: those show, but follow no cell.
 type ChartSource = 'table' | { ranges: (sheetName: string) => string | undefined };
 
-// A chart as its object holds it, with the resolver of that object's own styles and the code of each number format in
-// it, read once however many frames show the chart. `cost` is what a format charges before each read of it.
-export type OdfChart = {
-    root: XmlElement;
-    styles: OdfStyles;
-    codeOf: ReturnType<typeof numberFormats>;
-    cost: number;
-};
+// What every chart of a file is read with. A chart spends its cost from `work` before it is read.
+type ChartReadOptions = { data: ChartSource; work: Pick<Budget, 'spend'> };
 
 // ── Tables the writer shares ────────────────────────────────────────────────────────────────────────────────────
 
@@ -82,33 +78,43 @@ export const BLANKS_BY_NAME: ReadonlyMap<string, ChartBlanks> = new Map<string, 
 
 // ── Finding and weighing a chart ────────────────────────────────────────────────────────────────────────────────
 
+// Its title and its kind, for one Eigen can't draw.
+type Refused = Extract<ChartRead, { unsupported: unknown }>;
+
 export type OdfCharts = {
     // Whether the object a draw:object links is a chart, which only the manifest says.
     isChart(href: string | undefined): boolean;
-    // The chart a link names, opened once however many frames show it. A missing or damaged one is undefined. An object
-    // inside it is never opened.
-    open(href: string | undefined): OdfChart | undefined;
+    // The chart a link names, in a box of so many points per px. None when it is missing or damaged, or costs more than
+    // the reader has left. It is read once however many frames show it, so a line's own width is the one the first
+    // frame gives it, and only the look follows each frame's size.
+    read(
+        href: string | undefined,
+        ptPerPx: number,
+    ): (ChartPartRead & { look: ReturnType<LookAt> }) | Refused | undefined;
 };
 
-export function odfCharts(pkg: Pick<XmlPackage, 'part'>): OdfCharts {
+export function odfCharts(pkg: Pick<XmlPackage, 'part'>, options: ChartReadOptions): OdfCharts {
     const manifest = optional(() => pkg.part('META-INF/manifest.xml'));
     const folders = new Set(
         (manifest ? odfChildren(manifest, 'manifest:file-entry') : [])
             .filter((entry) => odfAttr(entry, 'manifest:media-type') === CHART_MEDIA_TYPE)
             .map((entry) => folderOf(odfAttr(entry, 'manifest:full-path'))),
     );
-    const opened = new Map<string, OdfChart | undefined>();
+    const charts = new Map<string, ReturnType<typeof openChart>>();
     const isChart = (href: string | undefined) => {
         const folder = folderOf(href);
         return folder !== undefined && folders.has(folder);
     };
     return {
         isChart,
-        open: (href) => {
+        read: (href, ptPerPx) => {
             const folder = folderOf(href);
             if (folder === undefined || !isChart(href)) return undefined;
-            if (!opened.has(folder)) opened.set(folder, openChart(pkg, folder));
-            return opened.get(folder);
+            if (!charts.has(folder)) charts.set(folder, openChart(pkg, folder, ptPerPx, options));
+            const chart = charts.get(folder);
+            if (!chart || 'unsupported' in chart) return chart;
+            const { lookAt, ...read } = chart;
+            return { ...read, look: lookAt(ptPerPx) };
         },
     };
 }
@@ -117,15 +123,30 @@ function folderOf(href: string | undefined): string | undefined {
     return packagePath(href)?.replace(/\/$/, '');
 }
 
-function openChart(pkg: Pick<XmlPackage, 'part'>, folder: string): OdfChart | undefined {
+// The look in the px of a box, from its points per px.
+type LookAt = (ptPerPx: number) => Omit<ChartLook, 'seed'>;
+
+function openChart(
+    pkg: Pick<XmlPackage, 'part'>,
+    folder: string,
+    ptPerPx: number,
+    { data, work }: ChartReadOptions,
+): (ChartPartRead & { lookAt: LookAt }) | Refused | undefined {
     const content = optional(() => pkg.part(`${folder}/content.xml`));
     const body = content && odfChild(content, 'office:body');
     const holder = body && odfChild(body, 'office:chart');
     const root = holder && odfChild(holder, 'chart:chart');
     if (!root) return undefined;
     const common = optional(() => pkg.part(`${folder}/styles.xml`));
-    const styles = odfStyles(content, common);
-    return { root, styles, codeOf: numberFormats(styles.dataStyle), cost: chartCost(root) };
+    if (!work.spend(chartCost(root, common ? [content, common] : [content]))) return undefined;
+    const parts = partsOf(root, odfStyles(content, common));
+    const read = readChart(parts, data, ptPerPx);
+    if (!('spec' in read)) return read;
+    return {
+        parts: newChartSpecParts(read.spec),
+        simplified: read.simplified,
+        lookAt: readChartPartLook(parts),
+    };
 }
 
 // A chart's own table is read this far: the names or the categories, and the most points or series a chart has. A
@@ -133,20 +154,22 @@ function openChart(pkg: Pick<XmlPackage, 'part'>, folder: string): OdfChart | un
 const MAX_TABLE_ROWS = MAX_CHART_POINTS + 1;
 const MAX_TABLE_COLUMNS = 2 * MAX_CHART_SERIES + 1;
 
-// The work of a chart's elements, the cells its table's repeats make, the points its repeats color, and for every series
-// and the categories as many cells as one may name, since a range spans columns too. readText charges the paragraphs.
-function chartCost(root: XmlElement): number {
+// The work of the object's elements and characters, its styles' too, the cells its table's repeats make, the points its
+// repeats color, and for every series and the categories as many cells as one may name, since a range spans columns too.
+function chartCost(root: XmlElement, objectParts: XmlElement[]): number {
     let work = 0;
     let series = 0;
     let points = 0;
-    const open = [root];
+    const open = [...objectParts];
     for (let element = open.pop(); element; element = open.pop()) {
         const name = odfName(element);
-        if (name === 'text:p') continue;
         work += elementWork(element);
         if (name === 'chart:series') series++;
         if (name === 'chart:data-point') points += repeatsOf(element, 'chart:repeated', MAX_CHART_POINTS);
-        for (const found of xmlElements(element)) open.push(found);
+        if (name === 'text:s') work += readCount(odfAttr(element, 'text:c'));
+        for (const child of element.children)
+            if (typeof child === 'string') work += child.length;
+            else if ('attributes' in child) open.push(child);
     }
     let rows = 0;
     let cells = 0;
@@ -181,28 +204,23 @@ function tooLarge(): never {
     throw TOO_LARGE;
 }
 
-// `ptPerPx` is the points per px of the chart's box, which its line widths are read at, and `spaces` is charged for its
-// texts as they are read.
-type ChartReadOptions = { data: ChartSource; ptPerPx: number; spaces: Budget };
-
 // Reads the chart as a spec, or as unsupported. Range data that can't be followed is read again from the chart's table.
-export function readChart(chart: OdfChart, options: ChartReadOptions): ChartRead {
-    const parts = partsOf(chart);
-    const title = titleOf(chart.root, chart.styles, options.spaces);
+function readChart(parts: Parts, data: ChartSource, ptPerPx: number): ChartRead {
+    const title = titleOf(parts.root, parts.styles);
     try {
-        const spec = specOf({ ...fileChart(parts, options), title });
+        const spec = specOf({ ...fileChart(parts, data, ptPerPx), title });
         // The spec is built within the caps on what each part holds, so a spec that doesn't parse holds too much.
         return spec ? { spec, simplified: overlapsColumns(parts) } : tooLarge();
     } catch (error) {
         if (error !== UNSUPPORTED && error !== TOO_LARGE) throw error;
-        if (options.data !== 'table') return readChart(chart, { ...options, data: 'table' });
+        if (data !== 'table') return readChart(parts, 'table', ptPerPx);
         // A chart refused for its size names no kind, so its line doesn't read as a kind Eigen can't draw.
         return { unsupported: { title, name: error === TOO_LARGE ? '' : chartName(parts) } };
     }
 }
 
 // The chart's facts but its title, or a refusal where the spec can't draw them.
-function fileChart(parts: Parts, { data, ptPerPx, spaces }: ChartReadOptions): Omit<FileChart, 'title'> {
+function fileChart(parts: Parts, data: ChartSource, ptPerPx: number): Omit<FileChart, 'title'> {
     const { root, axes, series, plot } = parts;
     if (series.length > MAX_CHART_SERIES) tooLarge();
     const type = typeOf(parts);
@@ -217,7 +235,7 @@ function fileChart(parts: Parts, { data, ptPerPx, spaces }: ChartReadOptions): O
         const axis = axes[id];
         const grids = axis ? odfChildren(axis.element, 'chart:grid') : [];
         return {
-            title: titleOf(axis?.element, parts.styles, spaces),
+            title: titleOf(axis?.element, parts.styles),
             // One without an element isn't drawn. One nothing draws on, as a pie's, keeps a new chart's.
             visible: pie || isShown(axis) || !series.some((item) => item.axis === id),
             gridlines:
@@ -238,7 +256,7 @@ function fileChart(parts: Parts, { data, ptPerPx, spaces }: ChartReadOptions): O
         fontFamily: chartFont(parts),
         legend: legend ? (LEGEND_BY_POSITION.get(odfAttr(legend, 'chart:legend-position') ?? '') ?? 'right') : 'none',
         x: {
-            title: titleOf(axes.x?.element, parts.styles, spaces),
+            title: titleOf(axes.x?.element, parts.styles),
             visible: pie || isShown(axes.x),
             reversed: !pie && runsBack(axes.x),
         },
@@ -247,7 +265,7 @@ function fileChart(parts: Parts, { data, ptPerPx, spaces }: ChartReadOptions): O
         stackings: new Map([type, ...series.flatMap((item) => item.type ?? [])].map((drawn) => [drawn, stacking])),
         series: series.map((item, i) => fileSeries(parts, item, i, ptPerPx)),
         slices: pie && series.length > 0 ? slicesOf(parts, series[0]) : new Map(),
-        data: data === 'table' ? tableData(parts, spaces) : rangeData(parts, data.ranges),
+        data: data === 'table' ? tableData(parts) : rangeData(parts, data.ranges),
     };
 }
 
@@ -266,7 +284,10 @@ type Series = {
     axis: ChartValueAxisId;
 };
 
-type Parts = Omit<OdfChart, 'cost'> & {
+type Parts = {
+    root: XmlElement;
+    styles: OdfStyles;
+    codeOf: ReturnType<typeof numberFormats>;
     chain: StyleChain;
     // The kind the file gives the chart, such as bar or ring, and those of its series, which may each state their own.
     kind: string;
@@ -282,7 +303,7 @@ const chartLook =
     (name) =>
         chain.property('style:chart-properties', name);
 
-function partsOf({ root, styles, codeOf }: OdfChart): Parts {
+function partsOf(root: XmlElement, styles: OdfStyles): Parts {
     const chainOf = (element: XmlElement) => styles.chain('chart', odfAttr(element, 'chart:style-name'));
     const chain = chainOf(root);
     const plotArea = odfChild(root, 'chart:plot-area');
@@ -312,7 +333,7 @@ function partsOf({ root, styles, codeOf }: OdfChart): Parts {
     return {
         root,
         styles,
-        codeOf,
+        codeOf: numberFormats(styles.dataStyle),
         chain,
         kind,
         kinds: [...new Set(elements.map((element) => kindOf(element) ?? kind))],
@@ -384,6 +405,7 @@ function fileSeries(parts: Parts, item: Series, index: number, ptPerPx: number):
     const line = type === 'line';
     const { kind, color } = readFill((...names) => chain.property(GRAPHIC, ...names), styles);
     const stroke = readStroke(chain, styles, 'solid');
+    const width = seriesWidth(chain, type, styles);
     const drawn = chain.property(GRAPHIC, 'svg:stroke-color') === undefined ? undefined : stroke?.color;
     return {
         id: seriesId(index),
@@ -391,7 +413,7 @@ function fileSeries(parts: Parts, item: Series, index: number, ptPerPx: number):
         axis,
         // A line's is its own, or that of its markers when it is hidden. An unfilled mark shows its outline's.
         color: (line && stroke) || kind === 'none' ? drawn : color,
-        widthPx: seriesPx(chain, type, styles, ptPerPx),
+        widthPx: width && pxOf(width, ptPerPx),
         unfilled: kind === 'none',
         smooth: line && /spline/.test(look('chart:interpolation') ?? ''),
         marked: line && (look('chart:symbol-type') ?? 'none') !== 'none',
@@ -479,7 +501,7 @@ function tableRows(table: XmlElement): XmlElement[] {
 // The numbers the chart keeps itself. An address in its table says which cells a series has. LibreOffice leaves the
 // addresses of the sheet a chart was copied from, and lays the table out by the order of the series, as a chart that
 // states none has it too.
-function tableData(parts: Parts, spaces: Budget): ChartSpec['data'] {
+function tableData(parts: Parts): ChartSpec['data'] {
     const { root, series } = parts;
     const table = readTable(root);
     if (table.length === 0 && series.length > 0) unsupported();
@@ -505,7 +527,7 @@ function tableData(parts: Parts, spaces: Budget): ChartSpec['data'] {
     const labelOf = ({ element, value }: Cell): string => {
         const known = element && labels.get(element);
         if (!element || known !== undefined) return known ?? '';
-        const read = value === null ? textOf(element, parts.styles, spaces) : numberDisplay(value, format);
+        const read = value === null ? textOf(element, parts.styles) : numberDisplay(value, format);
         labels.set(element, chartLabel(read));
         return chartLabel(read);
     };
@@ -616,22 +638,25 @@ function refOf(address: string | undefined, sheetId: SheetId): CellRangeRef | nu
 
 // ── Texts ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
+// A chart's cost holds its texts, so reading them charges nothing more.
+const PAID = budget(Number.POSITIVE_INFINITY, '');
+
 // The text of a title or a cell on one line. A cell with labels in levels lists them, the innermost last.
-function textOf(holder: XmlElement | undefined, styles: OdfStyles, spaces: Budget): string {
+function textOf(holder: XmlElement | undefined, styles: OdfStyles): string {
     if (!holder) return '';
     const list = odfChild(holder, 'text:list');
     const item = list && odfChildren(list, 'text:list-item').at(-1);
     return odfChildren(item ?? holder, 'text:p')
         .map((paragraph) =>
-            readText(paragraph, styles, spaces)
+            readText(paragraph, styles, PAID)
                 .map((piece) => (piece.kind === 'text' ? piece.text : ' '))
                 .join(''),
         )
         .join(' ');
 }
 
-function titleOf(owner: XmlElement | undefined, styles: OdfStyles, spaces: Budget): string {
-    return chartLabel(textOf(owner && odfChild(owner, 'chart:title'), styles, spaces).trim());
+function titleOf(owner: XmlElement | undefined, styles: OdfStyles): string {
+    return chartLabel(textOf(owner && odfChild(owner, 'chart:title'), styles).trim());
 }
 
 // The first of the chart's and its parts' styles to state a font or a color, as Eigen has one of each for the chart.
@@ -691,67 +716,69 @@ function chartName({ kind, kinds, plot }: Parts): string {
 const AUTOMATIC_FILL = '#ffffff';
 
 // The look writeChart maps onto the object, read back from where the writer puts it, and flat where no object can say,
-// such as a sketch.
-export function readChartLook(chart: OdfChart, ptPerPx: number): Omit<ChartLook, 'seed'> {
-    const parts = partsOf(chart);
+// such as a sketch. Its widths are in the px of each box that shows the chart.
+function readChartPartLook(parts: Parts): LookAt {
     const { styles, chain, axes, series, kind } = parts;
-    const strokeOf = (owner: StyleChain, fallback: 'solid' | 'none' = 'solid') => {
+    const lineOf = (owner: StyleChain, fallback: 'solid' | 'none' = 'solid') => {
         const stroke = readStroke(owner, styles, fallback);
-        return { color: stroke?.color ?? TRANSPARENT_COLOR, width: strokePx(owner, stroke, ptPerPx) ?? 0 };
+        return { color: stroke?.color ?? TRANSPARENT_COLOR, width: lineWidth(owner, stroke) ?? 0 };
     };
     const background = readFill((...names) => chain.property(GRAPHIC, ...names), styles);
-    const border = strokeOf(chain, 'none');
+    const fill = solidFill(background.kind === 'none' ? TRANSPARENT_COLOR : (background.color ?? AUTOMATIC_FILL));
+    const border = lineOf(chain, 'none');
     // A pie draws no axes, so theirs say nothing.
     const x = kind === 'circle' ? undefined : axes.x;
     const grid = axes.y && odfChild(axes.y.element, 'chart:grid');
-    let axis = x && strokeOf(x.chain);
+    let axis = x && lineOf(x.chain);
     if (axis?.color === TRANSPARENT_COLOR && grid)
-        axis = strokeOf(styles.chain('chart', odfAttr(grid, 'chart:style-name')));
-    const axisWidth = axis?.width ?? FLAT_CHART_LOOK.axisWidth;
+        axis = lineOf(styles.chain('chart', odfAttr(grid, 'chart:style-name')));
     const [color] = textChains(parts).flatMap((owner) => readTextColor(owner) ?? []);
     // A line series is its line, so its fill says nothing about that of bars.
     const filled = series.find(({ type }) => type !== 'line');
     const unfilled =
-        filled?.chain.property(GRAPHIC, 'draw:fill') === 'none' && strokeOf(filled.chain).color !== TRANSPARENT_COLOR;
-    const widths = seriesWidths(
-        series.map(({ type, chain: own }) => ({ type, widthPx: seriesPx(own, type, styles, ptPerPx) })),
-    );
-    return {
-        fill: solidFill(background.kind === 'none' ? TRANSPARENT_COLOR : (background.color ?? AUTOMATIC_FILL)),
-        strokeColor: border.color,
-        strokeWidth: border.width,
-        strokeStyle: FLAT_CHART_LOOK.strokeStyle,
-        corners: FLAT_CHART_LOOK.corners,
-        roughness: FLAT_CHART_LOOK.roughness,
-        color: color?.toLowerCase() ?? FLAT_CHART_LOOK.color,
-        axisColor: axis?.color ?? FLAT_CHART_LOOK.axisColor,
-        axisWidth,
-        axisStyle: FLAT_CHART_LOOK.axisStyle,
-        seriesFillStyle: unfilled ? 'none' : 'solid',
-        seriesStrokeWidth: widths.look ?? axisWidth,
+        filled?.chain.property(GRAPHIC, 'draw:fill') === 'none' && lineOf(filled.chain).color !== TRANSPARENT_COLOR;
+    const drawn = series.map(({ type, chain: own }) => ({ type, width: seriesWidth(own, type, styles) }));
+    return (ptPerPx) => {
+        const axisWidth = axis ? pxOf(axis.width, ptPerPx) : FLAT_CHART_LOOK.axisWidth;
+        const widths = seriesWidths(drawn.map(({ type, width }) => ({ type, widthPx: width && pxOf(width, ptPerPx) })));
+        return {
+            fill,
+            strokeColor: border.color,
+            strokeWidth: pxOf(border.width, ptPerPx),
+            strokeStyle: FLAT_CHART_LOOK.strokeStyle,
+            corners: FLAT_CHART_LOOK.corners,
+            roughness: FLAT_CHART_LOOK.roughness,
+            color: color?.toLowerCase() ?? FLAT_CHART_LOOK.color,
+            axisColor: axis?.color ?? FLAT_CHART_LOOK.axisColor,
+            axisWidth,
+            axisStyle: FLAT_CHART_LOOK.axisStyle,
+            seriesFillStyle: unfilled ? 'none' : 'solid',
+            seriesStrokeWidth: widths.look ?? axisWidth,
+        };
     };
-}
-
-// A line's width, 0 for a hidden one, or the outline's of anything else.
-function seriesPx(
-    chain: StyleChain,
-    type: ChartType | undefined,
-    styles: OdfStyles,
-    ptPerPx: number,
-): number | undefined {
-    const stroke = readStroke(chain, styles, 'solid');
-    return type === 'line' && !stroke ? 0 : strokePx(chain, stroke, ptPerPx);
 }
 
 // ── Elements ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const GRAPHIC = 'style:graphic-properties';
 
-// A line's width in the px of the chart's box, to a hundredth. LibreOffice draws one of no width as a hairline.
-function strokePx(chain: StyleChain, stroke: OdfStroke | undefined, ptPerPx: number): number | undefined {
+// A line's width in points. LibreOffice draws one of no width as a hairline.
+type LineWidth = number | 'hairline';
+
+function lineWidth(chain: StyleChain, stroke: OdfStroke | undefined): LineWidth | undefined {
     const width = stroke ? stroke.widthPt : readLength(chain.property(GRAPHIC, 'svg:stroke-width'));
-    if (width === undefined) return undefined;
-    return stroke && width === 0 ? 1 : Math.round((width / ptPerPx) * 100) / 100;
+    return stroke && width === 0 ? 'hairline' : width;
+}
+
+// A line's width, 0 for a hidden one, or the outline's of anything else.
+function seriesWidth(chain: StyleChain, type: ChartType | undefined, styles: OdfStyles): LineWidth | undefined {
+    const stroke = readStroke(chain, styles, 'solid');
+    return type === 'line' && !stroke ? 0 : lineWidth(chain, stroke);
+}
+
+// In the px of the chart's box, to a hundredth.
+function pxOf(width: LineWidth, ptPerPx: number): number {
+    return width === 'hairline' ? 1 : Math.round((width / ptPerPx) * 100) / 100;
 }
 
 // NaN and INF, which a schema's double may be, are no number.

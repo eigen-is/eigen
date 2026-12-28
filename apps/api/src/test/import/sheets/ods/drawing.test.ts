@@ -105,14 +105,17 @@ describe('a chart of an ods', () => {
         expect([charts, losses]).toEqual([[[]], []]);
     });
 
-    test('that many frames show is charged for each, and those past the budget are left out', () => {
-        const wide = chartTable(
-            chartRow(chartCell('')) +
-                chartRow(chartCell(1, 'table:number-columns-repeated="60"'), 'table:number-rows-repeated="2000"'),
-        );
-        const body = table(shapes(frame().repeat(300)) + row(float(1)), 'Data');
-        const { charts, losses } = read(body, chart(series(), wide));
-        expect(charts[0].length).toBeGreaterThan(20);
-        expect(losses).toEqual([`charts-dropped ${300 - charts[0].length}`]);
+    test('that many frames show is a chart in each', () => {
+        const labels = Array.from({ length: 250 }, () => chartRow(chartCell('a'.repeat(200)))).join('');
+        const body = table(shapes(frame().repeat(100)) + row(float(1)), 'Data');
+        const { charts, losses } = read(body, chart(series(), chartTable(chartRow(chartCell('')) + labels)));
+        expect(charts[0]).toHaveLength(100);
+        expect(losses).toEqual([]);
+    });
+
+    test('that costs more than the read has left is left out, and the workbook comes in', () => {
+        const content = chartContent({ title: '<text:s text:c="2000000000"/>' });
+        const { charts, losses } = read(table(shapes(frame().repeat(3)) + row(float(1)), 'Data'), content);
+        expect([charts, losses]).toEqual([[[]], ['charts-dropped 3']]);
     });
 });

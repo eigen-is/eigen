@@ -43,15 +43,20 @@ test('columns on two axes over each other are counted as drawn simpler', () => {
     expect(warnings).toEqual([{ code: 'charts-simplified', count: 1 }]);
 });
 
-test('one large object in many frames is charged for each, and those past the budget are left out', () => {
-    const wide = chartTable(
-        row(cell('')) + row(cell(1, 'table:number-columns-repeated="60"'), 'table:number-rows-repeated="2000"'),
-    );
+test('one object in many frames is a chart in each, and more copies than a deck holds refuse it', () => {
+    const labels = Array.from({ length: 250 }, () => row(cell('a'.repeat(200)))).join('');
+    const parts = chartParts(chartContent({ plot: series(), table: chartTable(row(cell('')) + labels) }));
+    const { slides, warnings } = readParts({ ...parts, shapes: frame.repeat(100) });
+    expect(slides[0].elements.filter(({ type }) => type === 'chart')).toHaveLength(100);
+    expect(warnings).toEqual([]);
+    expect(() => readParts({ ...parts, shapes: frame.repeat(600) })).toThrow('too large');
+});
+
+test('a chart that costs more than the read has left leaves a box in each frame', () => {
     const { slides, warnings } = readParts({
-        ...chartParts(chartContent({ plot: series(), table: wide })),
-        shapes: frame.repeat(300),
+        ...chartParts(chartContent({ title: '<text:s text:c="2000000000"/>' })),
+        shapes: frame.repeat(3),
     });
-    const charts = slides[0].elements.filter(({ type }) => type === 'chart').length;
-    expect(charts).toBeGreaterThan(20);
-    expect(warnings).toEqual([{ code: 'charts-dropped', count: 300 - charts }]);
+    expect(slides[0].elements.map(({ type }) => type)).toEqual(['rectangle', 'rectangle', 'rectangle']);
+    expect(warnings).toEqual([{ code: 'charts-dropped', count: 3 }]);
 });

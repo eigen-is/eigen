@@ -1,11 +1,16 @@
 import { describe, expect, test } from 'bun:test';
-import { chartColor, DEFAULT_CHART_SERIES_STYLE, FLAT_CHART_LOOK, parseChartSpec } from '@workspace/lib/charts';
+import {
+    chartColor,
+    DEFAULT_CHART_SERIES_STYLE,
+    FLAT_CHART_LOOK,
+    parseChartSpec,
+    readChartSpec,
+} from '@workspace/lib/charts';
 import type { CellRangeRef, ChartLook, ChartSeriesStyle, ChartSpec, ChartType } from '@workspace/lib/types/chart';
 import { CHART_STACKINGS } from '@workspace/lib/types/chart';
 import { serializeFill, solidFill, TRANSPARENT_COLOR } from '@workspace/lib/vector';
-import { readChart, readChartLook } from '../../lib/odf/odf-chart';
 import { isChartSimplified, writeChart } from '../../lib/odf/odf-chart-writer';
-import { fileSample, openChart, spaces } from '../fixtures/odf-charts';
+import { fileSample, readObject } from '../fixtures/odf-charts';
 import { present } from '../wait-test-helpers';
 
 const FRAME = { width: 600, height: 371, ptPerPx: 0.75 };
@@ -51,11 +56,13 @@ function xmlOf(spec: ChartSpec, look = FLAT_CHART_LOOK): string {
 
 function back(spec: ChartSpec) {
     const ranges = (name: string) => [...NAMES].find(([, written]) => written === name)?.[0];
-    return readChart(openChart(xmlOf(spec)), {
-        data: spec.data.source === 'inline' ? 'table' : { ranges },
-        ptPerPx: FRAME.ptPerPx,
-        spaces: spaces(),
-    });
+    return specIn(xmlOf(spec), spec.data.source === 'inline' ? 'table' : { ranges });
+}
+
+function specIn(xml: string, data: NonNullable<Parameters<typeof readObject>[1]>['data']) {
+    const read = readObject(xml, { data });
+    if (!('parts' in read)) throw new Error(`refused as ${read.unsupported.name}`);
+    return { spec: present(readChartSpec(read.parts).spec, 'the spec'), simplified: read.simplified };
 }
 
 // Each through the parser, as a stored one is.
@@ -196,8 +203,7 @@ describe('writeChart', () => {
                 ],
             },
         });
-        const read = back(spec);
-        expect('spec' in read && read.spec.data).toEqual({
+        expect(back(spec).spec.data).toEqual({
             source: 'inline',
             categories: ['North  ', ' a & <b>', ''],
             series: [
@@ -214,12 +220,8 @@ describe('writeChart', () => {
             frame: FRAME,
             ranges: (id) => (id === 's1' ? 'Data' : undefined),
         });
-        const read = readChart(openChart(xml), {
-            data: { ranges: () => 's1' },
-            ptPerPx: FRAME.ptPerPx,
-            spaces: spaces(),
-        });
-        expect('spec' in read && read.spec.data.series[1]).toMatchObject({ name: 'Plan & "more"', values: null });
+        const { spec: read } = specIn(xml, { ranges: () => 's1' });
+        expect(read.data.series[1]).toMatchObject({ name: 'Plan & "more"', values: null });
         expect(xml).not.toContain('table:table');
     });
 
@@ -231,8 +233,7 @@ describe('writeChart', () => {
 });
 
 describe('the look', () => {
-    const lookOf = (type: ChartType, look: ChartLook) =>
-        readChartLook(openChart(xmlOf(fileSample(type), look)), FRAME.ptPerPx);
+    const lookOf = (type: ChartType, look: ChartLook) => readObject(xmlOf(fileSample(type), look));
     const own: ChartLook = {
         ...FLAT_CHART_LOOK,
         fill: solidFill('#ffeedd80'),
@@ -252,7 +253,7 @@ describe('the look', () => {
         ['solid with a width no bar draws', { ...own, seriesFillStyle: 'solid' as const }],
     ])('%s reads back as itself', (_, look) => {
         const { seed: _seed, ...rest } = look;
-        expect(lookOf('column', look)).toEqual(rest);
+        expect(lookOf('column', look)).toMatchObject({ look: rest });
     });
 });
 
