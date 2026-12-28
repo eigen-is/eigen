@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { Calendar, File, Mail, UsersRound } from 'lucide-react';
+import { Calendar, File, FileText, Mail, Presentation, Sheet, UsersRound } from 'lucide-react';
+import { DOCX_MIME, ODP_MIME, ODS_MIME, ODT_MIME, PPTX_MIME, XLSX_MIME } from '../../constants/mime';
 import { getFileIconComponent, getFilePresentation } from '../../core/file-presentation';
 import { EML_MIME, ICS_MIME } from '../../types/file-kinds';
 
@@ -59,4 +60,16 @@ describe('an app format carries its app icon and color', () => {
             label: 'application/octet-stream',
         });
     });
+});
+
+test.each([
+    ['report.docx', DOCX_MIME, FileText],
+    ['report.odt', ODT_MIME, FileText],
+    ['budget.xlsx', XLSX_MIME, Sheet],
+    ['budget.ods', ODS_MIME, Sheet],
+    ['budget.csv', 'text/csv', Sheet],
+    ['pitch.pptx', PPTX_MIME, Presentation],
+    ['pitch.odp', ODP_MIME, Presentation],
+])('%s has the icon of Docs, Sheets or Slides', (name, mime, icon) => {
+    expect(getFileIconComponent(mime, 'file', name)).toBe(icon);
 });

@@ -16,6 +16,7 @@ import {
     FileVideo,
     Folder,
     Presentation,
+    Sheet,
 } from 'lucide-react';
 import { DOCX_MIME, ODP_MIME, ODS_MIME, ODT_MIME, PPTX_MIME, XLSX_MIME } from '../constants/mime';
 import type { DrivePathType } from '../types';
@@ -83,8 +84,8 @@ export function getFileIconComponent(mimeType: string, type: string, name: strin
     if (mimeType === 'application/pdf') return FileType;
     if (ARCHIVE_MIMES.has(mimeType)) return FileArchive;
     if (CODE_MIMES.has(mimeType) || mimeType.includes('code')) return FileCode;
+    if (SPREADSHEET_MIMES.has(mimeType)) return Sheet;
     if (mimeType.startsWith('text/') || mimeType === 'application/rtf') return FileText;
-    if (SPREADSHEET_MIMES.has(mimeType)) return FileText;
     if (PRESENTATION_MIMES.has(mimeType)) return Presentation;
     if (WORD_MIMES.has(mimeType)) return FileText;
     if (EXECUTABLE_MIMES.has(mimeType)) return FileCog;
