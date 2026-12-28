@@ -87,6 +87,8 @@ describe('pictures', () => {
     test.each([
         ['at the right', 'style:horizontal-pos="right"', '', 'p[<right 96x48>Acme]'],
         ['centered', 'style:horizontal-pos="center"', '', 'p[<center 96x48>Acme]'],
+        ['over the text', 'style:wrap="run-through" style:horizontal-pos="right"', '', 'p[<right 96x48>Acme]'],
+        ['with text beside it', 'style:wrap="left" style:horizontal-pos="right"', '', 'p[<right 96x48>Acme]'],
         ['by a length, in the left half', 'style:horizontal-pos="from-left"', 'svg:x="7cm"', 'p[<left 96x48>Acme]'],
         ['by a length, in the right half', 'style:horizontal-pos="from-left"', 'svg:x="8cm"', 'p[<right 96x48>Acme]'],
         [
@@ -102,6 +104,11 @@ describe('pictures', () => {
         expect(read.shape).toBe(shape);
         expect(read.media).toHaveLength(1);
         expect(read.warnings).toEqual([{ code: 'band-images-unanchored', count: 1 }]);
+    });
+
+    test('a text box is its text, after the line', () => {
+        const box = `<draw:frame svg:width="1in"><draw:text-box>${p('b')}</draw:text-box></draw:frame>`;
+        expect(readHeader(p(`a${box}`)).shape).toBe('p[a] p[b]');
     });
 
     test('one in the line stays, and one behind the text goes', () => {

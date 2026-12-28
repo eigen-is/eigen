@@ -14,8 +14,8 @@ import type { OdfPackage } from '../../../odf/package';
 import { openPackage } from '../../../odf/package';
 import type { OdfStyles } from '../../../odf/styles';
 import { odfStyles } from '../../../odf/styles';
-import type { MediaPart } from '../../media';
 import { IMPORT_MESSAGES } from '../../messages';
+import type { odfPictures } from '../../odf-media';
 import type { DeckWalkBase } from '../deck';
 import { MAX_SLIDES } from '../deck';
 
@@ -42,8 +42,7 @@ export type DeckWalk = DeckWalkBase & {
     pkg: OdpPackage;
     // Each master's in order, copied onto every slide that shows it: once for the light slides and once for the dark.
     decorations: Map<string, Decoration[]>;
-    // A picture part as the deck keeps it, with the size it has by itself, in points; none when its bytes don't read.
-    picture(part: MediaPart): { name: string; natural: { width: number; height: number } | undefined } | undefined;
+    picture: ReturnType<typeof odfPictures>;
 };
 
 // The largest of 326 real decks, of 180,000 drawings and formulas, takes over a third of it.

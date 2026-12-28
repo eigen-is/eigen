@@ -137,8 +137,11 @@ export function shapeOf(node: JSONContent): string {
                 attrs['colspan'] === 1 && attrs['rowspan'] === 1 ? '' : `${attrs['colspan']}x${attrs['rowspan']}`;
             return `${node.type === 'tableHeader' ? 'th' : 'td'}${spans}[${inner}]`;
         }
-        case 'figure':
-            return `<${attrs['alignment']} ${attrs['width'] ?? '?'}x${attrs['height'] ?? '?'}${attrs['alt'] ? ` ${attrs['alt']}` : ''}>`;
+        case 'figure': {
+            const { layout, alignment, width, height, alt, caption } = attrs;
+            const place = layout && layout !== 'block' ? layout : alignment;
+            return `<${place} ${width ?? '?'}x${height ?? '?'}${alt ? ` ${alt}` : ''}${caption ? ` "${caption}"` : ''}>`;
+        }
         default:
             return `${node.type}[${inner}]`;
     }

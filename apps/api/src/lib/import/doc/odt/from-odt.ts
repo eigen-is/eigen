@@ -14,12 +14,14 @@ import { lossCounter } from '../../../document/transform/protocol';
 import { odfChild, odfElements } from '../../../odf/odf';
 import { openPackage } from '../../../odf/package';
 import { odfStyles } from '../../../odf/styles';
-import { importMedia } from '../../media';
+import { IMAGE_TYPES, importMedia } from '../../media';
 import { IMPORT_MESSAGES, importError } from '../../messages';
+import { odfPictures } from '../../odf-media';
 import { LAST_MARK } from '../../upright-jpeg';
 import type { ReadDoc, ReadOptions } from '../blocks';
 import { bandBlocks, checkedBands, checkedDoc, MAX_DOC_WEIGHT, shownMedia, weighBlocks } from '../blocks';
-import { listCounts } from './numbering';
+import { placeAnchors } from '../figures';
+import { LIST_LEVELS, listCounts } from './numbering';
 import { isPageless, readPage } from './package';
 import type { Reader } from './paragraphs';
 import { readFlow } from './paragraphs';
@@ -48,7 +50,7 @@ export function readOdt(buffer: Buffer, options: ReadOptions): ReadDoc {
             pkg,
             styles,
             normal,
-            files,
+            picture: odfPictures(pkg.zip, files, IMAGE_TYPES),
             counts: listCounts(),
             outline: listCounts()(undefined),
             page,
@@ -58,15 +60,16 @@ export function readOdt(buffer: Buffer, options: ReadOptions): ReadDoc {
             lost: losses.lost,
         };
         const flow = { tables: 0, flows: 0, room: undefined };
-        const blocks = readFlow(reader, odfElements(text), { ...flow, story: 'body' });
+        const read = readFlow(reader, odfElements(text), { ...flow, story: 'body' });
+        const blocks = placeAnchors(read, normal.style, LIST_LEVELS);
         // The styles of a header stand beside it in styles.xml, and its lists count on their own.
         const bandStyles = stylesPart && odfStyles(stylesPart, stylesPart);
         // One that both the first page and the others show is read once, and each copy weighed.
-        const read = new Map<XmlElement, JSONContent[]>();
+        const shared = new Map<XmlElement, JSONContent[]>();
         const bandContent = BAND_ROOTS.flatMap((root): [BandRoot, JSONContent[]][] => {
             const element = bandElements[root];
             if (!element || !bandStyles) return [];
-            const known = read.get(element);
+            const known = shared.get(element);
             if (known) return [[root, known]];
             const own: Reader = {
                 ...reader,
@@ -76,7 +79,7 @@ export function readOdt(buffer: Buffer, options: ReadOptions): ReadDoc {
             };
             const band = readFlow(own, odfElements(element), { ...flow, story: 'band' });
             const kept = bandBlocks(band, losses.lost);
-            read.set(element, kept);
+            shared.set(element, kept);
             return [[root, kept]];
         });
         weighBlocks([...blocks, ...bandContent.flatMap(([, band]) => band)], messages.tooLarge);

@@ -35,6 +35,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 ### Changed
 
 - **Spreadsheets after the update (breaking)** — a spreadsheet converts to a new format once someone opens it, and an older Eigen then shows it as unreadable. A recent edit from before the update that touched a rule or a link is lost whole, its cell changes too, also in an older version you restore
+- **Chats on S3 storage (breaking)** — an older Eigen can't open a chat or comment thread that someone opened after the update, until you update again. No message is lost
 - **No Eigen password with SSO (breaking)** — a member's SSO sign-in removes their Eigen password and 2FA. The update does so for members who already use SSO, and signs them out. Delete an unused sign-in provider first, or its members need a password reset. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Speed** — big workbooks, long chats, big folders in Drive, big drawings, long decks and long docs are smoother to work in, long docs also while others type. Mail and Drive build up in fewer steps, and menus open at once, without a fade
 - **Previews in Drive** — the details beside the list no longer go blank between two files. In Quick preview, an arrow key shows the next photo sooner, and seeks in a film or sound you clicked
@@ -67,6 +68,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Arrows in PowerPoint files** — a freely drawn line with an arrowhead keeps it at the right end in Slides, where it could move to the other end
 - **Text boxes from Word files** — white text on a dark box stays white, where it could turn dark and unreadable. Boxes in older files keep a fill or outline stored as a color name, such as black. Thanks to [Volkan Tuncay](https://github.com/volkan-creator)
 - **Quotes in Word files** — a heading, title, caption, code block or ticked task inside a quote in Docs is italic in the exported Word file, in the quote's gray where it has no color of its own
+- **Code in no known language** — a code block in Docs such as `npm install` keeps its text in a Word, PDF or HTML download and in Drive's preview, where it could come out empty. So could the preview of a short file such as `.gitignore`
 - **Long tables in a PDF** — in a PDF or a printout from Docs, a table's header row repeats at the top of every page
 - **Typing in Sheets** — what you type in a cell is saved when you go to another tab before pressing Enter, sort or insert rows from a menu, or when its row or column is hidden. It could be lost or land in another cell
 - **Working together in Sheets** — when someone inserts or deletes rows or columns, the cell you type in, your selection and what you copied stay on their own cells. Your text could land in another cell

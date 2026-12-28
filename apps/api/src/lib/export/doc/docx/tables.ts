@@ -3,7 +3,7 @@
 
 import type { JSONContent } from '@tiptap/core';
 import { CELL_BORDER_SIDES, readBorder } from '@workspace/lib/docs/eigendoc';
-import { CELL_BORDER, TABLE_CELL_PADDING, TABLE_MARGIN } from '../../../document/looks';
+import { CELL_BORDER, TABLE_CELL_PADDING, TABLE_MARGIN, TWIPS_PER_PX } from '../../../document/looks';
 import {
     BORDER_EIGHTHS_PER_PX,
     BORDER_SIDES,
@@ -11,7 +11,6 @@ import {
     MAX_TABLE_COLUMNS,
     NO_STORED_WIDTH,
     STYLE_NAMES,
-    TWIPS_PER_PX,
     WORD_BORDER_STYLES,
 } from '../../../ooxml/wordml';
 import type { GridCell } from '../table-grid';

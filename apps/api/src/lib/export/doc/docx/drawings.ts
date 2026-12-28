@@ -12,18 +12,16 @@ import { escapeXml } from '@workspace/lib/xml';
 import {
     anchorIndentPx,
     anchorPaddingPx,
-    BODY,
-    boxSide,
-    cssPt,
     FIGURE_MARGIN,
     SINGLE_LINE,
+    TWIPS_PER_PX,
     twips,
+    wrapGap,
 } from '../../../document/looks';
-import { proseValue } from '../../../document/prose-css';
 import { blipXml, cropXml, xfrmAttributes } from '../../../ooxml/drawingml';
 import { EMU_PER_PX, PIC_NS, pxToEmu } from '../../../ooxml/ooxml';
 import { chartGraphicXml } from '../../../ooxml/ooxml-chart-writer';
-import { BORDER_SIDES, EMU_PER_TWIP, TWIPS_PER_PX } from '../../../ooxml/wordml';
+import { BORDER_SIDES, EMU_PER_TWIP } from '../../../ooxml/wordml';
 import type { PackageImage } from '../../export-image';
 import { addOfficeChart } from '../../office-chart';
 import { figureMediaKey } from '../pasted-media';
@@ -54,9 +52,9 @@ type Drawn = {
 // Where an anchored drawing sits: in front of or behind the text, in EMU from the text column and from the top of its
 // paragraph's first line, or wrapped by the text on one side of the column, at its paragraph's top, with the gap the
 // text keeps from it in EMU.
-export type Placement = { x: number; y: number; behind: boolean } | { side: 'left' | 'right'; fromText: Gap };
-
-type Gap = { top: number; right: number; bottom: number; left: number };
+export type Placement =
+    | { x: number; y: number; behind: boolean }
+    | { side: 'left' | 'right'; fromText: ReturnType<typeof wrapGap> };
 
 // Word stacks anchors by relativeHeight. Eigen draws each layer in document order, and the drawing ids follow it.
 const RELATIVE_HEIGHT = 251658240;
@@ -162,14 +160,6 @@ export function positionedPlacement(frame: FigureFrameAttrs, textblock: JSONCont
     const nested = context.depth > 0 || context.quotes > 0;
     const y = (frame.offsetY ?? 0) - anchorPaddingPx(textblock, nested, context.pkg.normal);
     return { x: pxToEmu(x), y: pxToEmu(y), behind: frame.layout === 'behind' };
-}
-
-// The gap the text keeps from a frame wrapped on `side`, per edge, in the unit `fromPt` converts to. It is the
-// stylesheet's float margin, as the HTML draws it.
-export function wrapGap(side: 'left' | 'right', fromPt: (pt: number) => number): Gap {
-    const float = proseValue(`.eigen-prose .figure[data-layout="wrap-${side}"]`, 'margin');
-    const edge = (name: 'top' | 'right' | 'bottom' | 'left') => fromPt(cssPt(boxSide(float, name), BODY.sizePt));
-    return { top: edge('top'), right: edge('right'), bottom: edge('bottom'), left: edge('left') };
 }
 
 // The picture or chart a figure draws: as wide as its width up to `cap` px, else its natural width up to `room`, and as

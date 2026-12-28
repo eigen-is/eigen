@@ -9,7 +9,6 @@ import type { NormalStyle, PageSetup } from '@workspace/lib/docs/eigendoc';
 import {
     flattenNestedStories,
     MAX_HEADING_LEVEL,
-    PROSE_TEXTBLOCKS,
     pageColumnWidth,
     pagePx,
     pageTwips,
@@ -31,6 +30,7 @@ import {
     QUOTE_LOOK,
     SINGLE_LINE,
     TASK_DONE_LOOK,
+    TWIPS_PER_PX,
 } from '../../../document/looks';
 import type { Lost } from '../../../document/transform/protocol';
 import type { DrawingTheme } from '../../../ooxml/drawingml';
@@ -44,7 +44,6 @@ import {
     NO_TOC_ENTRIES,
     NOTE_SEPARATORS,
     STYLE_NAMES,
-    TWIPS_PER_PX,
     textAlignOf,
     tocLevel,
 } from '../../../ooxml/wordml';
@@ -52,10 +51,12 @@ import type { MediaFiles } from '../../media';
 import { IMPORT_MESSAGES } from '../../messages';
 import { MAX_INLINE_NODES } from '../blocks';
 import { isFill, isLightNeutral, markColor } from '../colors';
+import { isFigureOnly, isWhitespace, placeAnchors } from '../figures';
 import { dropOwn, isBodySizedRun } from '../marks';
 import { openingCheckbox, trimStart } from '../tasks';
+import { storyParagraphs } from '../text-boxes';
 import type { Item, ParagraphItem } from './assemble';
-import { buildBlocks, isFigureOnly, isWhitespace, paraOf, placeAnchors } from './assemble';
+import { buildBlocks, paraOf } from './assemble';
 import type { DocxChart } from './drawings';
 import type { FontTable, Theme } from './fonts';
 import { byFace, fontMark, isMonospaceFont, latinFace, readFontTable, readTheme } from './fonts';
@@ -218,7 +219,7 @@ export function readDocument(reader: Reader): JSONContent[] {
     // A table of contents the file never ends would take the rest of the doc with it.
     const items = [...readBlocks(reader, xmlElements(body), scope), ...abandonToc(reader)];
     for (const toc of reader.tocs) toc.node.attrs = tableOfContentsAttrs(reader, toc);
-    return placeAnchors(buildBlocks(items), reader.normal);
+    return placeAnchors(buildBlocks(items), reader.normal, LIST_LEVELS);
 }
 
 // A header or footer part's blocks, read as the body's are, through the part's own relationships, its lists counting
@@ -291,15 +292,6 @@ export function readNote(reader: Reader, type: 'footnote' | 'endnote', id: strin
         }).content ?? [];
     reader.notes.set(key, { content, weight: weightOf(content) });
     return content;
-}
-
-// A note or a text box holds paragraphs: a heading's or a code block's text is one, and a list's, a quote's or a table's
-// paragraphs are its own. A rule or a break holds none.
-export function storyParagraphs(block: JSONContent): JSONContent[] {
-    if (block.type === 'paragraph') return [block];
-    if (PROSE_TEXTBLOCKS.includes(block.type ?? '') || block.type === 'codeBlock')
-        return [{ type: 'paragraph', ...(block.content && { content: block.content }) }];
-    return (block.content ?? []).flatMap(storyParagraphs);
 }
 
 function weightOf(nodes: JSONContent[]): number {
@@ -664,7 +656,7 @@ function paragraphItems(
         if (label && index === 0) para.labelled = true;
         // A framed paragraph holding only an image or a chart is a wrapped figure.
         if (props.frame) para.frame = props.frame;
-        if (props.frame && isFigureOnly(para)) {
+        if (props.frame && isFigureOnly(para.inlines)) {
             for (const node of content)
                 if (node.attrs && !node.attrs['layout']) node.attrs['layout'] = `wrap-${props.frame}`;
         }

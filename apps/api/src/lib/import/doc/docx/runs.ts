@@ -21,7 +21,7 @@ import { isFill, isLightNeutral } from '../colors';
 import type { Link } from '../links';
 import { linkTo } from '../links';
 import type { Marks } from '../marks';
-import { LINK_LOOKS, LINK_STYLE_COLORS, lookMarks, textColor } from '../marks';
+import { isSmallPrint, LINK_LOOKS, LINK_STYLE_COLORS, lookMarks, textColor } from '../marks';
 import type { Item, ParagraphItem } from './assemble';
 import { readDrawing, readVml } from './drawings';
 import { byFace, fontMark, isMonospaceFont, symbolOf } from './fonts';
@@ -381,10 +381,6 @@ export function pushText(
     }
 }
 
-// Small print is at most this share of the body size, so the writer's 9 pt in 11 is small and a body style a point
-// smaller is still body text: a line of it may be a figure's caption.
-const SMALL_PRINT = 0.85;
-
 // Word resolves a run's look from the defaults, the table style, the paragraph style, the character style and the
 // run itself, the toggles of the two styles flipping each other. A look the paragraph's node already draws is no mark.
 function marksOf(
@@ -427,7 +423,7 @@ function marksOf(
 
     const isSmall = (complex: boolean) => {
         const size = complex ? props.sizeCs : props.size;
-        return size !== undefined && size <= SMALL_PRINT * (complex ? reader.bodySizeCs : reader.bodySize);
+        return size !== undefined && isSmallPrint(size, complex ? reader.bodySizeCs : reader.bodySize);
     };
     // The docx's body draws at the doc's body size, and a heading, a title or a note at its own. So only a size apart
     // from the one its node draws is a mark.

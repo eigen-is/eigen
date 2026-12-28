@@ -3,14 +3,15 @@
 // closes before one in an item and goes on after it, the rest of that item in a list header, which draws no number.
 
 import type { JSONContent } from '@tiptap/core';
-import { twipsToPt } from '@workspace/lib/docs/eigendoc';
+import type { FigureLayout } from '@workspace/lib/docs/eigendoc';
+import { figurePlacement, isFigureFrameNode, readFigureFrameAttrs, twipsToPt } from '@workspace/lib/docs/eigendoc';
 import { readIntIn } from '@workspace/lib/guards';
 import { BLOCK_MARGINS, CHECKBOX_GLYPHS, LIST_LEVEL, proseTwips, untypedListType } from '../../../document/looks';
 import { NUMBER_FORMATS, pt } from '../../../odf/odf';
 import type { Block, Context } from './paragraphs';
 import { blocksOf, flowXml } from './paragraphs';
 import { spanXml } from './runs';
-import { faceOf, PARAGRAPH } from './styles';
+import { faceOf, PARAGRAPH, paragraphStyle, SPACER } from './styles';
 
 // A list style defines ten levels; a list nested deeper indents no further.
 const LEVELS = 10;
@@ -53,7 +54,9 @@ export function listOf(node: JSONContent, context: Context): Block[] {
     const nodes = node.content ?? [];
     for (const [index, child] of nodes.entries()) {
         const last = index === nodes.length - 1;
-        const own: Context = { ...item, closing: last ? below : 0, ends: last && context.ends, checkbox: undefined };
+        const end = { closing: last ? below : 0, ends: last && context.ends };
+        const floats = holdsFloat(child);
+        const own: Context = { ...item, ...(floats ? { closing: 0 } : end), checkbox: undefined };
         if (tasks) own.checkbox = own.done = child.attrs?.['checked'] === true;
         const number = index === 0 && start !== 1 ? ` text:start-value="${start}"` : '';
         let inner = '';
@@ -74,6 +77,9 @@ export function listOf(node: JSONContent, context: Context): Block[] {
             close();
             blocks.push(block);
         }
+        // The editor's item holds what floats in it, so the next one starts below.
+        if (floats)
+            inner += `<text:p text:style-name="${paragraphStyle({ ...item, ...end }, SPACER)}"><text:line-break loext:clear="all"/></text:p>`;
         add();
     }
     close();
@@ -81,6 +87,18 @@ export function listOf(node: JSONContent, context: Context): Block[] {
 }
 
 const ITEMS = new Set(['listItem', 'taskItem']);
+
+// A nested item and a cell hold their own.
+const HOLDS_FLOATS = new Set([...ITEMS, 'table', 'textBox']);
+
+const holdsFloat = ({ content = [] }: JSONContent): boolean =>
+    content.some(
+        (node) =>
+            (isFigureFrameNode(node.type) &&
+                FLOATS.has(figurePlacement(readFigureFrameAttrs(node.attrs ?? {})).layout)) ||
+            (!HOLDS_FLOATS.has(node.type ?? '') && holdsFloat(node)),
+    );
+const FLOATS = new Set<FigureLayout>(['wrap-left', 'wrap-right']);
 
 // LibreOffice's checkbox, which a click changes, and the glyph it draws for every other program. The tab sets the text
 // where the list's other lines start. The line through a done task starts at its text.

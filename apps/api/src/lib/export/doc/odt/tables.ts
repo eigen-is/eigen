@@ -10,7 +10,7 @@ import type { GridCell } from '../table-grid';
 import { cellFill, laidOutColumns, placedCells } from '../table-grid';
 import type { Block, Context } from './paragraphs';
 import { ALIGNMENTS, flowXml } from './paragraphs';
-import { borderValue, PARAGRAPH, paragraphStyle, takePageBreak } from './styles';
+import { borderValue, PARAGRAPH, paragraphStyle, pxBorder, takePageBreak } from './styles';
 
 // The reader takes no table of more columns.
 const MAX_COLUMNS = 1000;
@@ -126,7 +126,7 @@ function bordersXml(cell: JSONContent | undefined): string {
     const values = CELL_BORDER_SIDES.map(([name]) => {
         const border = readBorder(cell?.attrs?.[name]);
         if (!border) return borderValue(CELL_BORDER);
-        return border === 'none' ? border : `${pt(pxToPt(border.width))} ${border.style} ${border.color}`;
+        return border === 'none' ? border : pxBorder(border);
     });
     const [first] = values;
     if (values.every((value) => value === first)) return ` fo:border="${first}"`;

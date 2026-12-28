@@ -50,6 +50,14 @@ export function lookMarks(look: RunLook): Marks {
     return marks;
 }
 
+const SMALL_PRINT = 0.85;
+
+// Whether text is small print beside the body, in the unit of both sizes, so a line of it may be a figure's caption. The
+// writer's 9 pt in 11 is small, and a body style a point smaller is still body text.
+export function isSmallPrint(size: number, body: number): boolean {
+    return size <= SMALL_PRINT * body;
+}
+
 // The color a run needs a mark for, `hex` being its own and undefined for the program's automatic one. Explicit black is
 // the default of Word and Google Docs, and as a mark it would be lost in dark mode. Automatic text is white on a dark
 // highlight or cell, the fill `behind` it. On a fill the doc drops, light text would vanish on Eigen's paper.
