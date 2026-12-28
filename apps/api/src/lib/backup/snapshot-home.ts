@@ -177,9 +177,13 @@ export async function snapshotHome(
             const skipped = describeError(error);
             console.warn(`[backup] ${ownerId}: disabled mount ${id} was skipped — ${skipped}`);
             mountSummaries.push({ id, storageType: config.storageType, files: 0, bytes: 0, skipped });
-            // A bucket is often unreachable because its mount was turned off. A disk that can't be read is news, and a
-            // warning keeps this archive from pushing out the last one that holds the mount.
-            if (config.storageType !== 's3') warnings.push(`mount ${id} is switched off and was left out: ${skipped}`);
+            // A warning keeps this archive from pushing out the last one that holds the mount. Only Full + S3 reads the
+            // bucket, which is often unreachable because its mount was turned off, so it stays quiet.
+            if (config.storageType !== 's3' || level === 'full') {
+                warnings.push(
+                    `drive "${config.name}" (${id}) is switched off, and none of its files are in this backup: ${skipped}`,
+                );
+            }
         } finally {
             // Closes the document databases the Mount opened. Its metadata.db stays open, because it is the Home's
             // cached handle.

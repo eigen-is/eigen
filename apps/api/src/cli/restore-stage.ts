@@ -115,7 +115,7 @@ export async function stage(archive: string | undefined, flags: RestoreFlags): P
     const homes = manifest.homes.filter((home) => home.member);
     const failed = manifest.homes.flatMap((home) => (home.failed ? [`${home.name} (${home.failed})`] : []));
     const warned = manifest.homes.flatMap((home) =>
-        home.warnings?.length ? [`${home.name} (${home.warnings[0]})`] : [],
+        home.warnings?.length ? [`${home.name} (${home.warnings.join('; ')})`] : [],
     );
     const lines = [
         `A ${manifest.level} archive of Eigen ${manifest.appVersion} for ${manifest.domain}, made on ${formatDate(manifest.createdAt)}, ${formatTimeAgo(manifest.createdAt)}`,

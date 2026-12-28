@@ -673,7 +673,9 @@ describe('restore --stage and --swap', () => {
         const { name } = findOrFail(manifest.homes, (home) => home.ownerId === alice.id);
         const staged = await stage(dir, warned);
         expect(staged.code).toBe(0);
-        expect(staged.stdout).toContain(`; not in it: Gone (disk full); with warnings: ${name} (mount x: a.png)`);
+        expect(staged.stdout).toContain(
+            `; not in it: Gone (disk full); with warnings: ${name} (mount x: a.png; mount y: b)`,
+        );
     });
 
     test('an archive named with a level this version does not have is refused like any other unreadable archive', async () => {

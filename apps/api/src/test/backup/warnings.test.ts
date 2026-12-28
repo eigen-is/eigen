@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { BackupManifest } from '@workspace/lib/types/backup';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { eq, sql } from 'drizzle-orm';
@@ -18,7 +18,7 @@ import { paths } from '../../lib/mount/schema';
 import { readTotalSize } from '../../lib/mount/sizes';
 import { saveThumbnail } from '../../lib/shared/thumbnails';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
-import { docSchema, provisionDoc } from '../fault-storage-helpers';
+import { DUMMY_S3, docSchema, provisionDoc } from '../fault-storage-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
 import {
@@ -442,7 +442,27 @@ describe('Backup of a drive with one file the disk refuses', () => {
             const { manifest } = await snapshotInto(reopened);
             expect(manifest.mounts.find((mount) => mount.id === id)?.files).toBe(0);
             expect(manifest.warnings).toHaveLength(1);
-            expect(manifest.warnings?.[0]).toContain(`mount ${id}: refused.png: EACCES: permission denied`);
+            const [warning] = present(manifest.warnings, 'the warnings');
+            expect(warning).toStartWith(`drive "Switched off" (${id}) is switched off, and none of its files are in`);
+            expect(warning).toContain('refused.png: EACCES: permission denied');
+        });
+    });
+
+    // Full reads only what an s3 drive keeps on the server's disk, so there its bucket is no excuse.
+    testUnlessRoot('a switched-off s3 drive the disk refuses is a warning at Full alone', async () => {
+        const { user, home } = await newUser('unreadable-off-s3');
+        const id = 'backup-refused-off-s3';
+        await home.settings.set({
+            mounts: { [id]: { storageType: 's3', maxSizeMB: 100, enabled: false, name: 'Bucket', s3Config: DUMMY_S3 } },
+        });
+        const metadata = metadataPath(home.homeDir, id);
+        mkdirSync(dirname(metadata), { recursive: true });
+        writeFileSync(metadata, '');
+        await evictHome(user.id);
+        const reopened = await getHome(user.id);
+        await whileUnreadable(metadata, 'folder', async () => {
+            expect((await snapshotInto(reopened, 'full')).manifest.warnings).toHaveLength(1);
+            expect((await snapshotInto(reopened, 'full-s3')).manifest.warnings).toBeUndefined();
         });
     });
 });
