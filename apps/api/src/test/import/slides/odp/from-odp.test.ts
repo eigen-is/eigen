@@ -110,6 +110,12 @@ describe('the background', () => {
     test.each([
         ['stretched', 'style:repeat="stretch"', 'cover', 0],
         ['tiled', 'draw:fill-image-width="1cm" draw:fill-image-height="1cm"', 'cover', 1],
+        [
+            'repeated, but as large as the slide',
+            'draw:fill-image-width="1200pt" draw:fill-image-height="960pt"',
+            'cover',
+            0,
+        ],
         ['as wide and high as the slide or more', noRepeat('960pt', '1200pt'), 'cover', 0],
         ['as wide as the slide alone', noRepeat('100%', '80%'), 'contain', 0],
         ['a small one in the middle', noRepeat('10pt', '10pt'), 'contain', 1],

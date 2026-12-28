@@ -95,6 +95,20 @@ test('a slide has its background from its master page, one for each background o
     ]);
 });
 
+// PowerPoint takes the size of a picture that repeats alone, and only as a length. The slide is 960 by 540 pt.
+test.each([
+    ['one of the same shape is stretched', 'cover', { width: 320, height: 180 }, ['stretch', undefined, undefined]],
+    ['a wide one that fills it', 'cover', { width: 900, height: 300 }, ['repeat', '1620pt', '540pt']],
+    ['a wide one that fits in it', 'contain', { width: 900, height: 300 }, ['no-repeat', '960pt', '320pt']],
+] as const)('a picture behind a slide: %s', (_name, fit, size, placed) => {
+    const media = [{ name: 'a.png', contentType: 'image/png', data: PIXEL, ...size }];
+    const { odp } = writtenDeck([[]], media, undefined, [{ background: { type: 'image', mediaName: 'a.png', fit } }]);
+    const styles = parsed(openZip(Buffer.from(odp)).read('styles.xml'));
+    const page = only(styles, 'style:drawing-page-properties');
+    const names = ['style:repeat', 'draw:fill-image-width', 'draw:fill-image-height'] as const;
+    expect(names.map((name) => odfAttr(page, name))).toEqual([...placed]);
+});
+
 test('a slide with speaker notes has a page of them in it, with its picture and the text', () => {
     const { odp, lost } = writtenDeck([[], [], []], [], 720, [
         {},
