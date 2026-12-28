@@ -5,6 +5,7 @@ import type { PageSetup } from '@workspace/lib/docs/eigendoc';
 import { DEFAULT_NORMAL_STYLE, DEFAULT_PAGE_SETUP } from '@workspace/lib/docs/eigendoc';
 import type { ChartPresetName } from '@workspace/lib/types/chart';
 import { solidFill } from '@workspace/lib/vector';
+import type { MathNode, MathRow } from '@workspace/math';
 import { writeMathml } from '@workspace/math';
 import { MAX_DECOMPRESSED_BYTES } from '../../../../lib/core/zip';
 import type { EigendocBands } from '../../../../lib/document/doc';
@@ -572,6 +573,42 @@ test.each<[string, JSONContent[]]>([
     const read = roundTrip(json);
     expect(read.doc).toEqual(json);
     expect(read.lost).toEqual([]);
+});
+
+// U+0311 stands for the accents Eigen has no spacing character for.
+const ACCENTS = [
+    ...'\u0300\u0301\u0302\u0303\u0304\u0305\u0306\u0307\u0308\u030A\u030B\u030C\u0311',
+    ...'\u20D0\u20D1\u20D6\u20D7\u20E1',
+];
+const X: MathRow = [{ kind: 'identifier', text: 'x' }];
+const SUM: MathRow = [{ kind: 'operator', text: '∑' }];
+const LOW_LINE: MathRow = [{ kind: 'operator', text: '_' }];
+const HAT: MathNode = { kind: 'accent', accent: '\u0302', body: X };
+
+test.each<[string, MathNode]>([
+    ...ACCENTS.map((accent): [string, MathNode] => [
+        `the accent U+${accent.charCodeAt(0).toString(16)}`,
+        { kind: 'accent', accent, body: X },
+    ]),
+    ['a line over', { kind: 'line', position: 'over', body: X }],
+    ['a line under', { kind: 'line', position: 'under', body: X }],
+    ['an accent over a large operator', { kind: 'accent', accent: '\u0302', body: SUM }],
+    ['an accent in an accent', { kind: 'accent', accent: '\u20D7', body: [HAT, HAT] }],
+    ['a line under an accent', { kind: 'line', position: 'under', body: [HAT] }],
+    ['a brace over an accent', { kind: 'brace', char: '⏞', position: 'over', body: [HAT] }],
+    [
+        'a limit that looks like an accent',
+        { kind: 'limit', position: 'over', base: X, limit: [{ kind: 'operator', text: '→' }] },
+    ],
+    ['an accent in a script', { kind: 'scripts', base: X, sup: [HAT] }],
+    [
+        'a sum over an accent, of two parts',
+        { kind: 'nary', operator: '∑', limits: 'under', sub: [HAT], body: [HAT, { kind: 'operator', text: '+' }, HAT] },
+    ],
+    ['a sum over a low line', { kind: 'nary', operator: '∑', limits: 'under', sub: LOW_LINE, body: [HAT] }],
+])('an equation of %s', (_name, node) => {
+    const json = doc(p({ type: 'equation', attrs: { mathml: writeMathml([node]), display: true } }));
+    expect(roundTrip(json).doc).toEqual(json);
 });
 
 // OpenDocument has a header's distance from the edge, and a page 1 of its own, only beside a header.

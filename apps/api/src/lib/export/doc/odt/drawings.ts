@@ -220,11 +220,36 @@ export function equationXml(node: JSONContent, { pkg }: Context): string | undef
     if (pkg.objects.length >= MAX_OBJECT_ENTRIES) return undefined;
     const { row, display } = readStoredEquation(node.attrs ?? {});
     // LibreOffice stacks the parts of a formula that no row holds.
-    const math = equationMathml(row, display)
+    const math = drawnAccents(equationMathml(row, display))
         .replace(/^<math[^>]*>/, '$&<mrow>')
         .replace(/<\/math>$/, '</mrow>$&');
     const object = addObject(pkg.objects, 'formula', math);
     return `<draw:frame draw:style-name="${FORMULA_STYLE}" text:anchor-type="as-char">${object}</draw:frame>`;
+}
+
+const OVER_OR_UNDER =
+    /<(mover|munder)( accent(?:under)?="true")?>(<mo largeop="true">)?|(?:<mo>([^<]*)<\/mo>)?<\/(mover|munder)>/g;
+
+// Commands to LibreOffice, each as a character that readMathml takes for the same accent or line.
+const DRAWN_MARKS = new Map([
+    ['`', 'ˋ'],
+    ['_', '‾'],
+]);
+
+// LibreOffice drops an accent or a line that its element names, and draws one that its character does. It takes what
+// stands over or under for the element around it, unless a row holds the two. The limits of a sum are no such pair.
+function drawnAccents(mathml: string): string {
+    const open: { accent?: string; operator?: string }[] = [];
+    return mathml.replace(OVER_OR_UNDER, (found, start, accent, operator, mark, end) => {
+        if (start) {
+            open.push({ accent, operator });
+            return operator ? found : `<mrow><${start}>`;
+        }
+        const element = open.pop();
+        if (element?.operator) return found;
+        if (!element?.accent) return `${found}</mrow>`;
+        return `<mo accent="true">${DRAWN_MARKS.get(mark) ?? mark}</mo></${end}></mrow>`;
+    });
 }
 
 // One without a height grows with what it holds.

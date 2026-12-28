@@ -407,6 +407,38 @@ describe('an equation', () => {
         expect(objects.map(textOf)).toEqual(['x+1']);
     });
 
+    test("an accent or a line is named by its character, in one LibreOffice draws, and a sum's limit is not", () => {
+        const accented = [
+            '<mover accent="true"><mi>x</mi><mo>→</mo></mover>',
+            '<mover accent="true"><mi>x</mi><mo>`</mo></mover>',
+            '<munder accentunder="true"><mi>x</mi><mo>_</mo></munder>',
+            '<mrow><munder><mo largeop="true">∑</mo><mo>_</mo></munder></mrow>',
+        ];
+        const mathml = `<math xmlns="http://www.w3.org/1998/Math/MathML">${accented.join('')}</math>`;
+        const { objects } = write([{ type: 'paragraph', content: [{ type: 'equation', attrs: { mathml } }] }]);
+        const marks = objects
+            .flatMap(everyElement)
+            .filter(({ local }) => local === 'mover' || local === 'munder')
+            .map((element) => {
+                const mark = present(xmlElements(element)[1], 'the mark');
+                return [element.attributes, mark.attributes, textOf(mark)];
+            });
+        expect(marks).toEqual([
+            [{}, { accent: 'true' }, '→'],
+            [{}, { accent: 'true' }, 'ˋ'],
+            [{}, { accent: 'true' }, '‾'],
+            [{}, {}, '_'],
+        ]);
+    });
+
+    test('an accent in a script stands in a row, as LibreOffice puts it over the base of one that does not', () => {
+        const accented = '<msup><mi>a</mi><mover accent="true"><mi>x</mi><mo>→</mo></mover></msup>';
+        const mathml = `<math xmlns="http://www.w3.org/1998/Math/MathML">${accented}</math>`;
+        const { objects } = write([{ type: 'paragraph', content: [{ type: 'equation', attrs: { mathml } }] }]);
+        const names = objects.flatMap(everyElement).map(({ local }) => local);
+        expect(names).toEqual(['math', 'mrow', 'msup', 'mi', 'mrow', 'mover', 'mi', 'mo']);
+    });
+
     test('each object has a folder of its own, whatever it shows', () => {
         const chart = { type: 'chart', attrs: { ...newChartSpecParts(fileSample('line')), ...FLAT_CHART_LOOK } };
         const { content } = write([{ type: 'paragraph', content: [equation(), chart, equation()] }]);
