@@ -148,19 +148,20 @@ function readList(reader: Reader, element: XmlElement, into: Block[], scope: Sco
         (around.continues && stated !== 'false');
     const opened = (style: string | undefined) => {
         const drawn = level > MAX_LIST_LEVEL ? undefined : readListLevel(reader.styles.listLevel(style, level));
+        const counts = reader.counts(style);
         const last = into.at(-1);
         const list = continues && last?.kind === 'list' && last.style === style && last.level === level;
-        if (!list) reader.counts.open(style, level, drawn?.start ?? 1, continues);
-        return { style, drawn, list: list ? last : undefined };
+        if (!list) counts.open(level, drawn?.start ?? 1, continues);
+        return { style, drawn, counts, list: list ? last : undefined };
     };
-    let { style, drawn, list } = opened(own);
+    let { style, drawn, counts, list } = opened(own);
     for (const item of odfElements(element)) {
         const header = odfName(item) === 'text:list-header';
         if (!header && odfName(item) !== 'text:list-item') continue;
         const children = odfElements(item);
         // LibreOffice writes one list for neighbours of two styles, and names the other style on its items.
         const itemStyle = odfAttr(item, 'text:style-override') ?? own;
-        if (itemStyle !== style) ({ style, drawn, list } = opened(itemStyle));
+        if (itemStyle !== style) ({ style, drawn, counts, list } = opened(itemStyle));
         // A header draws no number, nor does an item that only opens a deeper list: both go on in the item before them.
         if (header || (children.length > 0 && children.every((child) => odfName(child) === 'text:list'))) {
             const before = into.at(-1);
@@ -174,14 +175,14 @@ function readList(reader: Reader, element: XmlElement, into: Block[], scope: Sco
         // A heading keeps being one, which the doc's lists hold none of, and a level that draws no label is no list.
         const hoisted = first?.kind === 'block' && first.node.type === 'heading';
         if (!drawn || hoisted) {
-            if (drawn) reader.counts.add(style, level, reader.counts.expected(style, level));
+            if (drawn) counts.add(level, counts.expected(level));
             for (const block of blocks) into.push(block);
             list = undefined;
             continue;
         }
-        const expected = reader.counts.expected(style, level);
+        const expected = counts.expected(level);
         const value = startOf(item) ?? expected;
-        reader.counts.add(style, level, value);
+        counts.add(level, value);
         // The doc's list counts on by itself, so an item that states another number opens a new one.
         if (!list || value !== expected) {
             list = { ...drawn, kind: 'list', style, level, start: value, items: [] };

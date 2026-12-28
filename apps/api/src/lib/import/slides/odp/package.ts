@@ -54,7 +54,7 @@ export type DeckWalk = Omit<SlideFit, 'page'> &
         lost(code: CountedWarningCode, source: XmlElement): void;
     };
 
-// The largest of 326 real decks, of 180,000 drawings and formulas, takes a quarter of it.
+// The largest of 326 real decks, of 180,000 drawings and formulas, takes over a third of it.
 const MAX_ODP_WORK = 30_000_000;
 
 // LibreOffice's 4:3, 28 by 21 cm, where the file states none.

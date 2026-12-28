@@ -48,6 +48,16 @@ describe('a file that asks for more than a deck holds is refused', () => {
             ),
         ],
         [
+            'an outline of a long name, whose second level every paragraph asks for',
+            {
+                common: `<style:style style:name="${'n'.repeat(200_000)}-outline1" style:family="presentation"/>`,
+                shapes: words(
+                    `<text:list><text:list-item><text:list><text:list-item>${p('a').repeat(200)}</text:list-item></text:list></text:list-item></text:list>`,
+                    `presentation:style-name="${'n'.repeat(200_000)}-outline1"`,
+                ),
+            },
+        ],
+        [
             'a long link every word spells out',
             {
                 shapes: words(

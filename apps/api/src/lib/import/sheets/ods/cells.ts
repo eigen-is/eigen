@@ -58,6 +58,7 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
         if (bottom > top) addLine(lines, [top, bottom - 1], lineOf(row, looks), charge);
         empties.nextRow([top, bottom - 1]);
         const rowStyle = odfAttr(row, 'table:default-cell-style-name');
+        const rowLook = rowStyle === undefined ? undefined : looks.cell(rowStyle);
         let right = 0;
         for (const element of odfElements(row)) {
             const name = odfName(element);
@@ -84,8 +85,8 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
                         const lastColumn = Math.min(c + spanned.columns, REFERENCE_COLUMN_COUNT) - 1;
                         if (last > r || lastColumn > c) merge([r, c, last, lastColumn]);
                     }
-            const style = odfAttr(element, 'table:style-name') ?? rowStyle;
-            const look = style === undefined ? undefined : looks.cell(style);
+            const style = odfAttr(element, 'table:style-name');
+            const look = style === undefined ? rowLook : looks.cell(style);
             if (!read) {
                 if (look) empties.wear(look, [left, right - 1]);
                 continue;

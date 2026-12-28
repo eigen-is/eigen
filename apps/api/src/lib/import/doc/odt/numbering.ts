@@ -3,7 +3,7 @@
 // style stopped, but for a level inside an item that came after it, which starts again.
 
 import type { XmlElement } from '../../../core/xml';
-import { NUMBER_FORMATS, odfAttr, odfChild, odfName, readLength } from '../../../odf/odf';
+import { NUMBER_FORMATS, odfAttr, odfChild, odfName, odfWork, readLength } from '../../../odf/odf';
 
 // `type` is the doc's own for a numbered level, and undefined for a bullet. `text` is where its items' text starts, in
 // points, and 0 where the file doesn't say.
@@ -37,30 +37,42 @@ export function startOf(element: XmlElement): number | undefined {
     return value !== undefined && /^\d{1,5}$/.test(value) ? Number(value) : undefined;
 }
 
-export type ListCounts = {
-    // A list of the style starts at the level: from `start`, unless it goes on from the last one there.
-    open(style: string | undefined, level: number, start: number, continues: boolean): void;
+// The numbers the lists of one style have reached, by level.
+export type StyleCounts = {
+    // A list starts at the level: from `start`, unless it goes on from the last one there.
+    open(level: number, start: number, continues: boolean): void;
     // The number the next item there would take, and the item itself, which may state another.
-    expected(style: string | undefined, level: number): number;
-    add(style: string | undefined, level: number, value: number): void;
+    expected(level: number): number;
+    add(level: number, value: number): void;
 };
 
+export type ListCounts = (style: string | undefined) => StyleCounts;
+
 export function listCounts(): ListCounts {
-    // The last number per style and level, and how many items stood on the levels above it then.
-    const counts = new Map<string, { value: number; above: number }>();
+    const styles = new Map<string | undefined, StyleCounts>();
+    // Of every style, by level.
     const items: number[] = [];
     const above = (level: number) => items.slice(0, level).reduce((sum, count) => sum + (count ?? 0), 0);
-    const keyOf = (style: string | undefined, level: number) => `${level} ${style}`;
-    return {
-        open: (style, level, start, continues) => {
-            const last = counts.get(keyOf(style, level));
-            if (!continues || last?.above !== above(level))
-                counts.set(keyOf(style, level), { value: start - 1, above: above(level) });
-        },
-        expected: (style, level) => (counts.get(keyOf(style, level))?.value ?? 0) + 1,
-        add: (style, level, value) => {
-            counts.set(keyOf(style, level), { value, above: above(level) });
-            items[level] = (items[level] ?? 0) + 1;
-        },
+    const styleCounts = (): StyleCounts => {
+        // The last number per level, and how many items stood on the levels above it then.
+        const last: { value: number; above: number }[] = [];
+        return {
+            open: (level, start, continues) => {
+                if (!continues || last[level]?.above !== above(level))
+                    last[level] = { value: start - 1, above: above(level) };
+            },
+            expected: (level) => (last[level]?.value ?? 0) + 1,
+            add: (level, value) => {
+                last[level] = { value, above: above(level) };
+                items[level] = (items[level] ?? 0) + 1;
+            },
+        };
+    };
+    return (style) => {
+        // A list inside another takes that one's style without reading its name again.
+        odfWork.charge(style?.length ?? 0);
+        const counts = styles.get(style) ?? styleCounts();
+        styles.set(style, counts);
+        return counts;
     };
 }

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { ApiError } from '../../../../lib/core/errors';
 import { writeZip } from '../../../../lib/core/zip';
 import { MAX_CELLS } from '../../../../lib/import/sheets/limits';
@@ -71,9 +72,30 @@ describe('a small file that asks for much is refused before it gets it', () => {
         expect(refusal(() => readParts({ body: table(rows) }))[0]).toBe(413);
     });
 
+    test('a number format of a long name, which every look that takes it asks for', () => {
+        const names = Array.from({ length: 200 }, (_, index) => `s${index}`);
+        const parts = (length: number) => ({
+            body: table(row(names.map((name) => cell(`table:style-name="${name}"`)).join(''))),
+            automatic: names.map((name) => cellStyle(name, '', 'style:parent-style-name="P"')).join(''),
+            common: cellStyle('P', '', `style:data-style-name="${'n'.repeat(length)}"`),
+        });
+        expect(readParts(parts(100)).sheets).toHaveLength(1);
+        expect(refusal(() => readParts(parts(1_000_000)))).toEqual(TOO_LARGE);
+    });
+
     test('more sheets than a workbook holds', () => {
         expect(refusal(() => readParts({ body: table('').repeat(1001) }))).toEqual(TOO_LARGE);
     });
+});
+
+test('the cells of a row cost the same however long the name of the style it gives them', async () => {
+    const read = (name: string) => {
+        const styled = (cells: number) => row(cell().repeat(cells), `table:default-cell-style-name="${name}"`);
+        const file = buildOds({ body: table(styled(1) + styled(16_000).repeat(4)) });
+        return { run: () => importedBook(file, readOds) };
+    };
+    // About 1, and 35 when each cell looks the style up.
+    expect(await costRatio(read('n'.repeat(400_000)), read('n'))).toBeLessThan(5);
 });
 
 describe('an empty repeat costs nothing', () => {

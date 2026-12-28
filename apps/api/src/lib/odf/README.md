@@ -20,7 +20,7 @@ The zip code, the XML parser and the parse budget are not OpenDocument's own, so
 
 Each module imports only from the ones before it.
 
-1. `odf.ts`: the read's budget, the looks into an element that charge it, namespaces, lengths, counts and style names.
+1. `odf.ts`: the parser of a part, the read's budget, the looks into an element that charge it, namespaces, lengths, counts and style names.
 2. `package.ts` opens and writes a package and the objects in it, `styles.ts` resolves the styles of a part, and `style-pool.ts` collects the automatic styles a writer makes.
 3. `drawing.ts`: where a drawing lies and how it is painted, both ways, on what `styles.ts` resolves. `text.ts`: a paragraph's text and its look, both ways. `data-styles.ts`: number formats, both ways, on the tokens `@workspace/formula/format` gives.
 4. `odf-chart.ts` reads a chart, on what `../charts` makes of any file's chart, and `odf-chart-writer.ts` writes one with the reader's tables of names.
@@ -112,6 +112,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 
 - `OdfPrefix`, `OdfName`: a prefix the standard uses, and a name under one, such as `text:p`. A file may bind any prefix it likes: names are matched by namespace.
 - `odfName(element): string | undefined`, `odfAttr(element, name): string | undefined`, `odfChild(element, name): XmlElement | undefined`, `odfChildren(element, name): XmlElement[]`, `odfElements(element): XmlElement[]`, `odfText(element): string`, and `odfContent(element): (XmlElement | string)[]`, its text and its elements in order. Each charges the read a unit per child or attribute it looks at and per character it hands out.
+- `parseOdf(data): XmlElement | null`: a part, refused as a damaged one where an element has more than 128 attributes. The most on one of 2,582 real files is 54.
 - `odfWork: Budget`: the budget of the read under way, for what a reader makes more of than the file holds. `startOdfWork(units, tooLarge)` starts it, which `openPackage` does.
 - `namespaceDeclarations(prefixes): string`.
 - `readLength(value): number | undefined` and `pt(points): string`: a length in points.
@@ -173,16 +174,16 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 
 ## Safety model for untrusted files
 
-`openPackage` starts one budget for the whole read, and every look into an element through this folder charges it: `odfName`, `odfAttr`, `odfChild` and the rest, a style's chain and properties, a paragraph's text and a chart. So a reader needs no thought for an element it visits again, a long value or a style that many paragraphs name: past the budget the file is refused with a 413. What remains the author's is what grows past what those calls hand out: a repeat or a span the file states as a number (give `readCount` its bound, and charge the copies before making them, to `odfWork` or to the format's own output budget), a long value handed on many times or gone through many times, and work on two values at once, such as each frame against each line before it.
+`openPackage` starts one budget for the whole read, and every look into an element through this folder charges it: `odfName`, `odfAttr`, `odfChild` and the rest, a name's length each time a style, a list or a drawing is looked up by it, a style's chain and properties, a paragraph's text and a chart. So a reader needs no thought for an element it visits again, a long value or a style that many paragraphs name: past the budget the file is refused with a 413. What remains the author's is what grows past what those calls hand out: a repeat or a span the file states as a number (give `readCount` its bound, and charge the copies before making them, to `odfWork` or to the format's own output budget), a long value handed on many times or gone through many times, such as a map of the reader's own keyed by a name of the file's, and work on two values at once, such as each frame against each line before it.
 
-A biome rule keeps the finders of `core/xml` out of the OpenDocument readers, as those charge nothing. One unit is about 20 to 45 ns, so a format's cap is a bound on time: `MAX_ODT_WORK`, `MAX_ODS_WORK` and `MAX_ODP_WORK` stand in each format's reader, two to four times what its largest real file spends.
+A biome rule keeps the parser and the finders of `core/xml` out of the OpenDocument readers, as those bound and charge nothing. One unit is about 20 to 45 ns, so a format's cap is a bound on time: `MAX_ODT_WORK`, `MAX_ODS_WORK` and `MAX_ODP_WORK` stand in each format's reader, two to three times what its largest real file spends.
 
 - The budget is the module's own and not a parameter, since a parameter can be left out. A read is synchronous, so two reads never share one. Outside a read, as in a test, nothing is bounded until `startOdfWork`.
-- The zip and the XML have the guards of `../core`: entry count, declared size, checksum, no DOCTYPE, a depth cap, and one budget for all parts of a package, which bounds the parse. `odfWork` starts where the parse ends, so a reader that parses a part itself, as the ods reader does with its rows, bounds that itself.
+- The zip and the XML have the guards of `../core`: entry count, declared size, checksum, no DOCTYPE, a depth cap, a cap on an element's attributes, and one budget for all parts of a package, which bounds the parse. `odfWork` starts where the parse ends, so a reader that parses a part itself, as the ods reader does with its rows, bounds that itself.
 - The manifest is read for encryption before any content is parsed.
 - `packagePath` returns nothing for a link that leaves the package, so nothing is ever fetched and no path climbs out.
 - An object's reader gets its parts and not the package, so an object inside an object is never opened. Each part is parsed once however many frames show it, but read for each frame, and charged for each.
-- A style chain keeps the answer to each question, since most paragraphs of a real file ask the same of a few styles: without it the largest odt spends two and a half times as much. A chain holds 32 styles at most, so a loop ends.
+- A style chain keeps the answer to each question, since most paragraphs of a real file ask the same of a few styles: without it the largest odt spends two and a half times as much. A chain is charged 500 units when it is made, for the memory it keeps: a file may hold a million styles. A chain holds 32 styles at most, so a loop ends.
 
 ## What it does not do
 

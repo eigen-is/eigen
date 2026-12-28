@@ -14,6 +14,9 @@ const MAX_CHAIN = 32;
 // A style under the name people see, such as Heading 1.
 export type OdfStyle = { name: string; element: XmlElement };
 
+// What a chain and the answers it keeps take, which is mostly memory.
+const CHAIN_WORK = 500;
+
 type Lookup = {
     // The first value a style states, nearest first, under any of the names, in a group such as style:text-properties.
     property(group: OdfName, ...names: OdfName[]): string | undefined;
@@ -99,23 +102,37 @@ export function odfStyles(part: XmlElement, stylesPart: XmlElement | undefined):
     };
     // By the nearest style, or by the family alone for the names no style has, which a file can hold any number of.
     const chains = new Map<OdfStyle | string, StyleChain>();
+    // Each look goes through the whole name, which a reader may have read once and ask for again and again.
+    const chargeName = (name = '') => odfWork.charge(1 + name.length);
     return {
         chain: (family, name) => {
+            chargeName(name);
             const key = `${family} ${name}`;
             const [own, named] = [automatic.get(key), common.get(key)];
             const nearest = own ?? named ?? family;
-            const chain = chains.get(nearest) ?? chainOf(family, own, named);
-            chains.set(nearest, chain);
+            let chain = chains.get(nearest);
+            if (!chain) {
+                odfWork.charge(CHAIN_WORK);
+                chain = chainOf(family, own, named);
+                chains.set(nearest, chain);
+            }
             // A reader goes through the names of the styles it is given.
-            odfWork.charge(chain.styles.reduce((sum, style) => sum + style.name.length, 1));
+            odfWork.charge(chain.styles.reduce((sum, style) => sum + style.name.length, 0));
             return chain;
         },
         listLevel: (name, level) => {
+            chargeName(name);
             const list = lists.get(name ?? '');
             return list && levelOf(list, level);
         },
-        dataStyle: (name) => dataStyles.get(name ?? ''),
-        drawing: (kind, name) => drawings.get(`${kind} ${name}`),
+        dataStyle: (name) => {
+            chargeName(name);
+            return dataStyles.get(name ?? '');
+        },
+        drawing: (kind, name) => {
+            chargeName(name);
+            return drawings.get(`${kind} ${name}`);
+        },
         bundledFont: (name) => {
             const stack = families.get(name) ?? name;
             odfWork.charge(stack.length);

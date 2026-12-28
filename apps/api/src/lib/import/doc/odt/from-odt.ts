@@ -19,7 +19,7 @@ import { checkedDoc, MAX_DOC_WEIGHT, shownMedia, weighBlocks } from '../blocks';
 import { listCounts } from './numbering';
 import { readFlow } from './paragraphs';
 
-// The largest of 1,326 real files takes a quarter of it.
+// The largest of 1,326 real files takes two fifths of it.
 const MAX_ODT_WORK = 40_000_000;
 
 export function readOdt(buffer: Buffer, options: ReadOptions): ReadDoc {

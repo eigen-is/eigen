@@ -63,6 +63,10 @@ describe('a small file that asks for much is refused before it gets it', () => {
         ['a paragraph of more nodes than the editor opens', `<text:p>${'<text:line-break/>'.repeat(50_001)}</text:p>`],
         ['more paragraphs than a doc may hold', '<text:p>a</text:p>'.repeat(75_001)],
         [
+            'a long style that the lists in a list take from it',
+            `<text:list text:style-name="${'n'.repeat(100_000)}">${'<text:list-item><text:list/></text:list-item>'.repeat(500)}</text:list>`,
+        ],
+        [
             'a long link that every word spells out',
             `<text:p><text:a xlink:href="https://eigen.is/${'a'.repeat(200_000)}">${'a<text:line-break/>'.repeat(400)}</text:a></text:p>`,
         ],
@@ -75,6 +79,17 @@ describe('a small file that asks for much is refused before it gets it', () => {
         const shape = shapeOfParts({ body: table(row('', wide) + row('', cell + cell)) });
         expect(shape).toBe('table[tr[td2x1[p[a] p[a] p[a]]]]');
     });
+});
+
+test('the items of a list cost the same however long the name of its style', async () => {
+    const read = (name: string) => {
+        const list = (items: number) =>
+            `<text:list text:style-name="${name}">${'<text:list-item><text:p>a</text:p></text:list-item>'.repeat(items)}</text:list>`;
+        const file = buildOdt({ body: list(1) + list(10_000) });
+        return { run: () => readBytes(file) };
+    };
+    // About 1, and 35 when each item looks its style up.
+    expect(await costRatio(read('n'.repeat(1_000_000)), read('n'))).toBeLessThan(6);
 });
 
 describe('nesting', () => {

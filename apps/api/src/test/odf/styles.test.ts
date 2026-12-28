@@ -25,6 +25,8 @@ const weight = (value: string) => `<style:text-properties fo:font-weight="${valu
 const weightOf = (styles: OdfStyles, name: string) =>
     styles.chain('paragraph', name).property('style:text-properties', 'fo:font-weight');
 
+const LONG = 'n'.repeat(1000);
+
 describe('a style and its parents', () => {
     test('the nearest style that states a property decides it', () => {
         const styles = stylesOf(
@@ -101,6 +103,10 @@ describe('a style and its parents', () => {
             (styles) => styles.chain('paragraph', 'P'),
         ],
         ['a long list of fonts', '', (styles) => styles.bundledFont('x,'.repeat(500))],
+        ['a long name of a style', '', (styles) => styles.chain('paragraph', LONG)],
+        ['a long name of a list', '', (styles) => styles.listLevel(LONG, 1)],
+        ['a long name of a number format', '', (styles) => styles.dataStyle(LONG)],
+        ['a long name of a marker', '', (styles) => styles.drawing('draw:marker', LONG)],
     ])('%s is charged each time it is handed out', async (_name, automatic, ask) => {
         const styles = stylesOf(automatic, '');
         ask(styles);
@@ -118,10 +124,20 @@ describe('a style and its parents', () => {
         });
         expect(work).toBeGreaterThan(100 * 1000);
         // Many paragraphs of one style search it once.
-        const again = await countCalls(2000, countOdfWork, () => {
+        const again = await countCalls(4000, countOdfWork, () => {
             for (let i = 0; i < 100; i++) weightOf(styles, 'P0');
         });
-        expect(again).toBeLessThan(1000);
+        expect(again).toBeLessThan(2000);
+    });
+
+    test('a style is charged for what is kept of it, once', async () => {
+        const names = Array.from({ length: 100 }, (_, index) => `P${index}`);
+        const styles = stylesOf(names.map((name) => style(name, undefined)).join(''), '');
+        const look = () => {
+            for (const name of names) styles.chain('paragraph', name);
+        };
+        expect(await countCalls(100_000, countOdfWork, look)).toBeGreaterThan(100 * 400);
+        expect(await countCalls(100_000, countOdfWork, look)).toBeLessThan(100 * 20);
     });
 
     test('a chain of 20,000 parents is cut', () => {

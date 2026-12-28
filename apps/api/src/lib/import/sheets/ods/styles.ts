@@ -7,6 +7,7 @@ import { isHexColor } from '@workspace/lib/constants/colors';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import { MAX_LINE_SIZE, MAX_ROW_HEIGHT_PT } from '@workspace/lib/sheets/limits';
 import type { CellAttrs, LineAttrs } from '@workspace/lib/sheets/ops';
+import type { XmlElement } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
 import { numberFormat } from '../../../odf/data-styles';
 import { odfAttr, odfChildren, readLength } from '../../../odf/odf';
@@ -45,17 +46,12 @@ const VERTICAL_ALIGN = new Map<string, 0 | 1 | 2>([
 
 export function odsLooks(styles: OdfStyles, lost: Lost): OdsLooks {
     // By data style, so one a file's looks share is counted once when Eigen can't show it.
-    const formats = new Map<string, string | undefined>();
-    const formatOf = (name: string) => {
-        if (formats.has(name)) return formats.get(name);
-        const style = styles.dataStyle(name);
-        const code = style && numberFormat(style, styles.dataStyle);
+    const formatOf = memo((style: XmlElement): { code?: string } => {
+        const code = numberFormat(style, styles.dataStyle);
         const isShown = code !== undefined && numberFormatError(0, code) === null;
-        if (style && !isShown) lost('number-formats-dropped');
-        const format = isShown && code !== 'General' ? code : undefined;
-        formats.set(name, format);
-        return format;
-    };
+        if (!isShown) lost('number-formats-dropped');
+        return isShown && code !== 'General' ? { code } : {};
+    });
     // Each style is asked once, however many build on it. A conditional format is on the style of each cell it covers,
     // which names the style it applies.
     const applied = new Set<string | undefined>();
@@ -70,7 +66,8 @@ export function odsLooks(styles: OdfStyles, lost: Lost): OdsLooks {
     const lookOf = (name: string): Look => {
         const chain = styles.chain('table-cell', name);
         const format = chain.styles.map(formatNameOf).find((dataStyle) => dataStyle.name !== undefined)?.name;
-        const fa = format === undefined ? undefined : formatOf(format);
+        const dataStyle = format === undefined ? undefined : styles.dataStyle(format);
+        const fa = dataStyle && formatOf(dataStyle).code;
         return { attrs: { ...cellAttrs(chain), ...(fa && { fa }) }, isDate: fa !== undefined && isDateFormat(fa) };
     };
     const looks = memo(lookOf);
