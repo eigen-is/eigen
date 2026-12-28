@@ -9,7 +9,7 @@ So the shell adds only what the engine has no word for: a deck as an ordered lis
 - The first writer to open an empty deck seeds it, under fixed ids ([§ The first writer seeds an empty deck](#the-first-writer-seeds-an-empty-deck)).
 - A reorder rewrites one key ([§ A reorder rewrites one key](#a-reorder-rewrites-one-key)).
 - A background reaches other slides only through an explicit button ([§ A background reaches other slides only through a button](#a-background-reaches-other-slides-only-through-a-button)).
-- The deck writer, which a pptx Convert and Import… write through, inserts an update under fresh ids and rewrites nothing the deck holds; only an Import… that replaces clears the deck ([§ The deck writer inserts under fresh ids](#the-deck-writer-inserts-under-fresh-ids-and-only-a-replace-clears-the-deck)).
+- The deck writer, which a Convert and an Import… write through, inserts an update under fresh ids and rewrites nothing the deck holds; only an Import… that replaces clears the deck ([§ The deck writer inserts under fresh ids](#the-deck-writer-inserts-under-fresh-ids-and-only-a-replace-clears-the-deck)).
 - A slide size change moves no element, so a 4:3 deck switched to 16:9 hides what sits below the new edge ([§ A deck has one slide size, and a change moves nothing](#a-deck-has-one-slide-size-and-a-change-moves-nothing)).
 - A text size is stored in px and shown in pt, at the deck's own width, so a pptx's 44 pt title stays 44 pt ([§ A deck has a physical width, so its text sizes read in pt](#a-deck-has-a-physical-width-so-its-text-sizes-read-in-pt)).
 
@@ -75,7 +75,7 @@ A background is a `BackgroundFill` (`packages/lib/src/types/background.ts`): sol
 
 ## The deck writer inserts under fresh ids, and only a replace clears the deck
 
-The server has a deck writer for the pptx import, `apps/api/src/lib/document/slides.ts`: Convert to Slides on a `.pptx` in Drive, and File › Import… in an open deck ([EXPORT.md](EXPORT.md#a-pptx-import-adds-slides-and-leaves-a-box-where-it-cant-draw)). The update is untrusted, so `readSlidesUpdate` first reads it back through the reader in a scratch doc: a record the reader would heal or drop for a hostile peer is healed or dropped here, and only the clean scene is written ([CANVAS.md](CANVAS.md#the-reader-is-the-trust-boundary)). The caller bounds the update's size and record count, and hands it media names that are already free in the deck's `media/` folder, since the writer stores them as given.
+The server has a deck writer for the pptx and odp imports, `apps/api/src/lib/document/slides.ts`: Convert to Slides on a `.pptx` or `.odp` in Drive, and File › Import… in an open deck ([EXPORT.md](EXPORT.md#a-pptx-import-adds-slides-and-leaves-a-box-where-it-cant-draw)). The update is untrusted, so `readSlidesUpdate` first reads it back through the reader in a scratch doc: a record the reader would heal or drop for a hostile peer is healed or dropped here, and only the clean scene is written ([CANVAS.md](CANVAS.md#the-reader-is-the-trust-boundary)). The caller bounds the update's size and record count, and hands it media names that are already free in the deck's `media/` folder, since the writer stores them as given.
 
 Every write is one transaction, and every slide and element gets a fresh id. Element frame ids and arrow bindings are remapped to the new ids, and an imported element starts with no comment cards. The work is linear in the update's records.
 

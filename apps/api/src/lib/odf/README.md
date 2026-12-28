@@ -1,6 +1,6 @@
 # odf
 
-odf is the OpenDocument core: what Eigen's readers and writers of odt, ods and odp files have in common. It opens an untrusted package and refuses an encrypted one or one of another type, resolves what a style says once its parents are counted, and reads and writes the text of a paragraph. It also writes the package around a format's own parts. It returns Eigen's own shapes and plain values, and knows nothing of docs, sheets or slides: a format's reader and writer live in `import/` and `export/` and build on it. The odt reader and writer are the first two.
+odf is the OpenDocument core: what Eigen's readers and writers of odt, ods and odp files have in common. It opens an untrusted package and refuses an encrypted one or one of another type, resolves what a style says once its parents are counted, and reads and writes the text of a paragraph and what drawings share. It also writes the package around a format's own parts. It returns Eigen's own shapes and plain values, and knows nothing of docs, sheets or slides: a format's reader and writer live in `import/` and `export/` and build on it. The odt, ods and odp readers and writers are its callers.
 
 The zip code, the XML parser and the parse budget are not OpenDocument's own, so they are in `../core`, where the Office core (`../ooxml`) uses them too.
 
@@ -9,9 +9,10 @@ The zip code, the XML parser and the parse budget are not OpenDocument's own, so
 | | Reads | Writes |
 |---|---|---|
 | Package | `mimetype`, `META-INF/manifest.xml`, any part by its path | `mimetype` first and stored, the manifest, `meta.xml`, `settings.xml`, and the `content.xml`, `styles.xml` and files it is given |
-| Styles | Automatic and common styles of any family through their parents to the family's defaults, list levels | Automatic styles, one per look |
+| Styles | Automatic and common styles of any family through their parents to the family's defaults, list levels, markers, dashes and gradients, font faces | Automatic styles, one per look |
 | Number formats | A data style and the styles its conditions pick, as one Excel code | A code, as a style per section |
-| Text | Spaces, tabs, breaks, spans, links, bold and italic | Spaces, tabs and breaks, a run's look, font faces |
+| Text | Spaces, tabs, breaks, spans, links, a run's look, fields the caller fills in | Spaces, tabs and breaks, a run's look, font faces |
+| Drawings | Place, size and `draw:transform`, a picture's crop, fill, line and arrowheads | The same, with the markers and dashes a line names |
 
 ## Layering
 
@@ -19,7 +20,7 @@ Each module imports only from the ones before it.
 
 1. `odf.ts`: namespaces, element and attribute names with their usual prefix, lengths, counts and style names.
 2. `package.ts` opens and writes a package, `styles.ts` resolves the styles of a part, and `style-pool.ts` collects the automatic styles a writer makes.
-3. `text.ts`: a paragraph's text and its look, both ways. `data-styles.ts`: number formats, both ways, on the tokens `@workspace/formula/format` gives.
+3. `drawing.ts`: where a drawing lies and how it is painted, both ways, on what `styles.ts` resolves. `text.ts`: a paragraph's text and its look, both ways. `data-styles.ts`: number formats, both ways, on the tokens `@workspace/formula/format` gives.
 
 ## Quick start
 
@@ -124,6 +125,8 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 - `odfName(element): string | undefined`, `odfAttr(element, name): string | undefined`, `odfLongAttr(element, name): string | undefined`, `odfChild(element, name): XmlElement | undefined`, `odfChildren(element, name): XmlElement[]`.
 - `namespaceDeclarations(prefixes): string`.
 - `readLength(value): number | undefined` and `pt(points): string`: a length in points.
+- `readShare(value): number | undefined` and `percentOf(share): string`: a share such as an opacity, from 0 to 1.
+- `readColor(value, opacity?): string | undefined` and `colorAndOpacity(color, opacity?)`: a color with its opacity in it, as Eigen stores one, and the two apart, as a file states them.
 - `readCount(value): number`: a repeat, a span or a level, 1 where the file says nothing it can mean. It has no upper bound: the caller charges it.
 - `styleNameOf(displayName): string`, `displayNameOf(styleName): string`: `Heading 1` and `Heading_20_1`.
 - `NUMBER_FORMATS`: the number formats the standard defines.
@@ -138,8 +141,8 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 ### styles.ts
 
 - `odfStyles(part, stylesPart): OdfStyles`: the styles the part's elements name, its own automatic ones first.
-- `OdfStyles`: `chain(family, name): StyleChain`, `listLevel(name, level): XmlElement | undefined` and `dataStyle(name): XmlElement | undefined`, a number format's.
-- `StyleChain`: `styles`, a style and its parents, nearest first. `property(group, ...names)` is the first value one of them states, or else what `style:default-style` states for the family. A `text` chain skips those defaults, as a span takes the look of the text around it. `direct.property(…)` asks the automatic style alone.
+- `OdfStyles`: `chain(family, name): StyleChain`, `listLevel(name, level): XmlElement | undefined` and `dataStyle(name): XmlElement | undefined`, a number format's. `drawing(kind, name)` is a marker, a dash, a gradient or a hatch a style names, and `fontFamily(name)` the families behind a font face.
+- `StyleChain`: `styles`, a style and its parents, nearest first. `property(group, ...names)` is the first value one of them states, or else what `style:default-style` states for the family. A `text` chain skips those defaults, as a span takes the look of the text around it. `direct.property(…)` asks the automatic style alone. `listLevel(level)` is a level of the list a drawing's style holds in itself.
 
 ### style-pool.ts
 
@@ -147,7 +150,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 
 ### text.ts
 
-- `readText(paragraph, styles, spaces, whiteSpace?): TextPiece[]`: the paragraph as pieces in order: text with its look and link, a break, or an object such as a drawing, which each format reads its own way. White space collapses as the standard says, except in a spreadsheet's cell (`'kept'`), where LibreOffice writes it raw and reads it raw.
+- `readText(paragraph, styles, spaces, whiteSpace?, fields?): TextPiece[]`: the paragraph as pieces in order: text with its look and link, a break, or an object such as a drawing, which each format reads its own way. White space collapses as the standard says, except in a spreadsheet's cell (`'kept'`), where LibreOffice writes it raw and reads it raw. `fields` is what a field shows here, such as a slide's number; any other shows the text it holds.
 - `readTextProperties(chain): TextProperties`: what a chain says of a run's look.
 - `readTextColor(chain): string | undefined`: the color of a run as `#RRGGBB`, or none for the program's own text color.
 - `textXml(text, collapsing): string`, `textPropertiesXml(properties): string`, `fontFacesXml(fonts): string`.
@@ -156,6 +159,15 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 
 - `dataStyle(code): ((name) => string) | undefined`: what `use('N', …)` of a style pool takes. None for a code OpenDocument can't say, such as native digits.
 - `numberFormatOf(style, named): string | undefined`: the code, `named` being `OdfStyles.dataStyle`. None for a style with a part no code has, such as a quarter. The caller checks the code's length and that numfmt can show it.
+
+### drawing.ts
+
+- `placedBox(drawing, size?): Placed | undefined`: the box in points, its angle with the clock, and whether its transform mirrors or skews it. None without a size. `placedPoint(drawing, point)` puts a line's end through the same transform.
+- `boxAttributes(box): string`: the attributes that place it, with a transform only for one that is turned.
+- `readClip(value, natural): ImageCrop | undefined` and `clipAttribute(crop, natural): string`: a crop as shares of the picture and as `fo:clip`, `natural` being `naturalSize` of the picture's bytes.
+- `imagesXml(names): string`: the `draw:image` elements of a frame, best first.
+- `readFill(property, styles): ReadFill` and `fillAttributes(color, opacity?): string`. A gradient or a hatch gives its kind and its first color.
+- `readStroke(chain, styles, fallback): OdfStroke | undefined`, `readArrowhead(chain, styles, end): Arrowhead`, and `strokeAttributes(stroke, opacity?, ends?): string`, whose markers and dashes `strokeResourcesXml()` defines in `styles.xml`.
 
 ## Safety model for untrusted files
 
@@ -170,8 +182,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 
 - It reads no encrypted file, no flat XML file (`.fodt`) and no macros.
 - It doesn't read a conditional style or a style's percentage lengths.
-- It reads of a run's look only bold and italic.
-- It holds no page layouts, header or footer styles, drawings or charts. Formulas are `@workspace/formula/text`'s.
+- It holds no page layouts, master pages, header or footer styles, shape geometries or charts. Formulas are `@workspace/formula/text`'s.
 
 ## Tests
 
@@ -181,10 +192,10 @@ The tests live in `apps/api/src/test/odf/`, a file per module. Run them from `ap
 bun test --preload ./src/test/preload.ts ./src/test/odf
 ```
 
-`apps/api/src/test/fixtures/odf.ts` builds a file part by part, for the odt reader's tests too.
+`apps/api/src/test/fixtures/odf.ts` builds a file part by part, for the odt reader's tests too; `ods.ts` and `odp.ts` beside it build the others.
 
 ## Further reading
 
-- [EXPORT.md](../../../../../docs/EXPORT.md): the odt and ods readers and writers.
+- [EXPORT.md](../../../../../docs/EXPORT.md): the odt, ods and odp readers and writers.
 - [ooxml/README.md](../ooxml/README.md): the same for the Office formats.
 - [DOCUMENT-TRANSFORMS.md](../../../../../docs/DOCUMENT-TRANSFORMS.md): the transform process and the package's parse budget.
