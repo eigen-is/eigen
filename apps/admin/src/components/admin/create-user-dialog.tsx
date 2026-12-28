@@ -13,6 +13,7 @@ import {
     addressDomain,
     addressLocalPart,
     FIELD_MESSAGES,
+    isPasswordAddress,
     isSsoAddress,
     MIN_PASSWORD_LENGTH,
     memberAddress,
@@ -133,8 +134,8 @@ function CreateUserForm({ mailDomain, ssoDomains }: Domains) {
     );
 }
 
-// A member's address is a username on the mail domain, or typed whole on an SSO domain. Without a password it must be
-// plain as typed, since SSO signs in a plain address alone.
+// A member's address is a username on the mail domain, or typed whole on an SSO domain. The account must be able to sign
+// in: with a password on any address better-auth takes, and without one on an address that is plain as typed.
 function addressProblem(
     username: string,
     { mailDomain, ssoDomains }: Domains,
@@ -143,10 +144,12 @@ function addressProblem(
     if (!username) return FIELD_MESSAGES.usernameMissing;
     const address = memberAddress(username, mailDomain);
     const domain = addressDomain(address);
-    if (domain === mailDomain) return validateUsername(addressLocalPart(address));
+    const signInProblem = !passwordless && !isPasswordAddress(address) ? FIELD_MESSAGES.invalidEmail : null;
+    if (domain === mailDomain) return validateUsername(addressLocalPart(address)) ?? signInProblem;
     if (!ssoDomains.includes(domain)) {
         return `Use an address on ${[...new Set([mailDomain, ...ssoDomains])].join(' or ')}`;
     }
     if (!validateEmailAddress(address)) return FIELD_MESSAGES.invalidEmail;
     if (passwordless && !isSsoAddress(username.trim())) return FIELD_MESSAGES.ssoAddress;
+    return signInProblem;
 }

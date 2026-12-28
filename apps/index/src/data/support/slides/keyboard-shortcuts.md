@@ -6,7 +6,7 @@ category: Reference
 tags: [slides, shortcuts, keyboard, search]
 related: [slides/get-started, slides/arrange-and-align, slides/present]
 order: 100
-updated: 2026-12-24
+updated: 2026-12-28
 ---
 
 Find text across a presentation, and look up the keyboard shortcuts for tools, editing, and presenting.
@@ -53,7 +53,7 @@ Press **⌘F** (or **Ctrl+F**) to open the find bar. It searches the text on eve
 | Nudge the selection by 1px | Arrow keys | Arrow keys |
 | Nudge the selection by 5px | `⇧` + arrow keys | `Shift` + arrow keys |
 | Finish a multi-point arrow or line | `Enter` | `Enter` |
-| Cancel what you're drawing, or clear the selection | `Esc` | `Esc` |
+| Cancel what you're drawing, go back to **Select**, or clear the selection | `Esc` | `Esc` |
 | Stop [following someone](/support/getting-started/follow-someone) | `Esc` | `Esc` |
 
 ### Arrange

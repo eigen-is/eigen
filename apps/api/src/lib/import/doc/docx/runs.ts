@@ -28,13 +28,12 @@ import { readDrawing, readVml } from './drawings';
 import { byFace, fontMark, isMonospaceFont, symbolOf } from './fonts';
 import { onOff, w, wChild, wordAlternative } from './lookup';
 import type { Reader, Scope } from './package';
-import { readNote } from './paragraphs';
+import { countTrackedChange, readNote } from './paragraphs';
 import type { DocxRunProps, Role } from './styles';
 import { ABSORBED, mergeRun, readRunProps, TOGGLES } from './styles';
 
-// A paragraph's content, run by run: text with its marks, breaks, checkboxes and rules, which the paragraph sorts out.
-// font is the face Word draws a run in. italic is whether Word draws a run italic; whether that is the mark waits for
-// the paragraph's node. equation is the text of an equation past a bound, which the text beside it is set off from.
+// `font` is the face Word draws the run in, and `italic` whether it draws it italic: whether that is the mark waits for
+// the paragraph's node. `equation` is the text of an equation past a bound.
 export type Piece =
     | {
           kind: 'node';
@@ -53,17 +52,13 @@ export type Piece =
 // its code, the link its result shows, and whether it is a table of contents.
 export type Field = { inCode: boolean; code: string; link?: Link; checkbox?: boolean; toc?: boolean };
 
-// A table of contents field that is open while the reader walks the body. The import builds the entries again from
-// the headings, so Word's saved entries are cut out of the paragraphs the field spans. `saved` keeps each saved entry's
-// text, which the import compares with its own. A paragraph that holds only the field's result waits in `held` until
-// the field ends. If the field ends, only the paragraph's `cut` stays, such as its section break. If a heading, a table
-// or the body's end comes first, the paragraph comes back `whole`. `node` is the one node the field becomes, which
-// takes all its attributes once the body is read: its levels, whether the entries show page numbers, and whether the
-// first entry's right tab `leads` to the number.
+// The import builds the entries from the headings and only compares Word's `saved` ones. A paragraph that holds nothing
+// but the result waits in `held`: its `cut` stays if the field ends, its `whole` if the file never ends it.
 export type OpenToc = {
     field: Field;
     levels: number;
     pageNumbers: boolean;
+    // Whether the first entry's right tab leads to the number.
     leads?: boolean;
     node: JSONContent;
     saved: string[];
@@ -114,6 +109,7 @@ export function readInlines(reader: Reader, elements: XmlElement[], context: Run
             readInlines(reader, xmlElements(element), context);
             continue;
         }
+        countTrackedChange(reader, element);
         if (SKIPPED_INLINE.has(element.local)) continue;
         switch (element.local) {
             case 'r':

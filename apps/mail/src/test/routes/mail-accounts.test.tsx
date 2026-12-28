@@ -694,7 +694,7 @@ const paletteRows = () => [...document.querySelectorAll('[cmdk-item]')].map((row
 const paletteShows = (text: string) => paletteRows().some((row) => row.includes(text));
 async function typeInPalette(text: string) {
     await act(async () => {
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true }));
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', bubbles: true, ctrlKey: true }));
     });
     const input = document.querySelector('[cmdk-input]');
     if (!(input instanceof HTMLInputElement)) throw new Error('no palette');

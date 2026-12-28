@@ -1,12 +1,13 @@
 // The Delete key runs the listing's delete row and no other destructive row, and the menu key opens the menu at the
 // row or tile under the cursor. A folder is a drop target only where the view can move items and Move to applies to
-// the dragged ones and the folder is in their drive, and a drop moves them in one batch.
+// the dragged ones and the folder is in their drive, and a drop moves them in one batch. While a row is open, a key
+// that moves the cursor opens the row it lands on, and does nothing on the open row.
 import { expect, test } from 'bun:test';
 import { DELETE_HOTKEY } from '@workspace/lib/constants/hotkeys';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveAction, DriveActionId } from '@workspace/lib/types/drive-actions';
 import { Trash2 } from 'lucide-react';
-import type { DragEvent, KeyboardEvent } from 'react';
+import type { DragEvent } from 'react';
 import type { DriveActionRunner } from '../../../components/drive/drive-action-runner';
 import type { UseListSelectionReturn } from '../../../hooks/use-list-selection';
 import { drivePath } from '../../drive-path';
@@ -15,7 +16,7 @@ import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
 
-const { act, createElement, createRef, useRef } = await import('react');
+const { act, createElement, createRef, useRef, useState } = await import('react');
 const { renderToStaticMarkup } = await import('react-dom/server');
 const { DRIVE_CAPABILITIES } = await import('../../../components/drive/drive-capabilities');
 const { useDriveItemController } = await import('../../../components/drive/use-drive-item-controller');
@@ -79,19 +80,21 @@ function render(actions: DriveActionRunner) {
     return seen.controller;
 }
 
-test('Delete and Backspace run the row that shows the delete key, even after another destructive row', () => {
+test('Delete and Backspace run the row that shows the delete key, even after another destructive row', async () => {
     for (const key of ['Delete', 'Backspace']) {
         const { actions, ran } = runner([destructive('rename'), { ...destructive('trash'), shortcut: DELETE_HOTKEY }]);
-        // The key is pressed on the list itself, which the hook checks before it acts.
-        const list = document.createElement('div');
-        render(actions).handleKeyDown({
-            key,
-            target: list,
-            currentTarget: list,
-            preventDefault: () => {},
-            stopPropagation: () => {},
-        } as unknown as KeyboardEvent<HTMLElement>);
+        function Listing() {
+            const containerRef = useRef<HTMLDivElement>(null);
+            const { handleKeyDown } = useDriveItemController({ items: [folder], containerRef, selection, actions });
+            return createElement('div', { ref: containerRef, tabIndex: 0, onKeyDown: handleKeyDown });
+        }
+        const { container, unmount } = await renderInDocument(createElement(Listing));
+        const list = container.querySelector('[tabindex]');
+        await act(async () => {
+            list?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        });
         expect(ran).toEqual(['trash']);
+        await unmount();
     }
 });
 
@@ -225,5 +228,36 @@ test('the menu key does nothing in a view without a row menu', async () => {
         list.dispatchEvent(event);
     });
     expect([event.defaultPrevented, selected, seen.controller?.contextMenu.item]).toEqual([false, [], null]);
+    await unmount();
+});
+
+// Drive opens a row that is clicked while it is open, so a key that stays on the open row must not count as a click.
+test('a key opens the row it moves to, and does nothing on the row already open', async () => {
+    const opened: string[] = [];
+    function Listing() {
+        const containerRef = useRef<HTMLDivElement>(null);
+        const [activeItemId, setActiveItemId] = useState('a');
+        const { handleKeyDown } = useDriveItemController({
+            items: FILES,
+            activeItemId,
+            containerRef,
+            onItemClick: ({ id }) => {
+                opened.push(id);
+                setActiveItemId(id);
+            },
+        });
+        return createElement('div', { ref: containerRef, tabIndex: 0, onKeyDown: handleKeyDown });
+    }
+    const { container, unmount } = await renderInDocument(createElement(Listing));
+    const list = container.querySelector('[tabindex]');
+    const press = (key: string) =>
+        act(async () => {
+            list?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        });
+    await press('Home');
+    expect(opened).toEqual([]);
+    await press('End');
+    await press('End');
+    expect(opened).toEqual(['d']);
     await unmount();
 });

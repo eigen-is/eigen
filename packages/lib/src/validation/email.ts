@@ -1,8 +1,9 @@
-// Everything Eigen asks of a mail address: whether a typed value is one, whether it may sign in by SSO, its local part,
-// its domain, the spelling people read and the one a machine takes, such as a member's account. The server's identity
-// checks and the browser's forms both ask here, such as a share's people field or a guest's sign-in, so they never
-// disagree.
+// Everything Eigen asks of a mail address: whether a typed value is one, whether it may sign in by SSO or with a
+// password, its local part, its domain, the spelling people read and the one a machine takes, such as a member's
+// account. The server's identity checks and the browser's forms both ask here, such as a share's people field or a
+// guest's sign-in, so they never disagree.
 
+import { regexes } from 'zod/v4/core';
 import { decodeLabel } from './punycode';
 
 // A loose shape, as only the mail server knows who gets mail. A domain holds no control character and none an address is
@@ -73,4 +74,9 @@ export function isSsoAddress(address: string): boolean {
     return /^[\w-]+(\.[\w-]+)*@[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$/.test(
         address,
     );
+}
+
+// The rule of z.email(), which better-auth checks at a password sign-in.
+export function isPasswordAddress(address: string): boolean {
+    return regexes.email.test(address);
 }

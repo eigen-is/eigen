@@ -102,6 +102,13 @@ describe('the types a served file goes out under', () => {
         expect(await res.text()).toBe('<p>hi</p>');
     });
 
+    // A paste tells a drawing from a photo by this type.
+    test('an SVG downloads under its bare type', async () => {
+        const path = await upload('drawing.svg', 'image/svg+xml; charset=utf-8', '<svg/>');
+        const res = await authedRequest(token, `/drive/${ownerId}/${MOUNT}/file/${path.id}/download`);
+        expect((await res.blob()).type).toBe('image/svg+xml');
+    });
+
     test.each([
         ['image/png, text/html', 'application/octet-stream'],
         ['not a type', 'application/octet-stream'],

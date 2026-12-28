@@ -312,6 +312,39 @@ describe('signing in through a login system', () => {
         expect(await signsIn(email, 'testpassword123')).toBe(true);
     });
 
+    // better-auth's password sign-in is asked too, so the rule Eigen applies stays the rule better-auth has.
+    test('with a password, an address better-auth takes at sign-in signs in, and any other is 400 and makes nothing', async () => {
+        const password = 'testpassword123';
+        const cyrillic = `stub-${crypto.randomUUID()}.xn--p1ai`;
+        const munich = `stub-${crypto.randomUUID()}.xn--mnchen-3ya.de`;
+        for (const international of [cyrillic, munich]) {
+            await register(crypto.randomUUID(), international);
+            await updateServerConfig({ memberDomains: { [international]: true } });
+        }
+        const tag = crypto.randomUUID();
+        for (const email of [`jan+${tag}@${domain}`, `o'brien-${tag}@${domain}`, `jan-${tag}@${munich}`]) {
+            await assertJson<{ id: string }>(await createMember({ name: 'Taken', email, password, role: 'member' }));
+            expect({ email, signsIn: await signsIn(email, password) }).toEqual({ email, signsIn: true });
+        }
+        for (const email of [
+            `j${String.fromCharCode(0xfc)}rgen-${tag}@${domain}`,
+            `.jan-${tag}@${domain}`,
+            `a..b-${tag}@${domain}`,
+            `a&b-${tag}@${domain}`,
+            `jan-${tag}@${cyrillic}`,
+        ]) {
+            const res = await createMember({ name: 'Refused', email, password, role: 'member' });
+            expect({ email, status: res.status, reason: await res.text() }).toEqual({
+                email,
+                status: 400,
+                reason: `${email} is not a valid email address`,
+            });
+            expect(await getUserByEmail(email)).toBeNull();
+            const refused = await rejectionOf(auth.api.signInEmail({ body: { email, password } }));
+            expect({ email, refused: refused.message }).toEqual({ email, refused: 'Invalid email' });
+        }
+    });
+
     test('an address with a second @, a second sub and an admin are refused at the callback', async () => {
         const twoAts = `max@other.org@${domain}`;
         const smuggled = await signInAs(providerId, { sub: crypto.randomUUID(), email: twoAts, name: 'Max' });

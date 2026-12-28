@@ -96,7 +96,7 @@
     "apps/calendar/src/test/routes/view.test.tsx": 1,
     "apps/contacts/src/test/routes/contacts-route.test.tsx": 2,
     "apps/contacts/src/test/routes/edit-contact.test.tsx": 1,
-    "apps/docs/src/test/components/docs/doc-editor.test.ts": 2,
+    "apps/docs/src/test/components/docs/doc-editor.test.ts": 1,
     "apps/docs/src/test/components/docs/editor-toolbar.test.tsx": 1,
     "apps/docs/src/test/components/docs/editor.test.tsx": 2,
     "apps/docs/src/test/components/docs/equation-properties-panel.test.tsx": 1,

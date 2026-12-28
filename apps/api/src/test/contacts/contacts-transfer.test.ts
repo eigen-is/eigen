@@ -2,7 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { eq } from 'drizzle-orm';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
+import { CARD_BYTES_PER_CHUNK, CARDS_PER_CHUNK } from '../../lib/contacts/card-store';
 import * as contactsSchema from '../../lib/contacts/schema';
+import { eventLoopTurn } from '../../lib/core';
 import { VCARD_IMPORT_MAX_CARDS } from '../../lib/core/transfer';
 import { getHome } from '../../lib/home';
 import { parseVCard, splitVCards } from '../../lib/vcard';
@@ -330,6 +332,33 @@ describe('Contacts import', () => {
         ]);
         const names = (await contacts.getContacts()).map((c) => c.firstName);
         expect(names).toEqual(expect.arrayContaining(['During0', 'During1', 'During2', 'Other']));
+    });
+
+    // Two notes of just over half the byte limit make two chunks.
+    test.each([
+        ['a hundred cards', CARDS_PER_CHUNK + 1, 10, CARDS_PER_CHUNK],
+        ['one heavy card', 2, CARD_BYTES_PER_CHUNK / 2 + 1, 1],
+    ])('another request gets a turn after %s, and reads the cards written so far', async (_, count, note, first) => {
+        const { instance: contacts } = await makeContacts();
+        const text = Array.from({ length: count }, (_, i) =>
+            card30(`Turn${i} Import`, `turn-${i}@example.com`, crypto.randomUUID(), [`NOTE:${'n'.repeat(note)}`]),
+        ).join('');
+        const bookSize = () =>
+            contacts.db.select({ id: contactsSchema.contacts.id }).from(contactsSchema.contacts).all().length;
+        const before = bookSize();
+
+        let running = true;
+        const imported = contacts.importCards(fileBytes(text)).finally(() => {
+            running = false;
+        });
+        const seen = new Set<number>();
+        while (running) {
+            seen.add(bookSize() - before);
+            await eventLoopTurn();
+        }
+
+        expect(await imported).toEqual({ imported: count, skipped: 0, failed: 0 });
+        expect([...seen]).toContain(first);
     });
 
     test('more than VCARD_IMPORT_MAX_CARDS throws 413', async () => {

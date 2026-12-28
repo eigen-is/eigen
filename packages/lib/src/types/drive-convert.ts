@@ -37,11 +37,11 @@ export function wrongFormatMessage(target: ConvertTarget, action: 'converted to'
     return `Only ${extensions} files can be ${action} ${EIGEN_DOC_TYPE_INFO[type].labelPlural}`;
 }
 
-// What an import answers: `summary` says what the file held that did not come over, or null when all of it did.
+// What an import answers: `summary` counts what did not come over or was accepted, such as a table or a tracked change,
+// or is null when there is nothing to say.
 export type ImportResult = { success: true; summary: string | null };
 
-// What a convert answers: the document it made, and what the file held that did not come over, or null when all of it
-// did.
+// What a convert answers: the document it made, and the summary an import gives.
 export type ConvertResult = { path: DrivePath; summary: string | null };
 
 // An export answers with the file alone, so what the file left out rides in this header beside it, percent-encoded,

@@ -31,6 +31,7 @@ import {
 } from '@workspace/lib/docs/eigendoc';
 import { isPendingMediaName, useZombieMediaSweep } from '@workspace/lib/drive';
 import { useIsCoarsePointer } from '@workspace/lib/media';
+import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import { presenceSelection, renderPresenceCaret } from '@workspace/ui/components/collab';
 import { common, createLowlight } from 'lowlight';
 import { useLayoutEffect, useRef } from 'react';
@@ -327,7 +328,8 @@ export function docEditorOptions({
                     const hasText = items.some((i) => i.type === 'text' && clipboardTextItemHasContent(i));
                     if (hasAtom || (hasText && !hasRichHtmlBeyondMarker(event.clipboardData))) {
                         event.preventDefault();
-                        insertEigenItems(target, items, paste.html, pastedMediaName, textColumnWidth()).catch(() => {});
+                        const nameOf = (item: EigenClipboardImageItem) => pastedMediaName(item, settle);
+                        insertEigenItems(target, items, paste.html, nameOf, textColumnWidth());
                         return true;
                     }
                 }
@@ -406,7 +408,6 @@ export function useDocEditor({ media, provider, editing = true, ...options }: Us
                 ) {
                     names.push(node.attrs.mediaName);
                 }
-                return true;
             });
             return names;
         },

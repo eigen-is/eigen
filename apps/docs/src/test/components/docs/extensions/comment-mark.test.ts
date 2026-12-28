@@ -271,6 +271,18 @@ test.each<[string, JSONContent | string, (editor: Editor) => void, string[]]>([
         ['one[new]', '!', '/'],
     ],
     [
+        'several cells',
+        '<table><tr><td>one</td><td>two</td></tr></table>',
+        (editor) => editor.commands.setCellSelection({ anchorCell: 2, headCell: 9 }),
+        ['one[new]', '/', 'two[new]', '!', '/'],
+    ],
+    [
+        'several cells, the last one empty',
+        '<table><tr><td>one</td><td></td></tr></table>',
+        (editor) => editor.commands.setCellSelection({ anchorCell: 2, headCell: 9 }),
+        ['one[new]', '/', '!', '/'],
+    ],
+    [
         'a word in a commented sentence, which goes on',
         docOf(text('one two', { type: 'comment', attrs: { cardId: 'old' } })),
         (editor) => editor.commands.setTextSelection({ from: 5, to: 8 }),

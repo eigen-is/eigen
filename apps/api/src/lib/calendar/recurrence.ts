@@ -65,9 +65,8 @@ export function isSeriesMove(before: Schedule, after: Schedule): boolean {
     return isStartMove(before, after) || after.rrule !== before.rrule || length(after) !== length(before);
 }
 
-// Where the organizer's move of a series takes each edited and cancelled date by key, null for one that goes, and each
-// edited date's new times. `yielded` says which keys were dates of the old rule, `moved` where the user's move alone
-// puts the start, and `picked` that the rule is a new one.
+// Where a move takes each edited or cancelled date, null for one that goes. `yielded` says which keys were dates of the
+// old rule, `moved` where the user's move alone puts the start, and `picked` that the rule is a new one.
 export function seriesMoves(
     before: Series,
     yielded: (key: string) => boolean,
@@ -193,6 +192,7 @@ export function shiftRRuleDays(
     if (offset === 0 && !(options.until && isStartMove(before, after))) return rrule;
 
     const weekdays = [options.byweekday ?? []].flat();
+    let counted = false;
     if (offset && weekdays.length === 1) {
         const day = weekdays[0];
         const { weekday, n } =
@@ -203,6 +203,7 @@ export function shiftRRuleDays(
             new Date(Date.UTC(toDay.getUTCFullYear(), toDay.getUTCMonth() + 1, 0)).getUTCDate() - toDay.getUTCDate();
         const nth = !n ? undefined : fromEnd ? -Math.ceil((daysLeft + 1) / 7) : nthWeekdayOfMonth(toDay.getUTCDate());
         options.byweekday = new Weekday((((weekday + offset) % 7) + 7) % 7, nth);
+        counted = !!nth && options.freq === RRule.MONTHLY;
     }
     const monthDays = [options.bymonthday ?? []].flat();
     if (monthDays.length === 1 && monthDays[0] === fromDay.getUTCDate()) {
@@ -215,7 +216,18 @@ export function shiftRRuleDays(
     const wall = before.timezone ? wallClockDate(before.startTime, before.timezone) : before.startTime;
     const clock = wall.getTime() - seriesDay(before).getTime();
     const lastDay = new Date(options.until.getTime() - clock);
-    return endBefore(options, daysAfter(lastDay, daysAlong(rrule, fromDay, offset) + 1), after);
+    if (!counted || lastDay.getTime() > MAX_RECURRENCE_START) {
+        return endBefore(options, daysAfter(lastDay, daysAlong(rrule, fromDay, offset) + 1), after);
+    }
+    // How far a counted weekday moves differs by month. It names at most one day a month, so the end need only say
+    // whether the last month is in.
+    const months =
+        (toDay.getUTCFullYear() - fromDay.getUTCFullYear()) * 12 + toDay.getUTCMonth() - fromDay.getUTCMonth();
+    const monthStart = (later: number) =>
+        new Date(Date.UTC(lastDay.getUTCFullYear(), lastDay.getUTCMonth() + later, 1));
+    const oldDate = firstRepeatDay(rrule, occurrenceDateToString(monthStart(0)));
+    const isKept = !!oldDate && Date.parse(oldDate) <= lastDay.getTime();
+    return endBefore(options, monthStart(months + (isKept ? 1 : 0)), after);
 }
 
 // The UTC midnight some days after the day a wall-clock time falls on.

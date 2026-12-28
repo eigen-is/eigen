@@ -32,7 +32,7 @@ import {
     TASK_DONE_LOOK,
     TWIPS_PER_PX,
 } from '../../../document/looks';
-import type { Lost } from '../../../document/transform/protocol';
+import type { CountedWarningCode, LossCounter } from '../../../document/transform/protocol';
 import { drawingTheme } from '../../../ooxml/drawingml';
 import { isAlternateContent, W_NS } from '../../../ooxml/ooxml';
 import type { Part } from '../../../ooxml/opc';
@@ -71,10 +71,18 @@ import { readTable } from './tables';
 // in their place.
 export const WRAPPERS = new Set(['customXml', 'ins', 'moveTo', 'smartTag']);
 
+// Word's tracked changes, which the doc takes as accepted.
+const TRACKED_CHANGES = new Map<string, CountedWarningCode>([
+    ['ins', 'insertions-accepted'],
+    ['moveTo', 'insertions-accepted'],
+    ['del', 'deletions-accepted'],
+    ['moveFrom', 'deletions-accepted'],
+]);
+
 export function createReader(
     pkg: DocxPackage,
     files: MediaFiles,
-    lost: Lost,
+    lost: LossCounter['lost'],
     publicOrigin: string | undefined,
 ): Reader {
     const defaults = wChild(wChild(wChild(pkg.styles, 'docDefaults'), 'rPrDefault'), 'rPr');
@@ -195,15 +203,14 @@ function noteElements(pkg: DocxPackage): Map<string, { part: Part; note: XmlElem
     return notes;
 }
 
-// A note's paragraphs, read through its part's own relationships, once per depth however often it is referenced: each
-// copy past the first is charged as the pieces no tag counts are. A note referenced in a note is its text there; one
-// referenced deeper, or from inside itself, is dropped, so the walk nests at most twice and a note's text is the same
-// whichever reference reads it first. Undefined for a note the file lacks.
+// A note referenced in a note is its text there. One referenced deeper, or from inside itself, is dropped, so the walk
+// nests at most twice and a note's text is the same whichever reference reads it first.
 export function readNote(reader: Reader, type: 'footnote' | 'endnote', id: string): JSONContent[] | undefined {
     const note = `${type}-${id}`;
     const key = `${note}@${reader.openNotes.length}`;
     const read = reader.notes.get(key);
     if (read) {
+        // Each copy counts against the piece limit, or a small file could name one long note thousands of times.
         reader.pkg.pieces.charge(read.weight);
         return read.content;
     }
@@ -225,6 +232,12 @@ export function readNote(reader: Reader, type: 'footnote' | 'endnote', id: strin
 
 function weightOf(nodes: JSONContent[]): number {
     return nodes.reduce((sum, node) => sum + 1 + (node.marks?.length ?? 0) + weightOf(node.content ?? []), 0);
+}
+
+// Counted by its element, as a note read at two depths meets its changes twice.
+export function countTrackedChange(reader: Reader, element: XmlElement): void {
+    const code = element.ns === W_NS ? TRACKED_CHANGES.get(element.local) : undefined;
+    if (code) reader.lost(code, element);
 }
 
 // flatMap, not a spread push: a body inside one content control can hold more items than a call takes arguments.
@@ -509,9 +522,8 @@ function paragraphItems(
     let numbered = false;
     for (const [index, half] of halves.entries()) {
         if (index > 0) items.push({ kind: 'break' });
-        // A task's heading is a paragraph (assemble.ts), and only the half that takes the task is one. In an italic
-        // node an italic mark is a run Word draws upright, and Google Docs writes the node's own look as direct
-        // formatting.
+        // A task's heading is a paragraph, and only the half that takes the task is one. In an italic node an italic mark
+        // is a run Word draws upright.
         const look = !numbered && task ? {} : roleLook;
         for (const piece of half)
             if (piece.kind === 'node' && piece.italic !== undefined && piece.italic !== !!look.italic)
@@ -613,9 +625,8 @@ function betweenBodyBlocks(scope: Scope): boolean {
     return scope.story === 'body' && scope.tables === 0 && !scope.inShape;
 }
 
-// A heading, a table or the body's end inside a table of contents' result, which holds none, means the file ends the
-// field late or never. What the field held stays its paragraphs, counted as flattened. Left open, the field would hold
-// the next table of contents as one nested in it.
+// Ends a field the file ends late or never, whose paragraphs then stay. Left open, it would hold the next table of
+// contents as one nested in it.
 function abandonToc(reader: Reader, toc = reader.openToc): Item[] {
     if (!toc) return [];
     if (reader.openToc === toc) reader.openToc = undefined;

@@ -1,6 +1,6 @@
 // Imports a file into an open document, such as a .docx into a doc or an .xlsx into a sheet, from the user's
-// computer or from Drive. The server writes it into the document and saves a version before a replace, so a
-// success refreshes the document's row and its version list.
+// computer or from Drive. The server writes it into the document, and a replace saves a version first, so a success
+// refreshes the document's row and its version list.
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { getDriveImportFromDriveUrl, getDriveImportUrl } from '@workspace/lib/api';
@@ -11,9 +11,7 @@ import { appErrorFrom, onMutationError } from '../../api-error';
 import { invalidateVersions } from '../../versioning/hooks/keys';
 import { invalidatePath } from './keys';
 
-// The import route answers with what the file held that did not come over, such as the tables of a pptx. For a deck
-// with no slides it says that nothing came over. The open document shows neither. A plain fetch has no Eden type, so
-// the shape is checked here.
+// A plain fetch has no Eden type, so the shape is checked here.
 async function importResultOf(response: Response): Promise<ImportResult> {
     if (!response.ok) throw await appErrorFrom(response);
     const body: unknown = await response.json();
@@ -22,6 +20,7 @@ async function importResultOf(response: Response): Promise<ImportResult> {
     return { success: true, summary };
 }
 
+// The open document shows nothing of what did not come over, so the summary is a toast.
 function toastSummary({ summary }: ImportResult): void {
     if (summary) toast.info(summary, { duration: LOSS_TOAST_MS });
 }

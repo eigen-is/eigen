@@ -5,6 +5,7 @@
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveACL } from '@workspace/lib/types/drive-access';
 import { referenceKind } from '@workspace/lib/types/owner';
+import { Semaphore } from '../../utils/semaphore';
 import { getServerSettings } from '../config/server-settings';
 import { pushToHomes, trackDelivery } from '../home/home-relay';
 import { composeShareEmail } from '../mailer/mail-composers';
@@ -13,9 +14,8 @@ import { addRegistryEntry } from '../share';
 import type { User } from '../user';
 import { mailAddressOf, referenceOfUser, resolveReferences } from '../user/references';
 
-// 'registered' skips the share email for a registered user, who still hears in the app, and an address
-// without an account keeps the mail as its only invite. 'all' also skips those, for an internal grant
-// that carries its own invite.
+// 'registered' skips the email of whoever has an account, as they hear in the app, and 'all' everyone's, for a grant that
+// carries its own invite.
 export type ACLPropagationOptions = { suppressShareEmail?: 'registered' | 'all' };
 
 // The last fan-out of each path that has not finished. The next one of that path waits for it: an add and a revoke
@@ -60,6 +60,8 @@ export async function propagateSharedPathChange(
     const suppress = options?.suppressShareEmail;
     if (!actor || !newACL || suppress === 'all') return;
     const settings = getServerSettings().notifications.email;
+    // One after another: each mail opens an SMTP connection, and a mail server that takes few at once refuses the rest.
+    const mailQueue = new Semaphore(1);
     for (const { id: ref } of newACL) {
         if (oldACL?.some((entry) => entry.id === ref)) continue;
         const reached = accounts.get(ref) ?? [];
@@ -68,8 +70,9 @@ export async function propagateSharedPathChange(
         // Suppression only covers users reachable in the app; an address without an account still needs the invite.
         if (suppress === 'registered' && reached.length > 0) continue;
         if (!(referenceKind(ref) === 'email' ? settings.guestOnAclAdd : settings.userOnAclAdd)) continue;
-        sendMail(composeShareEmail(path, address, actor)).catch((err) =>
-            console.error('Failed to send share email:', err),
-        );
+        const mailed = mailQueue.run(async () => {
+            await sendMail(composeShareEmail(path, address, actor));
+        });
+        trackDelivery(mailed).catch((err) => console.error('Failed to compose a share email:', err));
     }
 }

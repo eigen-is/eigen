@@ -25,7 +25,7 @@ import {
     rewriteEigenMediaRefs,
     stripEigenMediaRefs,
 } from '../../vector/media-refs';
-import { getDriveDownloadUrl } from '../api';
+import { getDriveDownloadUrl, getDrivePreviewUrl } from '../api';
 import { onMutationError } from '../api-error';
 import { bytesToBase64 } from '../format';
 import { isRecord } from '../guards';
@@ -373,12 +373,18 @@ export async function reUploadImage(
     uploadFn: (args: { parentId: string; file: File }) => Promise<DrivePath | null>,
     fileName: string,
 ): Promise<{ mediaName: string; pathId: string; parentId: string } | null> {
+    const load = async (url: string) => {
+        const response = await fetch(url, { credentials: 'include' });
+        if (!response.ok) throw new Error(`Download failed (${response.status})`);
+        return response.blob();
+    };
     let file: File;
     try {
-        const downloadUrl = getDriveDownloadUrl(sourceOwnerId, sourceMountId, sourcePathId);
-        const response = await fetch(downloadUrl, { credentials: 'include' });
-        if (!response.ok) throw new Error(`Download failed (${response.status})`);
-        const blob = await response.blob();
+        let blob = await load(getDriveDownloadUrl(sourceOwnerId, sourceMountId, sourcePathId));
+        // A drawing only names its pictures, which stay behind in the source's folder. Its preview has them built in.
+        if (blob.type === 'image/svg+xml' && listEigenMediaRefs(await blob.text()).length > 0) {
+            blob = await load(getDrivePreviewUrl(sourceOwnerId, sourceMountId, sourcePathId));
+        }
         file = new File([blob], fileName, { type: blob.type || 'image/png' });
     } catch (e) {
         // The fetch is no mutation, so it reports its own failure. A failed upload reports through its hook.
