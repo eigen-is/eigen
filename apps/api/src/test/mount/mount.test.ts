@@ -3242,6 +3242,28 @@ describe('the content reindex queue', () => {
         expect(getContentDirtyPaths(mount, -1, 100).map((p) => p.id)).not.toContain(txt);
     });
 
+    test('a path changed as a drain with nothing to do ends is still extracted', async () => {
+        const id = await mount.touchFile(rootId, 'reindex-at-drain-end.txt', 'text/plain');
+        const extracted: string[] = [];
+        const queue = new ContentReindexQueue({
+            mount,
+            label: 'drain-end-test',
+            extract: async (_mount, path) => {
+                extracted.push(path.id);
+                return 'body text';
+            },
+        });
+        await queue.drain();
+        expect(extracted).toEqual([id]);
+
+        queue.kick();
+        mount.db.run(sql`UPDATE paths SET contentDirty = 1, contentIndexedAt = NULL WHERE id = ${id}`);
+        queue.kick();
+
+        await eventually(() => extracted.length === 2, 'the extract of the change');
+        await queue.close();
+    });
+
     // The timer fires in the second a row comes due, so a drain that finds nothing then would set it again at once.
     test('a drain extracts a changed path in the very second the cap ends', async () => {
         const id = await mount.touchFile(rootId, 'reindex-due.txt', 'text/plain');
