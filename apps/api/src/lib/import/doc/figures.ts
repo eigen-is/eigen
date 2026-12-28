@@ -1,6 +1,7 @@
 // A document file's figures as the doc holds them, whatever its format: the size of a picture or a chart off the size
-// the file draws it at, the side a float wraps on, the paragraphs that hold figures alone, and the place of one in front of or behind
-// the text. The document readers call these for each drawing they bring in, and placeAnchors on the blocks they built.
+// the file draws it at, the side a float wraps on, the paragraphs that hold figures alone, and the place of one in front
+// of or behind the text. The document readers call these for each drawing they bring in, and placeAnchors on the blocks
+// they built.
 
 import type { JSONContent } from '@tiptap/core';
 import { CHART_MAX_SIDE } from '@workspace/lib/charts';

@@ -1,6 +1,7 @@
 // What a reader of a document file does with the blocks it made, before they become a doc: it weighs them against what
-// a doc may hold, flattens the ones the schema refuses, numbers the lists of a table that stands in one, makes the
-// headers and footers, and keeps only the pictures a figure still names. Blocks are ProseMirror JSON, so the readers share this whatever their format.
+// a doc may hold, flattens the ones the schema refuses, numbers the lists of a table that stands in a list, makes the
+// headers and footers, and keeps only the pictures a figure still names. Blocks are ProseMirror JSON, so the readers
+// share this whatever their format.
 
 import type { JSONContent } from '@tiptap/core';
 import type { Node } from '@tiptap/pm/model';
@@ -28,24 +29,21 @@ export type ReadDoc = {
     warnings: TransformWarning[];
 };
 
-// Each node and mark a reader emits is a Yjs item: 1.3 to 2.4 KB of peak memory through the transform per unit of
-// weight, 3.8 KB for a cell's 63 column widths. At this budget the heaviest file met peaks near 1 GB, and the docx
-// corpus's heaviest weighs 57,688.
+// Each node and mark a reader emits is a Yjs item, which costs the transform far more memory than its bytes.
 export const MAX_DOC_WEIGHT = 150_000;
 
-// The update holds every character, a string attribute's too (a link's href is spelled out for every text node it
-// marks), and a client opens it in one WebSocket message of at most 128 MB: three bytes a character at most. The docx
-// corpus's most is 511,898.
+// The update holds every character, a string attribute's too, at three bytes at most, and a client opens it in one
+// WebSocket message of at most 128 MB.
 export const MAX_DOC_TEXT = 16_000_000;
 
-// y-tiptap spreads a paragraph's children into one call, which overflows near 500,000; the docx corpus's most is 274.
+// y-tiptap spreads a paragraph's children into one call, which overflows near 500,000.
 export const MAX_INLINE_NODES = 50_000;
 
 // Each table nests three nodes and each quote one, and deep nesting overflows the transform process's stack.
 export const MAX_TABLE_DEPTH = 8;
 export const MAX_QUOTE_DEPTH = 8;
 
-// A TableMap slot, a column of a row however spanned or padded, costs about 16 bytes, a unit 1.3 KB and more.
+// A TableMap slot, a column of a row however spanned or padded, costs far less than a node.
 export const SLOTS_PER_UNIT = 64;
 
 // The weight is every node and mark, and every table's area; the text every character, string attributes' included.

@@ -257,10 +257,19 @@ const readFormat = perStyle((chain: Pick<StyleChain, 'property'>): Format => {
 
 export const spaceBeforeOf = (chain: StyleChain) => readFormat(chain).before;
 
-// Where a paragraph stands: whether it opens the document, whether nothing around it owns its spacing, whether it is the
-// first of a list item, whose indent holds its number, where the text around it starts, in points, and whether it is a
-// note's, whose own style sets its look.
-export type Place = { first: boolean; free: boolean; opensItem: boolean; edge: number; inNote: boolean };
+// Where a paragraph stands.
+export type Place = {
+    // It opens the document.
+    first: boolean;
+    // Nothing around it owns its spacing.
+    free: boolean;
+    // The first of a list item, whose indent holds its number.
+    opensItem: boolean;
+    // Where the text around it starts, in points.
+    edge: number;
+    // A note's own style sets its look.
+    inNote: boolean;
+};
 
 // Closer to the text around it than this, an indent is that text's own.
 const INDENT_TOLERANCE_PT = 3;

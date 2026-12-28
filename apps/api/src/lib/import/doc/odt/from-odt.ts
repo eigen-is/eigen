@@ -28,7 +28,7 @@ import { isPageless, readPage } from './package';
 import { readFlow } from './paragraphs';
 import { readNormal } from './styles';
 
-// The largest of 1,326 real files takes two fifths of it.
+// The largest of 1,326 real files takes over half of it.
 const MAX_ODT_WORK = 40_000_000;
 
 export function readOdt(bytes: Uint8Array, options: ReadOptions): ReadDoc {

@@ -36,16 +36,18 @@ export type Reader = {
     lost: Lost;
 };
 
-// Whether a flow is the document's, a note's or a header's or footer's, the tables and the flows of any kind around it,
-// the width in px and the fill of the cell or box that holds it, whether that is a text box or a frame, and the space
-// in px before the paragraph a drawing hangs from.
+// Where a flow of blocks stands.
 export type Scope = {
     story: 'body' | 'note' | 'band';
+    // How many tables, and how many flows of any kind, are around it.
     tables: number;
     flows: number;
+    // The width in px and the fill of the cell or box that holds it.
     room: number | undefined;
     fill?: string;
+    // In a text box or a frame.
     box?: true;
+    // In px, before the paragraph a drawing hangs from.
     spaceBefore?: number;
 };
 
