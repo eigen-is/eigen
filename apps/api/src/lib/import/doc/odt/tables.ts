@@ -13,7 +13,7 @@ import { IMPORT_MESSAGES } from '../../messages';
 import { SLOTS_PER_UNIT, sizeOf } from '../blocks';
 import { columnWidths, fillerCell, fittedColumns, MAX_MERGED_ROWS } from '../table-grid';
 import type { Reader, Scope } from './paragraphs';
-import { readFlow } from './paragraphs';
+import { readFlow, scopeInside } from './paragraphs';
 
 // Each table nests three nodes deep, and deep nesting overflows the transform process's stack.
 const MAX_TABLE_DEPTH = 8;
@@ -33,7 +33,7 @@ export function readTable(reader: Reader, table: XmlElement, scope: Scope): JSON
     const { columns, rows } = partsOf(table);
     if (scope.tables >= MAX_TABLE_DEPTH)
         return rows.flatMap(({ row }) =>
-            xmlElements(row).flatMap((cell) => readFlow(reader, xmlElements(cell), scope)),
+            xmlElements(row).flatMap((cell) => readFlow(reader, xmlElements(cell), scopeInside(scope))),
         );
     const widths = columns.flatMap((column) => {
         const style = reader.styles.chain('table-column', odfAttr(column, 'table:style-name'));
@@ -99,7 +99,11 @@ function readRow(reader: Reader, row: XmlElement, header: boolean, columnPx: num
         const room = widths && widths.reduce((sum, width) => sum + width, 0) - CELL_PADDING_PX;
         const content = covered
             ? []
-            : readFlow(reader, xmlElements(element), { tables: scope.tables + 1, room: room ?? scope.room });
+            : readFlow(reader, xmlElements(element), {
+                  ...scopeInside(scope),
+                  tables: scope.tables + 1,
+                  room: room ?? scope.room,
+              });
         const cell: Row[number] = covered
             ? 'covered'
             : {

@@ -31,7 +31,7 @@ import type { XmlElement } from '../core/xml';
 import { xmlElements } from '../core/xml';
 import type { XmlPackage } from '../core/xml-package';
 import { optional } from '../core/xml-package';
-import { numberFormatOf } from './data-styles';
+import { numberFormats } from './data-styles';
 import type { OdfStroke } from './drawing';
 import { readFill, readStroke } from './drawing';
 import type { OdfName } from './odf';
@@ -431,7 +431,7 @@ function formatOf(element: XmlElement, styles: OdfStyles): string | undefined {
     // The style's name sits on the style and not among its properties.
     const [style] = styles.chain('chart', odfAttr(element, 'chart:style-name')).styles;
     const format = style && styles.dataStyle(odfAttr(style.element, 'style:data-style-name'));
-    return format && numberFormatOf(format, styles.dataStyle);
+    return format && numberFormats(styles.dataStyle)(format);
 }
 
 // A cell of a chart's own table.

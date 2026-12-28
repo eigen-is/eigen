@@ -30,6 +30,16 @@ describe('values', () => {
             cell('office:value-type="date" office:date-value="2026-01-05T12:00:00"', 'x'),
             { v: 46_027.5 },
         ],
+        [
+            'a date before the year 100',
+            cell('office:value-type="date" office:date-value="0099-12-31"', 'x'),
+            { v: -657_435 },
+        ],
+        [
+            'midnight at the end of a day',
+            cell('office:value-type="date" office:date-value="2026-01-05T24:00:00"', 'x'),
+            { v: 46_028 },
+        ],
         ['a duration', cell('office:value-type="time" office:time-value="PT36H30M00S"', 'x'), { v: 36.5 / 24 }],
         ['a duration below zero', cell('office:value-type="time" office:time-value="-PT12H"', 'x'), { v: -0.5 }],
         [
@@ -69,6 +79,10 @@ describe('values', () => {
         ['INF', cell('office:value-type="float" office:value="INF"', 'NaN')],
         ['a number past any double', cell('office:value-type="float" office:value="1e999"', 'NaN')],
         ['a date of words', cell('office:value-type="date" office:date-value="soon"', 'NaN')],
+        ...['2026-13-01', '2026-02-30', '2026-00-10', '2026-01-05T25:00:00', '2026-01-05T10:00:60'].map((date) => [
+            `the date ${date}`,
+            cell(`office:value-type="date" office:date-value="${date}"`, 'NaN'),
+        ]),
         ['a duration of words', cell('office:value-type="time" office:time-value="a while"', 'NaN')],
     ])('%s is the text it shows', (_name, content) => {
         expect(firstCell(content)).toEqual({ v: 'NaN' });

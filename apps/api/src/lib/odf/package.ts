@@ -77,7 +77,7 @@ export function odfRootStart(local: string, prefixes: readonly OdfPrefix[]): str
 // A picture's type is known by its extension; any other file states its own.
 export type OdfPackageFile = ZipWriteEntry & { type?: string };
 
-export type OdfFile = {
+type OdfFile = {
     mimetype: string;
     title: string;
     // Whole, or in pieces for a document too large to hold.

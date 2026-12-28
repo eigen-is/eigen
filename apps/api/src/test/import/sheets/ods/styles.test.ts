@@ -1,5 +1,7 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
+import { countCalls } from '@workspace/lib/test/count-calls';
+import * as xml from '../../../../lib/core/xml';
 import { lookAt } from '../../../fixtures/imported-sheets';
 import { cell, cellStyle, float, readParts, row, table } from '../../../fixtures/ods';
 
@@ -58,6 +60,28 @@ describe('a cell’s look', () => {
             cellStyle('a', '<style:text-properties fo:font-weight="bold"/>', 'style:parent-style-name="b"') +
             cellStyle('b', '<style:text-properties fo:font-style="italic"/>', 'style:parent-style-name="a"');
         expect(lookOf('', common)).toEqual({ bl: 1, it: 1 });
+    });
+
+    test('asks a parent that many styles share for its conditions and its format once', async () => {
+        const count = 100;
+        const names = Array.from({ length: count }, (_, index) => `s${index}`);
+        const parts = {
+            body: table(row(names.map((name) => float(1, `table:style-name="${name}"`)).join(''))),
+            automatic: names.map((name) => cellStyle(name, '', 'style:parent-style-name="Parent"')).join(''),
+            common: cellStyle('Parent', '<style:map style:apply-style-name="Bad"/>'.repeat(count)),
+        };
+        const read = await countCalls(
+            4 * count,
+            (counted) => {
+                counted(spyOn(xml, 'xmlChildren'), ([{ children }, , local]) =>
+                    local === 'map' ? children.length : 0,
+                );
+                counted(spyOn(xml, 'xmlAttr'), ([, , local]) => (local === 'data-style-name' ? 1 : 0));
+            },
+            () => expect(readParts(parts).warnings).toEqual([{ code: 'conditional-formats-dropped', count: 1 }]),
+        );
+        // The parent's maps once, and the format of each style and of the parent.
+        expect(read).toBe(count + count + 1);
     });
 
     test('of a style the file lacks is the plain one', () => {

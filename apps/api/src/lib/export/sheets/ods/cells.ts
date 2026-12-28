@@ -56,7 +56,7 @@ export function* rowsXml(sheet: Sheet, layout: LookLayout, context: GridContext)
         const cells = rowCells(sheet, row, {
             columns: values.subarray(start, next).map((key) => key - row * REFERENCE_COLUMN_COUNT),
             looks: looks.held,
-            merges: merges.held ?? [],
+            merged: merges.held ?? [],
             lastStyled,
             context,
         });
@@ -97,9 +97,11 @@ function* lookRows(layout: LookLayout): Generator<readonly [Span, LookRows]> {
     for (const rows of layout.rows()) yield [[rows.first, rows.last], rows];
 }
 
-// The rows that hold a part of a merge, by runs in which each merge is at its first row or past it, and the merges over
-// each run by column.
-function* mergeRows(rects: Rect[]): Generator<readonly [Span, readonly Rect[]]> {
+// The columns merges take of a row: one merge's first cell, or the cells under any, side by side as one stretch.
+type Merged = readonly [Span, { anchor?: Rect }];
+
+// The rows that hold a part of a merge, by runs in which each merge is at its first row or past it.
+function* mergeRows(rects: Rect[]): Generator<readonly [Span, readonly Merged[]]> {
     const starts = rects.toSorted((a, b) => a[0] - b[0] || a[1] - b[1]);
     const edges = [...new Set(rects.flatMap(([top, , bottom]) => [top, top + 1, bottom + 1]))].sort((a, b) => a - b);
     let held: Rect[] = [];
@@ -107,22 +109,40 @@ function* mergeRows(rects: Rect[]): Generator<readonly [Span, readonly Rect[]]> 
     for (const [index, row] of edges.entries()) {
         held = held.filter(([, , bottom]) => bottom >= row);
         while (started < starts.length && starts[started][0] === row) held.push(starts[started++]);
-        if (held.length > 0) yield [[row, edges[index + 1] - 1], held.toSorted((a, b) => a[1] - b[1])];
+        held.sort((a, b) => a[1] - b[1]);
+        if (held.length > 0) yield [[row, edges[index + 1] - 1], mergedColumns(held, row)];
     }
+}
+
+function mergedColumns(held: readonly Rect[], row: number): Merged[] {
+    const merged: Merged[] = [];
+    let covered: [number, number] | undefined;
+    for (const rect of held) {
+        const [top, left, , right] = rect;
+        if (top === row) merged.push([[left, left], { anchor: rect }]);
+        const first = top === row ? left + 1 : left;
+        if (first > right) continue;
+        if (covered?.[1] === first - 1) covered[1] = right;
+        else {
+            covered = [first, right];
+            merged.push([covered, {}]);
+        }
+    }
+    return merged;
 }
 
 type Row = {
     // The columns of the cells written on their own.
     columns: Float64Array;
     looks: LookRows | undefined;
-    merges: readonly Rect[];
+    merged: readonly Merged[];
     lastStyled: number;
     context: GridContext;
 };
 
-function rowCells(sheet: Sheet, row: number, { columns, looks, merges, lastStyled, context }: Row): string {
+function rowCells(sheet: Sheet, row: number, { columns, looks, merged, lastStyled, context }: Row): string {
     const lookAt = spanWalk((looks?.cells ?? []).map(({ first, last, look }: LookColumns) => [[first, last], look]));
-    const mergeAt = spanWalk(merges.map((rect) => [[rect[1], rect[3]], rect]));
+    const mergeAt = spanWalk(merged);
     const end = looks?.style ? REFERENCE_COLUMN_COUNT - 1 : lastStyled;
     let xml = '';
     let next = 0;
@@ -131,18 +151,18 @@ function rowCells(sheet: Sheet, row: number, { columns, looks, merges, lastStyle
         const valueColumn = next < columns.length ? columns[next] : Number.POSITIVE_INFINITY;
         const look = lookAt(column);
         const merge = mergeAt(column);
-        const isAnchor = merge.held !== undefined && merge.held[0] === row && merge.held[1] === column;
-        let last = isValue || isAnchor ? column : Math.min(valueColumn - 1, look.last, merge.last);
+        const anchor = merge.held?.anchor;
+        let last = isValue ? column : Math.min(valueColumn - 1, look.last, merge.last);
         // Past everything the row holds, only the columns' looks are left to show.
         if (last === Number.POSITIVE_INFINITY) {
             if (column > end && xml) return xml;
             last = Math.max(end, column);
         }
-        const tag = merge.held && !isAnchor ? 'table:covered-table-cell' : 'table:table-cell';
+        const tag = merge.held && !anchor ? 'table:covered-table-cell' : 'table:table-cell';
         const worn = look.held ?? looks?.style;
         const attributes = [
             worn && ` table:style-name="${context.styles.cell(worn)}"`,
-            isAnchor && merge.held && spanned(merge.held),
+            anchor && spanned(anchor),
             repeated('columns', last - column + 1),
         ]
             .filter(Boolean)

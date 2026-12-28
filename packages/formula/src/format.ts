@@ -2,6 +2,7 @@ export type { FormatToken } from './format/number-display';
 export {
     formatKind,
     formatLanguage,
+    formatLanguageNumbers,
     formatTokens,
     isDateFormat,
     numberColor,

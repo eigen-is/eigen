@@ -14,7 +14,7 @@ import { BATCH_BYTES, LESS_THAN, MAX_BATCH_BYTES, NAME_ENDS, rootStart, SLASH, s
 export type OdsContent = {
     root: XmlElement | undefined;
     // The rows an element of a sheet stands for: itself when it is one, and those cut out at its place when it is a
-    // mark. Asked in the file's order, no batch is parsed twice.
+    // mark. A run is read once and only after those before it, so no batch is parsed twice.
     rowsAt(element: XmlElement): Iterable<XmlElement>;
 };
 
@@ -24,14 +24,14 @@ export function readContent(part: Uint8Array, budget: ReadBudget): OdsContent {
     const text = Buffer.from(part.buffer, part.byteOffset, part.byteLength);
     const cut = cutRows(text);
     const rest = cut && restOf(text, cut.runs);
-    if (!cut || !rest || namesSpacesInside(rest, cut.wrapper.length)) {
+    if (rest) budget.chargeWhole(rest);
+    const root = (rest && parseXml(rest)) ?? undefined;
+    if (!cut || !root || namesSpacesInside(root)) {
         budget.chargeWhole(text);
         return { root: parseXml(text) ?? undefined, rowsAt: (element) => (isRow(element) ? [element] : []) };
     }
-    budget.chargeWhole(rest);
     budget.elements.charge(cut.elements);
-    const root = parseXml(rest) ?? undefined;
-    const batches = batchesOf(cut.runs);
+    const batches = batchesOf(cut.runs, Math.max(BATCH_BYTES, cut.wrapper.length));
     let parsed: { batch: Batch; runs: XmlElement[] } | undefined;
     const runsOf = (batch: Batch) => {
         if (parsed?.batch !== batch) {
@@ -43,14 +43,14 @@ export function readContent(part: Uint8Array, budget: ReadBudget): OdsContent {
         }
         return parsed.runs;
     };
+    let last = -1;
     function* rowsAt(element: XmlElement): Generator<XmlElement> {
         if (isRow(element)) yield element;
-        if (element.ns !== MARK_NS) return;
-        const run = Number(element.attributes['run']);
-        const pieces = batches.get(run) ?? [];
-        // A file that wrote marks of its own would have one run read over and over.
-        batches.delete(run);
-        for (const { batch, piece } of pieces) yield* xmlElements(runsOf(batch)[piece]).filter(isRow);
+        const run = element.ns === MARK_NS ? Number(element.attributes['run']) : -1;
+        // A file can write marks of its own, but none that leads back to a batch.
+        if (!(run > last)) return;
+        last = run;
+        for (const { batch, piece } of batches[run] ?? []) yield* xmlElements(runsOf(batch)[piece]).filter(isRow);
     }
     return { root, rowsAt };
 }
@@ -74,35 +74,42 @@ function restOf(text: Buffer, runs: Run[]): Buffer {
     return Buffer.concat([...kept, text.subarray(from)]);
 }
 
-// The elements a run stands in. One that declares a namespace of its own leaves a batch, which has only the root's,
-// without it. No program is known to write one.
-const AROUND_ROWS = /^<(?:[^\s:/>]+:)?(?:body|spreadsheet|table(?:-rows|-header-rows|-row-group)?)[\s/>]/;
+// The elements of a table that rows may stand in.
+export const ROW_GROUPS: ReadonlySet<string> = new Set([
+    'table:table-rows',
+    'table:table-header-rows',
+    'table:table-row-group',
+]);
+const AROUND_ROWS = new Set(['office:body', 'office:spreadsheet', 'table:table', ...ROW_GROUPS]);
 
-function namesSpacesInside(rest: Buffer, from: number): boolean {
-    for (let at = rest.indexOf(' xmlns', from); at >= 0; at = rest.indexOf(' xmlns', at + 1)) {
-        const tag = rest.lastIndexOf('<', at);
-        if (AROUND_ROWS.test(rest.toString('latin1', tag, Math.min(at + 1, tag + 128)))) return true;
-    }
+// Whether an element a run stands in declares a namespace of its own, which a batch, with only the root's, would lack.
+// No program is known to write one.
+function namesSpacesInside(root: XmlElement): boolean {
+    const around = [root];
+    for (const element of around)
+        for (const child of xmlElements(element)) {
+            if (!AROUND_ROWS.has(odfName(child) ?? '')) continue;
+            if (Object.keys(child.attributes).some((name) => /^xmlns(?::|$)/.test(name))) return true;
+            around.push(child);
+        }
     return false;
 }
 
 type Piece = { start: number; end: number };
 type Batch = { pieces: Piece[]; size: number };
 
-// The pieces of each run, and the batch each is parsed in: neighbours together until a batch is long enough.
-function batchesOf(runs: Run[]): Map<number, { batch: Batch; piece: number }[]> {
+// The pieces of each run, and the batch each is parsed in: neighbours together until a batch is `length` long, no
+// shorter than the start tag that is parsed again with each.
+function batchesOf(runs: Run[], length: number): { batch: Batch; piece: number }[][] {
     let batch: Batch = { pieces: [], size: 0 };
-    return new Map(
-        runs.map(({ start, end, cuts }, index) => [
-            index,
-            [...cuts, end].map((to, at) => {
-                const from = at === 0 ? start : cuts[at - 1];
-                if (batch.size + to - from > BATCH_BYTES && batch.size > 0) batch = { pieces: [], size: 0 };
-                if (to - from > MAX_BATCH_BYTES) throw new ApiError(413, tooLarge);
-                batch.size += to - from;
-                return { batch, piece: batch.pieces.push({ start: from, end: to }) - 1 };
-            }),
-        ]),
+    return runs.map(({ start, end, cuts }) =>
+        [...cuts, end].map((to, at) => {
+            const from = at === 0 ? start : cuts[at - 1];
+            if (batch.size + to - from > length && batch.size > 0) batch = { pieces: [], size: 0 };
+            batch.size += to - from;
+            if (batch.size > MAX_BATCH_BYTES) throw new ApiError(413, tooLarge);
+            return { batch, piece: batch.pieces.push({ start: from, end: to }) - 1 };
+        }),
     );
 }
 
