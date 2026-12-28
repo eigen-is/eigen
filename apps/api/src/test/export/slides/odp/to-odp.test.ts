@@ -40,9 +40,8 @@ const shapesOf = (content: XmlElement) => xmlElements(only(content, 'draw:page')
 
 // A property of the style a shape names.
 function styled(content: XmlElement, shape: XmlElement, property: OdfName): string | undefined {
-    const style = all(content, 'style:style').find(
-        (style) => odfAttr(style, 'style:name') === odfAttr(shape, 'draw:style-name'),
-    );
+    const named = odfAttr(shape, 'draw:style-name') ?? odfAttr(shape, 'presentation:style-name');
+    const style = all(content, 'style:style').find((style) => odfAttr(style, 'style:name') === named);
     return odfAttr(only(present(style, 'the style'), 'style:graphic-properties'), property);
 }
 
@@ -96,6 +95,31 @@ test('a slide has its background from its master page, one for each background o
     ]);
 });
 
+// Google Slides draws no gradient behind a slide, and PowerPoint none but its master's.
+test('a gradient behind a slide is its own, over the color halfway on its master', () => {
+    const background = { type: 'gradient', from: '#000000', to: '#ffffff', angle: 180 } as const;
+    const zip = openZip(Buffer.from(writtenDeck([[]], [], undefined, [{ background }]).odp));
+    const [own, master] = ['content.xml', 'styles.xml'].map((part) =>
+        only(parsed(zip.read(part)), 'style:drawing-page-properties'),
+    );
+    expect(odfAttr(own, 'draw:fill')).toBe('gradient');
+    expect([odfAttr(master, 'draw:fill'), odfAttr(master, 'draw:fill-color')]).toEqual(['solid', '#636363']);
+});
+
+// PowerPoint takes the size of a picture that repeats alone, and only as a length. The slide is 960 by 540 pt.
+test.each([
+    ['one of the same shape is stretched', 'cover', { width: 320, height: 180 }, ['stretch', undefined, undefined]],
+    ['a wide one that fills it', 'cover', { width: 900, height: 300 }, ['repeat', '1620pt', '540pt']],
+    ['a wide one that fits in it', 'contain', { width: 900, height: 300 }, ['no-repeat', '960pt', '320pt']],
+] as const)('a picture behind a slide: %s', (_name, fit, size, placed) => {
+    const media = [{ name: 'a.png', contentType: 'image/png', data: PIXEL, ...size }];
+    const { odp } = writtenDeck([[]], media, undefined, [{ background: { type: 'image', mediaName: 'a.png', fit } }]);
+    const styles = parsed(openZip(Buffer.from(odp)).read('styles.xml'));
+    const page = only(styles, 'style:drawing-page-properties');
+    const names = ['style:repeat', 'draw:fill-image-width', 'draw:fill-image-height'] as const;
+    expect(names.map((name) => odfAttr(page, name))).toEqual([...placed]);
+});
+
 test('a slide with speaker notes has a page of them in it, with its picture and the text', () => {
     const { odp, lost } = writtenDeck([[], [], []], [], 720, [
         {},
@@ -108,6 +132,9 @@ test('a slide with speaker notes has a page of them in it, with its picture and 
     expect([odfAttr(picture, 'draw:page-number'), odfAttr(picture, 'svg:width')]).toEqual(['2', '432pt']);
     const frame = only(notes, 'draw:frame');
     expect(odfAttr(frame, 'presentation:class')).toBe('notes');
+    // Google Slides shows no notes in a graphic style.
+    const style = all(content, 'style:style').find((style) => odfAttr(style, 'style:family') === 'presentation');
+    expect(odfAttr(frame, 'presentation:style-name')).toBe(odfAttr(present(style, 'the style'), 'style:name'));
     // LibreOffice gives a frame that says nothing a fill and a line.
     expect([styled(content, frame, 'draw:fill'), styled(content, frame, 'draw:stroke')]).toEqual(['none', 'none']);
     expect(all(frame, 'text:list').length).toBe(1);

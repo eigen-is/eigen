@@ -6,7 +6,7 @@ import type { VectorFrame, VectorImageElement } from '@workspace/lib/vector';
 import { cornerRadius, cropPlacement, fitCrop, isBordered, parseCrop, serializeCrop } from '@workspace/lib/vector';
 import { naturalSize } from '../../../core/image-size';
 import { boxAttributes, imagesXml, pictureLook, strokeAttributes } from '../../../odf/drawing';
-import { percentOf } from '../../../odf/odf';
+import { percentOf, pt } from '../../../odf/odf';
 import type { Deck } from './package';
 import { graphicStyle, inPoints, NO_FILL, NO_STROKE, RECTANGLE, shapeXml, strokeOf } from './shapes';
 
@@ -46,7 +46,12 @@ export function backgroundAttributes(
         (name) =>
             `<draw:fill-image draw:name="${name}" xlink:href="Pictures/${image.part}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>`,
     );
+    const fill = ` draw:fill="bitmap" draw:fill-image-name="${name}"`;
     const crop = fitCrop(fit, image.media, frame);
-    const { width, height } = crop ? cropPlacement(crop) : { width: 1, height: 1 };
-    return ` draw:fill="bitmap" draw:fill-image-name="${name}" style:repeat="no-repeat" draw:fill-image-width="${percentOf(width)}" draw:fill-image-height="${percentOf(height)}" draw:fill-image-ref-point="center"`;
+    if (!crop || serializeCrop(crop) === '') return `${fill} style:repeat="stretch"`;
+    // PowerPoint keeps the size of a picture only where it repeats, which one that covers the slide never shows.
+    const repeat = fit === 'cover' ? 'repeat' : 'no-repeat';
+    const { width, height } = cropPlacement(crop);
+    const [across, down] = [width * frame.width, height * frame.height].map((side) => pt(side * deck.scale));
+    return `${fill} style:repeat="${repeat}" draw:fill-image-width="${across}" draw:fill-image-height="${down}" draw:fill-image-ref-point="center"`;
 }
