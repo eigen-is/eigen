@@ -12,6 +12,7 @@ import {
     storedKey,
 } from '@workspace/formula/text';
 import { ODS_MIME } from '@workspace/lib/constants/mime';
+import { SHEET_DEFAULT_FONT_SIZE } from '@workspace/lib/sheets';
 import type { SheetContent } from '@workspace/lib/sheets/ops';
 import { generateKeyBetween } from '@workspace/lib/vector';
 import { budget } from '../../../core/budget';
@@ -47,7 +48,7 @@ import { PLAIN, readLooks } from './styles';
 import { sheetViews } from './views';
 import { readColumns, readFilters, readRowDefaults, readTab, rowsOf } from './worksheet';
 
-// The largest of 939 real files, whose content.xml is 167 MB, takes half of it. A crafted file spends it in 7 seconds.
+// Twice what the largest real files take.
 const MAX_ODS_WORK = 160_000_000;
 
 // OpenFormula spells a reference and a newer function's name longer than Excel does, so its text may pass Excel's limit
@@ -58,9 +59,6 @@ const MAX_OPEN_FORMULA_LENGTH = 4 * MAX_STORED_LENGTH;
 function datesOf({ cells }: Grid): Set<number> {
     return new Set(cells.flatMap(({ row, column, look }) => (look.isDate ? [cellKey(row, column)] : [])));
 }
-
-// The size a cell without one of its own shows its text in.
-const NORMAL_SIZE_PT = 10;
 
 export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
     try {
@@ -142,7 +140,7 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
                 rows: rowLines(
                     { ...grid, rows },
                     { fields, columns: columns.columns, merges: grid.merges },
-                    NORMAL_SIZE_PT,
+                    SHEET_DEFAULT_FONT_SIZE,
                 ),
                 columns: columns.columns,
                 records: {

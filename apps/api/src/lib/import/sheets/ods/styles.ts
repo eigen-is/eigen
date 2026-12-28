@@ -3,7 +3,6 @@
 // value needs a format its style lacks, such as a date, gets a plain one here.
 
 import { isDateFormat, numberFormatError } from '@workspace/formula/format';
-import { isHexColor } from '@workspace/lib/constants/colors';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import type { BorderSide } from '@workspace/lib/sheets';
 import { SHEET_DEFAULT_FONT, SHEET_DEFAULT_FONT_SIZE } from '@workspace/lib/sheets';
@@ -13,7 +12,7 @@ import type { XmlElement } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
 import { numberFormat } from '../../../odf/data-styles';
 import type { OdfName } from '../../../odf/odf';
-import { odfAttr, odfChildren, readBorder, readLength } from '../../../odf/odf';
+import { odfAttr, odfChildren, readBorder, readColor, readLength } from '../../../odf/odf';
 import type { OdfStyle, OdfStyles, StyleChain } from '../../../odf/styles';
 import type { TextProperties } from '../../../odf/text';
 import { AUTO_COLOR, readTextProperties } from '../../../odf/text';
@@ -122,14 +121,13 @@ function memo<K, V extends object>(make: (key: K) => V): (key: K) => V {
 
 function cellAttrs(chain: StyleChain, styles: OdfStyles): CellAttrs {
     const box = (...names: OdfName[]) => chain.property('style:table-cell-properties', ...names);
-    const background = box('fo:background-color');
     // A cell that doesn't fix its side goes by its value: a number to the right, a text to the left.
     const isFixed = box('style:text-align-source') !== 'value-type';
     const ht = isFixed
         ? TEXT_ALIGN.get(chain.property('style:paragraph-properties', 'fo:text-align') ?? '')
         : undefined;
     const vt = VERTICAL_ALIGN.get(box('style:vertical-align') ?? '');
-    const bg = background && isHexColor(background, [6]) ? background.toUpperCase() : undefined;
+    const bg = readColor(box('fo:background-color'))?.toUpperCase();
     const rt = box('style:direction') === 'ttb' ? 'vertical' : turnOf(box('style:rotation-angle'));
     const bdt = borderSide(box('fo:border-top', 'fo:border'));
     const bdb = borderSide(box('fo:border-bottom', 'fo:border'));
