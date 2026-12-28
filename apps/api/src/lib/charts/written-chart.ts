@@ -1,11 +1,11 @@
-// What a chart writer asks of a ChartSpec before it spells it in its own markup: the value axes to write, the format of
-// a series' values, the gap between two groups of bars and the one color of a background.
+// What a chart writer asks of a ChartSpec and its look before it spells them in its own markup, such as the value axes to
+// write, the format of a series' values, the one color of a background and whether a file draws the look plainer.
 
 import { gradientStops } from '@workspace/lib/background';
 import { BAR_GROUP_WIDTH, chartSeriesAxis, chartSeriesGroups, chartValueFormat } from '@workspace/lib/charts';
-import type { ChartSpec, ChartValueAxisId } from '@workspace/lib/types/chart';
+import type { ChartLook, ChartSpec, ChartValueAxisId } from '@workspace/lib/types/chart';
 import { CHART_VALUE_AXIS_IDS } from '@workspace/lib/types/chart';
-import { parseFill } from '@workspace/lib/vector';
+import { isBordered, isTransparentFill, parseFill } from '@workspace/lib/vector';
 
 // An axis of shares runs from 0 to 1, so it is labeled in this whatever the values' format.
 export const PERCENT_AXIS_FORMAT = '0%';
@@ -32,10 +32,33 @@ export function gapWidth(bars: number): number {
     return Math.min(MAX_GAP_WIDTH, Math.round((100 * bars * (1 - BAR_GROUP_WIDTH)) / BAR_GROUP_WIDTH));
 }
 
+// The turn and the fade a host draws its chart with, which no file's chart carries.
+export type ChartLayer = { angle: number; opacity: number };
+
+// Whether a file draws the look plainer than Eigen does: a sketch, hatch, dash or gradient goes plain, and so does the
+// host's layer.
+export function chartLookSimplified(look: ChartLook, layer?: ChartLayer): boolean {
+    const background = parseFill(look.fill);
+    return (
+        look.roughness > 0 ||
+        look.axisStyle !== 'solid' ||
+        (look.strokeStyle !== 'solid' && isBordered(look)) ||
+        (look.seriesFillStyle !== 'solid' && look.seriesFillStyle !== 'none') ||
+        background.type === 'gradient' ||
+        (background.style !== 'solid' && !isTransparentFill(background)) ||
+        (layer !== undefined && (layer.angle !== 0 || layer.opacity !== 100))
+    );
+}
+
 // A background as one color, a gradient's middle one.
 export function plainBackground(fill: string): { color: string; opacity: number } {
     const background = parseFill(fill);
     return background.type === 'solid'
         ? { color: background.color, opacity: 1 }
         : gradientStops(background.from, background.to, 3)[1];
+}
+
+// A reader's table of names, the other way round. Of two names that read the same, the first is the one written.
+export function inverted<K, V>(read: ReadonlyMap<K, V>): Map<V, K> {
+    return new Map([...read].reverse().map(([key, value]) => [value, key]));
 }
