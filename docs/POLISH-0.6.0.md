@@ -31,7 +31,6 @@ The document first stores a temporary name, so a second write must follow. Each 
 
 ## Round 4: Storage, backup and search
 
-- [ ] **Two S3 calls miss what the others have** (XS, read): `checkS3Connection` has no time limit, and `S3Storage.delete` does not try again.
 - [ ] **A file can stay out of search until its next change** (XS, run): `ContentReindexQueue` missed the fix its twin `UploadQueue` got in e2c0d3f755. Copy the `await null` too, or the queue hangs. Rare, and nothing stored is lost.
 - [ ] **Three copies of "read the size of a closed database" become one** (XS, read): about -15 lines.
 
