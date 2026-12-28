@@ -2,7 +2,7 @@
 // panel must draw the new value though the selection didn't change. Its W and H fields show and take cm, store px
 // and clamp as the grips do, coupled while Keep aspect ratio is on.
 import { afterEach, expect, test } from 'bun:test';
-import { answerUploads } from '@workspace/ui/test/answered-upload';
+import { answerUploads } from '@workspace/lib/test/answered-upload';
 import { type as typeInto } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';

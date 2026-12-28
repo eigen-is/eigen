@@ -1,9 +1,10 @@
 // A picture that uploads slowly, seen from every tab that has the doc open: the one that uploads it, a colleague's, and
 // one that opens the doc halfway. Only the tab that inserted it writes it to the doc, once, and the others draw it when
 // their listing of the media folder holds it. A failed upload takes the picture out of the doc again.
-import { afterAll, afterEach, expect, jest, spyOn, test } from 'bun:test';
+import { afterAll, afterEach, expect, jest, test } from 'bun:test';
+import { answerUploads } from '@workspace/lib/test/answered-upload';
+import { countWrites } from '@workspace/lib/test/count-writes';
 import { waitUntil } from '@workspace/lib/test/wait-until';
-import { answerUploads } from '@workspace/ui/test/answered-upload';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
 installHappyDom();
@@ -21,7 +22,7 @@ const { renderInDocument } = await import('@workspace/ui/test/render-in-document
 const { useDocEditor } = await import('../../../components/docs/doc-editor');
 const { useDocMedia } = await import('../../../components/docs/doc-media');
 const { createDocUndoManager } = await import('../../../components/docs/page-setup');
-const { linkedDocs } = await import('../../fixtures/doc-editor');
+const { figureNames, linkedDocs } = await import('../../fixtures/doc-editor');
 
 type QueryClient = import('@tanstack/react-query').QueryClient;
 type YDoc = ReturnType<typeof linkedDocs>['mine'];
@@ -31,18 +32,7 @@ const path = drivePath({ name: 'Letter', mimeType: DRIVE_MIME_DOC });
 const picture = new File(['png'], 'photo.png', { type: 'image/png' });
 
 const uploads = answerUploads(path);
-// The media folder lists what has landed.
-let listings = 0;
-const fetched = spyOn(globalThis, 'fetch').mockImplementation(
-    Object.assign(
-        async (url: unknown) => {
-            if (!String(url instanceof Request ? url.url : url).includes('/folder/media')) return Response.json(null);
-            listings++;
-            return Response.json(uploads.stored);
-        },
-        { preconnect: fetch.preconnect },
-    ),
-);
+const fetched = uploads.answerFetch();
 afterAll(() => fetched.mockRestore());
 afterEach(() => {
     jest.useRealTimers();
@@ -103,45 +93,6 @@ const tellLanded = ({ queryClient }: Awaited<ReturnType<typeof openTab>>) =>
         crypto.randomUUID(),
     );
 
-function figureNames(editor: Editor): unknown[] {
-    const names: unknown[] = [];
-    editor.state.doc.descendants((node) => {
-        if (node.type.name === 'figure') names.push(node.attrs.mediaName);
-    });
-    return names;
-}
-
-// Counts the updates a doc makes itself from here on, not those that come from the other one.
-function countWrites(yDoc: YDoc): () => number {
-    let writes = 0;
-    yDoc.on('update', (_update: Uint8Array, origin: unknown) => {
-        if (origin !== 'peer') writes++;
-    });
-    return () => writes;
-}
-
-test('a picture that uploads for over an hour stays in every tab, and only its own tab writes it', async () => {
-    jest.useFakeTimers();
-    const { mine, theirs } = linkedDocs();
-    const uploader = await openTab(mine);
-    const colleague = await openTab(theirs);
-    const othersWrote = countWrites(theirs);
-    await act(async () => void uploader.media.uploadImage(() => uploader.editor, picture));
-    const lateOpener = await openTab(theirs);
-    const uploaderWrote = countWrites(mine);
-    const [name] = figureNames(uploader.editor);
-
-    for (const wait of [61_000, 60 * 60_000]) {
-        await act(async () => void jest.advanceTimersByTime(wait));
-        expect([uploader, colleague, lateOpener].map(({ editor }) => figureNames(editor))).toEqual([
-            [name],
-            [name],
-            [name],
-        ]);
-        expect([uploaderWrote(), othersWrote()]).toEqual([0, 0]);
-    }
-});
-
 test('a picture on its way draws a loader in the other tabs, and itself once it lands, with no write after the insert', async () => {
     const { mine, theirs } = linkedDocs();
     const uploader = await openTab(mine);
@@ -201,9 +152,9 @@ test('a tab that hears of no upload asks every half minute until the picture is 
 
     await pass(30_000);
     expect(visitor.drawn()).toEqual(['missing', expect.stringContaining('/preview')]);
-    const asked = listings;
+    const { asked } = uploads.listing;
     await pass(5 * 60_000);
-    expect(listings).toBe(asked);
+    expect(uploads.listing.asked).toBe(asked);
 });
 
 test('a picture that landed before the doc told of it takes one look, and no more', async () => {
@@ -217,26 +168,38 @@ test('a picture that landed before the doc told of it takes one look, and no mor
     );
     await pass(0);
     expect(visitor.drawn()).toEqual([expect.stringContaining('/preview')]);
-    const asked = listings;
+    const { asked } = uploads.listing;
     await pass(5 * 60_000);
-    expect(listings).toBe(asked);
+    expect(uploads.listing.asked).toBe(asked);
 });
 
-test('a picture whose tab closed during the upload is missing after an hour, and no tab asks for it any more', async () => {
+test('a picture whose tab closed during the upload stays in every tab, unwritten, is missing after an hour, and then no tab asks for it', async () => {
     jest.useFakeTimers();
     const { mine, theirs } = linkedDocs();
     const uploader = await openTab(mine);
     const colleague = await openTab(theirs);
     await act(async () => void uploader.media.uploadImage(() => uploader.editor, picture));
-    await pass(59 * 60_000);
-    expect(colleague.drawn()).toEqual(['loader']);
+    const halfway = await openTab(theirs);
+    const names = figureNames(uploader.editor.state.doc);
+    expect(names).toHaveLength(1);
+    const writes = [countWrites(mine), countWrites(theirs)];
+    const expectUntouched = () => {
+        for (const { editor } of [uploader, colleague, halfway]) expect(figureNames(editor.state.doc)).toEqual(names);
+        expect(writes.map((count) => count())).toEqual([0, 0]);
+    };
+
+    await pass(61_000);
+    expectUntouched();
+    await pass(58 * 60_000);
+    expect([colleague, halfway].map((tab) => tab.drawn())).toEqual([['loader'], ['loader']]);
     await pass(60_000);
-    const asked = listings;
+    const { asked } = uploads.listing;
     await pass(5 * 60_000);
-    expect(listings).toBe(asked);
+    expect(uploads.listing.asked).toBe(asked);
     const lateOpener = await openTab(theirs);
     await pass(0);
     expect(lateOpener.drawn()).toEqual(['missing']);
+    expectUntouched();
 });
 
 test('a failed upload takes the picture and its copy out of both docs', async () => {
@@ -244,12 +207,15 @@ test('a failed upload takes the picture and its copy out of both docs', async ()
     const uploader = await openTab(mine);
     const colleague = await openTab(theirs);
     await act(async () => void uploader.media.uploadImage(() => uploader.editor, picture));
-    const [name] = figureNames(uploader.editor);
+    const [name] = figureNames(uploader.editor.state.doc);
     const copy = { type: 'paragraph', content: [{ type: 'figure', attrs: { mediaName: name } }] };
     await act(async () => void colleague.editor.commands.insertContentAt(0, [GONE, copy]));
-    expect(figureNames(uploader.editor)).toEqual(['gone.png', name, name]);
+    expect(figureNames(uploader.editor.state.doc)).toEqual(['gone.png', name, name]);
 
     await act(async () => uploads.fail());
-    await waitUntil(() => figureNames(uploader.editor).length < 3, 'the picture to go');
-    expect([uploader, colleague].map(({ editor }) => figureNames(editor))).toEqual([['gone.png'], ['gone.png']]);
+    await waitUntil(() => figureNames(uploader.editor.state.doc).length < 3, 'the picture to go');
+    expect([uploader, colleague].map(({ editor }) => figureNames(editor.state.doc))).toEqual([
+        ['gone.png'],
+        ['gone.png'],
+    ]);
 });

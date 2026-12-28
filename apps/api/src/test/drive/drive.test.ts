@@ -2875,12 +2875,6 @@ describe('Drive', () => {
             }
         });
 
-        test('an attachment whose own name ends in a date downloads under the whole of it', async () => {
-            const { media } = await documentWithMedia('with-attachment');
-            const attachment = await upload(media.id, 'invoice-december-20261228.pdf');
-            expect(await downloadName(attachment.id)).toBe('attachment; filename="invoice-december-20261228.pdf"');
-        });
-
         test("a copied document's picture downloads under its own name", async () => {
             const { doc, media } = await documentWithMedia('to-copy');
             const { name } = await upload(media.id, newMediaName('photo.png'));

@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2943 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2944 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1365,7 +1365,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1614)
+## Utilities & constants (1615)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2285,8 +2285,10 @@ rather than inlining `queryClient.invalidateQueries`.
 | `withStopValue` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `writeBookSnapshot` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `isTeamAddressTaken` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-settings.ts |
+| `answerUploads` | `@workspace/lib/test/answered-upload` | packages/lib/src/test/answered-upload.ts |
 | `costRatio` | `@workspace/lib/test/cost-ratio` | packages/lib/src/test/cost-ratio.ts |
 | `countCalls` | `@workspace/lib/test/count-calls` | packages/lib/src/test/count-calls.ts |
+| `countWrites` | `@workspace/lib/test/count-writes` | packages/lib/src/test/count-writes.ts |
 | `mailRow` | `@workspace/lib/test/mail-row` | packages/lib/src/test/mail-row.ts |
 | `addedSheets` | `@workspace/lib/test/sheet-runs` | packages/lib/src/test/sheet-runs.ts |
 | `bookFrom` | `@workspace/lib/test/sheet-runs` | packages/lib/src/test/sheet-runs.ts |
@@ -2925,7 +2927,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `endsNudgeBurst` | `@workspace/ui/hooks/use-nudge-burst` | packages/ui/src/hooks/use-nudge-burst.ts |
 | `createEigenAppRouter` | `@workspace/ui/lib/eigenAppRouter` | packages/ui/src/lib/eigenAppRouter.tsx |
 | `mountEigenApp` | `@workspace/ui/lib/eigenAppRouter` | packages/ui/src/lib/eigenAppRouter.tsx |
-| `answerUploads` | `@workspace/ui/test/answered-upload` | packages/ui/src/test/answered-upload.ts |
 | `NO_FOLLOW` | `@workspace/ui/test/awareness-peers` | packages/ui/src/test/awareness-peers.ts |
 | `offlinePresence` | `@workspace/ui/test/awareness-peers` | packages/ui/src/test/awareness-peers.ts |
 | `receivePeers` | `@workspace/ui/test/awareness-peers` | packages/ui/src/test/awareness-peers.ts |
