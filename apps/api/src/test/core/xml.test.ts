@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test';
+import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { XML } from 'bun';
 import type { XmlElement } from '../../lib/core';
 import {
@@ -326,6 +327,16 @@ describe('parseXml namespaces', () => {
         expect(retainedBytes(() => (root = parsed(body)))).toBeLessThan(128 * body.length);
         const last = root && xmlElements(root).at(-1);
         expect(last && xmlAttr(last, 'urn:q', 'x')).toBe('1');
+    });
+
+    test('a long namespace costs its text once, not once per attribute that uses it', async () => {
+        // Two prefixes for one namespace, so neither can be told from the other by where its text stands.
+        const body = (uri: string) =>
+            `<r xmlns:p="${uri}" xmlns:q="${uri}">${'<b p:x="1" q:y="2"/>'.repeat(100_000)}</r>`;
+        const [long, short] = [body(`urn:${'u'.repeat(300_000)}`), body('urn:u')];
+        expect(xmlElements(parsed(long))).toHaveLength(100_000);
+        // Hashing it per attribute costs about 100 times the baseline.
+        expect(await costRatio({ run: () => parsed(long) }, { run: () => parsed(short) })).toBeLessThan(10);
     });
 
     test('undoing a declaration costs the declaration, not the bindings in scope, in parse and serialize', () => {
