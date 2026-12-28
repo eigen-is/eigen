@@ -35,11 +35,12 @@ export type CommentLifecycleBundle = ReturnType<typeof useCommentLifecycle> & {
     deleteDialog: ReturnType<typeof useDialogValue<CommentCard>>;
 };
 
-type Opener = 'click' | 'follow';
+type Opener = 'click' | 'follow' | 'return';
 
 export type CommentHost = {
     lifecycle: CommentLifecycleBundle;
-    // What opened the open thread: a click here or the person you follow. Undefined for a link or a reload.
+    // What opened the open thread: a click here, the person you follow, or the return of a comment deleted while its
+    // thread was open. Undefined for a link or a reload.
     openedBy: Opener | undefined;
     // Whether the open thread holds an unsent reply, which is lost as the thread closes.
     hasDraft: boolean;
@@ -61,7 +62,7 @@ export function useCommentHost({ listPanel, ...lifecycleArgs }: CommentHostArgs)
         }),
     );
     const lifecycle = useCommentLifecycle({ ...lifecycleArgs, chat });
-    const { cards, allComments, openCard, chatMissing } = lifecycle;
+    const { cards, allComments, openCard, openCardDeleted, chatMissing } = lifecycle;
     const [opened, setOpened] = useState<{ chat: string; by: Opener } | null>(null);
     const [shown, setShown] = useState({ chat, deleted: false });
     if (chat !== shown.chat) {
@@ -73,6 +74,10 @@ export function useCommentHost({ listPanel, ...lifecycleArgs }: CommentHostArgs)
     const [editCardId, setEditCardId] = useState<string | null>(null);
     const [hasDraft, setHasDraft] = useState(false);
     const deleteDialog = useDialogValue<CommentCard>();
+
+    const openedBy = chat && chat === opened?.chat ? opened.by : undefined;
+    // An undo can bring the comment back while you type in the document, so its reply box must not take the focus then.
+    if (chat && openedBy === 'click' && openCardDeleted) setOpened({ chat, by: 'return' });
 
     const openThread = (chatName: string, by: Opener = 'click') => {
         setOpened({ chat: chatName, by });
@@ -136,7 +141,7 @@ export function useCommentHost({ listPanel, ...lifecycleArgs }: CommentHostArgs)
             deleteDialog,
         },
         hasDraft,
-        openedBy: chat && chat === opened?.chat ? opened.by : undefined,
+        openedBy,
         openFollowed: (chatName) => {
             if (findCardIdByChatName(cards, chatName) || hasRow(chatName)) openThread(chatName, 'follow');
         },
