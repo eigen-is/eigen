@@ -48,6 +48,12 @@ describe('movedRule', () => {
         ).toBe('FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=2');
     });
 
+    test('a rule that repeats on its start names the day once it moves, as Eigen writes it', () => {
+        const [from, to] = [at('2027-06-08T08:00:00Z'), at('2027-06-09T08:00:00Z')];
+        expect(shift('FREQ=MONTHLY', from, to)).toBe('FREQ=MONTHLY;BYMONTHDAY=9');
+        expect(shift('FREQ=YEARLY', from, to)).toBe('FREQ=YEARLY;BYMONTH=6;BYMONTHDAY=9');
+    });
+
     test('the day counts in the series zone, where the UTC day can differ', () => {
         // 08:00 and 14:00 on Monday in Auckland fall on Sunday and Monday in UTC.
         const auckland = (iso: string) => at(iso, 'Pacific/Auckland');

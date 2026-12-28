@@ -49,67 +49,64 @@ type Schedule = SeriesStart & Pick<CalendarEvent, 'endTime' | 'rrule'>;
 // How the user moved one date of a series: the day it was on, and the day it goes to.
 type Move = { from: Date; to: Date };
 
-function isStartMove(before: SeriesStart, after: SeriesStart): boolean {
-    return (
-        after.startTime.getTime() !== before.startTime.getTime() ||
-        after.allDay !== before.allDay ||
-        after.timezone !== before.timezone
-    );
+// How far the other dates go along: `months` when the rule names one day a month, else null, and then `days`.
+type Along = { months: number | null; days: number };
+
+export function lengthOf({ startTime, endTime }: Pick<CalendarEvent, 'startTime' | 'endTime'>): number {
+    return endTime.getTime() - startTime.getTime();
 }
 
 // A series moves when its start, all-day, zone, rule or length changes, and then its edited and cancelled dates go
 // with it.
 export function isSeriesMove(before: Schedule, after: Schedule): boolean {
-    const length = (at: Schedule) => at.endTime.getTime() - at.startTime.getTime();
-    return isStartMove(before, after) || after.rrule !== before.rrule || length(after) !== length(before);
+    return (
+        after.startTime.getTime() !== before.startTime.getTime() ||
+        after.allDay !== before.allDay ||
+        after.timezone !== before.timezone ||
+        after.rrule !== before.rrule ||
+        lengthOf(after) !== lengthOf(before)
+    );
 }
 
 // Where a move takes each edited or cancelled date, null for one that goes. `yielded` says which keys were dates of the
-// old rule, and `picked` that the rule is a new one.
+// old rule, and `picked` that the rule is a new one, under which a date stays on its day where it can.
 export function seriesMoves(
     before: Series,
     yielded: (key: string) => boolean,
     after: Schedule,
-    move: Move,
+    along: Along,
     picked: boolean,
 ): { moves: Map<string, string | null>; patches: Map<string, EventPatch> } {
     const from = before.master;
-    const inMonths = [from, after].every((at) => at.rrule && monthDay(RRule.parseString(at.rrule), seriesDay(at)));
-    const months = monthsBetween(move.from, move.to);
-    const days = (seriesDay(after).getTime() - seriesDay(from).getTime()) / DAY_MS;
-    // The days a date may go to: any of its month so many months on, or the one so many days on.
-    const targets = (key: string) => {
-        const [first, end] = inMonths
-            ? [monthStart(new Date(key), months), monthStart(new Date(key), months + 1)]
-            : [daysAfter(new Date(key), days), daysAfter(new Date(key), days + 1)];
-        const length = (end.getTime() - first.getTime()) / DAY_MS;
-        return Array.from({ length }, (_, n) => occurrenceDateToString(daysAfter(first, n)));
+    const day = after.rrule && along.months !== null && monthDay(RRule.parseString(after.rrule), seriesDay(after));
+    const days = picked ? (seriesDay(after).getTime() - seriesDay(from).getTime()) / DAY_MS : along.days;
+    const placeOf = (key: string) => {
+        const old = new Date(key);
+        const place = day ? dayIn(monthStart(old, along.months ?? 0), day) : daysAfter(old, days);
+        return occurrenceDateToString(place);
     };
     const held = before.dates.flatMap((date) =>
-        date.recurrenceDate ? [{ date, key: date.recurrenceDate, targets: targets(date.recurrenceDate) }] : [],
+        date.recurrenceDate ? [{ date, key: date.recurrenceDate, place: placeOf(date.recurrenceDate) }] : [],
     );
-    const ahead = held.flatMap(({ key, targets }) => [key, ...targets]);
+    const ahead = held.flatMap(({ key, place }) => [key, place]);
     const yields = ruleYields(after.rrule, after.startTime, after.timezone, ahead);
     // A date of its own that a new rule keeps is not the place for an edit of a day it drops.
     const wasDate = picked ? ruleYields(from.rrule, from.startTime, from.timezone, ahead) : () => false;
     const staying = new Set(held.flatMap(({ key }) => (!yielded(key) || yields(key) ? [key] : [])));
     const moves = new Map<string, string | null>();
     const patches = new Map<string, EventPatch>();
-    for (const { date, key, targets } of held) {
+    for (const { date, key, place } of held) {
         if (!yielded(key)) continue;
-        const free = (day: string) => yields(day) && !wasDate(day) && !staying.has(day);
-        const to = staying.has(key) ? key : targets.find(free);
-        moves.set(key, to ?? null);
+        const isFree = yields(place) && !wasDate(place) && !staying.has(place);
+        const to = staying.has(key) ? key : isFree ? place : null;
+        moves.set(key, to);
         if (!to || date.status === 'cancelled') continue;
         const atSlot = date.startTime.getTime() === computeOccurrenceTimes(from, key).startTime.getTime();
         const startTime = atSlot
             ? computeOccurrenceTimes(after, to).startTime
             : laterInZone(date.startTime, date.timezone ?? 'UTC', (Date.parse(to) - Date.parse(key)) / DAY_MS);
-        const length = date.endTime.getTime() - date.startTime.getTime();
-        const same = length === from.endTime.getTime() - from.startTime.getTime();
-        const endTime = new Date(
-            startTime.getTime() + (same ? after.endTime.getTime() - after.startTime.getTime() : length),
-        );
+        const length = lengthOf(date) === lengthOf(from) ? lengthOf(after) : lengthOf(date);
+        const endTime = new Date(startTime.getTime() + length);
         patches.set(key, { startTime, endTime, ...(atSlot && { allDay: after.allDay, timezone: after.timezone }) });
     }
     return { moves, patches };
@@ -155,71 +152,77 @@ export function settleRule<T extends Schedule>(event: T): T {
 }
 
 // rrule refuses some rules only once it expands them, and such an event is kept without its repeats.
-function firstDayOf(rrule: string, day: Date): string | undefined {
+function firstDayOf(rrule: string, day: Date, step?: number): string | undefined {
     try {
-        return firstRepeatDay(rrule, occurrenceDateToString(day));
+        return firstRepeatDay(rrule, occurrenceDateToString(day), step);
     } catch {
         return undefined;
     }
 }
 
-// A kept rule after the user moved one date of its series, and the day the series then starts. A rule that names one day
-// a month goes along by months, because they differ in length, and any other by days. One that names several days keeps
-// them, but for the whole weeks of a weekly one, and only its first date moves the start.
+// A kept rule after the user moved one date of its series, the day the series then starts, and how far its dates go
+// along (docs/CALENDAR.md). `isFirst` says the user moved the series' own start.
 export function movedRule(
     rrule: string,
     before: SeriesStart,
     after: Pick<Schedule, 'allDay' | 'timezone'>,
     { from, to }: Move,
     isFirst: boolean,
-): { rrule: string; start: Date } {
+): { rrule: string; start: Date; along: Along } {
     const start = seriesDay(before);
     const days = (to.getTime() - from.getTime()) / DAY_MS;
     const { until, ...options } = wallClockRule(rrule, before.timezone);
-    const { freq, interval } = options;
+    const { freq, interval, byweekday, bymonthday, byyearday, byweekno, bysetpos } = options;
     // An UNTIL earlier in the day than the series starts leaves that day out.
     const wall = before.timezone ? wallClockDate(before.startTime, before.timezone) : before.startTime;
     const clock = wall.getTime() - start.getTime();
     const last = until && new Date(Math.min(until.getTime() - clock, MAX_RECURRENCE_START));
-    const firstFrom = (day: Date, step?: number) =>
-        new Date(firstRepeatDay(ruleText(options, after.allDay), occurrenceDateToString(day), step) ?? day);
+    const opened = occurrenceDateToString(from);
+    const isDate = ruleYields(rrule, before.startTime, before.timezone, [opened])(opened);
 
-    const day = monthDay(options, start);
+    const day = isDate ? monthDay(options, start) : undefined;
     if (day && days) {
-        if (typeof day === 'number' && !options.bymonthday) {
-            options.bymonthday = day;
-            if (freq === RRule.YEARLY) options.bymonth ??= start.getUTCMonth() + 1;
+        const months = monthsBetween(from, to);
+        const isNumber = typeof day === 'number';
+        const inYear = freq === RRule.YEARLY && isNumber && !bymonthday ? start.getUTCMonth() + 1 : null;
+        const bymonth = options.bymonth ?? inYear;
+        const old = { ...options, bymonth, ...(isNumber && { bymonthday: day }) };
+        const moved = {
+            ...old,
+            bymonth: bymonth && [bymonth].flat().map((month) => wrap(month - 1 + months, 12) + 1),
+            bysetpos: null,
+            ...(isNumber
+                ? { bymonthday: to.getUTCDate() }
+                : { byweekday: countedWeekday(to, !!day.n && day.n < 0 && !months) }),
+        };
+        const first = firstFrom(moved, monthStart(firstFrom(old, start, interval), months), interval);
+        if (moved.count) {
+            // From a 31st, the months between now have a date too, and the date the user moved may come later.
+            const endless = ruleText({ ...moved, count: null });
+            moved.count = Math.max(moved.count, expandWallClock(endless, first, null, first, to).length);
         }
-        if (firstFrom(from).getTime() === from.getTime()) {
-            const months = monthsBetween(from, to);
-            const firstMonth = monthStart(firstFrom(start, interval), months);
-            // The rule names one day a month, so its end need only say whether the last month is in.
-            const end = last && monthStart(last, months + (firstFrom(monthStart(last, 0)) <= last ? 1 : 0));
-            if (typeof day === 'number') options.bymonthday = to.getUTCDate();
-            else options.byweekday = countedWeekday(to, !!day.n && day.n < 0 && !months);
-            delete options.bysetpos;
-            const inYear = (month: number) => monthStart(new Date(Date.UTC(2000, month - 1)), months).getUTCMonth() + 1;
-            if (options.bymonth) options.bymonth = [options.bymonth].flat().map(inYear);
-            const first = firstFrom(firstMonth, interval);
-            if (options.count) {
-                // From a 31st, the months between now have a date too, and the date the user moved may come later.
-                const { count, ...endless } = options;
-                const needed = expandWallClock(ruleText(endless, after.allDay), first, null, first, to).length;
-                options.count = Math.max(count ?? 0, needed);
-            }
-            return { rrule: end ? endBefore(options, end, after) : ruleText(options, after.allDay), start: first };
-        }
+        const along = { months, days };
+        if (!last) return { rrule: ruleText(moved), start: first, along };
+        // The rule names one day a month, so its end need only say whether the last month is in.
+        const isIn = firstFrom(old, monthStart(last, 0)) <= last;
+        return { rrule: endBefore(moved, monthStart(last, months + (isIn ? 1 : 0)), after), start: first, along };
     }
-    const { byweekday, bymonthday, byyearday, byweekno, bysetpos } = options;
+
     const [named, ...others] = [byweekday ?? [], bymonthday ?? [], byyearday ?? [], byweekno ?? []].flat();
     const turns = named instanceof Weekday && !named.n && !others.length && !bysetpos;
     const along = turns || named === undefined ? days : freq === RRule.WEEKLY ? days - (days % 7) : 0;
-    if (turns) options.byweekday = new Weekday((((named.weekday + along) % 7) + 7) % 7);
-    const moved = isFirst ? days : along;
+    const moved = turns ? { ...options, byweekday: new Weekday(wrap(named.weekday + along, 7)) } : options;
+    const [base, by] = isFirst ? [start, days] : [firstFrom(options, start, interval), along];
     return {
-        rrule: last ? endBefore(options, daysAfter(last, along + 1), after) : ruleText(options, after.allDay),
-        start: moved ? firstFrom(daysAfter(start, moved), interval) : start,
+        rrule: last ? endBefore(moved, daysAfter(last, along + 1), after) : ruleText(moved),
+        start: by ? firstFrom(moved, daysAfter(base, by), interval) : start,
+        along: { months: day ? 0 : null, days: along },
     };
+}
+
+// The first day from `day` on that a rule names, counted in steps of `step` when given.
+function firstFrom(rule: Partial<Options>, day: Date, step?: number): Date {
+    return new Date(firstDayOf(ruleText(rule), day, step) ?? day);
 }
 
 // The one day a monthly or yearly rule names in a month, as its number or a counted weekday. A rule that names none
@@ -231,8 +234,9 @@ function monthDay(options: Partial<Options>, start: Date): number | Weekday | un
     if (others.length) return undefined;
     if (typeof named === 'number') return named > 0 && !bysetpos ? named : undefined;
     if (!(named instanceof Weekday)) return undefined;
+    const inOneMonth = freq === RRule.MONTHLY || [bymonth ?? []].flat().length === 1;
     // Outlook counts the weekday in a part of its own.
-    const n = named.n ?? (freq === RRule.MONTHLY && typeof bysetpos === 'number' ? bysetpos : undefined);
+    const n = named.n ?? (inOneMonth && typeof bysetpos === 'number' ? bysetpos : undefined);
     return n && (freq === RRule.MONTHLY || bymonth) ? named.nth(n) : undefined;
 }
 
@@ -241,6 +245,19 @@ function countedWeekday(date: Date, fromEnd: boolean): Weekday {
     const left = (monthStart(date, 1).getTime() - date.getTime()) / DAY_MS;
     const n = fromEnd && left <= 28 ? -Math.ceil(left / 7) : nthWeekdayOfMonth(date.getUTCDate());
     return new Weekday((date.getUTCDay() + 6) % 7, n);
+}
+
+// The day `monthDay` names, in the month that starts at `month`. One the month lacks is a day of the next month, and
+// never a date of the rule.
+function dayIn(month: Date, day: number | Weekday): Date {
+    if (typeof day === 'number') return daysAfter(month, day - 1);
+    const { weekday, n = 1 } = day;
+    const from = n < 0 ? monthStart(month, 1) : month;
+    return daysAfter(from, wrap(weekday - from.getUTCDay() + 1, 7) + (n < 0 ? n : n - 1) * 7);
+}
+
+function wrap(n: number, round: number): number {
+    return ((n % round) + round) % round;
 }
 
 function monthsBetween(from: Date, to: Date): number {
@@ -261,11 +278,11 @@ function daysAfter(wall: Date, days: number): Date {
 function endBefore(options: Partial<Options>, day: Date, series: Pick<Schedule, 'allDay' | 'timezone'>): string {
     const start = !series.allDay && series.timezone ? fromWallClock(day, series.timezone) : day;
     const until = new Date(Math.min(start.getTime() - 1000, MAX_RECURRENCE_START));
-    return ruleText({ ...options, until }, series.allDay);
+    const text = ruleText({ ...options, until });
+    // Beside an all-day DTSTART, RFC 5545 §3.3.10 makes the UNTIL a DATE, which strict clients require.
+    return series.allDay ? text.replace(/(UNTIL=\d{8})T\d{6}Z/, '$1') : text;
 }
 
-// Beside an all-day DTSTART, RFC 5545 §3.3.10 makes the UNTIL a DATE, which strict clients require.
-function ruleText(options: Partial<Options>, allDay: boolean): string {
-    const text = new RRule(options).toString().replace(/^RRULE:/, '');
-    return allDay ? text.replace(/(UNTIL=\d{8})T\d{6}Z/, '$1') : text;
+function ruleText(options: Partial<Options>): string {
+    return new RRule(options).toString().replace(/^RRULE:/, '');
 }
