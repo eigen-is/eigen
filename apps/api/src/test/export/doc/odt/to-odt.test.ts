@@ -699,9 +699,12 @@ describe('tables', () => {
     });
 
     test('a column without a width says none, beside one with one', () => {
-        const { content } = write([table([cell('a', { colwidth: [80] }), cell('b')])]);
-        const styles = all(content, 'table:table-column').map((column) => odfAttr(column, 'table:style-name'));
-        expect(styles).toEqual(['Column1', undefined]);
+        const written = write([table([cell('a', { colwidth: [80] }), cell('b')])]);
+        const [first, second] = all(written.content, 'table:table-column').map((column) =>
+            odfAttr(column, 'table:style-name'),
+        );
+        expect(stated(written, first, 'style:column-width')).toBe('60pt');
+        expect(second).toBeUndefined();
     });
 
     // Each row's elements, one that repeats with its count.

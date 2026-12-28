@@ -112,22 +112,22 @@ function nameRecords(name: Buffer): string[] {
     });
 }
 
-const docxFaces = [...FONT_FILES].flatMap(([family, files]) =>
+const embeddedFaces = [...FONT_FILES].flatMap(([family, files]) =>
     Object.entries(files).map(([slot, file]) => ({ family, slot, file, tables: sfntTables(fs.readFileSync(file)) })),
 );
 
 // The renamed faces are upstream 600s moved into the family's Bold slots; the others keep their upstream names.
-const renamedFaces = docxFaces.filter((face) => path.basename(face.file).endsWith('-renamed.ttf'));
+const renamedFaces = embeddedFaces.filter((face) => path.basename(face.file).endsWith('-renamed.ttf'));
 
-test('every font has a docx Regular file', () => {
+test('every font has a Regular file to embed', () => {
     expect([...FONT_FILES.keys()]).toEqual([...EIGEN_FONT_NAMES]);
     for (const files of FONT_FILES.values()) expect(fs.existsSync(files.Regular)).toBe(true);
-    expect(docxFaces).toHaveLength(13);
+    expect(embeddedFaces).toHaveLength(13);
     expect(renamedFaces).toHaveLength(4);
 });
 
-test('each docx font file has the weight and style bits of its slot', () => {
-    for (const face of docxFaces) {
+test('each embedded font file has the weight and style bits of its slot', () => {
+    for (const face of embeddedFaces) {
         const os2 = face.tables.get('OS/2');
         const head = face.tables.get('head');
         if (!os2 || !head) throw new Error(`${face.file} has no OS/2 or head table`);
@@ -155,7 +155,7 @@ test('each docx font file has the weight and style bits of its slot', () => {
     }
 });
 
-test('the renamed docx faces carry the family and slot names, with no typographic names', () => {
+test('the renamed embedded faces carry the family and slot names, with no typographic names', () => {
     for (const face of renamedFaces) {
         const name = face.tables.get('name');
         if (!name) throw new Error(`${face.file} has no name table`);
@@ -176,8 +176,8 @@ test('the renamed docx faces carry the family and slot names, with no typographi
 });
 
 // A face filed under another font would embed that font's glyphs under this one's name.
-test('every docx face names the font it is filed under', () => {
-    for (const face of docxFaces) {
+test('every embedded face names the font it is filed under', () => {
+    for (const face of embeddedFaces) {
         const name = face.tables.get('name');
         if (!name) throw new Error(`${face.file} has no name table`);
         const families = nameRecords(name).filter((record) => record.startsWith('1 3/1/1033 '));
@@ -186,13 +186,14 @@ test('every docx face names the font it is filed under', () => {
 });
 
 // Installable or editable: a docx embedding a print-and-preview face opens read-only in Word.
-test('every docx font file may be embedded for editing', () => {
-    const usage = (face: (typeof docxFaces)[number]) => (face.tables.get('OS/2')?.readUInt16BE(8) ?? 0x0002) & 0x000f;
-    expect(docxFaces.filter((face) => ![0, 8].includes(usage(face))).map((face) => face.file)).toEqual([]);
+test('every font file may be embedded for editing', () => {
+    const usage = (face: (typeof embeddedFaces)[number]) =>
+        (face.tables.get('OS/2')?.readUInt16BE(8) ?? 0x0002) & 0x000f;
+    expect(embeddedFaces.filter((face) => ![0, 8].includes(usage(face))).map((face) => face.file)).toEqual([]);
 });
 
-// Each family's single line is a number of lib's, as the editor, the canvas and the docx all read it; it is Word's,
-// (usWinAscent + usWinDescent) / unitsPerEm of the Regular the docx embeds.
+// Each family's single line is a number of lib's, as the editor, the canvas and the files all read it; it is Word's,
+// (usWinAscent + usWinDescent) / unitsPerEm of the Regular a file embeds.
 test.each(EIGEN_FONTS.map((font) => [font.name, font.lineHeight] as const))(
     "%s's single line is its TTF's",
     (name, lineHeight) => {
