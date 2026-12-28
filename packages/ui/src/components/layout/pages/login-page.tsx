@@ -322,17 +322,23 @@ function SignInForm({
     );
 }
 
-// The address the code went to is what the code step sends with it.
-function GuestLoginForm({ initialEmail }: { initialEmail?: string }) {
-    const [sentTo, setSentTo] = useState<string | null>(null);
-    return sentTo === null ? (
-        <GuestEmailForm initialEmail={initialEmail} onSent={setSentTo} />
-    ) : (
-        <GuestCodeForm email={sentTo} />
+// The address the code went to is what the code step sends with it, and what asking again starts from.
+function GuestLoginForm({ initialEmail = '' }: { initialEmail?: string }) {
+    const [email, setEmail] = useState(initialEmail);
+    const [codeSent, setCodeSent] = useState(false);
+    if (codeSent) return <GuestCodeForm email={email} onAskAgain={() => setCodeSent(false)} />;
+    return (
+        <GuestEmailForm
+            initialEmail={email}
+            onSent={(sentTo) => {
+                setEmail(sentTo);
+                setCodeSent(true);
+            }}
+        />
     );
 }
 
-function GuestEmailForm({ initialEmail = '', onSent }: { initialEmail?: string; onSent: (email: string) => void }) {
+function GuestEmailForm({ initialEmail, onSent }: { initialEmail: string; onSent: (email: string) => void }) {
     const requestCode = useRequestGuestCode();
     const [email, setEmail] = useState(initialEmail);
     const problem = !validateEmailAddress(email) && FIELD_MESSAGES.invalidEmail;
@@ -368,7 +374,7 @@ function GuestEmailForm({ initialEmail = '', onSent }: { initialEmail?: string; 
     );
 }
 
-function GuestCodeForm({ email }: { email: string }) {
+function GuestCodeForm({ email, onAskAgain }: { email: string; onAskAgain: () => void }) {
     const verifyCode = useVerifyGuestCode();
     const [typed, setTyped] = useState('');
     // A copied code brings spaces or a line break along, and small letters are fine.
@@ -388,30 +394,37 @@ function GuestCodeForm({ email }: { email: string }) {
     };
 
     return (
-        <SignInForm
-            onSubmit={onSubmit}
-            submitLabel="Verify"
-            refusal={isRefusedAccount(verifyCode.error) && verifyCode.error.message}
-        >
-            <TextField
-                label="One-time code"
-                name="otp"
-                type="text"
-                autoComplete="one-time-code"
-                autoCapitalize="characters"
-                autoCorrect="off"
-                spellCheck={false}
-                inputClassName="uppercase"
-                autoFocus
-                value={typed}
-                onChange={(value) => {
-                    setTyped(value);
-                    if (verifyCode.error) verifyCode.reset();
-                }}
-                description={`We sent ${GUEST_CODE_LENGTH} letters to ${email}. It can take a few minutes, so look in your spam folder too.`}
-                problem={problem}
-                error={isRefusedCode(verifyCode.error) && verifyCode.error.message}
-            />
-        </SignInForm>
+        <>
+            <SignInForm
+                onSubmit={onSubmit}
+                submitLabel="Verify"
+                refusal={isRefusedAccount(verifyCode.error) && verifyCode.error.message}
+            >
+                <TextField
+                    label="One-time code"
+                    name="otp"
+                    type="text"
+                    autoComplete="one-time-code"
+                    autoCapitalize="characters"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    inputClassName="uppercase"
+                    autoFocus
+                    value={typed}
+                    onChange={(value) => {
+                        setTyped(value);
+                        if (verifyCode.error) verifyCode.reset();
+                    }}
+                    description={`We sent ${GUEST_CODE_LENGTH} letters to ${email}. It can take a few minutes, so look in your spam folder too.`}
+                    problem={problem}
+                    error={isRefusedCode(verifyCode.error) && verifyCode.error.message}
+                />
+            </SignInForm>
+            <div className="mt-2 text-center">
+                <Button variant="link" size="sm" onClick={onAskAgain}>
+                    Ask for a code again
+                </Button>
+            </div>
+        </>
     );
 }

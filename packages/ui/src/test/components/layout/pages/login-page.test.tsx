@@ -502,6 +502,22 @@ test.each([
     ]);
 });
 
+test('a guest without a mail goes back to their address and asks again', async () => {
+    await renderPage(<LoginPage />);
+    await clickTab('Guest');
+    await type('Email', 'jori@example.com');
+    await act(async () => pressEnter(field('Email')));
+    await act(async () => button('Ask for a code again').click());
+    expect(document.activeElement).toBe(field('Email'));
+    expect(field('Email').getAttribute('value')).toBe('jori@example.com');
+
+    await type('Email', 'joris@example.com');
+    await act(async () => pressEnter(field('Email')));
+    await type('One-time code', 'RTFWWQ');
+    await act(async () => pressEnter(field('One-time code')));
+    expect(fetchSpy.mock.calls.at(-1)?.[1]?.body).toBe(JSON.stringify({ email: 'joris@example.com', otp: 'RTFWWQ' }));
+});
+
 test.each([
     ['in small letters', 'rtfwwq'],
     ['with spaces and a line break in front', ' \n RTFWWQ '],
