@@ -220,14 +220,16 @@ describe('Whole-body reads', () => {
 
 describe('A stalled DELETE', () => {
     test('a shutdown close does not wait on pruning a version whose DELETE stalls', async () => {
-        const policy = { buckets: [{ intervalMs: HOUR_MS, count: 1 }] };
+        const policy = { keepAllMs: 0, buckets: [{ intervalMs: HOUR_MS, count: 1 }] };
         const { containerId, dataDbId } = await storedDoc(mount);
-        // Two versions, so the close-time snapshot's prune has the older one to delete.
-        await snapshotContainerDataDb(mount, containerId, policy);
-        // A version is named by its millisecond, so the clock steps one ahead for the second.
-        setSystemTime(new Date(Date.now() + 1));
+        // Two versions of one hour, so the close-time snapshot's prune has the older one to delete. They are hours old,
+        // since a close makes no version within ten minutes of the last.
+        const earlier = Math.floor(Date.now() / HOUR_MS - 2) * HOUR_MS;
         try {
-            await snapshotContainerDataDb(mount, containerId, policy);
+            for (const at of [earlier, earlier + 1]) {
+                setSystemTime(new Date(at));
+                await snapshotContainerDataDb(mount, containerId, policy);
+            }
         } finally {
             setSystemTime();
         }

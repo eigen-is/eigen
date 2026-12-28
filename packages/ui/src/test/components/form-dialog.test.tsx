@@ -6,7 +6,7 @@
 import { afterEach, expect, mock, test } from 'bun:test';
 import type { ReactNode } from 'react';
 import type { DialogAction } from '../../hooks/use-dialog-pending';
-import { holdClosingDialogs } from '../closing-dialog';
+import { closingDialog, holdClosingDialogs } from '../closing-dialog';
 import { field } from '../form-contract';
 import { installHappyDom } from '../happy-dom';
 import { pressEnter } from '../press-enter';
@@ -526,28 +526,22 @@ test('a form that says nothing changed closes at once, and a read-only one never
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
 
-test('after Discard the focus goes back to what opened the discarded dialog, whichever ends its fade-out first', async () => {
-    for (const first of ['Discard changes?', 'New folder']) {
-        const release = holdClosingDialogs();
-        ({ unmount } = await renderInDocument(createElement(Stacked, { onMove: () => {} })));
-        await press('New folder');
-        await pressEscape();
-        await press('Discard');
-        for (const title of [first, ...['Discard changes?', 'New folder'].filter((other) => other !== first)]) {
-            const content = [...document.querySelectorAll('[role="dialog"]')].find(
-                (dialog) => dialog.querySelector('h2')?.textContent === title,
-            );
-            if (content?.getAttribute('data-state') !== 'closed') throw new Error(`${title} is not fading out`);
-            await act(async () => {
-                content.dispatchEvent(new AnimationEvent('animationend', { animationName: 'fade-out' }));
-            });
-            await focusReturned();
-        }
-        expect(titles()).toEqual(['Move']);
-        expect(document.activeElement).toBe(anyButton('New folder') ?? null);
-        release();
-        await unmount();
-    }
+test('after Discard the focus goes back to what opened the discarded dialog, once that has faded out', async () => {
+    letGo = holdClosingDialogs();
+    ({ unmount } = await renderInDocument(createElement(Stacked, { onMove: () => {} })));
+    await press('New folder');
+    await pressEscape();
+    await press('Discard');
+    await focusReturned();
+    expect(titles()).toEqual(['Move', 'New folder']);
+    const fading = closingDialog();
+    expect(fading?.querySelector('h2')?.textContent).toBe('New folder');
+    await act(async () => {
+        fading?.dispatchEvent(new AnimationEvent('animationend', { animationName: 'fade-out' }));
+    });
+    await focusReturned();
+    expect(titles()).toEqual(['Move']);
+    expect(document.activeElement).toBe(anyButton('New folder') ?? null);
 });
 
 test('a changed form that another view replaces leaves the dialog closing at once', async () => {

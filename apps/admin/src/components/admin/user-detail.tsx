@@ -338,7 +338,7 @@ function SsoState({ user, sso, editing }: { user: AdminUserRow; sso: SsoLink; ed
                     Allow SSO
                 </Button>
             )}
-            {/* Not tied to sso, which the allow itself changes while the dialog closes. */}
+            {/* Not tied to sso, which someone else's allow changes while the dialog stays open. */}
             <AllowSsoDialog open={showAllowSso} onOpenChange={setShowAllowSso} members={[user]} />
         </>
     );

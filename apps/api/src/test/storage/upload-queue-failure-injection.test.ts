@@ -338,7 +338,7 @@ describe('a staged copy that never gets its row', () => {
         });
         expect(readdirSync(mount.stagingDir)).toEqual([]);
         expect(pendingUploadCount(mount)).toBe(0);
-        // A version with no bytes would count as the newest of its hour, and the next prune would delete the good one.
+        // A version with no bytes could count as the newest of its hour, and a prune a day later delete the good one.
         expect(await mount.listFolder(versionsId)).toEqual(versions);
     });
 });

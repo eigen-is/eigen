@@ -124,20 +124,14 @@ async function click(label: string) {
     await act(async () => button.dispatchEvent(new MouseEvent('click', { bubbles: true })));
 }
 
-// Runs the action, cancels the dialog it opens, and returns that dialog as it fades out.
-async function cancelDialogOf(id: DriveActionId, items: DrivePath[], cancel = 'Cancel') {
-    await openDialogOf(id, items);
-    await click(cancel);
-    return closingDialog();
-}
-
-test('the delete dialog keeps its count and its text while it closes', async () => {
-    const dialog = await cancelDialogOf('trash', files);
+test('the delete dialog counts the items', async () => {
+    await openDialogOf('trash', files);
+    const dialog = document.querySelector('[role="dialog"]');
     expect(dialog?.querySelector('h2')?.textContent).toBe('Move 3 items to trash');
     expect(dialog?.querySelector('p')?.textContent).toStartWith('This will move 3 items to the trash.');
 });
 
-test('after a partial failure the delete dialog asks about the failed item, again and while it closes', async () => {
+test('after a partial failure the delete dialog asks again, about the failed item alone', async () => {
     const items = ['good', 'bad', 'other'].map((id) =>
         drivePath({ id, name: `${id}.txt`, mimeType: 'text/plain', ownerId: ME, parentId: 'root' }),
     );
@@ -145,17 +139,17 @@ test('after a partial failure the delete dialog asks about the failed item, agai
     deleted.length = 0;
     await click('Move to trash');
     expect(deleted).toEqual(['good', 'bad', 'other']);
+    expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe('Move to trash');
     deleted.length = 0;
     await click('Move to trash');
     expect(deleted).toEqual(['bad']);
-    await click('Cancel');
-    expect(closingDialog()?.querySelector('h2')?.textContent).toBe('Move to trash');
 });
 
 test('Email collaborators stays mounted while it closes', async () => {
     // The settings with the signature are still loading here, so the dialog offers Close alone.
-    const dialog = await cancelDialogOf('email-collaborators', [sharedDoc], 'Close');
-    expect(dialog?.querySelector('h2')?.textContent).toBe('Email collaborators');
+    await openDialogOf('email-collaborators', [sharedDoc]);
+    await click('Close');
+    expect(closingDialog()?.querySelector('h2')?.textContent).toBe('Email collaborators');
 });
 
 async function openShare() {

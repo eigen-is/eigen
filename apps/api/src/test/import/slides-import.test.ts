@@ -434,6 +434,32 @@ describe('Import… into a deck', () => {
         expect(restored.meta.slideSize).toBe('16:9');
     });
 
+    test('what a colleague adds while the pictures are saved is in the version a replace keeps', async () => {
+        const deck = await seededDeck('import-replace-peer');
+        const alice = present(await getUserById(ctx.alice.user.id), 'alice');
+        const { drive } = await getHome(alice.id);
+        const { path } = await drive.resolveFile(mountId, deck.id);
+        const { doc } = await drive.getCollabDocument(mountId, deck.id);
+        const realCreate = drive.createFileFromData.bind(drive);
+        const createSpy = spyOn(drive, 'createFileFromData').mockImplementation(
+            async (...args: Parameters<Drive['createFileFromData']>) => {
+                const created = await realCreate(...args);
+                writeFrameInDoc(doc, { id: 'fr-peer', index: 'a1', name: 'Slide of a colleague' });
+                return created;
+            },
+        );
+        try {
+            await importIntoDocument(drive, path, Buffer.from(PPTX), { mode: 'replace' }, alice, 'foreground');
+        } finally {
+            createSpy.mockRestore();
+        }
+        expect((await readDeck(deck.id)).frames.map((frame) => frame.id)).not.toContain('fr-peer');
+
+        const [newest] = await versionNames(deck.id);
+        await restoreVersion(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, deck.id, newest);
+        expect((await readDeck(deck.id)).frames.map((frame) => frame.id)).toEqual(['fr-own', 'fr-peer']);
+    });
+
     test('a replace with a .pptx with no slides says so, leaves the deck untouched and saves no version', async () => {
         const deck = await seededDeck('import-replace-empty');
         const before = await readDeck(deck.id);
@@ -490,6 +516,30 @@ describe('Import… into a deck', () => {
         await home.drive.closeCollabDocument(mountId, deck.id);
         expect((await readDeck(deck.id)).frames.map((frame) => frame.name)).toEqual(['Own slide', 'Welcome', '']);
     });
+
+    test.each(['insert', 'replace'] as const)(
+        'a deck trashed while the file is transformed answers 404 on %s',
+        async (mode) => {
+            const deck = await seededDeck(`import-trashed-${mode}`);
+            const alice = present(await getUserById(ctx.alice.user.id), 'alice');
+            const { drive } = await getHome(alice.id);
+            const { path } = await drive.resolveFile(mountId, deck.id);
+            const realRun = documentTransformRunner.run.bind(documentTransformRunner);
+            const runSpy = spyOn(documentTransformRunner, 'run').mockImplementation(async (request, opts) => {
+                const response = await realRun(request, opts);
+                if (request.kind === 'import') await drive.deletePath(mountId, deck.id, alice);
+                return response;
+            });
+            try {
+                const refusal = await rejectionOf(
+                    importIntoDocument(drive, path, Buffer.from(PPTX), { mode }, alice, 'foreground'),
+                );
+                expect(refusal).toMatchObject({ status: 404 });
+            } finally {
+                runSpy.mockRestore();
+            }
+        },
+    );
 
     test('write revoked while the pictures are saved blocks the slides', async () => {
         const deck = await seededDeck('import-acl-race-media');

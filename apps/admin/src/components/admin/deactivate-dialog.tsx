@@ -12,7 +12,7 @@ type DeactivateDialogProps = {
     onOpenChange: (open: boolean) => void;
     user: AdminUserRow;
     guest?: boolean;
-    // What the admin chose as the dialog opened, so its words stay while it closes over the changed row.
+    // What the admin chose as the dialog opened, so its words stay when the row changes while the save runs.
     active: boolean;
 };
 
