@@ -3,7 +3,7 @@
 // it is made. The walk calls it for each table and nests the result where the table's margin puts it.
 
 import type { JSONContent } from '@tiptap/core';
-import { ptToPx, twipsToPt } from '@workspace/lib/docs/eigendoc';
+import { pagePx, ptToPx, twipsToPt } from '@workspace/lib/docs/eigendoc';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
 import { TABLE_CELL_PADDING } from '../../../document/looks';
@@ -40,7 +40,13 @@ export function readTable(reader: Reader, table: XmlElement, scope: Scope): JSON
         return repeated(reader, column, 'table:number-columns-repeated', ptToPx(width), 0);
     });
     if (widths.length > MAX_COLUMNS) throw new ApiError(413, IMPORT_MESSAGES.odt.tooLarge);
-    const columnPx = fittedColumns(widths, scope.room ?? reader.columnPx);
+    // A page-less doc's table in the body keeps its widths past the text column, as the editor draws it, each column
+    // within the paper; any other fits the room it has.
+    const paperPx = Math.floor(pagePx(reader.page).width);
+    const columnPx =
+        reader.page.pageless && scope.story === 'body' && scope.tables === 0
+            ? fittedColumns(widths, Number.POSITIVE_INFINITY).map((width) => Math.min(width, paperPx))
+            : fittedColumns(widths, scope.room ?? reader.columnPx);
     const read = rows.flatMap(({ row, header }) => {
         const cells = readRow(reader, row, header, columnPx, scope);
         const content = cells.flatMap((cell) => (cell === 'covered' ? [] : cell.content));

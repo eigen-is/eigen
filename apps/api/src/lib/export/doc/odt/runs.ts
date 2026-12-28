@@ -3,13 +3,14 @@
 // box, gives them back to stand after the paragraph.
 
 import type { JSONContent } from '@tiptap/core';
+import { readPageNumberKind } from '@workspace/lib/docs/eigendoc';
 import { escapeXml } from '@workspace/lib/xml';
 import { readStoredEquation } from '../../../document/equation';
 import { cssPt, SMALL_LOOK } from '../../../document/looks';
 import { proseValue } from '../../../document/prose-css';
 import { styleNameOf } from '../../../odf/odf';
 import type { TextProperties } from '../../../odf/text';
-import { textPropertiesXml, textXml } from '../../../odf/text';
+import { PAGE_NUMBER_FIELDS, textPropertiesXml, textXml } from '../../../odf/text';
 import { exportedLink } from '../links';
 import { highlightFill, storedTextStyle } from '../marks';
 import { chartXml, figureXml } from './drawings';
@@ -39,6 +40,12 @@ export function inlinesXml(
             const marks = node.marks ?? [];
             const parent = marks.some(({ type }) => type === 'code') ? styleNameOf(CODE_STYLE) : undefined;
             return spanXml(xml, lookOf(marks, textblock), context.pkg, parent);
+        }
+        if (node.type === 'pageNumber') {
+            collapsing = false;
+            // A program counts the pages itself: 1 is what one without fields shows.
+            const field = PAGE_NUMBER_FIELDS[readPageNumberKind(node.attrs?.['kind'])];
+            return `<${field}>1</${field}>`;
         }
         collapsing = true;
         if (node.type === 'hardBreak') return '<text:line-break/>';

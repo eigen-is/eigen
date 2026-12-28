@@ -126,14 +126,20 @@ export function bandBlocks(blocks: JSONContent[], lost: Lost): JSONContent[] {
     });
 }
 
-// The headers and footers as docs. One that shows nothing is none.
+// The headers and footers as docs. One that shows nothing is none. The last block of one draws no space after
+// (PAGE_BAND_CLASS), so one the file sets there isn't kept.
 export function checkedBands(
     content: readonly [BandRoot, JSONContent[]][],
     lost: Lost,
 ): Partial<Record<BandRoot, Node>> {
     const bands: Partial<Record<BandRoot, Node>> = {};
     for (const [root, blocks] of content) {
-        const band = checkedDoc(blocks, lost);
+        const last = blocks.at(-1);
+        const spaced = last?.attrs?.['spaceAfter'] != null;
+        const kept = spaced
+            ? [...blocks.slice(0, -1), { ...last, attrs: { ...last.attrs, spaceAfter: null } }]
+            : blocks;
+        const band = checkedDoc(kept, lost);
         if (bandHasContent(band, readStoredEquation)) bands[root] = band;
     }
     return bands;

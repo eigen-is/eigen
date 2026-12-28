@@ -1,11 +1,14 @@
-// Reads an odt file into an Eigen doc, straight from the OpenDocument XML, with its pictures, its charts and the
-// warnings for what it left out. It runs in the transform process, which an odt import or convert hands the file to.
-// The page and the headers and footers of the file are not read yet, so the doc takes Eigen's own.
+// Reads an odt file into an Eigen doc, straight from the OpenDocument XML, with its page, its headers and footers, its
+// pictures, its charts and the warnings for what it left out. It runs in the transform process, which an odt import or
+// convert hands the file to.
 
+import type { JSONContent } from '@tiptap/core';
 import { ODT_MIME } from '@workspace/lib/constants/mime';
-import { DEFAULT_PAGE_SETUP, pageColumnWidth, pagePx } from '@workspace/lib/docs/eigendoc';
+import type { BandRoot } from '@workspace/lib/docs/eigendoc';
+import { BAND_ROOTS, pageColumnWidth, pagePx } from '@workspace/lib/docs/eigendoc';
 import { budget } from '../../../core/budget';
 import { ApiError } from '../../../core/errors';
+import type { XmlElement } from '../../../core/xml';
 import { optional } from '../../../core/xml-package';
 import { lossCounter } from '../../../document/transform/protocol';
 import { odfChild, odfElements } from '../../../odf/odf';
@@ -15,8 +18,10 @@ import { importMedia } from '../../media';
 import { IMPORT_MESSAGES, importError } from '../../messages';
 import { LAST_MARK } from '../../upright-jpeg';
 import type { ReadDoc, ReadOptions } from '../blocks';
-import { checkedDoc, MAX_DOC_WEIGHT, shownMedia, weighBlocks } from '../blocks';
+import { bandBlocks, checkedBands, checkedDoc, MAX_DOC_WEIGHT, shownMedia, weighBlocks } from '../blocks';
 import { listCounts } from './numbering';
+import { isPageless, readPage } from './package';
+import type { Reader } from './paragraphs';
 import { readFlow } from './paragraphs';
 import { readNormal } from './styles';
 
@@ -33,35 +38,56 @@ export function readOdt(buffer: Buffer, options: ReadOptions): ReadDoc {
         if (!text) throw new ApiError(400, messages.invalid);
         const losses = lossCounter();
         const files = importMedia('odt', pkg.readMedia, options.maxMediaBytes, LAST_MARK.halfTurn);
-        const styles = odfStyles(
-            content,
-            optional(() => pkg.part('styles.xml')),
-        );
+        const stylesPart = optional(() => pkg.part('styles.xml'));
+        const settingsPart = optional(() => pkg.part('settings.xml'));
+        const styles = odfStyles(content, stylesPart);
         const normal = readNormal(styles, text);
-        const blocks = readFlow(
-            {
-                pkg,
-                styles,
-                normal,
-                files,
+        const { page: sheet, bands: bandElements } = readPage(text, styles, stylesPart, losses.lost);
+        const page = { ...sheet, pageless: isPageless(settingsPart) };
+        const reader: Reader = {
+            pkg,
+            styles,
+            normal,
+            files,
+            counts: listCounts(),
+            outline: listCounts()(undefined),
+            page,
+            columnPx: Math.floor(pageColumnWidth(pagePx(page))),
+            repeats: budget(MAX_DOC_WEIGHT, messages.tooLarge),
+            publicOrigin: options.publicOrigin,
+            lost: losses.lost,
+        };
+        const flow = { tables: 0, flows: 0, room: undefined };
+        const blocks = readFlow(reader, odfElements(text), { ...flow, story: 'body' });
+        // The styles of a header stand beside it in styles.xml, and its lists count on their own.
+        const bandStyles = stylesPart && odfStyles(stylesPart, stylesPart);
+        // One that both the first page and the others show is read once, and each copy weighed.
+        const read = new Map<XmlElement, JSONContent[]>();
+        const bandContent = BAND_ROOTS.flatMap((root): [BandRoot, JSONContent[]][] => {
+            const element = bandElements[root];
+            if (!element || !bandStyles) return [];
+            const known = read.get(element);
+            if (known) return [[root, known]];
+            const own: Reader = {
+                ...reader,
+                styles: bandStyles,
                 counts: listCounts(),
                 outline: listCounts()(undefined),
-                columnPx: Math.floor(pageColumnWidth(pagePx(DEFAULT_PAGE_SETUP))),
-                repeats: budget(MAX_DOC_WEIGHT, messages.tooLarge),
-                publicOrigin: options.publicOrigin,
-                lost: losses.lost,
-            },
-            odfElements(text),
-            { tables: 0, flows: 0, room: undefined },
-        );
-        weighBlocks(blocks, messages.tooLarge);
+            };
+            const band = readFlow(own, odfElements(element), { ...flow, story: 'band' });
+            const kept = bandBlocks(band, losses.lost);
+            read.set(element, kept);
+            return [[root, kept]];
+        });
+        weighBlocks([...blocks, ...bandContent.flatMap(([, band]) => band)], messages.tooLarge);
         const doc = checkedDoc(blocks, losses.lost);
+        const bands = checkedBands(bandContent, losses.lost);
         return {
             doc,
-            bands: {},
-            page: DEFAULT_PAGE_SETUP,
+            bands,
+            page,
             style: normal.style,
-            media: shownMedia([doc], files.media, losses.lost),
+            media: shownMedia([doc, ...Object.values(bands)], files.media, losses.lost),
             warnings: losses.warnings(),
         };
     } catch (error) {

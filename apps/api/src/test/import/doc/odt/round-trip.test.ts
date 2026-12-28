@@ -1,10 +1,12 @@
 import { expect, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
 import { FLAT_CHART_LOOK, newChartSpecParts } from '@workspace/lib/charts';
-import { DEFAULT_NORMAL_STYLE } from '@workspace/lib/docs/eigendoc';
+import type { PageSetup } from '@workspace/lib/docs/eigendoc';
+import { DEFAULT_NORMAL_STYLE, DEFAULT_PAGE_SETUP } from '@workspace/lib/docs/eigendoc';
 import type { ChartPresetName } from '@workspace/lib/types/chart';
 import { solidFill } from '@workspace/lib/vector';
 import { MAX_DECOMPRESSED_BYTES } from '../../../../lib/core/zip';
+import type { EigendocBands } from '../../../../lib/document/doc';
 import { docSchema } from '../../../../lib/document/doc-schema';
 import { lossCounter, toTransferableText } from '../../../../lib/document/transform/protocol';
 import { writeOdt } from '../../../../lib/export/doc/odt/to-odt';
@@ -86,6 +88,39 @@ const figure = (attrs: JSONContent['attrs']): JSONContent => ({
     type: 'paragraph',
     content: [{ type: 'figure', attrs: { mediaName: 'image1.png', width: 200, height: 100, ...attrs } }],
 });
+
+const doc = (...content: JSONContent[]): JSONContent => {
+    const node = docSchema().nodeFromJSON({ type: 'doc', content });
+    node.check();
+    return node.toJSON();
+};
+// A length in mm goes through points.
+const near = (length: number) => expect.closeTo(length, 2);
+const number = (kind: 'page' | 'pages'): JSONContent => ({ type: 'pageNumber', attrs: { kind } });
+
+function roundTrip(json: JSONContent, bands: EigendocBands = {}, page: PageSetup = DEFAULT_PAGE_SETUP) {
+    const { lost, warnings } = lossCounter();
+    const png = toTransferableText('png');
+    const file = writeOdt(
+        { json, bands, page, style: DEFAULT_NORMAL_STYLE },
+        {
+            title: 'A doc',
+            media: [{ name: 'image1.png', contentType: 'image/png', data: png, width: 400, height: 200 }],
+            lost,
+        },
+    );
+    const read = readOdt(Buffer.from(file), { publicOrigin: undefined, maxMediaBytes: MAX_DECOMPRESSED_BYTES });
+    // The import names a picture itself.
+    const names = new Map(read.media.map(({ name }) => [name, 'image1.png']));
+    const named = (node: { toJSON: () => JSONContent }): JSONContent =>
+        JSON.parse(JSON.stringify(node.toJSON(), (_key, value) => names.get(value) ?? value));
+    return {
+        doc: named(read.doc),
+        bands: Object.fromEntries(Object.entries(read.bands).map(([root, band]) => [root, named(band)])),
+        page: read.page,
+        lost: [...warnings(), ...read.warnings],
+    };
+}
 
 test.each<[string, JSONContent[]]>([
     ['paragraphs, an empty one among them', [p('one'), { type: 'paragraph' }, p('two')]],
@@ -198,6 +233,12 @@ test.each<[string, JSONContent[]]>([
             BREAK,
             { type: 'horizontalRule' },
             BREAK,
+            TABLE,
+            BREAK,
+            table([td(BREAK, p('a'), BREAK, TABLE)]),
+            quote(p('a'), BREAK, TABLE, p('b')),
+            ul(li(p('a'), BREAK, TABLE, BREAK, p('b'))),
+            BREAK,
             ul(li(p('g'), BREAK), li(p('h'), BREAK, p('i'))),
             BREAK,
             ol({}, li(p('j'))),
@@ -283,22 +324,51 @@ test.each<[string, JSONContent[]]>([
     ],
     ['a chart in a quote and one in a cell', [quote(p('a'), chart('line', {})), table([td(chart('area', {}))])]],
 ])('%s', (_name, content) => {
-    const doc = docSchema().nodeFromJSON({ type: 'doc', content });
-    doc.check();
-    const { lost, warnings } = lossCounter();
-    const png = toTransferableText('png');
-    const file = writeOdt(
-        { json: doc.toJSON(), style: DEFAULT_NORMAL_STYLE },
+    const json = doc(...content);
+    const read = roundTrip(json);
+    expect(read.doc).toEqual(json);
+    expect(read.lost).toEqual([]);
+});
+
+// OpenDocument has a header's distance from the edge, and a page 1 of its own, only beside a header.
+test.each<[string, Partial<PageSetup>, EigendocBands]>([
+    [
+        'a page without headers',
+        { width: 300.5, height: 210, margin: { top: 15, right: 0, bottom: 33.3, left: 42 } },
+        {},
+    ],
+    ['no pages', { pageless: true }, {}],
+    [
+        'a header and a footer at their distances',
+        { headerDistance: 5, footerDistance: 25.4, margin: { top: 5.5, right: 20, bottom: 25.4, left: 20 } },
         {
-            title: 'A doc',
-            media: [{ name: 'image1.png', contentType: 'image/png', data: png, width: 400, height: 200 }],
-            lost,
+            header: doc(p('a'), TABLE, figure({ alignment: 'right' }), quote(p('b')), ul(li(p('c')))),
+            footer: doc(p('Page ', number('page'), ' of ', number('pages'))),
         },
-    );
-    const read = readOdt(Buffer.from(file), { publicOrigin: undefined, maxMediaBytes: MAX_DECOMPRESSED_BYTES });
-    // The import names a picture itself.
-    const names = new Map(read.media.map(({ name }) => [name, 'image1.png']));
-    const renamed = JSON.stringify(read.doc.toJSON(), (_key, value) => names.get(value) ?? value);
-    expect(JSON.parse(renamed)).toEqual(doc.toJSON());
-    expect([warnings(), read.warnings]).toEqual([[], []]);
+    ],
+    [
+        "page 1's own beside the others'",
+        { differentFirstPage: true },
+        {
+            header: doc(formatted({ textAlign: 'right', spaceAfter: 6 }, 'a'), p('b')),
+            footer: doc(p(styled('c', { color: '#ff0000' }))),
+            headerFirst: doc(table([td(p('d')), td(p('e'))])),
+            footerFirst: doc(ol({ start: 3 }, li(p('f')))),
+        },
+    ],
+    [
+        'a header on every page but the first',
+        { differentFirstPage: true, footerDistance: 12.7 },
+        { header: doc(p('a')) },
+    ],
+    ['a footer on the first page alone', { differentFirstPage: true }, { footerFirst: doc(p('a')) }],
+])('the page: %s', (_name, setup, bands) => {
+    const page = { ...DEFAULT_PAGE_SETUP, ...setup };
+    const json = doc(p('x', number('page')));
+    const read = roundTrip(json, bands, page);
+    const { margin, ...rest } = page;
+    for (const [side, length] of Object.entries(margin)) expect(read.page.margin).toHaveProperty(side, near(length));
+    for (const [name, value] of Object.entries(rest))
+        expect(read.page).toHaveProperty(name, typeof value === 'number' ? near(value) : value);
+    expect([read.doc, read.bands, read.lost]).toEqual([json, bands, []]);
 });

@@ -50,7 +50,8 @@ export function listOf(node: JSONContent, context: Context): Block[] {
     };
     const nodes = node.content ?? [];
     for (const [index, child] of nodes.entries()) {
-        const own: Context = { ...item, closing: index === nodes.length - 1 ? below : 0, checkbox: undefined };
+        const last = index === nodes.length - 1;
+        const own: Context = { ...item, closing: last ? below : 0, ends: last && context.ends, checkbox: undefined };
         if (tasks) own.checkbox = own.done = child.attrs?.['checked'] === true;
         const number = index === 0 && start !== 1 ? ` text:start-value="${start}"` : '';
         let inner = '';

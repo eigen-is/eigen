@@ -4,6 +4,7 @@ import { ApiError } from '../../../../lib/core/errors';
 import { writeZip } from '../../../../lib/core/zip';
 import * as blocks from '../../../../lib/import/doc/blocks';
 import { readOdt } from '../../../../lib/import/doc/odt/from-odt';
+import * as paragraphs from '../../../../lib/import/doc/odt/paragraphs';
 import * as tableGrid from '../../../../lib/import/doc/table-grid';
 import type { OdtParts } from '../../../fixtures/odf';
 import { buildOdt, contentPart, ODT_TYPE, readParts, shapeOfParts } from '../../../fixtures/odf';
@@ -111,6 +112,30 @@ test('the items of a list cost the same however long the name of its style', asy
     };
     // About 1, and 35 when each item looks its style up.
     expect(await costRatio(read('n'.repeat(1_000_000)), read('n'))).toBeLessThan(6);
+});
+
+test('of the pages a file names one header is read, once, and weighed as often as the doc shows it', () => {
+    const names = Array.from({ length: 2000 }, (_, index) => `M${index}`);
+    const inside =
+        '<style:header><text:p>a</text:p></style:header><style:footer-first><text:p>b</text:p></style:footer-first>';
+    const read = spyOn(paragraphs, 'readFlow');
+    const weighed = spyOn(blocks, 'weighBlocks');
+    const { bands } = readParts({
+        masters: names.map((name) => `<style:master-page style:name="${name}">${inside}</style:master-page>`).join(''),
+        automatic: names
+            .map(
+                (name) =>
+                    `<style:style style:name="${name}" style:family="paragraph" style:master-page-name="${name}"/>`,
+            )
+            .join(''),
+        body: names.map((name) => `<text:p text:style-name="${name}">a</text:p>`).join(''),
+    });
+    expect(Object.keys(bands).toSorted()).toEqual(['footerFirst', 'header', 'headerFirst']);
+    // The body's flow, the header's and the footer's.
+    expect(read).toHaveBeenCalledTimes(3);
+    // Each paragraph but the first starts a page.
+    expect(weighed.mock.calls.map(([all]) => all.length)).toEqual([2 * names.length - 1 + 3]);
+    mock.restore();
 });
 
 describe('nesting', () => {

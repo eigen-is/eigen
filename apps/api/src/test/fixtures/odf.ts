@@ -12,6 +12,7 @@ export const ODT_TYPE = 'application/vnd.oasis.opendocument.text';
 
 const PREFIXES: OdfPrefix[] = [
     'chart',
+    'config',
     'draw',
     'drawooo',
     'fo',
@@ -35,6 +36,11 @@ export type OdtParts = {
     automatic?: string;
     // The common styles of styles.xml.
     common?: string;
+    // The page layouts and the styles of the headers, in the automatic styles of styles.xml.
+    layouts?: string;
+    masters?: string;
+    // What office:settings holds.
+    settings?: string;
     mimetype?: string | null;
     // The file entries of the manifest; null leaves the manifest out.
     manifest?: string | null;
@@ -45,14 +51,17 @@ export function contentPart(body: string, automatic = ''): string {
     return `<office:document-content${XMLNS}><office:automatic-styles>${automatic}</office:automatic-styles><office:body><office:text>${body}</office:text></office:body></office:document-content>`;
 }
 
-export function stylesPart(common: string): string {
-    return `<office:document-styles${XMLNS}><office:styles>${common}</office:styles></office:document-styles>`;
+export function stylesPart(common: string, layouts = '', masters = ''): string {
+    return `<office:document-styles${XMLNS}><office:styles>${common}</office:styles><office:automatic-styles>${layouts}</office:automatic-styles><office:master-styles>${masters}</office:master-styles></office:document-styles>`;
 }
 
 export function buildOdt({
     body = '',
     automatic,
     common = '',
+    layouts,
+    masters,
+    settings,
     mimetype = ODT_TYPE,
     manifest = '',
     files = [],
@@ -61,7 +70,15 @@ export function buildOdt({
         writeZip([
             ...(mimetype === null ? [] : [{ name: 'mimetype', data: mimetype, store: true }]),
             { name: 'content.xml', data: contentPart(body, automatic) },
-            { name: 'styles.xml', data: stylesPart(common) },
+            { name: 'styles.xml', data: stylesPart(common, layouts, masters) },
+            ...(settings === undefined
+                ? []
+                : [
+                      {
+                          name: 'settings.xml',
+                          data: `<office:document-settings${XMLNS}><office:settings>${settings}</office:settings></office:document-settings>`,
+                      },
+                  ]),
             ...(manifest === null
                 ? []
                 : [

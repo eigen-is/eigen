@@ -122,6 +122,7 @@ describe('page breaks', () => {
         style('Column', 'Standard', 'fo:break-before="column"'),
         style('After', 'Standard', 'fo:break-after="page"'),
         style('First', 'Standard', '', '', 'style:master-page-name="Landscape"'),
+        '<style:style style:name="Both" style:family="table"><style:table-properties fo:break-before="page" fo:break-after="page"/></style:style>',
         style('Same', 'First', '', '', 'style:master-page-name=""'),
     ].join('');
     const item = (...content: string[]) => `<text:list-item>${content.join('')}</text:list-item>`;
@@ -133,6 +134,11 @@ describe('page breaks', () => {
         ['a column break is none', p('a') + p('b', 'Column'), 'p[a] p[b]'],
         ['a new page style starts a page', p('a') + p('b', 'First') + p('c', 'Same'), 'p[a] pageBreak[] p[b] p[c]'],
         ['an empty paragraph that ends the doc is the break alone', p('a') + p('', 'Before'), 'p[a] pageBreak[]'],
+        [
+            'before a table and after it',
+            `${p('a')}<table:table table:style-name="Both"><table:table-column/><table:table-row><table:table-cell>${p('b')}</table:table-cell></table:table-row></table:table>${p('c', 'Before')}`,
+            'p[a] pageBreak[] table[tr[td[p[b]]]] pageBreak[] p[c]',
+        ],
         [
             'before an item it ends the one above',
             `<text:list>${item(p('a')) + item(p('b', 'Before'))}</text:list>`,

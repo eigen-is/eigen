@@ -2,8 +2,8 @@
 // and an automatic one where a block stands where its named style doesn't fit, such as last in a list. LibreOffice's own
 // names are used where it has one, so its style list shows them and the reader knows a quote or a header cell again.
 
-import type { NormalStyle, PageSetup, TitleType } from '@workspace/lib/docs/eigendoc';
-import { mmToPt, twipsToPt } from '@workspace/lib/docs/eigendoc';
+import type { NormalStyle, TitleType } from '@workspace/lib/docs/eigendoc';
+import { twipsToPt } from '@workspace/lib/docs/eigendoc';
 import { codeBlockStyleName } from '../../../document/code-block';
 import {
     BODY,
@@ -228,14 +228,14 @@ export type OwnFormat = Pick<ParagraphLook, 'before' | 'after' | 'left' | 'right
 
 // The name of the style a textblock takes, with what its own place, format or content changes.
 export function paragraphStyle(context: Context, kind: Kind, own: OwnFormat = {}): string {
-    const { quotes, closing, after, list, indent, pkg } = context;
+    const { quotes, closing, ends, after, list, indent, pkg } = context;
     const named = namedStyle(context, kind);
     const plain = kind.type === 'paragraph';
     if (quotes > 1 || (quotes > 0 && !plain) || kind.language) pkg.ownStyles.set(named.name, namedStyleXml(named));
     // A heading keeps its own space in a list item, but takes none above where it opens its flow.
     const opens = plain ? after !== undefined : kind.type === 'heading' && context.first;
     const before = own.before ?? (opens ? 0 : named.look.before);
-    const below = Math.max(own.after ?? (plain ? after : undefined) ?? named.look.after, closing);
+    const below = ends ? 0 : Math.max(own.after ?? (plain ? after : undefined) ?? named.look.after, closing);
     const { left, right, firstLine, line, align } = own;
     const indented = left !== undefined || right !== undefined || firstLine !== undefined;
     const look: ParagraphLook = {
@@ -317,10 +317,3 @@ const PARAGRAPH_DEFAULTS = `<style:default-style style:family="paragraph"><style
 export const CODE_STYLE = 'Source Text';
 export const LINK_STYLE = 'Internet link';
 export const VISITED_LINK_STYLE = 'Visited Internet Link';
-
-export function pageLayoutXml({ width, height, margin }: PageSetup): string {
-    const mm = (value: number) => pt(mmToPt(value));
-    const sides = `fo:margin-top="${mm(margin.top)}" fo:margin-right="${mm(margin.right)}" fo:margin-bottom="${mm(margin.bottom)}" fo:margin-left="${mm(margin.left)}"`;
-    const properties = `<style:page-layout-properties fo:page-width="${mm(width)}" fo:page-height="${mm(height)}" ${sides}/>`;
-    return `<office:automatic-styles><style:page-layout style:name="Page">${properties}</style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="Page"/></office:master-styles>`;
-}

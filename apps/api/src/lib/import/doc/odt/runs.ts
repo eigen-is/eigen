@@ -5,11 +5,12 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { JSONContent } from '@tiptap/core';
 import { DOCUMENT_FONT } from '@workspace/lib/constants/fonts';
+import { PAGE_NUMBER_KINDS } from '@workspace/lib/docs/eigendoc';
 import { CODE_LOOK } from '../../../document/looks';
 import type { OdfName } from '../../../odf/odf';
 import { odfChild, odfElements, odfName, odfWork } from '../../../odf/odf';
 import type { OdfLink, TextPiece } from '../../../odf/text';
-import { AUTO_COLOR } from '../../../odf/text';
+import { AUTO_COLOR, PAGE_NUMBER_FIELDS } from '../../../odf/text';
 import { CODE_CHARACTER_STYLES } from '../code-styles';
 import { isFill, isLightNeutral } from '../colors';
 import type { Link } from '../links';
@@ -22,6 +23,11 @@ import type { Reader, Scope } from './paragraphs';
 import { readBlocks, scopeInside } from './paragraphs';
 import type { TextLook } from './styles';
 import { fontSizeOf, hexOf } from './styles';
+
+// The fields the doc has a node for. Any other is the text it holds.
+export const FIELDS: ReadonlyMap<string, null> = new Map(
+    Object.values(PAGE_NUMBER_FIELDS).map((field) => [field, null]),
+);
 
 export function readInlines(
     reader: Reader,
@@ -37,7 +43,10 @@ export function readInlines(
     for (const piece of pieces) {
         if (piece.kind === 'break') inlines.push({ type: 'hardBreak' });
         else if (piece.kind === 'object') {
-            if (odfName(piece.element) === 'text:note') {
+            const name = odfName(piece.element);
+            const kind = PAGE_NUMBER_KINDS.find((kind) => PAGE_NUMBER_FIELDS[kind] === name);
+            if (kind) inlines.push({ type: 'pageNumber', attrs: { kind } });
+            else if (name === 'text:note') {
                 // Eigen reads no footnotes from an odt yet, so a note's text stands after its paragraph.
                 reader.lost('blocks-flattened');
                 const body = odfChild(piece.element, 'text:note-body');

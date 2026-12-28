@@ -175,6 +175,8 @@ test('equal looks share one automatic style', () => {
     expect(pool.use('P', (name) => `<left name="${name}"/>`)).toBe('P1');
     expect(pool.use('T', bold)).toBe('T1');
     expect(pool.xml()).toBe('<bold name="T1"/><italic name="T2"/><left name="P1"/>');
+    // One for another part of the file names its styles apart.
+    expect(stylePool('M').use('T', bold)).toBe('MT1');
 });
 
 describe('what a style names', () => {

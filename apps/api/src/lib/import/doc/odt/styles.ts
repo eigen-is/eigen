@@ -293,11 +293,22 @@ export function textAlignOf(chain: StyleChain): 'center' | 'right' | 'justify' |
     return align === (fromRight ? 'start' : 'end') ? 'right' : null;
 }
 
+// The page a paragraph or a table starts, and whether it is the last on its own. A style that names a page style starts
+// a page in it.
+export function readBreaks(
+    chain: StyleChain,
+    group: 'style:paragraph-properties' | 'style:table-properties',
+): { before: boolean; after: boolean } {
+    return {
+        before: chain.property(group, 'fo:break-before') === 'page' || !!firstStated(chain, 'style:master-page-name'),
+        after: chain.property(group, 'fo:break-after') === 'page',
+    };
+}
+
 // What sets a paragraph off from the ones around it: a page it starts or ends, a line under it alone, a fill, and whether
-// it shares its box with a neighbor of the same look. A style that names a page style starts a page in it.
+// it shares its box with a neighbor of the same look.
 export type Edges = {
-    breaksBefore: boolean;
-    breaksAfter: boolean;
+    breaks: { before: boolean; after: boolean };
     ruled: boolean;
     fill: string | undefined;
     joins: boolean;
@@ -308,8 +319,7 @@ export const readEdges = perStyle((chain: StyleChain): Edges => {
     const drawn = (side: 'left' | 'bottom') =>
         !/^(none|hidden)|^$/.test(property(`fo:border-${side}`, 'fo:border') ?? '');
     return {
-        breaksBefore: property('fo:break-before') === 'page' || !!firstStated(chain, 'style:master-page-name'),
-        breaksAfter: property('fo:break-after') === 'page',
+        breaks: readBreaks(chain, 'style:paragraph-properties'),
         ruled: drawn('bottom') && !drawn('left'),
         fill: hexOf(property('fo:background-color')),
         joins: property('style:join-border') !== 'false',

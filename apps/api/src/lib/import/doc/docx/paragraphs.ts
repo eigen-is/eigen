@@ -222,8 +222,7 @@ export function readDocument(reader: Reader): JSONContent[] {
 }
 
 // A header or footer part's blocks, read as the body's are, through the part's own relationships, its lists counting
-// on their own as a band's do in Eigen. A band's last block draws no space after (PAGE_BAND_CLASS), so one the docx sets
-// there isn't kept.
+// on their own as a band's do in Eigen.
 export function readBand(reader: Reader, part: Part): JSONContent[] {
     reader.fields.length = 0;
     reader.openToc = undefined;
@@ -231,9 +230,7 @@ export function readBand(reader: Reader, part: Part): JSONContent[] {
     reader.numbering = numbering.restarted();
     const blocks = buildBlocks(readBlocks(reader, xmlElements(part.root), { part, story: 'band', tables: 0 }));
     reader.numbering = numbering;
-    const last = blocks.at(-1);
-    if (last?.attrs?.['spaceAfter'] == null) return blocks;
-    return [...blocks.slice(0, -1), { ...last, attrs: { ...last.attrs, spaceAfter: null } }];
+    return blocks;
 }
 
 // Endnotes are footnotes: Google Docs has none, and Word draws both from one kind of part. The separators and the

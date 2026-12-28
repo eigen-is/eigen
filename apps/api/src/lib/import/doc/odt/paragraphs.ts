@@ -1,8 +1,9 @@
-// The odt reader's walk through a flow of blocks: the body, a table cell or a text box. Each paragraph, heading, list
-// and table becomes a block, and what only wraps blocks, such as a section, is read through. A list keeps the nesting
-// the file gives it, and goes on in the list before it where the file says that it continues.
+// The odt reader's walk through a flow of blocks: the body, a header, a table cell or a text box. Each paragraph,
+// heading, list and table becomes a block, and what only wraps blocks, such as a section, is read through. A list keeps
+// the nesting the file gives it, and goes on in the list before it where the file says that it continues.
 
 import type { JSONContent } from '@tiptap/core';
+import type { PageSetup } from '@workspace/lib/docs/eigendoc';
 import { isFigureFrameNode } from '@workspace/lib/docs/eigendoc';
 import type { Budget } from '../../../core/budget';
 import { ApiError } from '../../../core/errors';
@@ -26,9 +27,18 @@ import { assembleBlocks, isPageBreak, placePageBreak, placeTable, placeTask, quo
 import { readDrawing } from './drawings';
 import type { ListCounts, ListLevel, StyleCounts } from './numbering';
 import { labelOf, readListLevel, startOf } from './numbering';
-import { readInlines } from './runs';
+import { FIELDS, readInlines } from './runs';
 import type { Edges, Normal, Place, Role, TextLook } from './styles';
-import { firstStated, formatAttrs, isBodySized, paragraphRole, readEdges, textAlignOf, textLook } from './styles';
+import {
+    firstStated,
+    formatAttrs,
+    isBodySized,
+    paragraphRole,
+    readBreaks,
+    readEdges,
+    textAlignOf,
+    textLook,
+} from './styles';
 import { marginOf, readTable } from './tables';
 
 export type Reader = {
@@ -39,6 +49,7 @@ export type Reader = {
     // The numbers the headings have reached.
     outline: StyleCounts;
     normal: Normal;
+    page: PageSetup;
     // The text column's width.
     columnPx: number;
     // Charged for what a repeated column, cell or row adds to the doc, before it is made.
@@ -47,8 +58,15 @@ export type Reader = {
     lost: LossCounter['lost'];
 };
 
-// The tables and the flows of any kind around a flow, and the width in px and the fill of the cell that holds it.
-export type Scope = { tables: number; flows: number; room: number | undefined; fill?: string };
+// Whether a flow is the document's or a header's or footer's, the tables and the flows of any kind around it, and the
+// width in px and the fill of the cell that holds it.
+export type Scope = {
+    story: 'body' | 'band';
+    tables: number;
+    flows: number;
+    room: number | undefined;
+    fill?: string;
+};
 
 // Each flow hands its blocks to the one around it, so every level costs a file its whole length again. Real files stop
 // at 10.
@@ -114,8 +132,17 @@ export function readBlocks(
             });
         } else if (name === 'text:list')
             readList(reader, element, into, scope, { ...around, continues: around.continues && index === 0 });
-        else if (name === 'table:table') placeTable(readTable(reader, element, scope), marginOf(reader, element), into);
-        else if (name.startsWith('draw:')) {
+        else if (name === 'table:table') {
+            const tables = readTable(reader, element, scope);
+            const { before, after } = readBreaks(
+                reader.styles.chain('table', odfAttr(element, 'table:style-name')),
+                'style:table-properties',
+            );
+            const paged = scope.story === 'body';
+            if (paged && before && into.length > 0 && !isPageBreak(into.at(-1))) tables.unshift({ type: 'pageBreak' });
+            if (paged && after) tables.push({ type: 'pageBreak' });
+            placeTable(tables, marginOf(reader, element), into);
+        } else if (name.startsWith('draw:')) {
             const figures: JSONContent[] = [];
             const after: Block[] = [];
             readDrawing(reader, element, figures, after, scope);
@@ -134,16 +161,18 @@ function readParagraph(reader: Reader, element: XmlElement, into: Block[], scope
     const chain = reader.styles.chain('paragraph', odfAttr(element, 'text:style-name'));
     if (chain.property('style:text-properties', 'text:display') === 'none') return;
     const edges = readEdges(chain);
-    const pieces = readText(element, reader.styles);
+    // A header starts no page.
+    const paged = scope.story === 'body';
+    const pieces = readText(element, reader.styles, 'collapsed', FIELDS);
     const role = paragraphRole(element, chain);
-    if (edges.breaksBefore && !place.first) placePageBreak(role.quote, into);
+    if (paged && edges.breaks.before && !place.first) placePageBreak(role.quote, into);
     // An item's text takes its look from the list.
     const fill = place.edge === undefined ? undefined : edges.fill;
     const code = codeOf(reader, pieces, textLook(chain, role, reader.normal.style), role, fill);
     if (role.type === 'spacer' && pieces.length === 0) into.push({ kind: 'spacer', quote: role.quote });
     else if (code === undefined) readTextblock(reader, element, { chain, edges, pieces, role }, into, scope, place);
     else pushCode(code, role, edges, into);
-    if (edges.breaksAfter) placePageBreak(role.quote, into);
+    if (paged && edges.breaks.after) placePageBreak(role.quote, into);
 }
 
 type Paragraph = { chain: StyleChain; edges: Edges; pieces: readonly TextPiece[]; role: Role };
@@ -214,12 +243,12 @@ function codeOf(
 }
 
 // Other programs give each line of code a paragraph.
-function pushCode(text: string, { language, quote }: Role, { joins, breaksBefore }: Edges, into: Block[]): void {
+function pushCode(text: string, { language, quote }: Role, { joins, breaks }: Edges, into: Block[]): void {
     const known = language && lowlight.registered(language) ? language : null;
     const last = into.at(-1);
     const open =
         last?.kind === 'block' && last.node.type === 'codeBlock' && last.quote === quote ? last.node : undefined;
-    if (open && joins && !breaksBefore && open.attrs?.['language'] === known)
+    if (open && joins && !breaks.before && open.attrs?.['language'] === known)
         open.content = [{ type: 'text', text: `${open.content?.[0]?.text ?? ''}\n${text}` }];
     else {
         const content = text ? [{ type: 'text', text }] : [];
@@ -261,13 +290,14 @@ function dropDoneLook(node: JSONContent): void {
     dropOwn(node, 'color', DONE_COLOR);
 }
 
-// A figure or a chart alone in its paragraph stands where the paragraph's text would.
+// A figure or a chart alone in its paragraph stands where the paragraph's text would, but for one with a side of its
+// own.
 function figureParagraph(inlines: JSONContent[], textAlign: string | null): JSONContent {
     const alignment = textAlign === 'center' || textAlign === 'right' ? textAlign : 'left';
     return {
         type: 'paragraph',
         content: inlines.map((node) =>
-            isFigureFrameNode(node.type) ? { ...node, attrs: { ...node.attrs, alignment } } : node,
+            isFigureFrameNode(node.type) ? { ...node, attrs: { alignment, ...node.attrs } } : node,
         ),
     };
 }

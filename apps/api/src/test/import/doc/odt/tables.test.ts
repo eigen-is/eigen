@@ -117,6 +117,25 @@ describe('a table whose cells do not fit its grid opens with nothing to repair',
 });
 
 describe('widths', () => {
+    test('a page-less file keeps them past the text column, none past the paper, but for a table in a cell', () => {
+        const settings =
+            '<config:config-item-set config:name="ooo:view-settings"><config:config-item config:name="InBrowseMode">true</config:config-item></config:config-item-set>';
+        const inner = table(column('Wide') + column('Wide') + row(cell('a') + cell('b')));
+        const outer = table(
+            column('Wide') + column('Inch') + row(`<table:table-cell>${inner}</table:table-cell>${cell('c')}`),
+        );
+        const widths = (settings?: string) => {
+            const found: number[] = [];
+            readParts({ body: outer, automatic: AUTOMATIC, settings }).doc.descendants((node) => {
+                found.push(...(node.attrs['colwidth'] ?? []));
+            });
+            return found;
+        };
+        // A4's 210 mm is 793.7 px, and its text column 642.
+        expect(widths(settings)).toEqual([793, 385, 384, 96]);
+        expect(widths()).toEqual([617, 297, 296, 25]);
+    });
+
     test('a column keeps its width, and one the file gives none is even', () => {
         const [first, second] = cellsOf(table(column('Inch') + column('Odd') + row(cell('a') + cell('b'))));
         expect(first?.attrs?.['colwidth']).toEqual([96]);

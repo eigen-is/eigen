@@ -81,8 +81,8 @@ export function quoteBlock(block: Block, depth: number): void {
 
 const QUOTE_INDENT_PT = twipsToPt(QUOTE_LOOK.indent);
 
-// Puts a table on the flow, or in the last list item and the quote its margin lines up with, to a point.
-export function placeTable(tables: JSONContent[], marginPt: number, into: Block[]): void {
+// Puts a table, with a page break before or after it, on the flow, or in the last list item and the quote its margin lines up with, to a point.
+export function placeTable(nodes: JSONContent[], marginPt: number, into: Block[]): void {
     let flow = into;
     let text = 0;
     for (let last = flow.at(-1); last?.kind === 'list' && last.text > 0; last = flow.at(-1)) {
@@ -94,7 +94,7 @@ export function placeTable(tables: JSONContent[], marginPt: number, into: Block[
     const around = text > 0 ? quoteOf(flow[0]) : 0;
     const depth = Math.max(0, around + Math.floor((marginPt - text + 1) / QUOTE_INDENT_PT));
     const quote = Math.min(quoteOf(flow.at(-1)), depth);
-    for (const node of tables) flow.push({ kind: 'block', node, quote });
+    for (const node of nodes) flow.push({ kind: 'block', node, quote });
 }
 
 // How deep a block stands in quotes, a list as its first block does.

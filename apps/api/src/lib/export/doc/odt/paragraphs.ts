@@ -51,6 +51,8 @@ type Package = {
     images: PackageImages;
     charts: OdfPackageFile[];
     publicOrigin: string | undefined;
+    // The paper's width in px where the doc has no pages, the most a column of its tables takes.
+    pagelessPaperPx: number | undefined;
     lost: LossCounter['lost'];
 };
 
@@ -65,6 +67,8 @@ export type Context = {
     numbered: number;
     // The space the container keeps below its last block, which that block takes where its own is less.
     closing: number;
+    // Whether it is the last of a header or footer, whose last block has no space after.
+    ends?: boolean;
     // The space after each paragraph in a list item, which owns the spacing of what it holds.
     after?: number;
     // Whether it opens its flow, where a heading has no space above.
@@ -170,13 +174,19 @@ export function blocksOf(nodes: JSONContent[], context: Context): Block[] {
             continue;
         }
         flush(0);
-        const closing = index === nodes.length - 1 ? context.closing : 0;
+        const last = index === nodes.length - 1;
         const write = BLOCKS.get(node.type ?? '') ?? flattened;
-        const [previous, next] = [nodes[index - 1]?.type, nodes[index + 1]?.type];
-        const own: Context = { ...context, first: index === 0, previous, next, closing };
-        if (BOXED.has(node.type ?? '') && touches(own))
+        const place: Context = {
+            ...context,
+            first: index === 0,
+            previous: nodes[index - 1]?.type,
+            next: nodes[index + 1]?.type,
+            closing: last ? context.closing : 0,
+            ends: last && context.ends,
+        };
+        if (BOXED.has(node.type ?? '') && touches(place))
             blocks.push({ xml: paragraphXml(paragraphStyle({ ...context, closing: 0 }, SPACER)) });
-        for (const block of write(node, own)) blocks.push(block);
+        for (const block of write(node, place)) blocks.push(block);
     }
     flush(context.closing);
     return blocks;

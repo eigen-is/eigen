@@ -10,18 +10,21 @@ import type { GridCell } from '../table-grid';
 import { laidOutColumns, placedCells } from '../table-grid';
 import type { Block, Context } from './paragraphs';
 import { flowXml } from './paragraphs';
-import { borderValue, PARAGRAPH, paragraphStyle } from './styles';
+import { borderValue, PARAGRAPH, paragraphStyle, takePageBreak } from './styles';
 
 // The reader takes no table of more columns.
 const MAX_COLUMNS = 1000;
 
 export function tableOf(node: JSONContent, context: Context): Block[] {
-    const { pkg, column, indent, closing } = context;
+    const { pkg, column, indent, closing, ends } = context;
     const { grid, widths, cut } = placedCells(node.content ?? [], MAX_COLUMNS);
     if (widths.length === 0) return [];
     if (cut) pkg.lost('tables-simplified');
     const room = column - indent;
-    const columnPx = laidOutColumns(widths, ptToPx(twipsToPt(room)));
+    // A page-less doc's table in the body, outside a list or a quote, keeps its widths, as the editor draws it past the
+    // text; nested ones fit their column, as there.
+    const wide = !context.cell && !context.list && context.quotes === 0;
+    const columnPx = laidOutColumns(widths, ptToPx(twipsToPt(room)), wide ? pkg.pagelessPaperPx : undefined);
     // A table that stores no width at all fills its room evenly, and says no width, so it reads back with none.
     const sized = widths.some((width) => width !== undefined);
     const total = columnPx.reduce((sum, width) => sum + width, 0);
@@ -29,11 +32,13 @@ export function tableOf(node: JSONContent, context: Context): Block[] {
     const place = sized
         ? `style:width="${pt(pxToPt(total))}" table:align="left" fo:margin-left="${left}"`
         : `table:align="margins" fo:margin-left="${left}" fo:margin-right="0pt"`;
-    const margins = `fo:margin-top="${pt(twipsToPt(TABLE_MARGIN))}" fo:margin-bottom="${pt(twipsToPt(Math.max(TABLE_MARGIN, closing)))}"`;
+    const below = ends ? 0 : Math.max(TABLE_MARGIN, closing);
+    const breaks = takePageBreak(pkg) ? ' fo:break-before="page"' : '';
+    const margins = `fo:margin-top="${pt(twipsToPt(TABLE_MARGIN))}" fo:margin-bottom="${pt(twipsToPt(below))}"`;
     const tableStyle = pkg.automatic.use(
         'Table',
         (name) =>
-            `<style:style style:name="${name}" style:family="table"><style:table-properties ${place} ${margins} table:border-model="collapsing"/></style:style>`,
+            `<style:style style:name="${name}" style:family="table"><style:table-properties ${place} ${margins}${breaks} table:border-model="collapsing"/></style:style>`,
     );
     const columns = columnPx.map((width) => {
         if (!sized) return '<table:table-column/>';

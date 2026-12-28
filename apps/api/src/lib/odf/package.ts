@@ -134,6 +134,8 @@ export function addObject(files: OdfPackageFile[], kind: ObjectKind, content: st
     return `<draw:object xlink:href="./${folder}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>`;
 }
 
+type Settings = Record<string, boolean | string>;
+
 type OdfFile = {
     mimetype: string;
     title: string;
@@ -141,16 +143,18 @@ type OdfFile = {
     content: ZipWriteEntry['data'];
     styles: string;
     // LibreOffice's compatibility settings by name, where its own default would draw the file another way.
-    settings: Record<string, boolean | string>;
+    settings: Settings;
+    // How LibreOffice opens the file, such as in its web view.
+    view?: Settings;
     files: OdfPackageFile[];
 };
 
-export function writePackage({ mimetype, title, content, styles, settings, files }: OdfFile): Uint8Array {
+export function writePackage({ mimetype, title, content, styles, settings, view = {}, files }: OdfFile): Uint8Array {
     const parts: [path: string, xml: ZipWriteEntry['data']][] = [
         ['content.xml', content],
         ['styles.xml', styles],
         ['meta.xml', metaXml(title)],
-        ['settings.xml', settingsXml(settings)],
+        ['settings.xml', settingsXml({ 'view-settings': view, 'configuration-settings': settings })],
     ];
     const listed = [
         ['/', mimetype],
@@ -190,15 +194,16 @@ function metaXml(title: string): string {
     );
 }
 
-function settingsXml(settings: Record<string, boolean | string>): string {
-    const items = Object.entries(settings).map(
-        ([name, value]) =>
-            `<config:config-item config:name="${name}" config:type="${typeof value}">${value}</config:config-item>`,
-    );
-    // The schema takes no empty set.
-    const set =
-        items.length === 0
-            ? ''
-            : `<office:settings><config:config-item-set config:name="ooo:configuration-settings">${items.join('')}</config:config-item-set></office:settings>`;
-    return odfRoot('document-settings', ['office', 'config', 'ooo'], set);
+function settingsXml(sets: Record<string, Settings>): string {
+    const written = Object.entries(sets).flatMap(([name, settings]) => {
+        const items = Object.entries(settings).map(
+            ([item, value]) =>
+                `<config:config-item config:name="${item}" config:type="${typeof value}">${value}</config:config-item>`,
+        );
+        // The schema takes no empty set.
+        if (items.length === 0) return [];
+        return [`<config:config-item-set config:name="ooo:${name}">${items.join('')}</config:config-item-set>`];
+    });
+    const settings = written.length === 0 ? '' : `<office:settings>${written.join('')}</office:settings>`;
+    return odfRoot('document-settings', ['office', 'config', 'ooo'], settings);
 }
