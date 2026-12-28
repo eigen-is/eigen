@@ -10,7 +10,7 @@ A `DocSearchMatch` is an `id`, a `label` (the matched text or card title) and an
 
 ## search is pure, and painting is a separate call
 
-`search` never touches the document. `highlightAll` paints and `reveal` scrolls, so the palette can call `search` and then `reveal` with no paint in between. `highlightAll` is only a hint: docs paints from its own installed `prosemirror-search` query and ignores the array.
+`search` never touches the document. So the palette can list matches with nothing painted. `highlightAll` paints and `reveal` scrolls, and `DocSearchProvider` always paints before it reveals, so a jump never lands on an unmarked match. `highlightAll` is only a hint: docs paints from its own installed `prosemirror-search` query and ignores the array.
 
 ## reveal tolerates stale ids and never moves focus
 

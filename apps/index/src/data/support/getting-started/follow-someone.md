@@ -22,7 +22,7 @@ You see the owner, the people the document is shared with by name or through a t
 ## Follow someone
 
 1. Click the person's picture, or their name in the list.
-2. A bar at the bottom says who you follow, such as "Following Anna de Vries". Your view now goes where theirs goes, and you see their mouse with their name. Their picture gets a pink ring.
+2. A bar at the bottom says who you follow, such as "Following Anna de Vries". Your view now goes where theirs goes, and you see their mouse with their name. Their picture in the top bar gets a pink ring, if it is one of those that show there.
 
 You can follow someone and be followed when you may only view the document, too. The other person isn't told that you follow them. Your own cursor or selection stays where it was, unless they go to another slide or sheet.
 
