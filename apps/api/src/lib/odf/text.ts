@@ -33,10 +33,8 @@ export type TextProperties = {
     strike?: boolean;
     // From 0 to 1. No property of the standard, but LibreOffice's.
     opacity?: number;
-    // Two properties that a style states apart, though programs draw capitals over small ones.
-    uppercase?: boolean;
-    smallCaps?: boolean;
     // Null where a style states none, over what is around it.
+    caps?: 'all' | 'small' | null;
     position?: 'superscript' | 'subscript' | null;
     background?: string | null;
 };
@@ -162,8 +160,9 @@ export function readTextProperties(chain: Pick<StyleChain, 'property'>): TextPro
         ...(underline !== undefined && { underline: underline !== 'none' }),
         ...(strike !== undefined && { strike: strike !== 'none' }),
         ...(opacity !== undefined && { opacity }),
-        ...(transform !== undefined && { uppercase: transform === 'uppercase' }),
-        ...(variant !== undefined && { smallCaps: variant === 'small-caps' }),
+        ...((transform ?? variant) !== undefined && {
+            caps: transform === 'uppercase' ? 'all' : variant === 'small-caps' ? 'small' : null,
+        }),
         ...(position !== undefined && { position }),
         ...(background !== undefined && { background }),
     };
@@ -206,10 +205,17 @@ export function textXml(text: string, collapsing: boolean): string {
 // Raised and lowered as far and as small as LibreOffice's own.
 const POSITIONS = { superscript: 'super 58%', subscript: 'sub 58%', none: '0% 100%' };
 
+// LibreOffice holds the two attributes as one property, which the last one decides.
+const CAPS = {
+    all: ' fo:font-variant="normal" fo:text-transform="uppercase"',
+    small: ' fo:text-transform="none" fo:font-variant="small-caps"',
+    none: ' fo:font-variant="normal" fo:text-transform="none"',
+};
+
 // Written for the three scripts OpenDocument tells apart, since Eigen has one look for all.
 export function textPropertiesXml(properties: TextProperties): string {
     const { font, sizePt, color, letterSpacingPt, bold, italic, underline, strike, opacity } = properties;
-    const { uppercase, smallCaps, position, background } = properties;
+    const { caps, position, background } = properties;
     const scripts = (name: (script: string) => string, value: string) =>
         ['', '-asian', '-complex'].map((script) => ` ${name(script)}="${value}"`).join('');
     const attributes = [
@@ -228,8 +234,7 @@ export function textPropertiesXml(properties: TextProperties): string {
         strike !== undefined &&
             ` style:text-line-through-style="${strike ? 'solid' : 'none'}"${strike ? ' style:text-line-through-type="single"' : ''}`,
         opacity !== undefined && ` loext:opacity="${percentOf(opacity)}"`,
-        uppercase !== undefined && ` fo:text-transform="${uppercase ? 'uppercase' : 'none'}"`,
-        smallCaps !== undefined && ` fo:font-variant="${smallCaps ? 'small-caps' : 'normal'}"`,
+        caps !== undefined && CAPS[caps ?? 'none'],
         position !== undefined && ` style:text-position="${POSITIONS[position ?? 'none']}"`,
         background !== undefined && ` fo:background-color="${background ?? 'transparent'}"`,
     ].filter(Boolean);

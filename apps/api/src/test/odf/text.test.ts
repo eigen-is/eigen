@@ -45,8 +45,7 @@ test('every property of a look is read back as it was written', () => {
         underline: true,
         strike: true,
         opacity: 0.4,
-        uppercase: true,
-        smallCaps: false,
+        caps: 'all',
         position: 'subscript',
         background: '#ffff00',
     };
@@ -55,11 +54,18 @@ test('every property of a look is read back as it was written', () => {
     expect(root && readTextProperties(odfStyles(root, undefined).chain('text', 'T'))).toEqual(look);
 });
 
+// LibreOffice holds the two as one property, which the last one decides.
+test('capitals state last what they are', () => {
+    expect(textPropertiesXml({ caps: 'all' })).toContain(' fo:font-variant="normal" fo:text-transform="uppercase"');
+    expect(textPropertiesXml({ caps: 'small' })).toContain(' fo:text-transform="none" fo:font-variant="small-caps"');
+});
+
 test.each<[string, TextProperties]>([
     // Word states the line's type alone where it draws none, and LibreOffice its style.
     ['style:text-underline-type="none"', { underline: false }],
     ['style:text-underline-type="single" style:text-underline-style="solid"', { underline: true }],
-    ['fo:text-transform="none" fo:font-variant="small-caps"', { uppercase: false, smallCaps: true }],
+    ['fo:font-variant="small-caps" fo:text-transform="none"', { caps: 'small' }],
+    ['fo:font-variant="normal"', { caps: null }],
     ['style:text-position="super 58%"', { position: 'superscript' }],
     ['style:text-position="-33% 58%"', { position: 'subscript' }],
     ['style:text-position="0% 100%"', { position: null }],
