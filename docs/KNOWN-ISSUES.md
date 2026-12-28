@@ -30,7 +30,7 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 ## Sharing, teams and accounts
 
-- **Sharing with many people at once can lose some of the emails** (S): Each recipient's mail opens a connection of its own, all at the same moment, and a mail server that takes 50 or fewer refuses the rest (`emailCollaborators` in `apps/api/src/lib/drive/sharing.ts` and the share mails in `acl-propagation.ts`). Send them one after another, as Calendar's `mailQueue` does.
+- **Email collaborators to many people can fail for some** (S, a design choice): All the mails open a connection at the same moment, and a mail server that takes few at once refuses the rest (`emailCollaborators` in `apps/api/src/lib/drive/sharing.ts`). A message names each address that failed, so nobody is missed in silence, and sending them one after another, as the share mails go, would make the request wait for all of them.
 - **Members on an international mail domain see `xn--` in their own address** (S): On a server whose mail domain or SSO member domain is, say, `münchen.de`, a member's account holds the `xn--` form and the screens show it as stored ([IDENTITY.md](IDENTITY.md#every-spelling-of-an-address-is-one-person)). Show it through `cleanAddress`, first in `shownPerson` (`packages/lib/src/core/public/hooks/use-person.ts`), then where a page prints `user.email`.
 
 ## Interface

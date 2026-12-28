@@ -60,6 +60,7 @@ export async function propagateSharedPathChange(
     const suppress = options?.suppressShareEmail;
     if (!actor || !newACL || suppress === 'all') return;
     const settings = getServerSettings().notifications.email;
+    const addresses: string[] = [];
     for (const { id: ref } of newACL) {
         if (oldACL?.some((entry) => entry.id === ref)) continue;
         const reached = accounts.get(ref) ?? [];
@@ -68,8 +69,17 @@ export async function propagateSharedPathChange(
         // Suppression only covers users reachable in the app; an address without an account still needs the invite.
         if (suppress === 'registered' && reached.length > 0) continue;
         if (!(referenceKind(ref) === 'email' ? settings.guestOnAclAdd : settings.userOnAclAdd)) continue;
-        sendMail(composeShareEmail(path, address, actor)).catch((err) =>
-            console.error('Failed to send share email:', err),
-        );
+        addresses.push(address);
     }
+    // One after another: each mail opens an SMTP connection, and a mail server that takes few at once refuses the rest.
+    const mailEach = async () => {
+        for (const address of addresses) {
+            try {
+                await sendMail(composeShareEmail(path, address, actor));
+            } catch (error) {
+                console.error('Failed to compose a share email:', error);
+            }
+        }
+    };
+    trackDelivery(mailEach());
 }
