@@ -11,7 +11,14 @@ import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
 import type { Placed } from '../../../odf/drawing';
-import { placedBox, placedPoint, readArrowhead, readPictureLook, textTurn } from '../../../odf/drawing';
+import {
+    placedBox,
+    placedPoint,
+    readArrowhead,
+    readPictureLook,
+    rectangleCorners,
+    textTurn,
+} from '../../../odf/drawing';
 import type { OdfName } from '../../../odf/odf';
 import { odfAttr, odfChild, odfChildren, odfElements, odfName, odfWork, readLength, readShare } from '../../../odf/odf';
 import { readOdfChart } from '../../../odf/odf-chart';
@@ -233,13 +240,7 @@ const DIAMOND: NewVectorElement = { type: 'diamond', corners: 'straight' };
 
 // By draw:type, where LibreOffice's own names and those it gives PowerPoint's presets differ.
 const KINDS: ReadonlyMap<string, NewVectorElement> = new Map([
-    ['rectangle', RECTANGLE],
     ['mso-spt202', TEXT_BOX],
-    ['ooxml-rect', RECTANGLE],
-    ['flowchart-process', RECTANGLE],
-    ['ooxml-flowChartProcess', RECTANGLE],
-    ['round-rectangle', ROUNDED],
-    ['ooxml-roundRect', ROUNDED],
     ['ellipse', ELLIPSE],
     ['ooxml-ellipse', ELLIPSE],
     ['flowchart-connector', ELLIPSE],
@@ -249,9 +250,6 @@ const KINDS: ReadonlyMap<string, NewVectorElement> = new Map([
     ['flowchart-decision', DIAMOND],
     ['ooxml-flowChartDecision', DIAMOND],
 ]);
-
-// PowerPoint names no preset in an odp, so its rectangle is known by its path.
-const WHOLE_BOX = 'M 0 0 L 1 0 L 1 1 L 0 1 Z';
 
 function figureOf(shape: XmlElement, name: string, { own, mirrored }: OnSlide): Figure {
     if (name === 'draw:caption') return { kind: RECTANGLE };
@@ -266,16 +264,15 @@ function figureOf(shape: XmlElement, name: string, { own, mirrored }: OnSlide): 
     if (odfAttr(geometry, 'draw:text-path') === 'true') return { outline: undefined };
     const kind = KINDS.get(type);
     if (kind) return { kind };
+    const corners = rectangleCorners(geometry);
+    if (corners) return { kind: { type: 'rectangle', corners } };
     if (type === 'ooxml-pie') {
         // PowerPoint's own angles, in 60,000ths of a degree.
         const [start, end] = (odfAttr(geometry, 'draw:modifiers') ?? '').trim().split(/\s+/).map(Number);
         if (Number.isFinite(start) && Number.isFinite(end))
             return { kind: pieBetween(start / 60_000, end / 60_000, own, mirrored) };
     }
-    const outline = customGeometry(geometry, own, mirrored);
-    return outline?.length === 1 && outline[0].path === WHOLE_BOX && outline[0].stroked
-        ? { kind: RECTANGLE }
-        : { outline, route: 'freeform' };
+    return { outline: customGeometry(geometry, own, mirrored), route: 'freeform' };
 }
 
 // A slice, a segment or an arc of an ellipse, between two angles against the clock.

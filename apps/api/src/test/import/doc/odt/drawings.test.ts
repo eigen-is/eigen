@@ -293,6 +293,7 @@ describe('captions', () => {
 
 describe('text boxes', () => {
     const FRAME = `<draw:text-box fo:min-height="1in">${p('b')}</draw:text-box>`;
+    const OFFICE_RECTANGLE = 'M 0 0 L 21600 0 21600 21600 0 21600 Z N';
     const custom = (type: string) => `${p('b')}<draw:enhanced-geometry draw:type="${type}"/>`;
     const looks = ({ attrs = {} }: JSONContent) => {
         const { width, height, fill, outline, paddingX, paddingY, verticalAlign, rounded } = attrs;
@@ -340,6 +341,13 @@ describe('text boxes', () => {
             custom('ooxml-rect'),
             'draw:stroke="none" draw:auto-grow-height="true"',
             {},
+            false,
+        ],
+        [
+            'a rectangle Word names no preset of',
+            custom(`non-primitive" svg:viewBox="0 0 21600 21600" draw:enhanced-path="${OFFICE_RECTANGLE}`),
+            'draw:stroke="none"',
+            { height: 48 },
             false,
         ],
         ['a star', custom('star5'), 'draw:stroke="none"', { height: 48 }, true],

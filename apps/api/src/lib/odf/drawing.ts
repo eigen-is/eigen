@@ -152,6 +152,30 @@ const ROUND_RECTANGLE_FORMULAS = [
     .map((formula, i) => `<draw:equation draw:name="f${i}" draw:formula="${formula}"/>`)
     .join('');
 
+// By draw:type, LibreOffice's own names and those it gives Office's presets.
+const RECTANGLES: ReadonlyMap<string, 'straight' | 'curved'> = new Map([
+    ['rectangle', 'straight'],
+    ['mso-spt202', 'straight'],
+    ['ooxml-rect', 'straight'],
+    ['flowchart-process', 'straight'],
+    ['ooxml-flowChartProcess', 'straight'],
+    ['round-rectangle', 'curved'],
+    ['ooxml-roundRect', 'curved'],
+]);
+
+// The corners of a shape that is a rectangle, undefined for any other. Office names no preset, so its rectangle is
+// known by a path around the whole view box.
+export function rectangleCorners(geometry: XmlElement): 'straight' | 'curved' | undefined {
+    const named = RECTANGLES.get(odfAttr(geometry, 'draw:type') ?? '');
+    if (named) return named;
+    const [, size] = odfAttr(geometry, 'svg:viewBox')?.match(/^0 0 (\d+ \d+)$/) ?? [];
+    const [width, height] = size?.split(' ') ?? [];
+    const around = `M 0 0 ${width} 0 ${width} ${height} 0 ${height} Z N`;
+    // The L of a line may be repeated for each point.
+    const path = odfAttr(geometry, 'draw:enhanced-path')?.replaceAll('L ', '');
+    return size && path === around ? 'straight' : undefined;
+}
+
 // The geometry of a rectangle with round corners. The radius, in the unit of the sides, counts in 21600ths of the shorter.
 export function roundRectangleXml({ width, height }: Size, radius: number): string {
     const modifier = Math.min(10_800, Math.round((radius / Math.min(width, height)) * 21_600));

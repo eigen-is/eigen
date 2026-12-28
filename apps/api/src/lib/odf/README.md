@@ -167,7 +167,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 - `imagesXml(names): string`: the `draw:image` elements of a frame, best first.
 - `readFill(property, styles): ReadFill` and `fillAttributes(color, opacity?): string`. A gradient or a hatch gives its kind and its first color.
 - `readStroke(chain, styles, fallback): OdfStroke | undefined`, `readArrowhead(chain, styles, end): Arrowhead`, and `strokeAttributes(stroke, opacity?, ends?): string`, whose markers and dashes `strokeResourcesXml()` defines in `styles.xml`.
-- `roundRectangleXml(size, radius): string`: the geometry of a rounded rectangle, for a `draw:custom-shape`.
+- `rectangleCorners(geometry): 'straight' | 'curved' | undefined`: whether a `draw:enhanced-geometry` is a rectangle, by its name or its path, and which corners it has. `roundRectangleXml(size, radius): string` writes a rounded one.
 - `plainFrameStyle(pool, extra?): string`: the style of a frame around something that paints itself.
 
 ### odf-chart.ts
