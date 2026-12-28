@@ -3,6 +3,7 @@ import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import * as xml from '../../../../lib/core/xml';
 import { xmlElements } from '../../../../lib/core/xml';
+import { MAX_PACKAGE_XML_BYTES } from '../../../../lib/core/xml-package';
 import { BATCH_BYTES, MAX_ELEMENTS, readBudget } from '../../../../lib/import/sheets/batches';
 import { readContent } from '../../../../lib/import/sheets/ods/package';
 import { odfAttr, odfChild, odfChildren } from '../../../../lib/odf/odf';
@@ -100,15 +101,32 @@ describe('rows cut out of the bytes', () => {
         );
     });
 
-    test('many short runs share a batch', () => {
+    test('many short runs share a batch, charged a mark for each', () => {
         const count = 2000;
         const xml = contentXml(Array.from({ length: count }, () => table(row(cell()))).join(''));
+        const rowsWithin = (elements: number) => {
+            const budget = readBudget(TOO_LARGE);
+            budget.elements.charge(MAX_ELEMENTS - elements);
+            const { tables, rowsAt } = contentOf(xml, budget);
+            return tables.flatMap((each) => xmlElements(each).flatMap((child) => [...rowsAt(child)]));
+        };
+        // Each row's two elements and its mark, and one root for the batch.
+        const needed = 3 * count + 1;
+        expect(rowsWithin(needed)).toHaveLength(count);
+        expect(() => rowsWithin(needed - 1)).toThrow(TOO_LARGE);
+    });
+
+    test.each([
+        ['what is left without the rows', table(row(cell())), 100],
+        [
+            'a file that is not cut',
+            `<table:table xmlns:x="urn:x">${row(cell('', 'x'.repeat(10_000)))}</table:table>`,
+            5000,
+        ],
+    ])('%s is charged before it is parsed', (_name, body, left) => {
         const budget = readBudget(TOO_LARGE);
-        // Room for each row's two elements, and a mark per run with one root for each batch: a batch per run would
-        // need a root for each.
-        budget.elements.charge(MAX_ELEMENTS - 2 * count - count - 2);
-        const { tables, rowsAt } = contentOf(xml, budget);
-        expect(tables.flatMap((each) => xmlElements(each).flatMap((child) => [...rowsAt(child)]))).toHaveLength(count);
+        budget.chargeWhole(new Uint8Array(MAX_PACKAGE_XML_BYTES - left));
+        expect(() => contentOf(contentXml(body), budget)).toThrow(TOO_LARGE);
     });
 
     test('a long start of the file is parsed with few batches', async () => {
