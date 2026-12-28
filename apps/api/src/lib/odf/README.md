@@ -117,6 +117,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 - `namespaceDeclarations(prefixes): string`.
 - `readLength(value): number | undefined` and `pt(points): string`: a length in points.
 - `readShare(value): number | undefined` and `percentOf(share): string`: a share such as an opacity, from 0 to 1.
+- `readBorder(value)`: a side of a border as its width in points, its style as the file names it, and its color.
 - `readColor(value, opacity?): string | undefined` and `colorAndOpacity(color, opacity?)`: a color with its opacity in it, as Eigen stores one, and the two apart, as a file states them.
 - `readCount(value, most): number`: a repeat, a span or a level, 1 where the file says nothing it can mean and `most` where it says more.
 - `styleNameOf(displayName): string`, `displayNameOf(styleName): string`: `Heading 1` and `Heading_20_1`.

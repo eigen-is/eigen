@@ -6,7 +6,7 @@
 import { bundledFontOfStack } from '@workspace/lib/constants/fonts';
 import type { XmlElement } from '../core/xml';
 import type { OdfName } from './odf';
-import { displayNameOf, odfAttr, odfChild, odfElements, odfName, odfWork } from './odf';
+import { displayNameOf, firstOf, odfAttr, odfChild, odfElements, odfName, odfWork } from './odf';
 
 // Far deeper than any real parent chain. One that loops goes round until here.
 const MAX_CHAIN = 32;
@@ -169,12 +169,4 @@ function lookup(styles: readonly XmlElement[]): Lookup {
             return answer;
         },
     };
-}
-
-function firstOf<T, V>(items: readonly T[], read: (item: T) => V | undefined): V | undefined {
-    for (const item of items) {
-        const value = read(item);
-        if (value !== undefined) return value;
-    }
-    return undefined;
 }
