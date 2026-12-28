@@ -47,6 +47,16 @@ describe('paragraphs and headings', () => {
         ['a section is its blocks', `<text:section>${h(1, 'a')}<text:p>b</text:p></text:section>`, 'h1[a] p[b]'],
         ['a hidden section is left out', '<text:section text:display="none"><text:p>a</text:p></text:section>', 'p[]'],
         [
+            'a section is left out where the file says its condition hides it',
+            '<text:section text:display="condition" text:is-hidden="true"><text:p>a</text:p></text:section><text:section text:display="condition"><text:p>b</text:p></text:section>',
+            'p[b]',
+        ],
+        [
+            'a paragraph is left out where the file says its field hides it',
+            '<text:p>a<text:hidden-paragraph text:is-hidden="true"/></text:p><text:p>b<text:hidden-paragraph/></text:p>',
+            'p[b]',
+        ],
+        [
             'a tracked insertion is its text, and a comment is none',
             '<text:p>a<text:change-start text:change-id="c"/>b<text:change-end text:change-id="c"/><office:annotation office:name="n"><text:p>note</text:p></office:annotation>c<office:annotation-end office:name="n"/></text:p>',
             'p[abc]',

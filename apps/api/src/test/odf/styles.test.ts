@@ -174,11 +174,15 @@ test('a list level is found by its style and number', () => {
     expect(styles.listLevel(undefined, 1)).toBeUndefined();
 });
 
-test('a number format is found by its name, the part’s own first', () => {
+test('a number format is found by its name, the part’s own first and the headers’ last', () => {
     const format = (name: string, kind: string) => `<number:${kind}-style style:name="${name}"/>`;
-    const styles = stylesOf(format('N1', 'date'), format('N1', 'number') + format('N2', 'time'));
-    expect(styles.dataStyle('N1')?.local).toBe('date-style');
-    expect(styles.dataStyle('N2')?.local).toBe('time-style');
+    const headers = ['N1', 'N2', 'N3'].map((name) => format(name, 'percentage')).join('');
+    const styles = odfStyles(
+        parsed(contentPart('', format('N1', 'date'))),
+        parsed(stylesPart(format('N1', 'number') + format('N2', 'time'), headers)),
+    );
+    const kinds = ['N1', 'N2', 'N3'].map((name) => styles.dataStyle(name)?.local);
+    expect(kinds).toEqual(['date-style', 'time-style', 'percentage-style']);
     expect(styles.dataStyle(undefined)).toBeUndefined();
 });
 

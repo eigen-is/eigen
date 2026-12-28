@@ -7,7 +7,7 @@ import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
 import { CODE_LOOK, TASK_DONE_LOOK } from '../../../document/looks';
 import { lowlight } from '../../../document/lowlight';
-import { odfAttr, odfElements, odfName } from '../../../odf/odf';
+import { odfAttr, odfChildren, odfElements, odfName } from '../../../odf/odf';
 import type { StyleChain } from '../../../odf/styles';
 import type { TextPiece } from '../../../odf/text';
 import { readText, textAlignOf } from '../../../odf/text';
@@ -137,14 +137,23 @@ export function readBlocks(
             // The doc has no node for any other index, nor for one in a cell, so its entries stand as text.
             reader.lost('blocks-flattened');
             readBlocks(reader, odfElements(element), into, scope, around);
-        } else if (WRAPPERS.has(name) && odfAttr(element, 'text:display') !== 'none')
+        } else if (WRAPPERS.has(name) && !isHidden(element))
             readBlocks(reader, odfElements(element), into, scope, around);
     }
+}
+
+// Whether its condition hides it, as the program that saved the file found.
+const saysHidden = (element: XmlElement) => odfAttr(element, 'text:is-hidden') === 'true';
+
+function isHidden(section: XmlElement): boolean {
+    const display = odfAttr(section, 'text:display');
+    return display === 'none' || (display === 'condition' && saysHidden(section));
 }
 
 function readParagraph(reader: Reader, element: XmlElement, into: Block[], scope: Scope, place: Place): void {
     const chain = reader.styles.chain('paragraph', odfAttr(element, 'text:style-name'));
     if (chain.property('style:text-properties', 'text:display') === 'none') return;
+    if (odfChildren(element, 'text:hidden-paragraph').some(saysHidden)) return;
     const edges = readEdges(chain);
     // A header starts no page.
     const paged = scope.story === 'body';

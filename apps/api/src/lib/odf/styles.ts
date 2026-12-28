@@ -73,6 +73,10 @@ export function odfStyles(
     const dataStyles = new Map<string, XmlElement>();
     const drawings = new Map<string, XmlElement>();
     const defaults = new Map<string, XmlElement>();
+    const keepDataStyle = (element: XmlElement) => {
+        const name = odfAttr(element, 'style:name') ?? '';
+        if (odfName(element)?.startsWith('number:') && !dataStyles.has(name)) dataStyles.set(name, element);
+    };
     const byName = (elements: XmlElement[]) => {
         const styles = new Map<string, OdfStyle>();
         for (const element of elements) {
@@ -84,7 +88,7 @@ export function odfStyles(
                 styles.set(key, { name: odfAttr(element, 'style:display-name') ?? displayNameOf(name), element });
             else if (kind === 'style:default-style' && !defaults.has(family)) defaults.set(family, element);
             else if (kind === 'text:list-style' && !lists.has(name)) lists.set(name, element);
-            else if (kind.startsWith('number:') && !dataStyles.has(name)) dataStyles.set(name, element);
+            else if (kind.startsWith('number:')) keepDataStyle(element);
             else if (kind.startsWith('draw:')) drawings.set(`${kind} ${odfAttr(element, 'draw:name')}`, element);
         }
         return styles;
@@ -92,6 +96,8 @@ export function odfStyles(
     // The part's own automatic styles come first, as one may share its name with a common style.
     const automatic = byName(elementsOf(part, 'office:automatic-styles'));
     const common = byName(elementsOf(stylesPart, 'office:styles'));
+    // LibreOffice may define a number format of the body's beside the headers' styles alone.
+    for (const element of elementsOf(stylesPart, 'office:automatic-styles')) keepDataStyle(element);
 
     const officeStyles = stylesPart && odfChild(stylesPart, 'office:styles');
     const outline = officeStyles && odfChild(officeStyles, 'text:outline-style');

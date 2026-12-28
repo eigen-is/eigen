@@ -120,6 +120,8 @@ export function readText(
         }
     };
     const walkInside = (element: XmlElement, name: string, place: Place) => {
+        // A field holds its text where it hides it too.
+        if (odfAttr(element, 'text:display') === 'none' || odfAttr(element, 'text:is-hidden') === 'true') return;
         if (name !== 'text:span' && name !== 'text:a') return walk(element, place);
         const chain = styles.chain('text', odfAttr(element, 'text:style-name'));
         if (chain.property('style:text-properties', 'text:display') === 'none') return;
