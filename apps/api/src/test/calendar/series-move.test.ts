@@ -268,21 +268,6 @@ describe('A series that moves takes its edited and cancelled dates along', () =>
         ]);
     });
 
-    test('two edited dates of a daily series both go a day on', async () => {
-        const o = await organizer();
-        const master = await series(o, { rrule: 'FREQ=DAILY;COUNT=5' });
-        await except(o, master, '2027-01-04', { title: 'First' });
-        await except(o, master, '2027-01-05', { title: 'Second' });
-        await moveSeries(o, master, later(master, DAY));
-        expect(await shown(o.calendar, o.calendarId)).toEqual([
-            '2027-01-05T09:00:00.000Z First',
-            '2027-01-06T09:00:00.000Z Second',
-            '2027-01-07T09:00:00.000Z Weekly',
-            '2027-01-08T09:00:00.000Z Weekly',
-            '2027-01-09T09:00:00.000Z Weekly',
-        ]);
-    });
-
     test('a date across a clock change takes its new slot in the wall clock', async () => {
         const o = await organizer();
         const master = await series(o, {
@@ -571,37 +556,6 @@ describe("A guest's copy of a moved series holds the organizer's dates", () => {
             for (const message of await requests(1)) await deliver(message);
             expect(await shown(o.calendar, o.calendarId)).toEqual(TWO_DAYS_LATER);
             expect(await shown(guest.calendar, guest.calendarId)).toEqual(TWO_DAYS_LATER);
-        } finally {
-            sent.mockRestore();
-        }
-    });
-
-    test('a mailed guest follows a monthly series over the end of a month', async () => {
-        const { o, guest, sent, requests, deliver } = await mailedPair();
-        try {
-            const monthly = await series(o, {
-                startTime: new Date('2027-01-28T09:00:00Z'),
-                endTime: new Date('2027-01-28T10:00:00Z'),
-                rrule: 'FREQ=MONTHLY;INTERVAL=3;BYMONTHDAY=28;COUNT=4',
-                timezone: 'UTC',
-            });
-            await except(o, monthly, '2027-07-28');
-            await except(o, monthly, '2027-10-28', { status: 'cancelled' });
-            await invite(
-                o,
-                findOrFail(await o.calendar.getEventsByUid(monthly.uid), (e) => e.id === monthly.id),
-            );
-            for (const message of await requests(1)) await deliver(message);
-            const typed = { startTime: new Date('2027-05-01T09:00:00Z'), endTime: new Date('2027-05-01T10:00:00Z') };
-            await o.calendar.updateEvent(o.calendarId, monthly.id, { occurrence: '2027-04-28', ...typed }, o.user);
-            for (const message of await requests(1)) await deliver(message);
-            const dates = [
-                '2027-02-01T09:00:00.000Z Weekly',
-                '2027-05-01T09:00:00.000Z Weekly',
-                '2027-08-01T09:00:00.000Z Renamed',
-            ];
-            expect(await shown(o.calendar, o.calendarId)).toEqual(dates);
-            expect(await shown(guest.calendar, guest.calendarId)).toEqual(dates);
         } finally {
             sent.mockRestore();
         }

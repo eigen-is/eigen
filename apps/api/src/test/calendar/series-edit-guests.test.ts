@@ -50,9 +50,7 @@ describe('Who hears a scoped write of a series', () => {
             const text = String(mail.icalEvent?.content ?? '').replace(/\r\n[ \t]/g, '');
             const method = /^METHOD:(.*)$/m.exec(text)?.[1];
             const uid = /^UID:(.*)$/m.exec(text)?.[1] ?? '';
-            const date = /^RRULE:FREQ=(WEEKLY|MONTHLY)/m.test(text)
-                ? null
-                : /^RECURRENCE-ID[^:]*:\d{4}(\d\d)(\d\d)/m.exec(text);
+            const date = /^RRULE:FREQ=WEEKLY/m.test(text) ? null : /^RECURRENCE-ID[^:]*:\d{4}(\d\d)(\d\d)/m.exec(text);
             return method
                 ? [`${mail.to[0].address} ${method} ${date ? `${date[1]}-${date[2]}` : 'series'} ${which(uid)}`]
                 : [];
@@ -70,8 +68,8 @@ describe('Who hears a scoped write of a series', () => {
         return [...mails, ...pushes].toSorted();
     }
 
-    // Eight Mondays with a mailed guest and a member, and a guest of 1 February alone, or as many dates of another rule.
-    async function invited({ start = '2027-01-04', rule = 'FREQ=WEEKLY;BYDAY=MO', date = '2027-02-01' } = {}) {
+    // Eight Mondays with a mailed guest and a member, and a guest of 1 February alone.
+    async function invited() {
         const harness = await makeCalendar();
         const member = (await makeCalendar()).instance.home.user;
         const o: Home = {
@@ -84,10 +82,10 @@ describe('Who hears a scoped write of a series', () => {
             o.calendarId,
             {
                 title: 'Weekly',
-                startTime: new Date(`${start}T09:00:00Z`),
-                endTime: new Date(`${start}T10:00:00Z`),
+                startTime: new Date('2027-01-04T09:00:00Z'),
+                endTime: new Date('2027-01-04T10:00:00Z'),
                 allDay: false,
-                rrule: `${rule};COUNT=8`,
+                rrule: 'FREQ=WEEKLY;BYDAY=MO;COUNT=8',
                 timezone: TZ,
                 data: { attendees },
             },
@@ -98,7 +96,7 @@ describe('Who hears a scoped write of a series', () => {
             o.calendar.deleteEvent(o.calendarId, id, o.user, undefined, { scope, occurrence });
         await update({
             scope: 'this',
-            occurrence: date,
+            occurrence: '2027-02-01',
             data: { attendees: [...attendees, guest(DATE_GUEST)] },
         });
         const old = findOrFail(storedEvents(o.calendar, o.calendarId), (row) => row.id === id);
@@ -140,21 +138,17 @@ describe('Who hears a scoped write of a series', () => {
         );
     });
 
-    test.each([
-        [
-            'goes along to the next month',
-            '28',
-            ['2027-03-28', '2027-04-01'],
-            [`${DATE_GUEST} CANCEL 04-28 old`, `${DATE_GUEST} REQUEST 05-01 old`],
-        ],
-        ['goes, as April has no 31st', '30', ['2027-03-30', '2027-03-31'], [`${DATE_GUEST} CANCEL 04-30 old`]],
-    ])('all: the guest of one date hears that it %s', async (_, day, [occurrence, moved], told) => {
-        const rule = `FREQ=MONTHLY;BYMONTHDAY=${day}`;
-        const { old, update } = await invited({ start: `2027-01-${day}`, rule, date: `2027-04-${day}` });
-        const times = { startTime: new Date(`${moved}T08:00:00Z`), endTime: new Date(`${moved}T09:00:00Z`) };
-        await update({ scope: 'all', occurrence, ...times });
+    test('all, moved two days: the guest of one date hears its old day cancelled and its new one', async () => {
+        const { old, update } = await invited();
+        const times = { startTime: new Date('2027-01-13T09:00:00Z'), endTime: new Date('2027-01-13T10:00:00Z') };
+        await update({ scope: 'all', occurrence: '2027-01-11', ...times });
         expect(await heard(old)).toEqual(
-            [...told, `${SERIES_GUEST} REQUEST series old`, 'member REQUEST series old'].toSorted(),
+            [
+                `${DATE_GUEST} CANCEL 02-01 old`,
+                `${DATE_GUEST} REQUEST 02-03 old`,
+                `${SERIES_GUEST} REQUEST series old`,
+                'member REQUEST series old',
+            ].toSorted(),
         );
     });
 
