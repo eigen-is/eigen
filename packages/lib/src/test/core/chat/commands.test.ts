@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { getLocalCommand, isCommand, isUnknownCommand, parseCommand } from '../../../core/chat/commands';
+import { getLocalCommand, isCommand, parseCommand } from '../../../core/chat/commands';
 import type { Reference } from '../../../types/owner';
 import { parseReference } from '../../../types/owner';
 import { formatMention } from '../../../validation';
@@ -36,12 +36,31 @@ test('plain text is no command, and an unknown word is an error on both sides', 
     expect(getLocalCommand('/nonsense')?.kind).toBe('error');
 });
 
-test('text that starts with a slash is a command on both sides, whatever whitespace is before it', () => {
-    for (const before of ['', ' ', '\n', '\t ', '\u00a0']) expect(isCommand(`${before}/whisper`)).toBe(true);
-    for (const plain of ['', ' ', 'and/or', 'see /help']) expect(isCommand(plain)).toBe(false);
+test('text that starts with a slash is a command on both sides, whatever nobody sees before it', () => {
+    for (const before of ['', ' ', '\n', '\t ', '\u00a0', '\u200b', '\ufeff', '\u200e \u2060', '\u0000', '\ufe0f']) {
+        expect({ before, is: isCommand(`${before}/whisper`) }).toEqual({ before, is: true });
+    }
+    for (const plain of [
+        '',
+        ' ',
+        '\u200b',
+        'and/or',
+        'see /help',
+        '\u200fsee /help',
+        '\u{1f468}\u200d\u{1f469}/help',
+    ]) {
+        expect({ plain, is: isCommand(plain) }).toEqual({ plain, is: false });
+    }
     expect(getLocalCommand(' \n/help')).toEqual({ kind: 'help' });
-    expect(isUnknownCommand(' \n/nonsense')).toBe(true);
     expect(parseCommand(` \n/whisper ${anna} hi`)).toEqual({ kind: 'whisper', target: ANNA, content: 'hi' });
+});
+
+test('a command neither side can read is refused on both, with how to write it', () => {
+    for (const raw of [`\u200b/whisper ${anna} hi`, `\uff0fwhisper ${anna} hi`]) {
+        const refused = { kind: 'error', error: 'A command starts with a plain /, with nothing before it' } as const;
+        expect(getLocalCommand(raw)).toEqual(refused);
+        expect(parseCommand(raw)).toEqual(refused);
+    }
 });
 
 test('a command word in capitals reads as the command', () => {

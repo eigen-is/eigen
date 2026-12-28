@@ -18,7 +18,7 @@ import { onMutationError } from '../../api-error';
 import { useAuth, useMyReference } from '../../auth';
 import { useCheckPermissions, useEffectiveMembers, useFolderContent, usePathInfo } from '../../drive';
 import { usePeople } from '../../public';
-import { COMMANDS_HELP, getLocalCommand, isUnknownCommand } from '../commands';
+import { COMMANDS_HELP, getLocalCommand } from '../commands';
 import { MESSAGE_PAGE_SIZE, THREAD_PAGE_SIZE } from './keys';
 import { useDeleteMessage, useEditMessage, useInviteToChat, useMessages, usePostMessage } from './use-chat';
 import { useAutoMarkChatRead } from './use-chat-unread';
@@ -168,11 +168,6 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
     const handleSendMessage = useCallback(
         async (rawContent: string, files?: readonly File[]): Promise<SendOutcome> => {
             if (!rawContent.trim() && (!files || files.length === 0) && pendingDriveAttachments.length === 0) {
-                return 'refused';
-            }
-
-            if (isUnknownCommand(rawContent)) {
-                addLocalMessage(`Unknown command: ${rawContent.split(' ')[0]}\nType /help to see available commands.`);
                 return 'refused';
             }
 

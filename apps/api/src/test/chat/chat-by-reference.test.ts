@@ -226,6 +226,10 @@ describe('New Anna gets nothing of old Anna in a chat', () => {
     });
 });
 
+// Characters nobody sees before the slash, and the slash a Japanese or Chinese keyboard types.
+const UNSEEN_STARTS = ['\u200b', '\u200f', '\u2060', '\u00ad', '\u0085', '\u0000', '\ufe0f', '\u3164', ' \u200b '];
+const FULL_WIDTH = '\uff0f';
+
 describe('Who may edit and delete a message', () => {
     test('a member edits and deletes their own new message, stored by their id', async () => {
         const chatId = await chatWith();
@@ -285,7 +289,9 @@ describe('Who may edit and delete a message', () => {
         const chatId = await chatWith(bob.email, charlie.email);
         const message = await assertJson<ChatMessage>(await post(alice(), chatId, { content: 'plain' }));
         const whisper = `/whisper ${formatMention(testRef(bob.id))} secret`;
-        for (const content of [whisper, ` \n${whisper}`, '/reply secret', '/me waves', '/nonsense secret']) {
+        const starts = [' \n', ...UNSEEN_STARTS].map((start) => `${start}${whisper}`);
+        const others = [FULL_WIDTH + whisper.slice(1), '/reply secret', '/me waves', '/nonsense secret'];
+        for (const content of [whisper, ...starts, ...others]) {
             const res = await edit(alice(), chatId, message.id, content);
             const answer = { content, status: res.status, words: await res.text() };
             expect(answer).toEqual({
@@ -338,6 +344,26 @@ describe('The target of a whisper or an emote', () => {
         expect((await messagesFor(charlie, chatId)).map((m) => m.content)).toEqual([hushed, hushed]);
         const read = 'whispers to you: secret';
         expect((await messagesFor(bob, chatId)).map((m) => m.content)).toEqual([read, read]);
+    });
+
+    test('a whisper the server cannot read is refused, so a third member reads none of its text', async () => {
+        const { bob, charlie } = { bob: ctx.bob.user, charlie: ctx.charlie.user };
+        const chatId = await chatWith(bob.email, charlie.email);
+        const whisper = `/whisper ${formatMention(testRef(bob.id))} secret`;
+        for (const content of [...UNSEEN_STARTS.map((start) => start + whisper), FULL_WIDTH + whisper.slice(1)]) {
+            const { status } = await post(alice(), chatId, { content });
+            expect({ content, status }).toEqual({ content, status: 400 });
+        }
+        expect(await messagesFor(charlie, chatId)).toEqual([]);
+    });
+
+    test('text that is no command goes to everyone as it was written', async () => {
+        const { bob, charlie } = { bob: ctx.bob.user, charlie: ctx.charlie.user };
+        const chatId = await chatWith(bob.email, charlie.email);
+        const family = String.fromCodePoint(0x1f468, 0x200d, 0x1f469, 0x200d, 0x1f467);
+        const texts = [`${family}/whisper`, '\u200f\u05e9\u05dc\u05d5\u05dd /help', '\u200band/or', 'and\n/or'];
+        for (const content of texts) await assertJson(await post(alice(), chatId, { content }));
+        expect((await messagesFor(charlie, chatId)).map((m) => m.content)).toEqual(texts);
     });
 
     test('a whisper that names nobody, or a person named beside another kind of message, is refused and stores nothing', async () => {

@@ -11,7 +11,7 @@ Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's que
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (361)
+## Components (362)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -215,14 +215,15 @@ rather than inlining `queryClient.invalidateQueries`.
 | `DetailSection` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/detail-item.tsx |
 | `EigenApp` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/eigen-app.tsx |
 | `EigenDocEditorRoute` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/eigen-doc-editor-route.tsx |
-| `EigenDocRouteStatus` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/eigen-doc-route-status.tsx |
 | `EmptyState` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/empty-state.tsx |
 | `ErrorBoundary` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/error-boundary.tsx |
 | `ErrorState` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/error-state.tsx |
 | `LeaveGuard` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/leave-guard.tsx |
 | `ListDetailLayout` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/list-detail-layout.tsx |
+| `ListPageStatus` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/list-page-status.tsx |
 | `LoadErrorState` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/error-state.tsx |
 | `LoadingState` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/loading-state.tsx |
+| `LoadStatus` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/error-state.tsx |
 | `PageFooter` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/page-footer.tsx |
 | `PageForm` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/page-form.tsx |
 | `PhoneDetail` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/phone-detail.tsx |
@@ -1369,7 +1370,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1614)
+## Utilities & constants (1613)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1714,7 +1715,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `getLocalCommand` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
 | `handleChatSSEvent` | `@workspace/lib/chat` | packages/lib/src/core/chat/sse-handlers.ts |
 | `isCommand` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
-| `isUnknownCommand` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
 | `MESSAGE_PAGE_SIZE` | `@workspace/lib/chat` | packages/lib/src/core/chat/hooks/keys.ts |
 | `parseCommand` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
 | `peopleInChatPreview` | `@workspace/lib/chat` | packages/lib/src/core/chat/format-preview.ts |

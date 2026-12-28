@@ -54,9 +54,10 @@ export function commandNeedsSpace(command: string): boolean {
     return !noSpaceCommands.has(command);
 }
 
-// Such text is run or refused, and never stored as a plain message, which the whole chat would read.
+// A slash at the start, also a full-width one or one behind characters nobody sees. Such text is run or refused, and
+// never stored as a plain message, which the whole chat would read.
 export function isCommand(raw: string): boolean {
-    return raw.trim().startsWith('/');
+    return /^[\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]*[/\uff0f]/u.test(raw);
 }
 
 type LocalCommand = Extract<ChatCommand, { kind: 'help' | 'whoami' | 'inspect' | 'invite' | 'reply' | 'error' }>;
@@ -89,8 +90,4 @@ export function parseCommand(raw: string): ParsedCommand {
         default:
             return { kind: 'error', error: 'Unknown command' };
     }
-}
-
-export function isUnknownCommand(raw: string): boolean {
-    return isCommand(raw) && !SLASH_COMMANDS.includes(raw.trim().split(' ')[0].toLowerCase());
 }
