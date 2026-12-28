@@ -56,6 +56,8 @@ Verified, bounded, cheap to fix on the next touch.
 
 - **Download original image of a pasted drawing gives blank pictures** (S): A drawing pasted into Docs or Sheets is stored as an SVG that names its pictures as `eigen-media:` files, and `DownloadOriginalImageMenuItem` (`packages/ui/src/components/context-menu/object-menu-items.tsx`) downloads that file as it is. The preview route already builds the pictures in, as `reUploadImage` uses it for a drawing copied on.
 
+- **Slides: a reorder after undoing a new slide can show another slide** (S): `useActiveFrame` (`packages/ui/src/components/vector/hooks/use-active-frame.ts`) keeps the id of the slide the undo took away and shows the one at its place, so when a drag in the rail puts another slide there, the canvas jumps to that one. It should take over the id of the slide it falls back to.
+
 - **A click in an arrow's label ends the edit** (S): Double-click an arrow and type, then click or drag inside the label to move the caret or select a word: the canvas takes the focus and the label commits. The label editor (`TextOverlay`) has to stop its own presses, as a text box's editor does.
 
 - **Canvas: no cap on one element's hatch or path fill work** (S–M): A hatched fill's cost grows with its area, unbounded per element: a hostile hatched path at 2000 × 2000 takes up to 4 s and 34 MiB of SVG, and a wild 400-command path (any pptx `custGeom` import) up to 3.3 s solid. Previews cap only element count (`PREVIEW_MAX_ELEMENTS`) and output bytes (`applyPreviewByteGuard`), both after the work. Fix: one per-element budget for every hatched kind in `packages/lib/src/vector/kinds/render-utils.ts` (wider `hachureGap` or a solid fallback) and a bound on a path's solid fill.
