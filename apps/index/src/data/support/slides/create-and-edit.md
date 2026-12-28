@@ -3,7 +3,7 @@ title: "Create and edit a presentation"
 description: "Create a new presentation in Slides, add text and images to your slides, and use the properties panel to adjust what you've placed."
 type: how-to
 category: Basics
-tags: [slides, presentation, editing, text, images]
+tags: [slides, presentation, editing, text, images, page-setup, slide-size, poster]
 related: [slides/get-started, slides/add-slides, slides/insert-content]
 order: 20
 updated: 2026-12-28
@@ -47,13 +47,23 @@ The notes don't show while you present. They do go along in a [PowerPoint or Ope
 
 ## Change the slide size
 
-A presentation is **Widescreen 16:9** or **Standard 4:3**, and all its slides share that size. A new presentation starts at 16:9.
+All slides in a presentation share one size. A new presentation is **Widescreen 16:9**, and you can make it any other size, such as a poster or an A4 handout.
 
 1. Choose **File → Page setup…**.
-2. Pick **Widescreen 16:9** or **Standard 4:3**.
-3. Click **Apply**.
+2. Under **Orientation**, pick **Portrait** or **Landscape**.
+3. In **Slide size**, pick a screen shape, such as **Standard 4:3**, a poster, such as **A2**, or a paper, such as **A4**. Each shows its size in centimeters. For any other size, pick **Custom** and type the **Width** and **Height**.
+4. Click **Apply**.
 
-Everything on your slides keeps its position and size. Going from 4:3 to 16:9 makes each slide shorter, so anything near the bottom can fall outside the slide. It's still there: undo the change, or switch back to 4:3, and it shows again.
+It's best to set the size before you fill the slides, because everything on them stays where it is. On a wider slide, objects and text grow along with it. When a slide gets flatter, anything near the bottom can fall outside it. It's still there: undo the change, or go back to the old size, and it shows again.
+
+### Make a poster
+
+1. Create a presentation and choose **File → Page setup…**.
+2. Pick **Portrait**, and **A2** or **24 × 36 in** in **Slide size**. Click **Apply**.
+3. Design the poster on the first slide.
+4. Choose **File → Download → PDF (.pdf)**.
+
+The PDF has the poster's real size, so you can send it to a print shop.
 
 ## Rename your presentation
 
