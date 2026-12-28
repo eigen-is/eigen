@@ -1,7 +1,7 @@
 // The editor's look in the units a document file counts in, such as twips, from the editor's prose stylesheet. The docx
-// and odt writers draw it, and the docx reader recognizes it where a re-save drops the writer's styles and keeps it as
-// direct formatting. It also holds the rough measures of that look the exports estimate with, such as a character's
-// width.
+// and odt writers draw it, and their readers take it as no format of the file's own, or recognize it where a re-save
+// drops the writer's styles. It also has the names of Eigen's own styles and a character's rough width, which the
+// exports estimate with.
 
 import type { JSONContent } from '@tiptap/core';
 import { EIGEN_FONT_NAMES, FOOTNOTE_FONT_SIZE, fontLineHeight, getFontName } from '@workspace/lib/constants/fonts';
@@ -40,7 +40,7 @@ export function halfPoints(pt: number): number {
 // sz in eighths of a point, space in points.
 export type WordBorder = { sz: number; space: number; color: string };
 
-export function proseColor(selector: string, property: string): string {
+function proseColor(selector: string, property: string): string {
     const value = proseValue(selector, property);
     const hex = cssColorToHex(value);
     if (!hex) throw new Error(`eigen-prose.css color ${value} on ${selector} has no docx spelling`);
@@ -81,7 +81,7 @@ function proseTwips(selector: string, property: string): number {
 }
 
 // A solid border shorthand, its width in eighths of a point.
-export function proseBorder(selector: string, property: string): Omit<WordBorder, 'space'> {
+function proseBorder(selector: string, property: string): Omit<WordBorder, 'space'> {
     const value = proseValue(selector, property);
     const [width = '', style, color = ''] = value.trim().split(/\s+/);
     if (style !== 'solid') throw new Error(`eigen-prose.css border ${value} on ${selector} has no docx spelling`);

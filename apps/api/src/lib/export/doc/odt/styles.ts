@@ -385,14 +385,14 @@ export function commonStylesXml(normal: NormalStyle, ownStyles: ReadonlyMap<stri
         strokeResourcesXml(),
         ...named.map(namedStyleXml),
         ...ownStyles.values(),
-        ...[
-            [CODE_STYLE, code],
-            [LINK_STYLE, link],
-            [VISITED_LINK_STYLE, link],
-            [NOTE_NUMBER_STYLE, raised],
-            [TOC_LINK_STYLE, ''],
-        ].map(
-            ([name = '', look]) =>
+        ...Object.entries({
+            [CODE_STYLE]: code,
+            [LINK_STYLE]: link,
+            [VISITED_LINK_STYLE]: link,
+            [NOTE_NUMBER_STYLE]: raised,
+            [TOC_LINK_STYLE]: '',
+        }).map(
+            ([name, look]) =>
                 `<style:style style:name="${styleNameOf(name)}" style:display-name="${name}" style:family="text">${look}</style:style>`,
         ),
         // Every picture's style has the first as its parent and every square box's the second, or LibreOffice takes a
