@@ -3,8 +3,11 @@
 // and Esc closes the column at once. Otherwise Esc goes to the canvas first: one it uses to deselect leaves the column
 // open for the next, and with nothing to cancel the column closes at once.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import type { CommentCard } from '@workspace/lib/types/comments';
 import { CANVAS_PROPS } from '../../canvas-props';
+import { pointer } from '../../crop-gestures';
 import { installHappyDom } from '../../happy-dom';
+import { pressKeyAtFocus } from '../../pointer-press';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
@@ -60,7 +63,7 @@ beforeEach(() => {
     const [key] = generateNKeysBetween(null, null, 1);
     writeElementInDoc(
         doc,
-        { type: 'rectangle', x: 0, y: 0, width: 100, height: 100 },
+        { type: 'rectangle', x: 0, y: 0, width: 100, height: 100, commentCardIds: '["card-1"]' },
         key,
         VECTOR_STYLE_DEFAULTS,
         'box',
@@ -80,6 +83,13 @@ afterEach(async () => {
 const dialog = document.createElement('div');
 dialog.setAttribute('role', 'dialog');
 
+const COMMENT: CommentCard = {
+    id: 'card-1',
+    title: 'Round these corners',
+    description: '',
+    chatName: 'thread-1.eigenchat',
+};
+
 let selection: string[] = [];
 let closes = 0;
 
@@ -96,6 +106,8 @@ async function render(selected: string[]) {
                 doc: canvas,
                 selectedIds,
                 setSelectedIds,
+                commentCards: { 'card-1': COMMENT },
+                onOpenCard: () => {},
             }),
             createElement(DetailColumn, {
                 width: 'detail',
@@ -156,6 +168,24 @@ test('⌘X in a dialog over the canvas keeps the selected element', async () => 
     await render(['box']);
     await act(async () => document.body.append(dialog));
     await act(async () => dialog.dispatchEvent(cut()));
+    expect(elementCount()).toBe(1);
+});
+
+test('a press on a grip of the selected element takes the focus from the reply box, so Delete acts on the element', async () => {
+    await render(['box']);
+    await focus('textarea[aria-label="Reply"]');
+    await pointer('pointerdown', document.querySelector('.eigen-selection-handle'));
+    await pointer('pointerup', document);
+    await pressKeyAtFocus('Delete', { code: 'Delete' });
+    expect(elementCount()).toBe(0);
+});
+
+test("a press on the open comment's mark leaves the focus in the reply box, so Backspace keeps the element", async () => {
+    await render(['box']);
+    const reply = await focus('textarea[aria-label="Reply"]');
+    await pointer('pointerdown', document.querySelector('[aria-label="Open comment"]'));
+    expect(document.activeElement === reply).toBe(true);
+    await pressKeyAtFocus('Backspace', { code: 'Backspace' });
     expect(elementCount()).toBe(1);
 });
 

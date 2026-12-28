@@ -1082,12 +1082,14 @@ export function CanvasEditor({
         if (cropping) endCrop();
     };
 
+    const focusCanvas = () => containerRef.current?.focus();
+
     const onPointerDown = (e: React.PointerEvent) => {
         // Read first: Radix closes the menu on this same press, and a touch handler may take its turn before the check.
         const closesMenu = pressClosesMenu();
         // Focus the container, which has tabIndex -1, so a paste after this lands on our onPaste. A bare canvas div
         // never holds focus, so an image paste would otherwise go past it to the body.
-        containerRef.current?.focus();
+        focusCanvas();
         // Touch gestures go first, because a second finger must take over even while frozen.
         if (touch.onPointerDown(e)) return;
         // A press that closes an open menu, such as File, only closes it.
@@ -1556,89 +1558,91 @@ export function CanvasEditor({
                         }}
                     />
                 ))}
-                {showTransform && single && (
-                    <ObjectTransform
-                        box={elementBox(single)}
-                        boxToStyle={boxToStyle}
-                        screenDeltaToScene={screenDeltaToScene}
-                        showRotate
-                        // The shared aspect lock: Shift frees a locked resize.
-                        resizeMode={aspectLocked ? 'aspect-default' : 'free'}
-                        minSize={MIN_ELEMENT_SIZE}
-                        snapBox={resizeSnapBox}
-                        onTransform={(next) => {
-                            if (!transformStartedRef.current) {
-                                transformStartedRef.current = true;
-                                frozenRef.current = true;
-                                undoManager?.stopCapturing();
-                            }
-                            setPreviews({ [single.id]: next });
-                        }}
-                        onCommit={(next, start) => {
-                            transformStartedRef.current = false;
-                            frozenRef.current = false;
-                            // Only the fields the gesture changed are written, so a rotate never writes stale values
-                            // over a peer's move or resize.
-                            const fields: VectorElementPatch = {};
-                            if (next.x !== start.x) fields.x = next.x;
-                            if (next.y !== start.y) fields.y = next.y;
-                            if (next.angle !== start.angle) fields.angle = next.angle;
-                            if (isLinearElement(single)) {
-                                // A linear element scales its points to the new box through resizeLinear, which reads
-                                // the committed element so the total scale is exact.
-                                if (next.width !== start.width || next.height !== start.height) {
-                                    const base = visibleRef.current.find((b) => b.id === single.id);
-                                    if (base && isLinearElement(base)) {
-                                        const r = resizeLinear(base, next);
-                                        fields.width = r.width;
-                                        fields.height = r.height;
-                                        fields.points = r.points;
-                                    }
-                                }
-                            } else {
-                                if (next.width !== start.width) fields.width = next.width;
-                                if (next.height !== start.height) fields.height = next.height;
-                            }
-                            if (Object.keys(fields).length) {
-                                updateElement(single.id, fields);
-                                undoManager?.stopCapturing(); // the trailing seal
-                            }
-                            setPreviews({});
-                            setSnapLines([]);
-                        }}
-                    />
-                )}
-                {single && cropDraft && (
-                    // The overlay stops its presses, so the canvas takes the focus here. Its mouse presses, a
-                    // double-tap's own among them, are on the picture, so they don't end the mode.
-                    <div
-                        className="contents"
-                        onPointerDownCapture={() => containerRef.current?.focus()}
-                        onMouseDown={(e) => e.stopPropagation()}
-                        onContextMenu={(e) => {
-                            e.stopPropagation();
-                            if (!frozenRef.current) objectContextMenu.handleContextMenu(e, single.id);
-                        }}
-                    >
-                        <CropOverlay
-                            {...cropDraft}
+                {/* A grip, a handle and the crop overlay stop their presses, so the canvas takes the focus here. */}
+                <div className="contents" onPointerDownCapture={focusCanvas}>
+                    {showTransform && single && (
+                        <ObjectTransform
+                            box={elementBox(single)}
                             boxToStyle={boxToStyle}
                             screenDeltaToScene={screenDeltaToScene}
+                            showRotate
+                            // The shared aspect lock: Shift frees a locked resize.
+                            resizeMode={aspectLocked ? 'aspect-default' : 'free'}
                             minSize={MIN_ELEMENT_SIZE}
                             snapBox={resizeSnapBox}
-                            onTransform={(change, start) => {
-                                frozenRef.current = true;
-                                onCropTransform(change, start);
+                            onTransform={(next) => {
+                                if (!transformStartedRef.current) {
+                                    transformStartedRef.current = true;
+                                    frozenRef.current = true;
+                                    undoManager?.stopCapturing();
+                                }
+                                setPreviews({ [single.id]: next });
                             }}
-                            onCommit={onCropCommit}
-                            onGestureEnd={() => {
+                            onCommit={(next, start) => {
+                                transformStartedRef.current = false;
                                 frozenRef.current = false;
+                                // Only the fields the gesture changed are written, so a rotate never writes stale
+                                // values over a peer's move or resize.
+                                const fields: VectorElementPatch = {};
+                                if (next.x !== start.x) fields.x = next.x;
+                                if (next.y !== start.y) fields.y = next.y;
+                                if (next.angle !== start.angle) fields.angle = next.angle;
+                                if (isLinearElement(single)) {
+                                    // A linear element scales its points to the new box through resizeLinear, which
+                                    // reads the committed element so the total scale is exact.
+                                    if (next.width !== start.width || next.height !== start.height) {
+                                        const base = visibleRef.current.find((b) => b.id === single.id);
+                                        if (base && isLinearElement(base)) {
+                                            const r = resizeLinear(base, next);
+                                            fields.width = r.width;
+                                            fields.height = r.height;
+                                            fields.points = r.points;
+                                        }
+                                    }
+                                } else {
+                                    if (next.width !== start.width) fields.width = next.width;
+                                    if (next.height !== start.height) fields.height = next.height;
+                                }
+                                if (Object.keys(fields).length) {
+                                    updateElement(single.id, fields);
+                                    undoManager?.stopCapturing(); // the trailing seal
+                                }
                                 setPreviews({});
                                 setSnapLines([]);
                             }}
                         />
-                    </div>
-                )}
+                    )}
+                    {single && cropDraft && (
+                        // Its mouse presses, a double-tap's own among them, are on the picture, so they don't end
+                        // the mode.
+                        <div
+                            className="contents"
+                            onMouseDown={(e) => e.stopPropagation()}
+                            onContextMenu={(e) => {
+                                e.stopPropagation();
+                                if (!frozenRef.current) objectContextMenu.handleContextMenu(e, single.id);
+                            }}
+                        >
+                            <CropOverlay
+                                {...cropDraft}
+                                boxToStyle={boxToStyle}
+                                screenDeltaToScene={screenDeltaToScene}
+                                minSize={MIN_ELEMENT_SIZE}
+                                snapBox={resizeSnapBox}
+                                onTransform={(change, start) => {
+                                    frozenRef.current = true;
+                                    onCropTransform(change, start);
+                                }}
+                                onCommit={onCropCommit}
+                                onGestureEnd={() => {
+                                    frozenRef.current = false;
+                                    setPreviews({});
+                                    setSnapLines([]);
+                                }}
+                            />
+                        </div>
+                    )}
+                </div>
                 {/* Last in the chrome layer, so the transform box's top-right grip, which sits on the corner a mark
                     claims, never covers one. Screen space keeps them one size at any zoom. */}
                 {onOpenCard &&
@@ -1657,7 +1661,9 @@ export function CanvasEditor({
                     })}
                 {/* Round vertex handles: over the box for a line of three or more points, and the only chrome for one
                     of two. */}
-                {drawing.handles}
+                <div className="contents" onPointerDownCapture={focusCanvas}>
+                    {drawing.handles}
+                </div>
                 {/* A dashed ring around a multiple selection, or a read-only single one. A line or arrow of two points
                     the user can edit shows only its handles. */}
                 {showChrome && !showTransform && unionBox && !(singleDotsOnly && canEdit) && (
