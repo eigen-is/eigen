@@ -585,6 +585,21 @@ test('forward to a thread a click opened and X closed is a landing: no focus, an
     expect(reveal.mock.calls).toEqual([['box', 0]]);
 });
 
+test('back from a linked thread to the one a click opened is a landing: no focus, and its anchor reveals', async () => {
+    anchorCard();
+    addCard('card-2', 'thread-2.eigenchat');
+    await openCanvas(['/']);
+    await act(async () => openCard('card-1'));
+    await settle();
+    await act(async () => history.push('/?chat=thread-2.eigenchat'));
+    await settle();
+    expect(thread.chatName).toBe('thread-2.eigenchat');
+    await act(async () => history.back());
+    await settle();
+    expect(thread).toEqual({ chatName: 'thread-1.eigenchat', autoFocus: false });
+    expect(reveal.mock.calls).toEqual([['box', 0]]);
+});
+
 // A deleted comment comes back when an undo brings back the element that holds it.
 test('a deleted comment that comes back takes no focus, until a click opens it again', async () => {
     await openCanvas(['/?panel=comments']);
