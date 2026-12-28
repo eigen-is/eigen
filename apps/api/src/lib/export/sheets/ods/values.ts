@@ -44,12 +44,13 @@ export function cellValue(
             text: paragraphsXml([{ text: value.text }], href),
         };
     }
+    // ONLYOFFICE reads a formula's text from the attribute alone. A plain text has none, as in LibreOffice's own files.
     const type =
         typeof value === 'number'
             ? numberAttributes(value, sheet.look(row, column).fa)
             : typeof value === 'boolean'
               ? ` office:value-type="boolean" office:boolean-value="${value}"`
-              : ' office:value-type="string"';
+              : ` office:value-type="string"${formula && ` office:string-value="${escapeXml(value)}"`}`;
     const attributes = `${formula}${type}`;
     if (typeof value !== 'string')
         return { attributes, text: paragraphsXml([{ text: sheet.display(row, column) }], href) };

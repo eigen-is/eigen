@@ -1,9 +1,12 @@
 import { describe, expect, test } from 'bun:test';
+import { fittedRowHeight, SHEET_DEFAULT_FONT_SIZE } from '@workspace/lib/sheets';
 import { BATCH_CHARS } from '../../../../lib/export/sheets/book';
 import { lookLayout } from '../../../../lib/export/sheets/looks';
 import { rowsXml } from '../../../../lib/export/sheets/ods/cells';
 import { styleRegistry } from '../../../../lib/export/sheets/ods/styles';
-import { writtenContent } from '../../../fixtures/ods';
+import { readOds } from '../../../../lib/import/sheets/ods/from-ods';
+import { importedBook, lineAt } from '../../../fixtures/imported-sheets';
+import { exportOds, writtenContent } from '../../../fixtures/ods';
 import type { SheetSpec } from '../../../fixtures/sheets-book';
 import { bookOf } from '../../../fixtures/sheets-book';
 
@@ -73,6 +76,7 @@ describe('the rows of a sheet', () => {
             frames: new Map(),
             links: new Map(),
             multiline: new Set<number>(),
+            fitted: new Map(),
             rich: new Set<number>(),
             anchors: new Map(),
             rules: [],
@@ -86,7 +90,7 @@ describe('the rows of a sheet', () => {
 });
 
 // Excel shows a line break in a cell that wraps alone, and hides a row that fits its text but states no height.
-test('a text with a line break wraps, in its own look, and its row fits it from the height it has', () => {
+test('a text with a line break wraps, in its own look, and its row fits it', () => {
     const content = writtenContent(
         bookOf({
             cells: { A1: 'one\ntwo', B1: 'plain', A2: 'three\nfour', B2: 'bold', A3: 'plain', A4: 'five\nsix' },
@@ -115,9 +119,31 @@ test('a text with a line break wraps, in its own look, and its row fits it from 
     ]);
     const rows = [...content.matchAll(/<table:table-row[^>]*>/g)].map(([row]) => styleOf(row));
     expect(rows.slice(0, 4).map((style) => style.match(/<style:table-row-properties ([^/]*)\/>/)?.[1])).toEqual([
-        'style:row-height="15pt" style:use-optimal-row-height="true"',
-        'style:row-height="15pt" style:use-optimal-row-height="true"',
+        'style:row-height="24.75pt" style:use-optimal-row-height="true"',
+        'style:row-height="24.75pt" style:use-optimal-row-height="true"',
         'style:row-height="15pt" style:use-optimal-row-height="false"',
         'style:row-height="37.5pt" style:use-optimal-row-height="false"',
+    ]);
+});
+
+// Gnumeric and ONLYOFFICE keep the height a row states, and LibreOffice measures one that fits its text again.
+test('a row without a height of its own states the one its lines take', () => {
+    const two = 'one\ntwo';
+    const runs = [{ v: 'one\n' }, { v: 'two', fs: 18 }];
+    const book = bookOf({
+        cells: { A1: two, B1: 'one\ntwo\nthree', A2: { s: runs }, A3: two, A4: two, A5: two },
+        merges: ['A5:A7'],
+        rows: [
+            [[2, 2], { size: 30 }],
+            [[3, 3], { size: 24, custom: 1 }],
+        ],
+    });
+    const [sheet] = importedBook(exportOds(book).bytes, readOds).sheets;
+    expect([0, 1, 2, 3, 4].map((row) => lineAt(sheet.rows, row))).toEqual([
+        { size: fittedRowHeight(3, SHEET_DEFAULT_FONT_SIZE) },
+        { size: fittedRowHeight(2, 18) },
+        { size: 30 },
+        { size: 24, custom: 1 },
+        undefined,
     ]);
 });

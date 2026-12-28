@@ -33,6 +33,9 @@ describe('a code and its style', () => {
         '#,##0.00',
         '0.0#',
         '0.0?',
+        '??',
+        '??.??',
+        '?,???',
         '??0',
         '?,??0',
         '00,000',
@@ -127,6 +130,11 @@ describe('a code and its style', () => {
         );
     });
 
+    test('digits that may all stay blank count none that must show, for a program that knows no blanks', () => {
+        expect(written('"-"??')).toContain('number:min-integer-digits="0" loext:max-blank-integer-digits="2"');
+        expect(written('??0')).toContain('number:min-integer-digits="3" loext:max-blank-integer-digits="2"');
+    });
+
     test.each(['[DBNum1]0', 'B1yyyy', '0;0;0;0;0', '@;0', '"open', '[Red', '0_).00', 'aaa'])(
         'no style says %p, so there is none',
         (code) => {
@@ -149,6 +157,16 @@ describe('a style as other programs write it', () => {
         const digits = `number:decimal-places="${decimals}" number:min-integer-digits="1"`;
         const style = `<number:number-style style:name="N"><number:number ${digits}>${text}</number:number></number:number-style>`;
         expect(numberDisplay(1.25, codeOf(style))).toBe(numberDisplay(1.25, code.replace('a', '"a"')));
+    });
+
+    test.each([
+        [0, 2, '??'],
+        [1, 2, '??'],
+        [2, 2, '??'],
+        [3, 2, '??0'],
+    ])('at least %d digits and at most %d blanks are %s, as LibreOffice reads them', (least, blanks, code) => {
+        const digits = `number:decimal-places="0" number:min-integer-digits="${least}"`;
+        expect(codeOf(number(`${digits} loext:max-blank-integer-digits="${blanks}"`))).toBe(code);
     });
 
     test('decimals that are left open need no least count', () => {

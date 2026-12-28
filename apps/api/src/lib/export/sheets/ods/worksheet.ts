@@ -85,7 +85,7 @@ function locationOf(
 
 // Every style the sheet will name, asked for before the first sheet is written.
 export function collectStyles(sheet: Sheet, context: WorksheetContext): void {
-    const { styles, isShown, multiline, rich, anchors, rules } = context;
+    const { styles, isShown, multiline, fitted, rich, anchors, rules } = context;
     styles.table(isShown, sheet.fields.color);
     for (const { look } of sheet.lookSpans(WHOLE_GRID)) styles.cell(look);
     for (const [[top, bottom], columns] of rules)
@@ -97,8 +97,8 @@ export function collectStyles(sheet: Sheet, context: WorksheetContext): void {
     for (const width of [undefined, ...widths]) styles.column(width ?? defaultWidth);
     const defaultHeight = sheetDefaultRowHeight(sheet.fields);
     const rows = sheet.lines('rows').map(([, line]) => line);
-    for (const line of [{}, ...rows]) lineAttributes(line, defaultHeight, false, styles);
-    if (multiline.size > 0) styles.row(defaultHeight, true);
+    for (const line of [{}, ...rows]) lineAttributes(line, defaultHeight, undefined, styles);
+    for (const [row, height] of fitted) lineAttributes(sheet.row(row), defaultHeight, height, styles);
     const own = [...new Set([...anchors.keys(), ...multiline])].sort((a, b) => a - b);
     for (const [key, held] of rulesOver(rules, own))
         styles.cell(anchors.get(key) ?? sheet.look(...placeOf(key)), multiline.has(key), held?.maps);
