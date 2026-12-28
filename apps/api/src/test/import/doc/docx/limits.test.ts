@@ -12,6 +12,7 @@ import * as xml from '../../../../lib/core/xml';
 import { MAX_PACKAGE_XML_BYTES, MAX_PACKAGE_XML_TAGS } from '../../../../lib/core/xml-package';
 import { MAX_DECOMPRESSED_BYTES, openZip, ZipReader } from '../../../../lib/core/zip';
 import { docSchema } from '../../../../lib/document/doc-schema';
+import * as listNumber from '../../../../lib/document/list-number';
 import { QUOTE_LOOK } from '../../../../lib/document/looks';
 import { runImportToDocumentUpdate } from '../../../../lib/document/transform/run-transform';
 import {
@@ -32,7 +33,6 @@ import { PICTURE_NOT_IMPORTED } from '../../../../lib/import/media';
 import { IMPORT_MESSAGES } from '../../../../lib/import/messages';
 import { C_NS, M_NS, parseOoxml } from '../../../../lib/ooxml/ooxml';
 import { chartCost } from '../../../../lib/ooxml/ooxml-chart';
-import * as wordml from '../../../../lib/ooxml/wordml';
 import { LIST_LEVELS } from '../../../../lib/ooxml/wordml';
 import {
     buildDocxWithBody,
@@ -852,7 +852,7 @@ describe('structure', () => {
         const MAX_SPELLED = 100_000;
         const spelled = await countCalls(
             MAX_SPELLED,
-            (count) => count(spyOn(wordml, 'spellNumber')),
+            (count) => count(spyOn(listNumber, 'spellListNumber')),
             () => {
                 const [first] = nodesOfType(docxToPmJson(Buffer.from(docx)).json, 'heading');
                 expect(nodesOfType(first ?? {}, 'text')[0]?.text?.length).toBeLessThanOrEqual(255 + ' Title'.length);

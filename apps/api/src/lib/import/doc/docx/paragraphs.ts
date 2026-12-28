@@ -24,6 +24,7 @@ import type { XmlElement } from '../../../core/xml';
 import { hasXmlName, xmlElements, xmlText } from '../../../core/xml';
 import {
     CAPTION_LOOK,
+    CHECKBOX_GLYPHS,
     CODE_BLOCK_LOOK,
     nodeLook,
     ownTextLook,
@@ -38,7 +39,6 @@ import { isAlternateContent, W_NS } from '../../../ooxml/ooxml';
 import type { Part } from '../../../ooxml/opc';
 import {
     BODY_TEXT_OUTLINE_LEVEL,
-    CHECKBOX_GLYPHS,
     DEFAULT_RUN_SIZE,
     LIST_LEVELS,
     NO_TOC_ENTRIES,
@@ -52,7 +52,8 @@ import type { MediaFiles } from '../../media';
 import { IMPORT_MESSAGES } from '../../messages';
 import { MAX_INLINE_NODES } from '../blocks';
 import { isFill, isLightNeutral, markColor } from '../colors';
-import { isBodySizedRun } from '../marks';
+import { dropOwn, isBodySizedRun } from '../marks';
+import { openingCheckbox, trimStart } from '../tasks';
 import type { Item, ParagraphItem } from './assemble';
 import { buildBlocks, isFigureOnly, isWhitespace, paraOf, placeAnchors } from './assemble';
 import type { DocxChart } from './drawings';
@@ -325,12 +326,6 @@ export function readBlocks(reader: Reader, elements: XmlElement[], scope: Scope)
 
 // The roles whose node draws its own size: set at the body's, it reads as body text, and no list holds it.
 const SIZED = new Set<Role['kind']>(['heading', 'title', 'subtitle']);
-
-const CHECKBOXES = new Map([
-    [CHECKBOX_GLYPHS.unchecked, false],
-    ['☑', true],
-    [CHECKBOX_GLYPHS.checked, true],
-]);
 
 function readParagraph(reader: Reader, p: XmlElement, scope: Scope): Item[] {
     const { styles } = reader;
@@ -769,23 +764,10 @@ function taskOf(pieces: Piece[]): { checked: boolean } | undefined {
         return { checked: opener.checked };
     }
     if (opener?.kind !== 'node' || opener.node.type !== 'text') return undefined;
-    const text = opener.node.text ?? '';
-    const checked = CHECKBOXES.get(text.charAt(0));
-    if (checked === undefined || (text.length > 1 && !/^[\t ]/.test(text.slice(1)))) return undefined;
-    opener.node.text = text.slice(1);
-    return { checked };
-}
-
-// Word sets a task's text off its checkbox, and a note's off its number, with spaces or a tab; Eigen draws its own.
-function trimStart(inlines: JSONContent[]): void {
-    for (let first = inlines[0]; first?.type === 'text'; first = inlines[0]) {
-        const rest = (first.text ?? '').replace(/^[\t ]+/, '');
-        if (rest) {
-            first.text = rest;
-            return;
-        }
-        inlines.shift();
-    }
+    const box = openingCheckbox(opener.node.text ?? '');
+    if (!box) return undefined;
+    opener.node.text = box.rest;
+    return { checked: box.checked };
 }
 
 function stripLook(pieces: Piece[], toggle: string | undefined, color: string): void {
@@ -794,15 +776,4 @@ function stripLook(pieces: Piece[], toggle: string | undefined, color: string): 
         if (piece.node.marks && toggle) piece.node.marks = piece.node.marks.filter((mark) => mark.type !== toggle);
         dropOwn(piece.node, 'color', markColor(color));
     }
-}
-
-// A font mark's value the node draws itself goes, and the mark with it when nothing else is left.
-function dropOwn(node: JSONContent, key: 'color' | 'fontSize', value: string | number): void {
-    if (!node.marks) return;
-    node.marks = node.marks.flatMap((mark) => {
-        if (mark.type !== 'textStyle' || mark.attrs?.[key] !== value) return [mark];
-        const attrs = { ...mark.attrs, [key]: null };
-        return Object.values(attrs).some((held) => held !== null) ? [{ ...mark, attrs }] : [];
-    });
-    if (node.marks.length === 0) delete node.marks;
 }

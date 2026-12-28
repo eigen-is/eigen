@@ -69,17 +69,6 @@ export function tocLevel(styleName: string): number | undefined {
     return level === undefined ? undefined : Number(level);
 }
 
-// A code block's language is kept in a hidden style of its own, based on Code Block.
-export function codeBlockStyle(language: string): { id: `CodeBlock-${string}`; name: string } {
-    return { id: `CodeBlock-${language}`, name: `${STYLE_NAMES.CodeBlock} (${language})` };
-}
-
-const CODE_BLOCK_LANGUAGE = new RegExp(`^${STYLE_NAMES.CodeBlock} \\((.+)\\)$`, 'i');
-
-export function codeBlockLanguage(styleName: string): string | undefined {
-    return CODE_BLOCK_LANGUAGE.exec(styleName)?.[1];
-}
-
 // ── Lists ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 // Word's levels, ilvl 0 to 8.
@@ -95,63 +84,6 @@ export const LIST_FORMATS = new Map([
 ]);
 
 export const LIST_TYPES = new Map([...LIST_FORMATS].map(([type, format]) => [format, type]));
-
-// A number as a list level of that numFmt shows it. Any other format shows it as a decimal.
-export function spellNumber(value: number, format: string): string {
-    switch (format) {
-        case 'lowerLetter':
-        case 'upperLetter': {
-            // Word's 27th is aa, its 28th bb.
-            const index = Math.max(1, value) - 1;
-            const letters = String.fromCharCode(97 + (index % 26)).repeat(Math.floor(index / 26) + 1);
-            return format === 'upperLetter' ? letters.toUpperCase() : letters;
-        }
-        case 'lowerRoman':
-        case 'upperRoman': {
-            const roman = toRoman(value);
-            return format === 'upperRoman' ? roman : roman.toLowerCase();
-        }
-        case 'decimalZero':
-            return value < 10 ? `0${value}` : String(value);
-        case 'bullet':
-        case 'none':
-            return '';
-        default:
-            return String(value);
-    }
-}
-
-const ROMAN_NUMERALS: [number, string][] = [
-    [1000, 'M'],
-    [900, 'CM'],
-    [500, 'D'],
-    [400, 'CD'],
-    [100, 'C'],
-    [90, 'XC'],
-    [50, 'L'],
-    [40, 'XL'],
-    [10, 'X'],
-    [9, 'IX'],
-    [5, 'V'],
-    [4, 'IV'],
-    [1, 'I'],
-];
-
-function toRoman(value: number): string {
-    if (value <= 0 || value >= 4000) return String(value);
-    let rest = value;
-    let roman = '';
-    for (const [amount, numeral] of ROMAN_NUMERALS) {
-        while (rest >= amount) {
-            roman += numeral;
-            rest -= amount;
-        }
-    }
-    return roman;
-}
-
-// Word's checkbox, checked and not.
-export const CHECKBOX_GLYPHS = { checked: '☒', unchecked: '☐' } as const;
 
 // ── Formatting ─────────────────────────────────────────────────────────────────────────────────────────────────
 

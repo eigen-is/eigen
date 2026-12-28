@@ -6,12 +6,12 @@ import type { Border } from '@workspace/lib/docs/eigendoc';
 import { BORDER_STYLES, fitBorderPx } from '@workspace/lib/docs/eigendoc';
 import type { XmlElement } from '../../../core/xml';
 import { hasXmlName, xmlElements } from '../../../core/xml';
+import { codeBlockLanguage } from '../../../document/code-block';
 import { lowlight } from '../../../document/lowlight';
 import { isOn, W_NS } from '../../../ooxml/ooxml';
 import {
     BORDER_EIGHTHS_PER_PX,
     BORDER_SIDES,
-    codeBlockLanguage,
     headingLevel,
     LINK_THEME_COLORS,
     PAGE_SECTION_TYPES,

@@ -77,3 +77,14 @@ export const LINK_STYLE_COLORS: ReadonlySet<string> = new Set([...LINK_LOOKS.key
 export function isBodySizedRun(size: number | undefined, heading: number, body: number): boolean {
     return size !== undefined && size < heading && size <= body;
 }
+
+// A font mark's value the node draws itself goes, and the mark with it when nothing else is left.
+export function dropOwn(node: JSONContent, key: 'color' | 'fontSize', value: string | number): void {
+    if (!node.marks) return;
+    node.marks = node.marks.flatMap((mark) => {
+        if (mark.type !== 'textStyle' || mark.attrs?.[key] !== value) return [mark];
+        const attrs = { ...mark.attrs, [key]: null };
+        return Object.values(attrs).some((held) => held !== null) ? [{ ...mark, attrs }] : [];
+    });
+    if (node.marks.length === 0) delete node.marks;
+}
