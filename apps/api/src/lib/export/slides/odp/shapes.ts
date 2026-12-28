@@ -198,7 +198,7 @@ function pieXml({ width, height }: Box, start: number, end: number): string {
 
 // A path counts in units of its box, fine enough for every decimal a stored path has.
 const SPAN = 100_000;
-export const VIEW_BOX = `0 0 ${SPAN} ${SPAN}`;
+const VIEW_BOX = `0 0 ${SPAN} ${SPAN}`;
 
 function unit(share: number): number {
     return Math.round(share * SPAN);
@@ -216,7 +216,7 @@ export function freeformXml(commands: PathCommand[], filled: boolean): string {
     return `<draw:enhanced-geometry svg:viewBox="${VIEW_BOX}" draw:type="non-primitive" draw:enhanced-path="${filled ? '' : 'F '}${pathData(commands)} N"/>`;
 }
 
-export function pathData(commands: PathCommand[]): string {
+function pathData(commands: PathCommand[]): string {
     return commands.map(({ op, points }) => [op, ...points.flatMap(({ x, y }) => [x, y])].join(' ')).join(' ');
 }
 

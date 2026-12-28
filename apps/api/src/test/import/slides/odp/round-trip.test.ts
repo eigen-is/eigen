@@ -201,16 +201,28 @@ describe('a line is the same after it', () => {
         }
     });
 
-    test('an elbow arrow keeps its bends', () => {
-        const bends = JSON.stringify([
-            [0, 0],
-            [200, 0],
-            [200, 200],
-            [400, 200],
-        ]);
-        const arrow = { ...SHAPE, type: 'arrow', points: bends, elbow: true, roundness: 'sharp' } as const;
-        const { after } = trip({ ...arrow, endArrowhead: 'triangle', startArrowhead: 'none' });
-        expect(after).toMatchObject({ type: 'arrow', elbow: true, points: bends });
+    test.each<[string, string, Partial<NewVectorElement>]>([
+        ['an elbow', '[[0,0],[200,0],[200,200],[400,200]]', { elbow: true, roundness: 'sharp' }],
+        ['a mirrored elbow', '[[400,0],[200,0],[200,200],[0,200]]', { elbow: true, roundness: 'sharp' }],
+        ['a line with corners', '[[0,200],[100,0],[300,200],[400,0]]', { elbow: false, roundness: 'sharp' }],
+        ['a flat line of three points', '[[0,0],[100,0],[400,0]]', { elbow: false, roundness: 'sharp', height: 0 }],
+        ['a curve', '[[0,200],[100,0],[300,200],[400,0]]', { elbow: false, roundness: 'round' }],
+        ['a mirrored curve', '[[400,200],[300,0],[100,200],[0,0]]', { elbow: false, roundness: 'round' }],
+    ])('%s with heads keeps its points', (_name, points, kind) => {
+        const { before, after, lost } = trip({
+            ...SHAPE,
+            ...kind,
+            type: 'arrow',
+            points,
+            startArrowhead: 'circle',
+            endArrowhead: 'triangle',
+            strokeColor: '#112233',
+            strokeWidth: 6,
+            strokeStyle: 'dashed',
+        });
+        // The reader pins an elbow's bends, so nothing moves them.
+        expectSame(before, after, ['fixedSegments']);
+        expect(lost).toEqual([]);
     });
 });
 
