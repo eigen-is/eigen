@@ -14,6 +14,7 @@ import type { OdfPackageFile } from '../../../odf/package';
 import { odfRoot, odfRootStart, writePackage } from '../../../odf/package';
 import { fontFacesXml } from '../../../odf/text';
 import { activeTabOf, sheetNames } from '../book';
+import { multilineCells } from './cells';
 import { framesOf } from './drawing';
 import { commonStylesXml, odsStyles } from './styles';
 import type { WorksheetContext } from './worksheet';
@@ -62,6 +63,7 @@ export function writeOds(book: Book, { title, lost }: { title: string; lost: Los
             isShown: sheet.fields.hide !== 1 || index === active,
             sheetName,
             frames: framesOf(sheet, { book, sheetName, frameStyle: styles.frame, charts, lost }),
+            multiline: multilineCells(sheet),
             styles,
             lost,
         }),

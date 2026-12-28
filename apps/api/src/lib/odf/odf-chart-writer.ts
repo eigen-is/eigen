@@ -1,5 +1,5 @@
 // Writes a ChartSpec as an OpenDocument chart, the content.xml of an object of its own that an odt, an ods and an odp
-// show in a frame. It is the mirror of the chart reader behind odfCharts, which reads it back as the same spec
+// show in a frame. It is the mirror of readOdfChart, which reads it back as the same spec
 // and look. A chart with numbers of its own keeps them in the object's table. One in a sheet names the sheet's
 // cells and has none, as LibreOffice shows a table it finds there even once the cells changed.
 

@@ -17,6 +17,8 @@ export type GridContext = ValueContext & {
     styles: OdsStyles;
     // The frames that float over the sheet, under the key of the cell their corner is in, as valueKeys gives one.
     frames: ReadonlyMap<number, string>;
+    // The cells whose text holds a line break, under the same keys.
+    multiline: ReadonlySet<number>;
 };
 
 // Walks ascending spans from the start of an axis: what holds a line, and the last line from there that is held alike.
@@ -60,7 +62,8 @@ export function* rowsXml(sheet: Sheet, layout: LookLayout, context: GridContext)
             lastStyled,
             context,
         });
-        const attributes = `${lineAttributes(line.held ?? {}, defaultHeight, context.styles)}${repeated('rows', last - row + 1)}`;
+        const isMultiline = values.subarray(start, next).some((key) => context.multiline.has(key));
+        const attributes = `${lineAttributes(line.held ?? {}, defaultHeight, isMultiline, context.styles)}${repeated('rows', last - row + 1)}`;
         batch += `<table:table-row${attributes}>${cells}</table:table-row>`;
         if (batch.length >= BATCH_CHARS) {
             yield batch;
@@ -69,6 +72,15 @@ export function* rowsXml(sheet: Sheet, layout: LookLayout, context: GridContext)
         row = last + 1;
     }
     yield batch;
+}
+
+export function multilineCells(sheet: Sheet): GridContext['multiline'] {
+    const multiline = new Set<number>();
+    for (const { r, c } of sheet.values()) {
+        const value = sheet.value(r, c);
+        if (typeof value === 'string' && value.includes('\n')) multiline.add(r * REFERENCE_COLUMN_COUNT + c);
+    }
+    return multiline;
 }
 
 // The cells written on their own, for a value or for the frames they hold, as valueKeys gives those of the values.
@@ -86,10 +98,16 @@ export function repeated(lines: 'rows' | 'columns', count: number): string {
     return count > 1 ? ` table:number-${lines}-repeated="${count}"` : '';
 }
 
-// A row of the default height is fixed, as the editor draws it. One that grew to fit its text fits it again.
-export function lineAttributes({ size, custom, hidden }: LineAttrs, defaultHeight: number, styles: OdsStyles): string {
+// A row of the default height is fixed, as the editor draws it, unless a line break makes it higher. One that grew to
+// fit its text fits it again.
+export function lineAttributes(
+    { size, custom, hidden }: LineAttrs,
+    defaultHeight: number,
+    isMultiline: boolean,
+    styles: OdsStyles,
+): string {
     const px = trackLength(size) ?? defaultHeight;
-    const name = styles.row(px, px !== defaultHeight && custom !== 1);
+    const name = styles.row(px, (px !== defaultHeight || isMultiline) && custom !== 1);
     return ` table:style-name="${name}"${hidden ? ' table:visibility="collapse"' : ''}`;
 }
 
@@ -159,9 +177,11 @@ function rowCells(sheet: Sheet, row: number, { columns, looks, merged, lastStyle
             last = Math.max(end, column);
         }
         const tag = merge.held && !anchor ? 'table:covered-table-cell' : 'table:table-cell';
-        const worn = look.held ?? looks?.style;
+        const key = row * REFERENCE_COLUMN_COUNT + column;
+        const wraps = context.multiline.has(key);
+        const worn = wraps ? sheet.look(row, column) : (look.held ?? looks?.style);
         const attributes = [
-            worn && ` table:style-name="${context.styles.cell(worn)}"`,
+            worn && ` table:style-name="${context.styles.cell(worn, wraps)}"`,
             anchor && spanned(anchor),
             repeated('columns', last - column + 1),
         ]
@@ -169,7 +189,7 @@ function rowCells(sheet: Sheet, row: number, { columns, looks, merged, lastStyle
             .join('');
         if (isValue) {
             const value = cellValue(sheet, row, column, context);
-            const frames = context.frames.get(row * REFERENCE_COLUMN_COUNT + column) ?? '';
+            const frames = context.frames.get(key) ?? '';
             xml += `<${tag}${attributes}${value.attributes}>${frames}${value.text}</${tag}>`;
             next++;
         } else xml += `<${tag}${attributes}/>`;

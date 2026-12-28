@@ -1,7 +1,16 @@
 import { describe, expect, test } from 'bun:test';
 import { FLAT_CHART_LOOK, newChartSpecParts } from '@workspace/lib/charts';
-import type { NewVectorElement, VectorElement } from '@workspace/lib/vector';
-import { boxCenter, parseCrop, solidFill } from '@workspace/lib/vector';
+import type { NewVectorElement, OutlineShape, Point, VectorElement } from '@workspace/lib/vector';
+import {
+    boxCenter,
+    cornerRadius,
+    diamondOutline,
+    outlineDistance,
+    parseCrop,
+    rectOutline,
+    scaledPathCommands,
+    solidFill,
+} from '@workspace/lib/vector';
 import sharp from 'sharp';
 import { MAX_DECOMPRESSED_BYTES } from '../../../../lib/core/zip';
 import { toTransferableBuffer } from '../../../../lib/document/transform/protocol';
@@ -85,12 +94,55 @@ describe('a shape is the same after it', () => {
         }
     });
 
-    test.each(['round', 'curved'] as const)('a diamond with %s corners, as a path of the same outline', (corners) => {
-        const { before, after } = trip({ ...SHAPE, type: 'diamond', corners, fill: solidFill('#ff8800') });
+    // How far the points the path goes through, and the middles of its curves, are from the outline the canvas draws.
+    function offOutline(after: NewVectorElement, before: VectorElement, outline: OutlineShape): number {
+        if (after.type !== 'path') throw new Error(`a ${after.type}`);
+        const { x: left, y: top, width, height } = after;
+        const commands = scaledPathCommands(after.path ?? '', Number(width), Number(height)).map(({ op, points }) => ({
+            op,
+            points: points.map(({ x, y }) => ({ x: x + Number(left) - before.x, y: y + Number(top) - before.y })),
+        }));
+        let from: Point = { x: 0, y: 0 };
+        return Math.max(
+            ...commands.flatMap(({ op, points }) => {
+                const end = points.at(-1);
+                if (!end) return [];
+                const drawn = [end];
+                if (op === 'C') {
+                    const [c1, c2] = points;
+                    const middle = (axis: 'x' | 'y') => (from[axis] + 3 * c1[axis] + 3 * c2[axis] + end[axis]) / 8;
+                    drawn.push({ x: middle('x'), y: middle('y') });
+                }
+                from = end;
+                return drawn.map((point) => outlineDistance(outline, point));
+            }),
+        );
+    }
+
+    test.each([
+        ['round', SHAPE],
+        ['curved', SHAPE],
+        ['round', { ...SHAPE, width: 200 }],
+        ['curved', { ...SHAPE, width: 30 }],
+    ] as const)('a diamond with %s corners in %o, as a path of the same outline', (corners, box) => {
+        const { before, after } = trip({ ...box, type: 'diamond', corners, fill: solidFill('#ff8800') });
         expect(after).toMatchObject({ type: 'path', closed: true, fill: solidFill('#ff8800') });
-        // It is as wide as its corners leave it, about the same middle.
-        expect(middleOf(after).x).toBeCloseTo(boxCenter(before).x, 0);
-        expect(middleOf(after).y).toBeCloseTo(boxCenter(before).y, 0);
+        const outline = diamondOutline({ ...before, x: 0, y: 0 }, cornerRadius({ ...before, corners }, 'diamond'), 0);
+        expect(outline.kind).toBe('rounded');
+        expect(offOutline(after, before, outline)).toBeLessThan(0.1);
+    });
+
+    test('a painted text box with curved corners, as a path of the same outline', () => {
+        const { before, after } = trip({
+            ...SHAPE,
+            ...text,
+            type: 'rectangle',
+            autoFit: true,
+            corners: 'curved',
+            fill: solidFill('#ff8800'),
+        });
+        const outline = rectOutline({ ...before, x: 0, y: 0 }, cornerRadius({ ...before, corners: 'curved' }), 0);
+        expect(offOutline(after, before, outline)).toBeLessThan(0.1);
     });
 
     test('a border and an opacity of the whole element are colors that let through as much', () => {
@@ -227,9 +279,25 @@ describe('a picture shows the same part the same way up', () => {
     });
 });
 
-test('the slides keep their order, their names and their backgrounds, and the deck its size', () => {
-    const { odp } = writtenDeck([[{ ...SHAPE, type: 'ellipse' }], [], [{ ...SHAPE, type: 'rectangle' }]], [], 720);
-    const { slides, page } = read(odp);
-    expect(slides.map(({ elements }) => elements.map(({ type }) => type))).toEqual([['ellipse'], [], ['rectangle']]);
-    expect(page).toEqual({ slideSize: '16:9', slideWidth: 720 });
+test('the slides keep their order and their backgrounds, and the deck its size', () => {
+    const [blue, red] = ['#224466', '#cc0000'].map((color) => ({ type: 'solid', color }) as const);
+    const slides = [[{ ...SHAPE, type: 'ellipse' }], [], [{ ...SHAPE, type: 'rectangle' }], []] as const;
+    const deck = read(
+        writtenDeck(
+            slides.map((elements) => [...elements]),
+            [],
+            720,
+            [blue, undefined, blue, red],
+        ).odp,
+    );
+    expect(deck.slides.map(({ elements }) => elements.map(({ type }) => type))).toEqual([
+        ['ellipse'],
+        [],
+        ['rectangle'],
+        [],
+    ]);
+    // A white page is what no background prints on.
+    const white = { type: 'solid', color: '#ffffff' } as const;
+    expect(deck.slides.map(({ background }) => background)).toEqual([blue, white, blue, red]);
+    expect(deck.page).toEqual({ slideSize: '16:9', slideWidth: 720 });
 });

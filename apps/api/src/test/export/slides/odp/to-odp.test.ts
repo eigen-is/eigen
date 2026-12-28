@@ -65,6 +65,33 @@ test('two decks of the same slides are the same file', () => {
     expect(Buffer.from(deck()).equals(Buffer.from(deck()))).toBe(true);
 });
 
+// PowerPoint draws no background a slide states itself.
+test('a slide has its background from its master page, one for each background of the deck', () => {
+    const [blue, shout] = ['#224466', '#224466'.toUpperCase()].map((color) => ({ type: 'solid', color }) as const);
+    const zip = openZip(Buffer.from(writtenDeck([[], [], [], []], [], undefined, [blue, undefined, shout]).odp));
+    const [content, styles] = ['content.xml', 'styles.xml'].map((part) => parsed(zip.read(part)));
+    const fillOf = (root: XmlElement, page: XmlElement) => {
+        const name = odfAttr(page, 'draw:style-name');
+        const style = present(
+            all(root, 'style:style').find((style) => odfAttr(style, 'style:name') === name),
+            'the style',
+        );
+        return odfAttr(only(style, 'style:drawing-page-properties'), 'draw:fill-color');
+    };
+    const pages = all(content, 'draw:page');
+    expect(pages.map((page) => fillOf(content, page))).toEqual([undefined, undefined, undefined, undefined]);
+    const masters = new Map(
+        all(styles, 'style:master-page').map((master) => [odfAttr(master, 'style:name'), fillOf(styles, master)]),
+    );
+    expect(masters.size).toBe(2);
+    expect(pages.map((page) => masters.get(odfAttr(page, 'draw:master-page-name')))).toEqual([
+        '#224466',
+        '#ffffff',
+        '#224466',
+        '#ffffff',
+    ]);
+});
+
 describe('a shape', () => {
     test.each<[NewVectorElement, string]>([
         [{ type: 'rectangle', corners: 'straight' }, 'rectangle'],
@@ -79,6 +106,17 @@ describe('a shape', () => {
     ])('%o is known as %s', (kind, type) => {
         const { content } = written([{ ...AT, ...kind }]);
         expect(odfAttr(only(content, 'draw:enhanced-geometry'), 'draw:type')).toBe(type);
+    });
+
+    // Google Slides leaves out a shape with one of the arc commands in its path.
+    test.each<[string, NewVectorElement]>([
+        ['a diamond with curved corners', { type: 'diamond', corners: 'curved' }],
+        ['one that is a circle', { type: 'diamond', corners: 'round', width: 200 }],
+        ['a painted text box', { type: 'rectangle', autoFit: true, corners: 'curved', fill: solidFill('#ff0000') }],
+    ])('%s is a path of lines and curves', (_name, kind) => {
+        const { content } = written([{ ...AT, html: '<p>Hi</p>', ...kind }]);
+        const path = odfAttr(only(content, 'draw:enhanced-geometry'), 'draw:enhanced-path') ?? '';
+        expect(path.replace(/[^A-Z]/g, '')).toMatch(/^M(?:L?C+)+ZN$/);
     });
 
     test('with text keeps its size, where a text box grows with its words unless it is painted', () => {
@@ -135,6 +173,38 @@ describe('text', () => {
         ]);
         expect(xmlElements(inner).length).toBe(1);
         expect(xmlElements(box).map((child) => child.local)).toEqual(['list', 'p', 'enhanced-geometry']);
+    });
+
+    // LibreOffice adds the level's lengths to the paragraph's, and PowerPoint reads the paragraph's alone.
+    test('the text of a list is indented by its paragraph, and the level hangs the marker before it', () => {
+        const html = '<ul><li><p>a</p><ol><li><p>b</p><p>c</p></li></ol></li></ul><p>d</p>';
+        const { content } = written([{ ...AT, type: 'rectangle', fontSize: 40, html }]);
+        const lengths = (name: string, group: string, ...properties: OdfName[]) => {
+            const style = all(content, group).find((style) => odfAttr(style, 'style:name') === name);
+            const [stated] = xmlElements(present(style, name)).flatMap((child) =>
+                odfName(child) === 'style:paragraph-properties' ? [child] : all(child, 'style:list-level-properties'),
+            );
+            return properties.map((property) => odfAttr(stated, property));
+        };
+        const paragraphs = all(content, 'text:p').map((paragraph) =>
+            lengths(odfAttr(paragraph, 'text:style-name') ?? '', 'style:style', 'fo:margin-left', 'fo:text-indent'),
+        );
+        // A px is half a point, and a level is one and a half times the text.
+        expect(paragraphs).toEqual([
+            ['30pt', '0pt'],
+            ['60pt', '0pt'],
+            ['60pt', '0pt'],
+            ['0pt', '0pt'],
+        ]);
+        const hangs = all(content, 'text:list').map((list) =>
+            lengths(
+                odfAttr(list, 'text:style-name') ?? '',
+                'text:list-style',
+                'text:space-before',
+                'text:min-label-width',
+            ),
+        );
+        expect(hangs.map(([before, width]) => before === `-${width}`)).toEqual([true, true]);
     });
 
     test('a bullet is a character every font has, in the color and the size of its text', () => {

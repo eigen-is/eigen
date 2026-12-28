@@ -65,9 +65,6 @@ export function borderValue({ sz, color }: { sz: number; color: string }): strin
     return `${pt(sz / 8)} solid #${color}`;
 }
 
-// How far left of its text a quoted paragraph starts, as its bar and the space beside it stand inside the margin.
-export const barInset = (quotes: number) => (quotes > 0 ? QUOTE_LOOK.indent : 0);
-
 // The style a paragraph, or a heading of the level, takes where it stands.
 function namedStyle(context: Context, level: number | undefined): NamedStyle {
     const { quotes, cell } = context;
@@ -109,7 +106,7 @@ const QUOTE_AFTER = twips(cssPt(boxSide(proseValue('.eigen-prose blockquote p', 
 // their own, which the reader knows by name.
 function quoteStyle(depth: number, level: number | undefined, normal: NormalStyle): NamedStyle {
     const name = `Quotations${depth > 1 ? ` ${depth}` : ''}`;
-    const bar = { left: (depth - 1) * QUOTE_LOOK.indent, bar: true } as const;
+    const bar = { left: depth * QUOTE_LOOK.indent, bar: true } as const;
     const text = { color: `#${QUOTE_LOOK.color}`, italic: QUOTE_LOOK.italic };
     if (level === undefined) return { name, parent: 'Standard', look: { before: 0, after: QUOTE_AFTER, ...bar }, text };
     const heading = headingStyle(level, normal);
@@ -142,7 +139,7 @@ export function paragraphStyle(
             after: below,
         }),
         // In a list the level places the text, but for a quote in it.
-        ...(list && indent !== list.text && { left: indent - barInset(quotes) }),
+        ...(list && indent !== list.text && { left: indent }),
         ...own,
     };
     const properties = paragraphPropertiesXml(look);

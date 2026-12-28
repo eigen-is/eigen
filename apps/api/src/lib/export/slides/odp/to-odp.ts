@@ -1,6 +1,6 @@
 // The odp writer's entry: a deck's scene to the bytes of an OpenDocument presentation, run in the transform process.
-// Each frame is a page of drawings on one white master page. What a drawing can't show is counted through the loss
-// counter the caller passes. Gradients and picture backgrounds are not written yet.
+// Each frame is a page of drawings on the master page of its background. What a drawing can't show is counted through
+// the loss counter the caller passes. Gradients and picture backgrounds are not written yet.
 
 import { ODP_MIME } from '@workspace/lib/constants/mime';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
@@ -16,7 +16,7 @@ import { fontFacesXml } from '../../../odf/text';
 import type { PackageMedia } from '../../export-image';
 import { packageImages } from '../../export-image';
 import type { Deck } from './package';
-import { masterXml, pageXml } from './package';
+import { mastersXml, pageXml } from './package';
 
 const PREFIXES: OdfPrefix[] = ['draw', 'fo', 'loext', 'office', 'presentation', 'style', 'svg', 'text', 'xlink'];
 
@@ -34,6 +34,7 @@ export function writeOdp(
         fonts: new Set(),
         images: packageImages(media, 'Pictures'),
         charts: [],
+        masters: new Map(),
         byId: new Map(scene.elements.map((el) => [el.id, el])),
         lost,
     };
@@ -49,7 +50,7 @@ export function writeOdp(
         styles: odfRoot(
             'document-styles',
             PREFIXES,
-            `<office:styles>${strokeResourcesXml()}</office:styles>${masterXml(slideWidth, SLIDE_SIZES[slideSize].height * deck.scale)}`,
+            `<office:styles>${strokeResourcesXml()}</office:styles>${mastersXml(slideWidth, SLIDE_SIZES[slideSize].height * deck.scale, deck.masters)}`,
         ),
         settings: {},
         files: [...deck.images.files, ...deck.charts],

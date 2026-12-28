@@ -72,8 +72,8 @@ describe('a formula both ways', () => {
     });
 });
 
-// Every name Excel has comes back as itself, or the formula is not written: the names LibreOffice 26.8 answered
-// #NAME? to in each spelling a file could give them.
+// Every name Excel has comes back as itself or as the older name of the same function, or the formula is not written:
+// the names LibreOffice 26.8 answered #NAME? to in each spelling a file could give them.
 describe('the names of functions', () => {
     const names = [...EXCEL_2007_FUNCTIONS, ...EXCEL_FUTURE_FUNCTIONS];
     const spelled = names.map((name): [string, string | null] => [name, file(`=${name}(1)`)]);
@@ -84,10 +84,22 @@ describe('the names of functions', () => {
         expect(lacking).toEqual(expect.arrayContaining(['ANCHORARRAY', 'LAMBDA', 'MAP', 'REGEXTEST', 'SINGLE']));
     });
 
-    test('every other name reads back as itself, and no two are one', () => {
+    test('every other name reads back as itself or as its older name, and no other two are one', () => {
         const texts = spelled.flatMap(([name, text]) => (text === null ? [] : [{ name, text }]));
-        for (const { name, text } of texts) expect(bar(text)).toBe(`=${name}(1)`);
-        expect(new Set(texts.map(({ text }) => text)).size).toBe(texts.length);
+        const renamed = texts.filter(({ name, text }) => bar(text) !== `=${name}(1)`);
+        expect(renamed).toHaveLength(34);
+        // The older name is written as the newer one is, and reads back as itself.
+        for (const { text } of renamed) expect(file(bar(text))).toBe(text);
+        expect(new Set(texts.map(({ text }) => text)).size).toBe(texts.length - renamed.length);
+    });
+
+    test('a function this engine computes reads back as one it computes', () => {
+        const back = [...FUNCTIONS.keys()].flatMap((name) => {
+            const text = file(`=${name}(1)`);
+            return text === null ? [] : [bar(text).slice(1, -'(1)'.length)];
+        });
+        expect(back.length).toBeGreaterThan(200);
+        expect(back.filter((name) => !FUNCTIONS.has(name))).toEqual([]);
     });
 
     test.each([
@@ -100,7 +112,12 @@ describe('the names of functions', () => {
         ['CEILING', 'COM.MICROSOFT.CEILING'],
         ['CEILING.MATH', 'COM.MICROSOFT.CEILING.MATH'],
         ['FLOOR', 'COM.MICROSOFT.FLOOR'],
-        ['STDEV.S', 'COM.MICROSOFT.STDEV.S'],
+        ['STDEV.S', 'STDEV'],
+        ['STDEV', 'STDEV'],
+        ['VAR.P', 'VARP'],
+        ['F.DIST.RT', 'LEGACY.FDIST'],
+        ['NORM.S.DIST', 'COM.MICROSOFT.NORM.S.DIST'],
+        ['RANK.AVG', 'COM.MICROSOFT.RANK.AVG'],
         ['NETWORKDAYS.INTL', 'COM.MICROSOFT.NETWORKDAYS.INTL'],
         ['IFNA', 'IFNA'],
         ['DAYS', 'DAYS'],

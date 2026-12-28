@@ -9,7 +9,7 @@ import { BLOCK_MARGINS, LIST_LEVEL, proseTwips, untypedListType } from '../../..
 import { NUMBER_FORMATS, pt } from '../../../odf/odf';
 import type { Block, Context } from './paragraphs';
 import { blocksOf } from './paragraphs';
-import { barInset, paragraphStyle } from './styles';
+import { paragraphStyle } from './styles';
 
 // A list style defines ten levels; a list nested deeper indents no further.
 const LEVELS = 10;
@@ -76,11 +76,11 @@ export function listOf(node: JSONContent, context: Context): Block[] {
 }
 
 // `base` is where the first level's label starts, in twips. No type is a bullet.
-function listStyle({ pkg, quotes }: Context, type: string | undefined, base: number): string {
+function listStyle({ pkg }: Context, type: string | undefined, base: number): string {
     const levels = Array.from({ length: LEVELS }, (_, index) => {
         const level = index + 1;
         const text = base + LIST_LEVEL * level;
-        const alignment = `<style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="${pt(twipsToPt(text))}" fo:margin-left="${pt(twipsToPt(text - barInset(quotes)))}" fo:text-indent="${pt(-twipsToPt(LIST_LEVEL))}"/>`;
+        const alignment = `<style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="${pt(twipsToPt(text))}" fo:margin-left="${pt(twipsToPt(text))}" fo:text-indent="${pt(-twipsToPt(LIST_LEVEL))}"/>`;
         const properties = `<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">${alignment}</style:list-level-properties>`;
         return type === undefined
             ? `<text:list-level-style-bullet text:level="${level}" text:bullet-char="•">${properties}</text:list-level-style-bullet>`
