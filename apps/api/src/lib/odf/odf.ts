@@ -7,7 +7,16 @@ import { hexChannels, isHexColor } from '@workspace/lib/constants/colors';
 import type { Budget } from '../core/budget';
 import { budget } from '../core/budget';
 import type { XmlElement } from '../core/xml';
-import { xmlChild, xmlChildren, xmlElements, xmlText } from '../core/xml';
+import { parseXml, xmlChild, xmlChildren, xmlElements, xmlText } from '../core/xml';
+
+// The most on one element of 2,582 real files is 54. Past 128 the engine lists an element's attributes anew for each look
+// at one, which would cost far more than odfAttr charges.
+const MAX_ATTRIBUTES = 128;
+
+// Parses a part of an OpenDocument file, and refuses one with an element of more attributes as a damaged one.
+export function parseOdf(data: Uint8Array): XmlElement | null {
+    return parseXml(data, { maxAttributes: MAX_ATTRIBUTES });
+}
 
 const OASIS = 'urn:oasis:names:tc:opendocument:xmlns:';
 

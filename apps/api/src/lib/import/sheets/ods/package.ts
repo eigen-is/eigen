@@ -5,8 +5,7 @@
 
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
-import { parseXml } from '../../../core/xml';
-import { odfElements, odfName } from '../../../odf/odf';
+import { odfElements, odfName, parseOdf } from '../../../odf/odf';
 import { IMPORT_MESSAGES } from '../../messages';
 import type { ReadBudget } from '../batches';
 import { BATCH_BYTES, LESS_THAN, MAX_BATCH_BYTES, NAME_ENDS, rootStart, SLASH, skipPast, startTag } from '../batches';
@@ -25,10 +24,10 @@ export function readContent(part: Uint8Array, budget: ReadBudget): OdsContent {
     const cut = cutRows(text);
     const rest = cut && restOf(text, cut.runs);
     if (rest) budget.chargeWhole(rest);
-    const root = (rest && parseXml(rest)) ?? undefined;
+    const root = (rest && parseOdf(rest)) ?? undefined;
     if (!cut || !root || namesSpacesInside(root)) {
         budget.chargeWhole(text);
-        return { root: parseXml(text) ?? undefined, rowsAt: (element) => (isRow(element) ? [element] : []) };
+        return { root: parseOdf(text) ?? undefined, rowsAt: (element) => (isRow(element) ? [element] : []) };
     }
     budget.elements.charge(cut.elements);
     const batches = batchesOf(cut.runs, Math.max(BATCH_BYTES, cut.wrapper.length));
@@ -39,7 +38,7 @@ export function readContent(part: Uint8Array, budget: ReadBudget): OdsContent {
             // may be as long as the batch.
             budget.elements.charge(cut.wrapper.length + batch.pieces.length);
             const pieces = batch.pieces.flatMap(({ start, end }) => [OPEN, text.subarray(start, end), CLOSE]);
-            const whole = parseXml(Buffer.concat([cut.wrapper, ...pieces, cut.closing]));
+            const whole = parseOdf(Buffer.concat([cut.wrapper, ...pieces, cut.closing]));
             parsed = { batch, runs: whole ? odfElements(whole) : [] };
         }
         return parsed.runs;

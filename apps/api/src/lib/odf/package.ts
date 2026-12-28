@@ -7,13 +7,12 @@ import { escapeXml } from '@workspace/lib/xml';
 import { ApiError } from '../core/errors';
 import { IMAGE_MIME_BY_EXTENSION } from '../core/image-types';
 import type { XmlElement } from '../core/xml';
-import { parseXml } from '../core/xml';
 import type { XmlPackage } from '../core/xml-package';
 import { openXmlPackage, optional } from '../core/xml-package';
 import type { ZipWriteEntry } from '../core/zip';
 import { writeZip } from '../core/zip';
 import type { OdfPrefix } from './odf';
-import { namespaceDeclarations, odfAttr, odfChild, odfChildren, startOdfWork } from './odf';
+import { namespaceDeclarations, odfAttr, odfChild, odfChildren, parseOdf, startOdfWork } from './odf';
 
 const XML_DECLARATION = '<?xml version="1.0" encoding="UTF-8"?>\n';
 
@@ -59,7 +58,7 @@ type PackageMessages = { passwordProtected: string; tooLarge: string };
 // `work` is the most the read may do, in the units odfWork counts.
 export function openPackage(bytes: Uint8Array, mimetype: string, messages: PackageMessages, work: number): OdfPackage {
     startOdfWork(work, messages.tooLarge);
-    const pkg = openXmlPackage(bytes, parseXml, messages.tooLarge);
+    const pkg = openXmlPackage(bytes, parseOdf, messages.tooLarge);
     const manifest = optional(() => pkg.part('META-INF/manifest.xml'));
     const entries = manifest ? odfChildren(manifest, 'manifest:file-entry') : [];
     if (

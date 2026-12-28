@@ -165,7 +165,7 @@ describe('rows cut out of the bytes', () => {
     });
 
     test('the attributes the file starts with are charged for each batch, which parses them again', () => {
-        const start = Array.from({ length: 1000 }, (_, index) => ` xmlns:n${index}="urn:n"`).join('');
+        const start = ` xmlns:n="urn:${'n'.repeat(15_000)}"`;
         const rows = row(cell('', 'x'.repeat(BATCH_BYTES / 2))).repeat(16);
         const xml = contentXml(table(rows)).replace('<office:document-content', `$&${start}`);
         const spent = (content: string) => {
@@ -177,6 +177,17 @@ describe('rows cut out of the bytes', () => {
         };
         // Sixteen rows of half a batch take at least eight batches.
         expect(spent(xml) - spent(contentXml(table(rows)))).toBeGreaterThan(8 * start.length);
+    });
+
+    test.each([
+        ['a column', (wide: string) => table(`<table:table-column ${wide}/>${row('')}`)],
+        ['a row', (wide: string) => table(row('', wide))],
+        ['a row of a file that is not cut', (wide: string) => table(row('', wide), 'T', ' xmlns:x="urn:x"')],
+    ])('%s of far more attributes than any real one has is refused', (_name, body) => {
+        const read = (count: number) =>
+            rowNames(contentXml(body(Array.from({ length: count }, (_, index) => `table:a${index}=""`).join(' '))));
+        expect(read(128)).toEqual([[undefined]]);
+        expect(() => read(129)).toThrow('Too many attributes');
     });
 
     test('a row longer than a batch may be is refused', () => {

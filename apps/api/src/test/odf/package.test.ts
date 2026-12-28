@@ -65,6 +65,15 @@ describe('opening a file', () => {
     });
 });
 
+test('a part with an element of far more attributes than any real one has is refused', () => {
+    const contentOf = (count: number) => {
+        const attributes = Array.from({ length: count }, (_, index) => ` draw:a${index}=""`).join('');
+        return open(buildOdt({ body: `<draw:marker${attributes}/>` })).part('content.xml');
+    };
+    expect(contentOf(128)?.local).toBe('document-content');
+    expect(() => contentOf(129)).toThrow('Too many attributes');
+});
+
 test('a read has the work it was opened with, its manifest counted', () => {
     const manifest = '<manifest:file-entry manifest:full-path="a"/>'.repeat(1000);
     expect(open(buildOdt({ manifest })).part('content.xml')?.local).toBe('document-content');
