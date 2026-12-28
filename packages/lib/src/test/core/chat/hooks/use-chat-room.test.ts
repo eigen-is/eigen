@@ -227,6 +227,24 @@ test('messages and files that fail to load hand on why, and files that did load 
     await unmount();
 });
 
+test('a later read that fails keeps the messages and files there are, and names no error', async () => {
+    answerPostsWith(200);
+    const { room, queryClient, unmount } = await renderRoom();
+    const messages = chatKeys.messages('owner-1', 'm1', 'chat-1');
+    const files = driveKeys.folder('owner-1', 'm1', 'chat-1');
+    await waitUntil(() => room().messagesError !== null, 'the first read to fail');
+    await act(async () => queryClient.setQueryData(messages, { pages: [[]], pageParams: [undefined] }));
+    await act(async () => {
+        await queryClient.refetchQueries({ queryKey: messages });
+        await queryClient.refetchQueries({ queryKey: files });
+    });
+    expect([messages, files].map((key) => queryClient.getQueryState(key)?.status)).toEqual(['error', 'error']);
+    // One more render, which reads both as they are now.
+    await act(async () => room().addDriveAttachments([report]));
+    expect([room().messagesError, room().filesError]).toEqual([null, null]);
+    await unmount();
+});
+
 test('a post that succeeds leaves the drive attachments gone', async () => {
     answerPostsWith(200);
     const { room, unmount } = await renderRoom();

@@ -1,12 +1,12 @@
-// The New chat wizard keeps the dialog contract on its second step, where Create makes the chat. It opens on the
-// people field, and its second step on the name, selected. A person typed but not added counts as a change and is
-// added by Next, and the user's own address says why it can't be added. A name another chat there has is said under
-// the name, which gets the focus. It lists each picked person with an × that
-// removes them, and with a team picked it shows the team, by its picture, with an × of its own. A screen reader hears each × by what it
-// removes, never a row of bare "Remove"s, and a click removes only that one. A mouse user sees each × on hover only,
-// and Tab reaches and shows it. The Location bar of the second step is a button that opens the folder browser, and a
-// chat made after that goes into the folder it shows. A typed address that is one of the user's contacts names the
-// chat by the contact's name. Every opening starts clean, and with the people its caller names.
+// The New chat wizard keeps the dialog contract on its second step, where Create makes the chat. It opens on the people
+// field, and its second step on the name, selected. A person typed but not added counts as a change and is added by
+// Next, and the user's own address says why it can't be added. A name another chat there has is said under the name,
+// which gets the focus. It lists each picked person with an × that removes them, and with a team picked it shows the
+// team, by its picture, with an × of its own. A screen reader hears each × by what it removes, never a row of bare
+// "Remove"s, and a click removes only that one. A mouse user sees each × on hover only, and Tab reaches and shows it.
+// The Location bar of the second step is a button that opens the folder browser, and a chat made after that goes into
+// the folder it shows. A typed address that is one of the user's contacts names the chat by the contact's name. Every
+// opening starts clean, and with the people its caller names.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { ChatMatch } from '@workspace/lib/types/chat';
 import type { Contact } from '@workspace/lib/types/contact';
