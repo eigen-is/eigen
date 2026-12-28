@@ -37,7 +37,6 @@ afterAll(() => rmSync(TEST_DIR, { recursive: true, force: true }));
 describe('S3 requests retry a throttled answer', () => {
     test.each([
         ['a HEAD', 'finds the object', () => storage.exists('image.png'), true, () => fake.heads.get(key)],
-        ['a stat', 'reads the size', () => storage.size('image.png'), BYTES.length, () => fake.heads.get(key)],
         [
             'a GET',
             'reads the whole body',
@@ -64,7 +63,6 @@ describe('S3 requests retry a throttled answer', () => {
 
     test.each([
         ['HEADs', () => storage.exists('image.png'), () => fake.heads.get(key)],
-        ['stats', () => storage.size('image.png'), () => fake.heads.get(key)],
         ['GETs', () => readStorageFile(storage.read('image.png')), () => fake.gets.get(key)],
         ['copies', () => storage.copy('image.png', 'copy.png'), () => fake.copies.length],
     ])(

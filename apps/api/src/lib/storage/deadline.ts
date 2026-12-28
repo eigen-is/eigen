@@ -53,7 +53,7 @@ export function withStorageDeadline<T>(
     ]).finally(() => clearTimeout(timer));
 }
 
-// One wait before each retry, so a read gets one attempt more than there are waits.
+// One wait before each retry, so a request gets one attempt more than there are waits.
 const RETRY_WAITS_MS: readonly number[] = [200, 800];
 
 // Bun's S3Client reports a HEAD's 5xx and 403 alike as UnknownError, as a HEAD has no body: both are retried.
@@ -67,7 +67,7 @@ const TRANSIENT_S3_CODES = new Set([
     'ConnectionClosed',
 ]);
 
-// Bun's S3Client never retries a read, while a provider that sheds load answers the same request a second later. A
+// Bun's S3Client never retries one of these requests, while a provider that sheds load answers the same request a second later. A
 // wait stops at the signal, and the last failure is what the caller sees.
 async function retryStorageRequest<T>(
     op: string,

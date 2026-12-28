@@ -496,14 +496,7 @@ export class S3Storage implements StorageBackend {
     }
 
     public async exists(key: string): Promise<boolean> {
-        // A missing object resolves false; a throw is the provider failing. 503 is the shape the
-        // create (rollback) and open (1013 close) paths speak, so the outage reads as one and not as a 500.
-        try {
-            return await storageRequest('exists', key, () => this.read(key).exists());
-        } catch (error) {
-            console.error(`S3 exists probe failed for ${key}:`, error);
-            throw storageUnavailable(error);
-        }
+        return (await this.size(key)) !== null;
     }
 
     // Every key under the prefix, relative to it.
@@ -522,11 +515,13 @@ export class S3Storage implements StorageBackend {
     }
 
     public async size(key: string): Promise<number | null> {
-        // A missing object is null, like LocalStorage; any other failure is the provider failing, as in exists().
+        // A missing object is null; any other failure is the provider failing. 503 is the shape the create (rollback)
+        // and open (1013 close) paths speak, so the outage reads as one and not as a 500.
         try {
             return (await storageRequest('size', key, () => this.read(key).stat())).size;
         } catch (error) {
             if (errnoOf(error) === 'NoSuchKey') return null;
+            console.error(`S3 size probe failed for ${key}:`, error);
             throw storageUnavailable(error);
         }
     }
