@@ -197,7 +197,7 @@ A copy carries every row and column of the range, hidden ones included, as Excel
 
 ## A merge is worked in at its first cell
 
-A merge holds its text, look and link in its first cell, and the cells it covers show nothing. A drag up from B2 to A1 leaves the selection's focus on B2, though, and so does a peer's merge over a selected B2. So the focus is only where a range stretches from (`focusOf`), and everything that opens, shows or writes "the selected cell" asks `activeCell` (`state/modules/selection.ts`), which answers the merge's first cell: typing, the formula bar, a link, a comment, a tick box. The focus itself stays, or Shift on a column header under a merged title would stretch from the title's first column.
+A merge holds its text, look and link in its first cell, and the cells it covers show nothing. A drag up from B2 to A1 leaves the selection's focus on B2, though, and so does a peer's merge over a selected B2. So the focus is only where a range stretches from (`focusOf`), and everything that opens, shows or writes "the selected cell" asks `activeCell` (`state/modules/selection.ts`), which answers the merge's first cell: typing, the formula bar, a link, a comment, a tick box, Auto SUM, and ⌘ with an arrow. The focus itself stays, or Shift on a column header under a merged title would stretch from the title's first column.
 
 ## Home, End and the page keys follow Google Sheets
 

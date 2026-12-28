@@ -22,7 +22,7 @@ import { openCellEditor } from '../modules/cell-editor';
 import { getCellDataValidation, placeListAnchor } from '../modules/data-validation';
 import { freezeOf } from '../modules/freeze';
 import { lineAt, lineEdges } from '../modules/location';
-import { activeCell, normalizeSelection, selectAll } from '../modules/selection';
+import { activeCell, focusOf, normalizeSelection, selectAll } from '../modules/selection';
 import { extendFocusTo, focusCell, moveHighlightCell, moveHighlightRange } from '../modules/selection-move';
 import type { Apply } from '../session';
 import { fill } from '../writers/blocks';
@@ -109,11 +109,13 @@ function handleControlPlusArrowKey(ctx: Context, e: KeyboardEvent) {
     if (ctx.editingCellPosition.length > 0) return;
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const last = ctx.selections?.at(-1);
-    if (!sheet || ctx.visibledatarow.length === 0 || last?.row_focus == null || last.column_focus == null) return;
+    const cell = activeCell(ctx);
+    if (!sheet || ctx.visibledatarow.length === 0 || !last || !cell) return;
     const [direction, step] = arrowStep(e.key);
     const vertical = direction === 'down';
     const [first, end] = vertical ? last.row : last.column;
-    const across = vertical ? last.column_focus : last.row_focus;
+    const { row, column } = e.shiftKey ? focusOf(last) : cell;
+    const across = vertical ? column : row;
     const count = (vertical ? ctx.visibledatarow : ctx.visibledatacolumn).length;
     const value = (line: number) => (vertical ? sheet.value(line, across) : sheet.value(across, line));
     let line = step < 0 ? first - 1 : end + 1;
@@ -126,7 +128,6 @@ function handleControlPlusArrowKey(ctx: Context, e: KeyboardEvent) {
         return;
     }
     // A move out of a merge counts its steps from the merge's last line, or from its first one back.
-    const { row_focus: row, column_focus: column } = last;
     const [top, left, bottom, right] = sheet.merge(row, column) ?? [row, column, row, column];
     const [from, to] = vertical ? [top, bottom] : [left, right];
     moveHighlightCell(ctx, direction, line - (step < 0 ? from : to));
@@ -145,8 +146,8 @@ function shownLine(edges: number[], from: number, step: 1 | -1) {
 // Home and End move as in Google Sheets. Google's Shift+Home and Shift+End do nothing, so with Shift each grows the
 // range there as in Excel.
 function handleHomeEnd(ctx: Context, e: KeyboardEvent) {
-    const row = ctx.selections?.at(-1)?.row_focus;
-    if (row == null) return;
+    const cell = activeCell(ctx);
+    if (!cell) return;
     const rows = ctx.visibledatarow;
     const columns = ctx.visibledatacolumn;
     const freeze = freezeOf(ctx);
@@ -156,7 +157,7 @@ function handleHomeEnd(ctx: Context, e: KeyboardEvent) {
         : shownLine(columns, freeze?.columns?.boundary ?? 0, 1);
     const whole = e.ctrlKey || e.metaKey;
     const toRow = !whole
-        ? row
+        ? cell.row
         : end
           ? shownLine(rows, rows.length - 1, -1)
           : shownLine(rows, freeze?.rows?.boundary ?? 0, 1);
@@ -171,11 +172,12 @@ function handleHomeEnd(ctx: Context, e: KeyboardEvent) {
 // view cannot scroll further it goes to the grid's last row or its first past the frozen ones, as in Excel.
 function handlePage(ctx: Context, e: KeyboardEvent) {
     const last = ctx.selections?.at(-1);
-    if (last?.row_focus == null || last.column_focus == null) return;
+    const cell = activeCell(ctx);
+    if (!last || !cell) return;
     const rows = ctx.visibledatarow;
     const frozen = freezeOf(ctx)?.rows;
     const [start, end] = last.row;
-    const from = !e.shiftKey ? last.row_focus : last.row_focus === start ? end : start;
+    const from = !e.shiftKey ? cell.row : focusOf(last).row === start ? end : start;
     const down = e.key === 'PageDown';
     const band = frozen?.pos ?? 0;
     const screen = ctx.cellmainHeight - band;
@@ -195,7 +197,7 @@ function handlePage(ctx: Context, e: KeyboardEvent) {
                 : first
             : Math.min(Math.max(shownLine(rows, from + passed, down ? 1 : -1), first), lastShown);
     if (e.shiftKey) extendFocusTo(ctx, { row: to });
-    else focusCell(ctx, to, last.column_focus);
+    else focusCell(ctx, to, cell.column);
     ctx.scrollRequest = { ...ctx.scrollRequest, top: scroll };
 }
 

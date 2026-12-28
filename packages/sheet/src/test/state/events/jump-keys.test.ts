@@ -59,6 +59,20 @@ test.each<[string, [number, number], string]>([
     expect(selected(ctx)).toBe(to);
 });
 
+// B2:C3 is merged and was dragged from C3. The values beside its first cell stop the jump, those in row 3 and column C
+// don't.
+test.each<[string, KeyboardEventInit, string]>([
+    ['ArrowDown', { metaKey: true }, 'B7'],
+    ['ArrowRight', { metaKey: true }, 'F2'],
+    ['End', {}, 'Z2'],
+    ['PageDown', {}, 'B12'],
+])('%s starts from the first cell of a merge that covers the focus', (key, init, to) => {
+    const { ctx, input } = grid({ cells: { B7: 'x', C9: 'y', F2: 'x', E3: 'y' }, merges: ['B2:C3'] }, [2, 2]);
+    ctx.selections = [{ row: [1, 2], column: [1, 2], row_focus: 2, column_focus: 2 }];
+    press(ctx, input, key, init);
+    expect(selected(ctx)).toBe(to);
+});
+
 describe('Home and End', () => {
     test('Home moves to the first column of the row and End to the last, on a read-only grid, opening nothing', () => {
         const { ctx, input } = grid({}, [2, 3]);
