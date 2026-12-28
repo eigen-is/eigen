@@ -1,8 +1,9 @@
-// The odt reader's walk through a flow of blocks: the body, a table cell or a text box. Each paragraph, heading, list
-// and table becomes a block, and what only wraps blocks, such as a section, is read through. A list keeps the nesting
-// the file gives it, and goes on in the list before it where the file says that it continues.
+// The odt reader's walk through a flow of blocks: the body, a header, a table cell or a text box. Each paragraph,
+// heading, list and table becomes a block, and what only wraps blocks, such as a section, is read through. A list keeps
+// the nesting the file gives it, and goes on in the list before it where the file says that it continues.
 
 import type { JSONContent } from '@tiptap/core';
+import type { PageSetup } from '@workspace/lib/docs/eigendoc';
 import { isFigureFrameNode } from '@workspace/lib/docs/eigendoc';
 import type { Budget } from '../../../core/budget';
 import { ApiError } from '../../../core/errors';
@@ -20,7 +21,7 @@ import { assembleBlocks, placeTable, quoteBlock } from './assemble';
 import { readDrawing } from './drawings';
 import type { ListCounts } from './numbering';
 import { readListLevel, startOf } from './numbering';
-import { readInlines } from './runs';
+import { FIELDS, readInlines } from './runs';
 import type { Normal, Place, Role } from './styles';
 import { formatAttrs, isBodySized, paragraphRole, textAlignOf, textLook } from './styles';
 import { marginOf, readTable } from './tables';
@@ -31,6 +32,7 @@ export type Reader = {
     files: MediaFiles;
     counts: ListCounts;
     normal: Normal;
+    page: PageSetup;
     // The text column's width.
     columnPx: number;
     // Charged for what a repeated column, cell or row adds to the doc, before it is made.
@@ -39,8 +41,15 @@ export type Reader = {
     lost: LossCounter['lost'];
 };
 
-// The tables and the flows of any kind around a flow, and the width in px and the fill of the cell that holds it.
-export type Scope = { tables: number; flows: number; room: number | undefined; fill?: string };
+// Whether a flow is the document's or a header's or footer's, the tables and the flows of any kind around it, and the
+// width in px and the fill of the cell that holds it.
+export type Scope = {
+    story: 'body' | 'band';
+    tables: number;
+    flows: number;
+    room: number | undefined;
+    fill?: string;
+};
 
 // Each flow hands its blocks to the one around it, so every level costs a file its whole length again. Real files stop
 // at 10.
@@ -120,7 +129,7 @@ function readParagraph(reader: Reader, element: XmlElement, into: Block[], scope
     const chain = reader.styles.chain('paragraph', odfAttr(element, 'text:style-name'));
     if (chain.property('style:text-properties', 'text:display') === 'none') return;
     const { normal } = reader;
-    const pieces = readText(element, reader.styles);
+    const pieces = readText(element, reader.styles, 'collapsed', FIELDS);
     const stated = paragraphRole(element, chain);
     // In a list it is the structure of the document, whatever its size.
     const inList = place.edge !== 0;
@@ -149,13 +158,14 @@ function readParagraph(reader: Reader, element: XmlElement, into: Block[], scope
     }
 }
 
-// A figure or a chart alone in its paragraph stands where the paragraph's text would.
+// A figure or a chart alone in its paragraph stands where the paragraph's text would, but for one with a side of its
+// own.
 function figureParagraph(inlines: JSONContent[], textAlign: string | null): JSONContent {
     const alignment = textAlign === 'center' || textAlign === 'right' ? textAlign : 'left';
     return {
         type: 'paragraph',
         content: inlines.map((node) =>
-            isFigureFrameNode(node.type) ? { ...node, attrs: { ...node.attrs, alignment } } : node,
+            isFigureFrameNode(node.type) ? { ...node, attrs: { alignment, ...node.attrs } } : node,
         ),
     };
 }
