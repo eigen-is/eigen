@@ -9,6 +9,7 @@ import type { NormalStyle } from '@workspace/lib/docs/eigendoc';
 import { DEFAULT_PAGE_SETUP, pageColumnWidth, pageTwips } from '@workspace/lib/docs/eigendoc';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
 import { CODE_LOOK } from '../../../document/looks';
+import { codeHighlighter } from '../../../document/lowlight';
 import type { LossCounter } from '../../../document/transform/protocol';
 import type { OdfPrefix } from '../../../odf/odf';
 import { odfRoot, writePackage } from '../../../odf/package';
@@ -20,7 +21,7 @@ import type { Context } from './paragraphs';
 import { flowXml } from './paragraphs';
 import { commonStylesXml, pageLayoutXml } from './styles';
 
-const PREFIXES: OdfPrefix[] = ['draw', 'fo', 'office', 'style', 'svg', 'table', 'text', 'xlink'];
+const PREFIXES: OdfPrefix[] = ['draw', 'fo', 'loext', 'office', 'style', 'svg', 'table', 'text', 'xlink'];
 
 // LibreOffice adds up two spacings that meet, where Eigen takes the larger, and hangs a border inside the margin, where
 // Word hangs it outside. The rest is what a new document of its own has: once a file states one setting, it lays the
@@ -67,7 +68,18 @@ export function writeOdt(
     const images = packageImages(media, 'Pictures');
     const automatic = stylePool();
     const flow: Context = {
-        pkg: { normal, automatic, fonts: new Set(), quoteStyles: new Map(), images, charts: [], publicOrigin, lost },
+        pkg: {
+            normal,
+            automatic,
+            fonts: new Set(),
+            ownStyles: new Map(),
+            pageBreak: false,
+            highlight: codeHighlighter(),
+            images,
+            charts: [],
+            publicOrigin,
+            lost,
+        },
         column: pageColumnWidth(pageTwips(DEFAULT_PAGE_SETUP)),
         indent: 0,
         quotes: 0,
@@ -87,7 +99,7 @@ export function writeOdt(
         styles: odfRoot(
             'document-styles',
             PREFIXES,
-            `${fonts}<office:styles>${commonStylesXml(normal, flow.pkg.quoteStyles)}</office:styles>${pageLayoutXml(DEFAULT_PAGE_SETUP)}`,
+            `${fonts}<office:styles>${commonStylesXml(normal, flow.pkg.ownStyles)}</office:styles>${pageLayoutXml(DEFAULT_PAGE_SETUP)}`,
         ),
         settings: SETTINGS,
         files: [...images.files, ...flow.pkg.charts],

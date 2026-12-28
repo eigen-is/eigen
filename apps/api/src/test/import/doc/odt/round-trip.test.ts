@@ -36,6 +36,18 @@ const p = (...content: (string | JSONContent)[]): JSONContent => ({
     type: 'paragraph',
     content: content.map((item) => (typeof item === 'string' ? text(item) : item)),
 });
+const code = (value: string, language: string | null): JSONContent => ({
+    type: 'codeBlock',
+    attrs: { language },
+    content: value ? [text(value)] : [],
+});
+const tasks = (...content: JSONContent[]): JSONContent => ({ type: 'taskList', content });
+const task = (checked: boolean, ...content: JSONContent[]): JSONContent => ({
+    type: 'taskItem',
+    attrs: { checked },
+    content,
+});
+const BREAK: JSONContent = { type: 'pageBreak' };
 const formatted = (attrs: JSONContent['attrs'], value: string): JSONContent => ({ ...p(value), attrs });
 const h = (level: number, ...content: JSONContent[]): JSONContent => ({ type: 'heading', attrs: { level }, content });
 const li = (...content: JSONContent[]): JSONContent => ({ type: 'listItem', content });
@@ -146,6 +158,71 @@ test.each<[string, JSONContent[]]>([
             ul(li(formatted({ lineSpacing: 2 }, 'a'), formatted({ indentLeft: 20 }, 'b'))),
             quote(formatted({ lineSpacing: 1 }, 'c')),
             table([td(formatted({ lineSpacing: 3, indentLeft: 12 }, 'd'))]),
+        ],
+    ],
+    [
+        'code blocks, touching, with a language, in a list and in a quote',
+        [
+            code('let a = 1;\n\n\tlet  b;\n// end', 'javascript'),
+            code('x\ny', null),
+            code('', null),
+            code('no\nlanguage', null),
+            ul(li(p('a'), code('b', 'css'), p('c'))),
+            quote(p('a'), code('b\n c', 'css')),
+        ],
+    ],
+    [
+        'tasks, nested, in a cell and beside other lists',
+        [
+            tasks(
+                task(true, p('done ', text('bold', 'bold')), p('more')),
+                task(false, p('open'), tasks(task(true, p('in')))),
+            ),
+            ul(li(p('a'), tasks(task(false, p('b')), task(true, { type: 'paragraph' })))),
+            tasks(task(true, p('a'), ul(li(p('b'))))),
+            table([td(tasks(task(false, p('a'))), p('b')), td(tasks(task(true, p('a'))))]),
+        ],
+    ],
+    [
+        'page breaks before every kind of block',
+        [
+            p('a'),
+            BREAK,
+            p('b'),
+            BREAK,
+            h(1, text('c')),
+            BREAK,
+            quote(p('d'), BREAK, p('e')),
+            BREAK,
+            code('f { }', 'css'),
+            BREAK,
+            { type: 'horizontalRule' },
+            BREAK,
+            ul(li(p('g'), BREAK), li(p('h'), BREAK, p('i'))),
+            BREAK,
+            ol({}, li(p('j'))),
+            BREAK,
+            { type: 'paragraph' },
+            BREAK,
+            p('k'),
+            BREAK,
+        ],
+    ],
+    [
+        'rules, also in a list and a quote',
+        [
+            { type: 'horizontalRule' },
+            ul(li(p('a'), { type: 'horizontalRule' })),
+            quote(p('b'), { type: 'horizontalRule' }, p('c')),
+        ],
+    ],
+    [
+        'quotes and code blocks that touch',
+        [
+            quote(p('a')),
+            quote(p('b'), quote(p('c')), quote(code('d', 'css'), code('e', 'css'))),
+            code('f', 'css'),
+            quote(ul(li(p('g'), code('h', 'css'), code('i', 'css')))),
         ],
     ],
     ['links that touch, apart by their title', [p(link('a', null), link('b', 'T & "t"'), link('c', null))]],

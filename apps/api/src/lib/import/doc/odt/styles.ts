@@ -6,12 +6,14 @@ import { DOCUMENT_FONT, readFontSize } from '@workspace/lib/constants/fonts';
 import type { NormalStyle } from '@workspace/lib/docs/eigendoc';
 import { MAX_HEADING_LEVEL, readNormalStyle, readParagraphFormat, twipsToPt } from '@workspace/lib/docs/eigendoc';
 import type { XmlElement } from '../../../core/xml';
+import { codeBlockLanguage } from '../../../document/code-block';
 import { nodeLook, ownTextLook, SINGLE_LINE } from '../../../document/looks';
 import type { OdfName } from '../../../odf/odf';
 import { odfAttr, odfElements, odfName, readCount, readLength } from '../../../odf/odf';
 import type { OdfStyle, OdfStyles, StyleChain } from '../../../odf/styles';
 import type { TextPiece, TextProperties } from '../../../odf/text';
 import { readTextProperties } from '../../../odf/text';
+import { CODE_PARAGRAPH_STYLES } from '../code-styles';
 import { isBodySizedRun } from '../marks';
 
 // Each quote nests a node, and deep nesting overflows the transform process's stack.
@@ -19,7 +21,7 @@ const MAX_QUOTE_DEPTH = 8;
 
 // LibreOffice's Quotations, whose deeper levels and what is in them Eigen's own files add, and Word's two quotes, which
 // it writes in the language it runs in.
-const QUOTATIONS = /^quotations(?: (\d+))?(?: (?:heading \d|title|subtitle))?$/;
+const QUOTATIONS = /^quotations(?: (\d+))?(?: (.+))?$/;
 const QUOTES = new Set([
     'quote',
     'intense quote',
@@ -43,26 +45,58 @@ const TITLES = new Map<string, 'title' | 'subtitle'>([
     ['подзаголовок', 'subtitle'],
 ]);
 
-// The node a paragraph becomes, and how many quotes it stands in, 0 for none. The level is a heading's.
-export type Role = { type: 'paragraph' | 'heading' | 'title' | 'subtitle'; level: number; quote: number };
+// The node a paragraph becomes. The level is a heading's. Only a paragraph in one monospace font is code, and `language`
+// is the one its style names.
+type RoleNode = {
+    type: 'paragraph' | 'heading' | 'title' | 'subtitle' | 'codeBlock' | 'spacer';
+    level: number;
+    language?: string;
+    // In the style of a done task, whose strike and color are the node's.
+    done?: true;
+};
+// `quote` is how many quotes it stands in, 0 for none.
+export type Role = RoleNode & { quote: number };
 
-const PLAIN = { type: 'paragraph', level: 0 } as const;
-const headingOf = (level: number) => ({ type: 'heading', level }) as const;
+const PLAIN: RoleNode = { type: 'paragraph', level: 0 };
+const headingOf = (level: number): RoleNode => ({ type: 'heading', level });
+const CODE_BLOCK: RoleNode = { type: 'codeBlock', level: 0 };
 
-// How deep a style quotes its paragraphs and the node it makes them, each undefined where its parent decides.
-function styleRole({ name, element }: OdfStyle): { quote: number | undefined; node: Omit<Role, 'quote'> | undefined } {
-    const key = name.toLowerCase();
-    const quotations = key.match(QUOTATIONS);
-    const level = odfAttr(element, 'style:default-outline-level') ?? key.match(/^heading (\d+)$/)?.[1];
-    const title = TITLES.get(key);
-    return {
-        quote: quotations ? Math.min(Number(quotations[1] ?? 1), MAX_QUOTE_DEPTH) : QUOTES.has(key) ? 1 : undefined,
-        node: title ? { type: title, level: 0 } : level === undefined ? undefined : heldLevel(level),
+const STYLED = new Map<string, RoleNode>([
+    ...[...TITLES].map(([name, type]): [string, RoleNode] => [name, { type, level: 0 }]),
+    ...['Code Block', 'Preformatted Text', ...CODE_PARAGRAPH_STYLES].map((name): [string, RoleNode] => [
+        name.toLowerCase(),
+        CODE_BLOCK,
+    ]),
+    ['task done', { ...PLAIN, done: true }],
+    ['spacer', { type: 'spacer', level: 0 }],
+]);
+
+// Most paragraphs of a file share a few styles, so what one says is read once.
+function perStyle<Style extends object, Value>(read: (style: Style) => Value): (style: Style) => Value {
+    const known = new WeakMap<Style, { value: Value }>();
+    return (style) => {
+        const found = known.get(style) ?? { value: read(style) };
+        known.set(style, found);
+        return found.value;
     };
 }
 
+// How deep a style quotes its paragraphs and the node it makes them, each undefined where its parent decides.
+const styleRole = perStyle(({ name, element }: OdfStyle): { quote: number | undefined; node: RoleNode | undefined } => {
+    const own = name.toLowerCase();
+    const quotations = own.match(QUOTATIONS);
+    const key = quotations?.[2] ?? own;
+    const level = odfAttr(element, 'style:default-outline-level') ?? key.match(/^heading (\d+)$/)?.[1];
+    const language = codeBlockLanguage(key);
+    const node = language ? { ...CODE_BLOCK, language } : STYLED.get(key);
+    return {
+        quote: quotations ? Math.min(Number(quotations[1] ?? 1), MAX_QUOTE_DEPTH) : QUOTES.has(key) ? 1 : undefined,
+        node: node ?? (level === undefined ? undefined : heldLevel(level)),
+    };
+});
+
 // An empty level says that the style is no heading, whatever its parent is.
-function heldLevel(level: string): Omit<Role, 'quote'> {
+function heldLevel(level: string): RoleNode {
     return level === '' ? PLAIN : headingOf(readCount(level, MAX_HEADING_LEVEL));
 }
 
@@ -76,6 +110,8 @@ export function paragraphRole(element: XmlElement, { styles }: StyleChain): Role
     return { ...node, quote: roles.find((role) => role.quote !== undefined)?.quote ?? 0 };
 }
 
+const textOf = perStyle(readTextProperties);
+
 // What a file draws its body in. The chain is the style's, for what a paragraph sets apart from it.
 export type Normal = { style: NormalStyle; chain: StyleChain; color: string | undefined };
 
@@ -86,7 +122,7 @@ export const fontSizeOf = ({ sizePt }: TextProperties) => readFontSize(sizePt ??
 
 export function readNormal(styles: OdfStyles, body: XmlElement): Normal {
     const chain = normalChain(styles, body);
-    const text = readTextProperties(chain);
+    const text = textOf(chain);
     const { line = 1, before, after } = readFormat(chain);
     const color = hexOf(text.color);
     return {
@@ -142,14 +178,14 @@ export type TextLook = {
 // The node draws a heading's bold and size, a title's size, and a quote's italic and color. There only what somebody gave
 // the one place counts.
 export function textLook(chain: StyleChain, { type, level, quote }: Role, normal: NormalStyle): TextLook {
-    const full = readTextProperties(chain);
-    const direct = readTextProperties(chain.direct);
+    const full = textOf(chain);
+    const direct = textOf(chain.direct);
     const node = nodeLook(type, level);
     const italic = !!node.italic;
     // An element that names no style is all the node's.
     const slant = quote > 0 ? (direct.italic ?? italic) : (full.italic ?? (chain.styles.length === 0 && italic));
     const own = ownTextLook(type, level, normal, false);
-    const named = type === 'paragraph' ? normal.size : fontSizeOf(readTextProperties(chain.named));
+    const named = type === 'paragraph' ? normal.size : fontSizeOf(textOf(chain.named));
     return {
         around: {
             ...full,
@@ -167,8 +203,8 @@ export function textLook(chain: StyleChain, { type, level, quote }: Role, normal
 
 // Whether somebody set all text of a heading no larger than the body, which then reads as body text.
 export function isBodySized(pieces: readonly TextPiece[], chain: StyleChain, body: number): boolean {
-    const heading = fontSizeOf(readTextProperties(chain.named));
-    const direct = readTextProperties(chain.direct).sizePt;
+    const heading = fontSizeOf(textOf(chain.named));
+    const direct = textOf(chain.direct).sizePt;
     const texts = pieces.flatMap((piece) => (piece.kind === 'text' && piece.text.trim() ? [piece.properties] : []));
     return texts.length > 0 && texts.every(({ sizePt = direct }) => isBodySizedRun(sizePt, heading, body));
 }
@@ -188,7 +224,7 @@ type Format = {
     firstLine: number;
 };
 
-function readFormat(chain: Pick<StyleChain, 'property'>): Format {
+const readFormat = perStyle((chain: Pick<StyleChain, 'property'>): Format => {
     const property = (...names: OdfName[]) => chain.property('style:paragraph-properties', ...names);
     const line = property('fo:line-height', 'style:line-height-at-least') ?? 'normal';
     return {
@@ -199,7 +235,7 @@ function readFormat(chain: Pick<StyleChain, 'property'>): Format {
         right: readLength(property('fo:margin-right', 'fo:margin')) ?? 0,
         firstLine: readLength(property('fo:text-indent')) ?? 0,
     };
-}
+});
 
 // Where a paragraph stands: whether it opens the document, whether nothing around it owns its spacing, and where the
 // text around it starts in points, undefined for the first of a list item, whose indent holds its number.
@@ -255,4 +291,36 @@ export function textAlignOf(chain: StyleChain): 'center' | 'right' | 'justify' |
     if (align === 'center' || align === 'right' || align === 'justify') return align;
     const fromRight = property('style:writing-mode')?.startsWith('rl');
     return align === (fromRight ? 'start' : 'end') ? 'right' : null;
+}
+
+// What sets a paragraph off from the ones around it: a page it starts or ends, a line under it alone, a fill, and whether
+// it shares its box with a neighbor of the same look. A style that names a page style starts a page in it.
+export type Edges = {
+    breaksBefore: boolean;
+    breaksAfter: boolean;
+    ruled: boolean;
+    fill: string | undefined;
+    joins: boolean;
+};
+
+export const readEdges = perStyle((chain: StyleChain): Edges => {
+    const property = (...names: OdfName[]) => chain.property('style:paragraph-properties', ...names);
+    const drawn = (side: 'left' | 'bottom') =>
+        !/^(none|hidden)|^$/.test(property(`fo:border-${side}`, 'fo:border') ?? '');
+    return {
+        breaksBefore: property('fo:break-before') === 'page' || !!firstStated(chain, 'style:master-page-name'),
+        breaksAfter: property('fo:break-after') === 'page',
+        ruled: drawn('bottom') && !drawn('left'),
+        fill: hexOf(property('fo:background-color')),
+        joins: property('style:join-border') !== 'false',
+    };
+});
+
+// An attribute of the nearest style that has it, which may state that it has none.
+export function firstStated({ styles }: StyleChain, name: OdfName): string | undefined {
+    for (const { element } of styles) {
+        const value = odfAttr(element, name);
+        if (value !== undefined) return value;
+    }
+    return undefined;
 }

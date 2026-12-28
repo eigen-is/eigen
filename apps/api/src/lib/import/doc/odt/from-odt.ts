@@ -45,6 +45,7 @@ export function readOdt(buffer: Buffer, options: ReadOptions): ReadDoc {
                 normal,
                 files,
                 counts: listCounts(),
+                outline: listCounts()(undefined),
                 columnPx: Math.floor(pageColumnWidth(pagePx(DEFAULT_PAGE_SETUP))),
                 repeats: budget(MAX_DOC_WEIGHT, messages.tooLarge),
                 publicOrigin: options.publicOrigin,

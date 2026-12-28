@@ -108,6 +108,8 @@ export function shapeOf(node: JSONContent): string {
             return `ol${attrs['start'] === 1 ? '' : attrs['start']}${attrs['type'] ?? ''}[${inner}]`;
         case 'listItem':
             return `li[${inner}]`;
+        case 'taskItem':
+            return `${attrs['checked'] ? 'done' : 'open'}[${inner}]`;
         case 'table':
             return `table[${inner}]`;
         case 'tableRow':

@@ -1,6 +1,6 @@
 // The odt writer's blocks: each eigendoc block as OpenDocument text, with the spacing between them that Eigen draws.
 // Whatever holds blocks writes them through blocksOf, such as the document, a list item or a table cell. A block the
-// writer has no form for yet, such as a code block, keeps its text as paragraphs and is counted.
+// writer has no form for yet, such as a table of contents, keeps its text as paragraphs and is counted.
 
 import type { JSONContent } from '@tiptap/core';
 import type { NormalStyle } from '@workspace/lib/docs/eigendoc';
@@ -12,24 +12,29 @@ import {
     readParagraphFormat,
 } from '@workspace/lib/docs/eigendoc';
 import { readIntIn } from '@workspace/lib/guards';
+import { codeTokens } from '../../../document/code-block';
 import { docSchema } from '../../../document/doc-schema';
 import {
     autoLine,
     BLOCK_MARGINS,
+    CODE_BLOCK_LOOK,
     nodeLook,
     ownTextLook,
     QUOTE_LOOK,
     SINGLE_LINE,
     twips,
 } from '../../../document/looks';
+import type { CodeHighlighter } from '../../../document/lowlight';
+import { lowlight } from '../../../document/lowlight';
 import type { LossCounter } from '../../../document/transform/protocol';
 import type { OdfPackageFile } from '../../../odf/package';
 import type { StylePool } from '../../../odf/style-pool';
+import { textXml } from '../../../odf/text';
 import type { PackageImages } from '../../export-image';
-import { listOf } from './numbering';
-import { inlinesXml } from './runs';
+import { checkboxXml, listOf } from './numbering';
+import { inlinesXml, spanXml } from './runs';
 import type { Kind, OwnFormat } from './styles';
-import { PARAGRAPH, paragraphStyle } from './styles';
+import { HORIZONTAL_RULE, PARAGRAPH, paragraphStyle, SPACER } from './styles';
 import { tableOf } from './tables';
 
 type Package = {
@@ -37,8 +42,12 @@ type Package = {
     automatic: StylePool;
     // The fonts its marks name, beside the ones of its styles.
     fonts: Set<string>;
-    // The styles of the deeper quotes and the quoted headings the doc holds, by name.
-    quoteStyles: Map<string, string>;
+    // The named styles only some docs need, a deeper quote's, a quoted block's and a code language's.
+    ownStyles: Map<string, string>;
+    // Whether a page break waits for the block after it.
+    pageBreak: boolean;
+    // The export's one highlighter, so its code blocks share one budget.
+    highlight: CodeHighlighter;
     images: PackageImages;
     charts: OdfPackageFile[];
     publicOrigin: string | undefined;
@@ -60,12 +69,16 @@ export type Context = {
     after?: number;
     // Whether it opens its flow, where a heading has no space above.
     first?: boolean;
-    // The type of the block that follows it.
+    // The types of the blocks around it.
+    previous?: string;
     next?: string;
     // The list level that holds it, from 1, and where that level's text starts.
     list?: { level: number; text: number };
-    // The style a table cell gives its paragraphs.
+    // The style a table cell gives its paragraphs, unless they are in a done task.
     cell?: 'Table Contents' | 'Table Heading';
+    done?: boolean;
+    // Whether the task that holds it is done, for its first block, which draws the checkbox.
+    checkbox?: boolean;
 };
 
 // `outside` is a table, which can't stand in a list.
@@ -78,6 +91,7 @@ const BLOCKS = new Map<string, (node: JSONContent, context: Context) => Block[]>
     ['subtitle', textblockOf],
     ['bulletList', listOf],
     ['orderedList', listOf],
+    ['taskList', listOf],
     ['table', tableOf],
     [
         'blockquote',
@@ -90,13 +104,56 @@ const BLOCKS = new Map<string, (node: JSONContent, context: Context) => Block[]>
                 after: undefined,
             }),
     ],
+    ['horizontalRule', (_node, context) => [{ xml: paragraphXml(paragraphStyle(context, HORIZONTAL_RULE)) }]],
+    ['pageBreak', pageBreakOf],
+    ['codeBlock', (node, context) => [{ xml: codeXml(node, context) }]],
 ]);
 
+const paragraphXml = (style: string, content = '') => `<text:p text:style-name="${style}">${content}</text:p>`;
+
+// A flow whose last block is a page break ends with an empty paragraph that starts the page.
 export function flowXml(nodes: JSONContent[], context: Context): string {
-    return blocksOf(nodes, context)
-        .map(({ xml }) => xml)
-        .join('');
+    const blocks = blocksOf(nodes, context).map(({ xml }) => xml);
+    return blocks.join('') + (context.pkg.pageBreak ? emptyParagraph(context) : '');
 }
+
+const emptyParagraph = (context: Context) => paragraphXml(paragraphStyle(context, PARAGRAPH));
+
+// Nothing stands before a break that opens the doc, nor between two in a row, but the editor shows an empty page there.
+function pageBreakOf(_node: JSONContent, context: Context): Block[] {
+    const { pkg, first, list, quotes, cell } = context;
+    const opensDoc = first && !list && quotes === 0 && !cell;
+    const blocks = opensDoc || pkg.pageBreak ? [{ xml: emptyParagraph(context) }] : [];
+    pkg.pageBreak = true;
+    return blocks;
+}
+
+// Programs draw boxes and quote bars that touch as one, so a spacer stands between them, in the space of the first.
+const BOXED = new Set(['codeBlock', 'blockquote']);
+const touches = ({ previous }: Context) => BOXED.has(previous ?? '');
+
+// One paragraph, so its box is one however many lines it has.
+function codeXml(node: JSONContent, context: Context): string {
+    const { pkg, list } = context;
+    const stored = node.attrs?.['language'];
+    // Only a name lowlight knows is written, as a style's name carries it.
+    const language = typeof stored === 'string' && lowlight.registered(stored) ? stored : undefined;
+    const { indent } = CODE_BLOCK_LOOK;
+    const kind: Kind = { type: 'codeBlock', level: 0, language };
+    const style = paragraphStyle(context, kind, {
+        ...(list && { left: indent, right: indent }),
+        ...(touches(context) && { before: 0 }),
+    });
+    let collapsing = true;
+    const spans = codeTokens(pkg.highlight(language ?? '', textOf(node))).map(({ text, look }) => {
+        const xml = textXml(text, collapsing);
+        if (text) collapsing = /\s$/.test(text);
+        return spanXml(xml, { ...look, color: look.color && `#${look.color}` }, pkg);
+    });
+    return paragraphXml(style, spans.join(''));
+}
+
+const textOf = (node: JSONContent): string => node.text ?? (node.content ?? []).map(textOf).join('');
 
 // Never fails on structure, which no schema checked: inline content where a block belongs gets a paragraph.
 export function blocksOf(nodes: JSONContent[], context: Context): Block[] {
@@ -115,8 +172,11 @@ export function blocksOf(nodes: JSONContent[], context: Context): Block[] {
         flush(0);
         const closing = index === nodes.length - 1 ? context.closing : 0;
         const write = BLOCKS.get(node.type ?? '') ?? flattened;
-        for (const block of write(node, { ...context, first: index === 0, next: nodes[index + 1]?.type, closing }))
-            blocks.push(block);
+        const [previous, next] = [nodes[index - 1]?.type, nodes[index + 1]?.type];
+        const own: Context = { ...context, first: index === 0, previous, next, closing };
+        if (BOXED.has(node.type ?? '') && touches(own))
+            blocks.push({ xml: paragraphXml(paragraphStyle({ ...context, closing: 0 }, SPACER)) });
+        for (const block of write(node, own)) blocks.push(block);
     }
     flush(context.closing);
     return blocks;
@@ -135,12 +195,14 @@ function textblockOf(node: JSONContent, context: Context): Block[] {
     const kind = kindOf(node);
     const { type, level } = kind;
     const sizePt = type === 'paragraph' ? undefined : ownTextLook(type, level, context.pkg.normal, false)?.sizePt;
-    const { xml, after } = inlinesXml(content, context, { italic: !!nodeLook(type, level).italic, sizePt });
+    // Before what it holds, whose blocks have styles too.
     const style = paragraphStyle(context, kind, { ...formatOf(node, context), ...figureLook(content) });
+    const { xml, after } = inlinesXml(content, context, { italic: !!nodeLook(type, level).italic, sizePt });
+    const checkbox = context.first && context.checkbox !== undefined ? checkboxXml(context.checkbox, context.pkg) : '';
     const block =
         type === 'heading'
             ? `<text:h text:style-name="${style}" text:outline-level="${level}">${xml}</text:h>`
-            : `<text:p text:style-name="${style}">${xml}</text:p>`;
+            : paragraphXml(style, checkbox + xml);
     return [{ xml: block }, ...after];
 }
 

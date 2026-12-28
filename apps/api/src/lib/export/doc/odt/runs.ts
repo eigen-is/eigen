@@ -36,8 +36,9 @@ export function inlinesXml(
             const text = equation ?? node.text ?? '';
             const xml = textXml(text, collapsing);
             if (text) collapsing = /\s$/.test(text);
-            const style = xml && textStyle(node.marks ?? [], context, textblock);
-            return style ? `<text:span text:style-name="${style}">${xml}</text:span>` : xml;
+            const marks = node.marks ?? [];
+            const parent = marks.some(({ type }) => type === 'code') ? styleNameOf(CODE_STYLE) : undefined;
+            return spanXml(xml, lookOf(marks, textblock), context.pkg, parent);
         }
         collapsing = true;
         if (node.type === 'hardBreak') return '<text:line-break/>';
@@ -104,21 +105,24 @@ const MARKS = new Map<string, (attrs: Record<string, unknown>, textblock: Textbl
     ],
 ]);
 
-// The name of the style that draws the marks, or none for text in its paragraph's look, as with a link or a comment.
-function textStyle(
-    marks: NonNullable<JSONContent['marks']>,
-    { pkg }: Context,
-    textblock: TextblockLook,
-): string | undefined {
-    const properties: TextProperties = {};
-    for (const { type, attrs = {} } of marks) Object.assign(properties, MARKS.get(type)?.(attrs, textblock));
-    if (properties.font) pkg.fonts.add(properties.font);
-    const parent = marks.some(({ type }) => type === 'code') ? styleNameOf(CODE_STYLE) : undefined;
-    const look = textPropertiesXml(properties);
-    if (!look) return parent;
+// A link and a comment change nothing.
+function lookOf(marks: NonNullable<JSONContent['marks']>, textblock: TextblockLook): TextProperties {
+    const look: TextProperties = {};
+    for (const { type, attrs = {} } of marks) Object.assign(look, MARKS.get(type)?.(attrs, textblock));
+    return look;
+}
+
+// The text in its look, on that of a named style if any, or bare where it has none of its own.
+export function spanXml(xml: string, look: TextProperties, pkg: Context['pkg'], parent?: string): string {
+    if (look.font) pkg.fonts.add(look.font);
+    const properties = textPropertiesXml(look);
+    if (!xml || (!properties && !parent)) return xml;
     const based = parent ? ` style:parent-style-name="${parent}"` : '';
-    return pkg.automatic.use(
-        'T',
-        (name) => `<style:style style:name="${name}" style:family="text"${based}>${look}</style:style>`,
-    );
+    const style = properties
+        ? pkg.automatic.use(
+              'T',
+              (name) => `<style:style style:name="${name}" style:family="text"${based}>${properties}</style:style>`,
+          )
+        : parent;
+    return `<text:span text:style-name="${style}">${xml}</text:span>`;
 }

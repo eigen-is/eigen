@@ -50,7 +50,7 @@ export function readDrawing(
     const box = odfChild(drawing, 'draw:text-box');
     const boxed: Block[] = [];
     readBlocks(reader, box ? odfElements(box) : children, boxed, scopeInside(scope));
-    const filled = boxed.filter((block) => block.kind === 'list' || block.node.content);
+    const filled = boxed.filter((block) => (block.kind === 'block' ? block.node.content : block.kind === 'list'));
     if (filled.length > 0) reader.lost('text-simplified');
     for (const block of filled) after.push(block);
 }

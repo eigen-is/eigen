@@ -52,6 +52,20 @@ describe('a small file that asks for much is refused before it gets it', () => {
         expect(weighed).not.toHaveBeenCalled();
     });
 
+    test('headings whose numbers are thousands of letters', () => {
+        const levels = Array.from({ length: 10 }, (_, index) => index + 1)
+            .map(
+                (level) =>
+                    `<text:outline-level-style text:level="${level}" style:num-format="a" text:start-value="99999" text:display-levels="${level}"/>`,
+            )
+            .join('');
+        const heading = '<text:h text:style-name="H" text:outline-level="10">a</text:h>';
+        const common = `<style:style style:name="H" style:family="paragraph" style:default-outline-level="1"/><text:outline-style>${levels}</text:outline-style>`;
+        const weighed = spyOn(blocks, 'weighBlocks');
+        expect(refusalOf({ body: heading.repeat(2000), common })).toEqual(TOO_LARGE);
+        expect(weighed).not.toHaveBeenCalled();
+    });
+
     test('a table past a thousand columns, before their widths are fitted', () => {
         const fitted = spyOn(tableGrid, 'fittedColumns');
         expect(refusalOf({ body: table(row(), columns(1001)) })).toEqual(TOO_LARGE);
