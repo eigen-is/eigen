@@ -23,6 +23,7 @@ type Written = {
     styles: XmlElement;
     settings: XmlElement;
     files: string[];
+    objects: XmlElement[];
     fonts: string[];
     warnings: TransformWarning[];
 };
@@ -48,6 +49,7 @@ function write(
         styles: part('styles.xml'),
         settings: part('settings.xml'),
         files: zip.names().filter((name) => name.startsWith('Pictures/')),
+        objects: zip.names().flatMap((name) => (name.endsWith('/content.xml') ? [part(name)] : [])),
         fonts: zip.names().filter((name) => name.startsWith('Fonts/')),
         warnings: warnings(),
     };
@@ -228,6 +230,11 @@ describe('the fonts the file carries', () => {
             ['Excalifont-Regular'],
         ],
         ['a mark on no text', paragraph(marked('', { type: 'bold' })), []],
+        [
+            'a level of a table of contents, though it lists nothing',
+            { type: 'tableOfContents', attrs: { level2: { font: 'JetBrains Mono', bold: true } } },
+            ['JetBrainsMono-Bold'],
+        ],
     ])('%s', (_, block, faces) => {
         const written = write([block]);
         const expected = ['Inter-Regular', ...faces].map((face) => `Fonts/${face}.ttf`).toSorted();
@@ -390,6 +397,16 @@ describe('an equation', () => {
         expect(written.warnings).toEqual([]);
     });
 
+    test('its parts stand in one row, as LibreOffice stacks those that do not', () => {
+        const mathml = '<math xmlns="http://www.w3.org/1998/Math/MathML"><mi>x</mi><mo>+</mo><mn>1</mn></math>';
+        const { objects } = write([
+            { type: 'paragraph', content: [{ type: 'equation', attrs: { mathml, display: true } }] },
+        ]);
+        expect(objects.map(({ attributes }) => attributes['display'])).toEqual(['block']);
+        expect(objects.map((math) => xmlElements(math).map(({ local }) => local))).toEqual([['mrow']]);
+        expect(objects.map(textOf)).toEqual(['x+1']);
+    });
+
     test('each object has a folder of its own, whatever it shows', () => {
         const chart = { type: 'chart', attrs: { ...newChartSpecParts(fileSample('line')), ...FLAT_CHART_LOOK } };
         const { content } = write([{ type: 'paragraph', content: [equation(), chart, equation()] }]);
@@ -447,8 +464,20 @@ describe('a table of contents', () => {
         expect(all(content, 'text:index-entry-page-number')).toHaveLength(3);
     });
 
+    test('the file carries the face its entries draw in', () => {
+        expect(write([toc({ level1: { bold: true } }), h(1, 'One')]).fonts).toContain('Fonts/Inter-Bold.ttf');
+    });
+
     test('a doc without one bookmarks no heading', () => {
         expect(all(write([h(1, 'One')]).content, 'text:bookmark-start')).toEqual([]);
+    });
+
+    test('its last entry keeps the space of what holds it', () => {
+        const quote = { type: 'blockquote', content: [toc()] };
+        const written = write([quote, h(1, 'One'), h(1, 'Two')]);
+        const entries = all(present(all(written.content, 'text:index-body')[0], 'body'), 'text:p');
+        const spaces = entries.map((entry) => stated(written, odfAttr(entry, 'text:style-name'), 'fo:margin-bottom'));
+        expect(spaces[0]).not.toBe(spaces[1]);
     });
 
     test('a list closes around one', () => {

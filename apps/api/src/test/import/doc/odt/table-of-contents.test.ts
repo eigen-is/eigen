@@ -41,10 +41,12 @@ describe('between the blocks of the body', () => {
         expect(read(paged, { automatic }).shape).toBe('tableOfContents[] h1[One]');
     });
 
-    test('in a cell or a note it stays its paragraphs, counted, and so does any other index', () => {
+    test('in a cell, a list or a note it stays its paragraphs, counted, and so does any other index', () => {
         const cell = `<table:table><table:table-row><table:table-cell>${contents(p('One'))}</table:table-cell></table:table-row></table:table>`;
         const warnings = [{ code: 'blocks-flattened', count: 1 }];
         expect(read(cell)).toMatchObject({ shape: 'table[tr[td[p[One]]]]', warnings });
+        const list = `<text:list><text:list-item>${contents(p('One'))}</text:list-item></text:list>`;
+        expect(read(list)).toMatchObject({ shape: 'ul[li[p[One]]]', warnings });
         const note = p(`a<text:note><text:note-body>${contents(p('One'))}</text:note-body></text:note>`);
         expect(read(note)).toMatchObject({ shape: 'p[a(p[One])]', warnings });
         const index = `<text:illustration-index><text:index-body>${p('One')}</text:index-body></text:illustration-index>`;

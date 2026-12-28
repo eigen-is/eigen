@@ -128,7 +128,7 @@ export function readBlocks(
             for (const block of after) into.push(block);
         } else if (
             name === 'text:table-of-content' &&
-            isBetweenBodyBlocks(scope, around) &&
+            isBetweenBodyBlocks(scope) &&
             reader.tocs.length < MAX_TABLES_OF_CONTENTS
         )
             readTableOfContents(reader, element, into, scope);
@@ -142,8 +142,7 @@ export function readBlocks(
 }
 
 // Where the editor puts a table of contents.
-const isBetweenBodyBlocks = (scope: Scope, around: Around) =>
-    scope.story === 'body' && scope.flows === 0 && around.level === 0;
+const isBetweenBodyBlocks = (scope: Scope) => scope.story === 'body' && scope.flows === 0;
 
 function readParagraph(reader: Reader, element: XmlElement, into: Block[], scope: Scope, place: Place): void {
     const chain = reader.styles.chain('paragraph', odfAttr(element, 'text:style-name'));
@@ -192,8 +191,8 @@ function readTextblock(
     const task = takeCheckbox(inlines);
     if (task || role.done) for (const node of inlines) dropDoneLook(node);
     const shown = inlines.filter((node) => node.type !== 'text' || node.text?.trim());
-    const [only, second] = shown;
-    // LibreOffice calls a formula in a line of text displayed too.
+    // LibreOffice calls a formula in a line of text displayed too. A figure or a box beside one is no text.
+    const [only, second] = shown.filter((node) => !isFigureFrameNode(node.type));
     if (second) for (const node of shown) if (node.type === 'equation') node.attrs = { ...node.attrs, display: false };
     const isDisplayed = only?.type === 'equation' && only.attrs?.['display'] === true;
     // A paragraph that only anchors a text box draws an empty line, which its text now fills.

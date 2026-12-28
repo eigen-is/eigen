@@ -219,7 +219,11 @@ const MAX_OBJECT_ENTRIES = MAX_ZIP_ENTRIES / 2;
 export function equationXml(node: JSONContent, { pkg }: Context): string | undefined {
     if (pkg.objects.length >= MAX_OBJECT_ENTRIES) return undefined;
     const { row, display } = readStoredEquation(node.attrs ?? {});
-    const object = addObject(pkg.objects, 'formula', equationMathml(row, display));
+    // LibreOffice stacks the parts of a formula that no row holds.
+    const math = equationMathml(row, display)
+        .replace(/^<math[^>]*>/, '$&<mrow>')
+        .replace(/<\/math>$/, '</mrow>$&');
+    const object = addObject(pkg.objects, 'formula', math);
     return `<draw:frame draw:style-name="${FORMULA_STYLE}" text:anchor-type="as-char">${object}</draw:frame>`;
 }
 

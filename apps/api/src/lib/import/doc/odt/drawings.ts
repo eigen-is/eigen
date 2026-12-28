@@ -1,6 +1,6 @@
 // The odt reader's drawings: a picture becomes a figure, a chart a chart, a formula an equation and a frame or a shape
-// with text a text box, each in the line, beside the text, or in front of or behind it, where the file puts it. A picture outside the file is
-// never fetched. What else a frame holds, such as a sheet, is left out and counted.
+// with text a text box, each in the line, beside the text, or in front of or behind it, where the file puts it. A
+// picture outside the file is never fetched. What else a frame holds, such as a sheet, is left out and counted.
 
 import type { JSONContent } from '@tiptap/core';
 import { CHART_DEFAULT_SIZE, CHART_MAX_SIDE } from '@workspace/lib/charts';
@@ -245,9 +245,10 @@ function readEquationFrame(reader: Reader, object: OdfObject, into: JSONContent[
         return;
     }
     try {
-        const mathml = writeMathml(readMathml(math));
-        odfWork.charge(mathml.length);
-        into.push({ type: 'equation', attrs: { mathml, display: math.attributes['display'] === 'block' } });
+        into.push({
+            type: 'equation',
+            attrs: { mathml: writeMathml(readMathml(math)), display: math.attributes['display'] === 'block' },
+        });
     } catch (error) {
         if (!(error instanceof MathError)) throw error;
         if (text) into.push({ type: 'text', text, marks: [] });
@@ -261,6 +262,7 @@ const MATHML_WORK = 30;
 // All but the notes a program keeps for itself.
 function mathmlText(element: XmlElement): string {
     odfWork.charge(MATHML_WORK);
+    for (const value of Object.values(element.attributes)) odfWork.charge(value.length);
     const text = odfContent(element).map((child) => (typeof child === 'string' ? child : mathmlText(child)));
     return element.local.startsWith('annotation') ? '' : text.join('');
 }

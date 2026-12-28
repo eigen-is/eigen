@@ -1,5 +1,6 @@
 // The odt writer's document frame: the state one write carries, the page's layout, which gives its paper and margins,
-// and its master page, which prints the headers and footers. The writer's entry walks what those hold and packages the frame in styles.xml.
+// and its master page, which prints the headers and footers. The writer's entry walks what those hold and packages the
+// frame in styles.xml.
 
 import type { NormalStyle, PageSetup } from '@workspace/lib/docs/eigendoc';
 import { mmToPt } from '@workspace/lib/docs/eigendoc';

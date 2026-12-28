@@ -53,7 +53,8 @@ export function readBoxed(
     }
     // A shape without text is a drawing, which the doc has none of.
     if (!holds || (!box && filled.length === 0)) {
-        if (!box && filled.length === 0 && isPainted(reader, drawing, chain)) reader.lost('shapes-dropped');
+        const isPainted = look.fill || look.outline || isPictureFilled(reader, chain);
+        if (filled.length === 0 && isPainted) reader.lost('shapes-dropped');
         if (filled.length > 0 && scope.story === 'body' && scope.box) reader.lost('text-simplified');
         return { following: filled };
     }
@@ -131,12 +132,8 @@ function paintOf({ styles }: Reader, chain: StyleChain, fallback: 'solid' | 'non
     return kind === 'none' || kind === 'bitmap' ? null : readHexColor(color);
 }
 
-// A shape that states no paint has a fill and a line.
-function isPainted({ styles }: Reader, shape: XmlElement, chain: StyleChain): boolean {
-    const unstated = odfName(shape) === 'draw:frame' ? 'none' : 'solid';
-    const { kind = unstated } = readFill((...names) => graphic(chain, ...names), styles);
-    return kind !== 'none' || readStroke(chain, styles, unstated) !== undefined;
-}
+const isPictureFilled = ({ styles }: Reader, chain: StyleChain) =>
+    readFill((...names) => graphic(chain, ...names), styles).kind === 'bitmap';
 
 const outlineOf = (border: Border) => (border === 'none' ? null : borderValue(border));
 

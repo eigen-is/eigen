@@ -529,6 +529,7 @@ test.each<[string, JSONContent[]]>([
             table([td(p(equation(true)))]),
             p('a', note(p('b ', equation()), p(equation(true)))),
             p('a', layer({ layout: 'wrap-right' }, p('c ', equation()))),
+            p(layer({ layout: 'wrap-right' }, p('beside')), equation(true)),
         ],
     ],
     [
