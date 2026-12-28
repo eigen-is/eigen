@@ -19,10 +19,10 @@ export function useTeams(organizationId: string) {
     return useQuery({
         queryKey: adminKeys.teams(organizationId),
         queryFn: async (): Promise<OrgTeam[]> => {
-            const { data } = await authClient.organization.listTeams({
+            const { data, error } = await authClient.organization.listTeams({
                 query: { organizationId },
             });
-            if (!data) return [];
+            if (error) throw authFailure(error);
             return data.map((t) => ({
                 id: t.id,
                 name: t.name,

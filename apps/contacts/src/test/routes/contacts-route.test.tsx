@@ -1,6 +1,8 @@
 // The contacts page lists the book, or a label's cards alone, sorted by first or last name but always named by the
 // full name, and a label that is gone goes back to the book. A contact URL opens that contact beside the list; one
-// whose contact is gone, deleted or never there, says so in the detail, as Admin's users and teams do. The detail's
+// whose contact is gone, deleted or never there, says so in the detail, as Admin's users and teams do, but not while
+// the book loads or after it failed. The page keeps its list while the book loads, so a book that fails is not asked for
+// again without end. The detail's
 // Delete confirms first and names the card. Your own card, the one linked to your account, offers no Delete at all, but
 // a copy that only carries your address does. A delete of several cards counts them in its title, is one request and
 // leaves the open one open, a selection that holds your own card deletes the others and its confirm says your own card
@@ -41,24 +43,26 @@ const grace: Contact = {
 const ME = 'u1'.padEnd(32, '0');
 const me: Contact = { id: 'c3', firstName: 'Me', lastName: 'Myself', email: [], phone: [], eigenId: ME, etag: 'e3' };
 const session = { user: { id: ME, email: 'me@test.eigen.is', name: 'Me' } };
-const contacts: { data: Contact[]; isLoading: boolean; error: Error | null } = {
+const contacts: { data: Contact[] | undefined; isLoading: boolean; error: Error | null } = {
     data: [],
     isLoading: false,
     error: null,
 };
 const labels = { data: [{ id: 'l1', name: 'Navy', color: '#1e3a8a' }], isSuccess: true };
-const teams = {
-    data: [
-        {
-            id: DESIGN,
-            name: 'Design',
-            members: [
-                { ref: 'u2'.padEnd(32, '0'), email: 'grace@test.eigen.is', name: 'Grace Hopper' },
-                { ref: ME, email: session.user.email, name: session.user.name },
-            ],
-        },
-    ],
+const design = [
+    {
+        id: DESIGN,
+        name: 'Design',
+        members: [
+            { ref: 'u2'.padEnd(32, '0'), email: 'grace@test.eigen.is', name: 'Grace Hopper' },
+            { ref: ME, email: session.user.email, name: session.user.name },
+        ],
+    },
+];
+const teams: { data: typeof design | undefined; isLoading: boolean; error: Error | null } = {
+    data: design,
     isLoading: false,
+    error: null,
 };
 const deleteContacts = {
     mutateAsync: mock(async (_input: { ids: readonly string[] }) => ({ failed: [] })),
@@ -106,6 +110,7 @@ beforeEach(() => {
     contacts.data = [grace, ada, me];
     contacts.isLoading = false;
     contacts.error = null;
+    Object.assign(teams, { data: design, isLoading: false, error: null });
     deleteContacts.mutateAsync.mockClear();
     setContactLabel.mutate.mockClear();
 });
@@ -187,10 +192,11 @@ test('an empty book says so', async () => {
 });
 
 test('a book that fails to load says so with the reason', async () => {
-    contacts.data = [];
+    contacts.data = undefined;
     contacts.error = new Error('Service unavailable');
-    const page = await open('/book/all');
+    const page = await open('/book/all?contactId=c1');
     expect(page.text()).toContain('Could not load contacts. Service unavailable');
+    expect(page.text()).not.toContain('Contact not found');
 });
 
 test('a book whose refetch failed keeps the rows it has', async () => {
@@ -248,7 +254,7 @@ test("a team member's row opens a menu to reach them, and your own row has none"
 });
 
 test("a team's rows select as the book's do, and the menu of several leaves you out", async () => {
-    teams.data[0].members.push({ ref: 'u3'.padEnd(32, '0'), email: 'alan@test.eigen.is', name: 'Alan Turing' });
+    design[0].members.push({ ref: 'u3'.padEnd(32, '0'), email: 'alan@test.eigen.is', name: 'Alan Turing' });
     try {
         await open(`/team/${DESIGN}`);
         const team = [...document.querySelectorAll('.eigen-list-item')];
@@ -264,8 +270,23 @@ test("a team's rows select as the book's do, and the menu of several leaves you 
         await act(async () => void graceRow.dispatchEvent(contextMenuEvent('right-click')));
         expect(menuRows()).toEqual(['Send email to 2 contacts', 'Start chat with 2 contacts']);
     } finally {
-        teams.data[0].members.pop();
+        design[0].members.pop();
     }
+});
+
+test('the list stays on the page while the book loads, and a link to a contact does not say that it is gone', async () => {
+    contacts.data = undefined;
+    contacts.isLoading = true;
+    const page = await open('/book/all?contactId=c1');
+    expect(document.querySelector('input[placeholder="Search contacts..."]')).not.toBeNull();
+    expect(page.text()).not.toContain('Contact not found');
+});
+
+test('teams that fail to load say so with the reason, not that the member is gone', async () => {
+    Object.assign(teams, { data: undefined, error: new Error('Service unavailable') });
+    const page = await open(`/team/${DESIGN}?contactId=${ME}`);
+    expect(page.text()).toContain('Could not load this team. Service unavailable');
+    expect(page.text()).not.toContain('Member not found');
 });
 
 test('a team member who is gone says so too', async () => {

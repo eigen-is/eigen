@@ -1,7 +1,8 @@
 // A team's Members section gives each member a remove button named after them, so a screen reader hears whom it
 // removes. The organization's default team, which every user joins, is the exception: there nobody can be removed,
 // so no row has the button and the section says which team it is. The button asks before it removes anyone. The section
-// counts the members, or says there are none, only once the list has arrived.
+// counts the members, or says there are none, only once the list has arrived. A list that failed to load says so, and so
+// does the dialog that adds a member.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { OrgTeam } from '@workspace/lib/types/admin';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -33,10 +34,11 @@ const ADA_AND_NAMELESS = [
 ];
 // What the members' fetch has brought, undefined while it runs.
 let members: typeof ADA_AND_NAMELESS | undefined = ADA_AND_NAMELESS;
+let failure: Error | null = null;
 const realTeam = { ...(await import('@workspace/lib/team')) };
 mock.module('@workspace/lib/team', () => ({
     ...realTeam,
-    useTeamMembers: () => ({ data: members, isPending: members === undefined }),
+    useTeamMembers: () => ({ data: members, isPending: members === undefined, error: failure }),
 }));
 const removeMember = mock(async (_member: { teamId: string; userId: string }) => {});
 const realAdmin = { ...(await import('@workspace/lib/admin')) };
@@ -60,6 +62,7 @@ afterEach(() => unmount());
 beforeEach(() => {
     removeMember.mockClear();
     members = ADA_AND_NAMELESS;
+    failure = null;
 });
 
 async function render(teamId: string) {
@@ -106,6 +109,18 @@ test('the section counts its members, or says there are none, only once the list
     const empty = await render('team-1');
     expect(empty.querySelector('h3')?.textContent).toBe('Members (0)');
     expect(empty.textContent).toContain('No members yet.');
+});
+
+test('members that fail to load say so, in the section and in the dialog that adds one', async () => {
+    members = undefined;
+    failure = new Error('Server error (500)');
+    const section = await render('team-1');
+    expect(section.textContent).toContain('Could not load members.');
+    expect(section.textContent).not.toContain('No members yet.');
+    await act(async () => [...section.querySelectorAll('button')].find((b) => b.textContent === 'Add')?.click());
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain('Could not load users.');
+    expect(dialog?.textContent).not.toContain('All members are already in this team.');
 });
 
 test('the remove button asks first, and Remove takes the member out of the team', async () => {

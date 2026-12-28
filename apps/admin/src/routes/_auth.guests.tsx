@@ -1,3 +1,5 @@
+// Admin's Guests page: the accounts of people who signed in with a code, on the page Users shares.
+
 import { createFileRoute } from '@tanstack/react-router';
 import { useAdminGuests } from '@workspace/lib/admin';
 import { AdminUsersPage } from '../components/admin/users-page';
@@ -13,6 +15,6 @@ export const Route = createFileRoute('/_auth/guests')({
 
 function GuestsRoute() {
     const { userId } = Route.useSearch();
-    const { data: guests = [], isLoading } = useAdminGuests();
-    return <AdminUsersPage users={guests} isLoading={isLoading} userId={userId} guests />;
+    const { data: guests, error } = useAdminGuests();
+    return <AdminUsersPage users={guests} error={error} userId={userId} guests />;
 }

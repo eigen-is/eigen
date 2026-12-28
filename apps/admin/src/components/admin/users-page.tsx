@@ -5,34 +5,34 @@
 import { useNavigate } from '@tanstack/react-router';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
-import { EmptyState, ListDetailLayout, LoadingState } from '@workspace/ui/components/layout/app';
+import { EmptyState, ListDetailLayout } from '@workspace/ui/components/layout/app';
 import { useDetailHistory } from '@workspace/ui/hooks/use-detail-history';
 import { useState } from 'react';
+import { ListPageStatus } from './list-page-status';
 import { UserDetail } from './user-detail';
 import { AdminUsersTable, AdminUsersToolbar } from './users-table';
 
 type AdminUsersPageProps = {
-    users: readonly AdminUserRow[];
-    isLoading: boolean;
+    // Undefined until they load, or when they failed to.
+    users: readonly AdminUserRow[] | undefined;
+    error: Error | null;
     userId?: string;
     usage?: Record<string, HomeSizeResponse>;
     guests?: boolean;
 };
 
-export function AdminUsersPage({ users, isLoading, userId, usage, guests }: AdminUsersPageProps) {
+export function AdminUsersPage({ users, error, userId, usage, guests }: AdminUsersPageProps) {
     const navigate = useNavigate();
     const [searchQuery, setSearchQuery] = useState('');
 
     const to = guests ? '/guests' : '/users';
-    const selected = users.find((u) => u.id === userId);
+    const selected = users?.find((u) => u.id === userId);
 
     const detail = useDetailHistory<string>(userId !== undefined, (next, { replace, state }) =>
         navigate({ to, search: (prev) => ({ ...prev, userId: next }), replace, state }),
     );
 
-    if (isLoading) {
-        return <LoadingState />;
-    }
+    if (!users) return <ListPageStatus what={guests ? 'guests' : 'users'} error={error} />;
 
     const listToolbar = (
         <AdminUsersToolbar searchQuery={searchQuery} onSearchChange={setSearchQuery} guests={guests} users={users} />

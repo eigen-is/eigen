@@ -10,6 +10,7 @@ import { teamOwnerId } from '@workspace/lib/types/owner';
 import { Button } from '@workspace/ui/components/button';
 import { FormDialog } from '@workspace/ui/components/form-dialog';
 import { Input } from '@workspace/ui/components/input';
+import { LoadingState } from '@workspace/ui/components/layout/app';
 import { UserAvatar } from '@workspace/ui/components/user';
 import { Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -54,10 +55,13 @@ type TeamPickerProps = {
 
 function TeamPicker({ users, organizationId, defaultTeamId, onAdded }: TeamPickerProps) {
     const [search, setSearch] = useState('');
-    const { data: orgTeams = [] } = useTeams(organizationId);
+    const { data: orgTeams, error } = useTeams(organizationId);
     const addMembers = useAddTeamMembers();
 
-    const teams = useMemo(() => orgTeams.filter((team) => team.id !== defaultTeamId), [orgTeams, defaultTeamId]);
+    const teams = useMemo(
+        () => (orgTeams ?? []).filter((team) => team.id !== defaultTeamId),
+        [orgTeams, defaultTeamId],
+    );
     const available = useMemo(
         () =>
             teams
@@ -88,13 +92,17 @@ function TeamPicker({ users, organizationId, defaultTeamId, onAdded }: TeamPicke
                 autoFocus
             />
             <div className="app-gutter-bleed max-h-64 overflow-y-auto">
-                {filtered.length === 0 ? (
+                {!orgTeams && !error ? (
+                    <LoadingState />
+                ) : filtered.length === 0 ? (
                     <p className="text-sm text-muted-foreground text-center py-4">
-                        {teams.length === 0
-                            ? 'There are no teams yet.'
-                            : available.length === 0
-                              ? 'Already in every team.'
-                              : 'No teams match your search.'}
+                        {!orgTeams
+                            ? 'Could not load teams.'
+                            : teams.length === 0
+                              ? 'There are no teams yet.'
+                              : available.length === 0
+                                ? 'Already in every team.'
+                                : 'No teams match your search.'}
                     </p>
                 ) : (
                     filtered.map((team) => {

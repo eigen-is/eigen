@@ -8,6 +8,7 @@ import { usePublicConfig } from '@workspace/lib/public';
 import { EmptyState, ListDetailLayout, LoadingState } from '@workspace/ui/components/layout/app';
 import { useDetailHistory } from '@workspace/ui/hooks/use-detail-history';
 import { useState } from 'react';
+import { ListPageStatus } from '../components/admin/list-page-status';
 import { TeamDetail } from '../components/admin/team-detail';
 import { AdminTeamsTable, AdminTeamsToolbar } from '../components/admin/teams-table';
 
@@ -32,17 +33,15 @@ function TeamsPage({ organizationId }: { organizationId: string }) {
     const { teamId } = Route.useSearch();
     const navigate = useNavigate();
     const [searchQuery, setSearchQuery] = useState('');
-    const { data: teams = [], isLoading } = useTeams(organizationId);
+    const { data: teams, error } = useTeams(organizationId);
 
     const detail = useDetailHistory<string>(teamId !== undefined, (next, { replace, state }) =>
         navigate({ to: '/teams', search: (prev) => ({ ...prev, teamId: next }), replace, state }),
     );
 
-    const team = teams.find((t) => t.id === teamId);
+    const team = teams?.find((t) => t.id === teamId);
 
-    if (isLoading) {
-        return <LoadingState />;
-    }
+    if (!teams) return <ListPageStatus what="teams" error={error} />;
 
     const listToolbar = (
         <AdminTeamsToolbar searchQuery={searchQuery} onSearchChange={setSearchQuery} organizationId={organizationId} />

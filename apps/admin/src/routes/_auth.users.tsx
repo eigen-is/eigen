@@ -1,3 +1,5 @@
+// Admin's Users page: every member's account and how much each stores, on the page Guests shares.
+
 import { createFileRoute } from '@tanstack/react-router';
 import { useAdminUserList, useAdminUsersUsage } from '@workspace/lib/admin';
 import { AdminUsersPage } from '../components/admin/users-page';
@@ -15,7 +17,7 @@ export const Route = createFileRoute('/_auth/users')({
 
 function UsersRoute() {
     const { userId } = Route.useSearch();
-    const { data: users = [], isLoading } = useAdminUserList();
+    const { data: users, error } = useAdminUserList();
     const { data: usage } = useAdminUsersUsage();
-    return <AdminUsersPage users={users} isLoading={isLoading} userId={userId} usage={usage} />;
+    return <AdminUsersPage users={users} error={error} userId={userId} usage={usage} />;
 }

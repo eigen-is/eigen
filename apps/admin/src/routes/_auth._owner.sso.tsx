@@ -4,9 +4,10 @@
 
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useSsoProviders } from '@workspace/lib/settings';
-import { EmptyState, ListDetailLayout, LoadingState } from '@workspace/ui/components/layout/app';
+import { EmptyState, ListDetailLayout } from '@workspace/ui/components/layout/app';
 import { useDetailHistory } from '@workspace/ui/hooks/use-detail-history';
 import { useState } from 'react';
+import { ListPageStatus } from '../components/admin/list-page-status';
 import { SsoProviderDetail, SsoProviderDetailToolbar } from '../components/admin/sso-provider-detail';
 import { SsoProvidersTable, SsoProvidersToolbar } from '../components/admin/sso-providers-table';
 
@@ -26,17 +27,15 @@ function SsoRoute() {
     const navigate = useNavigate();
     const [searchQuery, setSearchQuery] = useState('');
     const [addOpen, setAddOpen] = useState(false);
-    const { data: providers = [], isLoading } = useSsoProviders();
+    const { data: providers, error } = useSsoProviders();
 
     const detail = useDetailHistory<string>(providerId !== undefined, (next, { replace, state }) =>
         navigate({ to: '/sso', search: (prev) => ({ ...prev, providerId: next }), replace, state }),
     );
 
-    const provider = providers.find((p) => p.providerId === providerId);
+    const provider = providers?.find((p) => p.providerId === providerId);
 
-    if (isLoading) {
-        return <LoadingState />;
-    }
+    if (!providers) return <ListPageStatus what="sign-in providers" error={error} />;
 
     return (
         <ListDetailLayout

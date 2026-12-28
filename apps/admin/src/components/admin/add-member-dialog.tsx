@@ -8,6 +8,7 @@ import { referenceOf } from '@workspace/lib/types/owner';
 import { Button } from '@workspace/ui/components/button';
 import { FormDialog } from '@workspace/ui/components/form-dialog';
 import { Input } from '@workspace/ui/components/input';
+import { LoadingState } from '@workspace/ui/components/layout/app';
 import { UserItem } from '@workspace/ui/components/user';
 import { Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -16,10 +17,12 @@ type AddMemberDialogProps = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     teamId: string;
-    availableMembers: readonly OrgMember[];
+    // Undefined until the users and the team's members load, or when they `failed` to.
+    availableMembers: readonly OrgMember[] | undefined;
+    failed?: boolean;
 };
 
-export function AddMemberDialog({ open, onOpenChange, teamId, availableMembers }: AddMemberDialogProps) {
+export function AddMemberDialog({ open, onOpenChange, teamId, availableMembers, failed }: AddMemberDialogProps) {
     return (
         <FormDialog
             open={open}
@@ -27,7 +30,13 @@ export function AddMemberDialog({ open, onOpenChange, teamId, availableMembers }
             title="Add member to team"
             description="Search your users and add one to the team."
         >
-            <MemberPicker teamId={teamId} availableMembers={availableMembers} />
+            {availableMembers ? (
+                <MemberPicker teamId={teamId} availableMembers={availableMembers} />
+            ) : failed ? (
+                <p className="text-sm text-muted-foreground text-center py-4">Could not load users.</p>
+            ) : (
+                <LoadingState />
+            )}
         </FormDialog>
     );
 }
