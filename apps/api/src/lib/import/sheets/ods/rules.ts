@@ -310,7 +310,7 @@ function bounded(
 ): DataValidationRule | undefined {
     return (
         compared &&
-        boundsRule(type, compared.name, compared.operands.map(formula), { note, shift: type === 'date' ? epoch : 0 })
+        boundsRule(type, compared.name, compared.operands.map(formula), { note, days: type === 'date' ? epoch : 0 })
     );
 }
 

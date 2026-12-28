@@ -44,7 +44,7 @@ export function comparison(
     name: ValueCondition,
     operands: readonly string[],
     [row, column]: Rect,
-    { key, days = 0 }: { key: RuleKey; days?: number },
+    { key, days }: { key: RuleKey; days: number },
 ): ReadCondition | undefined {
     if (operands.length === 0) return undefined;
     const literals = operands.map(literalOf);
@@ -161,17 +161,17 @@ export function listRule(
 
 // A rule on a number, a length or a date by its bounds, whose text is a literal: a whole number, a length and a date to
 // its integer. A reference or a calculation has no literal to validate against, so the rule goes. A rule the book would
-// refuse, such as a date before 1900, is left for the caller to drop. `shift` is the days a date counts from 1900.
+// refuse, such as a date before 1900, is left for the caller to drop. `days` shifts a date that counts from another year.
 export function boundsRule(
     type: 'whole' | 'decimal' | 'length' | 'date',
     condition: ValueCondition,
     bounds: readonly (string | undefined)[],
-    { note, shift = 0 }: { note: RuleNote; shift?: number },
+    { note, days }: { note: RuleNote; days: number },
 ): DataValidationRule | undefined {
     const bound = (text: string | undefined) => {
         const literal = text?.trim() ?? '';
         if (!NUMBER_LITERAL.test(literal)) return undefined;
-        const value = Number(literal) + shift;
+        const value = Number(literal) + days;
         return type === 'decimal' ? value : Math.trunc(value);
     };
     const first = bound(bounds[0]);
@@ -180,7 +180,7 @@ export function boundsRule(
     const values: [number] | [number, number] = second === null ? [first] : [first, second];
     if (type === 'whole') return { ...note, type: 'number', kind: 'whole', condition, values };
     if (type === 'decimal') return { ...note, type: 'number', condition, values };
-    return type === 'date' ? { ...note, type, condition, values } : { ...note, type, condition, values };
+    return { ...note, type, condition, values };
 }
 
 // The text a validation holds: its help, its options and its values as written.
