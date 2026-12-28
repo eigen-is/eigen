@@ -121,8 +121,15 @@ function handleControlPlusArrowKey(ctx: Context, e: KeyboardEvent) {
         if (value(line) !== null && (value(line - step) === null || value(line + step) === null)) break;
         line += step;
     }
-    if (e.shiftKey) extendFocusTo(ctx, vertical ? { row: line } : { column: line });
-    else moveHighlightCell(ctx, direction, line - (vertical ? last.row_focus : last.column_focus));
+    if (e.shiftKey) {
+        extendFocusTo(ctx, vertical ? { row: line } : { column: line });
+        return;
+    }
+    // A move out of a merge counts its steps from the merge's last line, or from its first one back.
+    const { row_focus: row, column_focus: column } = last;
+    const [top, left, bottom, right] = sheet.merge(row, column) ?? [row, column, row, column];
+    const [from, to] = vertical ? [top, bottom] : [left, right];
+    moveHighlightCell(ctx, direction, line - (step < 0 ? from : to));
 }
 
 // The first line from `from` on, walking `step`, that takes room on screen: a hidden line or one a filter leaves out

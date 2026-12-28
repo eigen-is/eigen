@@ -10,6 +10,7 @@ installHappyDom();
 
 const { columnIndexToLabel } = await import('@workspace/lib/sheets');
 const { handleGlobalKeyDown } = await import('../../../state/events/keyboard');
+const { cellSelection } = await import('../../../state/modules/selection');
 const { workbookOf } = await import('../../book');
 const { bookContext } = await import('../factories/book-context');
 type Context = import('../../../state/context').Context;
@@ -46,6 +47,17 @@ function selected(ctx: Context) {
     const to = a1(last.row[1], last.column[1]);
     return from === to ? from : `${from}:${to} ${a1(last.row_focus, last.column_focus)}`;
 }
+
+// F1:F3 and B6:D6 are merged, with a value further on: a jump lands on it, not past it by the size of the merge.
+test.each<[string, [number, number], string]>([
+    ['ArrowDown', [0, 5], 'F8'],
+    ['ArrowRight', [5, 1], 'H6'],
+])('⌘ and %s out of a merge stop at the next value', (key, at, to) => {
+    const { ctx, input } = grid({ cells: { F8: 'x', H6: 'y' }, merges: ['F1:F3', 'B6:D6'] }, at);
+    ctx.selections = [cellSelection(ctx, ...at)];
+    press(ctx, input, key, { metaKey: true });
+    expect(selected(ctx)).toBe(to);
+});
 
 describe('Home and End', () => {
     test('Home moves to the first column of the row and End to the last, on a read-only grid, opening nothing', () => {
