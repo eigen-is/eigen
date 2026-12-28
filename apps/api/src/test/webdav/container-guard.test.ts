@@ -1,11 +1,12 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
+import type { ChatMessage } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { TestContext } from '../setup';
-import { driveGetList, drivePost, firstMountId, getTestContext } from '../setup';
+import { chatPost, driveGetList, drivePost, firstMountId, getTestContext } from '../setup';
 import { runFolder, webdavRequest } from './setup';
 
 // WebDAV follows the drive's rule for a document: a client may PUT or COPY a new file into its media/, and every other
-// write inside it is the drive's one 423.
+// write inside it is the drive's one 423, but for the delete of a chat's file that no message names.
 describe('WebDAV writes inside a document', () => {
     let ctx: TestContext;
     let mountId: string;
@@ -126,6 +127,30 @@ describe('WebDAV writes inside a document', () => {
             await driveGetList(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `folder/${rootId}`)
         ).map((path) => path.name);
         expect(names).toContain('outside.txt');
+    });
+
+    // The one exception, as in the REST API: a chat's own file goes once no message names it.
+    test('DELETE takes a file of a chat that no message names, and refuses one that a message names', async () => {
+        const { sessionToken, id } = ctx.alice.user;
+        const chat = await drivePost<DrivePath>(sessionToken, id, mountId, `folder/${rootId}/create/chat`, {
+            fileName: 'GuardChat',
+        });
+        const media = `${baseHref}/${chat.name}/media`;
+        for (const name of ['named.txt', 'unnamed.txt']) {
+            expect((await webdavRequest(email(), 'PUT', `${media}/${name}`, { body: name })).status).toBe(201);
+        }
+        await chatPost<ChatMessage>(sessionToken, id, mountId, `${chat.id}/messages`, {
+            content: 'x',
+            attachments: ['named.txt'],
+        });
+        const statuses: number[] = [];
+        for (const name of ['named.txt', 'unnamed.txt']) {
+            statuses.push((await webdavRequest(email(), 'DELETE', `${media}/${name}`)).status);
+            statuses.push((await webdavRequest(email(), 'GET', `${media}/${name}`)).status);
+        }
+        expect(statuses).toEqual([423, 200, 204, 404]);
+        const trash = await driveGetList(sessionToken, id, mountId, 'trash');
+        expect(trash.map((path) => path.name)).not.toContain('unnamed.txt');
     });
 
     test('the document itself moves as a unit', async () => {

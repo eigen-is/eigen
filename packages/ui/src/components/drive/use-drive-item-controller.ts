@@ -32,6 +32,7 @@ export type UseDriveItemControllerOptions = {
     // Off in a view with no row menu, such as a picker's table, where the menu key would replace the rows a
     // multi-select picker holds. Trash passes no actions and still has a menu.
     hasMenu?: boolean;
+    reclaimFocus?: boolean;
 };
 
 export function useDriveItemController({
@@ -46,6 +47,7 @@ export function useDriveItemController({
     onSelectionChange,
     actions,
     hasMenu = true,
+    reclaimFocus,
 }: UseDriveItemControllerOptions) {
     const handleItemSelect = useCallback(
         (id: string) => {
@@ -105,6 +107,7 @@ export function useDriveItemController({
         onMenu: hasMenu ? (item, _index, anchor) => openContextMenuBelow(anchor, item) : undefined,
         selection,
         columns,
+        reclaimFocus,
         // The grid has no scrollToIndex until it is measured, and a key before then has no row to scroll.
         scrollToIndex: (index) => scrollToIndex?.(index),
     });

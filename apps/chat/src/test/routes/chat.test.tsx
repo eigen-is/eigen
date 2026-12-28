@@ -1,19 +1,30 @@
 // Chat's list is its sidebar: personal chats first, team chats under their own heading, an unread chat
 // marked. The index opens the first chat, or offers to create one when there is none. A chat the viewer
 // can't read asks for access, and one they can shows its messages and sends what they type. What waits to be sent
-// belongs to one room, so neither a draft nor an attachment follows the user to the next.
+// belongs to one room, so neither a draft nor an attachment follows the user to the next. A toggle in the room's bar
+// opens a column with the files posted in the room, which the URL names: beside the messages, or over them on a phone.
+// What waits to be sent stays, and the files never take the keyboard by themselves. A file there leads to its message.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { ChatMessage } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_CHAT } from '@workspace/lib/types/drive';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { messageBox, pressInBox, shownText, typeInBox } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { clickRow, menuRows } from '@workspace/ui/test/menu-rows';
+import { nextTask, pressKeyAtFocus, pressTrigger } from '@workspace/ui/test/pointer-press';
 import { testRef } from '@workspace/ui/test/reference';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 // A desktop window, where the sidebar shows its labels.
-installHappyDom().happyDOM.setViewport({ width: 1440, height: 900 });
+const window = installHappyDom();
+const DESKTOP = { width: 1440, height: 900 };
+const PHONE = { width: 390, height: 844 };
+window.happyDOM.setViewport(DESKTOP);
+// happy-dom lays nothing out, so a file list's virtualizer would see a scroller 0 px tall and draw no row. The window
+// is this file's own, so the stub goes with it.
+Object.defineProperty(window.HTMLElement.prototype, 'clientHeight', { get: () => 900 });
 
 const chat = (id: string, name: string, ownerId = 'me@test.eigen.is'): DrivePath =>
     drivePath({ id, name, ownerId, type: 'chat', mimeType: DRIVE_MIME_CHAT });
@@ -46,10 +57,11 @@ const message = (id: string, content: string): ChatMessage => ({
     whisperTo: null,
     replyTo: null,
     editedAt: null,
-    deletedAt: null,
     createdAt: new Date('2026-10-27T09:00:00Z'),
 });
 const sent: string[] = [];
+// The message each file came with, as the hook finds it, and null for a file no message has.
+const messageOf: Record<string, string | null> = { 'attic.png': 'm1', 'beach.png': null };
 const room = {
     messages: [message('m1', 'Morning all'), message('m2', 'Lunch at noon?')],
     isLoading: false,
@@ -59,7 +71,7 @@ const room = {
     readOnly: false,
     disabled: false,
     viewer: undefined,
-    mediaFolderId: undefined,
+    mediaFolderId: 'media',
     handleSendMessage: async (content: string) => {
         sent.push(content);
         return true;
@@ -72,7 +84,26 @@ const room = {
     driveAttachments: [],
     addDriveAttachments: () => {},
     removeDriveAttachment: () => {},
+    findMessageOf: async (fileName: string) => messageOf[fileName],
 };
+
+// The files in the room's media folder, as its Drive listing answers them.
+const posted = (name: string, day: number): DrivePath =>
+    drivePath({
+        id: name,
+        name,
+        ownerId: 'me@test.eigen.is',
+        parentId: 'media',
+        mimeType: 'image/png',
+        updatedAt: new Date(Date.UTC(2026, 9, day)),
+    });
+const files = [posted('beach.png', 2), posted('attic.png', 1)];
+const media: { data: DrivePath[] | undefined; isPending: boolean; error: Error | null } = {
+    data: files,
+    isPending: false,
+    error: null,
+};
+const zipped: string[][] = [];
 
 // The setter of the room on screen. A send that ends after its room was left calls the setter of that room.
 const roomAttachments: { set: (attachments: string[]) => void } = { set: () => {} };
@@ -97,6 +128,8 @@ mock.module('@workspace/lib/drive', () => ({
     ...realDrive,
     useCheckPermissions: () => permissions,
     useCanWriteFolder: () => folder.canWrite,
+    useFolderContent: () => media,
+    useDownloadPaths: () => (paths: readonly DrivePath[]) => zipped.push(paths.map((path) => path.name)),
 }));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
@@ -106,6 +139,7 @@ afterAll(() => {
 
 const { act, createElement, useState } = await import('react');
 const { createMemoryHistory, createRouter, RouterProvider } = await import('@tanstack/react-router');
+const { CommandPaletteProvider } = await import('@workspace/ui/components/layout/app');
 const { PreviewProvider } = await import('@workspace/ui/components/preview-provider');
 const { UploadProvider } = await import('@workspace/ui/components/upload-provider');
 const { routeTree } = await import('../../routeTree.gen');
@@ -132,6 +166,11 @@ beforeEach(() => {
     permissions.isLoading = false;
     folder.canWrite = true;
     sent.length = 0;
+    media.data = files;
+    media.isPending = false;
+    zipped.length = 0;
+    window.localStorage.clear();
+    window.happyDOM.setViewport(DESKTOP);
 });
 
 async function open(url: string) {
@@ -146,13 +185,18 @@ async function open(url: string) {
         createElement(
             UploadProvider,
             null,
-            createElement(PreviewProvider, null, createElement(RouterProvider, { router })),
+            createElement(
+                PreviewProvider,
+                null,
+                createElement(CommandPaletteProvider, null, createElement(RouterProvider, { router })),
+            ),
         ),
     );
     unmount = rendered.unmount;
     return {
         text: () => rendered.container.textContent ?? '',
         path: () => decodeURIComponent(router.state.location.pathname),
+        search: () => router.state.location.search,
         goToRoom: (chatId: string) =>
             act(async () => {
                 await router.navigate({
@@ -284,4 +328,221 @@ test('a chat opens with its message box focused, and so does the next room', asy
     expect(document.activeElement).toBe((await messageInput()).view.dom);
     await page.goToRoom('c2');
     expect(document.activeElement).toBe((await messageInput()).view.dom);
+});
+
+const ROOM = '/me@test.eigen.is/default/c1';
+const EMPTY = 'No files yet';
+const toggle = () => document.querySelector<HTMLButtonElement>('button[aria-label="Attachments"]');
+const clickButton = (label: string) =>
+    act(async () => {
+        const button = document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+        if (!button) throw new Error(`no ${label} button`);
+        button.click();
+    });
+const fileTiles = () => [...document.querySelectorAll('[role="grid"] .eigen-tile')];
+const fileRows = () => [...fileTiles(), ...document.querySelectorAll('[role="grid"] [role="row"].eigen-list-item')];
+const fileNames = () => fileRows().map((row) => row.querySelector('.truncate')?.textContent);
+const fileRow = (name: string) => {
+    const row = fileRows().find((entry) => entry.textContent?.includes(name));
+    if (!row) throw new Error(`no row for ${name}`);
+    return row;
+};
+const clickFile = (name: string, init: MouseEventInit = {}) =>
+    act(async () => fileRow(name).dispatchEvent(new MouseEvent('click', { bubbles: true, ...init })));
+const openFileMenu = (name: string) =>
+    act(async () =>
+        fileRow(name).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 10, clientY: 10 })),
+    );
+// The name the open preview or dialog carries in its title.
+const dialogTitle = () => document.querySelector('[role="dialog"] h2')?.textContent;
+const messagesHidden = () => {
+    const box = document.querySelector('[aria-label="Message General"]');
+    if (!box) throw new Error('the message box is gone');
+    return box.closest('.hidden') !== null;
+};
+// The words in the bar of the open column: its title on a desktop, its back on a phone.
+const columnBar = () => document.querySelector('[data-slot="detail-column"] .app-toolbar')?.textContent;
+const goBackFromColumn = () =>
+    act(async () => {
+        const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-slot="detail-column"] button')];
+        const back = buttons.find((button) => button.textContent === 'Attachments');
+        if (!back) throw new Error('the column has no back');
+        back.click();
+    });
+
+test('the toggle opens the files beside the messages with the newest first, and closes them', async () => {
+    const page = await open(ROOM);
+    expect(toggle()?.getAttribute('aria-pressed')).toBe('false');
+    expect(fileNames()).toEqual([]);
+
+    await clickButton('Attachments');
+    expect(page.search()).toEqual({ view: 'attachments' });
+    expect(toggle()?.getAttribute('aria-pressed')).toBe('true');
+    expect(columnBar()).toBe('Attachments');
+    // Two columns side by side, each with its own bar, as in Drive.
+    expect(document.querySelectorAll('.app-main [data-slot="detail-column"]').length).toBe(0);
+    expect(fileNames()).toEqual(['beach.png', 'attic.png']);
+    // The column is too narrow for a date column to sort by, so its menu sorts, in the list too.
+    expect(document.querySelectorAll('[data-slot="detail-column"] button[aria-label="View options"]').length).toBe(1);
+    expect(messagesHidden()).toBe(false);
+
+    await clickButton('Attachments');
+    expect(page.search()).toEqual({});
+    expect(fileNames()).toEqual([]);
+});
+
+test('the files show as a grid until the viewer picks the list, which leaves the view of Drive alone', async () => {
+    // A guest has no settings on the server, so the pick stays in this browser.
+    guest.value = true;
+    await open(`${ROOM}?view=attachments`);
+    expect(fileTiles()).toHaveLength(2);
+    const options = document.querySelector<HTMLElement>('button[aria-label="View options"]');
+    if (!options) throw new Error('no View options button');
+    await pressTrigger(options);
+    await clickRow('List');
+    // The pick shows once the setting's write has started, a task or more after the click.
+    await waitUntil(() => fileTiles().length === 0, 'the files to show as a list');
+    expect(fileNames()).toEqual(['beach.png', 'attic.png']);
+    expect(Object.keys(window.localStorage).filter((key) => key.startsWith('eigen-drive-view'))).toEqual([]);
+});
+
+test('a link opens a room on its files, and closing them leaves its messages', async () => {
+    const page = await open(`${ROOM}?view=attachments`);
+    expect(fileNames()).toEqual(['beach.png', 'attic.png']);
+    await clickButton('Close');
+    expect(page.path()).toBe(ROOM);
+    expect(page.search()).toEqual({});
+    expect(fileNames()).toEqual([]);
+});
+
+test('a view the room does not know opens its messages', async () => {
+    await open(`${ROOM}?view=members`);
+    expect(toggle()?.getAttribute('aria-pressed')).toBe('false');
+    expect(columnBar()).toBeUndefined();
+});
+
+test.each([
+    { screen: 'a desktop', viewport: DESKTOP, close: () => clickButton('Attachments') },
+    { screen: 'a phone', viewport: PHONE, close: goBackFromColumn },
+])('on $screen a draft and the files staged with it survive a look at the attachments', async ({ viewport, close }) => {
+    window.happyDOM.setViewport(viewport);
+    const page = await open(ROOM);
+    const box = await messageInput();
+    await typeInBox(box, 'Half a thought');
+    const clipboardData = { files: [new File(['pixels'], 'staged.png', { type: 'image/png' })], types: ['Files'] };
+    await act(async () => {
+        const paste = new Event('paste', { bubbles: true, cancelable: true });
+        box.view.dom.dispatchEvent(Object.assign(paste, { clipboardData }));
+    });
+    expect(page.text()).toContain('staged.png');
+
+    await clickButton('Attachments');
+    await close();
+    expect(fileNames()).toEqual([]);
+    expect(shownText(await messageInput())).toBe('Half a thought');
+    expect(page.text()).toContain('staged.png');
+});
+
+test('while the files load the room claims no empty list', async () => {
+    media.data = undefined;
+    media.isPending = true;
+    const page = await open(`${ROOM}?view=attachments`);
+    expect(page.text()).not.toContain(EMPTY);
+    await unmount();
+    media.data = [];
+    media.isPending = false;
+    expect((await open(`${ROOM}?view=attachments`)).text()).toContain(EMPTY);
+});
+
+test.each([{ way: 'a second click' }, { way: 'Enter', key: 'Enter' }, { way: 'Space', key: ' ' }])(
+    'a click selects a file as in Drive, $way opens its preview, and the arrows page through the list',
+    async ({ key }) => {
+        await open(`${ROOM}?view=attachments`);
+        await clickFile('beach.png');
+        expect(dialogTitle()).toBeUndefined();
+        if (key) {
+            await act(async () => document.querySelector<HTMLElement>('[role="grid"]')?.focus());
+            await pressKeyAtFocus(key);
+        } else {
+            await clickFile('beach.png');
+        }
+        expect(dialogTitle()).toBe('beach.png');
+        await pressKeyAtFocus('ArrowRight');
+        expect(dialogTitle()).toBe('attic.png');
+    },
+);
+
+test('beside the open files the message box keeps the keyboard, and a click in the messages does not hand it to them', async () => {
+    await open(`${ROOM}?view=attachments`);
+    const box = await messageInput();
+    await typeInBox(box, 'Half a thought');
+    expect(document.activeElement === box.view.dom).toBe(true);
+    // What a click on something that takes no focus does. A list that takes the focus back does so a task later.
+    await act(async () => box.view.dom.blur());
+    await nextTask();
+    expect(document.activeElement === document.body).toBe(true);
+});
+
+test('a file offers a preview, a download and a copy to Drive, and nothing that changes it', async () => {
+    await open(`${ROOM}?view=attachments`);
+    await openFileMenu('beach.png');
+    expect(menuRows()).toEqual(['Quick preview', 'Show in chat', '—', 'Download', 'Save to Drive…']);
+    await clickRow('Save to Drive…');
+    expect(dialogTitle()).toBe('Save to Drive');
+});
+
+const flashing = () => [...document.querySelectorAll('.eigen-row-flash')].map((row) => row.textContent);
+
+test.each([
+    { screen: 'a desktop, beside the files', viewport: DESKTOP, filesAfter: ['beach.png', 'attic.png'] },
+    { screen: 'a phone, whose files close', viewport: PHONE, filesAfter: [] },
+])('Show in chat shows the message a file came with on $screen', async ({ viewport, filesAfter }) => {
+    window.happyDOM.setViewport(viewport);
+    await open(ROOM);
+    await clickButton('Attachments');
+    await openFileMenu('beach.png');
+    await clickRow('Show in chat');
+    expect(flashing()).toEqual([]);
+    if (viewport === PHONE) await clickButton('Attachments');
+
+    await openFileMenu('attic.png');
+    await clickRow('Show in chat');
+    expect(flashing()).toHaveLength(1);
+    expect(flashing()[0]).toContain('Morning all');
+    expect(fileNames()).toEqual([...filesAfter]);
+    expect(messagesHidden()).toBe(false);
+});
+
+test('several files are saved or downloaded together, and have no preview', async () => {
+    await open(`${ROOM}?view=attachments`);
+    await clickFile('attic.png', { metaKey: true });
+    await clickFile('beach.png', { metaKey: true });
+    await openFileMenu('beach.png');
+    expect(menuRows()).toEqual(['Download 2 items', 'Save 2 files to Drive…']);
+    await clickRow('Download 2 items');
+    expect(zipped).toEqual([['beach.png', 'attic.png']]);
+    await openFileMenu('beach.png');
+    await clickRow('Save 2 files to Drive…');
+    expect(dialogTitle()).toBe('Save 2 files to Drive');
+});
+
+test('a switch to another room opens on its messages', async () => {
+    const page = await open(`${ROOM}?view=attachments`);
+    await page.goToRoom('c2');
+    expect(page.search()).toEqual({});
+    expect(fileNames()).toEqual([]);
+});
+
+test('on a phone the files take the whole screen, and the back in their bar shows the messages again', async () => {
+    window.happyDOM.setViewport(PHONE);
+    await open(ROOM);
+    await clickButton('Attachments');
+    expect(fileNames()).toEqual(['beach.png', 'attic.png']);
+    expect(messagesHidden()).toBe(true);
+    expect(columnBar()).toBe('Attachments');
+    expect(document.querySelectorAll('[data-slot="detail-column"] button[aria-label="View options"]').length).toBe(1);
+
+    await goBackFromColumn();
+    expect(fileNames()).toEqual([]);
+    expect(messagesHidden()).toBe(false);
 });
