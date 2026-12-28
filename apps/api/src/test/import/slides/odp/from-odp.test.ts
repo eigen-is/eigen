@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { MAX_SLIDE_WIDTH } from '@workspace/lib/vector';
 import { ApiError } from '../../../../lib/core/errors';
 import { importToSlidesUpdate } from '../../../../lib/import/slides/transform';
 import { buildOdt } from '../../../fixtures/odf';
@@ -32,6 +33,16 @@ describe('the slides', () => {
         expect(page.slideWidth).toBeCloseTo(slideWidth, 0);
     });
 
+    test('of a mile are as large as a slide can be, with their shapes in its corner', () => {
+        const { page, slides } = readParts({
+            shapes: rect(),
+            automatic: RED,
+            size: 'fo:page-width="63360in" fo:page-height="63360in"',
+        });
+        expect(page).toEqual({ slideSize: '4:3', slideWidth: MAX_SLIDE_WIDTH });
+        expect(slides[0].elements[0].x).toBeCloseTo((10 * 1920) / MAX_SLIDE_WIDTH, 6);
+    });
+
     test('in a deck that is open fill its frame', () => {
         const { slides } = readParts(
             {
@@ -61,6 +72,12 @@ describe('the background', () => {
             { type: 'solid', color: '#112233' },
             { type: 'solid', color: '#445566' },
         ]);
+    });
+
+    test('is a style named after the master where an old LibreOffice wrote one', () => {
+        const common =
+            '<style:style style:name="M-background" style:family="presentation"><style:graphic-properties draw:fill="solid" draw:fill-color="#778899"/></style:style>';
+        expect(readParts({ common }).slides[0].background).toEqual({ type: 'solid', color: '#778899' });
     });
 
     test('of a master a slide hides is none', () => {

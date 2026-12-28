@@ -58,6 +58,11 @@ describe('the words', () => {
             '<ul><li><p>a</p><ul><li><p>b</p></li></ul></li></ul>',
         ],
         ['a list that draws no marker', items('Plain', p('a')), '<p>a</p>'],
+        [
+            "a list's header, which has no marker",
+            `<text:list text:style-name="Dots"><text:list-header>${p('a')}</text:list-header><text:list-item>${p('b')}</text:list-item></text:list>`,
+            '<p>a</p><ul><li><p>b</p></li></ul>',
+        ],
     ])('%s', (_name, inner, html) => {
         expect(read(inner).box).toMatchObject({ html });
     });
