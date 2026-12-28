@@ -287,6 +287,17 @@ describe('a line', () => {
         expect(elementsOf(arc)).toMatchObject([{ type: 'arrow', roundness: 'round', endArrowhead: 'triangle' }]);
     });
 
+    test('says its words along it, and a connector across it', () => {
+        const said = (name: string) =>
+            `<draw:${name} draw:style-name="Line" svg:x1="100pt" svg:y1="50pt" svg:x2="180pt" svg:y2="110pt">${p('Hi')}</draw:${name}>`;
+        const box = { type: 'rectangle', autoFit: true, html: '<p>Hi</p>' };
+        const [, along, , across] = elementsOf(said('line') + said('connector'));
+        // Its middle is the line's.
+        expect(along).toMatchObject({ ...box, x: 180, y: 160, width: 200, height: 0 });
+        expect(along.angle).toBeCloseTo(36.87, 2);
+        expect(across).toMatchObject({ ...box, x: 200, y: 100, width: 160, height: 120, angle: 0 });
+    });
+
     test('of no length, or drawn in nothing, is not there', () => {
         const ends = 'svg:x1="9pt" svg:y1="9pt" svg:x2="9pt" svg:y2="9pt"';
         expect(elementsOf(line('Line', ends) + line('Bare'))).toEqual([]);
