@@ -119,10 +119,13 @@ export function addCommentAnchor(editor: Editor, cardId: string): false | undefi
         return;
     }
     const mark = editor.schema.marks[CommentMarkSchema.name].create({ [COMMENT_MARK_CARD_ATTRIBUTE]: cardId });
-    doc.nodesBetween(from, to, (child, pos, parent) => {
-        if (takesComment(child, parent)) tr.addMark(Math.max(from, pos), Math.min(to, pos + child.nodeSize), mark);
-        return !isStoryNode(child.type.name);
-    });
+    for (const { $from, $to } of selection.ranges) {
+        doc.nodesBetween($from.pos, $to.pos, (child, pos, parent) => {
+            if (takesComment(child, parent))
+                tr.addMark(Math.max($from.pos, pos), Math.min($to.pos, pos + child.nodeSize), mark);
+            return !isStoryNode(child.type.name);
+        });
+    }
     // The next key would replace text left selected, so the caret goes behind it, and what is typed on is not commented.
     editor.view.dispatch(tr.setSelection(Selection.near(tr.doc.resolve(to), -1)).removeStoredMark(mark));
     editor.commands.focus();
@@ -136,15 +139,18 @@ function takesComment({ isText, type, marks }: Node, parent: Node | null): boole
 
 // Whether addCommentAnchor would anchor a card on the selection. AtomMarks strips the mark from any other atom, and a
 // story keeps the body's marks off its text, so a page number or a note's reference alone takes no comment.
-export function canAnchorComment({ doc, selection: { from, to, empty } }: EditorState): boolean {
+export function canAnchorComment({ doc, selection }: EditorState): boolean {
+    const { from, to, empty, ranges } = selection;
     if (empty) return false;
     const node = doc.nodeAt(from);
     if (node && anchorsByAttribute(node) && to === from + node.nodeSize) return true;
     let text = false;
-    doc.nodesBetween(from, to, (child, _pos, parent) => {
-        text ||= takesComment(child, parent);
-        return !text && !isStoryNode(child.type.name);
-    });
+    for (const { $from, $to } of ranges) {
+        doc.nodesBetween($from.pos, $to.pos, (child, _pos, parent) => {
+            text ||= takesComment(child, parent);
+            return !text && !isStoryNode(child.type.name);
+        });
+    }
     return text;
 }
 
