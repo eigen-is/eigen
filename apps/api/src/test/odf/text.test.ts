@@ -25,7 +25,7 @@ const STYLES = [
     textStyle('Hidden', 'text:display="none"'),
 ].join('');
 
-function pieces(inline: string, whiteSpace?: 'kept', fields?: ReadonlyMap<string, string>): TextPiece[] {
+function pieces(inline: string, whiteSpace?: 'kept', fields?: ReadonlyMap<string, string | null>): TextPiece[] {
     const root = parseXml(contentPart(`<text:p>${inline}</text:p>`, STYLES));
     const body = root && odfChild(root, 'office:body');
     const text = body && odfChild(body, 'office:text');
@@ -156,6 +156,9 @@ describe('reading text', () => {
         const shown = (read: TextPiece[]) => read.map((piece) => (piece.kind === 'text' ? piece.text : '#')).join('');
         expect(shown(pieces(inline, undefined, fields))).toBe('7 of 9');
         expect(shown(pieces(inline))).toBe('<number> of 9');
+        // The reader makes something of its own of this one.
+        const own = new Map([['text:page-count', null]]);
+        expect(shown(pieces(inline, undefined, own))).toBe('<number> of #');
     });
 
     test('a link reaches the text inside its spans', () => {

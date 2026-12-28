@@ -48,7 +48,7 @@ export type TextPiece =
     // `spans` are the styles of the spans around it, outermost first, for a reader that knows one by its name.
     | { kind: 'text'; text: string; properties: TextProperties; spans: readonly StyleChain[]; link?: OdfLink }
     | { kind: 'break' }
-    // A drawing or a note, which each format reads its own way.
+    // A drawing, a note or a field `fields` leaves to the reader, which each format reads its own way.
     | { kind: 'object'; element: XmlElement };
 
 // What a paragraph holds that is no part of its text: a comment, a note about how a word is said, and a script.
@@ -61,12 +61,12 @@ const MAX_SPACES = 10_000;
 
 // LibreOffice writes the white space of a spreadsheet's cell as it is, against the standard, so a cell's text is `kept`.
 // `fields` is what a field shows in this place by its name, such as text:page-number on a slide that draws its master's;
-// any other shows the text it holds.
+// null hands the reader the field itself, and any other shows the text it holds.
 export function readText(
     paragraph: XmlElement,
     styles: OdfStyles,
     whiteSpace: 'collapsed' | 'kept' = 'collapsed',
-    fields?: ReadonlyMap<string, string>,
+    fields?: ReadonlyMap<string, string | null>,
 ): TextPiece[] {
     const pieces: TextPiece[] = [];
     // White space at the start or after other white space draws nothing.
@@ -105,9 +105,10 @@ export function readText(
             const field = fields?.get(name);
             if (name === 'text:s') make(' '.repeat(readCount(odfAttr(child, 'text:c'), MAX_SPACES)), place);
             else if (name === 'text:tab') push('\t', place);
-            else if (field !== undefined) make(field, place);
+            else if (typeof field === 'string') make(field, place);
             else if (name === 'text:line-break') pieces.push({ kind: 'break' });
-            else if (name.startsWith('draw:') || name === 'text:note') pieces.push({ kind: 'object', element: child });
+            else if (field === null || name.startsWith('draw:') || name === 'text:note')
+                pieces.push({ kind: 'object', element: child });
             else {
                 walkInside(child, name, place);
                 continue;
