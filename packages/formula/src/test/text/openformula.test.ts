@@ -14,6 +14,7 @@ import {
     printStored,
     xlsxTree,
 } from '../../text';
+import type { RangeText } from '../../text/parser';
 import { at, dice, findSheet, sheetName, showsAsAnother, treeA1 } from './support';
 import { fileFormulas } from './xlsx-support';
 
@@ -82,7 +83,7 @@ describe('a formula both ways', () => {
 // Every name Excel has comes back as itself or as the older name of the same function, or the formula is not written:
 // the names LibreOffice 26.8 answered #NAME? to in each spelling a file could give them.
 describe('an address outside a formula', () => {
-    test.each<[string, unknown]>([
+    test.each<[string, RangeText | null]>([
         ['.B2', { rect: [1, 1, 1, 1] }],
         ['$Data.$B$2:.$C$9', { sheet: 'data', rect: [1, 1, 8, 2] }],
         ["'Data'.C9:'Data'.B2", { sheet: 'data', rect: [1, 1, 8, 2] }],
