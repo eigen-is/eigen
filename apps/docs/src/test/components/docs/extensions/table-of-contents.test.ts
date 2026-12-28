@@ -19,10 +19,10 @@ const media = {
     resolveMediaPath: () => undefined,
     uploadImage: async () => {},
     uploadSvg: async () => {},
-    insertFromDrive: async () => {},
+    insertFromDrive: () => {},
     replaceImage: async () => {},
     replaceFromDrive: async () => {},
-    pastedMediaName: async () => null,
+    pastedMediaName: () => '',
 };
 
 const editors: InstanceType<typeof Editor>[] = [];

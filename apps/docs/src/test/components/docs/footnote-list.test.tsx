@@ -24,10 +24,10 @@ const media = {
     resolveMediaPath: () => undefined,
     uploadImage: async () => {},
     uploadSvg: async () => {},
-    insertFromDrive: async () => {},
+    insertFromDrive: () => {},
     replaceImage: async () => {},
     replaceFromDrive: async () => {},
-    pastedMediaName: async () => null,
+    pastedMediaName: () => '',
 };
 
 const cleanups: (() => Promise<void> | void)[] = [];

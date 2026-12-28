@@ -814,7 +814,7 @@ const TiptapEditor = ({
                                     }
                                     onImagePickFromDrive={
                                         mediaFolderId
-                                            ? (paths) => media.insertFromDrive(insertTarget, paths)
+                                            ? (paths) => media.insertFromDrive(insertTarget, paths, settleTarget)
                                             : undefined
                                     }
                                     onReplaceImage={() => setReplacePickerOpen(true)}
