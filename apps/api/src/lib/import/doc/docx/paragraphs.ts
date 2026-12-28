@@ -270,6 +270,7 @@ export function readNote(reader: Reader, type: 'footnote' | 'endnote', id: strin
     const key = `${note}@${reader.openNotes.length}`;
     const read = reader.notes.get(key);
     if (read) {
+        // Each copy counts against the piece limit, or a small file could name one long note thousands of times.
         reader.pkg.pieces.charge(read.weight);
         return read.content;
     }

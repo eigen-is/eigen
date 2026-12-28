@@ -153,6 +153,12 @@ describe('shiftRRuleDays', () => {
             ['2027-03-26', '2027-04-05'],
         ],
         [
+            'to a fifth weekday from the end, which June lacks',
+            ['-4MO;UNTIL=20270620', '-5MO;UNTIL=20270630'],
+            [day('2027-03-08'), day('2027-03-01')],
+            ['2027-06-07', '2027-05-03'],
+        ],
+        [
             'from a fifth weekday from the end, which June lacks',
             ['-5MO;UNTIL=20270620', '-4MO;UNTIL=20270531'],
             [day('2027-03-01'), day('2027-03-08')],

@@ -59,6 +59,7 @@ export type OpenToc = {
     field: Field;
     levels: number;
     pageNumbers: boolean;
+    // Whether the first entry's right tab leads to the number.
     leads?: boolean;
     node: JSONContent;
     saved: string[];
