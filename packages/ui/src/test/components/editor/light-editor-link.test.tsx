@@ -132,6 +132,25 @@ test('the card moves on to the next link clicked and goes once the caret leaves 
     expect(cardLabels()).toEqual([]);
 });
 
+// The name takes the first Escape, as in every panel.
+test('a mouse on an icon shows its name, and Escape hides the name first and the card next', async () => {
+    const editor = await open();
+    await clickLink(editor, ONE);
+    await act(async () => {
+        cardButton('Remove link').dispatchEvent(
+            new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }),
+        );
+        await nextTask();
+    });
+    const name = () => document.querySelector('[role="tooltip"]')?.textContent;
+    expect(name()).toBe('Remove link');
+    await pressKeyAtFocus('Escape');
+    expect([name(), cardLabels().length]).toEqual([undefined, 4]);
+    await pressKeyAtFocus('Escape');
+    expect(cardLabels()).toEqual([]);
+    expect(editor.view.hasFocus()).toBe(true);
+});
+
 test('the card goes when a selection starts, where the toolbar shows, and when the editor loses the focus', async () => {
     const editor = await open();
     await clickLink(editor, ONE);
