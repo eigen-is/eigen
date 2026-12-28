@@ -113,8 +113,14 @@ describe('a pptx converted to a deck', () => {
         expect(warnings).toEqual([{ code: 'tables-dropped', count: 1 }]);
     });
 
-    test("given no deck, makes the deck at the file's own page, its slides filling it", () => {
-        const convert = (cx: number, cy: number) => {
+    test.each([
+        [9_144_000, 6_858_000, 720, 540, 1440],
+        [9_144_000, 5_715_000, 720, 450, 1200],
+        [7_560_000, 10_692_000, 7_560_000 / 12_700, 10_692_000 / 12_700, 2715.43],
+        [36_576_000, 1_828_800, 2880, 144, 96],
+    ])(
+        'of %s by %s EMU makes a deck of its own page, its slides filling it',
+        (cx, cy, slideWidth, slideHeight, height) => {
             const pptx = buildPptx({
                 sldSz: `<p:sldSz cx="${cx}" cy="${cy}"/>`,
                 slides: [{ shapes: sp({ xfrm: xfrm(0, 0, cx, cy), spPr: solid('FF0000') }) }],
@@ -122,23 +128,12 @@ describe('a pptx converted to a deck', () => {
             const { update } = importToSlidesUpdate(toTransferableBuffer(pptx), JOB);
             const doc = new Y.Doc();
             replaceSlidesInYjs(doc, readSlidesUpdate(new Uint8Array(update)));
-            expect(doc.getMap('meta').get('background')).toBe(DEFAULT_SCENE_META.background);
             const { meta, frames, elements } = readVectorFromDoc(doc);
-            const { slideWidth, slideHeight } = meta;
-            return { page: [slideWidth, slideHeight], frame: frames[0].height, slide: elements[0] };
-        };
-        for (const [cx, cy, slideWidth, slideHeight, height] of [
-            [9_144_000, 6_858_000, 720, 540, 1440],
-            [9_144_000, 5_715_000, 720, 450, 1200],
-            [7_560_000, 10_692_000, 7_560_000 / 12_700, 10_692_000 / 12_700, 2715.43],
-            [36_576_000, 1_828_800, 2880, 144, 96],
-        ]) {
-            const { page, frame, slide } = convert(cx, cy);
-            expect([page, frame]).toEqual([[slideWidth, slideHeight], height]);
-            expect([slide.x, slide.y, slide.width]).toEqual([0, 0, 1920]);
-            expect(slide.height).toBeCloseTo(height, 2);
-        }
-    });
+            expect(meta).toEqual({ background: DEFAULT_SCENE_META.background, slideWidth, slideHeight });
+            expect(frames[0].height).toBe(height);
+            expect(elements[0]).toMatchObject({ x: 0, y: 0, width: 1920, height: expect.closeTo(height, 2) });
+        },
+    );
 
     test("given the deck's page, a file of another size is letterboxed into it and the deck keeps its meta", () => {
         const doc = new Y.Doc();

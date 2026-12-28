@@ -1,6 +1,6 @@
-// A presentation file's import in the transform process: the slides its format's reader makes, encoded as one Yjs update
-// of frames and elements, so the reader and the encoding both stay off the event loop. The main thread inserts the
-// slides or replaces the deck's with them, and writes the pictures through Drive.
+// A presentation file's import in the transform process: the slides its format's reader makes, encoded as one Yjs
+// update of frames and elements, so the reader and the encoding both stay off the event loop. The main thread inserts
+// the slides or replaces the deck's with them, and writes the pictures through Drive.
 
 import type { ImportFormat } from '@workspace/lib/types/drive-convert';
 import {
@@ -33,8 +33,8 @@ export function importToSlidesUpdate(
     try {
         const doc = new Y.Doc();
         doc.transact(() => {
-            // A Convert's or a replace's deck takes the page. On an inserting Import… it is the open deck's own, and the
-            // insert leaves that deck's meta alone.
+            // A Convert's or a replace's deck takes the page. On an inserting Import… it is the open deck's own, and
+            // the insert leaves that deck's meta alone.
             const meta = doc.getMap('meta');
             meta.set('slideWidth', page.slideWidth);
             meta.set('slideHeight', page.slideHeight);

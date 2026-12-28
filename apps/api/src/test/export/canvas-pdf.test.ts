@@ -161,8 +161,8 @@ suite('canvas PDF — text, opaque and translucent elements print wherever they 
         expectHalfRed(at(placed.red));
     }
 
-    // A deck page is the deck's own: Google's 720 pt wide, where a scene pixel is 0.375 pt, and a new deck's 960 pt, where
-    // it is 0.5.
+    // A deck page is the deck's own: Google's 720 pt wide, where a scene pixel is 0.375 pt, and a new deck's 960 pt,
+    // where it is 0.5.
     test.each([
         [720, 405],
         [720, 540],

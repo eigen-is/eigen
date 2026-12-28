@@ -112,8 +112,8 @@ export async function convertToDocument(
     }
 
     if (isFormatOf('eigenslides', format)) {
-        // No deck: the new one takes the file's own page. A file with no slides makes a deck with none, which the Slides
-        // editor seeds as it does a new one.
+        // No deck: the new one takes the file's own page. A file with no slides makes a deck with none, which the
+        // Slides editor seeds as it does a new one.
         const { update, images, warnings } = await importSlidesUpdate(buffer, format, undefined, priority);
         return create(images, warnings, (doc) => replaceSlidesInYjs(doc, readSlidesUpdate(new Uint8Array(update))));
     }
@@ -219,9 +219,8 @@ function isFormatOf<T extends ConvertTarget>(target: T, format: string): format 
     return formats.includes(format);
 }
 
-// Every format commits in one order: the pictures before the write that names them, since an open tab looks each name
-// up once, the version after them, so it holds what a colleague did meanwhile, and the document opened last, since it
-// can close during any earlier await and a write into it is lost.
+// The pictures go before the write that names them, since an open tab looks each name up once, and the document is
+// opened last, since it can close during any earlier await and a write into it is lost.
 async function commitImport(
     { drive, path, user, signal }: { drive: DriveLike; path: DrivePath; user: User; signal?: AbortSignal },
     images: TransformMedia[],

@@ -18,7 +18,7 @@ import {
 } from '@workspace/lib/vector';
 import * as Y from 'yjs';
 
-// A record the reader would heal or drop for a hostile peer is healed or dropped here, so only the clean scene is written.
+// What the reader would heal or drop for a hostile peer is healed or dropped here, so only a clean scene is written.
 export function readSlidesUpdate(update: Uint8Array): VectorScene {
     const scratch = new Y.Doc();
     try {
@@ -29,9 +29,8 @@ export function readSlidesUpdate(update: Uint8Array): VectorScene {
     }
 }
 
-// Every record is new, under a fresh id: the frames under `frameKeys`, one each, the elements after the deck's topmost,
-// in the update's own order. Nothing already in the deck is written, so an open tab's undo stack and comments stay
-// valid. An element on no slide (an update without frames) has nowhere to land and is skipped.
+// Every record is new and goes after what the deck holds, whose records are never written, so an open tab's undo stack
+// and comments stay valid. An element on no slide has nowhere to land and is skipped.
 function appendScene(doc: Y.Doc, scene: VectorScene, frameKeys: string[]): void {
     const frameIds = new Map<string, string>();
     for (const [i, frame] of scene.frames.entries()) {
@@ -61,9 +60,8 @@ function appendScene(doc: Y.Doc, scene: VectorScene, frameKeys: string[]): void 
     }
 }
 
-// The deck becomes the file's: its slides and elements go, the file's come in, and the deck takes the file's meta, its
-// page with it. Convert to Slides fills a brand-new deck so. Import… replaces an open one so, a version saved first, as the
-// cleared records orphan their comment cards.
+// The deck becomes the file's, its page included. A replace saves a version first, as the cleared records orphan their
+// comment cards.
 export function replaceSlidesInYjs(doc: Y.Doc, scene: VectorScene): void {
     doc.transact(() => {
         doc.getMap('frames').clear();

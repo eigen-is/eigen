@@ -1,5 +1,5 @@
-// The pptx writer's entry: a deck's scene to the bytes of a PowerPoint file, run in the transform process. Each frame is
-// a slide of DrawingML shapes. What DrawingML can't draw is counted through the loss counter the caller passes.
+// The pptx writer's entry: a deck's scene to the bytes of a PowerPoint file, run in the transform process. Each frame
+// is a slide of DrawingML shapes. What DrawingML can't draw is counted through the loss counter the caller passes.
 
 import { DOCUMENT_FONT } from '@workspace/lib/constants/fonts';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
@@ -25,9 +25,8 @@ import { NOTES_PAGE, notesParts } from './notes';
 import type { Deck } from './package';
 import { LAYOUT_XML, MASTER_XML, NAMESPACES, slideXml } from './package';
 
-// A deck → hand-written PresentationML, one slide per frame, each element as the DrawingML shape that draws it. Takes
-// the scene sanitizeSceneHtml returns, and media by name as the main thread's media prep hands it over (an SVG beside
-// its PNG).
+// Takes the scene sanitizeSceneHtml returns, and media by name as the main thread's media prep hands it over (an SVG
+// beside its PNG).
 export function writePptx(scene: VectorScene, { title, media, lost }: WriteOptions): Uint8Array {
     if (scene.frames.length === 0) throw new ApiError(400, 'The deck is empty');
     const { slideWidth, slideHeight } = scene.meta;

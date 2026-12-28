@@ -64,8 +64,8 @@ export function readVectorFromDoc(doc: Y.Doc): VectorScene {
 // What the passes over the whole scene read of an element, besides its id and whether an arrow may bind to it.
 const SCENE_FIELDS = ['type', 'index', 'frameId', 'startBinding', 'endBinding'];
 
-// Called inside the observeDeep handler of `elements`. An element the change didn't touch keeps its object, so a memo over
-// it holds.
+// Called inside the observeDeep handler of `elements`. An element the change didn't touch keeps its object, so a memo
+// over it holds.
 export function readVectorChange(
     doc: Y.Doc,
     scene: VectorScene,

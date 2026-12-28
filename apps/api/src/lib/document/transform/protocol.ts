@@ -219,7 +219,7 @@ export type TransformWarning =
     | { code: CountedWarningCode; count: number };
 
 export type LossCounter = {
-    // One loss of this kind; with a source, once per source, so a master's fill is one loss however many slides show it.
+    // One loss of this kind; with a source, once per source, so a master's fill is one loss on however many slides.
     lost(code: CountedWarningCode, source?: object): void;
     // The counts, in the order their codes were first met.
     warnings(): TransformWarning[];
@@ -245,9 +245,8 @@ export function lossCounter(): LossCounter {
     };
 }
 
-// `status` carries the HTTP status of a controlled document error, as no Error instance crosses. `out-of-memory`: the
-// child caught one, or died of one after it took the job. `beforeAck`: the child ended before it took the job, so the
-// failure says nothing about the input.
+// `status` carries a controlled document error's, as no Error instance crosses. `beforeAck`: the child ended before it
+// took the job, so the failure says nothing about the input.
 export type TransformError = {
     code: 'transform-failed' | 'out-of-memory' | 'timeout' | 'crashed' | 'invalid-response' | 'canceled' | 'shutdown';
     status?: number;
@@ -289,7 +288,7 @@ export type DocImportTransformResult = {
 };
 // The same with the warnings the reader counted, which the import's summary phrases.
 export type DocImportResult = DocImportTransformResult & { warnings: TransformWarning[] };
-// A pptx's update plus its pictures: the main thread only applies the update and writes the media through Mount.
+// A deck's update plus its pictures: the main thread only applies the update and writes the media through Mount.
 export type SlidesImportTransformResult = { update: ArrayBuffer; images: TransformMedia[] };
 // The new snapshot's text as UTF-8 bytes, and how many of the log's first entries it holds.
 export type SheetsCompactionResult = { snapshot: ArrayBuffer; folded: number };
