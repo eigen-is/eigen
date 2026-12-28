@@ -117,6 +117,7 @@ describe('any other shape is the path it draws', () => {
         ['W', 'W 0 0 100 100 0 50 100 50'],
         ['V, which moves first', 'M 7 7 V 0 0 100 100 0 50 100 50'],
         ['T', 'T 50 50 50 50 180 360'],
+        ['U, which moves first', 'M 7 7 U 50 50 50 50 180 360'],
         ['G', 'M 0 50 G 50 50 180 180'],
         ['X, two quarters', 'M 0 50 Y 50 0 X 100 50'],
         ['Y, whose second quarter turns the other way', 'M 0 50 Y 50 0 100 50'],
@@ -126,9 +127,32 @@ describe('any other shape is the path it draws', () => {
         ]);
     });
 
-    test('an arc by A goes against the clock, where W goes with it', () => {
+    test.each([
+        ['A', 'A 0 0 100 100 0 50 100 50'],
+        ['B, which moves first', 'M 7 7 B 0 0 100 100 0 50 100 50'],
+    ])('an arc by %s goes against the clock, where W goes with it', (_name, d) => {
         const under = 'M 0 0.5 C 0 0.7761 0.2239 1 0.5 1 C 0.7761 1 1 0.7761 1 0.5 Z';
-        expect(elementsOf(path('A 0 0 100 100 0 50 100 50 N'))).toMatchObject([{ path: under }]);
+        expect(elementsOf(path(`${d} N`))).toMatchObject([{ path: under }]);
+    });
+
+    test('a curve by Q has one control point', () => {
+        expect(elementsOf(path('M 0 100 Q 50 0 100 100 Z N'))).toMatchObject([{ path: 'M 0 1 Q 0.5 0 1 1 Z' }]);
+    });
+
+    // Each is where the triangle starts.
+    test.each([
+        ['abs(-50)', '0.5'],
+        ['100*atan(1)/pi', '0.25'],
+        ['100*atan2(1,0)/pi', '0.5'],
+        ['50+25*cos(pi)', '0.25'],
+        ['min(20,80)', '0.2'],
+        ['50*sin(pi/2)', '0.5'],
+        ['50*tan(pi/4)', '0.5'],
+    ])('a formula computes %s', (formula, x) => {
+        const equation = `<draw:equation draw:name="f0" draw:formula="${formula}"/></draw:enhanced-geometry>`;
+        const d = 'M ?f0 0 L 100 100 0 100 Z N';
+        const [shape] = elementsOf(custom(`svg:viewBox="0 0 100 100" draw:enhanced-path="${d}">${equation}`));
+        expect(shape).toMatchObject({ path: `M ${x} 0 L 1 1 L 0 1 Z` });
     });
 
     test('an arc runs between the rays through its two points, on an ellipse too', () => {
@@ -157,6 +181,14 @@ describe('any other shape is the path it draws', () => {
         expect(elementsOf(shape)).toEqual([]);
     });
 
+    test.each([
+        ['a polyline is an open line', 'polyline', 'draw:points="0,0 10,0 10,10"', 'M 0 0 L 1 0 L 1 1'],
+        ['an arc in an SVG path is the line to its end', 'path', 'svg:d="M0 5A5 5 0 0 1 10 5"', 'M 0 0.5 L 1 0.5'],
+    ])('%s', (_name, name, points, drawn) => {
+        const shape = `<draw:${name} draw:style-name="Line" ${BOX} svg:viewBox="0 0 10 10" ${points}/>`;
+        expect(elementsOf(shape)).toMatchObject([{ path: drawn, closed: false }]);
+    });
+
     test('corners keep their size where the shape is stretched, and what names a far side follows it', () => {
         const [shape] = elementsOf(
             path(
@@ -168,14 +200,21 @@ describe('any other shape is the path it draws', () => {
         expect(shape).toMatchObject({ path: 'M 0 0 L 1 0.1 L 1 1 L 0.05 1 Z' });
     });
 
-    test('a path that is not filled only draws its line', () => {
-        const shape = custom('svg:viewBox="0 0 10 10" draw:enhanced-path="F M 0 0 L 10 10 N"/>', { style: 'Line' });
-        expect(elementsOf(shape)).toMatchObject([{ path: 'M 0 0 L 1 1', closed: false, strokeColor: '#0000ff' }]);
+    test('a path that is not filled only draws its line, and one that is not stroked none', () => {
+        const lined = (d: string) => custom(`svg:viewBox="0 0 10 10" draw:enhanced-path="${d} N"/>`, { style: 'Line' });
+        expect(elementsOf(lined('F M 0 0 L 10 10') + lined('S M 0 0 L 10 0 0 10 Z'))).toMatchObject([
+            { path: 'M 0 0 L 1 1', closed: false, strokeColor: '#0000ff' },
+        ]);
     });
 
-    test('two paths of a shape are two elements, the darker one darker', () => {
-        const shapes = elementsOf(path('M 0 0 L 100 0 0 100 Z N I M 100 100 L 100 0 0 100 Z N'));
-        expect(shapes.map(({ fill }) => fill)).toEqual([solidFill('#ff0000'), solidFill('#cc0000')]);
+    test.each([
+        ['H', '#990000'],
+        ['I', '#cc0000'],
+        ['J', '#ff6666'],
+        ['K', '#ff3333'],
+    ])('two paths of a shape are two elements, the second shaded by %s', (command, color) => {
+        const shapes = elementsOf(path(`M 0 0 L 100 0 0 100 Z N ${command} M 100 100 L 100 0 0 100 Z N`));
+        expect(shapes.map(({ fill }) => fill)).toEqual([solidFill('#ff0000'), solidFill(color)]);
     });
 });
 
