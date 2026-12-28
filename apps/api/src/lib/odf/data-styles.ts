@@ -247,7 +247,8 @@ function digitsOf(shape: string, tokens: FormatToken[]): string | undefined {
     const attributes = [
         `number:decimal-places="${places.length}" number:min-decimal-places="${least}"`,
         places.length > least && `number:decimal-replacement="${places.endsWith('?') ? ' ' : ''}"`,
-        `number:min-integer-digits="${leastDigits(integer)}"`,
+        // Digits that may all be blank are none a number must show, which is all that other programs than LibreOffice read.
+        `number:min-integer-digits="${integer.includes('0') ? leastDigits(integer) : 0}"`,
         integer.includes('?') &&
             `loext:max-blank-integer-digits="${integer.lastIndexOf('?') - integer.indexOf('?') + 1}"`,
         whole.includes(',') && 'number:grouping="true"',
@@ -447,7 +448,8 @@ function digitsCode(part: XmlElement, name: string | undefined): string | undefi
     if (name === 'number:fraction') return fractionCode(part);
     if (name !== 'number:number' && name !== 'number:scientific-number') return undefined;
     const places = digitCount(part, 'number:decimal-places');
-    const least = digitCount(part, 'number:min-integer-digits') ?? 0;
+    const blanks = digitCount(part, 'loext:max-blank-integer-digits') ?? 0;
+    const least = Math.max(digitCount(part, 'number:min-integer-digits') ?? 0, blanks);
     const isGrouped = odfAttr(part, 'number:grouping') === 'true';
     // The texts by their place from the point. A writer may state several for one place, which stand in order.
     const texts = new Map<number, string>();
@@ -459,7 +461,7 @@ function digitsCode(part: XmlElement, name: string | undefined): string | undefi
         return 'General';
     const interval = digitCount(part, 'number:exponent-interval') ?? 1;
     const size = Math.max(least, isGrouped ? 4 : interval, ...[...texts.keys()].map((position) => position + 1));
-    const shown = least - (digitCount(part, 'loext:max-blank-integer-digits') ?? 0);
+    const shown = least - blanks;
     let code = '';
     for (let left = size; left > 0; left--) {
         if (left < size) code += texts.get(left) ?? '';
