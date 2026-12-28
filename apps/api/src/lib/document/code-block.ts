@@ -2,15 +2,15 @@
 // spells the same, and its text in the colors the editor highlights it in.
 
 import type { TextLook } from './looks';
-import { CODE_BLOCK_STYLE, proseTextLook } from './looks';
+import { OWN_STYLES, proseTextLook } from './looks';
 import type { HastNode } from './lowlight';
 
 // A block's language is kept in a style of its own, based on Code Block.
 export function codeBlockStyleName(language: string): string {
-    return `${CODE_BLOCK_STYLE} (${language})`;
+    return `${OWN_STYLES.codeBlock} (${language})`;
 }
 
-const CODE_BLOCK_LANGUAGE = new RegExp(`^${CODE_BLOCK_STYLE} \\((.+)\\)$`, 'i');
+const CODE_BLOCK_LANGUAGE = new RegExp(`^${OWN_STYLES.codeBlock} \\((.+)\\)$`, 'i');
 
 export function codeBlockLanguage(styleName: string): string | undefined {
     return CODE_BLOCK_LANGUAGE.exec(styleName)?.[1];

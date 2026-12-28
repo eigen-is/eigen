@@ -152,8 +152,10 @@ function codeBlockLook() {
     };
 }
 
-// The paragraph style that holds a code block, by its name in every document file.
-export const CODE_BLOCK_STYLE = 'Code Block';
+// The paragraph styles of Eigen's own that a reader knows again by name, the same in every document file.
+export const OWN_STYLES = { codeBlock: 'Code Block', spacer: 'Spacer', taskDone: 'Task Done' } as const;
+
+export const CODE_BLOCK_STYLE = OWN_STYLES.codeBlock;
 
 export const CODE_BLOCK_LOOK = codeBlockLook();
 
