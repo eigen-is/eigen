@@ -58,6 +58,14 @@ describe('a file that asks for more than a deck holds is refused', () => {
             },
         ],
         [
+            'long notes on every slide, of quotes that take five characters each in HTML',
+            {
+                pages: page(
+                    `<presentation:notes>${words(p("'".repeat(13_000)), 'presentation:class="notes"')}</presentation:notes>`,
+                ).repeat(500),
+            },
+        ],
+        [
             'a long link every word spells out',
             {
                 shapes: words(

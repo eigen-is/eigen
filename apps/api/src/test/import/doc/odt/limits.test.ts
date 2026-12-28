@@ -64,13 +64,21 @@ describe('a small file that asks for much is refused before it gets it', () => {
         expect(fitted).not.toHaveBeenCalled();
     });
 
+    const longStyled = (items: string) => `<text:list text:style-name="${'n'.repeat(100_000)}">${items}</text:list>`;
     test.each([
         ['a row past a thousand cells', table(row('', repeatedCell(1001)))],
         ['a paragraph of more nodes than the editor opens', `<text:p>${'<text:line-break/>'.repeat(50_001)}</text:p>`],
         ['more paragraphs than a doc may hold', '<text:p>a</text:p>'.repeat(75_001)],
         [
             'a long style that the lists in a list take from it',
-            `<text:list text:style-name="${'n'.repeat(100_000)}">${'<text:list-item><text:list/></text:list-item>'.repeat(500)}</text:list>`,
+            longStyled('<text:list-item><text:list/></text:list-item>'.repeat(500)),
+        ],
+        [
+            'a long style of two lists, that the lists past the tenth level of one take from it',
+            longStyled('') +
+                longStyled(
+                    `${'<text:list-item><text:list>'.repeat(10)}<text:list-item>${'<text:list/>'.repeat(500)}</text:list-item>${'</text:list></text:list-item>'.repeat(10)}`,
+                ),
         ],
         [
             'a long style that the cells of a row take from it',
