@@ -117,8 +117,8 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Xlsx
             const under = rowLook ?? columnLook(c);
             const look = styleOf(element);
             const f = xmlChild(element, SML_NS, 'f');
-            const type = f && xmlAttr(f, '', 't');
-            if (f && (type === 'array' || type === 'dataTable')) end = parseA1Range(xmlAttr(f, '', 'ref') ?? '')?.end;
+            const type = xmlAttr(f, '', 't');
+            if (type === 'array' || type === 'dataTable') end = parseA1Range(xmlAttr(f, '', 'ref') ?? '')?.end;
             if (end && c <= end.column) filled.set(c, end.row);
             const read = readCell(element, look, context, formulaOf(f, r, c, shared, context));
             const link = context.links.get(key);

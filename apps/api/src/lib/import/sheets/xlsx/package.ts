@@ -62,23 +62,20 @@ export function readXlsxPackage(bytes: Uint8Array): XlsxPackage {
         if (name === undefined || /^_xl(nm|chart)\./i.test(name)) return [];
         const local = xmlAttr(element, '', 'localSheetId');
         if (local === undefined) return [{ name, text: xmlText(element) }];
-        const scope = listed[Number(local)];
-        const sheet = scope && xmlAttr(scope, '', 'name');
+        const sheet = xmlAttr(listed[Number(local)], '', 'name');
         return sheet === undefined ? [] : [{ name, sheet, text: xmlText(element) }];
     });
     const properties = xmlChild(workbook, SML_NS, 'workbookPr');
     // A damaged styles or theme part costs the looks, not the workbook.
     const theme = optional(() => pkg.part(located('theme', 'xl/theme/theme1.xml')));
-    const elements = theme && xmlChild(theme, A_NS, 'themeElements');
-    const fontScheme = elements && xmlChild(elements, A_NS, 'fontScheme');
+    const fontScheme = xmlChild(xmlChild(theme, A_NS, 'themeElements'), A_NS, 'fontScheme');
     return {
         pkg,
         sheets,
         definedNames,
-        date1904: isOn(properties && xmlAttr(properties, '', 'date1904')) === true,
+        date1904: isOn(xmlAttr(properties, '', 'date1904')) === true,
         google:
-            (fontScheme && xmlAttr(fontScheme, '', 'name')) === 'Sheets' &&
-            relOfType(packageRels, 'extended-properties') === undefined,
+            xmlAttr(fontScheme, '', 'name') === 'Sheets' && relOfType(packageRels, 'extended-properties') === undefined,
         styles: optional(() => pkg.part(located('styles', 'xl/styles.xml'))),
         theme,
         sharedStrings: pkg.zip.read(located('sharedStrings', 'xl/sharedStrings.xml')),
@@ -93,7 +90,7 @@ export function readInBatches(
     child: string,
     budget: ReadBudget,
 ): { rest: XmlElement | undefined; children: Iterable<XmlElement> } {
-    const holderOf = (root: XmlElement | undefined) => (root && container ? xmlChild(root, SML_NS, container) : root);
+    const holderOf = (root: XmlElement | undefined) => (container ? xmlChild(root, SML_NS, container) : root);
     const childrenOf = (root: XmlElement | undefined) => {
         const holder = holderOf(root);
         return holder ? xmlChildren(holder, SML_NS, child) : [];

@@ -167,10 +167,8 @@ export function readRules(rest: XmlElement | undefined, context: RulesContext): 
                 xmlChildren(list, X14_NS, 'dataValidation'),
             ),
             sqrefOf: (validation: XmlElement) => elementText(xmlChild(validation, XM_NS, 'sqref')),
-            formulaOf: (validation: XmlElement, name: string) => {
-                const formula = xmlChild(validation, X14_NS, name);
-                return elementText(formula && xmlChild(formula, XM_NS, 'f'));
-            },
+            formulaOf: (validation: XmlElement, name: string) =>
+                elementText(xmlChild(xmlChild(validation, X14_NS, name), XM_NS, 'f')),
         },
     ];
     const placed = placeValidations(context.id, context.lost);
