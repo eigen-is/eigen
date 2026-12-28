@@ -218,7 +218,7 @@ export function mirroredCrop({ l, t, r, b }: ImageCrop, flips: { flipH: boolean;
 }
 
 // LibreOffice mirrors a picture across alone, so one upside down is half a turn of one mirrored across, both ways.
-export type PictureLook = { angle: number; flipH: boolean; crop: string | null };
+type PictureLook = { angle: number; flipH: boolean; crop: string | null };
 
 // A picture as its frame's style and transform show it. Its crop is null where the file states one Eigen can't store.
 export function readPictureLook(
