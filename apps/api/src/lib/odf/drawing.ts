@@ -160,6 +160,7 @@ const RECTANGLES: ReadonlyMap<string, 'straight' | 'curved'> = new Map([
     ['rectangle', 'straight'],
     ['mso-spt202', 'straight'],
     ['ooxml-rect', 'straight'],
+    ['ooxml-actionButtonBlank', 'straight'],
     ['flowchart-process', 'straight'],
     ['ooxml-flowChartProcess', 'straight'],
     ['round-rectangle', 'curved'],

@@ -9,7 +9,6 @@ import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import type { ListedCell, ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import { engineBook, loadBook } from '@workspace/sheet/engine';
-import { ApiError } from '../../../../lib/core/errors';
 import { openZip, writeZip } from '../../../../lib/core/zip';
 import { MAX_INLINED_TEXT } from '../../../../lib/import/sheets/limits';
 import { MAX_FORMULA_LENGTH } from '../../../../lib/ooxml/spreadsheetml';
@@ -23,6 +22,7 @@ import {
     ruleList,
     rulesByCell,
 } from '../../../fixtures/imported-sheets';
+import { refusal } from '../../../fixtures/refusal';
 import { exportXlsx, OFFICE_COLORS, rowsXml, styleSheet, xlsxFixture } from '../../../fixtures/xlsx';
 import { buildDeclaredSizeBombZip } from '../../../fixtures/zip-bomb';
 
@@ -1747,15 +1747,7 @@ describe("the reader's count of results that stay fixed", () => {
 });
 
 describe("the reader's output budget", () => {
-    const refused = (bytes: Uint8Array) => {
-        try {
-            importedSheets(bytes);
-        } catch (error) {
-            if (error instanceof ApiError) return { status: error.status, message: error.message };
-            throw error;
-        }
-        throw new Error('expected a refusal');
-    };
+    const refusalOf = (bytes: Uint8Array) => refusal(() => importedSheets(bytes));
 
     test('a shared string counts once per cell that shows it', () => {
         const length = 1_000_000;
@@ -1764,10 +1756,10 @@ describe("the reader's output budget", () => {
             { length: cells },
             (_, r) => `<row r="${r + 1}"><c r="A${r + 1}" t="s"><v>0</v></c></row>`,
         ).join('');
-        expect(refused(xlsxFixture({ sheets: [{ data }], strings: [`<t>${'x'.repeat(length)}</t>`] }))).toEqual({
-            status: 413,
-            message: 'This spreadsheet holds more text than Eigen can open',
-        });
+        expect(refusalOf(xlsxFixture({ sheets: [{ data }], strings: [`<t>${'x'.repeat(length)}</t>`] }))).toEqual([
+            413,
+            'This spreadsheet holds more text than Eigen can open',
+        ]);
     });
 
     // The book weighs its columns by their last cell when it loads; the reader counts the cells it emits.
@@ -1776,10 +1768,7 @@ describe("the reader's output budget", () => {
         expect(importedSheets(xlsxFixture({ sheets: [1, 2, 3].map(() => ({ data: corners })) }))).toHaveLength(3);
         const sheets = (count: number) => xlsxFixture({ sheets: Array.from({ length: count }, () => ({})) });
         expect(importedSheets(sheets(MAX_SHEETS))).toHaveLength(MAX_SHEETS);
-        expect(refused(sheets(MAX_SHEETS + 1))).toEqual({
-            status: 413,
-            message: 'This spreadsheet is too large to import',
-        });
+        expect(refusalOf(sheets(MAX_SHEETS + 1))).toEqual([413, 'This spreadsheet is too large to import']);
     });
 
     // A copy was translated per cell, at about 3M characters a second: a 0.14 MB zip translated for 100 s.
@@ -1798,10 +1787,10 @@ describe("the reader's output budget", () => {
         const cells = Math.ceil(MAX_INLINED_TEXT / formula.length) + 1;
         const data = rowsXml(Array.from({ length: cells }, (_, r) => [`A${r + 1}`, { formula }]));
         const definedNames = '<definedName name="Rate">0.2</definedName>';
-        expect(refused(xlsxFixture({ sheets: [{ data }], definedNames }))).toEqual({
-            status: 413,
-            message: 'This spreadsheet is too large to import',
-        });
+        expect(refusalOf(xlsxFixture({ sheets: [{ data }], definedNames }))).toEqual([
+            413,
+            'This spreadsheet is too large to import',
+        ]);
     });
 
     // Excel refuses two sheets of one name, in any case; a formula naming it means the first.
@@ -1881,19 +1870,19 @@ describe("the reader's output budget", () => {
                     return data ? [{ name, data }] : [];
                 }),
         );
-        expect(refused(without)).toEqual({ status: 400, message: 'Not a valid xlsx file' });
-        expect(refused(xlsxFixture({ sheets: [] }))).toEqual({ status: 400, message: 'Not a valid xlsx file' });
+        expect(refusalOf(without)).toEqual([400, 'Not a valid xlsx file']);
+        expect(refusalOf(xlsxFixture({ sheets: [] }))).toEqual([400, 'Not a valid xlsx file']);
     });
 
     test("the zip's and the XML's refusals speak of a spreadsheet", () => {
-        expect(refused(new Uint8Array(64))).toEqual({ status: 400, message: 'Not a valid xlsx file' });
-        expect(refused(buildDeclaredSizeBombZip('xl/worksheets/sheet1.xml', 300 * 1024 * 1024))).toEqual({
-            status: 413,
-            message: 'This spreadsheet is too large to import',
-        });
-        expect(refused(xlsxFixture({ sheets: [{ data: '<row r="1"><c r="A1"><v>1</v></row>' }] }))).toEqual({
-            status: 400,
-            message: 'Not a valid xlsx file',
-        });
+        expect(refusalOf(new Uint8Array(64))).toEqual([400, 'Not a valid xlsx file']);
+        expect(refusalOf(buildDeclaredSizeBombZip('xl/worksheets/sheet1.xml', 300 * 1024 * 1024))).toEqual([
+            413,
+            'This spreadsheet is too large to import',
+        ]);
+        expect(refusalOf(xlsxFixture({ sheets: [{ data: '<row r="1"><c r="A1"><v>1</v></row>' }] }))).toEqual([
+            400,
+            'Not a valid xlsx file',
+        ]);
     });
 });

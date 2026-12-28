@@ -116,6 +116,7 @@ describe('where a drawing lies', () => {
 
 test.each<[string, string, string, string, 'straight' | 'curved' | undefined]>([
     ['of a name', 'ooxml-roundRect', '', '', 'curved'],
+    ['of an empty button', 'ooxml-actionButtonBlank', '0 0 0 0', 'M 0 0 L ?f0 0 ?f0 ?f3 0 ?f3 Z N', 'straight'],
     ['of a path', 'non-primitive', '0 0 40 30', 'M 0 0 L 40 0 40 30 0 30 Z N', 'straight'],
     ['with an L for each point', 'non-primitive', '0 0 40 30', 'M 0 0 L 40 0 L 40 30 L 0 30 Z N', 'straight'],
     [

@@ -8,12 +8,11 @@
 // waits for Save, which spins and sends once, and Cancel closes the form with nothing saved. Making a member an admin
 // asks for a password first when their row says a promotion needs one, whatever their SSO state, and otherwise sends
 // the one role write at once. Remove 2FA, Allow SSO, Sign out everywhere, Deactivate and Reactivate each ask first,
-// with words that say what the person signs in with afterwards; a question keeps its words while it closes, and the
+// with words that say what the person signs in with afterwards; a question keeps its words while its save runs, and the
 // Remove 2FA one stays in sight when 2FA goes off behind it but never comes back by itself.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { NavigateOptions } from '@tanstack/react-router';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
-import { closingDialog, holdClosingDialogs } from '@workspace/ui/test/closing-dialog';
 import { expectFormContract } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -851,9 +850,9 @@ test('Reactivate asks first, not in red, saying they sign in as before', async (
     expect(prompt()?.textContent).toContain('Ada can sign in again with a code by email.');
 });
 
-test('the Deactivate question keeps its words while it closes, though the row turns deactivated behind it', async () => {
+test('the Deactivate question keeps its words while the save runs, though the row turns deactivated behind it', async () => {
     me = { id: 'admin-1' };
-    const release = holdClosingDialogs();
+    let finish = () => {};
     try {
         let setDeactivatedAt: (at: Date | undefined) => void = () => {};
         function Detail() {
@@ -861,14 +860,18 @@ test('the Deactivate question keeps its words while it closes, though the row tu
             setDeactivatedAt = set;
             return createElement(UserDetail, { user: { ...account(USER, 'member'), deactivatedAt } });
         }
-        setUserActive.mockImplementation(async () => setDeactivatedAt(DEACTIVATED_AT));
+        setUserActive.mockImplementation(() => {
+            setDeactivatedAt(DEACTIVATED_AT);
+            return new Promise<void>((resolve) => (finish = resolve));
+        });
         const detail = await renderInRouter(() => createElement(Detail));
         await act(async () => deactivateButton(detail)?.click());
         await act(async () => promptButton('Deactivate')?.click());
-        expect(closingDialog()?.querySelector('h2')?.textContent).toBe('Deactivate Ada');
+        expect(deactivateButton(detail)).toBeUndefined();
+        expect(prompt()?.querySelector('h2')?.textContent).toBe('Deactivate Ada');
     } finally {
+        await act(async () => finish());
         setUserActive.mockImplementation(async () => {});
-        release();
     }
 });
 

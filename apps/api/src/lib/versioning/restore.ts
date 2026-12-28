@@ -85,12 +85,11 @@ export async function restoreContainer(
             await dropPreviews(mount.previewsDir, container.id);
         }
     } finally {
-        // A document this restore opened, with nobody connected, closes again whatever the outcome, with no final
-        // version: a restore saved the state before it already, and a refused one changed nothing.
+        // A document this restore opened, with nobody connected, closes again whatever the outcome.
         if (!wasOpen && drive.hasCollabDocument(mount.id, container.id)) {
             const live = await drive.getCollabDocument(mount.id, container.id);
             if (live.connectionCount === 0) {
-                await drive.closeCollabDocument(mount.id, container.id, { skipFinalSnapshot: true });
+                await drive.closeCollabDocument(mount.id, container.id);
             }
         }
         await mount.cleanupTemp(tempId);

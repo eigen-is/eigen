@@ -1,25 +1,29 @@
 // Takes a version of a document: a copy of its database saved in the document's versions folder, after which old
-// versions are removed by the retention rules. A save by the user waits for its turn, and the periodic save skips
-// when the document is busy. It can also replace the live database with a copy, which is what a restore uses. The
-// restore code decides which version to bring back.
+// versions are removed by the retention rules. A save by the user waits for its turn, and the automatic one, at a tick
+// or a close, skips when the document is busy or has a version of the last ten minutes. It can also replace the live
+// database with a copy, which is what a restore uses. The restore code decides which version to bring back.
 
 import { constants, Database } from 'bun:sqlite';
 import * as fs from 'node:fs';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { ApiError, storageGone } from '../core';
+import { ApiError, eventLoopTurn, storageGone } from '../core';
 import { CONTAINER_DATA_DB } from '../mount/container-dbs';
 import { closeInSlot, flushContainerDb, withDocumentDb } from '../mount/document-db';
 import { isViableRecoveryTemp } from '../mount/helpers';
-import type { Mount } from '../mount/mount';
+import type { Mount, RemovedFile } from '../mount/mount';
 import { markContainerContentDirty } from '../mount/search-index';
 import { setFileSize } from '../mount/sizes';
 import { getShutdownDrainDeadline } from '../mount/upload-limits';
 import type { UploadQueue } from '../mount/upload-queue';
 import { hashFile, isMissingObjectCause, writeTempWithHash } from '../storage';
+import { listVersions } from './list';
 import type { RetentionPolicy } from './retention';
 import { selectSnapshotsToPrune } from './retention';
 import { formatSnapshotTimestamp } from './timestamp';
 import { VERSIONS_FOLDER_NAME } from './versions-folder';
+
+// The least time between any version and the automatic one after it.
+export const AUTOMATIC_GAP_MS = 10 * 60_000;
 
 // Which copy of a managed database a snapshot reads first: a tick or a close reuses what its sync just staged, and
 // everyone else, with nothing staged for them, takes the open database or the crash temp.
@@ -46,9 +50,15 @@ export async function trySnapshotContainerDataDb(
     containerId: string,
     policy: RetentionPolicy,
 ): Promise<'taken' | 'skipped'> {
-    const taken = await mount.tryWithPathLock(containerId, () =>
-        takeSnapshot(mount, containerId, policy, 'staged-first'),
-    );
+    const taken = await mount.tryWithPathLock(containerId, async () => {
+        const now = Date.now();
+        // A clock that jumped back leaves versions dated ahead, which must not stop the automatic ones.
+        const recent = (await listVersions(mount, containerId)).some(({ createdAt }) => {
+            const age = now - createdAt.getTime();
+            return age >= 0 && age < AUTOMATIC_GAP_MS;
+        });
+        return recent ? null : takeSnapshot(mount, containerId, policy, 'staged-first');
+    });
     return taken === null ? 'skipped' : 'taken';
 }
 
@@ -69,7 +79,8 @@ async function takeSnapshot(
         versions = created;
     }
 
-    const snapshotName = formatSnapshotTimestamp(new Date());
+    const now = new Date();
+    const snapshotName = formatSnapshotTimestamp(now);
     // Two snapshots in the same millisecond hold the same state, so the second returns the first.
     const existing = await mount.getChildByName(versions.id, snapshotName);
     if (existing) return existing;
@@ -82,13 +93,15 @@ async function takeSnapshot(
     // A shutdown skips the prune: a stalled DELETE would use up its budget, and the next snapshot prunes anyway.
     if (getShutdownDrainDeadline() !== null) return copy;
 
-    // The new copy stays out of the prune. Retention keeps the newest version of each hour, and a second
-    // snapshot in the same hour would otherwise drop the first before the hour is over.
-    const toPrune = selectSnapshotsToPrune(
-        (await mount.listFolder(versions.id)).filter((version) => version.id !== copy.id),
-        policy,
-    );
-    for (const item of toPrune) await mount.deletePath(item.id);
+    // The new copy stays out of the prune, so it pushes out no older hour, day, week or month before the next version.
+    const older = (await mount.listFolder(versions.id)).filter((version) => version.id !== copy.id);
+    // One request for all objects: the first version after a day off prunes that whole day, while an open may wait.
+    const removed: RemovedFile[] = [];
+    for (const item of selectSnapshotsToPrune(older, policy, now)) {
+        removed.push(...(await mount.deleteRows(item.id)));
+        await eventLoopTurn();
+    }
+    await mount.removeObjects(removed);
     return copy;
 }
 
@@ -212,7 +225,7 @@ export async function replaceContainerDataDb(mount: Mount, containerId: string, 
         if (!dataDb) throw new ApiError(404, `data.db not found in container ${containerId}`);
         const { size, hash } = await hashFile(sourcePath);
         await withDocumentDb(mount, dataDb.id, async (slot) => {
-            // No final snapshot: these bytes are about to go, and a snapshot would take this container lock again.
+            // No final snapshot: the restore saved these bytes as a version before it came here.
             await closeInSlot(slot, dataDb.id, { skipFinalSnapshot: true });
             // The next open would adopt a crash temp over the new bytes.
             await mount.cleanupTemp(dataDb.id);

@@ -365,10 +365,6 @@ export class CollabDocument {
                     this.scheduleClose();
                     return;
                 }
-                // The version is the session's only one. A final version of the folded state would be newer, so
-                // retention would keep it and drop the copy of the log.
-                await this.drive.closeCollabDocument(this.path.mountId, this.path.id, { skipFinalSnapshot: true });
-                return;
             }
         }
         await this.drive.closeCollabDocument(this.path.mountId, this.path.id);

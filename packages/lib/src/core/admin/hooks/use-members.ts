@@ -13,7 +13,7 @@ import { authClient } from '../../auth/hooks/use-auth-client';
 import { useIsGuest } from '../../auth/hooks/use-is-guest';
 import { usePublicConfig } from '../../public/hooks/use-public';
 import { invalidateTeams } from '../../team';
-import { adminKeys, invalidateAdminMembers, invalidateAdminUsers } from './keys';
+import { adminKeys, invalidateAdminMembers, invalidateAdminUserRows, invalidateAdminUsers } from './keys';
 
 const MEMBERS_PAGE_SIZE = 100;
 
@@ -137,7 +137,8 @@ export function useSignOutEverywhere() {
 }
 
 // The users list shows Deactivated and Last active, and each team's settings whether an active member has a mailbox
-// here, so both are read again however it ends.
+// here, so both are read again however it ends. The write settles after the list, so a question that closes on it can
+// give the focus to the button the new row draws.
 export function useSetUserActive() {
     const queryClient = useQueryClient();
     return useMutation({
@@ -147,8 +148,8 @@ export function useSetUserActive() {
             return response.data;
         },
         onSettled: () => {
-            invalidateAdminUsers(queryClient);
             invalidateTeams(queryClient);
+            return invalidateAdminUserRows(queryClient);
         },
         onError: onMutationError,
     });

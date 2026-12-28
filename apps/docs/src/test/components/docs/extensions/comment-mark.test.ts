@@ -239,6 +239,76 @@ test.each<[string, [string, number, number][], [string, string | null][]]>([
     editor.destroy();
 });
 
+// Each run of text with its cards, and '/' where a new line starts.
+function runs(editor: Editor): string[] {
+    const found: string[] = [];
+    editor.state.doc.descendants((node) => {
+        if (node.isTextblock && found.length > 0) found.push('/');
+        if (node.isText) found.push([node.text, ...nodeCommentCardIds(node).map((id) => `[${id}]`)].join(''));
+    });
+    return found;
+}
+// As a keypress does: the text replaces the selection and takes the caret's marks.
+const typeText = (editor: Editor, typed: string) => editor.view.dispatch(editor.state.tr.insertText(typed));
+
+test.each<[string, JSONContent | string, (editor: Editor) => void, string[]]>([
+    [
+        'a word in a line',
+        '<p>one two six</p>',
+        (editor) => editor.commands.setTextSelection({ from: 5, to: 8 }),
+        ['one ', 'two[new]', '! six'],
+    ],
+    [
+        'several lines',
+        '<p>one</p><p>two</p>',
+        (editor) => editor.commands.selectAll(),
+        ['one[new]', '/', 'two[new]', '!'],
+    ],
+    [
+        'a cell',
+        '<table><tr><td>one</td></tr></table>',
+        (editor) => editor.commands.setCellSelection({ anchorCell: 2 }),
+        ['one[new]', '!', '/'],
+    ],
+    [
+        'a word in a commented sentence, which goes on',
+        docOf(text('one two', { type: 'comment', attrs: { cardId: 'old' } })),
+        (editor) => editor.commands.setTextSelection({ from: 5, to: 8 }),
+        ['one [old]', 'two[new][old]', '![old]'],
+    ],
+])('text typed on after a new comment goes behind it: %s', (_, content, select, expected) => {
+    const editor = new Editor({ extensions: getDocExtensions(), content });
+    select(editor);
+    addCommentAnchor(editor, 'new');
+    typeText(editor, '!');
+    expect(runs(editor)).toEqual(expected);
+    editor.destroy();
+});
+
+test('a line started behind a commented word is not in its comment', () => {
+    const editor = new Editor({
+        extensions: getDocExtensions(),
+        content: docOf(text('one '), text('two', { type: 'comment', attrs: { cardId: 'card-1' } })),
+    });
+    editor.commands.setTextSelection(8);
+    editor.commands.splitBlock();
+    typeText(editor, 'six');
+    expect(runs(editor)).toEqual(['one ', 'two[card-1]', '/', 'six']);
+    editor.destroy();
+});
+
+// A comment whose text is gone leaves the list with its thread, and nobody is told.
+test('a commented word typed over keeps its comment', () => {
+    const editor = new Editor({
+        extensions: getDocExtensions(),
+        content: docOf(text('one '), text('two', { type: 'comment', attrs: { cardId: 'card-1' } })),
+    });
+    editor.commands.setTextSelection({ from: 5, to: 8 });
+    typeText(editor, 'six');
+    expect(runs(editor)).toEqual(['one ', 'six[card-1]']);
+    editor.destroy();
+});
+
 test('a new comment on a commented equation keeps the older one, and deleting one leaves the other', () => {
     const editor = new Editor({ extensions: getDocExtensions(), content: docOf(text('a'), equation('x', 'first')) });
     editor.commands.setNodeSelection(2);

@@ -406,7 +406,13 @@ describe('what Eigen has no element for leaves a box that says what was there', 
         '<manifest:file-entry manifest:full-path="Object 1/" manifest:media-type="application/vnd.oasis.opendocument.chart"/>';
 
     test.each([
-        ['a table', frame(`<table:table/>${image}`), 'Table not imported', 'tables-dropped 1'],
+        ['a table without a picture', frame('<table:table/>'), 'Table not imported', 'tables-dropped 1'],
+        [
+            "a table with a picture of LibreOffice's own kind",
+            frame('<table:table/><draw:image xlink:href="Pictures/a.svm"/>'),
+            'Table not imported',
+            'tables-dropped 1',
+        ],
         ['a chart', frame(`<draw:object xlink:href="./Object 1"/>${image}`), 'Chart not imported', 'charts-dropped 1'],
         [
             'any other object',
@@ -416,8 +422,16 @@ describe('what Eigen has no element for leaves a box that says what was there', 
         ],
         ['a form field', `<draw:control ${BOX}/>`, 'Object not imported', 'objects-dropped 1'],
     ])('%s', (_name, shape, label, loss) => {
-        expect(read(shape, { manifest }).elements).toMatchObject([{ ...PLACE, html: `<p>${label}</p>` }]);
-        expect(lossesOf(shape, { manifest })).toEqual([loss]);
+        const parts = { manifest, files: [{ name: 'Pictures/a.svm', data: PIXEL_PNG }] };
+        expect(read(shape, parts).elements).toMatchObject([{ ...PLACE, html: `<p>${label}</p>` }]);
+        expect(lossesOf(shape, parts)).toEqual([loss]);
+    });
+
+    test('but a table that brings a picture of itself is that picture', () => {
+        const table = frame(`<table:table/>${image}`);
+        const files = [{ name: 'Pictures/a.png', data: PIXEL_PNG }];
+        expect(read(table, { files }).elements).toMatchObject([{ ...PLACE, type: 'image' }]);
+        expect(lossesOf(table, { files })).toEqual(['tables-simplified 1']);
     });
 });
 

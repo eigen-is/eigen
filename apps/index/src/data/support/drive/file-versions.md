@@ -6,7 +6,7 @@ category: Files
 tags: [drive, versions, history, restore, docs, sheets, slides, stickies, vector]
 related: [drive/get-started, drive/use-the-trash]
 order: 120
-updated: 2026-12-13
+updated: 2026-12-28
 ---
 
 Eigen keeps a history of every document, spreadsheet, presentation, board, and drawing. You can go back to an earlier version at any time from the **File** menu inside the editor.
@@ -24,7 +24,7 @@ Eigen saves versions automatically as you work. To save one yourself, for exampl
 
 Eigen saves the current state as a new version first, so nothing is lost. To undo the restore, pick that new version from **File → Version history**.
 
-Older versions are thinned out over time, and kept for up to a year.
+Every version of the last 24 hours stays. Older ones are thinned out as you keep working on the file.
 
 ## Delete the version history
 
