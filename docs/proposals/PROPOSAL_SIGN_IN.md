@@ -1,6 +1,6 @@
 # Proposal: who gets into Eigen, and how SSO, guests and passwords fit together
 
-**Status:** not built, and no step has the owner's yes. Step 2 is on [the polish list for 0.6.0](../POLISH-0.6.0.md#round-5-accounts-and-access); steps 1 and 3 are features and wait. How it works today: [SSO.md](../SSO.md), [IDENTITY.md](../IDENTITY.md), [GUEST-ACCESS.md](../GUEST-ACCESS.md). It answers most of [#81](https://github.com/eigen-is/eigen/issues/81).
+**Status:** step 2 is built but for question 6. Steps 1 and 3 are features, have no yes from the owner, and wait. How it works today: [SSO.md](../SSO.md), [IDENTITY.md](../IDENTITY.md), [GUEST-ACCESS.md](../GUEST-ACCESS.md). It answers most of [#81](https://github.com/eigen-is/eigen/issues/81).
 
 Three designs were made apart from each other, merged, attacked and doubted. This is what survived.
 
@@ -30,7 +30,7 @@ Two rules stay as they are: the first SSO sign-in deletes the Eigen password, so
 
 ## Steps, each can ship alone
 
-No step should need a package or a database change: step 2 keeps the login system's id in the login table that exists, where SSO.md and the roadmap still expect a *migration*. The plan of step 2 has to prove that. Together they make Eigen more flexible and leave it about as big as it is.
+No step should need a package or a database change. Together they make Eigen more flexible and leave it about as big as it is.
 
 **1. A login system without a domain** (S). On the add form the domain may stay empty, with no DNS step. It only makes new members and signs them in again; an address that has an account, or one on a member domain, is refused in clear words. Other servers notice nothing. The server part was tried: 54 lines added and 32 removed, and the sign-in, identity and sharing tests passed, but for the one that demands a domain. The calendar, mail and backup tests did not run on it. With the form, the login button and the articles, 200 to 250 lines. What to know first:
 
@@ -38,14 +38,13 @@ No step should need a package or a database change: step 2 keeps the login syste
 - A former guest is refused until an admin deletes the guest account.
 - Deleting the login system deletes its logins, and adding it again finds every address taken. Until step 3 those people need a password from an admin, and the delete dialog must say so.
 
-**2. SCIM and SSO know the same person** (S–M). authentik in its default mode and Pocket ID send SCIM's `externalId` with the same value as SSO's `sub`. Eigen stores it as the login, in the table that exists, and then reaches a person by it and no longer by their domain, which today refuses even a disable once a domain is no longer proven. SCIM writes that login only on an account it made itself, or its key could open any account; one that SSO made has its login already, and SCIM may only find it by that. With two providers, the plan must say whose login SCIM writes. `GET /scim/v2/Users` would get a real answer, since Pocket ID finds the people to delete only there: someone deleted at Pocket ID stays active in Eigen today (read in both sources, not run). SSO.md keeps that list empty so that the key can't read who is on the server, so this is question 6 below. With Entra the two ids differ, and today's way by address stays.
+**2. SCIM and SSO know the same person** (built). SCIM looks a person up by the login their SSO sign-in made, so the login table that exists is enough ([SSO.md](../SSO.md#scim-finds-a-person-by-their-sub-and-else-by-address)). The first plan had SCIM write that login too, on the accounts it makes. It doesn't: where the two ids differ, as with Entra ID, everyone SCIM made would be refused at their first sign-in, and all it saves is the unused account an early address change leaves behind. Someone deleted at Pocket ID still stays active in Eigen (read in both sources, not run), which is question 6.
 
 **3. Connect instead of "Allow SSO"** (M). The password, typed at that moment, plus a sign-in at the login system. Then the DNS record, member domains, the delete of all guests on a domain, Allow SSO for people with a password, and the password at a promotion go: an estimated 230 lines in and 490 out. The library part was tried and works. What it can't do without:
 
 - A session alone may not connect, or a minute at an open laptop is enough to take an account.
 - It is written in the security log and mailed to the person.
 - The domain limit is checked here and at every sign-in.
-- At its start Eigen deletes the passwords of members with an SSO login. That must not hit someone for whom only SCIM wrote that login.
 - Whether the password check needs a *route* of its own is settled in the plan, and is the owner's yes.
 
 On a domain that was proven and isn't the mail domain, an address without an account can then be a guest's again, and an old share to it opens for whoever receives mail there.
@@ -62,7 +61,7 @@ Step 3 also ends the roadmap's row "The owner adds a member domain by hand", as 
 4. **Should a guest who becomes a member keep their shares?** Eigen would have to change shares in other people's homes, about 200 lines. *Advice: not until a second server asks.*
 5. **Should the login system decide who is owner or admin?** #81 asks for it. A mistake there gives away the server. *Advice: no; Connect gives them SSO on the owner account.*
 
-6. **May the SCIM key read who is on the server?** Without it Pocket ID can't switch off someone it deleted. *Advice: yes, but only the people SCIM or SSO made.*
+6. **May the SCIM key read who is on the server?** Pocket ID deletes the people it finds in `GET /scim/v2/Users` and no longer knows, so with an empty list it can't switch off someone it deleted. For the same reason the list may hold only its own people. *Advice: yes, but only who signed in by SSO, by id and without name or address, and only on a server with one login system. That needs nothing stored, about 25 lines. An account nobody signed in to can stay out, as someone deleted there can't open it.*
 
 ## Not checked
 

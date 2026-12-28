@@ -1,8 +1,8 @@
 // Eigen's rules around the SSO plugin's sign-in. validateSsoLogin checks every SSO login before better-auth writes
 // anything, such as that its provider is proven and its address a plain one on the provider's domain. A member who
 // signs in by SSO keeps no password: removePassword takes it at that sign-in, or at a start for one an earlier version
-// left. revokeSignIns ends every way in but the password, such as for an admin's password reset. No provider tokens
-// are kept.
+// left. revokeSignIns ends every way in but the password, such as for an admin's password reset. SCIM asks here which
+// accounts a person signs in to. No provider tokens are kept.
 
 import type { ValidateUserInfoResult, ValidateUserInfoSource } from '@better-auth/core';
 import type { User as AuthUser } from '@better-auth/core/db';
@@ -31,6 +31,44 @@ export function provenSsoDomains(): string[] {
         .orderBy(ssoProvider.domain)
         .all()
         .map((row) => row.domain);
+}
+
+// The account that the person with this `sub` signs in to at the login system of a proven domain, null for someone who
+// never did.
+export function ssoAccountOf(domain: string, sub: string): User | null {
+    const provider = getAuthDrizzleDb()
+        .select({ issuer: ssoProvider.issuer })
+        .from(ssoProvider)
+        .where(and(eq(ssoProvider.domain, domain), eq(ssoProvider.domainVerified, true)))
+        .get();
+    return (provider && accountsAt(provider.issuer, sub)[0]) ?? null;
+}
+
+// Every other account the person of this one signs in to by SSO.
+export function otherSsoAccountsOf(userId: string): User[] {
+    return getAuthDrizzleDb()
+        .select({ issuer: ssoProvider.issuer, sub: account.accountId })
+        .from(account)
+        .innerJoin(ssoProvider, eq(ssoProvider.providerId, account.providerId))
+        .where(eq(account.userId, userId))
+        .all()
+        .flatMap(({ issuer, sub }) => accountsAt(issuer, sub))
+        .filter((other) => other.id !== userId);
+}
+
+// One login system may serve several domains, each a provider here, some with an issuer per application, and gives a
+// person one `sub` at all of them. Another login system may give the same `sub` to somebody else.
+function accountsAt(issuer: string, sub: string): User[] {
+    const { origin } = new URL(issuer);
+    return getAuthDrizzleDb()
+        .select({ issuer: ssoProvider.issuer, user })
+        .from(account)
+        .innerJoin(ssoProvider, eq(ssoProvider.providerId, account.providerId))
+        .innerJoin(user, eq(user.id, account.userId))
+        .where(and(eq(account.accountId, sub), eq(ssoProvider.domainVerified, true)))
+        .all()
+        .filter((login) => new URL(login.issuer).origin === origin)
+        .map((login) => login.user);
 }
 
 const ADDRESS_NOT_ALLOWED = {

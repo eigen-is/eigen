@@ -5,8 +5,8 @@
 // that answer, so another one could hide a disable. A GET or PATCH answers the account as it is.
 
 import { isRecord } from '@workspace/lib/guards';
-import { EMAIL_MAX_LENGTH } from '@workspace/lib/validation';
-import { provenSsoDomains } from '../auth/sso';
+import { addressDomain, EMAIL_MAX_LENGTH } from '@workspace/lib/validation';
+import { otherSsoAccountsOf, provenSsoDomains, ssoAccountOf } from '../auth/sso';
 import { ApiError } from '../core/errors';
 import { readBoundedBodyBytes } from '../core/http';
 import { logAdmin } from '../security-log/security-log';
@@ -47,23 +47,31 @@ export async function readScimBody(request: Request): Promise<ScimBody> {
     return body;
 }
 
-// An address with an account answers with that account and makes nothing. One that is still active and arrives
-// inactive is deactivated, so a person disabled before the login system linked them doesn't wait for its next sync.
+// Someone with an account is answered with it, and nothing is made. One who is still active and arrives inactive is
+// deactivated, so a person disabled before the login system linked them doesn't wait for its next sync.
 export async function createScimUser(body: ScimBody): Promise<{ created: boolean; user: ScimUser }> {
     const email = primaryEmail(body);
     if (!email) throw new ApiError(400, 'A person needs a primary email address');
     const active = activeOf(body);
-    const existing = await getUserByEmail(email);
+    const existing = await accountOf(body, email);
     const refusal = await addressRefusal(email, existing);
     if (refusal) throw new ApiError(403, refusal);
     if (existing) {
-        if (!active) await deactivateUser(existing, 'scim');
+        if (!active) await deactivatePerson(existing);
         return { created: false, user: { ...body, id: existing.id } };
     }
     if (!active) throw new ApiError(400, 'An inactive person gets no account');
     const created = await createMember({ name: nameOf(body), email });
     logAdmin('scim', { action: 'user.created', target: referenceOfUser(created), role: 'member', ssoOnly: true });
     return { created: true, user: { ...body, id: created.id } };
+}
+
+// Whose account a POST means. Many login systems, such as authentik, send the id SSO knows a person by, so someone who
+// signed in before is found by it, whatever their address is now. Anyone else is found by address.
+async function accountOf(body: ScimBody, email: string): Promise<User | null> {
+    const id = body['externalId'];
+    const signedIn = typeof id === 'string' ? ssoAccountOf(addressDomain(email), id) : null;
+    return signedIn ?? (await getUserByEmail(email));
 }
 
 // Why a POST may not link or make an account at this address, null when it may.
@@ -97,17 +105,18 @@ export async function getScimUser(id: string): Promise<ScimUser> {
 export async function replaceScimUser(id: string, body: ScimBody): Promise<ScimUser> {
     const user = await scimMember(id);
     const active = activeOf(body);
-    if (!active) await deactivateUser(user, 'scim');
-    if (neverSignedIn(user.id) && (await belongsElsewhere(user, primaryEmail(body), active))) {
+    if (!active) await deactivatePerson(user);
+    if (neverSignedIn(user.id) && (await belongsElsewhere(user, body, active))) {
         throw new ApiError(404, 'Nobody signed in to this account yet, so POST the person at the new address');
     }
     return { ...body, id: user.id };
 }
 
-// Whether a POST at this address would answer with another account. An inactive one makes none, so it needs one there.
-async function belongsElsewhere(user: User, email: string | null, active: boolean): Promise<boolean> {
+// Whether a POST of this body would answer with another account. An inactive one makes none, so it needs one there.
+async function belongsElsewhere(user: User, body: ScimBody, active: boolean): Promise<boolean> {
+    const email = primaryEmail(body);
     if (!email) return false;
-    const existing = await getUserByEmail(email);
+    const existing = await accountOf(body, email);
     if (existing ? existing.id === user.id : !active) return false;
     return (await addressRefusal(email, existing)) === null;
 }
@@ -115,13 +124,20 @@ async function belongsElsewhere(user: User, email: string | null, active: boolea
 // A PATCH holds only what changed, as Microsoft Entra ID sends it. As in a PUT, only `active: false` is ever written.
 export async function patchScimUser(id: string, body: ScimBody): Promise<ScimUser> {
     const user = await scimMember(id);
-    if (patchedActives(body).includes(false)) await deactivateUser(user, 'scim');
+    if (patchedActives(body).includes(false)) await deactivatePerson(user);
     return getScimUser(id);
 }
 
 // A DELETE deactivates, so a mistake in the login system loses no mail or files.
 export async function deleteScimUser(id: string): Promise<void> {
-    await deactivateUser(await scimMember(id), 'scim');
+    await deactivatePerson(await scimMember(id));
+}
+
+// Who moved between two domains of one login system may have an account on each, and who leaves, leaves both.
+async function deactivatePerson(user: User): Promise<void> {
+    for (const account of [user, ...otherSsoAccountsOf(user.id)]) {
+        if ((await getOrgRole(account.id)) === 'member') await deactivateUser(account, 'scim');
+    }
 }
 
 // A member SSO no longer takes is a 403, not a 404, which the login system would take as gone and forget them by.
