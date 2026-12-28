@@ -182,7 +182,7 @@ export function textPropertiesXml(properties: TextProperties): string {
     const scripts = (name: (script: string) => string, value: string) =>
         ['', '-asian', '-complex'].map((script) => ` ${name(script)}="${value}"`).join('');
     const attributes = [
-        color !== undefined && ` fo:color="${color}"`,
+        color !== undefined && (color === AUTO_COLOR ? ' style:use-window-font-color="true"' : ` fo:color="${color}"`),
         letterSpacingPt !== undefined && ` fo:letter-spacing="${pt(letterSpacingPt)}"`,
         font !== undefined && scripts((script) => `style:font-name${script}`, escapeXml(font)),
         sizePt !== undefined && scripts((script) => `${script ? 'style' : 'fo'}:font-size${script}`, pt(sizePt)),
