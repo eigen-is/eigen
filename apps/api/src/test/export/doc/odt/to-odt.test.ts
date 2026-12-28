@@ -356,6 +356,23 @@ describe('charts', () => {
     });
 });
 
+// Word colors and underlines a link by the text in it alone.
+test('the text of a link wears the style of the link, one around the looks within it', () => {
+    const link = { type: 'link', attrs: { href: 'https://eigen.is' } };
+    const content = [
+        { ...text('a '), marks: [link] },
+        { ...text('b'), marks: [link, { type: 'bold' }] },
+    ];
+    const written = write([{ type: 'paragraph', content }]);
+    const [anchor] = all(written.content, 'text:a');
+    const [span, ...others] = xmlElements(present(anchor, 'link'));
+    expect(others).toEqual([]);
+    expect(textOf(present(span, 'text'))).toBe('a b');
+    expect(stated(written, span && odfAttr(span, 'text:style-name'), 'style:text-underline-style')).toBe('solid');
+    const [bold] = span ? xmlElements(span) : [];
+    expect(stated(written, bold && odfAttr(bold, 'text:style-name'), 'fo:font-weight')).toBe('bold');
+});
+
 test('a link no browser may follow is written as its text', () => {
     const linked = (href: string) => ({ ...text('a'), marks: [{ type: 'link', attrs: { href } }] });
     const { content } = write([

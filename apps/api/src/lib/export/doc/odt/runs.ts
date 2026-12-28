@@ -60,8 +60,11 @@ export function inlinesXml(nodes: JSONContent[], context: Context, upright: bool
             continue;
         }
         const title = link.title ? ` office:title="${escapeXml(link.title)}"` : '';
-        const styles = `text:style-name="${styleNameOf(LINK_STYLE)}" text:visited-style-name="${styleNameOf(VISITED_LINK_STYLE)}"`;
-        xml += `<text:a xlink:type="simple" xlink:href="${escapeXml(link.href)}"${title} ${styles}>${run}</text:a>`;
+        const style = `text:style-name="${styleNameOf(LINK_STYLE)}"`;
+        const visited = `text:visited-style-name="${styleNameOf(VISITED_LINK_STYLE)}"`;
+        // Word takes no look from the link itself.
+        const text = `<text:span ${style}>${run}</text:span>`;
+        xml += `<text:a xlink:type="simple" xlink:href="${escapeXml(link.href)}"${title} ${style} ${visited}>${text}</text:a>`;
     }
     return { xml, after };
 }
