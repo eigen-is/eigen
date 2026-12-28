@@ -47,7 +47,6 @@ The document first stores a temporary name, so a second write must follow. Each 
 ## Round 6: What people see
 
 - [ ] **A failed load looks like "nothing here"** (XS, read): The bell, the version history and the activity panel hide a failed load. They show `LoadErrorState`, as the other pages and panels do now.
-- [ ] **Code has no colors in the details beside Drive's list** (S, run, look chosen by the owner): Quick preview colors a code file, while the same colored text stands there in plain black, since the colors belong to the dark code block of `eigen-prose` and the small preview gives code a class of its own (`drive-preview-code` in `drive-preview.tsx`). Give code the colors of `eigen-prose` there too, on that block's dark color up to the edges of the box, with no light border around it. `drive-preview-code` goes.
 - [ ] **A message edited into a whisper is no whisper** (S, server half run): Editing your own message in Chat into `/whisper <someone> secret` saves it as a normal message that everyone in the chat reads. Refuse such an edit, on the server too. Beside it: a refused `/reply` loses the typed text, and the server stores a post with a space before `/whisper` as a normal message and takes a whisper without a recipient (both from other clients only).
 
 ## Round 7: The same thing, a different look

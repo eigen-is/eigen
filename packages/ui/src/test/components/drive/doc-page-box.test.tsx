@@ -207,6 +207,20 @@ test('the Drive thumbnail keeps the default page for markdown, whatever page the
     }
 });
 
+// The code block carries the margin, so its dark color reaches the edges of the box.
+test('the Drive thumbnail draws a file of code in the colors of a code block, with no page around it', async () => {
+    textPreview = { mode: 'code', body: '<pre><code><span class="hljs-keyword">import</span></code></pre>' };
+    try {
+        const { container, unmount } = await renderInDocument(createElement(DrivePreview, { path, isAnswered: true }));
+        const block = container.querySelector('.eigen-prose > pre');
+        expect(block?.querySelector('.hljs-keyword')?.textContent).toBe('import');
+        expectPageBox(block?.parentElement, '793.700787px', '');
+        await unmount();
+    } finally {
+        textPreview = { mode: 'eigendoc', body: '<p>Quarterly report</p>' };
+    }
+});
+
 // The observers never fire here, as in the browser before the first paint.
 test("the Drive thumbnail draws the docs page at the hero's size from its first frame", async () => {
     heroWidth = 240;

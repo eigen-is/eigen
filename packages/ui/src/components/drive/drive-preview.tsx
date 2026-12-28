@@ -1,6 +1,6 @@
-// The picture at the top of a file's details in Drive: the image or video itself, a document's first page or a
-// board's first columns, or the cards, message or events a contact, mail or calendar file holds. Any other file gets
-// its type's icon. Clicking it opens the file when the host passes a handler.
+// The picture at the top of a file's details in Drive: the image or video itself, the first page of a document
+// or a text file, a board's first columns, or the cards, message or events a contact, mail or calendar file holds. Any
+// other file gets its type's icon. Clicking it opens the file when the host passes a handler.
 
 import { getDriveItemThumbnail, getDrivePreviewUrl } from '@workspace/lib/api';
 import { formatEventWhen, viewerTimeZone } from '@workspace/lib/calendar';
@@ -266,11 +266,12 @@ const INTRINSIC_PAGE: Record<TextPreviewMode, IntrinsicPage | null> = {
     eigenstickies: CANVAS_PAGE,
     markdown: DOC_PAGE,
     plaintext: DOC_PAGE,
-    code: DOC_PAGE,
+    code: { widthPx: DOC_PAGE.widthPx },
 };
 
-// Code takes drive-preview-code, as eigen-prose paints a <pre> as a dark block, wrong for a whole file. A deck and a
-// drawing take none, as their page carries its own box and paint.
+// eigen-prose paints code as a dark block. A file of code is that block alone, so it fills the hero and carries the docs
+// page's margin itself, with a ! as eigen-prose stands in no layer. A deck and a drawing take no class, as their page
+// carries its own box and paint.
 const WRAPPER_CLASS: Record<TextPreviewMode, string> = {
     eigendoc: `eigen-prose tiptap ${DOC_PROSE_CLASS}`,
     eigenslides: '',
@@ -280,7 +281,7 @@ const WRAPPER_CLASS: Record<TextPreviewMode, string> = {
     eigenstickies: 'flex min-h-(--preview-h) flex-col bg-muted pt-20',
     markdown: 'eigen-prose',
     plaintext: 'eigen-prose',
-    code: 'drive-preview-code',
+    code: 'eigen-prose [&>pre]:m-0! [&>pre]:min-h-(--preview-h) [&>pre]:rounded-none! [&>pre]:p-[20mm]!',
 };
 
 // The server's HTML preview of a document, scaled down to fit the box.
