@@ -8,7 +8,7 @@ import { MAX_SLIDE_EMU, MIN_SLIDE_EMU } from '../../../ooxml/presentationml';
 import { importMedia } from '../../media';
 import { IMPORT_MESSAGES, importError } from '../../messages';
 import { LAST_MARK } from '../../upright-jpeg';
-import type { DeckOptions, ReadDeck, ReadSlide } from '../deck';
+import type { ReadDeck, ReadOptions, ReadSlide } from '../deck';
 import { fitSlide } from '../deck';
 import { deckSize } from '../elements';
 import { createInheritance } from './inherit';
@@ -26,7 +26,7 @@ export const MAX_PPTX_WORK = 3_000_000;
 // PowerPoint's 4:3, 10 by 7.5 in, where the file states none.
 const DEFAULT_SLIDE_EMU = { cx: 9_144_000, cy: 6_858_000 };
 
-export function readPptx(bytes: Uint8Array, options: DeckOptions): ReadDeck {
+export function readPptx(bytes: Uint8Array, options: ReadOptions): ReadDeck {
     try {
         return withWorkBudget(MAX_PPTX_WORK, () => readDeck(bytes, options));
     } catch (error) {
@@ -34,7 +34,7 @@ export function readPptx(bytes: Uint8Array, options: DeckOptions): ReadDeck {
     }
 }
 
-function readDeck(bytes: Uint8Array, options: DeckOptions): ReadDeck {
+function readDeck(bytes: Uint8Array, options: ReadOptions): ReadDeck {
     const pkg = readPptxPackage(bytes);
     const sldSz = childOf(pkg.presentation.root, P_NS, 'sldSz');
     const side = (name: string, fallback: number) => {

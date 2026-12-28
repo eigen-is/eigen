@@ -44,14 +44,14 @@ export function elementXml(el: VectorElement, slide: Slide): string {
         case 'rectangle': {
             const fill = fillXml(parseFill(el.fill), opacity, el);
             const line = lineXml(slide, el, opacity);
-            if (!el.autoFit) return spXml(slide, 'Rectangle', el, boxGeometry(el), fill, line, text);
+            if (!el.autoFit) return shapeXml(slide, 'Rectangle', el, boxGeometryXml(el), fill, line, text);
             // A text box is marked txBox.
             const outline = roundedOutline(el);
-            const geometry = outline ? outlineGeometry(outline, el, slide) : presetXml('rect');
-            return spXml(slide, 'Text', el, geometry, fill, line, text, true);
+            const geometry = outline ? outlineGeometryXml(outline, el, slide) : presetXml('rect');
+            return shapeXml(slide, 'Text', el, geometry, fill, line, text, true);
         }
         case 'ellipse':
-            return spXml(
+            return shapeXml(
                 slide,
                 'Ellipse',
                 el,
@@ -62,8 +62,8 @@ export function elementXml(el: VectorElement, slide: Slide): string {
             );
         case 'diamond': {
             const outline = roundedOutline(el);
-            const geometry = outline ? outlineGeometry(outline, el, slide) : presetXml('diamond');
-            return spXml(
+            const geometry = outline ? outlineGeometryXml(outline, el, slide) : presetXml('diamond');
+            return shapeXml(
                 slide,
                 'Diamond',
                 el,
@@ -79,11 +79,13 @@ export function elementXml(el: VectorElement, slide: Slide): string {
             // A pie whose angles meet draws the whole disc. So a slice that thin draws nothing, and one that full
             // draws the disc. The thin one keeps its text, in its geometry unpainted.
             if (adj1 === adj2 && el.sweepAngle < 180)
-                return text && spXml(slide, 'Pie', el, presetXml('pie', { adj1, adj2 }), '<a:noFill/>', NO_LINE, text);
+                return (
+                    text && shapeXml(slide, 'Pie', el, presetXml('pie', { adj1, adj2 }), '<a:noFill/>', NO_LINE, text)
+                );
             const geometry =
                 el.sweepAngle >= 360 || adj1 === adj2 ? presetXml('ellipse') : presetXml('pie', { adj1, adj2 });
             // A gradient spans the whole ellipse's box here, at its angle; the canvas paints it across the slice's own.
-            return spXml(
+            return shapeXml(
                 slide,
                 'Pie',
                 el,
@@ -110,7 +112,7 @@ export function elementXml(el: VectorElement, slide: Slide): string {
                 pathXml(slide, scaledPathCommands(el.path, el.width, el.height)),
                 el.closed,
             );
-            return spXml(slide, 'Freeform', el, geometry, fill, lineXml(slide, el, opacity), text);
+            return shapeXml(slide, 'Freeform', el, geometry, fill, lineXml(slide, el, opacity), text);
         }
         case 'chart':
             return chartXml(el, slide);
@@ -143,7 +145,7 @@ function chartXml(el: VectorChartElement, slide: Slide): string {
     ].join('');
 }
 
-export function spXml(
+export function shapeXml(
     slide: Slide,
     name: string,
     box: Box,
@@ -169,7 +171,7 @@ export function presetXml(preset: string, guides: Record<string, number> = {}): 
 }
 
 // roundRect's adj is the radius over the short side, so it draws the radius Eigen's corners give.
-export function boxGeometry(el: Box & { corners: Corners }): string {
+export function boxGeometryXml(el: Box & { corners: Corners }): string {
     const radius = cornerRadius(el);
     const side = Math.min(el.width, el.height);
     if (radius <= 0) return presetXml('rect');
@@ -177,7 +179,7 @@ export function boxGeometry(el: Box & { corners: Corners }): string {
 }
 
 // A rounded outline is its core's edges pushed out by the radius, joined by arcs about the core's corners.
-function outlineGeometry({ core, radius }: { core: Point[]; radius: number }, box: Box, slide: Slide): string {
+function outlineGeometryXml({ core, radius }: { core: Point[]; radius: number }, box: Box, slide: Slide): string {
     const pt = (p: Point) => `<a:pt x="${toEmu(slide, p.x)}" y="${toEmu(slide, p.y)}"/>`;
     const r = toEmu(slide, radius);
     if (core.length === 1) {
