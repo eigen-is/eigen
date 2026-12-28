@@ -40,7 +40,7 @@ A category with no matching label mints one, keyed on the normalized name (NFC, 
 
 A rename rewrites `CATEGORIES` in every member card, so their etags change and clients re-fetch them. In the web app the contact list refetches through the same held debounce as a card event (`invalidateLabelChanged`), so a label event never brings back rows a bulk delete is still waiting on. `planRewrites` reads the member cards and `commitRewrites` (`labels.ts`) writes them inside the transaction that renames the label row, so the label and its members move together under one `ctag` bump. A member card that won't parse is skipped with a warning. A label delete strips the category the same way. A name typed in a REST create or rename is capped at `LABEL_NAME_MAX_LENGTH` (100 characters) and answers 422 past it, because the rename skips the per-card size check and the quota. A label minted from `CATEGORIES` keeps any length, and an update that keeps its name, such as a color change, still saves.
 
-Accepted: a rename or delete of a label rewrites all its cards in that one transaction, so on 10,000 cards it holds every request for 1.1 to 1.5 s, and an import of 1,000 cards holds them for up to 0.7 s. Writing them in chunks would let a reader see a label half renamed. Reopen if books of that size turn up.
+Accepted: a rename or delete of a label rewrites all its cards in that one transaction, so on 10,000 cards it holds every request for 1.1 to 1.5 s. Writing them in chunks would let a reader see a label half renamed. Reopen if books of that size turn up.
 
 ## A selection is one request, committed a chunk at a time
 
