@@ -1,5 +1,5 @@
 // An OpenDocument file is a zip that names its own type, lists its files in a manifest and holds its text in
-// content.xml and its named styles in styles.xml. An object in it, such as a chart, is a folder with parts of its own.
+// content.xml and its named styles in styles.xml. An object in it, a chart or a formula, is a folder with parts of its own.
 // openPackage opens an uploaded one for a format's reader and starts the work the read may do. It refuses an encrypted
 // file and one of another type before it parses any content. writePackage writes the parts a format's writer made.
 
@@ -32,11 +32,17 @@ const DOCUMENT_KINDS: ReadonlyMap<string, string> = new Map([
 const MAX_MIMETYPE_BYTES = 256;
 
 // The objects a reader or a writer knows, by the type the manifest gives their folder.
-const OBJECT_TYPES = { chart: 'application/vnd.oasis.opendocument.chart' } as const;
+const OBJECT_TYPES = {
+    chart: 'application/vnd.oasis.opendocument.chart',
+    formula: 'application/vnd.oasis.opendocument.formula',
+} as const;
 
 export type ObjectKind = keyof typeof OBJECT_TYPES;
 
-const OBJECT_KINDS: ReadonlyMap<string | undefined, ObjectKind> = new Map([[OBJECT_TYPES.chart, 'chart']]);
+const OBJECT_KINDS: ReadonlyMap<string | undefined, ObjectKind> = new Map([
+    [OBJECT_TYPES.chart, 'chart'],
+    [OBJECT_TYPES.formula, 'formula'],
+]);
 
 // An object's parts, each undefined where it is missing or damaged.
 export type OdfObject = {
