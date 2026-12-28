@@ -70,7 +70,7 @@ export type TextPreviewMode =
 export const CANVAS_PREVIEW_WIDTH = 960;
 export const CANVAS_PREVIEW_HEIGHT = 540;
 
-// Above this a text preview is refused, Drive and mail alike: decode + highlight run on the API event loop per request.
+// Above this a text preview is refused, Drive and mail alike: the API decodes and escapes the text on its event loop.
 export const TEXT_PREVIEW_MAX_BYTES = 1024 * 1024;
 
 export function getExtension(fileName: string): string {

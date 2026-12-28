@@ -569,3 +569,75 @@ describe('The headers an away reply reads', () => {
         expect(withHeaders().automated).toBe(false);
     });
 });
+
+describe('The slow decodings of a message share one limit, and no text is lost past it', () => {
+    const HALF = 1024 * 1024;
+    const textOf = (params: string, bodies: string[]) => {
+        const parts = bodies.map((body) => `--B\r\nContent-Type: text/plain; ${params}\r\n\r\n${body}\r\n`);
+        const head = 'From: a@example.com\r\nContent-Type: multipart/mixed; boundary=B\r\n\r\n';
+        return parseMail(Buffer.from(`${head}${parts.join('')}--B--\r\n`)).text;
+    };
+
+    test.each([
+        ['utf-7', '+AOk-'],
+        ['UTF7', '+AOk-'],
+        ['utf-7:1997', '+AOk-'],
+        ['unicode-1-1-utf-7', '+AOk-'],
+        ['utf-7-imap', '&AOk-'],
+    ])('%s past the limit shows its codes', (charset, code) => {
+        const long = `${code} ${'x'.repeat(HALF + 1)}`;
+        const text = textOf(`charset="${charset}"`, [long, long, code]);
+        expect(text?.split('\n').map((line) => line.slice(0, 7))).toEqual(['\u00e9 xxxxx', `${code} x`, '\u00e9']);
+    });
+
+    test('a flowed UTF-7 text counts once', () => {
+        const text = textOf('charset=utf-7; format=flowed', [`+AOk- \r\n${'x'.repeat(HALF + 1)}`]);
+        expect(text?.slice(0, 4)).toBe('\u00e9 xx');
+    });
+
+    test('a flowed text past the limit keeps its wrapped lines', () => {
+        const text = textOf('format=flowed', [`one \r\ntwo${'x'.repeat(2 * HALF)}`, 'one \r\ntwo']);
+        expect(text?.replace(/x+/, '')).toBe('one \ntwo\none two');
+    });
+});
+
+describe('A boundary counts only as a line of its own', () => {
+    test('dashes within a line and a longer name', () => {
+        const mail = [
+            'From: a@example.com',
+            'Content-Type: multipart/mixed; boundary=B',
+            '',
+            'preamble --B',
+            '--Bx',
+            '--B',
+            'Content-Type: text/plain',
+            '',
+            '',
+            'a --B',
+            '--Bx',
+            '-- ',
+            '--B',
+            'Content-Type: text/plain',
+            '',
+            'second',
+            '--B--',
+            'epilogue',
+        ].join('\r\n');
+        expect(parseMail(Buffer.from(mail)).text).toBe('\na --B\n--Bx\n-- \nsecond');
+    });
+});
+
+describe('The headers of a message and its parts share one limit', () => {
+    const mailOf = (count: number, headLength: number) => {
+        const part = `--B\r\n${'X: '.padEnd(headLength, 'x')}\r\n\r\nbody\r\n`;
+        return Buffer.from(`Content-Type: multipart/mixed; boundary=B\r\n\r\n${part.repeat(count)}--B--`);
+    };
+
+    test('900 parts with ordinary headers read', () => {
+        expect(parseMail(mailOf(900, 1000)).text?.split('\n')).toHaveLength(900);
+    });
+
+    test('parts whose headers pass it together are refused', () => {
+        expect(() => parseMail(mailOf(3, 400_000))).toThrow('This message has too many headers');
+    });
+});

@@ -1,3 +1,6 @@
+// Turns the body of a MIME part into bytes and text: transfer encoding, format=flowed and charset. The mail parser reads
+// every text part through it. A text preview of an attachment decodes the charset its sender declared here too.
+
 import iconv from 'iconv-lite';
 import libmime from 'libmime';
 import libqp from 'libqp';
@@ -9,15 +12,25 @@ export function decodeTransfer(body: Buffer, encoding: string): Buffer {
     return body;
 }
 
-// Text bodies: transfer decoding, format=flowed unwrapping, charset to string, CRLF to LF.
-export function decodeText(body: Buffer, headers: PartHeaders): string {
+// Text bodies: transfer decoding, format=flowed unwrapping, charset to string, CRLF to LF. The unwrapping and UTF-7 cost
+// many times what the rest does, so a text `fitsSlow` refuses keeps its wrapped lines and its UTF-7 codes.
+export function decodeText(body: Buffer, headers: PartHeaders, fitsSlow: (size: number) => boolean): string {
     let bytes = decodeTransfer(body, headers.transferEncoding);
     const { params } = headers.contentType;
-    if (params['format']?.toLowerCase().trim() === 'flowed') {
+    const charset = params['charset'] || 'utf-8';
+    const isFlowed = params['format']?.toLowerCase().trim() === 'flowed';
+    const isRefused = (isFlowed || isUtf7(charset)) && !fitsSlow(bytes.length);
+    if (isFlowed && !isRefused) {
         const delSp = params['delsp']?.toLowerCase().trim() === 'yes';
         bytes = Buffer.from(libmime.decodeFlowed(bytes.toString('latin1'), delSp), 'latin1');
     }
-    return decodeCharset(bytes, params['charset'] || 'utf-8').replace(/\r?\n/g, '\n');
+    const text = isUtf7(charset) && isRefused ? bytes.toString() : decodeCharset(bytes, charset);
+    return text.replaceAll('\r\n', '\n');
+}
+
+// Every spelling iconv-lite takes for UTF-7 or for IMAP's own form of it.
+function isUtf7(charset: string): boolean {
+    return /utf7/i.test(charset.replace(/[^a-z0-9]/gi, ''));
 }
 
 export function decodeCharset(bytes: Buffer, charset: string): string {
