@@ -1,7 +1,7 @@
 // One chat room: its messages and the composer, the toolbar that shares and renames the room, and the dialog
 // that deletes a message. A toggle in the toolbar opens the files posted in the room in a column of their own, which the
-// URL names. The user's permissions on the room decide what they can do. Each room gets its own mount, so nothing waiting
-// to be sent follows the user to the next one.
+// URL names. The user's permissions on the room come first: they decide whether it opens and what the user can do in it.
+// Each room gets its own mount, so nothing waiting to be sent follows the user to the next one.
 
 import { createFileRoute } from '@tanstack/react-router';
 import { useChatEditing, useChatRoom } from '@workspace/lib/chat';
@@ -46,11 +46,17 @@ export const Route = createFileRoute('/_auth/$ownerId/$mountId/$chatId')({
 });
 
 function ChatView() {
-    const { chatId } = Route.useParams();
-    return <ChatRoomView key={chatId} />;
+    const { ownerId, mountId, chatId } = Route.useParams();
+    const { data: permissions, error, refetch } = useCheckPermissions(ownerId, mountId, chatId);
+
+    if (!permissions) return <ListPageStatus what="this chat" error={error} onRetry={refetch} />;
+    if (!permissions.canRead) {
+        return <RequestAccessView key={chatId} ownerId={ownerId} mountId={mountId} pathId={chatId} />;
+    }
+    return <ChatRoomView key={chatId} canWrite={permissions.canWrite} />;
 }
 
-function ChatRoomView() {
+function ChatRoomView({ canWrite }: { canWrite: boolean }) {
     const { ownerId, mountId, chatId } = Route.useParams();
     const { view } = Route.useSearch();
     const navigate = Route.useNavigate();
@@ -58,7 +64,6 @@ function ChatRoomView() {
     const chat = useChatRoom(ownerId, mountId, chatId);
     const editing = useChatEditing(chat);
 
-    const { data: permissions, error, refetch } = useCheckPermissions(ownerId, mountId, chatId);
     // A rename writes in the folder the room is in, which write on the room alone doesn't give.
     const canRename = useCanWriteFolder(ownerId, mountId, chat.chatPath?.parentId ?? DRIVE_ROOT_ALIAS);
 
@@ -77,11 +82,6 @@ function ChatRoomView() {
         const id = await chat.findMessageOf(file.name);
         if (id) setMessageToShow({ id });
     };
-
-    if (!permissions) return <ListPageStatus what="this chat" error={error} onRetry={refetch} />;
-    if (!permissions.canRead) {
-        return <RequestAccessView ownerId={ownerId} mountId={mountId} pathId={chatId} />;
-    }
 
     const isTeam = parseOwnerId(ownerId).type === 'team';
 
@@ -110,7 +110,7 @@ function ChatRoomView() {
                         onClick={() => (view ? attachments.close() : attachments.open('attachments'))}
                     />
                     <DocumentShareCluster
-                        canWrite={permissions.canWrite}
+                        canWrite={canWrite}
                         onAccessDialogOpen={() => setAccessDialogOpen(true)}
                         onRename={canRename ? () => setRenameDialogOpen(true) : undefined}
                         watchTarget={{ ownerId, mountId, pathId: chatId }}

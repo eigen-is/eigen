@@ -116,6 +116,7 @@ const media: { data: DrivePath[] | undefined; isPending: boolean; error: Error |
     error: null,
 };
 const zipped: string[][] = [];
+const roomReads = mock(() => {});
 
 // The setter of the room on screen. A send that ends after its room was left calls the setter of that room.
 const roomAttachments: { set: (attachments: string[]) => void } = { set: () => {} };
@@ -131,6 +132,7 @@ mock.module('@workspace/lib/chat', () => ({
     useAllChats: () => allChats,
     useUnreadChatIds: () => unread,
     useChatRoom: () => {
+        roomReads();
         const [driveAttachments, setDriveAttachments] = useState<string[]>([]);
         roomAttachments.set = setDriveAttachments;
         return { ...room, ...roomState, driveAttachments };
@@ -181,6 +183,7 @@ beforeEach(() => {
     Object.assign(roomState, { messagesError: null, filesError: null, mediaFolderId: 'media' });
     folder.canWrite = true;
     sent.length = 0;
+    roomReads.mockClear();
     media.data = files;
     media.isPending = false;
     zipped.length = 0;
@@ -309,6 +312,26 @@ test('a chat whose access could not be read says so with a retry, and asks for n
     expect(page.text()).not.toContain('You need access');
     await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Try again')?.click());
     expect(permissions.refetch).toHaveBeenCalledTimes(1);
+});
+
+test('a room is read only once its access is known, so Try again reads all of it', async () => {
+    Object.assign(permissions, { data: undefined, error: broken });
+    await open('/me@test.eigen.is/default/c1');
+    expect(roomReads).not.toHaveBeenCalled();
+    await unmount();
+    Object.assign(permissions, { data: { canRead: true, canWrite: true }, error: null });
+    await open('/me@test.eigen.is/default/c1');
+    expect(roomReads).toHaveBeenCalled();
+});
+
+test('on a phone a chat whose access could not be read has a way back to the chats', async () => {
+    window.happyDOM.setViewport(PHONE);
+    Object.assign(permissions, { data: undefined, error: broken });
+    await open('/me@test.eigen.is/default/c1');
+    const sidebarHidden = () => document.querySelector('a[href="/team-1/default/c3"]')?.closest('.hidden') !== null;
+    expect(sidebarHidden()).toBe(true);
+    await clickButton('Back');
+    expect(sidebarHidden()).toBe(false);
 });
 
 test('messages that fail to load say so in place of the list', async () => {
