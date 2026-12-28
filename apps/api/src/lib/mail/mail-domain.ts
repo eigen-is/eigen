@@ -251,6 +251,8 @@ export class Mail {
         try {
             parsed = parseMail(message);
         } catch (error) {
+            // Too many headers: a 413 makes Postfix tell the sender.
+            if (error instanceof ApiError) throw error;
             console.error('mail: a delivered message does not parse, so it goes to the inbox unread for spam', error);
         }
         const spam = isSpamFilterEnabled() && parsed?.spam === true;

@@ -1,11 +1,13 @@
 // Splits a message's raw bytes into its tree of MIME parts, each with its headers and its still-encoded body, for
-// the parser to decode. Mail is written by strangers, so the split caps the header size and the number of parts.
+// the parser to decode. Mail is written by strangers, so the split caps the size of all headers together and
+// the number of parts.
 
 import { EML_MIME } from '@workspace/lib/types/file-kinds';
+import { ApiError } from '../../core/errors';
 import type { PartHeaders } from './headers';
 import { parseHeaders } from './headers';
 
-// Both caps reject the parse with a plain Error; the fuzz suite pins "reject, never hang".
+// Both caps reject the parse. A delivery refuses a message over the first, and stores one over the second unread.
 const MAX_HEAD_SIZE = 1024 * 1024;
 const MAX_CHILD_NODES = 1000;
 
@@ -30,6 +32,7 @@ export function splitMime(raw: Buffer): MimePart {
     const bytes = raw[0] === 0xef && raw[1] === 0xbb && raw[2] === 0xbf ? raw.subarray(3) : raw;
     let pos = 0;
     let count = 0;
+    let headSize = 0;
 
     // Where the line at `pos` ends, its terminator included; the unterminated tail is a line too. It reads byte by byte,
     // because a native search and a slice for each line are slow on a body of very short lines.
@@ -54,7 +57,8 @@ export function splitMime(raw: Buffer): MimePart {
             pos = end;
             if (isBlank) break;
         }
-        if (pos - headStart > MAX_HEAD_SIZE) throw new Error('Max header size for a MIME node exceeded');
+        headSize += pos - headStart;
+        if (headSize > MAX_HEAD_SIZE) throw new ApiError(413, 'This message has too many headers');
 
         const headers = parseHeaders(bytes.subarray(headStart, pos));
         const contentType = headers.contentType.value || (parent ? '' : 'text/plain');

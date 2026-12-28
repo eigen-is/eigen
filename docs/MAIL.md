@@ -32,6 +32,8 @@ The row the list, the search and the live events return (`EmailSummary`) leaves 
 
 The parse runs on the API's one thread at every delivery, so what costs many times more than the rest reads at most `CONVERTED_MAX_LENGTH` (2 MiB) of a message, which its parts share: each conversion between text and HTML, and the unwrapping of format=flowed and UTF-7 together, where a part counts once. Accepted: a longer flowed text keeps its wrapped lines, and a longer UTF-7 text shows its codes.
 
+The headers of a message and all its parts may take 1 MiB together (`MAX_HEAD_SIZE`, `mail-parser/split.ts`), where ordinary mail has a few KB. Delivery answers a longer one with a 413, so Postfix tells the sender, as Gmail and Exchange do above 500 KB and 256 KB. An import refuses it too. Accepted: a message with a hundred or more others attached can pass the limit, and one a mail app files over IMAP stays in its folder but doesn't show in Eigen.
+
 Sanitizing the HTML costs more than parsing, and almost nothing that parses a message wants its body. So `parseEml`, used by the index, the sync and attachment reads, returns `html: null` by type. Only `parseEmlForReader` hands out a body, and only `MaildirStore.getMessage` calls it; the `.eml` preview sanitizes on its own ([PREVIEWS.md](PREVIEWS.md#the-eml-payload-is-where-a-message-is-made-safe)). A caller that never asked for a body can't get an unsanitized one.
 
 The sanitizing itself runs in a child process, with a deadline and a memory limit, because a crafted message can make it slow and huge ([DOCUMENT-TRANSFORMS.md § Mail has a runner of its own](DOCUMENT-TRANSFORMS.md#mail-has-a-runner-of-its-own)). The store has read the file and holds no lock while it waits. HTML over `MAIL_HTML_MAX_BYTES`, its inlined images aside, never goes to the child. When there is no HTML to show, for that reason or because the cleaning failed, `html` is null, `htmlOmitted` is true and the reader shows the message's text. A line above it then says "This message is shown without its formatting." beside Download original, since nobody could tell it from a real plain-text mail, and the text of an HTML-only mail has lost its links. A child that ended before it took the message is a 503 instead, for a draft too, since another try can work.
@@ -397,7 +399,7 @@ rspamd marks spam with `X-Eigen-Spam: Yes`. Postfix strips every copy of that he
 
 ## Delivery files marked mail in Junk while the filter runs
 
-`Mail.mailboxDeliver` puts a marked message in Junk and everything else in the INBOX. It reads the mark only while the filter is on (`isSpamFilterEnabled`); without the filter a mark can only be forged, so it is ignored. A message the parser refuses goes to the INBOX, because a good mail lost in Junk is worse than spam let through. Mail in Junk raises no notification and runs no invitation, so spam never puts a stranger's event in the calendar. `mail-spam-filter.test.ts` covers each case.
+`Mail.mailboxDeliver` puts a marked message in Junk and everything else in the INBOX. It reads the mark only while the filter is on (`isSpamFilterEnabled`); without the filter a mark can only be forged, so it is ignored. A message with more parts than the parser takes goes to the INBOX, because a good mail lost in Junk is worse than spam let through. Mail in Junk raises no notification and runs no invitation, so spam never puts a stranger's event in the calendar. `mail-spam-filter.test.ts` covers each case.
 
 ## Junk deletes a message 30 days after its file last changed
 
