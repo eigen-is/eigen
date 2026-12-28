@@ -95,6 +95,17 @@ test('a slide has its background from its master page, one for each background o
     ]);
 });
 
+// Google Slides draws no gradient behind a slide, and PowerPoint none but its master's.
+test('a gradient behind a slide is its own, over the color halfway on its master', () => {
+    const background = { type: 'gradient', from: '#000000', to: '#ffffff', angle: 180 } as const;
+    const zip = openZip(Buffer.from(writtenDeck([[]], [], undefined, [{ background }]).odp));
+    const [own, master] = ['content.xml', 'styles.xml'].map((part) =>
+        only(parsed(zip.read(part)), 'style:drawing-page-properties'),
+    );
+    expect(odfAttr(own, 'draw:fill')).toBe('gradient');
+    expect([odfAttr(master, 'draw:fill'), odfAttr(master, 'draw:fill-color')]).toEqual(['solid', '#636363']);
+});
+
 // PowerPoint takes the size of a picture that repeats alone, and only as a length. The slide is 960 by 540 pt.
 test.each([
     ['one of the same shape is stretched', 'cover', { width: 320, height: 180 }, ['stretch', undefined, undefined]],
