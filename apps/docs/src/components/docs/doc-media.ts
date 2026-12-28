@@ -1,7 +1,7 @@
 // The images a Docs editor puts in the doc: a file picked, dropped or pasted, one from Drive or another document, and
-// the picture Replace image swaps in. A file or a pasted image goes in at once under a pending name while it is stored
-// in the doc's media folder, and swapFigureMediaName then gives it the stored one, even in a note closed by then. An
-// image from Drive is copied there first.
+// the picture Replace image swaps in. A file or an image pasted from another doc goes in at once under a pending name
+// while it is stored in the doc's media folder, and swapFigureMediaName then gives it the stored one, even in a note
+// closed by then. An image from Drive, and the pictures of a pasted drawing, are stored there first.
 
 import type { ChainedCommands, Editor } from '@tiptap/react';
 import type { ClassifiedSvg } from '@workspace/lib/clipboard';
