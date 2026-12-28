@@ -73,6 +73,13 @@ test.each<[string, Op, [row: number, column: number]]>([
     expect(grid.title()).toBeUndefined();
 });
 
+test('with two ranges selected the link goes on the cell worked in, the last one pressed', async () => {
+    const grid = await mount();
+    await grid.pressCell(3, 1, { ctrlKey: true, metaKey: true });
+    await grid.openDialog();
+    expect(field('Display text')).toHaveProperty('value', 'four');
+});
+
 test('Apply writes the link on the sheet a peer cut the cell to', async () => {
     const grid = await mount();
     await grid.openDialog();
@@ -102,6 +109,7 @@ test.each<[string, Op]>([
     ['with its column', lines(false, false, 1)],
     ['with its sheet', { kind: 'sheet', delete: ['s1'] }],
     ['under a paste', { kind: 'move', sheet: 's1', from: [3, 1, 3, 1], toSheet: 's1', toRow: 2, toColumn: 1 }],
+    ['under a merge', { kind: 'record', sheet: 's1', type: 'merge', id: 'm', set: { rect: [1, 0, 2, 1] }, whole: 1 }],
 ])('Apply writes nothing once the cell is gone %s, and keeps the text to copy', async (_, op) => {
     const grid = await mount();
     await grid.openDialog();

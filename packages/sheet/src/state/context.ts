@@ -147,7 +147,7 @@ export type Context = {
     rowsFreezeDragging: boolean;
 
     editingCellPosition: number[];
-    // Whether the open cell is gone, such as deleted or pasted over by a peer: its text has no cell to be typed in.
+    // Whether the open cell is gone, such as deleted, or under a cut-paste of a peer: its text has no cell to be typed in.
     editingCellGone?: boolean;
 
     cellSelectMoving: boolean;

@@ -5,6 +5,7 @@ import { field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { clickRow, openSubmenu } from '@workspace/ui/test/menu-rows';
 import type { SheetSpec } from '../../book';
+import { workers } from '../../workers';
 
 installHappyDom();
 
@@ -14,6 +15,7 @@ const { CELL_EDITOR, FORMULA_BAR, mountWorkbook } = await import('../mounted-wor
 const { handleLink } = await import('../../../state');
 const { CELL_GONE } = await import('../../../state/notices');
 const { autosum } = await import('../../../state/writers/cells');
+const { insertLines } = await import('../../../state/writers/lines');
 const { mergeCells } = await import('../../../state/writers/looks');
 
 const toastError = spyOn(toast, 'error');
@@ -113,6 +115,58 @@ test("a key over cells someone else merged lands in the merge, and undo gives ba
     expect([grid.content(0, 0), grid.content(1, 1)]).toEqual([{ v: 'theirs' }, null]);
 });
 
+test('a selected cell someone else merged over is the merge, for Auto SUM and for the ranges a key works on', async () => {
+    const grid = await mount({ A1: 1 });
+    await grid.pressCell(2, 1);
+    await grid.peers({ ...A1_B2, set: { rect: [1, 0, 2, 1] } });
+    expect(grid.context().selections?.map(({ row, column }) => [row, column])).toEqual([
+        [
+            [1, 2],
+            [0, 1],
+        ],
+    ]);
+    await grid.step((ctx, apply) => autosum(ctx, apply, 'SUM'));
+    expect([grid.context().editingCellPosition, grid.find(CELL_EDITOR).textContent]).toEqual([[1, 0], '=SUM(A1)']);
+});
+
+test('a text typed while someone else merged over its cell lands once the merge is gone', async () => {
+    const grid = await mount();
+    await grid.pressCell(1, 1);
+    await grid.type(CELL_EDITOR, 'mine');
+    await grid.peers(A1_B2);
+    await grid.peers({ kind: 'record', sheet: 's1', type: 'merge', id: 'm' });
+    await grid.enter(CELL_EDITOR);
+    expect([grid.content(1, 1), toastError.mock.calls]).toEqual([{ v: 'mine' }, []]);
+});
+
+// The merge shows for a moment on the row the person already typed under, before the insert moves it away.
+test("a text typed in an own new row is stored when someone else's merge shows first", async () => {
+    const grid = await mount({ B4: 'theirs' });
+    await grid.pressCell(3, 1);
+    workers.keep(true);
+    await grid.peers({ ...A1_B2, set: { rect: [3, 0, 3, 1] } });
+    await grid.step((ctx, apply) => insertLines(ctx, apply, true, true));
+    await grid.type(CELL_EDITOR, 'mine');
+    await act(async () => workers.deliver(1));
+    await grid.shown();
+    await act(async () => workers.deliver());
+    workers.keep(false);
+    await grid.shown();
+    await grid.enter(CELL_EDITOR);
+    expect([grid.content(3, 1), toastError.mock.calls]).toEqual([{ v: 'mine' }, []]);
+});
+
+test('the editor stays over the cell its text is saved in when the merge under it is taken off', async () => {
+    const grid = await mount();
+    await grid.mergeFromBelow();
+    await grid.type(CELL_EDITOR, 'mine');
+    const [id = ''] = grid.book().sheet('s1')?.records('merge').keys() ?? [];
+    await grid.peers({ kind: 'record', sheet: 's1', type: 'merge', id });
+    expect(grid.context().selections?.map(({ row, column }) => [row[0], column[0]])).toEqual([[0, 0]]);
+    await grid.enter(CELL_EDITOR);
+    expect(grid.content(0, 0)).toEqual({ v: 'mine' });
+});
+
 test('Enter types nothing where someone else merged over the open cell, and Escape gives the grid back', async () => {
     const grid = await mount({ A1: 'theirs' });
     await grid.pressCell(1, 1);
@@ -123,6 +177,7 @@ test('Enter types nothing where someone else merged over the open cell, and Esca
     expect(grid.find(CELL_EDITOR).textContent).toBe('mine');
     expect([grid.content(0, 0), grid.content(1, 1)]).toEqual([{ v: 'theirs' }, null]);
     await grid.key(CELL_EDITOR, { key: 'Escape', keyCode: 27 });
+    expect(grid.context().selections).toMatchObject([{ row: [0, 1], column: [0, 1] }]);
     await grid.type(CELL_EDITOR, 'next');
     await grid.enter(CELL_EDITOR);
     expect(grid.content(0, 0)).toEqual({ v: 'next' });
@@ -154,14 +209,6 @@ test('Merge all types the open text first, and the merge keeps it', async () => 
     expect(grid.book().sheet('s1')?.merge(1, 1)).toEqual([0, 0, 1, 1]);
 });
 
-test('Autosum over a merge with nothing to sum opens it in the merge', async () => {
-    const grid = await mount();
-    await grid.dragCells([1, 2], [1, 1]);
-    await grid.step((ctx, apply) => mergeCells(ctx, apply, 'merge-all'));
-    await grid.step((ctx, apply) => autosum(ctx, apply, 'SUM'));
-    expect(grid.context().editingCellPosition).toEqual([1, 1]);
-});
-
 test('a link made on a merge dragged from its last cell lands in the merge', async () => {
     const grid = await mount({ A1: 'old' });
     await grid.mergeFromBelow();
@@ -171,18 +218,6 @@ test('a link made on a merge dragged from its last cell lands in the merge', asy
     await apply();
     const link: CellLink = { type: 'webpage', address: 'https://eigen.is' };
     expect([grid.content(0, 0), grid.content(1, 1)]).toEqual([{ v: 'old', link }, null]);
-});
-
-test('Apply writes no link under cells someone else merged meanwhile, and keeps the text to copy', async () => {
-    const grid = await mount({ A1: 'theirs' });
-    await grid.pressCell(1, 1);
-    await grid.step(handleLink);
-    await grid.peers(A1_B2);
-    await type('Display text', 'mine');
-    await type('Link address', 'https://eigen.is');
-    await apply();
-    expect(toastError.mock.calls).toEqual([['The cell of this link is gone. Copy your text, then close this dialog.']]);
-    expect([grid.content(0, 0), grid.content(1, 1)]).toEqual([{ v: 'theirs' }, null]);
 });
 
 function apply() {

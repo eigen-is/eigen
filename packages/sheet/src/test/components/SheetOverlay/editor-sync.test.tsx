@@ -360,8 +360,7 @@ test("the editor is drawn over the row a peer's sort took its cell to, past the 
     const order = [...names.keys()].reverse();
     const sort: Op = { kind: 'reorder', sheet: 's1', rect: [0, 3, 199, 3], rows: true, order };
     await grid.peers({ kind: 'input', sheet: 's1', cells: names }, sort);
-    const [selection] = grid.context().selections ?? [];
-    expect([selection?.row, selection?.top]).toEqual([[195, 195], 195 * SHEET_DEFAULT_ROW_HEIGHT]);
+    expect(grid.find('.sheet-input-box').style.top).toBe(`${195 * SHEET_DEFAULT_ROW_HEIGHT}px`);
 });
 
 test('Delete clears the selected cell where a row a peer inserted moved it', async () => {

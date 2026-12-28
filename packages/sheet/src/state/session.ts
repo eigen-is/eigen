@@ -19,8 +19,8 @@ import type { ChangedCells } from '../engine/book/value-view';
 import { ValueView } from '../engine/book/value-view';
 import { writeAhead } from './ahead';
 import type { Context } from './context';
-import { isCovered } from './modules/cell';
-import { followLines } from './modules/follow-lines';
+import { openCellGone } from './modules/cell-editor';
+import { followLines, settleSelection } from './modules/follow-lines';
 import { CELL_GONE, NOTICES, REFUSED } from './notices';
 import { RuleAnswers } from './rule-answers';
 import type { Changed } from './view';
@@ -57,7 +57,7 @@ export type Listener = (changed: Changed) => void;
 // with it and not yet answered by a post.
 type Waiting = { n: number; kind: 'undo' | 'lines' | Intent['kind'] };
 
-// The edits one post names that moved cells, and the ops of the tab's own batches the worker had not answered before it.
+// The edits one post names that moved cells, and the ops of the tab's own batches the worker had not answered by then.
 type Moved = { cells: MovedCells; asked: Op[] };
 
 // What an own edit made while one waits for its post is told: it would land on what that one moves.
@@ -253,10 +253,10 @@ export class Session {
         };
     };
 
-    // Refuses the tab's own edits and intents for now, with the notice that says why. While a text stands open whose cell
-    // is gone, the selection is on the cells that took its place, so a write would land on those.
+    // Refuses the tab's own edits and intents for now, with the notice that says why. While a text stands open whose
+    // cell is gone, the selection is on the cells that took its place, so a write would land on those.
     private refuses(ctx: Context): boolean {
-        if (ctx.editingCellGone) ctx.warning = CELL_GONE;
+        if (openCellGone(ctx)) ctx.warning = CELL_GONE;
         else if (this.waiting) ctx.warning = BUSY[this.waiting.kind];
         else return false;
         return true;
@@ -449,10 +449,7 @@ export class Session {
         if (ctx.steps[0] !== this.steps[0] || ctx.steps[1] !== this.steps[1]) ctx.steps = this.steps;
         if (refusal) ctx.allowEdit = false;
         for (const { cells, asked } of moved) followLines(ctx, cells, asked);
-        // A merge laid over the open cell, such as by a peer, leaves its text no cell to go to.
-        const [row, column] = ctx.editingCellPosition;
-        const sheet = ctx.book.sheet(ctx.currentSheetId);
-        if (sheet && row !== undefined && isCovered(sheet, row, column)) ctx.editingCellGone = true;
+        settleSelection(ctx);
         settleView(ctx, changed, laysOut);
         this.commit(ctx, changed === 'all' ? 'all' : [...changed, ...(answered ?? [])]);
     }

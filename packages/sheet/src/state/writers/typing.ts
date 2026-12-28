@@ -27,7 +27,7 @@ import { sheetNames } from '../../engine/book/handle';
 import { formatAfter, parseCellInput, wrapsText } from '../../engine/format';
 import { formulaFormat } from '../../engine/formula-format';
 import type { Context } from '../context';
-import { cellEditText, closeCellEditor } from '../modules/cell-editor';
+import { cellEditText, closeCellEditor, openCellGone } from '../modules/cell-editor';
 import { cellPassesRule, describeValidationRule } from '../modules/data-validation';
 import { committedRuns, restoreEditorSelection, runStyleOf, sameRunStyle } from '../modules/inline-string';
 import { lineEdges } from '../modules/location';
@@ -49,7 +49,7 @@ export function commitEdit(ctx: Context, apply: Apply): boolean {
     if (!input || !sheet) return false;
     // The editor ends a line of a contenteditable with a break of its own.
     const typed = input.innerText.endsWith('\n') ? input.innerText.slice(0, -1) : input.innerText;
-    if (ctx.editingCellGone) {
+    if (openCellGone(ctx)) {
         if (typed === '') closeCellEditor(ctx);
         else ctx.warning = CELL_GONE;
         return typed === '';

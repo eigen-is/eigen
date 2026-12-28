@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
-import type { LinesOp, Op, PlaceOp, ReorderOp } from '@workspace/lib/sheets/ops';
+import type { LinesOp, Op, PlaceOp, ReorderOp, Span } from '@workspace/lib/sheets/ops';
 import { loadBook } from '../../../engine/book/load-book';
 import type { MovedCells } from '../../../engine/book/log';
 import { Log } from '../../../engine/book/log';
 import type { Context } from '../../../state/context';
-import { followLines } from '../../../state/modules/follow-lines';
+import { followLines, settleSelection } from '../../../state/modules/follow-lines';
 import type { Selection, SingleRange } from '../../../state/types';
 import { reader, workbookOf } from '../../book';
 import { below, linesOp, moveOp, randomOf } from '../../engine/book/book-fixtures';
@@ -133,10 +133,28 @@ describe('the selection', () => {
 test('an open cell goes with a sort of columns, and the selection with it', () => {
     const op: ReorderOp = { kind: 'reorder', sheet: 'S', rect: [0, 0, 9, 2], rows: false, order: [1, 2, 0] };
     const ctx = after({ editingCellPosition: [3, 1], selections: [selected([3, 3], [1, 1])] }, op);
+    settleSelection(ctx);
     expect([ctx.editingCellPosition, ctx.selections]).toMatchObject([
         [3, 0],
         [{ row: [3, 3], column: [0, 0], row_focus: 3, column_focus: 0 }],
     ]);
+});
+
+// B1:B2 of sheet S is a merge.
+test.each<[string, Partial<Context>, Partial<Selection>, row: Span]>([
+    ['a range takes the merge along', {}, {}, [0, 1]],
+    ['a whole row stays the one row', {}, { row_select: true }, [1, 1]],
+    ['a range a field picks stays as picked', { pickingRange: true }, {}, [1, 1]],
+])('under a merge that came over a part of it, %s', (_, set, whole, row) => {
+    const ctx: Context = {
+        ...blankView(),
+        ...set,
+        currentSheetId: 'S',
+        book: reader(workbookOf({ id: 'S', name: 'S', merges: ['B1:B2'] })),
+        selections: [selected([1, 1], [0, 1], whole)],
+    };
+    settleSelection(ctx);
+    expect(ctx.selections).toMatchObject([{ row, column: [0, 1] }]);
 });
 
 describe("the tab's own line edits", () => {

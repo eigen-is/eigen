@@ -15,7 +15,7 @@ export const NOTICES: Record<Notice, string> = {
     'too-large': 'This edit is too large.',
 };
 
-// Why a text whose cell was deleted or pasted over under the open editor is typed nowhere.
+// Why a text is typed nowhere whose cell was deleted, or came under a cut-paste or a merge, while it was typed.
 export const CELL_GONE =
     'The cell you were typing in is gone. Copy your text, then clear it and press Enter, or press Escape.';
 
