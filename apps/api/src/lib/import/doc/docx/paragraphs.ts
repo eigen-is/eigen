@@ -30,6 +30,7 @@ import {
     QUOTE_LOOK,
     SINGLE_LINE,
     TASK_DONE_LOOK,
+    TWIPS_PER_PX,
 } from '../../../document/looks';
 import type { Lost } from '../../../document/transform/protocol';
 import type { DrawingTheme } from '../../../ooxml/drawingml';
@@ -43,7 +44,6 @@ import {
     NO_TOC_ENTRIES,
     NOTE_SEPARATORS,
     STYLE_NAMES,
-    TWIPS_PER_PX,
     textAlignOf,
     tocLevel,
 } from '../../../ooxml/wordml';
@@ -219,7 +219,7 @@ export function readDocument(reader: Reader): JSONContent[] {
     // A table of contents the file never ends would take the rest of the doc with it.
     const items = [...readBlocks(reader, xmlElements(body), scope), ...abandonToc(reader)];
     for (const toc of reader.tocs) toc.node.attrs = tableOfContentsAttrs(reader, toc);
-    return placeAnchors(buildBlocks(items), reader.normal);
+    return placeAnchors(buildBlocks(items), reader.normal, LIST_LEVELS);
 }
 
 // A header or footer part's blocks, read as the body's are, through the part's own relationships, its lists counting

@@ -12,9 +12,9 @@ import {
     listTypeOfStyle,
     ptToPx,
     ptToTwips,
+    pxToPt,
     readParagraphFormat,
 } from '@workspace/lib/docs/eigendoc';
-import { LIST_FORMATS, LIST_LEVELS, TWIPS_PER_PX } from '../ooxml/wordml';
 import { cssColorToHex } from './colors';
 import { proseValue, proseValueIfSet } from './prose-css';
 
@@ -30,6 +30,8 @@ export function cssPt(length: string, emPt: number): number {
 export function twips(pt: number): number {
     return Math.round(ptToTwips(pt));
 }
+
+export const TWIPS_PER_PX = ptToTwips(pxToPt(1));
 
 export function halfPoints(pt: number): number {
     return Math.round(pt * 2);
@@ -149,6 +151,9 @@ function codeBlockLook() {
         indent: twips(horizontal.space + CODE_BORDER_EIGHTHS / 8),
     };
 }
+
+// The paragraph style that holds a code block, by its name in every document file.
+export const CODE_BLOCK_STYLE = 'Code Block';
 
 export const CODE_BLOCK_LOOK = codeBlockLook();
 
@@ -333,8 +338,9 @@ export const LINK_LOOK = {
     underline: proseValue('.eigen-prose a', 'text-decoration') === 'underline',
 };
 
-// eigen-prose.css numbers a list that stores no type by the numbered lists it sits in: `ol`, then Docs' `ol ol` and on.
-const UNTYPED_LIST_TYPES = Array.from({ length: LIST_LEVELS }, (_, depth) => {
+// eigen-prose.css numbers a list that stores no type by the numbered lists it sits in, nine deep: `ol`, then Docs'
+// `ol ol` and on.
+const UNTYPED_LIST_TYPES = Array.from({ length: 9 }, (_, depth) => {
     const nested = Array(depth + 1)
         .fill('ol')
         .join(' ');
@@ -344,12 +350,7 @@ const UNTYPED_LIST_TYPES = Array.from({ length: LIST_LEVELS }, (_, depth) => {
     return type;
 });
 
-// The type an untyped list draws as, `numbered` lists deep; past Word's levels as its last.
+// The type an untyped list draws as, `numbered` lists deep; past the stylesheet's nine as the ninth.
 export function untypedListType(numbered: number): string {
-    return UNTYPED_LIST_TYPES[Math.min(numbered, LIST_LEVELS - 1)] ?? '1';
-}
-
-// That type as Word's numFmt.
-export function untypedListFormat(numbered: number): string {
-    return LIST_FORMATS.get(untypedListType(numbered)) ?? 'decimal';
+    return UNTYPED_LIST_TYPES[Math.min(numbered, UNTYPED_LIST_TYPES.length - 1)] ?? '1';
 }

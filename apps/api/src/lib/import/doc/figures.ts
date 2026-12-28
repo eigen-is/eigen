@@ -16,7 +16,6 @@ import {
 } from '@workspace/lib/docs/eigendoc';
 import { readStoredEquation } from '../../document/equation';
 import { anchorIndentPx, anchorPaddingPx, LIST_LEVEL, QUOTE_LOOK } from '../../document/looks';
-import { LIST_LEVELS } from '../../ooxml/wordml';
 
 // A picture whose size the file leaves out takes its own once it loads.
 export const UNSIZED: Pick<FigureAttrs, 'width' | 'height'> = { width: null, height: null };
@@ -62,8 +61,9 @@ export function figureInBox(
 // The body's figures in front of or behind the text, which the reader placed as Word does, from the text column and
 // from the paragraph's first line, are placed from their paragraph's box as Eigen draws it: past the indents of the
 // lists and quotes around it and its own, and below the padding above its text. Each leads its paragraph, as the
-// editor keeps it. The writer converts the other way through the same looks.
-export function placeAnchors(blocks: JSONContent[], normal: NormalStyle): JSONContent[] {
+// editor keeps it. The writer converts the other way through the same looks, and indents lists and quotes up to `levels`
+// deep.
+export function placeAnchors(blocks: JSONContent[], normal: NormalStyle, levels: number): JSONContent[] {
     const walk = (node: JSONContent, indent: number, depth: number, quotes: number) => {
         if (PROSE_TEXTBLOCKS.includes(node.type ?? '')) {
             const anchored = node.content?.filter(
@@ -85,13 +85,10 @@ export function placeAnchors(blocks: JSONContent[], normal: NormalStyle): JSONCo
             node.content = [...anchored, ...(node.content ?? []).filter((child) => !anchored.includes(child))];
             return;
         }
-        // As the writer indents them, no deeper than Word's levels.
         const item = node.type === 'listItem' || node.type === 'taskItem';
         const quote = node.type === 'blockquote';
         const inner =
-            indent +
-            (item && depth < LIST_LEVELS ? LIST_LEVEL : 0) +
-            (quote && quotes < LIST_LEVELS ? QUOTE_LOOK.indent : 0);
+            indent + (item && depth < levels ? LIST_LEVEL : 0) + (quote && quotes < levels ? QUOTE_LOOK.indent : 0);
         for (const child of node.content ?? []) walk(child, inner, depth + Number(item), quotes + Number(quote));
     };
     for (const block of blocks) walk(block, 0, 0, 0);

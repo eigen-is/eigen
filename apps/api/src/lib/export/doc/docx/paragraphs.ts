@@ -26,13 +26,19 @@ import {
     TITLE_SELECTORS,
     textMetrics,
     twips,
-    untypedListFormat,
 } from '../../../document/looks';
 import type { HastNode } from '../../../document/lowlight';
 import { lowlight } from '../../../document/lowlight';
 import { proseValueIfSet } from '../../../document/prose-css';
 import type { StyleId, TabLeader } from '../../../ooxml/wordml';
-import { BODY_TEXT_OUTLINE_LEVEL, BORDER_SIDES, JUSTIFICATION, LIST_FORMATS, LIST_LEVELS } from '../../../ooxml/wordml';
+import {
+    BODY_TEXT_OUTLINE_LEVEL,
+    BORDER_SIDES,
+    JUSTIFICATION,
+    LIST_FORMATS,
+    LIST_LEVELS,
+    untypedListFormat,
+} from '../../../ooxml/wordml';
 import { anchoredFigure, figureOf } from './drawings';
 import { useFace } from './fonts';
 import { CLEAR_FLOATS, checkboxXml, itemOf, listOf } from './numbering';

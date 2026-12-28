@@ -11,15 +11,8 @@ import {
     readParagraphFormat,
     twipsToPt,
 } from '@workspace/lib/docs/eigendoc';
-import {
-    BLOCK_MARGINS,
-    CODE_BLOCK_LOOK,
-    FIGURE_MARGIN,
-    QUOTE_LOOK,
-    TABLE_MARGIN,
-    untypedListFormat,
-} from '../../../document/looks';
-import { LIST_FORMATS, LIST_LEVELS, LIST_TYPES } from '../../../ooxml/wordml';
+import { BLOCK_MARGINS, CODE_BLOCK_LOOK, FIGURE_MARGIN, QUOTE_LOOK, TABLE_MARGIN } from '../../../document/looks';
+import { LIST_FORMATS, LIST_LEVELS, LIST_TYPES, untypedListFormat } from '../../../ooxml/wordml';
 import { inlineText } from '../figures';
 import type { ListRef } from './numbering';
 import type { Role } from './styles';

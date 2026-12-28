@@ -28,7 +28,7 @@ import type { EigendocBands } from '../../document/doc';
 import { readEigendocBands, readEigendocFromDoc, readEigendocPage, readEigendocStyle } from '../../document/doc';
 import { docSchema } from '../../document/doc-schema';
 import { FONT_STACK_MONO, MONO_FONT_NAME } from '../../document/font-stacks';
-import { BODY, CHARACTER_WIDTH_EM, FOOTNOTE_LOOK, TABLE_CELL_PADDING } from '../../document/looks';
+import { BODY, CHARACTER_WIDTH_EM, FOOTNOTE_LOOK, TABLE_CELL_PADDING, TWIPS_PER_PX } from '../../document/looks';
 import { mediaNamesIn, toDataUriMap } from '../../document/media';
 import { PROSE_CSS } from '../../document/prose-css';
 import type { EigendocExportFormat, ExportMediaLoader, TransformWarning } from '../../document/transform/protocol';
@@ -38,7 +38,6 @@ import {
     toTransferableBuffer,
     toTransferableText,
 } from '../../document/transform/protocol';
-import { TWIPS_PER_PX } from '../../ooxml/wordml';
 import { dataUriMediaType, isDataUri } from '../../shared/data-uri';
 import { withSvgFallbacks } from '../export-image';
 import { exportHtmlDocument } from '../html-document';

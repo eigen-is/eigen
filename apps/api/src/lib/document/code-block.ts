@@ -1,17 +1,16 @@
 // A code block in a document file: the name of the paragraph style that holds it and its language, which each format
 // spells the same, and its text in the colors the editor highlights it in.
 
-import { STYLE_NAMES } from '../ooxml/wordml';
 import type { TextLook } from './looks';
-import { proseTextLook } from './looks';
+import { CODE_BLOCK_STYLE, proseTextLook } from './looks';
 import type { HastNode } from './lowlight';
 
 // A block's language is kept in a style of its own, based on Code Block.
 export function codeBlockStyleName(language: string): string {
-    return `${STYLE_NAMES.CodeBlock} (${language})`;
+    return `${CODE_BLOCK_STYLE} (${language})`;
 }
 
-const CODE_BLOCK_LANGUAGE = new RegExp(`^${STYLE_NAMES.CodeBlock} \\((.+)\\)$`, 'i');
+const CODE_BLOCK_LANGUAGE = new RegExp(`^${CODE_BLOCK_STYLE} \\((.+)\\)$`, 'i');
 
 export function codeBlockLanguage(styleName: string): string | undefined {
     return CODE_BLOCK_LANGUAGE.exec(styleName)?.[1];
