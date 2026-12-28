@@ -1,8 +1,9 @@
 // Everything a chat room view needs, in one hook: the messages in order, the members, the attachments waiting to be
 // sent, the search for the message a file came with, and the send handler, which also runs slash commands such as /help
 // or /invite. Such a command leaves the attachments waiting, and a send that fails takes its files back out of the
-// chat. A whisper or an emote goes out as the box wrote it, its person a mention token, and the server parses it. A chat
-// file and a comment thread on a document both render through it, each keyed by the chat's id, as its state is one room's.
+// chat. A typed whisper or an emote goes out as the box wrote it, its person a mention token, and the server parses it.
+// A /reply goes to whoever last whispered to the viewer. A chat file and a comment thread on a document both render
+// through it, each keyed by the chat's id, as its state is one room's.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -109,7 +110,6 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
     const [localMessages, setLocalMessages] = useState<ChatMessage[]>([]);
     const [pendingDriveAttachments, setPendingDriveAttachments] = useState<AttachmentDraft[]>([]);
     const [sending, setSending] = useState(false);
-    const lastWhisperFromRef = useRef<Reference | null>(null);
 
     const chatName = chatPath ? stripEigenExtension(chatPath.name) : 'Chat';
 
@@ -147,14 +147,6 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
             setLocalMessages((prev) => [...prev, msg]);
         },
         [viewer],
-    );
-
-    const findLastWhisperFrom = useCallback(
-        () =>
-            lastWhisperFromRef.current ??
-            messages.findLast((msg) => msg.type === 'whisper' && msg.whisperTo === viewer)?.author ??
-            null,
-        [messages, viewer],
     );
 
     const mediaFolderId = chatContents.find((item) => item.name === CONTAINER_MEDIA_FOLDER)?.id ?? null;
@@ -212,13 +204,12 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
                     return false;
                 }
                 case 'reply': {
-                    const target = findLastWhisperFrom();
-                    if (!target) {
+                    const whisper = messages.findLast((msg) => msg.type === 'whisper' && msg.whisperTo === viewer);
+                    if (!whisper) {
                         addLocalMessage('No one has whispered to you yet.');
                         return false;
                     }
-                    lastWhisperFromRef.current = target;
-                    message = { content: local.content, type: 'whisper', whisperTo: target };
+                    message = { content: local.content, type: 'whisper', whisperTo: whisper.author };
                 }
             }
 
@@ -255,7 +246,7 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
             postMessage.mutateAsync,
             inviteToChat.mutateAsync,
             addLocalMessage,
-            findLastWhisperFrom,
+            messages,
             viewer,
         ],
     );
