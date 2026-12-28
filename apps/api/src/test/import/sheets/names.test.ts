@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { MAX_STORED_LENGTH } from '@workspace/formula/text';
+import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { lossCounter } from '../../../lib/document/transform/protocol';
 import type { DefinedName } from '../../../lib/import/sheets/names';
 import { nameInliner } from '../../../lib/import/sheets/names';
@@ -12,8 +13,9 @@ function inliner(names: DefinedName[]) {
     const charge = (chars: number) => {
         walked += chars;
     };
+    const inlineOn = nameInliner(names, losses.lost, charge);
     return {
-        inline: nameInliner(names, losses.lost, charge),
+        inline: (formula: string, sheet: string) => inlineOn(sheet)(formula),
         warnings: () => losses.warnings(),
         walked: () => walked,
     };
@@ -162,5 +164,17 @@ describe('the walk over a formula', () => {
         const using = `${plain}+${names[19_999].name}`;
         expect(inline(using, 'Data')).toBe(`${plain}+0.2`);
         expect(walked()).toBe(using.length + '0.2'.length);
+    });
+
+    // About 1, and over 20 when each name a formula uses makes the key of its sheet anew.
+    test('costs the same on a sheet with a name as long as a file', async () => {
+        const formula = `=${Array(1_600).fill('Rate').join('+')}`;
+        const onSheet = (sheet: string) => ({
+            run: () => {
+                const inline = nameInliner([{ name: 'Rate', text: '0.2' }], lossCounter().lost, () => {})(sheet);
+                for (let i = 0; i < 40; i++) inline(formula);
+            },
+        });
+        expect(await costRatio(onSheet('x'.repeat(100_000)), onSheet('x'))).toBeLessThan(7);
     });
 });

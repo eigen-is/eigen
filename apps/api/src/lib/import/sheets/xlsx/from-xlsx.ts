@@ -53,7 +53,7 @@ export function readXlsx(bytes: Uint8Array, options: ReadOptions): ReadSheets {
         const losses = lossCounter();
         // The stored keys whose cells keep the value they came with.
         const fixedKeys = new Set<string>();
-        const inline = nameInliner(book.definedNames, losses.lost, inlined.charge);
+        const inlineOn = nameInliner(book.definedNames, losses.lost, inlined.charge);
         const read = book.sheets.filter(({ path }) => book.pkg.zip.entry(path) !== undefined);
         const { ids, names, findSheet } = identifySheets(
             read.map(({ name }) => name),
@@ -75,11 +75,12 @@ export function readXlsx(bytes: Uint8Array, options: ReadOptions): ReadSheets {
             const part = book.pkg.zip.read(path);
             if (!part) continue;
             const id = ids[index];
+            const inline = inlineOn(written);
             // No Excel writes a longer formula, and one would be inlined and parsed before its key is weighed. A plain
             // cell's formula gets the @ where an Excel without dynamic arrays read one cell of a range.
             const keyOf = (formula: string, row: number, column: number, plain: boolean) => {
                 if (formula.length > MAX_FORMULA_LENGTH) return undefined;
-                const typed = `=${inline(formula, written)}`;
+                const typed = `=${inline(formula)}`;
                 const parsed = parseXlsx(typed, row, column, findSheet);
                 if ('reason' in parsed) {
                     const text = storedText(typed, row, column, findSheet);
@@ -142,8 +143,7 @@ export function readXlsx(bytes: Uint8Array, options: ReadOptions): ReadSheets {
                         chargeElements: reads.elements.charge,
                         lost: losses.lost,
                         findSheet,
-                        formula: (formula) =>
-                            formula.length > MAX_FORMULA_LENGTH ? undefined : inline(formula, written),
+                        formula: (formula) => (formula.length > MAX_FORMULA_LENGTH ? undefined : inline(formula)),
                         key: (formula, row, column) => keyOf(formula, row, column, false),
                     }),
                 },

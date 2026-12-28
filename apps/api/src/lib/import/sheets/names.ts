@@ -14,8 +14,12 @@ export type DefinedName = { name: string; sheet?: string; text: string };
 // directly or round a circle.
 const MAX_NAME_DEPTH = 8;
 
-// A formula's text, and the sheet it sits on as the workbook writes the sheet's name.
-type NameInliner = (formula: string, sheet: string) => string;
+// Takes a sheet as the workbook writes its name, and gives what writes the names into the text of a formula on it.
+type NameInliner = (sheet: string) => (formula: string) => string;
+
+// A defined name, the key of the sheet it is local to, and its text on each sheet it was read on: inlined, or null where
+// it can't be. The names inside a local name are read on its sheet, those inside a workbook name on the one that uses it.
+type Definition = { name: DefinedName; own: string | undefined; inlined: Map<string, string | null> };
 
 // The walk over a formula's text is charged with `charge`, which throws past the import's budget.
 export function nameInliner(
@@ -23,14 +27,19 @@ export function nameInliner(
     lost: LossCounter['lost'],
     charge: (chars: number) => void,
 ): NameInliner {
-    if (names.length === 0) return (formula) => formula;
-    // Excel compares names and sheet names without case. The first name of a key wins.
-    const defined = new Map<string, DefinedName>();
+    if (names.length === 0) return () => (formula) => formula;
+    // Excel compares names and sheet names without case. The first name of a key wins. A sheet's key is made once and not
+    // for each name a formula uses, since a crafted sheet's name may be as long as its file.
+    const workbook = new Map<string, Definition>();
+    const local = new Map<string, Map<string, Definition>>();
     const spellings = new Set<string>();
     for (const name of names) {
-        const key = nameKey(name.name, name.sheet);
-        if (!defined.has(key)) defined.set(key, name);
-        spellings.add(name.name.toLowerCase());
+        const own = name.sheet === undefined ? undefined : sheetNameKey(name.sheet);
+        const scope = own === undefined ? workbook : (local.get(own) ?? new Map<string, Definition>());
+        if (own !== undefined) local.set(own, scope);
+        const spelling = name.name.toLowerCase();
+        if (!scope.has(spelling)) scope.set(spelling, { name, own, inlined: new Map() });
+        spellings.add(spelling);
     }
     // A formula is walked only when one of its tokens is spelled as a name. So a defined name costs a formula that
     // doesn't use it one scan, however many names the workbook holds.
@@ -39,17 +48,14 @@ export function nameInliner(
         return false;
     };
     // A bare name is the sheet's own before the workbook's. A name qualified with a sheet is that sheet's only.
-    const find = (written: string, qualified: string | undefined, sheet: string) =>
-        qualified === undefined
-            ? (defined.get(nameKey(written, sheet)) ?? defined.get(nameKey(written, undefined)))
-            : defined.get(nameKey(written, qualified));
-    // The names inside a local name are read on its sheet, and those inside a workbook name on the sheet that uses it.
-    // So a name's text is kept per sheet: inlined, or null where it can't be.
-    const inlined = new Map<string, string | null>();
-    const resolve = (name: DefinedName, sheet: string, depth: number): string | null => {
-        const on = name.sheet ?? sheet;
-        const key = `${nameKey(name.name, name.sheet)}\n${sheetNameKey(on)}`;
-        const known = inlined.get(key);
+    const find = (written: string, qualified: string | undefined, on: string) => {
+        const spelling = written.toLowerCase();
+        const own = local.get(qualified ?? on)?.get(spelling);
+        return own ?? (qualified === undefined ? workbook.get(spelling) : undefined);
+    };
+    const resolve = ({ name, own, inlined }: Definition, sheet: string, depth: number): string | null => {
+        const on = own ?? sheet;
+        const known = inlined.get(on);
         if (known !== undefined) return known;
         if (depth > MAX_NAME_DEPTH) return null;
         const source = name.text.trim().replace(/^=/, '');
@@ -64,24 +70,27 @@ export function nameInliner(
                   return value ?? undefined;
               });
         const result = failed || text.length > MAX_STORED_LENGTH ? null : operand(text);
-        inlined.set(key, result);
+        inlined.set(on, result);
         return result;
     };
-    return (formula, sheet) => {
-        if (!usesName(formula)) return formula;
-        charge(formula.length);
-        const used = new Set<DefinedName>();
-        const text = inlineNames(formula, (written, qualified) => {
-            const name = find(written, qualified, sheet);
-            if (!name) return undefined;
-            const value = resolve(name, qualified ?? sheet, 0);
-            if (value === null) lost('names-dropped', name);
-            else used.add(name);
-            return value ?? undefined;
-        });
-        if (text.length <= MAX_STORED_LENGTH) return text;
-        for (const name of used) lost('names-dropped', name);
-        return formula;
+    return (sheet) => {
+        const on = sheetNameKey(sheet);
+        return (formula) => {
+            if (!usesName(formula)) return formula;
+            charge(formula.length);
+            const used = new Set<DefinedName>();
+            const text = inlineNames(formula, (written, qualified) => {
+                const definition = find(written, qualified, on);
+                if (!definition) return undefined;
+                const value = resolve(definition, qualified ?? on, 0);
+                if (value === null) lost('names-dropped', definition.name);
+                else used.add(definition.name);
+                return value ?? undefined;
+            });
+            if (text.length <= MAX_STORED_LENGTH) return text;
+            for (const name of used) lost('names-dropped', name);
+            return formula;
+        };
     };
 }
 
@@ -89,7 +98,7 @@ export function nameInliner(
 // too, which costs only a walk that inlines nothing.
 const TOKEN = /[^\s"'(),&!:=<>+\-*/%^]+/gu;
 
-// Each name the engine's lexer reads replaced with what `resolve` gives for it and its sheet, unquoted. A name before a
+// Each name the engine's lexer reads replaced with what `resolve` gives for it and the key of its sheet. A name before a
 // `!` or a `[` is a sheet's or a table's, and one behind another workbook's `[1]` is that workbook's, so they stay.
 function inlineNames(text: string, resolve: (name: string, sheet: string | undefined) => string | undefined): string {
     const list = tokens(text);
@@ -106,7 +115,7 @@ function inlineNames(text: string, resolve: (name: string, sheet: string | undef
             if (prefix?.kind !== Token.Name && prefix?.kind !== Token.Quote) continue;
             if (list[at - 3]?.kind === Token.Bracket) continue;
             const written = text.slice(prefix.start, prefix.end);
-            sheet = prefix.kind === Token.Quote ? written.slice(1, -1).replaceAll("''", "'") : written;
+            sheet = sheetNameKey(prefix.kind === Token.Quote ? written.slice(1, -1).replaceAll("''", "'") : written);
             from = prefix.start;
         }
         const value = resolve(text.slice(start, end), sheet);
@@ -115,10 +124,6 @@ function inlineNames(text: string, resolve: (name: string, sheet: string | undef
         copied = end;
     }
     return result + text.slice(copied);
-}
-
-function nameKey(name: string, sheet: string | undefined): string {
-    return `${sheet === undefined ? '' : sheetNameKey(sheet)}!${name.toLowerCase()}`;
 }
 
 const REF_ERROR = /^(?:.+!)?#REF!$/;
