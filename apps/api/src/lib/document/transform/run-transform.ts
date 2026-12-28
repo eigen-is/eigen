@@ -2,8 +2,8 @@
 // and for a job that reads a stored document it captures the compressed Yjs blobs first. A caller adds only its job
 // fields and what it does with the result. There is no main-thread fallback. A runner 503 and a controlled document
 // error keep their status. An import out of memory is a file too large, and so is an export or a search extract that
-// ran out of memory or time. A mail's HTML that can't be cleaned is no HTML, and a text file that can't be rendered no
-// body. Any other failure throws.
+// ran out of memory or time. A mail's HTML or a text file that can't be rendered gives null. Any other
+// failure throws.
 
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { YjsStatePayload } from '../../collab/yjs-loader';

@@ -106,7 +106,7 @@ Accepted: two mail children, two text children and a document's child can togeth
 
 How long a code or Markdown file takes to render depends on its content, not only on its size, and anyone can share or mail one. So it renders in a child of `textTransformRunner`: two at once, under the 2 GiB limit, 10 s each. In the document runner a text file would wait behind an export of two minutes, and in the mail runner a message would wait behind a file. Here a slow file holds up only other text files.
 
-A job that takes too much time or memory, breaks, or makes a body over `MAX_PREVIEW_BODY_BYTES` gives no body, and the file shows as its escaped text, which the main thread makes (`plainTextPreviewBody`). That is no fallback to the main thread's rendering: escaping takes time in proportion to the text, at most about 0.1 s for a file of `TEXT_PREVIEW_MAX_BYTES`. The 503 has the same cases as for a message.
+A job that takes too much time or memory, breaks, or makes a body over `MAX_PREVIEW_BODY_BYTES` gives no body, and the file shows as its escaped text, which the main thread makes (`plainTextPreviewBody`). Decoding and escaping take time in proportion to the text, about 0.1 s for a file of `TEXT_PREVIEW_MAX_BYTES`, and up to 0.4 s for a mail part in a rare charset. The 503 has the same cases as for a message.
 
 There is no spare. A code file's child loads only the highlighter, which adds little to its start. A Markdown file's child also loads the sanitizer, about 0.6 s of CPU, as an Eigen document's preview does. Accepted: the first preview of a version of a Markdown file waits for that. A spare would cost about 120 MB for as long as the server runs. Reopen if people find those previews slow.
 

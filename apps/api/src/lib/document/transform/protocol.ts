@@ -313,16 +313,7 @@ export type TransformResult =
 
 // Which result a job kind produces, keyed off the job discriminants, so a captured request (job + source) resolves the
 // same. A future arm resolves to `never` and fails to compile at its callsite.
-export type TransformResultFor<
-    R extends
-        | CollabTransformJob
-        | BytesTransformJob
-        | SheetsCompactionJob
-        | SheetsRestoreJob
-        | ReferencesJob
-        | MailBodyJob
-        | TextBodyJob,
-> = R extends { kind: 'preview' | 'text-body' }
+export type TransformResultFor<R extends DocumentTransformRequest> = R extends { kind: 'preview' | 'text-body' }
     ? PreviewResult
     : R extends { kind: 'extract-text' }
       ? ExtractTextResult

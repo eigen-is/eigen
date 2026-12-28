@@ -16,6 +16,10 @@ export function renderMarkdownPreviewBody(content: string): string {
     const html = frontmatter
         ? `<pre><code>${escapeHtml(frontmatter[1])}</code></pre>\n${md.render(text.slice(frontmatter[0].length))}`
         : md.render(text);
+    if (!html) return '<p></p>';
     // An image on another server would tell it who views the file, so the sanitizer drops remote references.
-    return sanitizeExportHtml(html) || '<p></p>';
+    const body = sanitizeExportHtml(html);
+    // The sanitizer keeps every tag Markdown makes, and answers a parse that ran out of memory with nothing.
+    if (!body) throw new Error('The rendered Markdown could not be parsed');
+    return body;
 }

@@ -50,7 +50,7 @@ export const TRANSFORM_LIMITS: Record<
     references: { deadlineMs: 60_000, admissionCostMs: 15_000 },
     // A message opens as plain text once its HTML takes longer, so its reader waits for neither.
     'mail-body': { deadlineMs: 5_000, admissionCostMs: 1_000 },
-    // A file shows as plain text once its rendering takes longer. Its child starts cold, which a slow host needs time for.
+    // A file shows as plain text once its rendering takes longer, which counts the cold start of its child.
     'text-body': { deadlineMs: 10_000, admissionCostMs: 1_000 },
 };
 
@@ -543,8 +543,8 @@ export const mailTransformRunner = new DocumentTransformRunner({
     preload: 'mail-body',
 });
 
-// Apart from both, so a file that is slow to render holds up only other text files. Two children, so one such file
-// doesn't.
+// Apart from the others, so a slow file delays no document or message. Two children, so one slow file doesn't delay the
+// next.
 export const textTransformRunner = new DocumentTransformRunner({
     maxActiveChildren: 2,
     memoryLimitKiB: 2 * 1024 * 1024,

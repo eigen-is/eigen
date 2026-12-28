@@ -177,6 +177,20 @@ describe('Preview', () => {
         expect(body).toContain('<pre><code>title: Test</code></pre>');
     });
 
+    // DOMPurify answers a parse that ran out of memory with nothing, which would show the file as empty.
+    test('markdown whose parse fails is an error, not an empty page', () => {
+        // Past its wrapper, the one parser every jsdom window calls.
+        const { implementation } = require('jsdom/lib/jsdom/living/domparsing/DOMParser-impl.js');
+        const parse = spyOn(implementation.prototype, 'parseFromString').mockImplementation(() => {
+            throw new RangeError('Out of memory');
+        });
+        try {
+            expect(() => renderMarkdownPreviewBody('# Title')).toThrow('could not be parsed');
+        } finally {
+            parse.mockRestore();
+        }
+    });
+
     test('markdown remote image cannot beacon a viewer', async () => {
         // The body renders as live DOM in the drive hero, so a `.md` image pointing at a
         // remote URL must not survive into an <img src> that fetches on every view.
