@@ -9,7 +9,7 @@ import type { Rect } from '@workspace/lib/sheets/ops';
 import { disjoint } from '@workspace/lib/sheets/rect';
 import type { Context, GridView } from '../context';
 import type { Axis, Selection, SingleRange, TakenRange } from '../types';
-import { grownOverMerges, rectOf } from './cell';
+import { grownOverMerges, mergeOrCell, rectOf } from './cell';
 import { cellRectAt, lineEdges } from './location';
 
 // The cell the person works in, which a typed key opens and the formula bar shows: the focus of the last range, or the
@@ -20,10 +20,7 @@ export function activeCell(
     const last = ctx.selections?.at(-1);
     if (!last) return null;
     const focus = focusOf(last);
-    const [row, column] = ctx.book.sheet(ctx.currentSheetId)?.merge(focus.row, focus.column) ?? [
-        focus.row,
-        focus.column,
-    ];
+    const [row, column] = mergeOrCell(ctx.book.sheet(ctx.currentSheetId), focus.row, focus.column);
     return { row, column };
 }
 
@@ -69,7 +66,7 @@ export function normalizeSelection(ctx: GridView, selection: readonly Selection[
 // The selection a press on one cell makes: the cell, or the whole merge it lies in with the merge's first cell the
 // focus, laid out as the view is now. A peer's ring is placed by it too, so it sits where your own selection would.
 export function cellSelection(ctx: GridView, r: number, c: number): Selection {
-    const [top, left, bottom, right] = ctx.book.sheet(ctx.currentSheetId)?.merge(r, c) ?? [r, c, r, c];
+    const [top, left, bottom, right] = mergeOrCell(ctx.book.sheet(ctx.currentSheetId), r, c);
     const [selection] = normalizeSelection(ctx, [
         { row: [top, bottom], column: [left, right], row_focus: top, column_focus: left },
     ]);
