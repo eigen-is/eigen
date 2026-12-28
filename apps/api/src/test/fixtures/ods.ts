@@ -10,24 +10,9 @@ import { lossCounter } from '../../lib/document/transform/protocol';
 import type { PackageMedia } from '../../lib/export/export-image';
 import { writeOds } from '../../lib/export/sheets/ods/to-ods';
 import { readOds } from '../../lib/import/sheets/ods/from-ods';
-import type { OdfPrefix } from '../../lib/odf/odf';
-import { namespaceDeclarations } from '../../lib/odf/odf';
+import { present } from '../wait-test-helpers';
 import { importedBook } from './imported-sheets';
-
-const PREFIXES: OdfPrefix[] = [
-    'calcext',
-    'draw',
-    'fo',
-    'manifest',
-    'number',
-    'office',
-    'style',
-    'svg',
-    'table',
-    'text',
-    'xlink',
-];
-const XMLNS = namespaceDeclarations(PREFIXES);
+import { contentPart, stylesPart } from './odf';
 
 export type OdsParts = {
     // What office:spreadsheet holds.
@@ -43,7 +28,7 @@ export type OdsParts = {
 };
 
 export function contentXml(body: string, automatic = ''): string {
-    return `<?xml version="1.0" encoding="UTF-8"?><office:document-content${XMLNS}><office:automatic-styles>${automatic}</office:automatic-styles><office:body><office:spreadsheet>${body}</office:spreadsheet></office:body></office:document-content>`;
+    return `<?xml version="1.0" encoding="UTF-8"?>${contentPart(body, automatic, 'spreadsheet')}`;
 }
 
 export function buildOds({ body = '', automatic, common = '', content, mimetype, files = [] }: OdsParts): Buffer {
@@ -51,10 +36,7 @@ export function buildOds({ body = '', automatic, common = '', content, mimetype,
         writeZip([
             { name: 'mimetype', data: mimetype ?? ODS_MIME, store: true },
             { name: 'content.xml', data: content ?? contentXml(body, automatic) },
-            {
-                name: 'styles.xml',
-                data: `<office:document-styles${XMLNS}><office:styles>${common}</office:styles></office:document-styles>`,
-            },
+            { name: 'styles.xml', data: stylesPart(common) },
             ...files,
         ]),
     );
@@ -95,7 +77,5 @@ export function exportOds(book: Book, media: PackageMedia[] = []): { bytes: Uint
 
 // The content part the export writes for a book.
 export function writtenContent(book: Book): string {
-    const data = openZip(exportOds(book).bytes).read('content.xml');
-    if (!data) throw new Error('no content.xml');
-    return new TextDecoder().decode(data);
+    return new TextDecoder().decode(present(openZip(exportOds(book).bytes).read('content.xml'), 'content.xml'));
 }

@@ -15,8 +15,6 @@ import { XMLNS } from './odf';
 export const chartEntry = (folder = 'Object 1/', kind = 'chart') =>
     `<manifest:file-entry manifest:full-path="${folder}" manifest:media-type="application/vnd.oasis.opendocument.${kind}"/>`;
 
-export const manifestPart = (entries: string) => `<manifest:manifest${XMLNS}>${entries}</manifest:manifest>`;
-
 export const chartFile = (content: string, folder = 'Object 1'): ZipWriteEntry => ({
     name: `${folder}/content.xml`,
     data: content,

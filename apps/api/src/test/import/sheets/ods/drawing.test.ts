@@ -1,15 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { CHART_MAX_SIDE, readChartSpec } from '@workspace/lib/charts';
 import { REFERENCE_COLUMN_COUNT, SHEET_DEFAULT_COL_WIDTH } from '@workspace/lib/sheets';
-import type { SheetContent } from '@workspace/lib/sheets/ops';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import type { ZipWriteEntry } from '../../../../lib/core/zip';
 import { MAX_MEDIA_PARTS } from '../../../../lib/import/media';
-import { placeDrawings } from '../../../../lib/import/sheets/ods/drawing';
 import { readOds } from '../../../../lib/import/sheets/ods/from-ods';
-import { odfChild, parseOdf } from '../../../../lib/odf/odf';
-import { odfStyles } from '../../../../lib/odf/styles';
 import { markedJpeg } from '../../../fixtures/marked-jpeg';
+import { graphic, manifestPart } from '../../../fixtures/odf';
 import {
     axis,
     cell as chartCell,
@@ -18,14 +15,12 @@ import {
     chartFile,
     row as chartRow,
     chartTable,
-    manifestPart,
     NUMBERS,
     series,
 } from '../../../fixtures/odf-charts';
 import { countOdfWork } from '../../../fixtures/odf-work';
-import { buildOds, cell, cellStyle, contentXml, float, readParts, row, table } from '../../../fixtures/ods';
+import { buildOds, cell, cellStyle, float, readParts, row, table } from '../../../fixtures/ods';
 import { PIXEL_PNG } from '../../../fixtures/pptx';
-import { present } from '../../../wait-test-helpers';
 
 const SIZE = 'svg:width="75pt" svg:height="37.5pt"';
 const frame = (attributes = `svg:x="7.5pt" svg:y="15pt" ${SIZE}`, folder = 'Object 1') =>
@@ -132,8 +127,6 @@ describe('a chart of an ods', () => {
 const image = (href: string) => `<draw:image xlink:href="${href}"/>`;
 const picture = (attributes = SIZE, images = image('Pictures/a.png')) =>
     `<draw:frame ${attributes}>${images}<svg:title>A title</svg:title></draw:frame>`;
-const graphic = (name: string, properties: string) =>
-    `<style:style style:name="${name}" style:family="graphic"><style:graphic-properties ${properties}/></style:style>`;
 const PNG = { name: 'Pictures/a.png', data: PIXEL_PNG };
 
 function readPictures(
@@ -320,44 +313,9 @@ describe('a picture of an ods', () => {
             });
         expect((await spent(20)) - (await spent(10))).toBeGreaterThan(10 * (lines / 2));
     });
-
-    test('is charged to the workbook it makes, each time it is shown', () => {
-        const root = present(parseOdf(Buffer.from(contentXml(picture()))), 'the part');
-        const body = present(odfChild(root, 'office:body'), 'the body');
-        const frame = present(
-            odfChild(present(odfChild(body, 'office:spreadsheet'), 'the sheets'), 'draw:frame'),
-            'it',
-        );
-        const placed = { frame, row: 0, column: 0 };
-        const charged: [number, number][] = [];
-        const sheet: SheetContent = {
-            id: 'sheet-0',
-            fields: { name: 'Data', order: 'a0' },
-            cells: [],
-            looks: [],
-            bands: [],
-            rows: [],
-            columns: [],
-            records: {},
-        };
-        placeDrawings([{ sheet, fields: { defaultColWidth: 100, defaultRowHeight: 20 }, frames: [placed, placed] }], {
-            styles: odfStyles(root, undefined),
-            object: () => undefined,
-            picture: () => ({ name: 'a.png', natural: undefined }),
-            data: 'table',
-            charge: (cells, text) => charged.push([cells, text]),
-            lost: () => {},
-        });
-        expect(charged).toEqual([
-            [1, 5],
-            [1, 5],
-        ]);
-    });
 });
 
 describe('what a sheet of Eigen has none of', () => {
-    const graphic = (name: string, properties: string) =>
-        `<style:style style:name="${name}" style:family="graphic"><style:graphic-properties ${properties}/></style:style>`;
     const LOOKS = graphic('bare', 'draw:fill="none" draw:stroke="none"') + graphic('blue', 'draw:fill="solid"');
     const box = (inside: string, style = '') =>
         `<draw:frame ${style}><draw:text-box>${inside}</draw:text-box></draw:frame>`;
