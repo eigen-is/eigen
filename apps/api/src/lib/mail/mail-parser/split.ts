@@ -9,6 +9,10 @@ import { parseHeaders } from './headers';
 const MAX_HEAD_SIZE = 1024 * 1024;
 const MAX_CHILD_NODES = 1000;
 
+const LF = 0x0a;
+const CR = 0x0d;
+const DASH = 0x2d;
+
 export type MimePart = {
     parent: MimePart | null;
     headers: PartHeaders;
@@ -27,26 +31,28 @@ export function splitMime(raw: Buffer): MimePart {
     let pos = 0;
     let count = 0;
 
-    // Next line including its terminator, without consuming it; the unterminated tail is a line too.
-    const peekLine = (): Buffer | null => {
-        if (pos >= bytes.length) return null;
-        const newline = bytes.indexOf(0x0a, pos);
-        return bytes.subarray(pos, newline === -1 ? bytes.length : newline + 1);
+    // Where the line at `pos` ends, its terminator included; the unterminated tail is a line too. It reads byte by byte,
+    // because a native search and a slice for each line are slow on a body of very short lines.
+    const lineEnd = (): number => {
+        let end = pos;
+        while (end < bytes.length && bytes[end] !== LF) end++;
+        return Math.min(end + 1, bytes.length);
     };
 
     const readPart = (parent: MimePart | null, parentBoundary: Buffer | null): MimePart => {
         if (++count > MAX_CHILD_NODES) throw new Error('Max allowed child nodes exceeded');
 
         const headStart = pos;
-        let line: Buffer | null;
         let cut = false;
-        while ((line = peekLine()) !== null) {
-            if (matchBoundary(line, parentBoundary)) {
+        while (pos < bytes.length) {
+            const end = lineEnd();
+            if (matchBoundary(bytes, pos, end, parentBoundary)) {
                 cut = true;
                 break;
             }
-            pos += line.length;
-            if (isBlankLine(line)) break;
+            const isBlank = bytes[pos] === LF || (bytes[pos] === CR && bytes[pos + 1] === LF);
+            pos = end;
+            if (isBlank) break;
         }
         if (pos - headStart > MAX_HEAD_SIZE) throw new Error('Max header size for a MIME node exceeded');
 
@@ -78,37 +84,38 @@ export function splitMime(raw: Buffer): MimePart {
         }
 
         const bodyStart = pos;
-        while ((line = peekLine()) !== null && !matchBoundary(line, parentBoundary)) pos += line.length;
+        let closed = false;
+        while (pos < bytes.length && !closed) {
+            const end = lineEnd();
+            closed = matchBoundary(bytes, pos, end, parentBoundary) !== false;
+            if (!closed) pos = end;
+        }
         // A body closed by a boundary line gives up the line break that precedes the boundary.
-        part.body = bytes.subarray(bodyStart, line === null ? pos : stripLineBreak(bodyStart, pos));
+        part.body = bytes.subarray(bodyStart, closed ? stripLineBreak(bodyStart, pos) : pos);
         return part;
     };
 
     // Body of a multipart: preamble, children on each delimiter, epilogue after the closing delimiter.
     // Stops at the parent's boundary line so the caller can act on it.
     const readChildren = (part: MimePart, boundary: Buffer, parentBoundary: Buffer | null): void => {
-        let line: Buffer | null;
-        while ((line = peekLine()) !== null) {
-            const own = matchBoundary(line, boundary);
-            if (!own && matchBoundary(line, parentBoundary)) return;
-            pos += line.length;
+        while (pos < bytes.length) {
+            const end = lineEnd();
+            const own = matchBoundary(bytes, pos, end, boundary);
+            if (!own && matchBoundary(bytes, pos, end, parentBoundary)) return;
+            pos = end;
             if (own === 1) readPart(part, boundary);
         }
     };
 
     const stripLineBreak = (start: number, end: number): number => {
-        if (end > start && bytes[end - 1] === 0x0a) {
+        if (end > start && bytes[end - 1] === LF) {
             end--;
-            if (end > start && bytes[end - 1] === 0x0d) end--;
+            if (end > start && bytes[end - 1] === CR) end--;
         }
         return end;
     };
 
     return readPart(null, null);
-}
-
-function isBlankLine(line: Buffer): boolean {
-    return (line.length === 1 && line[0] === 0x0a) || (line.length === 2 && line[0] === 0x0d && line[1] === 0x0a);
 }
 
 function isInlineMessage(headers: PartHeaders): boolean {
@@ -119,25 +126,25 @@ function isInlineMessage(headers: PartHeaders): boolean {
     );
 }
 
-// 1 = delimiter (a new part follows), 2 = closing delimiter, false = not a boundary line. A stray leading
-// line break is tolerated: only a real CRLF is a 2-byte prefix, a lone CR is a 1-byte prefix.
-// No transport padding is accepted after the boundary.
-function matchBoundary(line: Buffer, boundary: Buffer | null): 1 | 2 | false {
+// Reads the line from `start` to `end`: 1 = delimiter (a new part follows), 2 = closing delimiter, false = not a boundary
+// line. A stray CR in front is tolerated, and no transport padding is accepted after the boundary.
+function matchBoundary(bytes: Buffer, start: number, end: number, boundary: Buffer | null): 1 | 2 | false {
     if (!boundary) return false;
-    let start = 0;
-    if (line[0] === 0x0d || line[0] === 0x0a) start = line[0] === 0x0d && line[1] === 0x0a ? 2 : 1;
-    if (line.length < 4 || line[start] !== 0x2d || line[start + 1] !== 0x2d) return false;
-    if (line.length < boundary.length + 3 + start || line.length > boundary.length + 6 + start) return false;
-    if (!line.subarray(start + 2, start + 2 + boundary.length).equals(boundary)) return false;
+    const dashes = bytes[start] === CR ? start + 1 : start;
+    const name = dashes + 2;
+    const nameEnd = name + boundary.length;
+    if (end <= nameEnd || end > nameEnd + 4) return false;
+    if (bytes[dashes] !== DASH || bytes[dashes + 1] !== DASH) return false;
+    for (let i = 0; i < boundary.length; i++) if (bytes[name + i] !== boundary[i]) return false;
 
     let tail = 0;
-    for (let i = boundary.length + 2 + start; i < line.length; i++) {
-        const c = line[i];
-        if (tail === 0 && (c === 0x0d || c === 0x0a)) return 1;
-        if (tail === 0 && c !== 0x2d) return false;
-        if (tail === 1 && c !== 0x2d) return false;
-        if (tail === 2 && c !== 0x0d && c !== 0x0a) return false;
-        if (tail === 3 && c !== 0x0a) return false;
+    for (let i = nameEnd; i < end; i++) {
+        const c = bytes[i];
+        if (tail === 0 && (c === CR || c === LF)) return 1;
+        if (tail === 0 && c !== DASH) return false;
+        if (tail === 1 && c !== DASH) return false;
+        if (tail === 2 && c !== CR && c !== LF) return false;
+        if (tail === 3 && c !== LF) return false;
         tail++;
     }
     return 2;
