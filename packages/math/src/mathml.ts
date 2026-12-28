@@ -53,10 +53,10 @@ const SCRIPT_SLOTS: ReadonlyMap<string, readonly ('sub' | 'sup')[]> = new Map([
 
 const SPACE: ReadonlySet<string> = new Set(' ');
 
-// The lines a line reads from: KaTeX writes \underline with U+203E, MathJax both with U+2015.
+// The lines a line reads from: KaTeX writes \underline with U+203E, MathJax both with U+2015, LibreOffice with U+0332.
 const LINE_CHARS = {
     over: new Set([LINES.over, '―']),
-    under: new Set([LINES.under, LINES.over, '―']),
+    under: new Set([LINES.under, LINES.over, '―', '\u0332']),
 } as const;
 
 // Braces MathML's operator dictionary stretches, so MathJax doesn't mark them.

@@ -466,6 +466,10 @@ describe('foreign MathML', () => {
         expect(readMathml(math('<munder accentunder="true"><mi>x</mi><mo stretchy="true">‾</mo></munder>'))).toEqual([
             { kind: 'line', position: 'under', body: x },
         ]);
+        // LibreOffice writes a combining low line.
+        expect(readMathml(math('<munder accentunder="true"><mi>x</mi><mo>&#x332;</mo></munder>'))).toEqual([
+            { kind: 'line', position: 'under', body: x },
+        ]);
     });
 
     // Where a foreign shape meets Eigen's own, the writer marks its own.
