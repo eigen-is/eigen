@@ -587,7 +587,8 @@ function watchReveals() {
     });
     return revealed;
 }
-const flashing = (list: HTMLElement) => [...list.querySelectorAll('.eigen-row-flash')].map((row) => row.textContent);
+const flashing = (list: HTMLElement) =>
+    [...list.querySelectorAll('.eigen-search-fade')].map((mark) => mark.parentElement?.textContent);
 test('a message the page asks for is scrolled to the middle and flashes, and so again when asked again', async () => {
     const revealed = watchReveals();
     const { list, setProps } = await mountInBox({ messages: [says('first', 0), says('second', 1)] });
@@ -596,7 +597,9 @@ test('a message the page asks for is scrolled to the middle and flashes, and so 
     expect(flashing(list)).toHaveLength(1);
     expect(flashing(list)[0]).toContain('from second');
 
-    await act(async () => list.querySelector('.eigen-row-flash')?.dispatchEvent(new Event('animationend')));
+    await act(async () =>
+        list.querySelector('.eigen-search-fade')?.dispatchEvent(new Event('animationend', { bubbles: true })),
+    );
     expect(flashing(list)).toEqual([]);
     await setProps({ messageToShow: { id: 'second' } });
     expect(revealed).toHaveLength(2);

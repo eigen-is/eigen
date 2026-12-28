@@ -45,7 +45,7 @@ type ChatMessageListProps = {
     hasOlderMessages?: boolean;
     isFetchingOlderMessages?: boolean;
     onLoadMore?: () => void;
-    // Scrolled to the middle and flashed once. A new object asks again, also for the same message.
+    // Scrolled to the middle and marked for a moment. A new object asks again, also for the same message.
     messageToShow?: { id: string } | null;
     onEditMessage?: (messageId: string) => void;
     onDeleteMessage?: (message: ChatMessage) => void;
@@ -136,6 +136,8 @@ export function ChatMessageList({
     const placeRef = useRef<Place>(lead === undefined ? { toEnd: 0 } : null);
     const boxRef = useRef({ width: 0, height: 0 });
     const shownRef = useRef<ChatMessageListProps['messageToShow']>(null);
+    // `times` keys the mark, so asking again while it shows starts its fade again.
+    const [mark, setMark] = useState<{ id: string; times: number } | null>(null);
     // Scrolls to the message asked for once its row is here, else back to the reader's place. It runs as the messages or
     // the box change, and a list hidden on a phone has no box, so that one settles as it comes back.
     const settle = useCallback(() => {
@@ -150,11 +152,7 @@ export function ChatMessageList({
             shownRef.current = messageToShow;
             asked.scrollIntoView({ block: 'center' });
             placeRef.current = measurePlace(container);
-            // Measuring between the two makes the browser start the animation again.
-            asked.classList.remove('eigen-row-flash');
-            asked.getBoundingClientRect();
-            asked.classList.add('eigen-row-flash');
-            asked.addEventListener('animationend', () => asked.classList.remove('eigen-row-flash'), { once: true });
+            setMark((last) => ({ id: messageToShow.id, times: (last?.times ?? 0) + 1 }));
             return;
         }
         const place = placeRef.current;
@@ -230,7 +228,14 @@ export function ChatMessageList({
             {messages.map((message, i) => {
                 const prev = i > 0 ? messages[i - 1] : null;
                 return (
-                    <div key={message.id} data-message-id={message.id}>
+                    <div key={message.id} data-message-id={message.id} className="relative">
+                        {mark?.id === message.id && (
+                            <div
+                                key={mark.times}
+                                className="eigen-search-match eigen-search-fade pointer-events-none absolute inset-x-2 inset-y-0"
+                                onAnimationEnd={() => setMark(null)}
+                            />
+                        )}
                         <MessageRow
                             message={message}
                             grouped={!!prev && prev.type !== 'system' && isSameAuthorAndClose(prev, message)}

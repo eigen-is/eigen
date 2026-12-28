@@ -34,7 +34,7 @@ A surface republishes its controller when its document changes, and the provider
 
 ## Every surface paints with the same classes
 
-The highlight classes live in `packages/ui/src/styles/globals.css`, so a match looks the same everywhere. Text runs get `.eigen-search-match`; objects (stickies cards, canvas elements, slide thumbnails) get `.eigen-search-ring`; each has an `-active` variant, and `.eigen-search-flash` is the one-shot reveal pulse.
+The highlight classes live in `packages/ui/src/styles/globals.css`, so a match looks the same everywhere. Text runs get `.eigen-search-match`; objects (stickies cards, canvas elements, slide thumbnails) get `.eigen-search-ring`; each has an `-active` variant, and `.eigen-search-flash` is the one-shot reveal pulse. A message that Chat jumps to wears `.eigen-search-match` too, as the current match's color is too strong on a surface that large, with `.eigen-search-fade`, which takes the mark away again.
 
 ## Each surface searches its own model
 

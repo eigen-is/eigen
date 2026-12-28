@@ -491,7 +491,8 @@ test('a file offers a preview, a download and a copy to Drive, and nothing that 
     expect(dialogTitle()).toBe('Save to Drive');
 });
 
-const flashing = () => [...document.querySelectorAll('.eigen-row-flash')].map((row) => row.textContent);
+const flashing = () =>
+    [...document.querySelectorAll('.eigen-search-fade')].map((mark) => mark.parentElement?.textContent);
 
 test.each([
     { screen: 'a desktop, beside the files', viewport: DESKTOP, filesAfter: ['beach.png', 'attic.png'] },
@@ -511,6 +512,18 @@ test.each([
     expect(flashing()[0]).toContain('Morning all');
     expect(fileNames()).toEqual([...filesAfter]);
     expect(messagesHidden()).toBe(false);
+});
+
+test.each([
+    { screen: 'beside the messages', viewport: DESKTOP, shown: 1 },
+    { screen: 'on a phone, where the files cover them,', viewport: PHONE, shown: 0 },
+])('a click on a file $screen shows $shown messages and leaves the files open', async ({ viewport, shown }) => {
+    window.happyDOM.setViewport(viewport);
+    await open(`${ROOM}?view=attachments`);
+    await clickFile('attic.png');
+    expect(flashing()).toHaveLength(shown);
+    expect(fileNames()).toEqual(['beach.png', 'attic.png']);
+    expect(dialogTitle()).toBeUndefined();
 });
 
 test('several files are saved or downloaded together, and have no preview', async () => {
