@@ -351,6 +351,21 @@ test("a page-less doc opens on its tab, and Apply saves a new text width as the 
     expect(onSetupChange.mock.calls).toEqual([[setup, setup]]);
 });
 
+test.each([
+    ['margin', 'Left', '-1'],
+    ['size', 'Height', '55.89'],
+])('Apply on the Page-less tab with a wrong %s goes to it on the Pages tab', async (_, label, value) => {
+    await render({ ...DEFAULT_PAGE_SETUP, width: 148, height: 105 });
+    await type(label, value);
+    await pickTab('Page-less');
+    await click(button('Apply'));
+    expect(onSetupChange).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(tab('Pages')?.getAttribute('aria-selected')).toBe('true');
+    expect(dialog()?.querySelectorAll('[role="alert"]').length).toBe(1);
+    expect(document.activeElement === field(label)).toBe(true);
+});
+
 test('Pages switches a page-less doc back, its paper and margins as they were', async () => {
     const setup = { ...DEFAULT_PAGE_SETUP, width: 297, height: 210, pageless: true };
     await render(setup);

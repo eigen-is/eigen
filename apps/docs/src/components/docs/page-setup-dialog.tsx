@@ -83,7 +83,11 @@ function PageSetupForm({ setup, canWrite, onSetupChange, textWidth, onTextWidthC
             changed={changed}
             readOnly={!editable}
             onSubmit={() => {
-                if (!marginsValid || !isPageSizeInRange(paper, MIN_PAPER_MM, MAX_PAPER_MM)) return false;
+                if (!marginsValid || !isPageSizeInRange(paper, MIN_PAPER_MM, MAX_PAPER_MM)) {
+                    // The wrong field and its message stand on that tab.
+                    setPageless(false);
+                    return false;
+                }
                 if (canWrite) onSetupChange(initial, candidate);
                 if (widthShown && width !== textWidth) onTextWidthChange(width);
             }}
