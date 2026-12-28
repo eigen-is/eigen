@@ -90,17 +90,22 @@ function commonSize(lines: [Span, number | undefined][], count: number, unnamed:
     return [...counts].reduce((most, each) => (each[1] > most[1] ? each : most))[0];
 }
 
-function* columnsOf(parent: XmlElement): Generator<XmlElement> {
-    for (const child of xmlElements(parent)) {
-        const name = odfName(child) ?? '';
-        if (name === 'table:table-column') yield child;
-        else if (COLUMN_GROUPS.has(name)) yield* columnsOf(child);
-    }
+function* columnsOf(table: XmlElement): Generator<XmlElement> {
+    for (const line of ungrouped(table, COLUMN_GROUPS)) if (odfName(line) === 'table:table-column') yield line;
 }
 
-export function* rowsOf(parent: XmlElement, content: OdsContent): Generator<XmlElement> {
-    for (const child of xmlElements(parent)) {
-        if (ROW_GROUPS.has(odfName(child) ?? '')) yield* rowsOf(child, content);
-        else yield* content.rowsAt(child);
+export function* rowsOf(table: XmlElement, content: OdsContent): Generator<XmlElement> {
+    for (const line of ungrouped(table, ROW_GROUPS)) yield* content.rowsAt(line);
+}
+
+// A table's children in order, those of its groups in the group's place. One loop, since a generator inside a generator
+// costs each line the depth it stands at.
+function* ungrouped(table: XmlElement, groups: ReadonlySet<string>): Generator<XmlElement> {
+    const open = [xmlElements(table).values()];
+    for (let group = open.at(-1); group; group = open.at(-1)) {
+        const { value, done } = group.next();
+        if (done) open.pop();
+        else if (groups.has(odfName(value) ?? '')) open.push(xmlElements(value).values());
+        else yield value;
     }
 }
