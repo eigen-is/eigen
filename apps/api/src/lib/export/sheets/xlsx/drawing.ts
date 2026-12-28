@@ -15,7 +15,7 @@ import { anchoredBox, blipXml, cropXml, xfrmAttributes } from '../../../ooxml/dr
 import { A_NS, EMU_PER_PX, pxToEmu, R_NS, XDR_NS } from '../../../ooxml/ooxml';
 import { chartGraphicXml } from '../../../ooxml/ooxml-chart-writer';
 import type { PackagePart } from '../../../ooxml/opc';
-import { partRelationships, relationshipsXml, relsPathOf } from '../../../ooxml/opc';
+import { partRelationships, relatedParts } from '../../../ooxml/opc';
 import { DRAWING_CONTENT_TYPE } from '../../../ooxml/spreadsheetml';
 import type { PackageImages } from '../../export-image';
 import { addOfficeChart, officeCharts } from '../../office-chart';
@@ -82,11 +82,7 @@ export function drawingOf(
     const drawing = `<xdr:wsDr xmlns:xdr="${XDR_NS}" xmlns:a="${A_NS}" xmlns:r="${R_NS}">${anchors.join('')}</xdr:wsDr>`;
     return {
         path,
-        parts: [
-            [path, drawing, DRAWING_CONTENT_TYPE],
-            [relsPathOf(path), relationshipsXml(relationships)],
-            ...charts.parts,
-        ],
+        parts: [...relatedParts([path, drawing, DRAWING_CONTENT_TYPE], relationships), ...charts.parts],
     };
 }
 
