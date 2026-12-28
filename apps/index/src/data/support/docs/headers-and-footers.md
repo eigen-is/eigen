@@ -6,7 +6,7 @@ category: Editing
 tags: [docs, headers, footers, page-numbers, layout]
 related: [docs/print, docs/page-setup, docs/export]
 order: 55
-updated: 2026-12-13
+updated: 2026-12-28
 ---
 
 A header sits at the top of each page and a footer at the bottom. Use them for a title, a logo, or page numbers. You type them right on the page, in its top and bottom margins.
@@ -44,4 +44,4 @@ Double-click the header or footer, then choose **Options → Remove header** or 
 
 ## Print and download
 
-**File → Print** and the PDF and Word downloads put the header and footer on every page, with the page numbers filled in. The web page download shows the header at the top and the footer at the end. Importing a Word file brings its header and footer along. See [Import a Word document](/support/docs/import-word).
+**File → Print** and the PDF, Word, and OpenDocument downloads put the header and footer on every page, with the page numbers filled in. The web page download shows the header at the top and the footer at the end. Importing a Word or OpenDocument file brings its header and footer along. See [Import a Word or OpenDocument file](/support/docs/import-word).

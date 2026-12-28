@@ -7,10 +7,10 @@ tags: [sheets, getting-started, spreadsheet, grid]
 related: [sheets/create-and-edit, sheets/enter-and-edit-data, sheets/formulas]
 crossSections: [getting-started]
 order: 10
-updated: 2026-12-24
+updated: 2026-12-28
 ---
 
-Sheets is the spreadsheet app in Eigen. You create a spreadsheet or import an Excel file, enter data and formulas, and share it with other people. Everything saves as you work.
+Sheets is the spreadsheet app in Eigen. You create a spreadsheet or import an Excel or OpenDocument file, enter data and formulas, and share it with other people. Everything saves as you work.
 
 ::: video src="/data/about/media/sheets-hero" caption="A formula typed, the totals update, and undo takes it back."
 :::
@@ -46,5 +46,5 @@ Sheets saves every change, so there is no Save button. When other people edit th
 - [Format cells and numbers](/support/sheets/format-cells)
 - [Sort and filter data](/support/sheets/sort-and-filter)
 - [Add a chart to a spreadsheet](/support/sheets/add-a-chart)
-- [Import an Excel file](/support/sheets/import-excel)
+- [Import an Excel or OpenDocument file](/support/sheets/import-excel)
 - [Download a spreadsheet](/support/sheets/export-spreadsheet)

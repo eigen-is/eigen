@@ -14,7 +14,7 @@ Quick Look works as it does in Finder on a Mac. Select a file, press Space, and 
 
 The preview shows more than images and PDFs. A document shows how it starts and a board its columns and cards. A contact file shows its cards, a calendar file its events and a saved mail its message.
 
-An Excel, Word or PowerPoint file someone sent you turns into a sheet, a document or a deck from the preview. Then you work on it with the others.
+An Excel, Word, PowerPoint or OpenDocument file someone sent you turns into a sheet, a document or a deck from the preview. Then you work on it with the others.
 
 ## Sharing
 

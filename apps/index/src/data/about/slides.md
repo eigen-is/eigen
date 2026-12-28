@@ -40,6 +40,6 @@ You [share a deck](/support/slides/share-and-comment) with people, a team or a l
 
 Anyone with edit access can also leave a comment on a text box, an image or a shape. It opens a thread, and you resolve it when the slide is right.
 
-## PowerPoint files
+## PowerPoint and LibreOffice files
 
-You can [bring a `.pptx` in](/support/slides/import-powerpoint), as a new deck or as extra slides in the one you have open. Text, shapes, pictures, charts and backgrounds come across. You [download any deck](/support/slides/export-slides) as PowerPoint, PDF or a web page.
+You can [bring a `.pptx` or `.odp` in](/support/slides/import-powerpoint), as a new deck or as extra slides in the one you have open. Text, shapes, pictures, charts and backgrounds come across. You [download any deck](/support/slides/export-slides) as PowerPoint, OpenDocument, PDF or a web page.

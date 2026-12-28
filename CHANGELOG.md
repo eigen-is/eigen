@@ -16,6 +16,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Combo charts** — in Docs, Sheets, Slides and Vector, a **Combo** chart mixes columns, lines and areas, with a second axis on the right if you like. Excel, Word and PowerPoint files keep them, coming in and going out
 - **Lines in charts** — a line can show a dot on each value, be drawn as a curve and have its own width
 - **What an Office file left out** — when you convert an Excel, Word or PowerPoint file in Drive, a message counts what didn't come across, also the Excel formula results that no longer update
+- **OpenDocument files** — Docs, Sheets and Slides open and save `.odt`, `.ods` and `.odp`, the formats of LibreOffice. Import or convert one as you do an Office file, and save one under **File → Download**
 - **Quick preview of a board** — select a Stickies board in Drive and press Space to see its columns and cards
 - **Your own folders in Mail** — **+** beside **Folders** makes one, and a folder's pencil renames or deletes it. A deleted folder's mail moves to Trash
 - **An expiry date on shared links in Drive** — under **General access** in the **Share** dialog, **Add expiry** closes a link after the day you pick. People you added by name keep their access. Thanks to [Tobias Sattler](https://github.com/seitsu)
