@@ -16,6 +16,7 @@ import { MAX_INLINE_NODES } from '../blocks';
 import { isLightNeutral, markColor } from '../colors';
 import { isFigureOnly, isFrameOnly, isInFlowFigure } from '../figures';
 import { dropOwn, isSmallPrint } from '../marks';
+import { MAX_TABLES_OF_CONTENTS } from '../table-of-contents';
 import { openingCheckbox, trimStart } from '../tasks';
 import { storyParagraphs } from '../text-boxes';
 import type { Block, ParagraphBlock } from './assemble';
@@ -36,6 +37,7 @@ import {
     spaceBeforeOf,
     textLook,
 } from './styles';
+import { readTableOfContents } from './table-of-contents';
 import { marginOf, readTable } from './tables';
 
 // Each flow hands its blocks to the one around it, so every level costs a file its whole length again. Real files stop
@@ -124,14 +126,24 @@ export function readBlocks(
             if (figures.length > MAX_INLINE_NODES) throw new ApiError(413, IMPORT_MESSAGES.odt.tooLarge);
             if (figures.length > 0) into.push({ kind: 'block', node: figureParagraph(figures, null, {}), quote: 0 });
             for (const block of after) into.push(block);
-        } else if (INDEXES.has(name)) {
-            // Eigen reads no table of contents from an odt yet, so its entries stand as text.
+        } else if (
+            name === 'text:table-of-content' &&
+            isBetweenBodyBlocks(scope, around) &&
+            reader.tocs.length < MAX_TABLES_OF_CONTENTS
+        )
+            readTableOfContents(reader, element, into, scope);
+        else if (INDEXES.has(name)) {
+            // The doc has no node for any other index, nor for one in a cell, so its entries stand as text.
             reader.lost('blocks-flattened');
             readBlocks(reader, odfElements(element), into, scope, around);
         } else if (WRAPPERS.has(name) && odfAttr(element, 'text:display') !== 'none')
             readBlocks(reader, odfElements(element), into, scope, around);
     }
 }
+
+// Where the editor puts a table of contents.
+const isBetweenBodyBlocks = (scope: Scope, around: Around) =>
+    scope.story === 'body' && scope.flows === 0 && around.level === 0;
 
 function readParagraph(reader: Reader, element: XmlElement, into: Block[], scope: Scope, place: Place): void {
     const chain = reader.styles.chain('paragraph', odfAttr(element, 'text:style-name'));

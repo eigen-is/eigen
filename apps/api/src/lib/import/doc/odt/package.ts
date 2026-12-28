@@ -28,6 +28,8 @@ export type Reader = {
     page: PageSetup;
     // The text column's width.
     columnPx: number;
+    // What each table of contents lists by its depth, and what the file saved in it.
+    tocs: { levels: number; saved: string[] }[];
     // Charged for what a repeated column, cell or row adds to the doc, before it is made.
     repeats: Budget;
     publicOrigin: string | undefined;

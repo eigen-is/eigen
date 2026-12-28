@@ -373,6 +373,60 @@ describe('notes', () => {
     });
 });
 
+describe('a table of contents', () => {
+    const h = (level: number, value: string) => ({ type: 'heading', attrs: { level }, content: [text(value)] });
+    const toc = (attrs = {}) => ({ type: 'tableOfContents', attrs });
+
+    test("each entry links to its heading's bookmark and refers to its page", () => {
+        const { content, warnings } = write([toc({ levels: 2 }), h(1, 'One'), h(3, 'Three'), h(2, 'Two')]);
+        const [body] = all(content, 'text:index-body');
+        const entries = all(present(body, 'body'), 'text:p');
+        expect(entries.map(textOf)).toEqual(['One', 'Two']);
+        const targets = entries
+            .flatMap((entry) => all(entry, 'text:a'))
+            .map((link) => odfAttr(link, 'xlink:href')?.slice(1));
+        const bookmarks = new Map(
+            all(content, 'text:h').map((heading) => [
+                all(heading, 'text:bookmark-start').map((mark) => odfAttr(mark, 'text:name'))[0],
+                textOf(heading),
+            ]),
+        );
+        expect(targets.map((name) => bookmarks.get(name))).toEqual(['One', 'Two']);
+        const pages = all(content, 'text:bookmark-ref');
+        expect(pages.map((page) => odfAttr(page, 'text:ref-name'))).toEqual(targets);
+        expect(warnings).toEqual([]);
+    });
+
+    test('the style of a level holds the look of the first one, and its entries a tab at the end of the column', () => {
+        const written = write([toc({ level1: { size: 14, bold: true } }), toc(), h(1, 'One')]);
+        expect(stated(written, 'Contents_20_1', 'fo:font-size')).toBe('14pt');
+        expect(stated(written, 'Contents_20_1', 'fo:font-weight')).toBe('bold');
+        expect(stated(written, 'Contents_20_2', 'fo:margin-left')).toBe('16.5pt');
+        const [tab, second] = all(written.content, 'style:tab-stop');
+        expect([tab && odfAttr(tab, 'style:type'), second]).toEqual(['right', undefined]);
+        const templates = all(written.content, 'text:table-of-content-entry-template').slice(0, 3);
+        const names = templates.map((template) => odfAttr(template, 'text:style-name'));
+        expect(names).toEqual(['Contents_20_1', 'Contents_20_2', 'Contents_20_3']);
+    });
+
+    test('a doc without pages shows no page numbers, but a program that makes the entries again does', () => {
+        const { content } = write([toc(), h(1, 'One')], { page: { pageless: true } });
+        expect(all(content, 'text:bookmark-ref')).toEqual([]);
+        expect(all(content, 'text:index-entry-page-number')).toHaveLength(3);
+    });
+
+    test('a doc without one bookmarks no heading', () => {
+        expect(all(write([h(1, 'One')]).content, 'text:bookmark-start')).toEqual([]);
+    });
+
+    test('a list closes around one', () => {
+        const items = [{ type: 'listItem', content: [p('a'), toc(), p('b')] }];
+        const { content } = write([{ type: 'bulletList', content: items }, h(1, 'One')]);
+        expect(all(content, 'text:list').flatMap((list) => all(list, 'text:table-of-content'))).toEqual([]);
+        expect(textOf(present(all(content, 'office:text')[0], 'body'))).toBe('aOnebOne');
+    });
+});
+
 test('a list closes around a table, which stands where the text of its item does', () => {
     const items = [{ type: 'listItem', content: [p('a'), table([cell('b')]), p('c')] }];
     const written = write([{ type: 'bulletList', content: items }]);

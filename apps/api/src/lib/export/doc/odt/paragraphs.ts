@@ -1,6 +1,6 @@
 // The odt writer's blocks: each eigendoc block as OpenDocument text, with the spacing between them that Eigen draws.
 // Whatever holds blocks writes them through blocksOf, such as the document, a list item or a table cell. A block the
-// writer has no form for yet, such as a table of contents, keeps its text as paragraphs and is counted.
+// writer has no form for keeps its text as paragraphs and is counted.
 
 import type { JSONContent } from '@tiptap/core';
 import {
@@ -31,10 +31,11 @@ import type { Context } from './package';
 import { runsXml, spanXml } from './runs';
 import type { Kind, OwnFormat } from './styles';
 import { faceOf, HORIZONTAL_RULE, PARAGRAPH, paragraphStyle, SPACER, spacingOf } from './styles';
+import { tableOfContentsBlocks, withBookmark } from './table-of-contents';
 import { tableOf } from './tables';
 import { isHanging } from './text-boxes';
 
-// `outside` is a table, which can't stand in a list.
+// `outside` is a table or a table of contents, which can't stand in a list.
 export type Block = { xml: string; outside?: true };
 
 const BLOCKS = new Map<string, (node: JSONContent, context: Context) => Block[]>([
@@ -46,6 +47,7 @@ const BLOCKS = new Map<string, (node: JSONContent, context: Context) => Block[]>
     ['orderedList', listOf],
     ['taskList', listOf],
     ['table', tableOf],
+    ['tableOfContents', tableOfContentsBlocks],
     [
         'blockquote',
         (node, context) =>
@@ -162,6 +164,7 @@ function textblockOf(node: JSONContent, context: Context): Block[] {
     const pieces = piecesOf(content, context);
     // A heading that a figure splits is one in the navigator.
     const headed = type === 'heading' ? pieces.findIndex((piece) => !frameInFlow(piece, context)) : -1;
+    const number = context.pkg.outline.numbers.get(node);
     return pieces.map((piece, index) => {
         const [first, last] = [index === 0, index === pieces.length - 1];
         const figure = frameInFlow(piece, context);
@@ -181,7 +184,7 @@ function textblockOf(node: JSONContent, context: Context): Block[] {
         const xml = runsXml(piece, context, look);
         const block =
             index === headed
-                ? `<text:h text:style-name="${style}" text:outline-level="${level}">${xml}</text:h>`
+                ? `<text:h text:style-name="${style}" text:outline-level="${level}">${number === undefined ? xml : withBookmark(xml, number)}</text:h>`
                 : paragraphXml(style, (first ? checkbox : '') + xml);
         return { xml: block };
     });

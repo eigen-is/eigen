@@ -4,7 +4,6 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import type { JSONContent } from '@tiptap/core';
-import { DOCUMENT_FONT } from '@workspace/lib/constants/fonts';
 import { PAGE_NUMBER_KINDS } from '@workspace/lib/docs/eigendoc';
 import { CODE_LOOK } from '../../../document/looks';
 import type { OdfName } from '../../../odf/odf';
@@ -22,7 +21,7 @@ import { readDrawing } from './drawings';
 import type { Reader, Scope } from './package';
 import { readBlocks, readNote, scopeInside } from './paragraphs';
 import type { TextLook } from './styles';
-import { fontSizeOf, hexOf } from './styles';
+import { fontOf, fontSizeOf, hexOf } from './styles';
 
 // The fields the doc has a node for. Any other is the text it holds.
 export const FIELDS: ReadonlyMap<string, null> = new Map(
@@ -74,7 +73,7 @@ function marksOf(
     fill: string | undefined,
 ): Marks {
     const props = { ...look.around, ...properties };
-    const font = (props.font && reader.styles.bundledFont(props.font)) ?? DOCUMENT_FONT;
+    const font = fontOf(reader.styles, props.font);
     const shade = hexOf(props.background);
     // Code is a monospace word in a code style or on a light gray, the editor's look of any shade.
     const inCodeStyle = () =>

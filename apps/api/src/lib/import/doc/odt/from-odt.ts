@@ -21,6 +21,7 @@ import { LAST_MARK } from '../../upright-jpeg';
 import type { ReadDoc, ReadOptions } from '../blocks';
 import { bandBlocks, checkedBands, checkedDoc, MAX_DOC_WEIGHT, shownMedia, weighBlocks } from '../blocks';
 import { placeAnchors } from '../figures';
+import { countChangedEntries } from '../table-of-contents';
 import { freshCounts, LIST_LEVELS } from './numbering';
 import type { Reader } from './package';
 import { isPageless, readPage } from './package';
@@ -54,6 +55,7 @@ export function readOdt(bytes: Uint8Array, options: ReadOptions): ReadDoc {
             ...freshCounts(),
             page,
             columnPx: Math.floor(pageColumnWidth(pagePx(page))),
+            tocs: [],
             repeats: budget(MAX_DOC_WEIGHT, messages.tooLarge),
             publicOrigin: options.publicOrigin,
             lost: losses.lost,
@@ -78,6 +80,7 @@ export function readOdt(bytes: Uint8Array, options: ReadOptions): ReadDoc {
         });
         weighBlocks([...blocks, ...bandContent.flatMap(([, band]) => band)], messages.tooLarge);
         const doc = checkedDoc(blocks, losses.lost);
+        countChangedEntries(doc, reader.tocs, losses.lost);
         const bands = checkedBands(bandContent, losses.lost);
         return {
             doc,

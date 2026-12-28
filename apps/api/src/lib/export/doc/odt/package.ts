@@ -10,6 +10,7 @@ import type { OdfPackageFile } from '../../../odf/package';
 import type { StylePool } from '../../../odf/style-pool';
 import type { PackageImages } from '../../export-image';
 import type { Faces } from '../font-files';
+import type { BodyOutline } from '../outline';
 import type { OwnFormat } from './styles';
 
 type Package = {
@@ -17,7 +18,8 @@ type Package = {
     automatic: StylePool;
     // The faces its text draws in, whose files it carries.
     faces: Faces;
-    // The named styles only some docs need, a deeper quote's, a quoted block's and a code language's.
+    // The named styles only some docs need, a deeper quote's, a quoted block's, a code language's and an entry's of a
+    // table of contents.
     ownStyles: Map<string, string>;
     // Whether a page break waits for the block after it.
     pageBreak: boolean;
@@ -25,6 +27,8 @@ type Package = {
     highlight: CodeHighlighter;
     images: PackageImages;
     charts: OdfPackageFile[];
+    // What its tables of contents list.
+    outline: BodyOutline;
     // How many notes it wrote.
     notes: number;
     // The width of the body, in twips, which a note has wherever its reference stands.

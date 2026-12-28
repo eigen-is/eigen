@@ -189,17 +189,3 @@ describe('notes', () => {
         expect(warnings).toEqual([{ code: 'charts-dropped', count: 1 }]);
     });
 });
-
-describe('what Eigen reads in part keeps its text and is counted', () => {
-    test.each([
-        [
-            'a table of contents',
-            '<text:table-of-content><text:table-of-content-source/><text:index-body><text:index-title><text:p>Contents</text:p></text:index-title><text:p>One</text:p></text:index-body></text:table-of-content>',
-            'p[Contents] p[One]',
-            'blocks-flattened',
-        ],
-    ] as const)('%s', (_name, body, shape, code) => {
-        expect(shapeOfParts({ body })).toBe(shape);
-        expect(readParts({ body }).warnings).toEqual([{ code, count: 1 }]);
-    });
-});

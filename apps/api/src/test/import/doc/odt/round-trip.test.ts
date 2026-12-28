@@ -97,6 +97,8 @@ const layer = (attrs: JSONContent['attrs'], ...content: JSONContent[]): JSONCont
 
 const note = (...content: JSONContent[]): JSONContent => ({ type: 'footnote', attrs: { id: 'a' }, content });
 
+const toc = (attrs: JSONContent['attrs'] = {}): JSONContent => ({ type: 'tableOfContents', attrs });
+
 const doc = (...content: JSONContent[]): JSONContent => {
     const node = docSchema().nodeFromJSON({ type: 'doc', content });
     node.check();
@@ -475,6 +477,29 @@ test.each<[string, JSONContent[]]>([
             table([td(p('a', note(figure({ width: 500, height: 250 })))), td(p('b')), td(p('c'))]),
         ],
     ],
+    [
+        'tables of contents, each at its depth and with its page numbers and leader',
+        [
+            p('Contents'),
+            toc({ level1: { font: 'Source Serif 4', size: 14, bold: true } }),
+            BREAK,
+            toc({ levels: 1, leader: 'none', level1: { font: 'Source Serif 4', size: 14, bold: true } }),
+            h(1, text('One  '), text('sloped', 'italic'), note(p('of a heading'))),
+            h(3, text('Three')),
+            quote(h(2, text('Two'))),
+            table([td(h(1, text('In a cell')))]),
+        ],
+    ],
+    [
+        'one without page numbers',
+        [
+            toc({ levels: 6, pageNumbers: false }),
+            h(6, text('Six')),
+            h(1, text('a'), figure({ layout: 'wrap-left' }).content?.[0] ?? {}, text('b')),
+        ],
+    ],
+    ['one without page numbers or a leader', [toc({ pageNumbers: false, leader: 'none' }), h(1, text('One'))]],
+    ['one that lists nothing', [p('a'), BREAK, toc(), p('b')]],
     [
         'charts at every side',
         [

@@ -20,6 +20,7 @@ import type { WriteOptions } from '../../export-image';
 import { packageImages } from '../../export-image';
 import type { FontSlot } from '../font-files';
 import { faceFiles } from '../font-files';
+import { bodyOutline } from '../outline';
 import type { BandContent, Context } from './package';
 import { pageStylesXml } from './package';
 import { flowXml } from './paragraphs';
@@ -86,6 +87,7 @@ export function writeOdt(
             highlight: codeHighlighter(),
             images,
             charts: [],
+            outline: bodyOutline(json),
             notes: 0,
             column,
             publicOrigin,

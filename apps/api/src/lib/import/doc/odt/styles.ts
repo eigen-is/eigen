@@ -121,7 +121,7 @@ export function paragraphRole(element: XmlElement, { styles }: StyleChain): Role
     return { ...node, quote: roles.find((role) => role.quote !== undefined)?.quote ?? 0 };
 }
 
-const textOf = perStyle(readTextProperties);
+export const textOf = perStyle(readTextProperties);
 
 // What a file draws its body in. The chain is the style's, for what a paragraph sets apart from it.
 export type Normal = { style: NormalStyle; chain: StyleChain; color: string | undefined };
@@ -130,6 +130,10 @@ export type Normal = { style: NormalStyle; chain: StyleChain; color: string | un
 const DEFAULT_SIZE_PT = 12;
 
 export const fontSizeOf = ({ sizePt }: TextProperties) => readFontSize(sizePt ?? DEFAULT_SIZE_PT) ?? DEFAULT_SIZE_PT;
+
+// The font of Eigen's that stands for one, as text of no font draws in the editor's own.
+export const fontOf = (styles: OdfStyles, font: string | undefined) =>
+    (font && styles.bundledFont(font)) ?? DOCUMENT_FONT;
 
 export function readNormal(styles: OdfStyles, body: XmlElement): Normal {
     const chain = normalChain(styles, body);
@@ -140,7 +144,7 @@ export function readNormal(styles: OdfStyles, body: XmlElement): Normal {
         chain,
         color,
         style: readNormalStyle({
-            font: (text.font && styles.bundledFont(text.font)) ?? DOCUMENT_FONT,
+            font: fontOf(styles, text.font),
             size: fontSizeOf(text),
             lineSpacing: line,
             spaceBefore: before,
