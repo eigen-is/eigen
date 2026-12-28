@@ -194,6 +194,16 @@ function statedColor(chain: Pick<StyleChain, 'property'>): string | undefined {
     return readColor(stated === 'false' ? chain.property(properties, 'fo:color') : stated);
 }
 
+// The side a paragraph's text stands on, none for the left. LibreOffice's Writer and Impress put `start` right where the
+// text runs from the right, and Calc doesn't.
+export function textAlignOf(chain: Pick<StyleChain, 'property'>): 'center' | 'right' | 'justify' | null {
+    const property = (name: OdfName) => chain.property('style:paragraph-properties', name);
+    const align = property('fo:text-align') ?? 'start';
+    if (align === 'center' || align === 'right' || align === 'justify') return align;
+    const fromRight = property('style:writing-mode')?.startsWith('rl');
+    return align === (fromRight ? 'start' : 'end') ? 'right' : null;
+}
+
 // Text with its line breaks, tabs and spaces as elements. `collapsing` says that nothing but white space or an element
 // stands before it in its paragraph, where a reader drops a plain space.
 export function textXml(text: string, collapsing: boolean): string {

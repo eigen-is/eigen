@@ -103,6 +103,24 @@ describe('the look', () => {
         expect(box).toMatchObject({ textAlign, lineHeight: 2.4 });
     });
 
+    // As LibreOffice draws each.
+    test.each([
+        ['fo:text-align="start"', '', 'right'],
+        ['fo:text-align="end"', '', 'left'],
+        ['fo:text-align="left"', '', 'left'],
+        ['', '', 'right'],
+        ['', 'justify', 'right'],
+        ['', 'left', 'left'],
+        ['', 'center', 'center'],
+        ['fo:text-align="start"', 'center', 'center'],
+    ])('text from the right, its paragraph %j and its box %j', (stated, boxed, textAlign) => {
+        const automatic =
+            paragraph('Para', `${stated} style:writing-mode="rl-tb"`) +
+            graphic('Side', boxed ? `draw:textarea-horizontal-align="${boxed}"` : '');
+        const { box } = read(p('مرحبا', 'text:style-name="Para"'), { automatic, style: 'draw:style-name="Side"' });
+        expect(box).toMatchObject({ textAlign });
+    });
+
     test('an exact line height, the inset and where the text stands', () => {
         const automatic =
             paragraph('Para', 'fo:line-height="27pt"') +

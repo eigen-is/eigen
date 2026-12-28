@@ -15,7 +15,7 @@ import { odfAttr, odfElements, odfName, readCount } from '../../../odf/odf';
 import type { OdfPackage } from '../../../odf/package';
 import type { OdfStyles, StyleChain } from '../../../odf/styles';
 import type { TextPiece } from '../../../odf/text';
-import { readText } from '../../../odf/text';
+import { readText, textAlignOf } from '../../../odf/text';
 import type { MediaFiles } from '../../media';
 import { IMPORT_MESSAGES } from '../../messages';
 import { MAX_INLINE_NODES } from '../blocks';
@@ -29,16 +29,7 @@ import type { ListCounts, ListLevel, StyleCounts } from './numbering';
 import { labelOf, readListLevel, startOf } from './numbering';
 import { FIELDS, readInlines } from './runs';
 import type { Edges, Normal, Place, Role, TextLook } from './styles';
-import {
-    firstStated,
-    formatAttrs,
-    isBodySized,
-    paragraphRole,
-    readBreaks,
-    readEdges,
-    textAlignOf,
-    textLook,
-} from './styles';
+import { firstStated, formatAttrs, isBodySized, paragraphRole, readBreaks, readEdges, textLook } from './styles';
 import { marginOf, readTable } from './tables';
 
 export type Reader = {
