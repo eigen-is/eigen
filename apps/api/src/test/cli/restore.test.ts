@@ -34,8 +34,9 @@ import {
     withUnpackSlack,
 } from '../../lib/backup/archive';
 import { ARCHIVE_MANIFEST_FILE, getBackupsDir, SERVER_ARCHIVE_SERVER_MEMBER } from '../../lib/backup/paths';
-import { stageBytesNeeded } from '../../lib/backup/restore-server';
+import { stageBytesNeeded, stageServerArchive } from '../../lib/backup/restore-server';
 import { startServerBackup } from '../../lib/backup/server-job';
+import * as verifyModule from '../../lib/backup/verify';
 import { DATA_LOCK_FILE, lockDataDir } from '../../lib/config/data-lock';
 import {
     GUEST_HOMES_DIR,
@@ -88,6 +89,7 @@ import {
     openMetadataFile,
 } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
+import { testUnlessRoot } from '../unreadable-test-helpers';
 import {
     ageMountToV9,
     ageNotificationsToV2,
@@ -119,6 +121,13 @@ const dirs: string[] = [];
 afterEach(() => {
     for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
+
+// Every file below `dir`, as whole paths.
+function listFiles(dir: string): string[] {
+    return readdirSync(dir, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => join(entry.parentPath, entry.name));
+}
 
 function scratch(prefix: string): string {
     const dir = mkdtempSync(join(TEST_DATA_DIR, prefix));
@@ -1676,6 +1685,50 @@ for (const [what, archive] of [
             );
             expect(existsSync(join(staged, PATHS.DRIVE.DATA_DIR))).toBe(false);
         });
+
+        // The folder of the files goes right after, so an upload passed over as missing would be gone from the stage.
+        testUnlessRoot(
+            'an upload the disk refuses to look at is staged, not counted as one the archive lacks',
+            async () => {
+                const { manifest, members } = await readServerManifest(archive());
+                const restoring = scratch('restore-refused-');
+                const locked = join(scratch('restore-locked-'), 'folder');
+                const verify = verifyModule.verifyFolder;
+                // The archive is unpacked and moved in one call, so its last check is the moment to lock the file.
+                const spy = spyOn(verifyModule, 'verifyFolder').mockImplementation(async (folder) => {
+                    const record = await verify(folder);
+                    const uploads = listFiles(folder).filter(
+                        (file) => readFileSync(file, 'utf8') === 'not in the bucket yet',
+                    );
+                    for (const file of uploads) {
+                        mkdirSync(locked);
+                        renameSync(file, join(locked, 'upload'));
+                        symlinkSync(join(locked, 'upload'), file);
+                        chmodSync(locked, 0);
+                    }
+                    return record;
+                });
+                try {
+                    const missing = await stageServerArchive(
+                        {
+                            name: basename(archive()),
+                            manifest,
+                            members: new Map(members.map((member) => [member.name, member])),
+                        },
+                        restoring,
+                        { s3FromArchive: false, onStep: () => {} },
+                    );
+                    expect(missing).toBe(0);
+                } finally {
+                    spy.mockRestore();
+                    chmodSync(locked, 0o700);
+                }
+                const mount = join(restoring, 'data/home', s3User.id, 'mounts', S3_MOUNT_ID);
+                expect(readFileSync(join(mount, PATHS.DRIVE.STAGING_DIR, stagedUploadName), 'utf8')).toBe(
+                    'not in the bucket yet',
+                );
+            },
+        );
     });
 }
 
