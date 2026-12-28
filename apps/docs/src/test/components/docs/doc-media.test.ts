@@ -275,7 +275,7 @@ test.each(PUTS)(
     },
 );
 
-test('a picture whose upload failed stays while nobody can tell whether its file is stored', async () => {
+test('a picture whose answer is lost stays while nobody can tell whether its file is stored, and shows once a listing says so', async () => {
     jest.useFakeTimers();
     const { mine } = linkedDocs();
     const uploader = await openTab(mine);
@@ -284,11 +284,16 @@ test('a picture whose upload failed stays while nobody can tell whether its file
     const names = figureNames(uploader.editor.state.doc);
     uploads.listing.fails = true;
     const { asked } = uploads.listing;
-    await act(async () => uploads.fail());
-    // The listing is asked twice, a second apart.
+    await act(async () => uploads.lose());
+    // The rule's look and the page's own each ask twice, a second apart.
+    await pass(1_000);
     await pass(1_000);
     expect(uploads.listing.asked).toBeGreaterThanOrEqual(asked + 2);
     // The tab has let go of its own file.
     expect(uploader.drawn()).toEqual(['loader']);
     expect(figureNames(uploader.editor.state.doc)).toEqual(names);
+
+    uploads.listing.fails = false;
+    await pass(30_000);
+    expect(uploader.drawn()).toEqual([expect.stringContaining('/preview')]);
 });

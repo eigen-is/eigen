@@ -82,14 +82,18 @@ export function useFolderLookup(
     isMissing: (name: string) => boolean;
     refetch: () => Promise<QueryObserverResult<DrivePath[]>>;
 } {
-    const [missing, setMissing] = useState<ReadonlySet<string>>(() => new Set());
+    const attemptedRef = useRef(new Set<string>());
     const { data = [], refetch } = useQuery({
         ...folderContentQueryConfig(ownerId, mountId, folderId || ''),
-        // An event tells most tabs that an upload landed. A visitor's gets none, so it asks while it waits for one.
-        refetchInterval: () => [...missing].some(mayStillUpload) && UPLOAD_REFRESH_MS,
+        // An event tells most tabs that an upload landed. A visitor's gets none, so it asks while it waits for one, also
+        // when its first look failed, which leaves the name out of `missing`.
+        refetchInterval: ({ state }) => {
+            const waits = (name: string) => mayStillUpload(name) && !state.data?.some((f) => f.name === name);
+            return [...attemptedRef.current].some(waits) && UPLOAD_REFRESH_MS;
+        },
     });
-    const attemptedRef = useRef(new Set<string>());
     const refetchQueuedRef = useRef(false);
+    const [missing, setMissing] = useState<ReadonlySet<string>>(() => new Set());
 
     useEffect(() => {
         for (const name of attemptedRef.current) {
