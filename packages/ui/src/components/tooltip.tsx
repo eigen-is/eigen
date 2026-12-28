@@ -32,7 +32,6 @@ function TooltipTrigger({ onFocus, onBlur, ...props }: React.ComponentProps<type
             onFocus={(event) => {
                 onFocus?.(event);
                 if (!hasFocusRing(event.currentTarget) || lostFocusToOwnMenu.current) event.preventDefault();
-                lostFocusToOwnMenu.current = false;
             }}
             onBlur={(event) => {
                 onBlur?.(event);
