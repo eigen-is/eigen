@@ -502,6 +502,22 @@ test('a gradient keeps its two colors and the angle it is drawn at', () => {
     expect(warnings).toEqual([]);
 });
 
+// LibreOffice draws it at one angle on the slide, however its shape is turned or mirrored.
+test('a gradient stays where it is on the slide when its shape is turned', () => {
+    const automatic = graphic('G', 'draw:fill="gradient" draw:fill-gradient-name="linear" draw:stroke="none"');
+    const turned = `draw:style-name="G" svg:width="100pt" svg:height="100pt" draw:transform="rotate (-0.5235988) translate (200pt 200pt)"`;
+    const mirrored = ['', 'draw:mirror-horizontal="true"', 'draw:mirror-vertical="true"'].map(
+        (mirror) =>
+            `<draw:custom-shape ${turned}><draw:enhanced-geometry svg:viewBox="0 0 100 100" ${mirror} draw:type="rectangle"/></draw:custom-shape>`,
+    );
+    const { elements } = read(`<draw:rect ${turned}/>${mirrored.join('')}`, { automatic, common: GRADIENTS });
+    const shown = elements.map(({ fill, angle }) => {
+        const paint = parseFill(fill ?? '');
+        return 'angle' in paint && Math.round(paint.angle + Number(angle)) % 360;
+    });
+    expect(shown).toEqual([135, 135, 135, 135]);
+});
+
 test('a round gradient, a hatch and a picture inside a shape are simpler or gone, and counted', () => {
     const automatic = [
         graphic('G', 'draw:fill="gradient" draw:fill-gradient-name="radial" draw:stroke="none"'),

@@ -14,7 +14,7 @@ import {
     solidFill,
 } from '@workspace/lib/vector';
 import sharp from 'sharp';
-import { MAX_DECOMPRESSED_BYTES } from '../../../../lib/core/zip';
+import { MAX_DECOMPRESSED_BYTES, openZip } from '../../../../lib/core/zip';
 import { toTransferableBuffer } from '../../../../lib/document/transform/protocol';
 import type { PackageMedia } from '../../../../lib/export/export-image';
 import { readOdp } from '../../../../lib/import/slides/odp/from-odp';
@@ -106,6 +106,12 @@ describe('a shape is the same after it', () => {
         expect(back).toMatchObject({ type: 'gradient', from: ends[0], to: ends[1] });
         expect('angle' in back && back.angle).toBeCloseTo(60, 1);
         expect(lost).toEqual([]);
+    });
+
+    test.each([0, 30, 90, 200])('a gradient in a shape turned by %d degrees', (angle) => {
+        const fill = serializeFill({ type: 'gradient', from: '#ff8800', to: '#112233', angle: 60, style: 'solid' });
+        const back = parseFill(trip({ ...SHAPE, type: 'ellipse', angle, fill }).after.fill ?? '');
+        expect('angle' in back && back.angle).toBeCloseTo(60, 1);
     });
 
     // How far the points the path goes through, and the middles of its curves, are from the outline the canvas draws.
@@ -330,6 +336,21 @@ test('the slides keep their order and their backgrounds, and the deck its size',
     expect(deck.page).toEqual({ slideSize: '16:9', slideWidth: 720 });
 });
 
+// PowerPoint refuses a file in which two slides have no name.
+test('a slide without a name has a number for one in the file, and none after it', () => {
+    const names = ['', 'A & "B"', '', ''];
+    const frames = names.map((name) => ({ name }));
+    const { odp } = writtenDeck([[], [], [], []], [], undefined, frames);
+    const content = openZip(Buffer.from(odp)).read('content.xml')?.toString() ?? '';
+    expect([...content.matchAll(/<draw:page draw:name="([^"]*)"/g)].map(([, name]) => name)).toEqual([
+        'page1',
+        'A &amp; &quot;B&quot;',
+        'page3',
+        'page4',
+    ]);
+    expect(read(odp).slides.map(({ name }) => name)).toEqual(names);
+});
+
 test('a picture behind a slide fills it or fits in it as before, and one that is gone is counted', () => {
     const picture = (fit: 'cover' | 'contain', mediaName = 'plain.png') => ({
         background: { type: 'image', mediaName, fit } as const,
@@ -355,13 +376,17 @@ test('a picture behind a slide fills it or fits in it as before, and one that is
 // LibreOffice draws no opacity of a page.
 test('a background that lets the paper through comes back as the color it shows', () => {
     const fades = { type: 'gradient', from: '#224466', to: 'transparent', angle: 180 } as const;
-    const { odp } = writtenDeck([[], []], [], undefined, [
+    const { odp } = writtenDeck([[], [], [], []], [], undefined, [
         { background: fades },
         { background: { type: 'solid', color: '#22446600' } },
+        { background: { type: 'solid', color: '#00000080' } },
+        { background: { type: 'solid', color: '#ff000033' } },
     ]);
     expect(read(odp).slides.map(({ background }) => background)).toEqual([
         { ...fades, to: '#ffffff' },
         { type: 'solid', color: '#ffffff' },
+        { type: 'solid', color: '#7f7f7f' },
+        { type: 'solid', color: '#ffcccc' },
     ]);
 });
 

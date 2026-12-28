@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { styleRegistry } from '../../../../lib/export/sheets/ods/styles';
-import { cellValue } from '../../../../lib/export/sheets/ods/values';
+import { cellValue, paragraphsXml } from '../../../../lib/export/sheets/ods/values';
 import type { SheetSpec } from '../../../fixtures/sheets-book';
 import { bookOf } from '../../../fixtures/sheets-book';
 
@@ -57,6 +57,19 @@ describe('the type of a value', () => {
         expect(written({ cells: { A1: 'a  b\n\nc' } }).text).toBe(
             '<text:p>a <text:s text:c="1"/>b</text:p><text:p></text:p><text:p>c</text:p>',
         );
+    });
+
+    // LibreOffice loses a tab in a span, and a tab or spaces in a link.
+    test('a tab stands between the spans and the links of its text', () => {
+        const to = (text: string) => `<text:a xlink:type="simple" xlink:href="b">${text}</text:a>`;
+        const bold = (text: string) => `<text:span text:style-name="B">${text}</text:span>`;
+        const [tab, space] = ['<text:tab/>', '<text:s text:c="1"/>'];
+        const runs = [{ text: 'a\tb  c\t', style: 'B' }, { text: 'd' }];
+        expect(paragraphsXml(runs, undefined)).toBe(`<text:p>${bold('a')}${tab}${bold(`b ${space}c`)}${tab}d</text:p>`);
+        expect(paragraphsXml(runs, 'b')).toBe(
+            `<text:p>${bold(to('a'))}${tab}${bold(to('b '))}${space}${bold(to('c'))}${tab}${to('d')}</text:p>`,
+        );
+        expect(paragraphsXml([{ text: '\t' }], 'b')).toBe(`<text:p>${tab}${to('')}</text:p>`);
     });
 });
 

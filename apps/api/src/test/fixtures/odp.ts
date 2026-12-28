@@ -85,24 +85,24 @@ export const at = (x: number, y: number, width: number, height: number) =>
 
 export const p = (text: string, attributes = '') => `<text:p ${attributes}>${text}</text:p>`;
 
-// A deck of one slide for each list of elements, white and without notes unless `frames` says so, as the writer turns
-// it into a file.
+// A deck of one slide for each list of elements, white and without a name or notes unless `frames` says so, as the
+// writer turns it into a file.
 export function writtenDeck(
     slides: NewVectorElement[][],
     media: PackageMedia[] = [],
     slideWidth?: number,
-    frames: { background?: BackgroundFill; notes?: string }[] = [],
+    frames: { name?: string; background?: BackgroundFill; notes?: string }[] = [],
 ): { odp: Uint8Array; lost: TransformWarning[]; stored: VectorElement[][] } {
     const doc = new Y.Doc();
     if (slideWidth !== undefined) doc.getMap('meta').set('slideWidth', slideWidth);
     const order = generateNKeysBetween(null, null, slides.length);
     for (const [slide, elements] of slides.entries()) {
         const frameId = `f${slide}`;
-        const { background, notes } = frames[slide] ?? {};
+        const { name = '', background, notes } = frames[slide] ?? {};
         writeFrameInDoc(doc, {
             id: frameId,
             index: order[slide],
-            name: '',
+            name,
             background: background ? serializeBackgroundFill(background) : '',
             notes,
         });
