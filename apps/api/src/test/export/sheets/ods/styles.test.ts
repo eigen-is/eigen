@@ -26,13 +26,32 @@ describe('the look of a cell', () => {
         [{ ht: 2 }, '<style:paragraph-properties fo:text-align="end"/>'],
         [{ vt: 0 }, 'style:vertical-align="middle"'],
         [{ bl: 1, it: 1, fc: '#112233' }, 'fo:font-weight="bold"'],
+        [{ un: 1 }, 'style:text-underline-style="solid"'],
+        [{ cl: 1 }, 'style:text-line-through-style="solid"'],
+        [{ fs: 14 }, 'fo:font-size="14pt"'],
+        [{ ff: 'JetBrains Mono' }, 'style:font-name="JetBrains Mono"'],
+        [{ tb: '2' }, '<style:table-cell-properties fo:wrap-option="wrap"/>'],
+        [{ rt: 45 }, 'style:rotation-angle="45" style:rotation-align="none"'],
+        [{ rt: -90 }, 'style:rotation-angle="270"'],
+        [{ rt: 'vertical' }, '<style:table-cell-properties style:direction="ttb"/>'],
+        [{ bdr: { style: 1, color: '#C00000' } }, 'fo:border-right="0.74pt solid #C00000"'],
+        [{ bdt: { style: 7, color: 'red' } }, 'style:border-line-width-top="0.51pt 0.74pt 0.51pt"'],
+        [{ bdd: { style: 8, color: '#000000' } }, 'style:diagonal-tl-br="1.76pt solid #000000"'],
     ])('%o is written as %s', (look, xml) => {
         expect(stylesOf((styles) => styles.cell(look)).xml).toContain(xml);
     });
 
+    test('names the fonts the file must declare, each once and the plain one first', () => {
+        const styles = odsStyles(() => {});
+        for (const look of [{ ff: 'Excalifont' }, { ff: 'Excalifont', bl: 1 }, { ff: 'Inter' }] satisfies CellAttrs[])
+            styles.cell(look);
+        expect(styles.fonts()).toEqual(['Inter', 'Excalifont']);
+    });
+
     test('that says nothing the file can hold is the plain one', () => {
         const { xml } = stylesOf((styles) => {
-            expect([{}, { fa: 'General' }].map((look) => styles.cell(look))).toEqual(['Default', 'Default']);
+            const looks: CellAttrs[] = [{}, { fa: 'General' }, { rt: 0 }, { tb: '1' }];
+            expect(looks.map((look) => styles.cell(look))).toEqual(looks.map(() => 'Default'));
         });
         expect(xml).toBe('');
     });

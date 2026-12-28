@@ -3,7 +3,7 @@
 // and look. A chart with numbers of its own keeps them in the object's table. One in a sheet names the sheet's
 // cells and has none, as LibreOffice shows a table it finds there even once the cells changed.
 
-import { quoteSheetName, rangeToA1 } from '@workspace/formula/text';
+import { inQuotes, rangeToA1 } from '@workspace/formula/text';
 import {
     CHART_TITLE_SCALE,
     chartColor,
@@ -403,7 +403,7 @@ function sheetAddresses(
 ): Addresses {
     const cells = (ref: CellRangeRef) => {
         const name = ranges(ref.sheetId);
-        return name === undefined ? NO_CELLS : rangeAddress(quoteSheetName(name), ref);
+        return name === undefined ? NO_CELLS : rangeAddress(inQuotes(name), ref);
     };
     return addressesOf(
         categories ? cells(categories) : undefined,

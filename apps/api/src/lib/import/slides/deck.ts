@@ -15,7 +15,13 @@ export const MAX_GROUP_DEPTH = 32;
 // A slide's name is one line.
 export const SLIDE_NAME_MAX_LENGTH = 100;
 
-export type ReadSlide = { name: string; background: BackgroundFill | null; elements: NewVectorElement[] };
+export type ReadSlide = {
+    name: string;
+    background: BackgroundFill | null;
+    // LightEditor HTML, '' for none.
+    notes: string;
+    elements: NewVectorElement[];
+};
 
 export type ReadDeck = {
     slides: ReadSlide[];

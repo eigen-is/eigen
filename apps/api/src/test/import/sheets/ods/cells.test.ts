@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { ListedCell } from '@workspace/lib/test/sheet-runs';
-import { cellAt, formulaAt, lookAt } from '../../../fixtures/imported-sheets';
+import { cellAt, formulaAt, linksOf, lookAt } from '../../../fixtures/imported-sheets';
 import { cell, cellStyle, filled, float, readParts, row, table, words } from '../../../fixtures/ods';
 import { present } from '../../../wait-test-helpers';
 
@@ -107,6 +107,119 @@ describe('values', () => {
             { fa: '[h]:mm:ss' },
             { fa: '0.00%' },
         ]);
+    });
+});
+
+test('a text of several lines wraps, since Eigen breaks lines in no other cell', () => {
+    const automatic = cellStyle('bold', '<style:text-properties fo:font-weight="bold"/>');
+    const lines = (attributes = '') => words('a</text:p><text:p>b', attributes);
+    const sheet = sheetOf(row(lines() + lines('table:style-name="bold"') + words('a')), automatic);
+    expect(['A1', 'B1', 'C1'].map((ref) => lookAt(sheet, ref))).toEqual([{ tb: '2' }, { bl: 1, tb: '2' }, {}]);
+});
+
+describe('a text of several looks', () => {
+    const textStyle = (name: string, properties: string) =>
+        `<style:style style:name="${name}" style:family="text"><style:text-properties ${properties}/></style:style>`;
+    const automatic = [
+        textStyle('B', 'fo:font-weight="bold"'),
+        textStyle('Red', 'fo:color="#ff0000" fo:font-size="14pt" style:font-name="Source Serif 4"'),
+        textStyle('Plain', 'fo:font-weight="normal" fo:color="#000000" style:use-window-font-color="true"'),
+        cellStyle('bold', '<style:text-properties fo:font-weight="bold" fo:color="#0000ff"/>'),
+    ].join('');
+    const span = (style: string, text: string) => `<text:span text:style-name="${style}">${text}</text:span>`;
+
+    test.each<[string, string, ListedCell]>([
+        [
+            'keeps each part’s look',
+            words(`a ${span('B', 'b')}${span('Red', 'c')}`),
+            { s: [{ v: 'a ' }, { v: 'b', bl: 1 }, { v: 'c', fc: '#FF0000', fs: 14, ff: 'Source Serif 4' }] },
+        ],
+        [
+            'the rest wears the cell’s font, and a part takes what it doesn’t state from it',
+            words(`a${span('Red', 'b')}${span('Plain', 'c')}`, 'table:style-name="bold"'),
+            {
+                s: [
+                    { v: 'a', bl: 1, fc: '#0000FF' },
+                    { v: 'b', bl: 1, fc: '#FF0000', fs: 14, ff: 'Source Serif 4' },
+                    { v: 'c' },
+                ],
+            },
+        ],
+        [
+            'parts of one look are one run, over lines too',
+            words(`${span('B', 'a')}${span('B', 'b')}</text:p><text:p>${span('B', 'c')}<text:line-break/>d`),
+            { s: [{ v: 'ab\nc\n', bl: 1 }, { v: 'd' }] },
+        ],
+        ['parts in the cell’s own look are plain text', words(span('B', 'a'), 'table:style-name="bold"'), { v: 'a' }],
+        ['a number has no parts', cell('office:value-type="float" office:value="12"', span('B', '12')), { v: 12 }],
+        ['nor has the result of a formula', words(span('B', 'a'), of('of:=UPPER([.B1])')), { v: 'a', f: '=UPPER(B1)' }],
+    ])('%s', (_name, content, expected) => {
+        const sheet = sheetOf(row(content), automatic);
+        const { f, ...rest } = present(cellAt(sheet, 'A1'), 'the cell');
+        expect(f === undefined ? rest : { ...rest, f: formulaAt(sheet, 'A1') }).toEqual(expected);
+    });
+
+    test('each cell of one that repeats wears its own column’s font', () => {
+        const [sheet] = readParts({
+            automatic,
+            body: table(
+                `<table:table-column/><table:table-column table:default-cell-style-name="bold"/>${row(words(`a${span('Red', 'b')}`, 'table:number-columns-repeated="2"'))}`,
+            ),
+        }).sheets;
+        expect(['A1', 'B1'].map((ref) => cellAt(sheet, ref)?.s?.[0])).toEqual([
+            { v: 'a' },
+            { v: 'a', bl: 1, fc: '#0000FF' },
+        ]);
+    });
+});
+
+describe('links', () => {
+    const to = (href: string, text = 'x') => `<text:a xlink:type="simple" xlink:href="${href}">${text}</text:a>`;
+    const book = (cells: string) =>
+        readParts({ body: table(row(cells), 'First') + table(row(words('there')), "Q1 'net'") });
+
+    test('to the web, and to a sheet or its cells in every spelling', () => {
+        const hrefs = ['https://a.example/?b=1&amp;c', '#First', "#'Q1 ''net'''.b2", '#$First.$A$1:.$B$3', '#.C4'];
+        const { sheets, warnings } = book(hrefs.map((href) => words(to(href))).join(''));
+        const [first, second] = sheets.map(({ id }) => id);
+        expect(linksOf(sheets[0])).toEqual({
+            '0_0': { type: 'webpage', address: 'https://a.example/?b=1&c' },
+            '0_1': { type: 'sheet', sheet: first },
+            '0_2': { type: 'range', ref: { sheet: second, rect: [1, 1, 1, 1] } },
+            '0_3': { type: 'range', ref: { sheet: first, rect: [0, 0, 2, 1] } },
+            '0_4': { type: 'range', ref: { sheet: first, rect: [3, 2, 3, 2] } },
+        });
+        expect(warnings).toEqual([]);
+    });
+
+    test('on a part of the text, a number, a formula, an empty cell and one that repeats', () => {
+        const link = { type: 'webpage', address: 'b' } as const;
+        const { sheets } = book(
+            words(`a ${to('b')}`) +
+                cell('office:value-type="float" office:value="5"', `<text:span>${to('b', '5')}</text:span>`) +
+                words(to('b'), of('of:=UPPER(&quot;x&quot;)')) +
+                cell('', to('b', '')) +
+                words(to('b'), 'table:number-columns-repeated="2"'),
+        );
+        expect(sheets[0].cells.map(([, , { f, ...held }]) => held)).toEqual([
+            { v: 'a x', link },
+            { v: 5, link },
+            { v: 'x', link },
+            { link },
+            { v: 'x', link },
+            { v: 'x', link },
+        ]);
+    });
+
+    test('a cell has one, and one to a place that is gone is counted, as is any after the first', () => {
+        const { sheets, warnings } = book(
+            words(to('a') + to('b') + to('a')) +
+                words(to('#Gone.A1')) +
+                words(to('#First.Print_Area')) +
+                words(to('#')),
+        );
+        expect(linksOf(sheets[0])).toEqual({ '0_0': { type: 'webpage', address: 'a' } });
+        expect(warnings).toEqual([{ code: 'links-dropped', count: 3 }]);
     });
 });
 
@@ -280,6 +393,70 @@ describe('merges', () => {
         expect(rects(row(cell('table:number-columns-repeated="16382"') + cell(span(1, 5))))).toEqual([
             [0, 16_382, 0, 16_383],
         ]);
+    });
+});
+
+describe('the border of a merge', () => {
+    const thin = { style: 1, color: '#000000' };
+    const thick = { style: 13, color: '#FF0000' };
+    const boxed = cellStyle(
+        'boxed',
+        '<style:table-cell-properties fo:border="thin solid #000000" fo:border-bottom="thick solid #ff0000"/>',
+    );
+    const red = filled('red', '#ff0000');
+    const covered = (count: number, attributes = '') =>
+        `<table:covered-table-cell table:number-columns-repeated="${count}"${attributes && ` ${attributes}`}/>`;
+    const anchor = (rows: number, columns: number, attributes = 'table:style-name="boxed"') =>
+        cell(`${attributes} table:number-rows-spanned="${rows}" table:number-columns-spanned="${columns}"`);
+
+    test('stands on its first cell in the file, and in Eigen on the cells at its edge', () => {
+        const rows =
+            row(anchor(4, 3) + covered(2)) +
+            row(covered(3), 'table:number-rows-repeated="2"') +
+            row(covered(3, 'table:style-name="red"'));
+        const sheet = sheetOf(rows, boxed + red);
+        const looks = Object.fromEntries(
+            ['A1', 'B1', 'C1', 'A2', 'B2', 'C2', 'C3', 'A4', 'B4', 'C4', 'D1', 'A5'].map((ref) => [
+                ref,
+                lookAt(sheet, ref),
+            ]),
+        );
+        expect(looks).toEqual({
+            A1: { bdt: thin, bdl: thin },
+            B1: { bdt: thin },
+            C1: { bdt: thin, bdr: thin },
+            A2: { bdl: thin },
+            B2: {},
+            C2: { bdr: thin },
+            C3: { bdr: thin },
+            A4: { bg: '#FF0000', bdl: thin, bdb: thick },
+            B4: { bg: '#FF0000', bdb: thick },
+            C4: { bg: '#FF0000', bdr: thin, bdb: thick },
+            D1: {},
+            A5: {},
+        });
+    });
+
+    test('is the edge cells’ own where they state one', () => {
+        const own = cellStyle('own', '<style:table-cell-properties fo:border-right="2pt solid #0000ff"/>');
+        const sheet = sheetOf(row(anchor(1, 2) + covered(1, 'table:style-name="own"')), boxed + own);
+        expect(lookAt(sheet, 'B1')).toEqual({ bdt: thin, bdb: thick, bdr: { style: 8, color: '#0000FF' } });
+    });
+
+    test('goes round a covered cell that holds a value, and round each merge of a repeated row', () => {
+        const seven = '<table:covered-table-cell office:value-type="float" office:value="7"/>';
+        const sheet = sheetOf(row(anchor(1, 2) + seven, 'table:number-rows-repeated="2"'), boxed);
+        for (const ref of ['B1', 'B2']) {
+            expect(lookAt(sheet, ref)).toEqual({ bdt: thin, bdr: thin, bdb: thick });
+            expect(cellAt(sheet, ref)?.v).toBe(7);
+        }
+    });
+
+    test('comes from its column where its first cell has no style', () => {
+        const column = '<table:table-column table:default-cell-style-name="boxed"/>';
+        const sheet = sheetOf(column + row(anchor(1, 2, '') + covered(1)), boxed);
+        expect(lookAt(sheet, 'A1')).toEqual({ bdt: thin, bdl: thin, bdb: thick });
+        expect(lookAt(sheet, 'B1')).toEqual({ bdt: thin, bdr: thin, bdb: thick });
     });
 });
 

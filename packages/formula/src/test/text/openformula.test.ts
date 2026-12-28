@@ -5,7 +5,8 @@ import { FUNCTIONS } from '../../functions/library';
 import type { FormulaNode } from '../../text';
 import {
     isLegacy,
-    parseOpenFormula,
+    openFormulaText,
+    parseOpenRange,
     parseStored,
     parseXlsx,
     printA1,
@@ -16,9 +17,15 @@ import {
 import { at, dice, findSheet, sheetName, showsAsAnother, treeA1 } from './support';
 import { fileFormulas } from './xlsx-support';
 
+// The tree of a table:formula at a cell, as an ods reader takes it.
+function read(text: string, row: number, column: number): ReturnType<typeof parseXlsx> {
+    const a1 = openFormulaText(text);
+    return a1 === null ? { reason: 'syntax', at: 0 } : parseXlsx(a1, row, column, findSheet);
+}
+
 // What the formula bar shows for a table:formula at D2, or why it does not read.
 function bar(text: string): string {
-    const tree = parseOpenFormula(text, ...at('D2'), findSheet);
+    const tree = read(text, ...at('D2'));
     return 'reason' in tree ? tree.reason : printA1(tree, ...at('D2'), sheetName);
 }
 
@@ -74,6 +81,24 @@ describe('a formula both ways', () => {
 
 // Every name Excel has comes back as itself or as the older name of the same function, or the formula is not written:
 // the names LibreOffice 26.8 answered #NAME? to in each spelling a file could give them.
+describe('an address outside a formula', () => {
+    test.each<[string, unknown]>([
+        ['.B2', { rect: [1, 1, 1, 1] }],
+        ['$Data.$B$2:.$C$9', { sheet: 'data', rect: [1, 1, 8, 2] }],
+        ["'Data'.C9:'Data'.B2", { sheet: 'data', rect: [1, 1, 8, 2] }],
+        ['Data.B2:C3', { sheet: 'data', rect: [1, 1, 2, 2] }],
+        ['Data.B:.B', { sheet: 'data', rect: [0, 1, 1_048_575, 1] }],
+        ['Gone.A1', { missing: 'Gone', rect: [0, 0, 0, 0] }],
+        ['Data.A1 Data.B2', null],
+        ["'file:///x.ods'#$Data.A1", null],
+        ['Data', null],
+        ['', null],
+    ])('%p', (address, cells) => {
+        const find = (name: string) => (name === 'Data' ? { id: 'data' } : undefined);
+        expect(parseOpenRange(address, find)).toEqual(cells);
+    });
+});
+
 describe('the names of functions', () => {
     const names = [...EXCEL_2007_FUNCTIONS, ...EXCEL_FUTURE_FUNCTIONS];
     const spelled = names.map((name): [string, string | null] => [name, file(`=${name}(1)`)]);
@@ -162,9 +187,30 @@ describe('what other programs write', () => {
         expect(bar(text)).toBe('syntax');
     });
 
+    test.each([
+        ['a name', 'of:=SUM(Sales)*my.rate', 'SUM(Sales)*my.rate'],
+        ['a name as Excel marks it', 'of:=SUM($$Sales)', 'SUM(Sales)'],
+        ["another sheet's own name", "of:='My Sheet'.Rate+$'It''s'.my.rate", "'My Sheet'!Rate+'It''s'!my.rate"],
+        ["another sheet's own name in Excel", "of:=SUM('S1'.$$Sales)", "SUM('S1'!Sales)"],
+        ['a text that spells one', `of:="'S1'.$$Sales"`, `"'S1'.$$Sales"`],
+    ])('%s stands in the text for the reader to look up', (_what, text, a1) => {
+        expect(openFormulaText(text)).toBe(a1);
+    });
+
+    // About 1, and 60 when each quote starts a search of its own to the end.
+    test('quotes that name no sheet cost what a text does', async () => {
+        const rewritten = (body: string) => ({
+            run: () => {
+                for (let i = 0; i < 10; i++) openFormulaText(`of:=${body}`);
+            },
+        });
+        const length = 30_001;
+        expect(await costRatio(rewritten("'".repeat(length)), rewritten('+'.repeat(length)))).toBeLessThan(7);
+    });
+
     test('a bracket that never ends costs what one that does', async () => {
         const parsed = (text: string) => () => {
-            for (let i = 0; i < 20_000; i++) parseOpenFormula(text, 0, 0, findSheet);
+            for (let i = 0; i < 20_000; i++) read(text, 0, 0);
         };
         const quotes = "'".repeat(25);
         expect(bar(`of:=[${quotes}`)).toBe('syntax');
@@ -212,7 +258,7 @@ test('over generated formulas, what is written reads back as the same tree', () 
         if (text.includes('TRUE(') || 'reason' in tree || showsAsAnother(tree, row, column)) continue;
         const spelled = written(tree, row, column);
         if (spelled === null || spelled.includes('#REF!')) continue;
-        const back = parseOpenFormula(spelled, row, column, findSheet);
+        const back = read(spelled, row, column);
         if ('reason' in back || key(back) !== key(tree)) throw new Error(`${text} -> ${spelled}`);
         same += 1;
     }

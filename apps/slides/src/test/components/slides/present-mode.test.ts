@@ -78,6 +78,7 @@ const frame = (id: string, background = ''): VectorFrame => ({
     name: '',
     ...SLIDE_SIZES['16:9'],
     background,
+    notes: '',
 });
 
 describe('the keys of a clicker', () => {

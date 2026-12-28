@@ -17,7 +17,7 @@ import { withSvgFallbacks } from '../export-image';
 
 // The writers load lazily, so an HTML export never evaluates the xlsx writer. A workbook no book loads from exports
 // nothing, and the formulas the read had no time for export the values they hold, with a warning. Images embed as
-// data: URIs in the HTML, and go into an xlsx as the media prep made them, an SVG beside its PNG.
+// data: URIs in the HTML, and go into an xlsx and an ods as the media prep made them, an SVG beside its PNG.
 export async function renderEigensheetsExport(
     doc: Y.Doc,
     format: SheetExportFormat,
@@ -55,7 +55,8 @@ export async function renderEigensheetsExport(
         }
         case 'ods': {
             const { writeOds } = await import('./ods/to-ods');
-            const ods = writeOds(book, { title, lost: losses.lost });
+            const media = await withSvgFallbacks(await loadMedia(mediaNamesIn(images)));
+            const ods = writeOds(book, { title, media, lost: losses.lost });
             return { data: toTransferableBuffer(ods), warnings: [...warnings, ...losses.warnings()] };
         }
     }

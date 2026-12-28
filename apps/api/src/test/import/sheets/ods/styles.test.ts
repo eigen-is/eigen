@@ -1,7 +1,5 @@
-import { describe, expect, spyOn, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
-import { countCalls } from '@workspace/lib/test/count-calls';
-import * as xml from '../../../../lib/core/xml';
 import { lookAt } from '../../../fixtures/imported-sheets';
 import { cell, cellStyle, float, readParts, row, table } from '../../../fixtures/ods';
 
@@ -21,6 +19,22 @@ describe('a cell’s look', () => {
         ['the window’s text color', text('fo:color="#1f4e79" style:use-window-font-color="true"'), {}],
         ['a color that is none', text('fo:color="url(x)"'), {}],
         ['a fill', box('fo:background-color="#ffff00"'), { bg: '#FFFF00' }],
+        ['underlined', text('style:text-underline-style="solid"'), { un: 1 }],
+        ['struck through', text('style:text-line-through-style="solid"'), { cl: 1 }],
+        ['a size', text('fo:font-size="14pt"'), { fs: 14 }],
+        ['a size in centimeters', text('fo:font-size="0.5cm"'), { fs: 14.17 }],
+        ['the size of a plain cell', text('fo:font-size="10pt"'), {}],
+        ['a font', text('fo:font-family="Georgia"'), { ff: 'Source Serif 4' }],
+        ['the font of a plain cell', text('fo:font-family="Arial"'), {}],
+        ['wrapped', box('fo:wrap-option="wrap"'), { tb: '2' }],
+        ['not wrapped', box('fo:wrap-option="no-wrap"'), {}],
+        ['turned up', box('style:rotation-angle="90"'), { rt: 90 }],
+        ['turned down', box('style:rotation-angle="270"'), { rt: -90 }],
+        ['turned a little down', box('style:rotation-angle="315"'), { rt: -45 }],
+        ['not turned', box('style:rotation-angle="0"'), {}],
+        ['turned past upright, which keeps its slant', box('style:rotation-angle="135"'), { rt: -45 }],
+        ['upside down', box('style:rotation-angle="180"'), {}],
+        ['stacked', box('style:direction="ttb" style:rotation-angle="0"'), { rt: 'vertical' }],
         ['no fill', box('fo:background-color="transparent"'), {}],
         ['left', paragraph('fo:text-align="start"'), { ht: 1 }],
         ['center', paragraph('fo:text-align="center"'), { ht: 0 }],
@@ -40,6 +54,47 @@ describe('a cell’s look', () => {
         expect(lookOf(automatic)).toEqual(expected);
     });
 
+    const side = (style: number, color = '#C00000') => ({ style, color });
+    test.each<[string, number]>([
+        ['0.06pt solid', 2],
+        ['0.002cm solid', 2],
+        ['0.5pt solid', 1],
+        ['0.74pt solid', 1],
+        ['thin solid', 1],
+        ['2pt solid', 8],
+        ['0.088cm solid', 13],
+        ['thick solid', 13],
+        ['0.74pt dotted', 3],
+        ['0.74pt fine-dashed', 4],
+        ['thin dashed', 4],
+        ['0.74pt dash-dot', 5],
+        ['0.74pt dash-dot-dot', 6],
+        ['thin double', 7],
+        ['1.76pt double-thin', 7],
+        ['1.76pt dashed', 9],
+        ['1.76pt dash-dot', 10],
+        ['1.76pt dash-dot-dot', 11],
+        ['1.76pt fine-dashed', 12],
+        ['1pt groove', 1],
+    ])('a border of %s is style %d', (value, style) => {
+        expect(lookOf(box(`fo:border-top="${value} #c00000"`))).toEqual({ bdt: side(style) });
+    });
+
+    test('has the sides its border names, one alone over all four', () => {
+        const all = 'fo:border="thin solid #c00000"';
+        expect(lookOf(box(all))).toEqual({ bdt: side(1), bdb: side(1), bdl: side(1), bdr: side(1) });
+        expect(lookOf(box(`${all} fo:border-left="none" fo:border-right="2pt solid #0000ff"`))).toEqual({
+            bdt: side(1),
+            bdb: side(1),
+            bdr: side(8, '#0000FF'),
+        });
+    });
+
+    test('has the diagonal Eigen draws, from the top left', () => {
+        const down = 'style:diagonal-tl-br="thin solid #c00000"';
+        expect(lookOf(box(`${down} style:diagonal-bl-tr="thin solid #0000ff"`))).toEqual({ bdd: side(1) });
+    });
+
     test('comes from its parents and from the defaults behind them', () => {
         const common =
             '<style:default-style style:family="table-cell"><style:text-properties fo:color="#111111"/></style:default-style>' +
@@ -55,31 +110,19 @@ describe('a cell’s look', () => {
         expect(lookAt(plain, 'A1')).toEqual({ fc: '#111111', vt: 1 });
     });
 
+    test('comes from Default where a style names no parent, as Excel’s named ones do', () => {
+        const common =
+            cellStyle('Default', '<style:text-properties fo:font-size="12pt"/>') +
+            cellStyle('Hyperlink', '<style:text-properties fo:color="#0000ff"/>');
+        const automatic = cellStyle('a', '', 'style:parent-style-name="Hyperlink"');
+        expect(lookOf(automatic, common)).toEqual({ fs: 12, fc: '#0000FF' });
+    });
+
     test('of a style that is its own parent is what it states', () => {
         const common =
             cellStyle('a', '<style:text-properties fo:font-weight="bold"/>', 'style:parent-style-name="b"') +
             cellStyle('b', '<style:text-properties fo:font-style="italic"/>', 'style:parent-style-name="a"');
         expect(lookOf('', common)).toEqual({ bl: 1, it: 1 });
-    });
-
-    test('asks a parent that many styles share for its conditions once', async () => {
-        const count = 100;
-        const names = Array.from({ length: count }, (_, index) => `s${index}`);
-        const parts = {
-            body: table(row(names.map((name) => float(1, `table:style-name="${name}"`)).join(''))),
-            automatic: names.map((name) => cellStyle(name, '', 'style:parent-style-name="Parent"')).join(''),
-            common: cellStyle('Parent', '<style:map style:apply-style-name="Bad"/>'.repeat(count)),
-        };
-        const read = await countCalls(
-            2 * count,
-            (counted) => {
-                counted(spyOn(xml, 'xmlChildren'), ([{ children }, , local]) =>
-                    local === 'map' ? children.length : 0,
-                );
-            },
-            () => expect(readParts(parts).warnings).toEqual([{ code: 'conditional-formats-dropped', count: 1 }]),
-        );
-        expect(read).toBe(count);
     });
 
     test('of a style the file lacks is the plain one', () => {

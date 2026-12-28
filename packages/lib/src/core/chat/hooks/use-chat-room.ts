@@ -18,6 +18,7 @@ import { useAuth, useMyReference } from '../../auth';
 import { useCheckPermissions, useEffectiveMembers, useFolderContent, usePathInfo } from '../../drive';
 import { usePeople } from '../../public';
 import { COMMANDS_HELP, getLocalCommand, isUnknownCommand } from '../commands';
+import { MESSAGE_PAGE_SIZE, THREAD_PAGE_SIZE } from './keys';
 import { useDeleteMessage, useEditMessage, useInviteToChat, useMessages, usePostMessage } from './use-chat';
 import { useAutoMarkChatRead } from './use-chat-unread';
 import { useResolveAttachments, withDrivePicks } from './use-resolve-attachments';
@@ -51,7 +52,13 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
     const { user } = useAuth();
     const viewer = useMyReference();
 
-    const messagesQuery = useMessages(ownerId, mountId, chatId);
+    const messagesQuery = useMessages(ownerId, mountId, chatId, containerPathId ? THREAD_PAGE_SIZE : MESSAGE_PAGE_SIZE);
+    // A comment thread opens on its card, with its oldest reply right below, so it loads every reply without a scroll.
+    // It asks once after each read that succeeds, so a failing one is not repeated without end.
+    const { hasNextPage, fetchNextPage, dataUpdatedAt } = messagesQuery;
+    useEffect(() => {
+        if (containerPathId && hasNextPage && dataUpdatedAt) void fetchNextPage({ cancelRefetch: false });
+    }, [containerPathId, hasNextPage, fetchNextPage, dataUpdatedAt]);
     // The pages come newest first, so they are reversed before flattening to read oldest first.
     const messages = useMemo(() => {
         const pages = messagesQuery.data?.pages ?? [];

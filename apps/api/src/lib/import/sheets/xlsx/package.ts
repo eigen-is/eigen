@@ -12,13 +12,10 @@ import { openPackage, relOfType } from '../../../ooxml/opc';
 import { IMPORT_MESSAGES } from '../../messages';
 import type { ReadBudget } from '../batches';
 import { BATCH_BYTES, elementsIn, MAX_BATCH_BYTES, NAME_ENDS, rootStart, startTag } from '../batches';
+import type { DefinedName } from '../names';
 
 // A chart sheet is a sheet without a grid, holding its drawing's chart.
 type WorkbookSheet = { name: string; path: string; hidden: boolean; chartSheet: boolean };
-
-// A name the workbook defines and the text it refers to, as Excel writes it: a range, a constant or a formula. A local
-// name holds the name of the one sheet it is defined on, as the workbook writes that sheet's name.
-export type DefinedName = { name: string; sheet?: string; text: string };
 
 type XlsxPackage = {
     pkg: OoxmlPackage;

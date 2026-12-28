@@ -15,6 +15,7 @@ const frames: VectorFrame[] = ['f1', 'f2'].map((id, i) => ({
     name: '',
     ...SLIDE_SIZES['16:9'],
     background: '',
+    notes: '',
 }));
 
 // The editor owns the current slide; this harness owns it the same way, so a tap re-renders the strip.

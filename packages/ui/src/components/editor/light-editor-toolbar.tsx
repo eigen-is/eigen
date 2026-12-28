@@ -12,6 +12,9 @@ import { useEffect, useRef, useState } from 'react';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
 import { EditorLinkCard } from './editor-link-card';
 
+// The toolbar's data-slot. A host that has it drawn outside the editor tells by it that a focus there is the editor's.
+export const LIGHT_EDITOR_TOOLBAR = 'light-editor-toolbar';
+
 // The key of the bubble menu the toolbar sits in, so the toolbar can ask the menu to show or to place itself again.
 export const LIGHT_EDITOR_BUBBLE_MENU = 'lightEditorBubbleMenu';
 
@@ -67,7 +70,10 @@ export function LightEditorToolbar({ editor, taskList }: { editor: Editor; taskL
     };
 
     return (
-        <div className="flex items-center gap-0.5 p-1 rounded-md border bg-popover text-popover-foreground shadow-md max-sm:max-w-72 max-sm:flex-wrap">
+        <div
+            data-slot={LIGHT_EDITOR_TOOLBAR}
+            className="flex items-center gap-0.5 p-1 rounded-md border bg-popover text-popover-foreground shadow-md max-sm:max-w-72 max-sm:flex-wrap"
+        >
             <EditorLinkCard editor={editor} onEdit={editLink} />
             <TooltipButton
                 icon={Bold}

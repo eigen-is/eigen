@@ -25,6 +25,7 @@ import {
     isVectorElementType,
     parseBinding,
     readElementFromFields,
+    readFramesChange,
     readVectorChange,
     readVectorFromDoc,
     topmostIndex,
@@ -91,12 +92,14 @@ export const useCanvasDoc = (ownerId: string, mountId: string, pathId: string, d
             const readScene = () => updateReactState(readVectorFromDoc(doc));
             const readElements = (events: Y.YEvent<Y.AbstractType<unknown>>[]) =>
                 updateReactState(readVectorChange(doc, latest, events));
+            const readFrames = (events: Y.YEvent<Y.AbstractType<unknown>>[]) =>
+                updateReactState(readFramesChange(doc, latest, events));
             elementsMap.observeDeep(readElements);
-            framesMap.observeDeep(readScene);
+            framesMap.observeDeep(readFrames);
             metaMap.observeDeep(readScene);
             return () => {
                 elementsMap.unobserveDeep(readElements);
-                framesMap.unobserveDeep(readScene);
+                framesMap.unobserveDeep(readFrames);
                 metaMap.unobserveDeep(readScene);
             };
         },

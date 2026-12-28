@@ -29,8 +29,9 @@ export type TextBody = {
     run(text: string, style: RunStyle, href: string | undefined): void;
     lineBreak(): void;
     // Undefined when the runs show no text. `mixed` when they differ in what an element has one of: a run in another
-    // size, color, font or letter spacing loses its own.
-    read(slideWidth: number): (BodyText & { mixed: boolean }) | undefined;
+    // size, color, font or letter spacing loses its own. A caller that keeps only the HTML, such as the speaker notes',
+    // asks for every mark in it.
+    read(slideWidth: number, marksInHtml: boolean): (BodyText & { mixed: boolean }) | undefined;
 };
 
 export function textBody(): TextBody {
@@ -60,12 +61,12 @@ export function textBody(): TextBody {
             paragraphs[paragraphs.length - 1].runs.push({ html: '<br>' });
             html += 4;
         },
-        read: (slideWidth) => {
+        read: (slideWidth, marksInHtml) => {
             const counted = [...covered.values()].filter((style) => style.chars > 0);
             const [main] = counted.sort((a, b) => b.chars - a.chars);
             if (!main) return undefined;
             // A mark is the element's only when every character has it: the editor can't take one off a run.
-            const every = (mark: keyof Marks) => counted.every((style) => style[mark]);
+            const every = (mark: keyof Marks) => !marksInHtml && counted.every((style) => style[mark]);
             const marks: Marks = {
                 bold: every('bold'),
                 italic: every('italic'),

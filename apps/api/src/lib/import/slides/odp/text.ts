@@ -111,7 +111,7 @@ export function textOf(
         }
     };
     readBlocks(odfElements(holder), 0, undefined);
-    const read = text.read(deck.slideWidth);
+    const read = text.read(deck.slideWidth, false);
     if (!read) return undefined;
     const { mixed, ...bodyText } = read;
     if (mixed) lost('text-simplified');

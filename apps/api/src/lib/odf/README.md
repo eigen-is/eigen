@@ -130,13 +130,14 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 - `addObject(files, kind, content): string`: adds an object's folder, content and styles to the package's objects, and returns the `draw:object` that shows it.
 - `packagePath(href): string | undefined`: the file inside the package a link names.
 - `odfRoot(local, prefixes, xml): string`: a part's root element. `odfRootStart(local, prefixes)` is its start tag alone, for a part written in pieces. A sheet with formulas declares `of` too, the prefix of their text.
-- `writePackage({ mimetype, title, content, styles, settings, view?, files }): Uint8Array`: `content` is whole or a function that gives it in pieces. A file that is no picture states its own `type` for the manifest, as does the folder of an object, an entry without data. `settings` are LibreOffice's own compatibility settings. Once a file states one, LibreOffice reads each it leaves out as its first versions behaved, so a writer states all it relies on. `view` is how LibreOffice opens the file, such as in its web view.
+- `writePackage({ mimetype, title, content, styles, settings, view, files }): Uint8Array`: `content` is whole or a function that gives it in pieces. A file that is no picture states its own `type` for the manifest, as does the folder of an object, an entry without data. `settings` are LibreOffice's own compatibility settings. Once a file states one, LibreOffice reads each it leaves out as its first versions behaved, so a writer states all it relies on. `view` is how a program shows the file as it opens it, such as the frozen rows of a sheet or LibreOffice's web view; a setting may hold others, in a list or in a `Map` by names of the file's own.
 
 ### styles.ts
 
-- `odfStyles(part, stylesPart): OdfStyles`: the styles the part's elements name, its own automatic ones first.
+- `odfStyles(part, stylesPart, roots?): OdfStyles`: the styles the part's elements name, its own automatic ones first. `roots` names the common style of a family that a style without a parent builds on, as a spreadsheet's cells have `Default`.
 - `OdfStyles`: `chain(family, name): StyleChain`, `listLevel(name, level): XmlElement | undefined` and `dataStyle(name): XmlElement | undefined`, a number format's. `drawing(kind, name)` is a marker, a dash, a gradient or a hatch a style names, and `bundledFont(name)` the font of Eigen's a font face or a family stands for, or the one of its kind where Eigen knows no such family.
 - `StyleChain`: `styles`, a style and its parents, nearest first. `property(group, ...names)` is the first value one of them states, or else what `style:default-style` states for the family. A `text` chain skips those defaults, as a span takes the look of the text around it. `direct.property(…)` asks the automatic style alone, and `named.property(…)` all but that one. `listLevel(level)` is a level of the list a drawing's style holds in itself.
+- `lookup(styles): Lookup`: the same questions over some of a chain's styles, for a caller that leaves the others out, as a rule's look leaves out what every cell has.
 
 ### style-pool.ts
 

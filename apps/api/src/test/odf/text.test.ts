@@ -4,6 +4,7 @@ import { odfChild } from '../../lib/odf/odf';
 import { odfStyles } from '../../lib/odf/styles';
 import type { TextPiece, TextProperties } from '../../lib/odf/text';
 import {
+    AUTO_COLOR,
     fontFacesXml,
     readText,
     readTextColor,
@@ -34,21 +35,26 @@ function pieces(inline: string, whiteSpace?: 'kept', fields?: ReadonlyMap<string
     return readText(paragraph, odfStyles(root, undefined), whiteSpace, fields);
 }
 
-test('every property of a look is read back as it was written', () => {
-    const look: TextProperties = {
-        font: 'Inter',
-        sizePt: 11.5,
-        color: '#1f4e79',
-        letterSpacingPt: -0.5,
-        bold: true,
-        italic: false,
-        underline: true,
-        strike: true,
-        opacity: 0.4,
-        caps: 'all',
-        position: 'subscript',
-        background: '#ffff00',
-    };
+test.each<[string, TextProperties]>([
+    [
+        'every property',
+        {
+            font: 'Inter',
+            sizePt: 11.5,
+            color: '#1f4e79',
+            letterSpacingPt: -0.5,
+            bold: true,
+            italic: false,
+            underline: true,
+            strike: true,
+            opacity: 0.4,
+            caps: 'all',
+            position: 'subscript',
+            background: '#ffff00',
+        },
+    ],
+    ['the color a program draws in its own', { color: AUTO_COLOR }],
+])('%s of a look is read back as it was written', (_name, look) => {
     const xml = textPropertiesXml(look);
     const root = parseXml(contentPart('', `<style:style style:name="T" style:family="text">${xml}</style:style>`));
     expect(root && readTextProperties(odfStyles(root, undefined).chain('text', 'T'))).toEqual(look);

@@ -9,7 +9,7 @@ export { hostClasses, sheetEdit, transformLines } from './edit/transform';
 export { MOST_TEXT } from './store/workbook';
 export { columnIndex, columnLabel, GRID_COLUMNS, GRID_ROWS, isLine, rangeToA1, toA1 } from './text/a1';
 export { ERROR_LITERALS, Token } from './text/lexer';
-export { parseOpenFormula, printOpenFormula } from './text/openformula';
+export { openFormulaText, parseOpenRange, printOpenFormula } from './text/openformula';
 export type { RangeText, SheetFinder } from './text/parser';
 export {
     MAX_ARGUMENTS,
@@ -22,7 +22,7 @@ export {
 } from './text/parser';
 export { printA1, printStored, printXlsx, storedKey } from './text/printer';
 export { referencesOf } from './text/shapes';
-export { findSheetByName, quoteSheetName, sheetFinder, sheetNameKey } from './text/sheet-name';
+export { findSheetByName, inQuotes, quoteSheetName, sheetFinder, sheetNameKey } from './text/sheet-name';
 export type { Table, TableFinder } from './text/tables';
 export { resolveTables } from './text/tables';
 export { tokens } from './text/tokens';

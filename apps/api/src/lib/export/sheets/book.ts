@@ -1,7 +1,9 @@
 // What every writer of a spreadsheet file settles alike, whatever the format: the names its sheets are written under, the
-// sheet it opens on, the order it meets a sheet's cells in, and how much text it holds before it hands a piece on.
+// sheet it opens on, the area of a sheet's filter, the order it meets a sheet's cells in, and how much text it holds
+// before it hands a piece on.
 
 import { legalSheetNames, REFERENCE_COLUMN_COUNT } from '@workspace/lib/sheets';
+import type { Rect } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '@workspace/sheet/engine';
 import type { Lost } from '../../document/transform/protocol';
 
@@ -25,6 +27,12 @@ export function activeTabOf(sheets: readonly Sheet[]): number {
         sheets.findIndex(({ fields }) => fields.hide !== 1),
         0,
     );
+}
+
+// The area a sheet's filter spans.
+export function filterArea(sheet: Sheet): Rect | undefined {
+    const [filter] = sheet.records('filter').values();
+    return filter?.rect;
 }
 
 // The cells that hold a value or a formula, each once as row * REFERENCE_COLUMN_COUNT + column, ascending.

@@ -51,7 +51,8 @@ export function duplicateFrameInDoc(doc: Y.Doc, id: string): string {
     doc.transact(() => {
         const name = strField(source, 'name');
         const background = strField(source, 'background');
-        writeFrameInDoc(doc, { id: copyId, index: keyAfter(framesMap, id), name, background });
+        const notes = strField(source, 'notes');
+        writeFrameInDoc(doc, { id: copyId, index: keyAfter(framesMap, id), name, background, notes });
 
         const sourceIds = elementsInFrame(readVectorFromDoc(doc).elements, id).map((el) => el.id);
         // Frame-relative coordinates, so the copies keep their positions inside the new frame.

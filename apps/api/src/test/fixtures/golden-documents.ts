@@ -677,6 +677,7 @@ function deckFrame(id: string, index: string, background: BackgroundFill | null)
         name: '',
         ...SLIDE_SIZES['16:9'],
         background: serializeBackgroundFill(background),
+        notes: '',
     };
 }
 
@@ -1059,6 +1060,8 @@ function frameField(frame: VectorFrame, field: string): string {
             return frame.name;
         case 'background':
             return frame.background;
+        case 'notes':
+            return frame.notes;
         default:
             throw new Error(`unknown frame field: ${field}`);
     }

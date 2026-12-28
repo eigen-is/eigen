@@ -1,5 +1,5 @@
 // What a cell of an ods holds: the value under the type its number format shows it as, since other programs read a date
-// or a time by its type, the formula it comes from, and the text the cell shows.
+// or a time by its type, the formula it comes from, and the text the cell shows, with its runs and its link.
 
 import { FUNCTIONS } from '@workspace/formula';
 import { formatKind, isError } from '@workspace/formula/format';
@@ -16,11 +16,13 @@ import { escapeXml } from '@workspace/lib/xml';
 import type { Sheet } from '@workspace/sheet/engine';
 import type { Lost } from '../../../document/transform/protocol';
 import { textXml } from '../../../odf/text';
+import type { OdsStyles } from './styles';
 
 export type ValueContext = {
     lost: Lost;
     // The name a formula writes a sheet under, by the sheet's id.
     sheetName: (id: string) => string | undefined;
+    styles: OdsStyles;
 };
 
 export function cellValue(
@@ -28,17 +30,18 @@ export function cellValue(
     row: number,
     column: number,
     context: ValueContext,
+    href?: string,
 ): { attributes: string; text: string } {
     const value = sheet.value(row, column);
     const stored = sheet.hasFormula(row, column) ? sheet.content(row, column)?.f : undefined;
     const formula = stored === undefined ? '' : formulaAttributes(stored, row, column, context);
-    if (value === null) return { attributes: formula, text: '' };
+    if (value === null) return { attributes: formula, text: paragraphs([], href) };
     if (isError(value)) {
         // The format has no type for an error, so a constant one is a formula of nothing else, as LibreOffice writes it.
         const written = formula || ` table:formula="of:=${escapeXml(value.text)}"`;
         return {
             attributes: `${written} office:value-type="string" office:string-value="" calcext:value-type="error"`,
-            text: paragraphs(value.text),
+            text: paragraphs([{ text: value.text }], href),
         };
     }
     const type =
@@ -47,24 +50,59 @@ export function cellValue(
             : typeof value === 'boolean'
               ? ` office:value-type="boolean" office:boolean-value="${value}"`
               : ' office:value-type="string"';
-    const text = typeof value === 'string' ? value : sheet.display(row, column);
-    return { attributes: `${formula}${type}`, text: paragraphs(text) };
+    const attributes = `${formula}${type}`;
+    if (typeof value !== 'string')
+        return { attributes, text: paragraphs([{ text: sheet.display(row, column) }], href) };
+    const runs = sheet.content(row, column)?.s?.map((run) => ({
+        text: run.v,
+        style: context.styles.run(run, sheet.look(row, column)),
+    }));
+    return { attributes, text: paragraphs(runs ?? [{ text: value }], href) };
 }
 
-// A line of a cell is a paragraph.
-function paragraphs(text: string): string {
-    return text
-        .split('\n')
-        .map((line) => `<text:p>${textXml(line, true)}</text:p>`)
-        .join('');
+type TextRun = { text: string; style?: string };
+
+// A line of a cell is a paragraph. Every run holds the cell's link itself, inside its span, since LibreOffice loses the
+// text of a span in a link. A linked cell without a text holds an empty one.
+export function paragraphs(runs: readonly TextRun[], href: string | undefined): string {
+    if (runs.length === 0 && href === undefined) return '';
+    const lines = [''];
+    const linked = (xml: string) =>
+        href === undefined ? xml : `<text:a xlink:type="simple" xlink:href="${escapeXml(href)}">${xml}</text:a>`;
+    // White space at the start of a line or after other white space is dropped by a reader unless it is an element.
+    let collapsing = true;
+    for (const { text, style } of runs)
+        for (const [index, part] of text.split('\n').entries()) {
+            if (index > 0) {
+                lines.push('');
+                collapsing = true;
+            }
+            if (!part) continue;
+            const xml = linked(textXml(part, collapsing));
+            lines[lines.length - 1] += style ? `<text:span text:style-name="${style}">${xml}</text:span>` : xml;
+            collapsing = /\s$/.test(part);
+        }
+    if (lines.length === 1 && !lines[0]) lines[0] = linked('');
+    return lines.map((line) => `<text:p>${line}</text:p>`).join('');
+}
+
+// A stored key as the file writes it at a cell, none where the format can't hold it, and whether it is no array formula.
+export function openFormula(
+    stored: string,
+    row: number,
+    column: number,
+    sheetName: ValueContext['sheetName'],
+): { text: string | undefined; legacy: boolean } {
+    const tree = parseStored(stored);
+    if ('reason' in tree) return { text: undefined, legacy: true };
+    const legacy = isLegacy(tree, FUNCTIONS);
+    return { text: printOpenFormula(xlsxTree(tree, FUNCTIONS, legacy), row, column, sheetName) ?? undefined, legacy };
 }
 
 // Nothing for a formula the format can't hold, which leaves the cell its value.
 function formulaAttributes(stored: string, row: number, column: number, { lost, sheetName }: ValueContext): string {
-    const tree = parseStored(stored);
-    const legacy = 'reason' in tree || isLegacy(tree, FUNCTIONS);
-    const text = 'reason' in tree ? null : printOpenFormula(xlsxTree(tree, FUNCTIONS, legacy), row, column, sheetName);
-    if (text === null) {
+    const { text, legacy } = openFormula(stored, row, column, sheetName);
+    if (text === undefined) {
         lost('formulas-dropped');
         return '';
     }

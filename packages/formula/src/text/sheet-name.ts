@@ -8,7 +8,8 @@ import { readsAsReference } from './parser';
 
 const NEVER_BARE = /[?\\]|^(?:TRUE|FALSE)$|^(?:RC?|C)\d/i;
 
-// The name between quotes, whether it needs them or not.
+// The name between quotes, whether it needs them or not, as every address in an OpenDocument file has it: there a dot
+// ends the name, which A1 text lets stand bare.
 export function inQuotes(name: string): string {
     return `'${name.replaceAll("'", "''")}'`;
 }

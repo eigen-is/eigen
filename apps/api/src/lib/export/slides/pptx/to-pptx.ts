@@ -23,6 +23,7 @@ import {
 import type { PackageMedia } from '../../export-image';
 import { OFFICE_IMAGE_CONTENT_TYPES, packageImages } from '../../export-image';
 import { officeChartContentTypes, officeCharts } from '../../office-chart';
+import { NOTES_PAGE, notesParts } from './notes';
 import type { Deck } from './package';
 import { LAYOUT_XML, MASTER_XML, NAMESPACES, slideXml } from './package';
 
@@ -47,7 +48,12 @@ export function writePptx(
         byId: new Map(scene.elements.map((el) => [el.id, el])),
         lost,
     };
-    const slides = scene.frames.map((frame) => slideXml(frame, elementsInFrame(scene.elements, frame.id), deck));
+    const slides = scene.frames.map((frame, i) => {
+        const { xml, relationships } = slideXml(frame, elementsInFrame(scene.elements, frame.id), deck);
+        if (frame.notes)
+            relationships.push({ type: `${R_NS}/notesSlide`, target: `../notesSlides/notesSlide${i + 1}.xml` });
+        return { xml, relationships };
+    });
 
     const presentation = partRelationships();
     const master = presentation.relate('slideMaster', 'slideMasters/slideMaster1.xml');
@@ -56,6 +62,11 @@ export function writePptx(
         .join('');
     presentation.relate('theme', 'theme/theme1.xml');
     for (const type of ['presProps', 'viewProps', 'tableStyles']) presentation.relate(type, `${type}.xml`);
+    const notes = notesParts(scene.frames, SLIDE_SIZES[slideSize], deck);
+    const notesMaster =
+        notes.length > 0
+            ? `<p:notesMasterIdLst><p:notesMasterId r:id="${presentation.relate('notesMaster', 'notesMasters/notesMaster1.xml')}"/></p:notesMasterIdLst>`
+            : '';
     return writePackage({
         main: 'ppt/presentation.xml',
         title: stripEigenExtension(title),
@@ -63,7 +74,7 @@ export function writePptx(
         parts: [
             [
                 'ppt/presentation.xml',
-                `<p:presentation ${NAMESPACES} saveSubsetFonts="1"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="${master}"/></p:sldMasterIdLst><p:sldIdLst>${slideIds}</p:sldIdLst><p:sldSz cx="${cx}" cy="${cy}"${type}/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>`,
+                `<p:presentation ${NAMESPACES} saveSubsetFonts="1"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="${master}"/></p:sldMasterIdLst>${notesMaster}<p:sldIdLst>${slideIds}</p:sldIdLst><p:sldSz cx="${cx}" cy="${cy}"${type}/><p:notesSz cx="${NOTES_PAGE.cx}" cy="${NOTES_PAGE.cy}"/></p:presentation>`,
                 PRESENTATION_TYPE,
             ],
             ['ppt/_rels/presentation.xml.rels', relationshipsXml(presentation.relationships)],
@@ -92,6 +103,7 @@ export function writePptx(
                 [`ppt/slides/slide${i + 1}.xml`, xml, SLIDE_TYPE],
                 [`ppt/slides/_rels/slide${i + 1}.xml.rels`, relationshipsXml(relationships)],
             ]),
+            ...notes,
             ...deck.charts.parts,
         ],
         files: [...deck.images.files, ...deck.charts.workbooks],

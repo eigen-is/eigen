@@ -3,7 +3,7 @@ import * as Y from 'yjs';
 import { newChartSpecParts, sampleChartSpec } from '../../charts';
 import { solidFill } from '../../vector/fill';
 import { ELEMENT_FIELDS, ELEMENT_KINDS, VECTOR_STYLE_DEFAULTS } from '../../vector/kinds';
-import { readVectorChange, readVectorFromDoc } from '../../vector/read-vector';
+import { readFramesChange, readVectorChange, readVectorFromDoc } from '../../vector/read-vector';
 import type { NewVectorElement, VectorScene } from '../../vector/types';
 import { serializeBinding } from '../../vector/types';
 import { writeElementInDoc, writeFrameInDoc } from '../../vector/write-vector';
@@ -14,14 +14,15 @@ const boundTo = (id: string) => serializeBinding({ elementId: id, fixedPoint: [0
 // A document and the scene kept up to date from its changes alone, as the canvas keeps it.
 function watch(doc: Y.Doc) {
     const live = { scene: readVectorFromDoc(doc) };
-    const readScene = () => {
-        live.scene = readVectorFromDoc(doc);
-    };
     doc.getMap('elements').observeDeep((events) => {
         live.scene = readVectorChange(doc, live.scene, events);
     });
-    doc.getMap('frames').observeDeep(readScene);
-    doc.getMap('meta').observeDeep(readScene);
+    doc.getMap('frames').observeDeep((events) => {
+        live.scene = readFramesChange(doc, live.scene, events);
+    });
+    doc.getMap('meta').observeDeep(() => {
+        live.scene = readVectorFromDoc(doc);
+    });
     return live;
 }
 
@@ -29,13 +30,15 @@ function add(doc: Y.Doc, id: string, index: string, fields: NewVectorElement) {
     writeElementInDoc(doc, { frameId: 'f1', ...fields }, index, VECTOR_STYLE_DEFAULTS, id);
 }
 
-function set(doc: Y.Doc, id: string, fields: Record<string, unknown>) {
-    const element = doc.getMap('elements').get(id);
-    if (!(element instanceof Y.Map)) return;
+function set(doc: Y.Doc, id: string, fields: Record<string, unknown>, root = 'elements') {
+    const record = doc.getMap(root).get(id);
+    if (!(record instanceof Y.Map)) return;
     doc.transact(() => {
-        for (const [field, value] of Object.entries(fields)) element.set(field, value);
+        for (const [field, value] of Object.entries(fields)) record.set(field, value);
     });
 }
+
+const setFrame = (doc: Y.Doc, id: string, fields: Record<string, unknown>) => set(doc, id, fields, 'frames');
 
 // Two slides of shapes, with an arrow from the first shape to the closed path.
 function deck(): Y.Doc {
@@ -80,6 +83,19 @@ describe('readVectorChange', () => {
         expect(live.scene).toEqual(readVectorFromDoc(doc));
         expect(byId(live.scene).get('box')).toMatchObject({ x: 40, html: '<p>typed</p>' });
         expectOthersKept(before, live.scene, new Set(['box', 'other']));
+    });
+
+    test("a change to a slide's own fields keeps every element's object", () => {
+        const doc = deck();
+        const live = watch(doc);
+        const before = live.scene;
+        doc.transact(() => {
+            setFrame(doc, 'f2', { notes: '<p>said</p>', background: solidFill('#123456'), name: 'Two' });
+            set(doc, 'box', { x: 40 });
+        });
+        expect(live.scene).toEqual(readVectorFromDoc(doc));
+        expect(live.scene.frames[1]).toMatchObject({ notes: '<p>said</p>', name: 'Two' });
+        expectOthersKept(before, live.scene, new Set(['box']));
     });
 
     test('an edited element keeps the order, frame and bindings the scene repaired', () => {
@@ -135,6 +151,22 @@ describe('readVectorChange', () => {
         ['a new binding at the end', (doc) => set(doc, 'arrow', { endBinding: boundTo('gone') })],
         ['a delete', (doc) => doc.getMap('elements').delete('box')],
         ['a deleted slide', (doc) => doc.getMap('frames').delete('f1')],
+        ['a slide that takes another id', (doc) => setFrame(doc, 'f1', { id: 'renamed' })],
+        [
+            'a slide that becomes the first, where an element without a slide goes',
+            (doc) => {
+                set(doc, 'box', { frameId: 'gone' });
+                setFrame(doc, 'f2', { index: 'Zz' });
+            },
+        ],
+        [
+            'new notes and a new slide size in one change',
+            (doc) =>
+                doc.transact(() => {
+                    setFrame(doc, 'f1', { notes: '<p>said</p>' });
+                    doc.getMap('meta').set('slideSize', '4:3');
+                }),
+        ],
         [
             'an edit and a delete of one element in one change',
             (doc) =>
