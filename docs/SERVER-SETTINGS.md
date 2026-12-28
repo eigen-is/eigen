@@ -34,6 +34,8 @@ The list is not better-auth's `trustedOrigins`, which also holds the private ori
 
 Setup, the Admin app and the waitlist make their accounts on the mail domain, the owner's first, so those accounts sign in on no other one. The one exception is in the Admin app, where an admin may also create an account on a proven provider's domain, with a password for any role, or without one for a plain member ([SSO.md](SSO.md#an-existing-account-is-linked-only-once-an-admin-marked-it)). An account made at a first sign-in through a sign-in provider is on that provider's domain too ([SSO.md](SSO.md#a-providers-domain-becomes-a-member-domain-at-its-dns-check)). Setup records `MAIL_DOMAIN` as `mailDomain` in `config.json`. Once it is recorded, `./eigen setup` states it instead of asking and refuses a different `--mail-domain` (`apps/api/src/cli/configure.ts`).
 
+A mail domain with an international ending, such as `пример.рф`, can't be used: better-auth's password sign-in refuses every address on it, so setup refuses to make the first admin there. An international name with a plain ending, such as `münchen.de`, works.
+
 At boot `assertMailDomainUnchanged()` compares `MAIL_DOMAIN` with the recorded value. On a mismatch it exits in production, naming the value to put back, and warns in development.
 
 ## Renaming the organization renames its default team

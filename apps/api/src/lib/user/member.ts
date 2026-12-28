@@ -6,7 +6,13 @@
 
 import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
 import type { AssignableRole, OrgRole } from '@workspace/lib/types/admin';
-import { addressDomain, isSsoAddress, memberAddress, validateEmailAddress } from '@workspace/lib/validation';
+import {
+    addressDomain,
+    isPasswordAddress,
+    isSsoAddress,
+    memberAddress,
+    validateEmailAddress,
+} from '@workspace/lib/validation';
 import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import { account, member, user as userTable } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../auth/auth';
@@ -37,8 +43,10 @@ export async function createMember({
     role?: AssignableRole;
 }): Promise<User> {
     const typed = email.trim();
-    if (!validateEmailAddress(typed)) throw new ApiError(400, `${typed} is not a valid email address`);
     const address = memberAddress(typed, getMailDomain());
+    if (!validateEmailAddress(typed) || (password !== undefined && !isPasswordAddress(address))) {
+        throw new ApiError(400, `${typed} is not a valid email address`);
+    }
     if (password !== undefined) await checkPasswordLength(password);
     else if (!canUseSso(role, typed, new Set(provenSsoDomains()))) throw new ApiError(400, SSO_MEMBERS_ONLY);
     const { user } = await auth.api.createMember({ body: { name, email: address, password } });
