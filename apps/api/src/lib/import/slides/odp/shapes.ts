@@ -35,7 +35,6 @@ import type { Stroke } from '../elements';
 import { addElement, droppedBox, lineBetween, NO_FILL, NO_STROKE, pathsOf, pieBetween } from '../elements';
 import type { GeometryPath } from '../geometry';
 import { arcCurves, geometriesOf, inBox, subpathPen } from '../geometry';
-import type { Flips } from './enhanced-geometry';
 import { enhancedGeometry } from './enhanced-geometry';
 import type { DeckWalk, Decoration } from './package';
 import { backgroundOf, fillColor, fillOf, pageLook, strokeOf } from './paint';
@@ -215,21 +214,17 @@ function placedOn(
     if (!placed) return undefined;
     const { x, y, width, height, angle } = placed.box;
     if (width === 0 && height === 0) return undefined;
-    const at = inFrame(deck, { x, y });
-    // LibreOffice writes a shape that is mirrored one way with the angle it had before, and it turns the other way.
-    const flips = flipsOf(drawing);
-    const turn = flips.x === flips.y ? angle : normalizeAngle(-angle);
-    const box = { ...at, width: width * deck.scale, height: height * deck.scale, angle: turn };
-    return onSlide(box, deck) ? { ...placed, box, own: placed.box } : undefined;
-}
-
-// How a custom shape's own geometry is mirrored within its box.
-function flipsOf(drawing: XmlElement): Flips {
+    // A custom shape may be mirrored in its box too. Upside down is half a turn of one mirrored across, text and all.
     const geometry = odfChild(drawing, 'draw:enhanced-geometry');
-    return {
-        x: !!geometry && odfAttr(geometry, 'draw:mirror-horizontal') === 'true',
-        y: !!geometry && odfAttr(geometry, 'draw:mirror-vertical') === 'true',
-    };
+    const isSet = (name: OdfName) => !!geometry && odfAttr(geometry, name) === 'true';
+    const upended = isSet('draw:mirror-vertical');
+    const flipped = isSet('draw:mirror-horizontal') !== upended;
+    // LibreOffice writes a shape that is mirrored one way with the angle it had before, and it turns the other way.
+    const turn = normalizeAngle((flipped ? -angle : angle) + (upended ? 180 : 0));
+    const at = inFrame(deck, { x, y });
+    const box = { ...at, width: width * deck.scale, height: height * deck.scale, angle: turn };
+    const mirrored = placed.mirrored !== flipped;
+    return onSlide(box, deck) ? { ...placed, mirrored, box, own: placed.box } : undefined;
 }
 
 function inFrame({ scale, offset }: DeckWalk, { x, y }: Point): Point {
@@ -287,17 +282,15 @@ function figureOf({ deck }: Walk, shape: XmlElement, name: string, { own, mirror
     const type = odfAttr(geometry, 'draw:type') ?? '';
     // Text set along a path, whose lines LibreOffice doesn't draw.
     if (odfAttr(geometry, 'draw:text-path') === 'true') return { outline: undefined };
-    const { x, y } = flipsOf(shape);
-    const flips = { x: x !== mirrored, y };
     const kind = KINDS.get(type);
     if (kind) return { kind, textBox: type === 'mso-spt202' };
-    if (type === 'ooxml-pie' && !flips.y) {
+    if (type === 'ooxml-pie') {
         // PowerPoint's own angles, in 60,000ths of a degree.
         const [start, end] = (odfAttr(geometry, 'draw:modifiers') ?? '').trim().split(/\s+/).map(Number);
         if (Number.isFinite(start) && Number.isFinite(end))
-            return { kind: pieBetween(start / 60_000, end / 60_000, own, flips.x) };
+            return { kind: pieBetween(start / 60_000, end / 60_000, own, mirrored) };
     }
-    const outline = enhancedGeometry(geometry, own, flips, deck.work);
+    const outline = enhancedGeometry(geometry, own, mirrored, deck.work);
     return outline?.length === 1 && outline[0].path === WHOLE_BOX && outline[0].stroked
         ? { kind: RECTANGLE }
         : { outline };

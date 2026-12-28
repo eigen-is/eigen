@@ -157,7 +157,8 @@ describe('a turned or mirrored shape', () => {
 
     test.each([
         ['one way turns the other way', 'draw:mirror-horizontal="true"', 330],
-        ['both ways turns as it says', 'draw:mirror-horizontal="true" draw:mirror-vertical="true"', 30],
+        ['upside down turns half a turn more', 'draw:mirror-vertical="true"', 150],
+        ['both ways is half a turn', 'draw:mirror-horizontal="true" draw:mirror-vertical="true"', 210],
     ])('mirrored %s, as LibreOffice draws it', (_name, mirror, angle) => {
         const [shape] = elementsOf(custom(`draw:type="rectangle" ${mirror}/>`, { place }));
         expect(shape.angle).toBeCloseTo(angle, 6);

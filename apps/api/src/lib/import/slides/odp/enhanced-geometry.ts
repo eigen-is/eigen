@@ -39,14 +39,13 @@ const SHADES: Record<string, number> = { H: -0.4, I: -0.2, J: 0.4, K: 0.2 };
 const PATH_TOKEN = /[A-Z]|\?\w+|\$\d+|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?|[a-z]+/g;
 
 type Extents = { width: number; height: number };
-export type Flips = { x: boolean; y: boolean };
 
 // The geometries the element draws in a shape of these extents, in points, or undefined where geometriesOf finds none
 // or the read's budget is passed.
 export function enhancedGeometry(
     geometry: XmlElement,
     { width, height }: Extents,
-    flips: Flips,
+    mirrored: boolean,
     work: Budget,
 ): GeometryPath[] | undefined {
     // LibreOffice states an arc as PowerPoint does in an attribute of its own, and the standard one leaves it out.
@@ -101,8 +100,8 @@ export function enhancedGeometry(
     const boxedIn = (index: number) => {
         const { longer } = extentsOf(index);
         return (p: Point): Point => {
-            const [x, y] = [inBox(p.x - left, longer.width), inBox(p.y - top, longer.height)];
-            return { x: flips.x ? round4(1 - x) : x, y: flips.y ? round4(1 - y) : y };
+            const x = inBox(p.x - left, longer.width);
+            return { x: mirrored ? round4(1 - x) : x, y: inBox(p.y - top, longer.height) };
         };
     };
     // The values are x and y in turn, but for a command's angles, which no box is as wide as.
