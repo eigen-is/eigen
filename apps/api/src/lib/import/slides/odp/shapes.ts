@@ -82,8 +82,6 @@ type Walk = {
 
 // `number` is the slide's, counted from 1.
 export function readSlide(deck: DeckWalk, page: XmlElement, number: number): ReadSlide {
-    // The frame: its name, a title of at most 100 characters, weighs nothing besides.
-    deck.weight.charge(1);
     const background = backgroundOf(page, deck);
     const ground = groundOf(background) ?? WHITE;
     const fields = new Map([
