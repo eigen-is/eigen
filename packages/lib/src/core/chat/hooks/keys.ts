@@ -7,6 +7,8 @@ import { chatApi } from '@workspace/lib/api';
 import type { ChatMessage } from '@workspace/lib/types/chat';
 
 export const MESSAGE_PAGE_SIZE = 50;
+// The most one read may ask for, so nearly every comment thread loads in one.
+export const THREAD_PAGE_SIZE = 200;
 
 export const chatKeys = {
     all: ['chat'] as const,

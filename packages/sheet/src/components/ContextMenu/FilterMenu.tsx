@@ -16,6 +16,7 @@ import { ChevronDown, ChevronRight, Filter as FilterIcon } from 'lucide-react';
 import type React from 'react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
+import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
 import type { Context, FilterColor, FilterConditionName, FilterDate, FilterValue } from '../../state';
 import {
     conditionHiddenRows,
@@ -157,6 +158,7 @@ export const FilterMenu: React.FC = () => {
 
 function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<Context['filterContextMenu']> }) {
     const { getContext, setContext } = useContext(WorkbookContext);
+    const refocusCellEditor = useCellEditorRefocus();
     const { col } = filterContextMenu;
     const book = useWorkbook((c) => c.book);
     const currentSheetId = useWorkbook((c) => c.currentSheetId);
@@ -367,6 +369,7 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
                 align="start"
                 collisionPadding={8}
                 className="flex w-auto min-w-96 flex-col p-1 text-sm"
+                onCloseAutoFocus={refocusCellEditor}
                 onContextMenu={(e) => e.stopPropagation()}
             >
                 <button type="button" className={cn(menuItemClass, 'w-full')} onClick={() => sortData(true)}>

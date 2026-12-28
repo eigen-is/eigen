@@ -84,7 +84,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Selecting rows and columns in Sheets** — Shift-click a row or column header to select everything up to it as whole rows or columns, and keep dragging from there
 - **Dragging cells in Sheets** — a click on the small square at a selection's corner no longer fills the cells beside it. With several ranges selected you drag the last one, where a drag of another moved the wrong cells
 - **Date rules in Sheets** — a conditional format with **Date is** colors the cells that hold that date. It never colored anything before
-- **Years and months in a Sheets filter** — Enter and Space fold and unfold them, and a screen reader says whether one is open. Thanks to [Jay](https://github.com/jay23606)
+- **Keys in a Sheets filter** — once its menu closes, the arrow keys and typing work in the grid without a click. Enter and Space fold and unfold years and months, and a screen reader says whether one is open. Thanks to [Jay](https://github.com/jay23606)
 - **Unusual file names in Drive** — a quick preview of a PDF, video or sound file with # or ? in its name opens, and a file such as `say "hi".txt` keeps its quotes when you upload it
 - **People in a document after a short lost connection** — the cursors of others come back as soon as your connection does. They could stay away for up to 18 seconds
 - **Wide tables in Docs** — a table wider than the page scrolls sideways with the mouse, a trackpad or a finger. Its last columns were cut off
