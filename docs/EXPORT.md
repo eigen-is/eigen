@@ -199,6 +199,8 @@ The MathML is the page's own, and beside it stands the same equation in StarMath
 
 StarMath has no form for some of what an equation holds, and the nearest one stands for it: a slanted stroke is a level one, a box is lines on its four sides, an accent it lacks is small above the letter, a brace shaped as a parenthesis doesn't stretch, and a space has one of a few widths. ONLYOFFICE draws upright text italic.
 
+Accepted, since LibreOffice's own odt does the same there (seen December 2026): Google Docs reads the StarMath, knows no color in it and shows a red `a` as `19200a`, and Word for the web shows a text box and a chart as "Unable to load" and no text of a footnote.
+
 ## A quote, a header cell and a table in a list come back from an odt by style and margin
 
 OpenDocument has no element for a quote or a header cell, and LibreOffice deletes a table that stands in a list item. The writer puts each where LibreOffice shows it right, and the reader finds it again. A quoted paragraph is in LibreOffice's Quotations style, and a deeper quote or a quoted heading in a style of Eigen's own whose name says so, such as Quotations 2 Heading 1. A header cell is in a header row, or its paragraphs are in the Table Heading style. A table in a list item closes the list, stands at the margin of the item's text, and the list goes on after it (`text:continue-numbering`), the rest of the item in a `text:list-header`, which draws no number. `placeTable` (`import/doc/odt/assemble.ts`) puts a table back into the item or quote its left margin lines up with. What a quoted paragraph anchors, such as a note, has a style of its own that says nothing of the quote, so it stands at least as deep in quotes as that paragraph.
