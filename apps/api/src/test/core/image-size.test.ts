@@ -22,6 +22,10 @@ const jfif = (unit: number, x: number, y: number) =>
 const jpeg = (...segments: number[][]) =>
     Uint8Array.from([0xff, 0xd8, ...segments.flat(), ...segment(0xc0, [8, ...u16(150, 300), 3])]);
 
+// Its header fields count from byte 20, after the names and sizes of the file and its first chunk.
+const webp = (chunk: string, header: number[]) =>
+    Uint8Array.from([...ascii('RIFF'), 0, 0, 0, 0, ...ascii(`WEBP${chunk}`), 0, 0, 0, 0, ...header]);
+
 const svg = (attributes: string) => Buffer.from(`<?xml version="1.0"?>\n<svg xmlns="x" ${attributes}><g/></svg>`);
 
 describe('the size a picture has by itself, in points', () => {
@@ -35,6 +39,9 @@ describe('the size a picture has by itself, in points', () => {
         ['a jpeg of 100 to the centimeter', jpeg(jfif(2, 100, 100)), 85.04, 42.52],
         ['a jpeg that states the shape of its pixels alone', jpeg(jfif(0, 1, 1)), 225, 112.5],
         ['a gif', Uint8Array.from([...ascii('GIF89a'), 44, 1, 150, 0]), 225, 112.5],
+        ['a webp with an extended header', webp('VP8X', [0, 0, 0, 0, 43, 1, 0, 149, 0, 0]), 225, 112.5],
+        ['a lossy webp', webp('VP8 ', [0, 0, 0, 0x9d, 1, 0x2a, 44, 1, 150, 0]), 225, 112.5],
+        ['a lossless webp', webp('VP8L', [0x2f, 43, 0x41, 37, 0, 0, 0, 0, 0, 0]), 225, 112.5],
         ['an svg in centimeters', svg('width="2.54cm" height="1in"'), 72, 72],
         ['an svg in px', svg('width="96" height="48px"'), 72, 36],
         ['an svg with a view box alone', svg('viewBox="0 0 96 48"'), 72, 36],
@@ -50,6 +57,7 @@ describe('the size a picture has by itself, in points', () => {
         ['no picture', Buffer.from('hello')],
         ['no bytes', new Uint8Array()],
         ['a png cut in its header', png().subarray(0, 20)],
+        ['a webp cut in its header', webp('VP8X', [0, 0, 0, 0, 43])],
         ['a jpeg without a frame', Uint8Array.from([0xff, 0xd8, 0xff, 0xd9])],
         [
             'a jpeg whose segments run past its end',

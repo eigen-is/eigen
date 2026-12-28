@@ -1,4 +1,5 @@
-// A list's number spelled out, for a document file whose number becomes text, such as a numbered heading's.
+// A number as a list draws it: letters, a Roman numeral or digits. The docx and odt readers spell one here where it
+// becomes text, as a numbered heading's does, since a heading of Eigen's has no number.
 
 // A number as a list of the type draws it. Any type but the five shows it as it is.
 export function spellListNumber(value: number, type: string | undefined): string {

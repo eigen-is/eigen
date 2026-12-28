@@ -243,3 +243,9 @@ export function displayNameOf(styleName: string): string {
 
 // The formats OpenDocument itself defines for a number, which HTML's numbered lists have too, by the same names.
 export const NUMBER_FORMATS: ReadonlySet<string> = new Set(['1', 'a', 'A', 'i', 'I']);
+
+// The levels a list has. One nested deeper is of the last.
+export const LIST_LEVELS = 10;
+
+// The most columns of a text document's table: fitting them can cost their number squared, and no real one comes near.
+export const MAX_TABLE_COLUMNS = 1000;

@@ -6,6 +6,7 @@
 import type { XmlElement } from '../../../core/xml';
 import { spellListNumber } from '../../../document/list-number';
 import {
+    LIST_LEVELS,
     NUMBER_FORMATS,
     odfAttr,
     odfChild,
@@ -137,9 +138,6 @@ export type StyleCounts = {
     // The number of the last item there, if any.
     reached(level: number): number | undefined;
 };
-
-// The levels LibreOffice's lists have.
-export const LIST_LEVELS = 10;
 
 export type ListCounts = (style: string | undefined) => StyleCounts;
 

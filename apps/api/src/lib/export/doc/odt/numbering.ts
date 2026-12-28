@@ -14,15 +14,12 @@ import {
     RUNS_ON_MARGIN,
     untypedListType,
 } from '../../../document/looks';
-import { NUMBER_FORMATS, pt } from '../../../odf/odf';
+import { LIST_LEVELS, NUMBER_FORMATS, pt } from '../../../odf/odf';
 import type { Context } from './package';
 import type { Block } from './paragraphs';
 import { blocksOf, flowXml } from './paragraphs';
 import { spanXml } from './runs';
 import { faceOf, PARAGRAPH, paragraphStyle, SPACER } from './styles';
-
-// A list style defines ten levels; a list nested deeper indents no further.
-const LEVELS = 10;
 
 export function listOf(node: JSONContent, context: Context): Block[] {
     const { list: outer, indent, orderedListsAround, closing, next } = context;
@@ -31,8 +28,8 @@ export function listOf(node: JSONContent, context: Context): Block[] {
     const tasks = node.type === 'taskList';
     const counted = NUMBER_FORMATS.has(stored) ? stored : untypedListType(orderedListsAround);
     const type = ordered ? counted : tasks ? '' : undefined;
-    const level = Math.min((outer?.level ?? 0) + 1, LEVELS);
-    const text = indent + ((outer?.level ?? 0) < LEVELS ? LIST_LEVEL : 0);
+    const level = Math.min((outer?.level ?? 0) + 1, LIST_LEVELS);
+    const text = indent + ((outer?.level ?? 0) < LIST_LEVELS ? LIST_LEVEL : 0);
     const style = listStyle(context, type, text - LIST_LEVEL * level);
     const start = ordered ? (readIntIn(node.attrs?.['start'], 0, 32767) ?? 1) : 1;
     const item: Context = {
@@ -120,7 +117,7 @@ export function checkboxXml(checked: boolean, context: Context): string {
 
 // `base` is where the first level's label starts, in twips. No type is a bullet, and an empty one draws no label.
 function listStyle({ pkg }: Context, type: string | undefined, base: number): string {
-    const levels = Array.from({ length: LEVELS }, (_, index) => {
+    const levels = Array.from({ length: LIST_LEVELS }, (_, index) => {
         const level = index + 1;
         const text = base + LIST_LEVEL * level;
         const tab =

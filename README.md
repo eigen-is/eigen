@@ -13,7 +13,7 @@ https://github.com/user-attachments/assets/e6153819-1d7c-4029-aa0c-39928aaf8049
 <table>
   <tr>
     <td width="33%" valign="top"><b>Use your favorite apps</b><br>Works with the mail, calendar, contacts and file apps on your phone, Mac or PC. Sign in with the login system you already have.<br><br><code>IMAP</code> <code>SMTP</code> <code>CalDAV</code> <code>CardDAV</code> <code>WebDAV</code> <code>OIDC</code></td>
-    <td width="33%" valign="top"><b>Office compatible</b><br>Create and edit documents, spreadsheets and slides in your browser. Bring the files you have, and take them with you when you leave.<br><br><code>.docx</code> <code>.xlsx</code> <code>.pptx</code></td>
+    <td width="33%" valign="top"><b>Office compatible</b><br>Create and edit documents, spreadsheets and slides in your browser. Bring the files you have, and take them with you when you leave.<br><br><code>.docx</code> <code>.xlsx</code> <code>.pptx</code> <code>.odt</code> <code>.ods</code> <code>.odp</code></td>
     <td width="33%" valign="top"><b>Built for data sovereignty</b><br>MIT-licensed code running on your own server. Your mail, contacts and calendars stay in open formats, so there is no lock-in.<br><br><code>.eml</code> <code>.vcf</code> <code>.ics</code></td>
   </tr>
 </table>

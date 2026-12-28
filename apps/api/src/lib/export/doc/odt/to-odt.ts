@@ -27,13 +27,12 @@ import { commonStylesXml } from './styles';
 
 const PREFIXES: OdfPrefix[] = ['draw', 'fo', 'loext', 'office', 'style', 'svg', 'table', 'text', 'xlink'];
 
-// LibreOffice adds up two spacings that meet, where Eigen takes the larger, hangs a border inside the margin, where Word
-// hangs it outside, and counts the tabs of an indented line from its indent, where Word counts them from the margin. When
-// it saves a file that carries fonts it adds the ones of its own styles, unless told to keep to those in use. The rest is
-// what a new document of its own has: once a file states one setting, it lays the file out as its first versions did in
-// each the file leaves out.
+// Those without a comment are what a new document of LibreOffice's own has. Once a file states one setting, each it leaves
+// out is as in LibreOffice's first versions.
 const SETTINGS = {
+    // Of two spacings that meet the larger counts, as in Eigen, not their sum.
     AddParaTableSpacing: false,
+    // A border hangs outside the margin, as in Word.
     InvertBorderSpacing: true,
     AddExternalLeading: true,
     AddParaLineSpacingToTableCells: true,
@@ -44,6 +43,7 @@ const SETTINGS = {
     DoNotJustifyLinesWithManualBreak: false,
     DoNotResetParaAttrsForNumFont: false,
     DropCapPunctuation: true,
+    // Without it LibreOffice adds the fonts of its own styles to a file it saves again.
     EmbedOnlyUsedFonts: true,
     EmptyDbFieldHidesPara: true,
     FootnoteInColumnToPageEnd: true,
@@ -56,6 +56,7 @@ const SETTINGS = {
     SmallCapsPercentage66: false,
     SubtractFlysAnchoredAtFlys: false,
     TabOverflow: true,
+    // An indented line counts its tabs from the margin, as in Word.
     TabsRelativeToIndent: false,
     UnxForceZeroExtLeading: false,
     UseFormerLineSpacing: false,

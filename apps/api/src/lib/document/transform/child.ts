@@ -110,9 +110,8 @@ async function runImport(
     request: ImportTransformJob & { data: ArrayBuffer },
     deadlineAt: number,
 ): Promise<DocumentTransformResponse> {
-    switch (request.sourceFormat) {
-        case 'xlsx':
-        case 'ods': {
+    switch (request.targetType) {
+        case 'eigensheets': {
             const { importSheetsBook, insertSheetsBatch } = await import('../../import/sheets/transform');
             const { warnings, ...result } =
                 'workbook' in request
@@ -120,14 +119,12 @@ async function runImport(
                     : importSheetsBook(request.data, request, deadlineAt);
             return { ok: true, result, warnings };
         }
-        case 'docx':
-        case 'odt': {
+        case 'eigendoc': {
             const { importToEigendocUpdate } = await import('../../import/doc/transform');
             const { warnings, ...result } = importToEigendocUpdate(request.data, request);
             return { ok: true, result, warnings };
         }
-        case 'pptx':
-        case 'odp': {
+        case 'eigenslides': {
             const { importToSlidesUpdate } = await import('../../import/slides/transform');
             const { warnings, ...result } = importToSlidesUpdate(request.data, request);
             return { ok: true, result, warnings };

@@ -128,7 +128,8 @@ export function readBlocks(
             for (const block of after) into.push(block);
         } else if (
             name === 'text:table-of-content' &&
-            isBetweenBodyBlocks(scope) &&
+            scope.story === 'body' &&
+            scope.flows === 0 &&
             reader.tocs.length < MAX_TABLES_OF_CONTENTS
         )
             readTableOfContents(reader, element, into, scope);
@@ -140,9 +141,6 @@ export function readBlocks(
             readBlocks(reader, odfElements(element), into, scope, around);
     }
 }
-
-// Where the editor puts a table of contents.
-const isBetweenBodyBlocks = (scope: Scope) => scope.story === 'body' && scope.flows === 0;
 
 function readParagraph(reader: Reader, element: XmlElement, into: Block[], scope: Scope, place: Place): void {
     const chain = reader.styles.chain('paragraph', odfAttr(element, 'text:style-name'));

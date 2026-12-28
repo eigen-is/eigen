@@ -1,6 +1,6 @@
 ---
 title: Slides
-description: Decks you build in the browser and present from it, with PowerPoint files in and out, on your own server.
+description: Decks you build in the browser and present from it, with PowerPoint and OpenDocument files in and out, on your own server.
 ---
 
 eigen|slides⟩ is [where you build presentations](/support/slides/get-started) in Eigen. You make a deck slide by slide, with the slides in a rail on the left and the one you edit in the middle. When it is done, you present it from the same browser tab.

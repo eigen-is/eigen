@@ -115,7 +115,7 @@ export function pxToEmu(px: number, emuPerPx = EMU_PER_PX): number {
 }
 
 // The points in one of each unit of ST_UniversalMeasure, which Strict OOXML writes where transitional writes a number.
-export const POINTS_PER_UNIT = new Map([
+const POINTS_PER_UNIT = new Map([
     ['pt', 1],
     ['pc', 12],
     ['pi', 12],

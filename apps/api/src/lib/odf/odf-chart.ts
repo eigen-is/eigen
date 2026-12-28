@@ -29,7 +29,7 @@ import { ChartRefusal, numberOf, seriesWidths, specOf, tooLarge, unsupported } f
 import type { XmlElement } from '../core/xml';
 import { numberFormat } from './data-styles';
 import type { OdfStroke } from './drawing';
-import { readFill, readStroke } from './drawing';
+import { graphic, readFill, readStroke } from './drawing';
 import type { OdfName } from './odf';
 import { odfAttr, odfChild, odfChildren, odfElements, odfName, odfWork, readCount, readLength } from './odf';
 import type { OdfObject } from './package';
@@ -286,10 +286,10 @@ function fileSeries(parts: Parts, item: Series, index: number, ptPerPx: number):
     const own = chartLook(chain);
     const look: Look = (name) => own(name) ?? plot(name);
     const line = type === 'line';
-    const { kind, color } = readFill((...names) => chain.property(GRAPHIC, ...names), styles);
+    const { kind, color } = readFill((...names) => graphic(chain, ...names), styles);
     const stroke = readStroke(chain, styles, 'solid');
     const width = seriesWidth(chain, type, styles);
-    const drawn = chain.property(GRAPHIC, 'svg:stroke-color') === undefined ? undefined : stroke?.color;
+    const drawn = graphic(chain, 'svg:stroke-color') === undefined ? undefined : stroke?.color;
     return {
         id: seriesId(index),
         type,
@@ -313,7 +313,7 @@ function slicesOf({ styles }: Parts, { element }: Series): Map<number, string> {
         const first = next;
         next += repeatsOf(point, 'chart:repeated', MAX_CHART_POINTS - first);
         const chain = styles.chain('chart', odfAttr(point, 'chart:style-name'));
-        const { kind, color } = readFill((...names) => chain.property(GRAPHIC, ...names), styles);
+        const { kind, color } = readFill((...names) => graphic(chain, ...names), styles);
         const own = kind === 'none' ? readStroke(chain, styles, 'solid')?.color : color;
         if (own) for (let i = first; i < next; i++) colors.set(i, own);
     }
@@ -629,7 +629,7 @@ function readChartPartLook(parts: Parts, ptPerPx: number): Omit<ChartLook, 'seed
         const stroke = readStroke(owner, styles, fallback);
         return { color: stroke?.color ?? TRANSPARENT_COLOR, width: lineWidth(owner, stroke) ?? 0 };
     };
-    const background = readFill((...names) => chain.property(GRAPHIC, ...names), styles);
+    const background = readFill((...names) => graphic(chain, ...names), styles);
     const fill = solidFill(background.kind === 'none' ? TRANSPARENT_COLOR : (background.color ?? AUTOMATIC_FILL));
     const border = lineOf(chain, 'none');
     // A pie draws no axes, so theirs say nothing.
@@ -642,7 +642,7 @@ function readChartPartLook(parts: Parts, ptPerPx: number): Omit<ChartLook, 'seed
     // A line series is its line, so its fill says nothing about that of bars.
     const filled = series.find(({ type }) => type !== 'line');
     const unfilled =
-        filled?.chain.property(GRAPHIC, 'draw:fill') === 'none' && lineOf(filled.chain).color !== TRANSPARENT_COLOR;
+        filled && graphic(filled.chain, 'draw:fill') === 'none' && lineOf(filled.chain).color !== TRANSPARENT_COLOR;
     const axisWidth = axis ? pxOf(axis.width, ptPerPx) : FLAT_CHART_LOOK.axisWidth;
     const widths = seriesWidths(
         series.map(({ type, chain: own }) => {
@@ -668,13 +668,11 @@ function readChartPartLook(parts: Parts, ptPerPx: number): Omit<ChartLook, 'seed
 
 // ── Elements ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const GRAPHIC = 'style:graphic-properties';
-
 // A line's width in points. LibreOffice draws one of no width as a hairline.
 type LineWidth = number | 'hairline';
 
 function lineWidth(chain: StyleChain, stroke: OdfStroke | undefined): LineWidth | undefined {
-    const width = stroke ? stroke.widthPt : readLength(chain.property(GRAPHIC, 'svg:stroke-width'));
+    const width = stroke ? stroke.widthPt : readLength(graphic(chain, 'svg:stroke-width'));
     return stroke && width === 0 ? 'hairline' : width;
 }
 

@@ -11,7 +11,7 @@ import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
 import { optional } from '../../../core/xml-package';
 import { lossCounter } from '../../../document/transform/protocol';
-import { odfChild, odfElements } from '../../../odf/odf';
+import { LIST_LEVELS, odfChild, odfElements } from '../../../odf/odf';
 import { openPackage } from '../../../odf/package';
 import { odfStyles } from '../../../odf/styles';
 import { IMAGE_TYPES, importMedia } from '../../media';
@@ -22,13 +22,13 @@ import type { ReadDoc, ReadOptions } from '../blocks';
 import { bandBlocks, checkedBands, checkedDoc, MAX_DOC_WEIGHT, shownMedia, weighBlocks } from '../blocks';
 import { placeAnchors } from '../figures';
 import { countChangedEntries } from '../table-of-contents';
-import { freshCounts, LIST_LEVELS } from './numbering';
+import { freshCounts } from './numbering';
 import type { Reader } from './package';
 import { isPageless, readPage } from './package';
 import { readFlow } from './paragraphs';
 import { readNormal } from './styles';
 
-// The largest of 1,326 real files takes two fifths of it.
+// The largest of 1,326 real files takes over half of it.
 const MAX_ODT_WORK = 40_000_000;
 
 export function readOdt(bytes: Uint8Array, options: ReadOptions): ReadDoc {

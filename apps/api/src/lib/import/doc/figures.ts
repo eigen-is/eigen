@@ -1,8 +1,10 @@
-// A document file's figures as the doc holds them, whatever its format: the size of a picture off the size the file draws
-// it at, the side a float wraps on, the paragraphs that hold figures alone, and the place of one in front of or behind
-// the text. The document readers call these for each drawing they bring in, and placeAnchors on the blocks they built.
+// A document file's figures as the doc holds them, whatever its format: the size of a picture or a chart off the size
+// the file draws it at, the side a float wraps on, the paragraphs that hold figures alone, and the place of one in front
+// of or behind the text. The document readers call these for each drawing they bring in, and placeAnchors on the blocks
+// they built.
 
 import type { JSONContent } from '@tiptap/core';
+import { CHART_MAX_SIDE } from '@workspace/lib/charts';
 import type { FigureAttrs, NormalStyle } from '@workspace/lib/docs/eigendoc';
 import {
     fitFrame,
@@ -28,6 +30,19 @@ export function pictureSize(
     return {
         width: Math.min(columnPx, Math.max(1, Math.round(fitted.width))),
         height: height ? Math.max(1, Math.round(fitted.height)) : null,
+    };
+}
+
+// A chart's size in px off the size the file draws it at, shrunk to `columnPx` and the node's largest side in its own
+// shape.
+export function chartSize(
+    drawn: { width: number; height: number },
+    columnPx: number,
+): { width: number; height: number } {
+    const scale = Math.min(1, columnPx / drawn.width, CHART_MAX_SIDE / drawn.height);
+    return {
+        width: Math.max(1, Math.round(drawn.width * scale)),
+        height: Math.max(1, Math.round(drawn.height * scale)),
     };
 }
 

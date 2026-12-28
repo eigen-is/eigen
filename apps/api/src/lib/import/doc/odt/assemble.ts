@@ -6,6 +6,7 @@
 import type { JSONContent } from '@tiptap/core';
 import { twipsToPt } from '@workspace/lib/docs/eigendoc';
 import { QUOTE_LOOK, untypedListType } from '../../../document/looks';
+import { numberedWithin } from '../blocks';
 import { inlineText } from '../figures';
 import type { ListLevel } from './numbering';
 
@@ -34,7 +35,7 @@ export function assembleBlocks(blocks: Block[]): JSONContent[] {
 
 // `numbered` counts the numbered lists around the block, which decide the numbers a list of no type draws in.
 function built(block: Block, numbered: number): Quoted {
-    if (block.kind === 'block' && block.node.type === 'table' && numbered > 0)
+    if (block.kind === 'block' && block.node.type === 'table')
         return { ...block, node: numberedWithin(block.node, numbered) };
     if (block.kind !== 'list') return block;
     const { type, start, done } = block;
@@ -54,19 +55,6 @@ function built(block: Block, numbered: number): Quoted {
     if (type === undefined) return { node: { type: 'bulletList', content }, quote };
     const attrs = { start, type: type === untypedListType(numbered) ? null : type };
     return { node: { type: 'orderedList', attrs, content }, quote };
-}
-
-// A cell is a flow of its own, so a list in one took its type by its depth there, and `numbered` more surround it here. A
-// copy, as repeated cells share what they hold.
-function numberedWithin(node: JSONContent, numbered: number, depth = 0): JSONContent {
-    const ordered = node.type === 'orderedList';
-    const type = ordered && (node.attrs?.['type'] ?? untypedListType(depth));
-    const within = ordered ? depth + 1 : depth;
-    return {
-        ...node,
-        ...(ordered && { attrs: { ...node.attrs, type: type === untypedListType(depth + numbered) ? null : type } }),
-        ...(node.content && { content: node.content.map((child) => numberedWithin(child, numbered, within)) }),
-    };
 }
 
 // The nodes of one flow, those quoted deeper than `depth` in blockquotes.

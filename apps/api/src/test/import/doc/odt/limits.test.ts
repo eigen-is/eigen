@@ -213,6 +213,14 @@ test.each([
     expect(refusalOf({ files, body: body(picture.repeat(50_001)) })).toEqual(TOO_LARGE);
 });
 
+test('a picture past the most bytes the pictures may take is left out and counted', () => {
+    const files = ['a', 'b'].map((name) => ({ name: `${name}.png`, data: Buffer.alloc(600_000) }));
+    const pictures = files.map(({ name }) => `<draw:frame><draw:image xlink:href="${name}"/></draw:frame>`);
+    const { media, warnings } = readBytes(buildOdt({ files, body: `<text:p>${pictures.join('')}</text:p>` }));
+    expect(media).toHaveLength(1);
+    expect(warnings).toEqual([{ code: 'images-dropped', count: 1 }]);
+});
+
 describe('files that are no odt', () => {
     test.each<[string, Uint8Array, [number, string]]>([
         ['no zip', Buffer.from('hello'), INVALID],

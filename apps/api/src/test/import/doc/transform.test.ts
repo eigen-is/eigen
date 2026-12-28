@@ -12,6 +12,7 @@ import { MAX_DECOMPRESSED_BYTES } from '../../../lib/core/zip';
 import { docExtensions, docSchema } from '../../../lib/document/doc-schema';
 import { asOpened, importToEigendocUpdate, MAX_TABLE_REPAIRS } from '../../../lib/import/doc/transform';
 import { buildDocxWithBands, buildDocxWithBody, nodesOfType } from '../../fixtures/golden-docx';
+import { refusal } from '../../fixtures/refusal';
 import { rejectionOf } from '../../rejection-test-helpers';
 
 const TOO_LARGE = 'This document is too large to import';
@@ -123,7 +124,7 @@ describe('the repairs on open are bounded', () => {
     });
 
     test('a table past it is 413', () => {
-        expect(() => asOpened(ragged(side + 2), TOO_LARGE)).toThrow(TOO_LARGE);
+        expect(refusal(() => asOpened(ragged(side + 2), TOO_LARGE))).toEqual([413, TOO_LARGE]);
     });
 
     const stacked = (rows: [number, number][]) =>
@@ -153,16 +154,12 @@ describe('the repairs on open are bounded', () => {
 
     // A pass's collisions can leave new ones, as colspan x rowspan: this one repairs in two.
     test('a table a second pass would repair is 413', () => {
-        expect(() =>
-            asOpened(
-                stacked([
-                    [1, 2],
-                    [1, 2],
-                    [2, 1],
-                ]),
-                TOO_LARGE,
-            ),
-        ).toThrow(TOO_LARGE);
+        const twice = stacked([
+            [1, 2],
+            [1, 2],
+            [2, 1],
+        ]);
+        expect(refusal(() => asOpened(twice, TOO_LARGE))).toEqual([413, TOO_LARGE]);
     });
 });
 

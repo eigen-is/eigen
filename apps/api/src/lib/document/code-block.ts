@@ -1,9 +1,11 @@
 // A code block in a document file: the name of the paragraph style that holds it and its language, which each format
 // spells the same, and its text in the colors the editor highlights it in.
 
+import type { JSONContent } from '@tiptap/core';
 import type { TextLook } from './looks';
 import { OWN_STYLES, proseTextLook } from './looks';
 import type { HastNode } from './lowlight';
+import { lowlight } from './lowlight';
 
 // A block's language is kept in a style of its own, based on Code Block.
 export function codeBlockStyleName(language: string): string {
@@ -15,6 +17,15 @@ const CODE_BLOCK_LANGUAGE = new RegExp(`^${OWN_STYLES.codeBlock} \\((.+)\\)$`, '
 export function codeBlockLanguage(styleName: string): string | undefined {
     return CODE_BLOCK_LANGUAGE.exec(styleName)?.[1];
 }
+
+// A block's text, and its language where lowlight knows it, as the name of a style carries that verbatim.
+export function readCodeBlock(node: JSONContent): { language: string | undefined; code: string } {
+    const stored = node.attrs?.['language'];
+    const language = typeof stored === 'string' && lowlight.registered(stored) ? stored : undefined;
+    return { language, code: textOf(node) };
+}
+
+const textOf = (node: JSONContent): string => node.text ?? (node.content ?? []).map(textOf).join('');
 
 type CodeToken = { text: string; look: TextLook };
 

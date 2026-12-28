@@ -1,6 +1,6 @@
 ---
 title: Sheets
-description: Spreadsheets with formulas, charts and Excel files, edited together on your own server.
+description: Spreadsheets with formulas and charts, and Excel and OpenDocument files, edited together on your own server.
 ---
 
 eigen|sheets⟩ is the [spreadsheet app](/support/sheets/get-started) in Eigen. You type a formula, the totals update, and everyone with the sheet open sees it happen. It is also [the fastest spreadsheet app online](#the-fastest-sheets-app-online), as our own benchmarks show.

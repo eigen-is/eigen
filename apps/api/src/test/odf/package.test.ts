@@ -23,6 +23,13 @@ describe('opening a file', () => {
         ['one whose type ends in a line break', buildOdt({ mimetype: `${ODT_TYPE}\n` })],
         ['one with no mimetype file', buildOdt({ mimetype: null, manifest: typed(ODT_TYPE) })],
         ['one that names no type at all', buildOdt({ mimetype: null, manifest: null })],
+        [
+            'one whose macros alone have a password',
+            buildOdt({
+                manifest:
+                    '<manifest:file-entry manifest:full-path="Basic/Standard/a.xml"><manifest:encryption-data/></manifest:file-entry>',
+            }),
+        ],
     ])('%s opens', (_name, bytes) => {
         expect(refusal(() => open(bytes))).toBeUndefined();
     });

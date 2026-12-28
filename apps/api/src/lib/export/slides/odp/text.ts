@@ -4,7 +4,7 @@
 // LibreOffice, and by a parent style's first line for PowerPoint.
 
 import { escapeXml } from '@workspace/lib/xml';
-import { colorAndOpacity, pt } from '../../../odf/odf';
+import { colorAndOpacity, LIST_LEVELS, pt } from '../../../odf/odf';
 import { textPropertiesXml, textXml } from '../../../odf/text';
 import type { Marks, Paragraph, TextBox } from '../text';
 import {
@@ -20,9 +20,6 @@ import type { Deck } from './package';
 
 // `box` is what the drawing's graphic style says of the text, and `grows` whether the drawing grows to it.
 export type TextBody = { xml: string; box: string; grows: boolean };
-
-// A list style defines ten levels; a list nested deeper indents no further.
-const LEVELS = 10;
 
 const ALIGNS: Record<TextBox['textAlign'], string> = {
     left: 'start',
@@ -69,7 +66,7 @@ function paragraphXml(paragraph: Paragraph, box: TextBox, deck: Deck): string {
     const size = box.fontSize * scale;
     const opacity = box.opacity * QUOTE_OPACITY ** paragraph.quotes;
     const quoted = paragraph.quotes * (QUOTE_INDENT_EM * size + QUOTE_BAR_PX * scale);
-    const indent = quoted + Math.min(paragraph.depth, LEVELS) * LIST_INDENT_EM * size;
+    const indent = quoted + Math.min(paragraph.depth, LIST_LEVELS) * LIST_INDENT_EM * size;
     const above = paragraph.spaceBefore ? PARAGRAPH_GAP_EM * size : 0;
     const { marker } = paragraph;
     // LibreOffice adds a first line the paragraph states itself to the level's, but not one it inherits.
@@ -133,7 +130,7 @@ function listStyle(kind: 'bullet' | 'number', box: TextBox, deck: Deck): string 
     const hang = MARKER_EM[kind] * size;
     const paint = colorAndOpacity(box.color)?.color ?? '#000000';
     const properties = `<style:list-level-properties text:space-before="${pt(-hang)}" text:min-label-width="${pt(hang)}"/><style:text-properties fo:color="${paint}" fo:font-size="100%"/>`;
-    const levels = Array.from({ length: LEVELS }, (_, index) => {
+    const levels = Array.from({ length: LIST_LEVELS }, (_, index) => {
         const level = index + 1;
         return kind === 'bullet'
             ? `<text:list-level-style-bullet text:level="${level}" text:bullet-char="•">${properties}</text:list-level-style-bullet>`

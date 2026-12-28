@@ -4,6 +4,7 @@
 // encrypted file and one of another type before it parses any content. writePackage writes the parts a format's writer
 // made.
 
+import { ODP_MIME, ODS_MIME, ODT_MIME } from '@workspace/lib/constants/mime';
 import { escapeXml } from '@workspace/lib/xml';
 import { ApiError } from '../core/errors';
 import { IMAGE_MIME_BY_EXTENSION } from '../core/image-types';
@@ -22,9 +23,9 @@ const ODF_VERSION = '1.3';
 
 // What a file of another type is called in its refusal.
 const DOCUMENT_KINDS: ReadonlyMap<string, string> = new Map([
-    ['application/vnd.oasis.opendocument.text', 'an OpenDocument text document'],
-    ['application/vnd.oasis.opendocument.spreadsheet', 'an OpenDocument spreadsheet'],
-    ['application/vnd.oasis.opendocument.presentation', 'an OpenDocument presentation'],
+    [ODT_MIME, 'an OpenDocument text document'],
+    [ODS_MIME, 'an OpenDocument spreadsheet'],
+    [ODP_MIME, 'an OpenDocument presentation'],
     ['application/vnd.oasis.opendocument.graphics', 'an OpenDocument drawing'],
     ['application/vnd.oasis.opendocument.formula', 'an OpenDocument formula'],
 ]);
@@ -66,7 +67,12 @@ export function openPackage(bytes: Uint8Array, mimetype: string, messages: Packa
     const entries = manifest ? odfChildren(manifest, 'manifest:file-entry') : [];
     if (
         pkg.zip.entry('encrypted-package') ||
-        entries.some((entry) => odfChild(entry, 'manifest:encryption-data') !== undefined)
+        // A password on the macros alone leaves the document readable.
+        entries.some(
+            (entry) =>
+                odfAttr(entry, 'manifest:full-path') === 'content.xml' &&
+                odfChild(entry, 'manifest:encryption-data') !== undefined,
+        )
     )
         throw new ApiError(400, messages.passwordProtected);
     const actual = DOCUMENT_KINDS.get(declaredType(pkg, entries)?.replace(/-template$/, '') ?? '');

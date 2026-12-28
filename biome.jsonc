@@ -180,8 +180,8 @@
         "!apps/api/src/lib/odf/odf.ts",
         "apps/api/src/lib/import/*/{odt,ods,odp}/**",
         "apps/api/src/lib/export/*/{odt,ods,odp}/**",
-        "apps/api/src/lib/import/sheets/*.ts",
-        "apps/api/src/lib/export/sheets/*.ts"
+        "apps/api/src/lib/import/{doc,sheets,slides}/*.ts",
+        "apps/api/src/lib/export/{doc,sheets,slides}/*.ts"
       ],
       "linter": {
         "rules": {
@@ -192,7 +192,7 @@
                 "patterns": [
                   {
                     "group": ["**/ooxml/**"],
-                    "message": "OpenDocument code and what the spreadsheet formats share import nothing from lib/ooxml (see ARCHITECTURE.md § Dependency direction)."
+                    "message": "OpenDocument code and what the formats of one app share import nothing from lib/ooxml (see ARCHITECTURE.md § Dependency direction)."
                   },
                   {
                     "group": ["**/core/xml"],

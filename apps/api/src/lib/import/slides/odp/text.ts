@@ -10,7 +10,7 @@ import { SLIDES_STYLE_DEFAULTS } from '@workspace/lib/vector';
 import type { XmlElement } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
 import { graphic } from '../../../odf/drawing';
-import { odfAttr, odfElements, odfName, readColor, readLength } from '../../../odf/odf';
+import { LIST_LEVELS, odfAttr, odfElements, odfName, readColor, readLength } from '../../../odf/odf';
 import type { OdfStyles, StyleChain } from '../../../odf/styles';
 import type { TextProperties } from '../../../odf/text';
 import { AUTO_COLOR, readText, readTextProperties, textAlignOf } from '../../../odf/text';
@@ -34,9 +34,6 @@ export type TextSource = {
 // LibreOffice's size and side inset where no style states one.
 const DEFAULT_SIZE_PT = 18;
 const DEFAULT_SIDE_INSET_PT = 7.1;
-
-// A list nested deeper is of the last.
-const MAX_LEVELS = 10;
 
 const BOX_ALIGNS: ReadonlyMap<string, TextAlign> = new Map([
     ['left', 'left'],
@@ -108,7 +105,7 @@ export function richTextOf(
                 continue;
             }
             if (name !== 'text:list') continue;
-            const level = Math.min(depth + 1, MAX_LEVELS);
+            const level = Math.min(depth + 1, LIST_LEVELS);
             const style = odfAttr(block, 'text:style-name') ?? listStyle;
             const tag = listTag(styles.listLevel(style, level) ?? chain.listLevel(level));
             for (const item of odfElements(block)) {
