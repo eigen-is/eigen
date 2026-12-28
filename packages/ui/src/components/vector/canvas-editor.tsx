@@ -3,13 +3,7 @@
 // editing, paste and drop, and the keyboard. A gesture previews in local state and writes one Yjs transaction when it
 // ends, so one gesture is one undo step.
 
-import {
-    isPendingMediaName,
-    useCopyToMediaFolder,
-    useMediaResolver,
-    useUploadFile,
-    useZombieMediaSweep,
-} from '@workspace/lib/drive';
+import { useCopyToMediaFolder, useMediaResolver, useUploadFile } from '@workspace/lib/drive';
 import { useIsCoarsePointer } from '@workspace/lib/media';
 import type { ChartPresetName } from '@workspace/lib/types/chart';
 import type { CommentCard, CommentHoverTarget } from '@workspace/lib/types/comments';
@@ -645,7 +639,7 @@ export function CanvasEditor({
     };
 
     // What this canvas shows, one frame's elements in frame mode. The snap targets and the resize and move paths read
-    // it. `elementsRef` stays the whole scene, because a pending image on another frame is still this tab's to sweep.
+    // it. `elementsRef` is the whole scene, for a text box on the slide the user just left.
     const visibleRef = useRef(visibleElements);
     visibleRef.current = visibleElements;
     const elementsRef = useRef(elements);
@@ -697,23 +691,6 @@ export function CanvasEditor({
         [selectedIds, buildSnapTargets, viewportRef],
     );
 
-    // The editor mounts once the doc has synced, so only a reader is held back: the server drops a reader's delete. An
-    // id is checked again at removal, as another tab may have finished it, and the untracked delete can't be undone.
-    useZombieMediaSweep({
-        ready: canEdit,
-        scan: () =>
-            elementsRef.current
-                .filter((el) => el.type === 'image' && isPendingMediaName(el.mediaName))
-                .map((el) => el.id),
-        remove: (ids) => {
-            const stale = ids.filter((id) => {
-                const el = elementsRef.current.find((e) => e.id === id);
-                return el?.type === 'image' && isPendingMediaName(el.mediaName);
-            });
-            if (stale.length) deleteElementsUntracked(stale);
-        },
-    });
-
     // One label session is one Yjs write, sealed so it is its own undo step. It reads the live session from a ref, not
     // a closure, so the callback stays stable and its side effects run once, never inside a state updater.
     const commitEditing = useCallback(
@@ -740,8 +717,7 @@ export function CanvasEditor({
         setRichTextEditId(id);
     };
 
-    // An empty text box that paints nothing is deleted; a shape stays, because the user drew it. It looks in
-    // the whole scene, since the box can be on the slide the user just left.
+    // An empty text box that paints nothing is deleted; a shape stays, because the user drew it.
     const closeRichText = useCallback(() => {
         const id = richTextEditRef.current;
         richTextEditRef.current = null;

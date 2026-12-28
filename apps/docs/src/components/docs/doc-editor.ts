@@ -1,7 +1,7 @@
 // Builds every editor of a doc: the body's, each header and footer band's and each story's, a note's and a text box's.
 // One factory gives them the schema, the node views, the collaboration and its caret, and the copy, paste and drop
-// paths, so a band and a story edit as the body does. useDocEditor and useBandEditors add what a mounted editor runs,
-// such as the sweep of images a closed tab left mid-upload.
+// paths, so a band and a story edit as the body does. useDocEditor and useBandEditors mount them, with the user's own
+// caret and with write access that can change while the doc is open.
 
 import type { Extensions } from '@tiptap/core';
 import { Extension, Node } from '@tiptap/core';
@@ -29,7 +29,6 @@ import {
     STORY_NODES,
     STYLE_ROOT,
 } from '@workspace/lib/docs/eigendoc';
-import { isPendingMediaName, useZombieMediaSweep } from '@workspace/lib/drive';
 import { useIsCoarsePointer } from '@workspace/lib/media';
 import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import { presenceSelection, renderPresenceCaret } from '@workspace/ui/components/collab';
@@ -40,7 +39,6 @@ import type * as Y from 'yjs';
 import { caretPresence } from './caret-presence';
 import { insertEigenItems, writeDocsClipboard } from './clipboard';
 import type { DocMedia } from './doc-media';
-import { swapFigureMediaName } from './doc-media';
 import { AtomMarks } from './extensions/atom-marks';
 import type { ChartOptions } from './extensions/chart';
 import { Chart } from './extensions/chart';
@@ -392,30 +390,6 @@ export function useDocEditor({ media, provider, editing = true, ...options }: Us
             editor.view.dispatch(editor.state.tr.setSelection(Selection.near(selection.$from)));
         }
     }, [editor, editable]);
-    // A story's images are the body's, which sweeps them.
-    const sweeps = options.editable && !('story' in options.target);
-
-    // Only editors sweep: a viewer's deletion would be dropped by the server.
-    useZombieMediaSweep({
-        ready: sweeps,
-        scan: () => {
-            const names: string[] = [];
-            editor.state.doc.descendants((node) => {
-                if (
-                    node.type.name === 'figure' &&
-                    typeof node.attrs.mediaName === 'string' &&
-                    isPendingMediaName(node.attrs.mediaName)
-                ) {
-                    names.push(node.attrs.mediaName);
-                }
-            });
-            return names;
-        },
-        remove: (names) => {
-            for (const name of names) swapFigureMediaName(editor, name, null);
-        },
-    });
-
     return editor;
 }
 

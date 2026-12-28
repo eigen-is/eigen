@@ -104,7 +104,7 @@ export function useDocMedia(path: DrivePath): DocMedia {
 
 // `newName` is null when the upload failed. Always an undo step: a new figure can take over an old one's Yjs element, and
 // undo brings the old one back only over writes it tracked.
-export function swapFigureMediaName(editor: Editor | null, pendingName: string, newName: string | null) {
+function swapFigureMediaName(editor: Editor | null, pendingName: string, newName: string | null) {
     if (!editor || editor.isDestroyed) return;
     const positions: number[] = [];
     editor.state.doc.descendants((node, pos) => {

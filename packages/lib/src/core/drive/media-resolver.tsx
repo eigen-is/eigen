@@ -18,7 +18,7 @@ export function pendingMediaName(): string {
     return `${PENDING_PREFIX}${crypto.randomUUID()}`;
 }
 
-export function isPendingMediaName(name: string): boolean {
+function isPendingMediaName(name: string): boolean {
     return name.startsWith(PENDING_PREFIX);
 }
 

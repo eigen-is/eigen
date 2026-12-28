@@ -8,6 +8,7 @@ import { yUndoPluginKey } from '@tiptap/y-tiptap';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import type { BandRoot } from '@workspace/lib/docs/eigendoc';
 import { waitUntil } from '@workspace/lib/test/wait-until';
+import { answerUploads } from '@workspace/ui/test/answered-upload';
 import { receivePeers } from '@workspace/ui/test/awareness-peers';
 import { stubCanvasImageFonts } from '@workspace/ui/test/canvas-image';
 import { clickLink } from '@workspace/ui/test/click-link';
@@ -16,7 +17,6 @@ import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { LAYOUT } from '@workspace/ui/test/layout-value';
 import { menuRows } from '@workspace/ui/test/menu-rows';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
-import { answerUploads } from '../../fixtures/answered-upload';
 import { withBrowserFrames } from '../../fixtures/browser-frames';
 
 // happy-dom lays nothing out: a test that needs the editor's width stubs it and fires these.

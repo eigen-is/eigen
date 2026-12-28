@@ -1,13 +1,13 @@
 // One factory builds the body's editor and each band's. A band's editor binds its own root with its own undo, its schema
 // deletes the nodes a band leaves out and keeps every mark, a paste into it drops comment anchors, and an image pasted
 // into it lands in that editor. A table is fitted to the text column of the page the doc holds, not the one on screen.
-import { afterEach, describe, expect, jest, mock, spyOn, test } from 'bun:test';
+import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { waitUntil } from '@workspace/lib/test/wait-until';
+import { answerUploads } from '@workspace/ui/test/answered-upload';
 import { clickLink } from '@workspace/ui/test/click-link';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { answerUploads } from '../../fixtures/answered-upload';
 
 installHappyDom();
 
@@ -1014,39 +1014,6 @@ test('an image cropped while it uploads stays in crop mode as the upload lands',
     });
     expect(editor.state.doc.nodeAt(1)?.attrs['mediaName']).toBe('logo-4.png');
     expect(isCropping(editor.state)).toBe(true);
-});
-
-// A tab closed mid-upload leaves a pending name that a writer's tab sweeps a minute after opening the doc. A viewer's
-// deletion would be dropped by the server.
-test.each([
-    ["a writer's editor sweeps", true, '<paragraph></paragraph>'],
-    ['a read-only editor leaves', false, '<paragraph><figure mediaName="pending:gone"></figure></paragraph>'],
-])('%s a pending image a closed tab left', async (_, editable, left) => {
-    const doc = new Y.Doc();
-    const figure = new Y.XmlElement('figure');
-    figure.setAttribute('mediaName', 'pending:gone');
-    const paragraph = new Y.XmlElement('paragraph');
-    // The band's only content, so the sweep leaves it one empty paragraph.
-    paragraph.insert(0, [figure]);
-    doc.getXmlFragment('header').insert(0, [paragraph]);
-    function Band() {
-        useDocEditor({
-            media: useDocMedia(path),
-            yDoc: doc,
-            provider: null,
-            editable,
-            target: HEADER,
-        });
-        return null;
-    }
-    jest.useFakeTimers();
-    try {
-        ({ unmount } = await render(createElement(Band)));
-        await act(async () => void jest.advanceTimersByTime(61_000));
-    } finally {
-        jest.useRealTimers();
-    }
-    expect(doc.getXmlFragment('header').toString()).toBe(left);
 });
 
 const { useOpenStory } = await import('../../../components/docs/hooks/use-open-story');
