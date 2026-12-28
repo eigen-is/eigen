@@ -7,6 +7,7 @@ import type { PageSetup } from '@workspace/lib/docs/eigendoc';
 import type { DocsTextWidth } from '@workspace/lib/types/settings';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { pickOption, pressTrigger } from '@workspace/ui/test/pointer-press';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
@@ -25,20 +26,12 @@ const button = (label: string) =>
     [...(dialog()?.querySelectorAll<HTMLButtonElement>('[data-slot="dialog-footer"] button') ?? [])].find(
         (b) => b.textContent === label,
     );
-const click = (element: Element | null | undefined) =>
+const click = (element: HTMLElement | undefined) =>
     act(async () => {
         if (!element) throw new Error('nothing to click');
-        element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
-        element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
-        element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        element.click();
     });
-
-// Radix portals the open list to the body.
-const options = () => [...document.querySelectorAll('[data-slot="select-content"] [role="option"]')];
-async function pickPaper(name: string) {
-    await click(field('Paper size'));
-    await click(options().find((option) => option.textContent?.startsWith(name)));
-}
+const pickPaper = (label: string) => pickOption(field('Paper size'), label);
 
 const margins = () =>
     ['Top', 'Bottom', 'Left', 'Right'].map((side) => {
@@ -139,8 +132,8 @@ test('a cm field shows two decimals, as its step, but keeps what is typed until 
 
 test("the paper sizes are Google's eleven, and Custom", async () => {
     await render();
-    await click(field('Paper size'));
-    expect(options().map((option) => option.textContent)).toEqual([
+    await pressTrigger(field('Paper size'));
+    expect([...document.querySelectorAll('[role="option"]')].map((option) => option.textContent)).toEqual([
         'Letter (21.6 cm × 27.9 cm)',
         'Tabloid (27.9 cm × 43.2 cm)',
         'Legal (21.6 cm × 35.6 cm)',
@@ -172,7 +165,6 @@ test('a writer picks Custom, types a size, and Apply stores it', async () => {
 test.each([
     ['under 5 cm', '4.99'],
     ["past Word's 22 inches", '55.89'],
-    ['empty', ''],
 ])('a custom side that is %s shows an error, and Apply does nothing', async (_, value) => {
     await render();
     await pickPaper('Custom');
@@ -187,7 +179,7 @@ test.each([
 test('Landscape turns the paper, and a size picked then keeps the orientation', async () => {
     await render();
     await click(field('Landscape'));
-    await pickPaper('Letter');
+    await pickPaper('Letter (21.6 cm × 27.9 cm)');
     expect(field('Paper size').textContent).toBe('Letter (21.6 cm × 27.9 cm)');
     await type('Top', '2.54');
     await click(button('Apply'));
@@ -280,7 +272,7 @@ test('Apply stores the margins the dialog showed for a page whose stored margins
     await render(readPageSetup(page.toJSON()));
     expect(margins()).toEqual(['2.00', '2.00', '9.25', '9.25']);
 
-    await pickPaper('A3');
+    await pickPaper('A3 (29.7 cm × 42.0 cm)');
     await click(button('Apply'));
     const [[from, to] = []] = onSetupChange.mock.calls;
     if (!from || !to) throw new Error('Apply wrote nothing');

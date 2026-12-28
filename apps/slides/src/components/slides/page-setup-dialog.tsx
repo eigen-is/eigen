@@ -2,7 +2,7 @@
 // one, either way round. A writer picks one and Apply writes it to the deck, in pt as the deck stores it. A viewer sees
 // the size with only a Close button.
 
-import { mmToPt, PAPER_SIZES, ptToMm } from '@workspace/lib/docs/eigendoc';
+import { cmText, mmToPt, PAPER_SIZES, ptToMm } from '@workspace/lib/docs/eigendoc';
 import type { SlidePage } from '@workspace/lib/vector';
 import { MAX_SLIDE_SIDE, MIN_SLIDE_SIDE } from '@workspace/lib/vector';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
@@ -40,18 +40,13 @@ export function PageSetupDialog({ open, onOpenChange, ...form }: PageSetupDialog
 }
 
 // Until the user changes something, it shows the deck's page as it is now, a peer's change included.
-function PageSetupForm({ page: stored, canWrite, onPageChange }: PageSetupFormProps) {
-    const [picked, setPicked] = useState<SlidePage | null>(null);
-    const page = picked ?? stored;
-    const size = { width: ptToMm(page.slideWidth), height: ptToMm(page.slideHeight) };
-    const changed = !samePage(page, stored);
-
-    // A side that only moved or stayed keeps its exact pt, which a trip through mm would shift by a float.
-    const sidePt = (mm: number) => {
-        if (mm === size.width) return page.slideWidth;
-        if (mm === size.height) return page.slideHeight;
-        return mmToPt(mm);
-    };
+function PageSetupForm({ page, canWrite, onPageChange }: PageSetupFormProps) {
+    const stored = { width: ptToMm(page.slideWidth), height: ptToMm(page.slideHeight) };
+    const [picked, setPicked] = useState<typeof stored | null>(null);
+    const size = picked ?? stored;
+    // Compared to 0.01 mm, since a paper's size is a float off the same page stored in pt.
+    const changed =
+        cmText(size.width, 3) !== cmText(stored.width, 3) || cmText(size.height, 3) !== cmText(stored.height, 3);
 
     return (
         <FormDialogForm
@@ -60,16 +55,14 @@ function PageSetupForm({ page: stored, canWrite, onPageChange }: PageSetupFormPr
             readOnly={!canWrite}
             onSubmit={() => {
                 if (!isPageSizeInRange(size, MIN_MM, MAX_MM)) return false;
-                if (changed) onPageChange(page);
+                if (changed) onPageChange({ slideWidth: mmToPt(size.width), slideHeight: mmToPt(size.height) });
             }}
         >
             <PageSizeFields
                 label="Slide size"
                 size={size}
-                onSizeChange={({ width, height }) =>
-                    setPicked({ slideWidth: sidePt(width), slideHeight: sidePt(height) })
-                }
-                presets={[...screenShapes(stored), ...POSTER_SIZES, ...PAPER_SIZES]}
+                onSizeChange={setPicked}
+                presets={[...screenShapes(page), ...POSTER_SIZES, ...PAPER_SIZES]}
                 min={MIN_MM}
                 max={MAX_MM}
                 disabled={!canWrite}
@@ -87,11 +80,4 @@ function screenShapes({ slideWidth, slideHeight }: SlidePage) {
         { name: 'Standard 4:3', width, height: (width * 3) / 4 },
         { name: 'Widescreen 16:10', width, height: (width * 10) / 16 },
     ];
-}
-
-// Far less than the 0.01 cm a field steps by, and more than the float a trip through mm adds.
-const SAME_PT = 0.01;
-
-function samePage(a: SlidePage, b: SlidePage): boolean {
-    return Math.abs(a.slideWidth - b.slideWidth) <= SAME_PT && Math.abs(a.slideHeight - b.slideHeight) <= SAME_PT;
 }

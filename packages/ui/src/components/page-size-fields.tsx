@@ -1,8 +1,8 @@
 // The page size part of a Page setup dialog, such as Docs': the orientation, a list of named sizes, and Width and
 // Height in centimeters while the size is Custom. Sizes go in and out in mm. The dialog holds the size and refuses
-// Apply with isPageSizeInRange; the block holds what is typed and shows what is wrong with it.
+// Apply with isPageSizeInRange; the block shows what is wrong with it.
 
-import { cmText, readCm } from '@workspace/lib/docs/eigendoc';
+import { cmText } from '@workspace/lib/docs/eigendoc';
 import { useId, useState } from 'react';
 import { CmInput } from './cm-input';
 import { Field, FieldError, FieldLabel, FieldLegend, FieldSet } from './field';
@@ -33,11 +33,11 @@ const SIDE_FIELDS = [
 
 export function PageSizeFields({ label, size, onSizeChange, presets, min, max, disabled }: PageSizeFieldsProps) {
     // Set once the user picks Custom or types a side, so typing past a preset's exact size doesn't snap to it.
-    const [typed, setTyped] = useState<{ width?: string; height?: string } | null>(null);
+    const [custom, setCustom] = useState(false);
     const id = useId();
 
     const landscape = size.width > size.height;
-    const shown = typed ? CUSTOM : (matchPreset(size, presets)?.name ?? CUSTOM);
+    const shown = custom ? CUSTOM : (matchPreset(size, presets)?.name ?? CUSTOM);
 
     return (
         <div className="flex flex-col gap-6">
@@ -45,10 +45,7 @@ export function PageSizeFields({ label, size, onSizeChange, presets, min, max, d
                 <FieldLegend>Orientation</FieldLegend>
                 <RadioGroup
                     value={landscape ? 'landscape' : 'portrait'}
-                    onValueChange={(value) => {
-                        setTyped(typed && {});
-                        onSizeChange(turned(size, value === 'landscape'));
-                    }}
+                    onValueChange={(value) => onSizeChange(turned(size, value === 'landscape'))}
                     disabled={disabled}
                 >
                     <div className="flex items-center gap-2">
@@ -69,7 +66,7 @@ export function PageSizeFields({ label, size, onSizeChange, presets, min, max, d
                     value={shown}
                     onChange={(name) => {
                         const preset = presets.find((p) => p.name === name);
-                        setTyped(preset ? null : {});
+                        setCustom(!preset);
                         if (preset) onSizeChange(turned(preset, landscape));
                     }}
                     options={[
@@ -89,10 +86,10 @@ export function PageSizeFields({ label, size, onSizeChange, presets, min, max, d
                             <FieldLabel htmlFor={`${id}-${side}`}>{name}</FieldLabel>
                             <CmInput
                                 id={`${id}-${side}`}
-                                value={typed?.[side] ?? sideText(size[side])}
-                                onValueChange={(text) => {
-                                    setTyped({ ...typed, [side]: text });
-                                    onSizeChange({ ...size, [side]: readCm(text) });
+                                mm={size[side]}
+                                onMmChange={(mm) => {
+                                    setCustom(true);
+                                    onSizeChange({ ...size, [side]: mm });
                                 }}
                                 disabled={disabled}
                                 invalid={!isSideInRange(size[side], min, max)}
@@ -122,7 +119,7 @@ const isSideInRange = (mm: number, min: number, max: number) =>
     mm >= min - FLOAT_SLACK_MM && mm <= max + FLOAT_SLACK_MM;
 
 // The preset a page is cut from, either way round. Within 1 mm, because Word stores the page in twips. Of two that
-// match, the later one: Slides lists its screen shapes before the papers.
+// match, the later one, so a caller lists the preferred name last.
 function matchPreset({ width, height }: PageSize, presets: readonly PagePreset[]): PagePreset | undefined {
     const near = (a: number, b: number) => Math.abs(a - b) <= 1;
     return presets.findLast(
@@ -137,5 +134,3 @@ const turned = ({ width, height }: PageSize, landscape: boolean): PageSize =>
 
 const presetLabel = ({ name, width, height }: PagePreset) =>
     `${name} (${(width / 10).toFixed(1)} cm × ${(height / 10).toFixed(1)} cm)`;
-
-const sideText = (mm: number) => (Number.isNaN(mm) ? '' : cmText(mm, 2));

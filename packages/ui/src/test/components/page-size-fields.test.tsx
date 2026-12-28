@@ -2,6 +2,7 @@
 // round. The size goes out in mm, and what the user didn't type keeps its exact stored value.
 import { afterEach, describe, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '../happy-dom';
+import { pickOption, pressTrigger } from '../pointer-press';
 import { renderInDocument } from '../render-in-document';
 
 installHappyDom();
@@ -50,17 +51,8 @@ async function render(initial: Size, disabled?: boolean) {
     ({ unmount } = await renderInDocument(<Host initial={initial} disabled={disabled} />));
 }
 
-const click = (element: Element | undefined) =>
-    act(async () => {
-        if (!(element instanceof HTMLElement)) throw new Error('nothing to click');
-        element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
-        element.click();
-    });
-const options = () => [...document.querySelectorAll('[role="option"]')];
-async function pick(name: string) {
-    await click(field('Slide size'));
-    await click(options().find((option) => option.textContent?.startsWith(name)));
-}
+const click = (element: HTMLElement) => act(async () => element.click());
+const pick = (label: string) => pickOption(field('Slide size'), label);
 
 const leave = (label: string) =>
     act(async () => field(label).dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
@@ -75,8 +67,8 @@ const lastSize = () => onSizeChange.mock.lastCall?.[0];
 
 test('each preset reads in its own order, and Custom comes last', async () => {
     await render({ width: 210, height: 297 });
-    await click(field('Slide size'));
-    expect(options().map((option) => option.textContent)).toEqual([
+    await pressTrigger(field('Slide size'));
+    expect([...document.querySelectorAll('[role="option"]')].map((option) => option.textContent)).toEqual([
         'Widescreen 16:9 (33.9 cm × 19.1 cm)',
         'Standard 4:3 (61.0 cm × 45.7 cm)',
         'Letter (21.6 cm × 27.9 cm)',
@@ -106,10 +98,10 @@ test('a turn swaps the sides, and a preset picked then keeps the orientation', a
     await render({ width: 210, height: 297 });
     await click(field('Landscape'));
     expect(lastSize()).toEqual({ width: 297, height: 210 });
-    await pick('Letter');
+    await pick('Letter (21.6 cm × 27.9 cm)');
     expect(lastSize()).toEqual({ width: 279.4, height: 215.9 });
     await click(field('Portrait'));
-    await pick('Widescreen');
+    await pick('Widescreen 16:9 (33.9 cm × 19.1 cm)');
     expect(lastSize()).toEqual({ width: 190.5, height: 338.67 });
 });
 
@@ -127,7 +119,7 @@ test("Custom keeps the page's size and stays while a paper's exact size is typed
 
     await click(field('Landscape'));
     expect(shown()).toBe('Custom');
-    await pick('A4');
+    await pick('A4 (21.0 cm × 29.7 cm)');
     expect(shown()).toBe('A4 (21.0 cm × 29.7 cm)');
     expect(inputs().length).toBe(0);
 });
@@ -167,6 +159,9 @@ test.each([
     expect(message()).toBe('Width and height must be 2.54 to 142.24 cm.');
     expect(field('Height').getAttribute('aria-invalid')).toBe('true');
     expect(field('Width').getAttribute('aria-invalid')).toBeNull();
+    await leave('Height');
+    expect(typed()).toEqual(['10.00', value]);
+    expect(message()).toBe('Width and height must be 2.54 to 142.24 cm.');
     await type('Height', '142.24');
     expect(message()).toBeUndefined();
 });
