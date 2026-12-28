@@ -8,7 +8,9 @@ import { deleteVersions } from '../../lib/versioning/delete';
 import { listVersions } from '../../lib/versioning/list';
 import { DAY_MS, DEFAULT_RETENTION, HOUR_MS } from '../../lib/versioning/retention';
 import { saveVersion } from '../../lib/versioning/save';
-import { replaceContainerDataDb } from '../../lib/versioning/snapshot';
+import { replaceContainerDataDb, trySnapshotContainerDataDb } from '../../lib/versioning/snapshot';
+import { formatSnapshotTimestamp } from '../../lib/versioning/timestamp';
+import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import { MARKER_DB_CONFIG, readMarkers } from '../backup/backup-test-helpers';
 import {
     createFaultMount,
@@ -107,13 +109,14 @@ describe.each(['local', 'local-key', 's3'] as const)('versions on a %s mount', (
     }
 
     test('an automatic version waits ten minutes after the newest one, and a save by hand never waits', async () => {
-        const { made, editAndClose, saveByHand } = await versionedDoc('gap');
+        const { mount, containerId, made, editAndClose, saveByHand } = await versionedDoc('gap');
         const minute = (n: number) => NINE_O_CLOCK + n * MINUTE_MS;
         await editAndClose(minute(0));
         await editAndClose(minute(5));
         expect(await made()).toEqual([minute(0)]);
 
         await saveByHand(minute(6));
+        expect(await trySnapshotContainerDataDb(mount, containerId, DEFAULT_RETENTION)).toBe('skipped');
         await editAndClose(minute(16) - 1);
         expect(await made()).toEqual([minute(6), minute(0)]);
 
@@ -144,9 +147,11 @@ describe.each(['local', 'local-key', 's3'] as const)('versions on a %s mount', (
     });
 
     test('the new version pushes out no older hour before the next one', async () => {
-        const { made, saveByHand } = await versionedDoc('ranks');
+        const { mount, containerId, made, saveByHand } = await versionedDoc('ranks');
         const hours = Array.from({ length: 24 }, (_, n) => NINE_O_CLOCK - (n + 48) * HOUR_MS);
-        for (const at of hours.toReversed()) await saveByHand(at);
+        const versionsId = await mount.createFolder(containerId, VERSIONS_FOLDER_NAME);
+        for (const at of hours)
+            await mount.touchFile(versionsId, formatSnapshotTimestamp(new Date(at)), 'application/x-sqlite3');
         await saveByHand(NINE_O_CLOCK);
         expect(await made()).toEqual([NINE_O_CLOCK, ...hours]);
         await saveByHand(NINE_O_CLOCK + HOUR_MS);

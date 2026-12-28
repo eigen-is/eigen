@@ -365,9 +365,6 @@ export class CollabDocument {
                     this.scheduleClose();
                     return;
                 }
-                // The version just saved holds the log, so the session needs no final one of the folded state.
-                await this.drive.closeCollabDocument(this.path.mountId, this.path.id, { skipFinalSnapshot: true });
-                return;
             }
         }
         await this.drive.closeCollabDocument(this.path.mountId, this.path.id);

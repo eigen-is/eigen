@@ -13,7 +13,7 @@ Eigen keeps a history of every document, spreadsheet, presentation, board, and d
 
 ## Save a version
 
-Eigen saves versions automatically as you work, at most one every ten minutes. To save one yourself, for example before a big change, click **File** in the toolbar and choose **Save version now**.
+Eigen saves versions automatically as you work. To save one yourself, for example before a big change, click **File** in the toolbar and choose **Save version now**.
 
 ## Restore an earlier version
 
