@@ -36,7 +36,6 @@ The document first stores a temporary name, so a second write must follow. Each 
 - [ ] **A file can stay out of search until its next change** (XS, run): `ContentReindexQueue` missed the fix its twin `UploadQueue` got in e2c0d3f755. Copy the `await null` too, or the queue hangs. Rare, and nothing stored is lost.
 - [ ] **Three copies of "read the size of a closed database" become one** (XS, read): about -15 lines.
 - [ ] **Tests for what guards stored data** (S, each proven by breaking the code): two timed-out uploads of one document may leave the older bytes in the bucket (`storage/upload-queue-chaos.test.ts`, the guard on `orphan.count` in `upload-queue.ts`); a backup that skips an unreadable calendar database passes (`backup/snapshot-modes.test.ts`, one row); the restore's guard against a path in a pending upload's row (`cli/restore.test.ts`, 10 lines); the race in `versioning/restore.test.ts` ([KNOWN-ISSUES.md](KNOWN-ISSUES.md#code-and-tests)), where waiting for the reindex queue before closing the database is the likely fix, though nobody could reproduce it.
-- [ ] **Test the converter of 0.5.2 spreadsheets** (S, proven by breaking the code): 7 of the 12 old condition words, "does not contain", the fill of a highlight and a formula with a dead link have no test. The converter reads right, but a later slip would change people's workbooks without a word. A table and a larger fixture in `packages/lib/src/test/sheets/book-codec.test.ts`, 35 lines.
 
 ## Round 5: Accounts and access
 
