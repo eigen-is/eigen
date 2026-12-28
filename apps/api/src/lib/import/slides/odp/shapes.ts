@@ -11,7 +11,7 @@ import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
 import type { Placed } from '../../../odf/drawing';
-import { placedBox, placedPoint, readArrowhead, readPictureLook } from '../../../odf/drawing';
+import { placedBox, placedPoint, readArrowhead, readPictureLook, textTurn } from '../../../odf/drawing';
 import type { OdfName } from '../../../odf/odf';
 import { odfAttr, odfChild, odfChildren, odfElements, odfName, odfWork, readLength, readShare } from '../../../odf/odf';
 import { readOdfChart } from '../../../odf/odf-chart';
@@ -335,18 +335,6 @@ function readShape(walk: Walk, shape: XmlElement, { box, skewed }: OnSlide, figu
         text: read?.text,
         textBox: turn === 0 ? undefined : turned(box, turn),
     });
-}
-
-// The quarter turns the text takes over its shape's: its writing mode, or the angle a PowerPoint text is turned by.
-function textTurn(shape: XmlElement, chain: StyleChain): number {
-    const mode =
-        chain.property('style:graphic-properties', 'loext:writing-mode') ??
-        chain.property('style:paragraph-properties', 'style:writing-mode') ??
-        '';
-    const geometry = odfChild(shape, 'draw:enhanced-geometry');
-    const angle = Number(geometry && odfAttr(geometry, 'draw:text-rotate-angle')) || 0;
-    const turn = (mode.startsWith('tb') ? 90 : mode.startsWith('bt') ? 270 : 0) - angle;
-    return (((Math.round(turn / 90) * 90) % 360) + 360) % 360;
 }
 
 // ── Frames ──────────────────────────────────────────────────────────────────────────────────────────────────────

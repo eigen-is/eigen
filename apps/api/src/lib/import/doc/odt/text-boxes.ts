@@ -7,7 +7,7 @@ import { readHexColor } from '@workspace/lib/constants/colors';
 import type { Border } from '@workspace/lib/docs/eigendoc';
 import { borderValue, ptToPx, readFigureAttrs, TEXT_BOX_INSET, TEXT_BOX_MIN_SIDE } from '@workspace/lib/docs/eigendoc';
 import type { XmlElement } from '../../../core/xml';
-import { placedBox, readFill, readStroke } from '../../../odf/drawing';
+import { placedBox, readFill, readStroke, textTurn } from '../../../odf/drawing';
 import type { OdfName } from '../../../odf/odf';
 import { odfAttr, odfChild, odfElements, odfName, readLength } from '../../../odf/odf';
 import type { StyleChain } from '../../../odf/styles';
@@ -158,4 +158,4 @@ const isRound = (box: XmlElement) => (readLength(odfAttr(box, 'draw:corner-radiu
 
 const isTurned = (drawing: XmlElement, chain: StyleChain) =>
     Math.round(placedBox(drawing, { width: 0, height: 0 })?.box.angle ?? 0) % 360 !== 0 ||
-    /^(tb|bt)/.test(graphic(chain, 'style:writing-mode') ?? '');
+    textTurn(drawing, chain) !== 0;

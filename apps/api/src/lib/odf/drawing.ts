@@ -7,7 +7,7 @@ import { normalizeAngle, serializeCrop } from '@workspace/lib/vector';
 import { escapeXml } from '@workspace/lib/xml';
 import type { XmlElement } from '../core/xml';
 import type { OdfName } from './odf';
-import { colorAndOpacity, odfAttr, percentOf, pt, readColor, readLength, readShare } from './odf';
+import { colorAndOpacity, odfAttr, odfChild, percentOf, pt, readColor, readLength, readShare } from './odf';
 import type { StylePool } from './style-pool';
 import type { OdfStyles, StyleChain } from './styles';
 
@@ -94,6 +94,19 @@ export function placedBox(drawing: XmlElement, size: Partial<Size> = {}): Placed
         mirrored,
         skewed: Math.abs(a * c + b * d) > MAX_SKEW * along * Math.hypot(c, d),
     };
+}
+
+// The quarter turns the text takes over its drawing's, in degrees with the clock: its writing mode, or the angle a
+// PowerPoint text is turned by.
+export function textTurn(drawing: XmlElement, chain: Lookup): number {
+    const mode =
+        graphic(chain, 'loext:writing-mode', 'style:writing-mode') ??
+        chain.property('style:paragraph-properties', 'style:writing-mode') ??
+        '';
+    const geometry = odfChild(drawing, 'draw:enhanced-geometry');
+    const angle = Number(geometry && odfAttr(geometry, 'draw:text-rotate-angle')) || 0;
+    const turn = (mode.startsWith('tb') ? 90 : mode.startsWith('bt') ? 270 : 0) - angle;
+    return normalizeAngle(Math.round(turn / 90) * 90);
 }
 
 // A point of the drawing, such as the end of a line, where its transform puts it.

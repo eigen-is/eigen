@@ -159,6 +159,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 ### drawing.ts
 
 - `placedBox(drawing, size?): Placed | undefined`: the box in points, its angle with the clock, and whether its transform mirrors or skews it. None without a size. `placedPoint(drawing, point)` puts a line's end through the same transform.
+- `textTurn(drawing, chain): number`: the quarter turns its text takes over the drawing's own, by a writing mode or an angle.
 - `boxAttributes(box): string`: the attributes that place it, with a transform only for one that is turned.
 - `readClip(value, natural): ImageCrop | undefined` and `clipAttribute(crop, natural): string`: a crop as shares of the picture and as `fo:clip`, `natural` being `naturalSize` of the picture's bytes.
 - `readPictureLook(chain, placed, natural): PictureLook` and `pictureLook(picture, crop, natural)`: the turn, the mirror and the crop of a picture, from a frame's style and transform and as what the frame states. A picture upside down is half a turn of one mirrored across, the one way LibreOffice mirrors.

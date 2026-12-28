@@ -343,6 +343,13 @@ describe('text boxes', () => {
             false,
         ],
         ['a star', custom('star5'), 'draw:stroke="none"', { height: 48 }, true],
+        [
+            'a shape whose text is turned by an angle of its own',
+            custom('ooxml-rect" draw:text-rotate-angle="-270'),
+            'draw:stroke="none"',
+            { height: 48 },
+            true,
+        ],
     ])('%s', (_name, content, properties, expected, simplified) => {
         const element = content.includes('enhanced') ? 'custom-shape' : 'frame';
         const attributes = 'draw:style-name="S" svg:width="2in" svg:height="0.5in"';
@@ -369,6 +376,7 @@ describe('text boxes', () => {
     test.each([
         ['turned', 'draw:transform="rotate (0.5)"', '', FRAME],
         ['with its text turned', '', 'style:writing-mode="tb-rl"', FRAME],
+        ["with its text turned in LibreOffice's own way", '', 'loext:writing-mode="bt-lr"', FRAME],
         [
             'that hands its text on',
             '',
