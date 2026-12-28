@@ -24,6 +24,10 @@ async function resolverWithoutMediaFolder() {
     ));
 }
 
+test('two images that wait on an upload at once have names of their own', () => {
+    expect(pendingMediaName()).not.toBe(pendingMediaName());
+});
+
 describe('isMediaMissing', () => {
     test('a document with no media folder reads every stored name missing', async () => {
         const { latest, unmount } = await resolverWithoutMediaFolder();

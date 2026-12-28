@@ -8,7 +8,7 @@ import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { useUnreadCommentChatNames } from '@workspace/lib/chat';
 import { getIdArray, getItemMapRoot, useYjsUndoHotkeys } from '@workspace/lib/collab';
 import { matchesCommentFilter, useCommentFilter } from '@workspace/lib/comments';
-import { DRAG_THRESHOLD_PX, TOUCH_DRAG_DELAY_MS } from '@workspace/lib/constants/drag';
+import { MOUSE_DRAG, TOUCH_DRAG } from '@workspace/lib/constants/drag';
 import { useRecordHistory } from '@workspace/lib/drive';
 import { useDocCommentSearchHalf } from '@workspace/lib/search';
 import type { AttachmentDraft } from '@workspace/lib/types/chat';
@@ -56,9 +56,6 @@ import { useStickiesDocSearch } from './hooks/use-stickies-doc-search';
 import { useCardPresence, useStickiesPresence } from './hooks/use-stickies-presence';
 import { Toolbar } from './toolbar';
 
-// dnd-kit draws every card again when it gets new sensors, so what they are made of stays the same.
-const MOUSE_DRAG = { activationConstraint: { distance: DRAG_THRESHOLD_PX } };
-const TOUCH_DRAG = { activationConstraint: { delay: TOUCH_DRAG_DELAY_MS, tolerance: DRAG_THRESHOLD_PX } };
 const NO_SENSORS: never[] = [];
 
 type StickiesBoardProps = {

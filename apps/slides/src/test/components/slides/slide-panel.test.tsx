@@ -19,16 +19,18 @@ const deck = (size: SlideSize): VectorFrame[] =>
     ['f1', 'f2'].map((id, i) => ({ id, index: `a${i}`, name: '', ...SLIDE_SIZES[size], background: '', notes: '' }));
 
 let lifted: string[] = [];
+let moves: { id: string; afterId: string | null }[] = [];
 let unmount = async () => {};
 afterEach(async () => {
     await unmount();
     lifted = [];
+    moves = [];
 });
 
 // The editor owns the drag and the slide menu, which a reader doesn't get. This harness owns them the same way, and its
 // menu says which slide it is for.
 function Rail({ frames, canEdit }: { frames: VectorFrame[]; canEdit: boolean }) {
-    const dnd = useSlideDnd({ frames, moveFrame: () => {} });
+    const dnd = useSlideDnd({ frames, moveFrame: (id, afterId) => moves.push({ id, afterId }) });
     const slideMenu = useContextMenu<string>();
     return createElement(
         'div',
@@ -106,6 +108,17 @@ test("a reader's rail picks up no slide, so their deck keeps its order", async (
     expect(await dragOverlayRatio('16:9', false)).toBe('');
 });
 
+test('a mouse that drags a slide away and back opens no menu', async () => {
+    const { second } = await renderRail();
+    await mouse('mousedown', second, 10);
+    await mouse('mousemove', document, 40);
+    expect(lifted).toEqual(['f2']);
+    await mouse('mousemove', document, 10);
+    await mouse('mouseup', document, 10);
+    await waitUntil(() => overlay() === null, 'the drop');
+    expect(menuText()).toBe('no menu');
+});
+
 describe('a finger on the slide rail', () => {
     test('a swipe lifts no slide', async () => {
         const { first, second } = await renderRail();
@@ -126,12 +139,16 @@ describe('a finger on the slide rail', () => {
         expect(menuText()).toBe('f2');
     });
 
-    test('a held slide let go elsewhere opens no menu', async () => {
-        const { second } = await renderRail();
-        await hold(second);
-        await finger('move', second, 80);
-        await finger('end', second, 80);
+    test('a held slide let go on another one moves there and opens no menu', async () => {
+        const { first, second } = await renderRail();
+        // happy-dom lays nothing out, and the drop goes to the slide whose middle is nearest.
+        first.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100);
+        second.getBoundingClientRect = () => new DOMRect(0, 100, 100, 100);
+        await hold(first);
+        await finger('move', first, 160);
+        await finger('end', first, 160);
         await waitUntil(() => overlay() === null, 'the drop');
+        expect(moves).toEqual([{ id: 'f1', afterId: 'f2' }]);
         expect(menuText()).toBe('no menu');
     });
 

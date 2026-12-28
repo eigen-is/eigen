@@ -7,7 +7,7 @@ import { closestCenter, DndContext, DragOverlay, MouseSensor, TouchSensor, useSe
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS, getEventCoordinates } from '@dnd-kit/utilities';
 import { getBackgroundStyle } from '@workspace/lib/background';
-import { DRAG_THRESHOLD_PX, TOUCH_DRAG_DELAY_MS } from '@workspace/lib/constants/drag';
+import { DRAG_THRESHOLD_PX, MOUSE_DRAG, TOUCH_DRAG } from '@workspace/lib/constants/drag';
 import { useMediaResolver } from '@workspace/lib/drive';
 import type { VectorElement, VectorFrame } from '@workspace/lib/vector';
 import { parseBackgroundFill } from '@workspace/lib/vector';
@@ -17,9 +17,6 @@ import { useMemo } from 'react';
 
 // A stable empty list, so a slide with no elements does not hand the thumbnail's memo a fresh array.
 const EMPTY_ELEMENTS: VectorElement[] = [];
-// dnd-kit draws every slide again when it gets new sensors, so what they are made of stays the same.
-const MOUSE_DRAG = { activationConstraint: { distance: DRAG_THRESHOLD_PX } };
-const TOUCH_DRAG = { activationConstraint: { delay: TOUCH_DRAG_DELAY_MS, tolerance: DRAG_THRESHOLD_PX } };
 
 // A swipe on the deck can page past the strip's visible part. A ref only the current slide's row holds
 // runs each time another row becomes current, so the strip follows the deck.

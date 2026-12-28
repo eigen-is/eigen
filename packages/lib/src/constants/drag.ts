@@ -6,4 +6,8 @@
 export const DRAG_THRESHOLD_PX = 5;
 
 // A finger that moves before this hold scrolls instead of dragging.
-export const TOUCH_DRAG_DELAY_MS = 250;
+const TOUCH_DRAG_DELAY_MS = 250;
+
+// dnd-kit draws every item of a list again when it gets new sensors, so what they are made of stays the same.
+export const MOUSE_DRAG = { activationConstraint: { distance: DRAG_THRESHOLD_PX } };
+export const TOUCH_DRAG = { activationConstraint: { delay: TOUCH_DRAG_DELAY_MS, tolerance: DRAG_THRESHOLD_PX } };

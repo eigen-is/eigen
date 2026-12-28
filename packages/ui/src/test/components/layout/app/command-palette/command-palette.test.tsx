@@ -77,8 +77,8 @@ async function mountPalette() {
     return { list, ran, settle, unmount };
 }
 
-// A Russian keyboard types л on the key of the K.
-test.each(['k', 'K', 'л'])('Mod+K opens the palette from a text field when the key types %s', async (key) => {
+// A text field on a page with the palette's shortcut.
+async function mountField() {
     function Host() {
         usePaletteShortcuts();
         return createElement('input', { 'data-open': useCommandPalette().open });
@@ -87,15 +87,28 @@ test.each(['k', 'K', 'л'])('Mod+K opens the palette from a text field when the 
         createElement(CommandPaletteProvider, null, createElement(Host)),
     );
     const input = container.querySelector('input');
-    const press = () =>
+    const press = (key: string, shiftKey = false) =>
         act(async () => {
-            const init = { ...MOD, key, code: 'KeyK', bubbles: true, cancelable: true };
+            const init = { ...MOD, key, shiftKey, code: 'KeyK', bubbles: true, cancelable: true };
             input?.dispatchEvent(new KeyboardEvent('keydown', init));
         });
-    await press();
-    expect(input?.dataset['open']).toBe('true');
-    await press();
-    expect(input?.dataset['open']).toBe('false');
+    return { open: () => input?.dataset['open'], press, unmount };
+}
+
+// A Russian keyboard types л on the key of the K.
+test.each(['k', 'K', 'л'])('Mod+K opens the palette from a text field when the key types %s', async (key) => {
+    const { open, press, unmount } = await mountField();
+    await press(key);
+    expect(open()).toBe('true');
+    await press(key);
+    expect(open()).toBe('false');
+    await unmount();
+});
+
+test('Shift+Mod+K does nothing', async () => {
+    const { open, press, unmount } = await mountField();
+    await press('K', true);
+    expect(open()).toBe('false');
     await unmount();
 });
 

@@ -7,7 +7,7 @@ import { DELETE_HOTKEY } from '@workspace/lib/constants/hotkeys';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveAction, DriveActionId } from '@workspace/lib/types/drive-actions';
 import { Trash2 } from 'lucide-react';
-import type { DragEvent, KeyboardEvent } from 'react';
+import type { DragEvent } from 'react';
 import type { DriveActionRunner } from '../../../components/drive/drive-action-runner';
 import type { UseListSelectionReturn } from '../../../hooks/use-list-selection';
 import { drivePath } from '../../drive-path';
@@ -80,20 +80,21 @@ function render(actions: DriveActionRunner) {
     return seen.controller;
 }
 
-test('Delete and Backspace run the row that shows the delete key, even after another destructive row', () => {
+test('Delete and Backspace run the row that shows the delete key, even after another destructive row', async () => {
     for (const key of ['Delete', 'Backspace']) {
         const { actions, ran } = runner([destructive('rename'), { ...destructive('trash'), shortcut: DELETE_HOTKEY }]);
-        // The key is pressed on the list itself, which the hook checks before it acts.
-        const list = document.createElement('div');
-        render(actions).handleKeyDown({
-            key,
-            target: list,
-            currentTarget: list,
-            nativeEvent: new KeyboardEvent('keydown', { key }),
-            preventDefault: () => {},
-            stopPropagation: () => {},
-        } as unknown as KeyboardEvent<HTMLElement>);
+        function Listing() {
+            const containerRef = useRef<HTMLDivElement>(null);
+            const { handleKeyDown } = useDriveItemController({ items: [folder], containerRef, selection, actions });
+            return createElement('div', { ref: containerRef, tabIndex: 0, onKeyDown: handleKeyDown });
+        }
+        const { container, unmount } = await renderInDocument(createElement(Listing));
+        const list = container.querySelector('[tabindex]');
+        await act(async () => {
+            list?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        });
         expect(ran).toEqual(['trash']);
+        await unmount();
     }
 });
 
