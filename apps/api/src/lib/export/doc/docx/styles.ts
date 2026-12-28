@@ -14,6 +14,7 @@ import {
     cssPt,
     HEADING_LOOKS,
     halfPoints,
+    INNER_MARGINS,
     LINK_LOOK,
     normalTextLook,
     noteTextLook,
@@ -239,9 +240,7 @@ export function styleDefinitions(
                 pBdr: { left: QUOTE_LOOK.border },
                 spacing: {
                     ...before,
-                    after: twips(
-                        cssPt(boxSide(proseValue('.eigen-prose blockquote p', 'margin'), 'bottom'), BODY.sizePt),
-                    ),
+                    after: INNER_MARGINS.blockquote,
                 },
                 ind: { left: QUOTE_LOOK.indent },
             },

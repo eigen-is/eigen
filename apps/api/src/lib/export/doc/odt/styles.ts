@@ -6,14 +6,13 @@ import type { Border, NormalStyle, TitleType } from '@workspace/lib/docs/eigendo
 import { pxToPt, twipsToPt } from '@workspace/lib/docs/eigendoc';
 import { codeBlockStyleName } from '../../../document/code-block';
 import {
-    BODY,
-    boxSide,
     CAPTION_LOOK,
     CODE_BLOCK_LOOK,
     CODE_BLOCK_STYLE,
     CODE_LOOK,
     cssPt,
     HEADING_LOOKS,
+    INNER_MARGINS,
     LINK_LOOK,
     nodeLook,
     normalTextLook,
@@ -211,8 +210,6 @@ function displayStyle({ type, level }: Kind, normal: NormalStyle): NamedStyle | 
     };
 }
 
-const QUOTE_AFTER = twips(cssPt(boxSide(proseValue('.eigen-prose blockquote p', 'margin'), 'bottom'), BODY.sizePt));
-
 // OpenDocument has no quote around a heading or another quote, so a deeper one and any other block in one have styles of
 // their own, which the reader knows by name. Code keeps its box there, and a rule its line, without the bar, and a
 // spacer shows nothing.
@@ -221,7 +218,7 @@ function quoteStyle(depth: number, kind: Kind, normal: NormalStyle): NamedStyle 
     const bar = { left: depth * QUOTE_LOOK.indent, bar: true } as const;
     const text = { color: `#${QUOTE_LOOK.color}`, italic: QUOTE_LOOK.italic };
     const own = ownStyle(kind, normal);
-    if (!own) return { name, parent: 'Standard', look: { before: 0, after: QUOTE_AFTER, ...bar }, text };
+    if (!own) return { name, parent: 'Standard', look: { before: 0, after: INNER_MARGINS.blockquote, ...bar }, text };
     const { box, rule, left = 0, right } = own.look;
     return {
         ...own,

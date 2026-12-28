@@ -6,7 +6,14 @@ import type { JSONContent } from '@tiptap/core';
 import type { FigureLayout } from '@workspace/lib/docs/eigendoc';
 import { figurePlacement, isFigureFrameNode, readFigureFrameAttrs, twipsToPt } from '@workspace/lib/docs/eigendoc';
 import { readIntIn } from '@workspace/lib/guards';
-import { BLOCK_MARGINS, CHECKBOX_GLYPHS, LIST_LEVEL, proseTwips, untypedListType } from '../../../document/looks';
+import {
+    BLOCK_MARGINS,
+    CHECKBOX_GLYPHS,
+    INNER_MARGINS,
+    LIST_LEVEL,
+    proseTwips,
+    untypedListType,
+} from '../../../document/looks';
 import { NUMBER_FORMATS, pt } from '../../../odf/odf';
 import type { Block, Context } from './paragraphs';
 import { blocksOf, flowXml } from './paragraphs';
@@ -18,8 +25,6 @@ const LEVELS = 10;
 
 // Below a numbered list that another one follows.
 const RUNS_ON = proseTwips('.eigen-prose ol:has(+ ol)', 'margin-bottom');
-const ITEM_AFTER = proseTwips('.eigen-prose li', 'margin-bottom');
-const TASK_AFTER = proseTwips('.eigen-prose ul[data-type="taskList"] li', 'margin-bottom');
 
 export function listOf(node: JSONContent, context: Context): Block[] {
     const { list: outer, indent, numbered, closing, next } = context;
@@ -36,7 +41,7 @@ export function listOf(node: JSONContent, context: Context): Block[] {
         indent: text,
         list: { level, text },
         numbered: numbered + (ordered ? 1 : 0),
-        after: tasks ? TASK_AFTER : ITEM_AFTER,
+        after: INNER_MARGINS[tasks ? 'taskItem' : 'listItem'],
     };
     // Only an outermost list has a margin of its own.
     const margin = ordered && next === 'orderedList' ? RUNS_ON : BLOCK_MARGINS[ordered ? 'ol' : 'ul'];

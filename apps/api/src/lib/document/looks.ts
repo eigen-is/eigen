@@ -306,9 +306,16 @@ export const TABLE_MARGIN = twips(cssPt(boxSide(proseValue('.eigen-prose table',
 // In twips: the margin the writer gives an outermost list's and a quote's last block, and to a table that ends one, so
 // the block after it.
 export const BLOCK_MARGINS = {
-    ul: twips(cssPt(proseValue('.eigen-prose ul', 'margin-bottom'), BODY.sizePt)),
-    ol: twips(cssPt(proseValue('.eigen-prose ol', 'margin-bottom'), BODY.sizePt)),
-    blockquote: twips(cssPt(proseValue('.eigen-prose blockquote', 'margin-bottom'), BODY.sizePt)),
+    ul: proseTwips('.eigen-prose ul', 'margin-bottom'),
+    ol: proseTwips('.eigen-prose ol', 'margin-bottom'),
+    blockquote: proseTwips('.eigen-prose blockquote', 'margin-bottom'),
+};
+
+// In twips: the space below each paragraph in one.
+export const INNER_MARGINS = {
+    listItem: proseTwips('.eigen-prose li', 'margin-bottom'),
+    taskItem: proseTwips('.eigen-prose ul[data-type="taskList"] li', 'margin-bottom'),
+    blockquote: twips(cssPt(boxSide(proseValue('.eigen-prose blockquote p', 'margin'), 'bottom'), BODY.sizePt)),
 };
 
 // In twips: the indent a list level adds to the text of its items.
