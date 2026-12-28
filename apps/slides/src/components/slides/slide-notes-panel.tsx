@@ -18,7 +18,7 @@ export function SlideNotesPanel({ frame, updateFrame }: SlideNotesPanelProps) {
     const titleId = useId();
     return (
         <PropertySection title="Speaker notes" titleId={titleId}>
-            {/* A rail click may not blur the field, so each slide has a field of its own and no text crosses over. */}
+            {/* A peer can delete the slide under the caret, so each slide has a field of its own and no text crosses over. */}
             <NotesField
                 key={frame.id}
                 notes={frame.notes}
@@ -79,7 +79,7 @@ function NotesField({ notes, onChange, labelledBy }: NotesFieldProps) {
                 placeholder="Add speaker notes"
                 proseStyle={false}
                 className="px-2 py-1.5 text-xs break-words"
-                containerClassName="relative flex flex-col min-h-24 max-h-64 overflow-y-auto rounded-md border bg-background"
+                containerClassName="relative flex flex-col min-h-24 max-h-64 overflow-y-auto rounded-md border border-input bg-background shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50"
                 // The panel's scroller would clip it.
                 toolbarParent={document.body}
             />
