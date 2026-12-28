@@ -106,7 +106,8 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
             const columns = readColumns(table, looks);
             const frames: ObjectFrame[] = [];
             const shapes = odfChild(table, 'table:shapes');
-            if (shapes) readFrames(shapes, losses.lost, (frame) => frames.push({ frame, row: 0, column: 0 }));
+            if (shapes)
+                readFrames(shapes, { styles, lost: losses.lost }, (frame) => frames.push({ frame, row: 0, column: 0 }));
             const { formula, key, ...keys } = formulaKeys(findSheet, inlineOn(written[index]));
             const isListed = formatLists(table).length > 0;
             const grid = readGrid(rowsOf(table, content), {
