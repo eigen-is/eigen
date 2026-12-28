@@ -354,6 +354,17 @@ test('typing during a save keeps the file unsaved, so leaving still asks', async
     expect(asking()).toBe(true);
 });
 
+test('Mod+S while a save is in flight sends nothing, so your own save never meets a conflict with itself', async () => {
+    const editor = await openEditor();
+    const release = holdSaves();
+    await editor.type();
+    await editor.pressModS();
+    await editor.type('even ');
+    await editor.pressModS();
+    expect(server.sent.map(({ content }) => content)).toEqual(['more first draft']);
+    await release();
+});
+
 test('leaving while a save is in flight asks, since that save may still fail', async () => {
     const editor = await openEditor();
     const release = holdSaves();
