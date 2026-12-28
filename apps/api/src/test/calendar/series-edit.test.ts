@@ -497,7 +497,7 @@ describe('A rule kept on a series that moves to another day', () => {
         // 18 November 2026 is the third Wednesday.
         expect(saved.startTime).toEqual(new Date('2026-11-18T15:00:00Z'));
         // The second Monday of March is the 8th, nine days before the third Wednesday, and still the last month.
-        expect(saved.rrule).toBe('FREQ=MONTHLY;BYDAY=+3WE;UNTIL=20270318T035959Z');
+        expect(saved.rrule).toBe('FREQ=MONTHLY;BYDAY=+3WE;UNTIL=20270401T035959Z');
         expect(await shown(o)).toEqual(['01-20T15:00 Weekly', '02-17T15:00 Weekly', '03-17T14:00 Weekly']);
     });
 

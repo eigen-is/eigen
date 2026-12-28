@@ -110,31 +110,37 @@ describe('shiftRRuleDays', () => {
     });
 
     // How far a counted weekday moves differs by month, from the second Monday to the third Wednesday 2 days in December
-    // 2026 and 9 in April 2027, so the last date is the new rule's own date in the last month.
+    // 2026 and 9 in April 2027. The new rule names one day a month, so the end only says which month is the last.
     const day = (iso: string) => at(`${iso}T00:00:00Z`, null, true);
     const inAmsterdam = (iso: string) => at(`${iso}T09:00:00Z`);
     test.each([
         [
             'timed, across a clock change',
-            ['+2MO;UNTIL=20270412T215959Z', '+3WE;UNTIL=20270421T215959Z'],
+            ['+2MO;UNTIL=20270412T215959Z', '+3WE;UNTIL=20270430T215959Z'],
             [inAmsterdam('2026-12-14'), inAmsterdam('2026-12-16')],
             ['2027-04-12', '2027-04-21'],
         ],
         [
             'all-day',
-            ['+2MO;UNTIL=20270412', '+3WE;UNTIL=20270421'],
+            ['+2MO;UNTIL=20270412', '+3WE;UNTIL=20270430'],
             [day('2026-12-14'), day('2026-12-16')],
             ['2027-04-12', '2027-04-21'],
         ],
         [
             'every other month',
-            ['+2MO;INTERVAL=2;UNTIL=20270412', '+3WE;INTERVAL=2;UNTIL=20270421'],
+            ['+2MO;INTERVAL=2;UNTIL=20270412', '+3WE;INTERVAL=2;UNTIL=20270430'],
             [day('2026-12-14'), day('2026-12-16')],
             ['2027-04-12', '2027-04-21'],
         ],
         [
+            'an end on 31 December, which stays',
+            ['+2MO;UNTIL=20271231', '+3WE;UNTIL=20271231'],
+            [day('2026-12-14'), day('2026-12-16')],
+            ['2027-12-13', '2027-12-15'],
+        ],
+        [
             "an UNTIL before that month's date",
-            ['+3WE;UNTIL=20270414', '+2MO;UNTIL=20270411'],
+            ['+3WE;UNTIL=20270414', '+2MO;UNTIL=20270331'],
             [day('2026-12-16'), day('2026-12-14')],
             ['2027-03-17', '2027-03-08'],
         ],
@@ -146,7 +152,7 @@ describe('shiftRRuleDays', () => {
         ],
         [
             'into the next month',
-            ['-1FR;UNTIL=20270326', '+1MO;UNTIL=20270405'],
+            ['-1FR;UNTIL=20270326', '+1MO;UNTIL=20270430'],
             [day('2026-10-30'), day('2026-11-02')],
             ['2027-03-26', '2027-04-05'],
         ],
@@ -158,14 +164,14 @@ describe('shiftRRuleDays', () => {
         ],
         [
             'from a fifth weekday from the end, which June lacks',
-            ['-5MO;UNTIL=20270620', '-4MO;UNTIL=20270606'],
+            ['-5MO;UNTIL=20270620', '-4MO;UNTIL=20270531'],
             [day('2027-03-01'), day('2027-03-08')],
             ['2027-05-03', '2027-05-10'],
         ],
         [
-            'an UNTIL past the last year',
-            ['-1FR;UNTIL=99991231', '+1MO;UNTIL=22000101'],
-            [day('2026-10-30'), day('2026-11-02')],
+            'an UNTIL that is in the year 10000 in Amsterdam',
+            ['-1FR;UNTIL=99991231T235959Z', '+1MO;UNTIL=22000101T000000Z'],
+            [at('2026-10-29T23:30:00Z'), at('2026-11-01T23:30:00Z')],
             ['2199-12-27', '2199-12-02'],
         ],
     ])('a monthly weekday that moves ends in the month it ended in: %s', (_, [was, moved], [from, to], last) => {

@@ -220,18 +220,15 @@ export function shiftRRuleDays(
     if (!counted || lastDay.getTime() > MAX_RECURRENCE_START) {
         return endBefore(options, daysAfter(lastDay, daysAlong(rrule, fromDay, offset) + 1), after);
     }
-    // How far a counted weekday moves differs by month, so the end follows the new rule's date in the last month. A
-    // month without that date, such as a fifth Monday, still holds the end.
+    // How far a counted weekday moves differs by month. It names at most one day a month, so the end need only say
+    // whether the last month is in.
     const months =
         (toDay.getUTCFullYear() - fromDay.getUTCFullYear()) * 12 + toDay.getUTCMonth() - fromDay.getUTCMonth();
     const monthStart = (later: number) =>
         new Date(Date.UTC(lastDay.getUTCFullYear(), lastDay.getUTCMonth() + later, 1));
     const oldDate = firstRepeatDay(rrule, occurrenceDateToString(monthStart(0)));
-    const newDate = firstRepeatDay(ruleText(options, after.allDay), occurrenceDateToString(monthStart(months)));
     const isKept = !!oldDate && Date.parse(oldDate) <= lastDay.getTime();
-    const nextMonth = monthStart(months + 1);
-    const inMonth = newDate && new Date(newDate) < nextMonth;
-    return endBefore(options, inMonth ? daysAfter(new Date(newDate), isKept ? 1 : 0) : nextMonth, after);
+    return endBefore(options, monthStart(months + (isKept ? 1 : 0)), after);
 }
 
 // The UTC midnight some days after the day a wall-clock time falls on.
