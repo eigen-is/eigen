@@ -36,8 +36,8 @@ export function importToSlidesUpdate(
             // A Convert's or a replace's deck takes the page. On an inserting Import… it is the open deck's own, and the
             // insert leaves that deck's meta alone.
             const meta = doc.getMap('meta');
-            meta.set('slideSize', page.slideSize);
             meta.set('slideWidth', page.slideWidth);
+            meta.set('slideHeight', page.slideHeight);
             const frameKeys = generateNKeysBetween(null, null, slides.length);
             const elementKeys = generateNKeysBetween(
                 null,

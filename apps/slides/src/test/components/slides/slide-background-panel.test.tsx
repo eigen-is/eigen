@@ -2,7 +2,7 @@
 // following slides or to every slide in one write, so one press is one undo step.
 import { afterEach, expect, mock, test } from 'bun:test';
 import type { VectorFrame } from '@workspace/lib/vector';
-import { SLIDE_SIZES } from '@workspace/lib/vector';
+import { DEFAULT_SCENE_META, slideExtent } from '@workspace/lib/vector';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -15,7 +15,7 @@ const deck: VectorFrame[] = ['a', 'b', 'c'].map((id, i) => ({
     id,
     index: `a${i}`,
     name: '',
-    ...SLIDE_SIZES['16:9'],
+    ...slideExtent(DEFAULT_SCENE_META),
     background: '',
     notes: '',
 }));

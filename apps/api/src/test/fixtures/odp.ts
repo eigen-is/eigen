@@ -1,6 +1,6 @@
 import { ODP_MIME } from '@workspace/lib/constants/mime';
 import type { BackgroundFill } from '@workspace/lib/types/background';
-import type { NewVectorElement, VectorElement } from '@workspace/lib/vector';
+import type { NewVectorElement, SlidePage, VectorElement } from '@workspace/lib/vector';
 import {
     elementsInFrame,
     generateNKeysBetween,
@@ -90,11 +90,11 @@ export const p = (text: string, attributes = '') => `<text:p ${attributes}>${tex
 export function writtenDeck(
     slides: NewVectorElement[][],
     media: PackageMedia[] = [],
-    slideWidth?: number,
+    page: Partial<SlidePage> = {},
     frames: { name?: string; background?: BackgroundFill; notes?: string }[] = [],
 ): { odp: Uint8Array; lost: TransformWarning[]; stored: VectorElement[][] } {
     const doc = new Y.Doc();
-    if (slideWidth !== undefined) doc.getMap('meta').set('slideWidth', slideWidth);
+    for (const [key, value] of Object.entries(page)) doc.getMap('meta').set(key, value);
     const order = generateNKeysBetween(null, null, slides.length);
     for (const [slide, elements] of slides.entries()) {
         const frameId = `f${slide}`;

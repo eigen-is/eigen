@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { VectorFrame } from '@workspace/lib/vector';
-import { SLIDE_SIZES } from '@workspace/lib/vector';
+import { DEFAULT_SCENE_META, slideExtent } from '@workspace/lib/vector';
 import { targetFrameIds } from '../../../components/slides/apply-to';
 
 function frames(...ids: string[]): VectorFrame[] {
@@ -8,7 +8,7 @@ function frames(...ids: string[]): VectorFrame[] {
         id,
         index: `a${i}`,
         name: '',
-        ...SLIDE_SIZES['16:9'],
+        ...slideExtent(DEFAULT_SCENE_META),
         background: '',
         notes: '',
     }));

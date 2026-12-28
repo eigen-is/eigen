@@ -4,7 +4,7 @@
 import { DOCUMENT_FONT } from '@workspace/lib/constants/fonts';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
 import type { VectorScene } from '@workspace/lib/vector';
-import { elementsInFrame, SLIDE_SIZES, slidePxToPt } from '@workspace/lib/vector';
+import { elementsInFrame, slideExtent, slidePxToPt } from '@workspace/lib/vector';
 import { ApiError } from '../../../core/errors';
 import { THEME_TYPE, themeXml } from '../../../ooxml/drawingml';
 import { A_NS, EMU_PER_POINT, R_NS } from '../../../ooxml/ooxml';
@@ -13,8 +13,7 @@ import { partRelationships, relationshipsXml, writePackage } from '../../../ooxm
 import {
     PML,
     PRESENTATION_TYPE,
-    SCREEN_SLIDE_TYPES,
-    SCREEN_SLIDE_WIDTH,
+    SCREEN_SLIDES,
     SLIDE_LAYOUT_TYPE,
     SLIDE_MASTER_TYPE,
     SLIDE_TYPE,
@@ -31,11 +30,11 @@ import { LAYOUT_XML, MASTER_XML, NAMESPACES, slideXml } from './package';
 // its PNG).
 export function writePptx(scene: VectorScene, { title, media, lost }: WriteOptions): Uint8Array {
     if (scene.frames.length === 0) throw new ApiError(400, 'The deck is empty');
-    // The deck's own physical size: its width, and its slide size's height at the deck's pt per px.
-    const { slideSize, slideWidth } = scene.meta;
+    const { slideWidth, slideHeight } = scene.meta;
     const cx = Math.round(slideWidth * EMU_PER_POINT);
-    const cy = Math.round(slidePxToPt(SLIDE_SIZES[slideSize].height, slideWidth) * EMU_PER_POINT);
-    const type = slideWidth === SCREEN_SLIDE_WIDTH ? ` type="${SCREEN_SLIDE_TYPES[slideSize]}"` : '';
+    const cy = Math.round(slideHeight * EMU_PER_POINT);
+    const screen = SCREEN_SLIDES.find((slide) => slide.cx === cx && slide.cy === cy);
+    const type = screen ? ` type="${screen.type}"` : '';
     const deck: Deck = {
         scale: slidePxToPt(1, slideWidth) * EMU_PER_POINT,
         slideWidth,
@@ -58,7 +57,7 @@ export function writePptx(scene: VectorScene, { title, media, lost }: WriteOptio
         .join('');
     presentation.relate('theme', 'theme/theme1.xml');
     for (const type of ['presProps', 'viewProps', 'tableStyles']) presentation.relate(type, `${type}.xml`);
-    const notes = notesParts(scene.frames, SLIDE_SIZES[slideSize], deck);
+    const notes = notesParts(scene.frames, slideExtent(scene.meta), deck);
     const notesMaster =
         notes.length > 0
             ? `<p:notesMasterIdLst><p:notesMasterId r:id="${presentation.relate('notesMaster', 'notesMasters/notesMaster1.xml')}"/></p:notesMasterIdLst>`

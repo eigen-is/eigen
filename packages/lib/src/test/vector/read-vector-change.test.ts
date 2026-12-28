@@ -160,11 +160,11 @@ describe('readVectorChange', () => {
             },
         ],
         [
-            'new notes and a new slide size in one change',
+            'new notes and a new page in one change',
             (doc) =>
                 doc.transact(() => {
                     setFrame(doc, 'f1', { notes: '<p>said</p>' });
-                    doc.getMap('meta').set('slideSize', '4:3');
+                    doc.getMap('meta').set('slideHeight', 720);
                 }),
         ],
         [

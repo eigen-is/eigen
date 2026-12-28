@@ -16,8 +16,8 @@ import { textBodyXml } from './text';
 // The notes page, A4-like and upright, in EMU.
 export const NOTES_PAGE = { cx: 6_858_000, cy: 9_144_000 };
 
-// `slideSize` is the deck's, whose shape the slide's picture on the page takes.
-export function notesParts(frames: VectorFrame[], slideSize: Extent, deck: Deck): PackagePart[] {
+// `slide` is the size of the deck's frames, whose shape the slide's picture on the page takes.
+export function notesParts(frames: VectorFrame[], slide: Extent, deck: Deck): PackagePart[] {
     const pages = frames.flatMap(({ notes }, i): PackagePart[] => {
         if (!notes) return [];
         const part = partRelationships();
@@ -32,7 +32,7 @@ export function notesParts(frames: VectorFrame[], slideSize: Extent, deck: Deck)
     });
     if (pages.length === 0) return [];
     return [
-        ['ppt/notesMasters/notesMaster1.xml', notesMasterXml(slideSize), NOTES_MASTER_TYPE],
+        ['ppt/notesMasters/notesMaster1.xml', notesMasterXml(slide), NOTES_MASTER_TYPE],
         [
             'ppt/notesMasters/_rels/notesMaster1.xml.rels',
             relationshipsXml([{ type: `${R_NS}/theme`, target: '../theme/theme2.xml' }]),
@@ -42,12 +42,13 @@ export function notesParts(frames: VectorFrame[], slideSize: Extent, deck: Deck)
     ];
 }
 
-// PowerPoint's own page: the slide's picture above, the text below in 12 pt.
-function notesMasterXml(slideSize: Extent): string {
-    const height = 3_086_100;
-    const width = Math.round((height * slideSize.width) / slideSize.height);
+// PowerPoint's own page: the slide's picture above, no wider than the text, which is below in 12 pt.
+function notesMasterXml(slide: Extent): string {
+    const textWidth = 5_486_400;
+    const height = Math.min(3_086_100, Math.round((textWidth * slide.height) / slide.width));
+    const width = Math.round((height * slide.width) / slide.height);
     const picture = boxXml((NOTES_PAGE.cx - width) / 2, 1_143_000, width, height);
-    const text = boxXml(685_800, 4_400_550, 5_486_400, 3_600_450);
+    const text = boxXml(685_800, 4_400_550, textWidth, 3_600_450);
     return `<p:notesMaster ${NAMESPACES}><p:cSld>${pageTree(picture, text, '<p:txBody><a:bodyPr/><a:lstStyle/><a:p/></p:txBody>')}</p:cSld>${COLOR_MAP}<p:notesStyle><a:lvl1pPr><a:defRPr sz="${NOTES_FONT_SIZE * 100}"/></a:lvl1pPr></p:notesStyle></p:notesMaster>`;
 }
 

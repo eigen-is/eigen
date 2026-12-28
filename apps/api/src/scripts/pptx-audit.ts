@@ -176,9 +176,10 @@ export function diffDecks(a: Deck, b: Deck): RoundtripDifference[] {
         if (canonical(x) !== canonical(y)) differences.push({ feature, at, a: x, b: y });
     };
     const units = unitsOf(a.scene);
-    note('slide size', '', a.scene.meta.slideSize, b.scene.meta.slideSize);
-    const slideWidth = (deck: Deck) => Math.round(deck.scene.meta.slideWidth * EMU_PER_POINT);
-    note('slide width', '', slideWidth(a), slideWidth(b));
+    const [pageA, pageB] = [a.scene.meta, b.scene.meta];
+    const emu = (pt: number) => Math.round(pt * EMU_PER_POINT);
+    note('slide width', '', emu(pageA.slideWidth), emu(pageB.slideWidth));
+    note('slide height', '', emu(pageA.slideHeight), emu(pageB.slideHeight));
     note('slides', '', a.scene.frames.length, b.scene.frames.length);
     const background = (frame: VectorFrame, deck: Deck) => {
         const parsed: unknown = frame.background ? JSON.parse(frame.background) : null;

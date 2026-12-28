@@ -2,8 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import type { VectorFrame, VectorShapeElement } from '@workspace/lib/vector';
 import {
     DEFAULT_ELEMENT_PROPS,
+    DEFAULT_SCENE_META,
     DEFAULT_SHAPE_TEXT_PROPS,
-    SLIDE_SIZES,
+    slideExtent,
     solidFill,
     textualDefaults,
     VECTOR_STYLE_DEFAULTS,
@@ -16,7 +17,7 @@ const frame = (over: Partial<VectorFrame> = {}): VectorFrame => ({
     id: 'f1',
     index: 'a0',
     name: 'Slide 1',
-    ...SLIDE_SIZES['16:9'],
+    ...slideExtent(DEFAULT_SCENE_META),
     background: '',
     notes: '',
     ...over,
@@ -93,9 +94,8 @@ describe('sameThumbnail', () => {
     });
 
     test('a new slide size re-renders, so an empty slide takes the new shape too', () => {
-        const { width, height } = SLIDE_SIZES['4:3'];
         const empty = { ...base, elements: [] };
-        expect(sameThumbnail(empty, { ...empty, frame: frame({ width, height }) })).toBe(false);
+        expect(sameThumbnail(empty, { ...empty, frame: frame({ height: 1440 }) })).toBe(false);
         expect(sameThumbnail(empty, { ...empty, frame: frame({ width: 1280 }) })).toBe(false);
     });
 

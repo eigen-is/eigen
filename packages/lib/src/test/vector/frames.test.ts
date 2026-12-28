@@ -6,18 +6,16 @@ import {
     elementsInFrame,
     FRAME_FIELDS,
     framesFrom,
-    MAX_SLIDE_WIDTH,
-    MIN_SLIDE_WIDTH,
     nearestFrameId,
-    nearestSlideSize,
     pointInFrame,
-    SLIDE_SIZES,
+    slideExtent,
     slideFontSize,
     slidePtToPx,
     slidePxToPt,
     snapSlideFontSize,
 } from '../../vector/frames';
 import { SLIDES_STYLE_DEFAULTS, VECTOR_STYLE_DEFAULTS } from '../../vector/kinds';
+import { DEFAULT_SCENE_META } from '../../vector/types';
 import { shape } from './element-factories';
 
 function frames(...ids: string[]): VectorFrame[] {
@@ -25,17 +23,24 @@ function frames(...ids: string[]): VectorFrame[] {
         id,
         index: `a${i}`,
         name: '',
-        ...SLIDE_SIZES['16:9'],
+        ...slideExtent(DEFAULT_SCENE_META),
         background: '',
         notes: '',
     }));
 }
 
-describe('SLIDE_SIZES', () => {
-    // Google's sizes: both 10 in wide, so a 4:3 slide is the 16:9 one with 360 px more height and a
-    // switch moves nothing off the page.
-    test('16:9 is 1920x1080 and 4:3 keeps the width at 1920x1440', () => {
-        expect(SLIDE_SIZES).toEqual({ '16:9': { width: 1920, height: 1080 }, '4:3': { width: 1920, height: 1440 } });
+describe('slideExtent', () => {
+    test.each([
+        ['a new deck', 960, 540, 1080],
+        ["Google's 16:9", 720, 405, 1080],
+        ['28 by 15.75 cm', 793.7007874015749, 446.4566929133859, 1080],
+        ['a 4:3 deck', 720, 540, 1440],
+        ['a page a hundredth of a px off', 960, 540.003, 1080.01],
+        ['a portrait A4', 595.28, 841.89, 2715.41],
+        ['the tallest page', 72, 4032, 107520],
+        ['the widest page', 4032, 72, 34.29],
+    ])('%s is 1920 px wide and as tall as its shape', (_name, slideWidth, slideHeight, height) => {
+        expect(slideExtent({ slideWidth, slideHeight })).toEqual({ width: 1920, height });
     });
 });
 
@@ -74,31 +79,9 @@ describe("a deck's pt", () => {
         expect(slideFontSize(1e6, 720)).toBe(400);
     });
 
-    // ST_SlideSizeCoordinate's 1 to 56 in holds both sides of every slide size; a 16:9 height is the short side.
-    test("every deck's p:sldSz is within PowerPoint's 1 to 56 in", () => {
-        for (const { width, height } of Object.values(SLIDE_SIZES)) {
-            expect(slidePxToPt(height, MIN_SLIDE_WIDTH)).toBeGreaterThanOrEqual(72);
-            expect(slidePxToPt(width, MAX_SLIDE_WIDTH)).toBeLessThanOrEqual(4032);
-        }
-        expect(slidePxToPt(SLIDE_SIZES['16:9'].height, MIN_SLIDE_WIDTH)).toBe(72);
-    });
-
     test("snaps an imported size to the deck's half points", () => {
         expect(snapSlideFontSize(117.33333333333334, 720)).toBe(slidePtToPx(44, 720));
         expect(snapSlideFontSize(88.4, 960)).toBe(88);
-    });
-});
-
-describe('nearestSlideSize', () => {
-    test("PowerPoint's and Google's widescreen sizes, and 16:10, are 16:9", () => {
-        expect(nearestSlideSize(12_192_000, 6_858_000)).toBe('16:9');
-        expect(nearestSlideSize(9_144_000, 5_143_500)).toBe('16:9');
-        expect(nearestSlideSize(1920, 1200)).toBe('16:9');
-    });
-
-    test('4:3 and A4 landscape are 4:3', () => {
-        expect(nearestSlideSize(9_144_000, 6_858_000)).toBe('4:3');
-        expect(nearestSlideSize(10_692_000, 7_560_000)).toBe('4:3');
     });
 });
 

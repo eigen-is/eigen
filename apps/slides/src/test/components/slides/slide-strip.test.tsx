@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { VectorFrame } from '@workspace/lib/vector';
-import { SLIDE_SIZES } from '@workspace/lib/vector';
+import { DEFAULT_SCENE_META, slideExtent } from '@workspace/lib/vector';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
 installHappyDom();
@@ -13,7 +13,7 @@ const frames: VectorFrame[] = ['f1', 'f2'].map((id, i) => ({
     id,
     index: `a${i}`,
     name: '',
-    ...SLIDE_SIZES['16:9'],
+    ...slideExtent(DEFAULT_SCENE_META),
     background: '',
     notes: '',
 }));

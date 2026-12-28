@@ -320,7 +320,7 @@ test('the slides keep their order and their backgrounds, and the deck its size',
         writtenDeck(
             slides.map((elements) => [...elements]),
             [],
-            720,
+            { slideWidth: 720 },
             [{ background: blue }, {}, { background: blue }, { background: down }],
         ).odp,
     );
@@ -333,7 +333,7 @@ test('the slides keep their order and their backgrounds, and the deck its size',
     // A white page is what no background prints on.
     const white = { type: 'solid', color: '#ffffff' } as const;
     expect(deck.slides.map(({ background }) => background)).toEqual([blue, white, blue, down]);
-    expect(deck.page).toEqual({ slideSize: '16:9', slideWidth: 720 });
+    expect(deck.page).toEqual({ slideWidth: 720, slideHeight: 405 });
 });
 
 // PowerPoint refuses a file in which two slides have no name.

@@ -112,8 +112,8 @@ export async function convertToDocument(
     }
 
     if (isFormatOf('eigenslides', format)) {
-        // No deck: the new one takes the slide size nearest the file's and the file's width, so a 4:3 file makes a 4:3
-        // deck. A file with no slides makes a deck with none, which the Slides editor seeds as it does a new one.
+        // No deck: the new one takes the file's own page. A file with no slides makes a deck with none, which the Slides
+        // editor seeds as it does a new one.
         const { update, images, warnings } = await importSlidesUpdate(buffer, format, undefined, priority);
         return create(images, warnings, (doc) => replaceSlidesInYjs(doc, readSlidesUpdate(new Uint8Array(update))));
     }
@@ -178,7 +178,7 @@ export async function importIntoDocument(
     }
 
     // Refused before the deck is opened for its page. An insert fits a file of another size into the deck's frame,
-    // letterboxed. A replace takes the slide size nearest the file's and the file's width, as Convert does.
+    // letterboxed. A replace takes the file's own page, as Convert does.
     documentTransformRunner.assertAdmissible(priority);
     assertWithinByteCap(buffer.byteLength, format);
     const deck =
