@@ -194,6 +194,20 @@ describe('what a style names', () => {
         expect([bulletOf('Own', 2), bulletOf('Bare', 2), bulletOf('Own', 1)]).toEqual(['-', '*', undefined]);
     });
 
+    test('the numbering of the headings is one of the common styles', () => {
+        const outline = (prefix: string) =>
+            `<text:outline-style><text:outline-level-style text:level="2" style:num-prefix="${prefix}"/></text:outline-style>`;
+        const prefixOf = (level: number, automatic: string, common: string) => {
+            const found = stylesOf(automatic, common).outlineLevel(level);
+            return found && odfAttr(found, 'style:num-prefix');
+        };
+        expect([prefixOf(2, '', outline('a')), prefixOf(1, '', outline('a')), prefixOf(2, outline('a'), '')]).toEqual([
+            'a',
+            undefined,
+            undefined,
+        ]);
+    });
+
     test('a marker is found by its kind and name', () => {
         const styles = stylesOf('', '<draw:marker draw:name="A" svg:d="m0"/><draw:gradient draw:name="B"/>');
         expect(odfAttr(present(styles.drawing('draw:marker', 'A'), 'the marker'), 'svg:d')).toBe('m0');

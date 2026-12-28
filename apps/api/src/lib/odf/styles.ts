@@ -47,6 +47,8 @@ export type OdfStyles = {
     chain(family: string, name: string | undefined): StyleChain;
     // The definition of one level of a list style, counted from 1.
     listLevel(name: string | undefined, level: number): XmlElement | undefined;
+    // The definition of one level of the headings' own numbering, counted from 1.
+    outlineLevel(level: number): XmlElement | undefined;
     // A number format's style, which is found by its name alone.
     dataStyle(name: string | undefined): XmlElement | undefined;
     // What a style names to draw with: a draw:marker, a draw:stroke-dash, a draw:gradient or a draw:hatch.
@@ -84,6 +86,9 @@ export function odfStyles(part: XmlElement, stylesPart: XmlElement | undefined):
     // The part's own automatic styles come first, as one may share its name with a common style.
     const automatic = byName(elementsOf(part, 'office:automatic-styles'));
     const common = byName(elementsOf(stylesPart, 'office:styles'));
+
+    const officeStyles = stylesPart && odfChild(stylesPart, 'office:styles');
+    const outline = officeStyles && odfChild(officeStyles, 'text:outline-style');
 
     const families = new Map<string, string>();
     const kinds = new Map<string, EigenFont['category']>();
@@ -142,6 +147,7 @@ export function odfStyles(part: XmlElement, stylesPart: XmlElement | undefined):
             const list = lists.get(name ?? '');
             return list && levelOf(list, level);
         },
+        outlineLevel: (level) => outline && levelOf(outline, level),
         dataStyle: (name) => {
             chargeName(name);
             return dataStyles.get(name ?? '');
