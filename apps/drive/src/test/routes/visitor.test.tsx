@@ -210,7 +210,7 @@ test('a visitor on a lone public file that fails to load is told why, not that t
             ? Response.json({ message: 'Storage is gone' }, { status: 500 })
             : undefined;
     const { container } = await open(`/shared/with-me?pid=report&uid=${OWNER}&mid=default`);
-    await waitUntil(() => !!container.textContent?.includes('Could not load files.'), 'the error');
+    await waitUntil(() => !!container.textContent?.includes('Could not load files. Storage is gone'), 'the error');
     expect(container.textContent).not.toContain('Within this void');
 });
 

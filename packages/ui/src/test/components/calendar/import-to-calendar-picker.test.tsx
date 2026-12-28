@@ -415,10 +415,11 @@ test('a later fetch of the calendars overwrites neither the chosen target nor th
 
 test('calendars whose later fetch failed can still be picked', async () => {
     served.error = new Error('Server error (500)');
-    const { button, cleanup, dialog, trigger } = await open();
+    const { chooseCalendar, cleanup, click, dialog } = await open();
     expect(dialog().textContent).not.toContain('Could not load');
-    expect(trigger().textContent).toContain('Home');
-    expect(button('Import')).toBeDefined();
+    await chooseCalendar('Work');
+    await click('button', 'Import');
+    expect(handed).toEqual([{ kind: 'existing', ownerId: 'owner-1', calendarId: 'cal-work' }]);
     served.error = null;
     await cleanup();
 });

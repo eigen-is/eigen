@@ -208,7 +208,7 @@ test.each([
     await open(url);
     expect(document.body.textContent).toContain(`Could not load ${what}. Server error (500)`);
     for (const words of wrong) expect(document.body.textContent).not.toContain(words);
-    expect(document.querySelector('[aria-label="Loading"]')).toBeNull();
+    expect(document.querySelectorAll('[aria-label="Loading"]').length).toBe(0);
 });
 
 test('while a tab of the waitlist loads the tabs stay, so another can be opened', async () => {

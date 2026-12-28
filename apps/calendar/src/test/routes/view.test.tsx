@@ -327,17 +327,24 @@ test.each([
     {
         what: 'events',
         fail: () => void (ownEvents = { isLoadingError: true, error: calendars.error }),
+        inSidebar: false,
     },
-    { what: 'calendars', fail: () => void Object.assign(calendars, { data: undefined, isLoadingError: true }) },
-])('$what of my own that fail to load show why in place of the grid, and call no event missing', async ({ fail }) => {
-    fail();
-    const { container } = await open(`${OCTOBER}?eventId=e1`);
-    expect(container.textContent).toContain('Could not load your calendar. Server error (500)');
-    const sidebarSays = container.textContent?.includes('Could not load calendars.');
-    expect(sidebarSays).toBe(calendars.isLoadingError);
-    expect(container.textContent).not.toContain("This event isn't in this view");
-    expect(pills(container)).toEqual([]);
-});
+    {
+        what: 'calendars',
+        fail: () => void Object.assign(calendars, { data: undefined, isLoadingError: true }),
+        inSidebar: true,
+    },
+])(
+    '$what of my own that fail to load show why in place of the grid, and call no event missing',
+    async ({ fail, inSidebar }) => {
+        fail();
+        const { container } = await open(`${OCTOBER}?eventId=e1`);
+        expect(container.textContent).toContain('Could not load your calendar. Server error (500)');
+        expect(container.textContent?.includes('Could not load calendars.')).toBe(inSidebar);
+        expect(container.textContent).not.toContain("This event isn't in this view");
+        expect(pills(container)).toEqual([]);
+    },
+);
 
 test('a shared calendar that fails to load is named above the grid, which keeps the events that did load', async () => {
     failedShared = [shared];

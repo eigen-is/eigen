@@ -199,7 +199,7 @@ test('a book that fails to load says so with the reason', async () => {
     const page = await open('/book/all?contactId=c1');
     expect(page.text()).toContain('Could not load contacts. Service unavailable');
     expect(page.text()).not.toContain('Contact not found');
-    expect(document.querySelector('.app-main [aria-label="Loading"]')).toBeNull();
+    expect(document.querySelectorAll('.app-main [aria-label="Loading"]').length).toBe(0);
 });
 
 test('a book whose refetch failed keeps the rows it has', async () => {

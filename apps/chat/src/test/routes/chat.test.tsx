@@ -52,7 +52,7 @@ const permissions: {
     data: { canRead: boolean; canWrite: boolean } | undefined;
     error: Error | null;
     refetch: () => void;
-} = { data: undefined, error: null, refetch: mock(() => {}) };
+} = { data: undefined, error: null, refetch: () => {} };
 const broken = new Error('Server error (500)');
 // Whether the viewer may write in the folder the open room is in.
 const folder = { canWrite: true };
@@ -140,7 +140,14 @@ mock.module('@workspace/lib/chat', () => ({
 }));
 mock.module('@workspace/lib/drive', () => ({
     ...realDrive,
-    useCheckPermissions: () => permissions,
+    useCheckPermissions: () => {
+        const [, redraw] = useState(0);
+        const refetch = () => {
+            permissions.refetch();
+            redraw((count) => count + 1);
+        };
+        return { ...permissions, refetch };
+    },
     useCanWriteFolder: () => folder.canWrite,
     useFolderContent: () => media,
     useDownloadPaths: () => (paths: readonly DrivePath[]) => zipped.push(paths.map((path) => path.name)),
@@ -180,6 +187,7 @@ beforeEach(() => {
     unread.clear();
     permissions.data = { canRead: true, canWrite: true };
     permissions.error = null;
+    permissions.refetch = () => {};
     Object.assign(roomState, { messagesError: null, filesError: null, mediaFolderId: 'media' });
     folder.canWrite = true;
     sent.length = 0;
@@ -305,23 +313,21 @@ test('chats that fail to load say so on the index and in the sidebar, not that t
     expect(page.text()).not.toContain('No chats yet');
 });
 
-test('a chat whose access could not be read says so with a retry, and asks for no access', async () => {
+test('a chat whose access could not be read says so, and asks for no access', async () => {
     Object.assign(permissions, { data: undefined, error: broken });
     const page = await open('/me@test.eigen.is/default/c1');
     expect(page.text()).toContain('Could not load this chat. Server error (500)');
     expect(page.text()).not.toContain('You need access');
-    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Try again')?.click());
-    expect(permissions.refetch).toHaveBeenCalledTimes(1);
 });
 
 test('a room is read only once its access is known, so Try again reads all of it', async () => {
     Object.assign(permissions, { data: undefined, error: broken });
-    await open('/me@test.eigen.is/default/c1');
+    permissions.refetch = () => Object.assign(permissions, { data: { canRead: true, canWrite: true }, error: null });
+    const page = await open('/me@test.eigen.is/default/c1');
     expect(roomReads).not.toHaveBeenCalled();
-    await unmount();
-    Object.assign(permissions, { data: { canRead: true, canWrite: true }, error: null });
-    await open('/me@test.eigen.is/default/c1');
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Try again')?.click());
     expect(roomReads).toHaveBeenCalled();
+    expect(page.text()).toContain('Morning all');
 });
 
 test('on a phone a chat whose access could not be read has a way back to the chats', async () => {

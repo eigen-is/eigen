@@ -317,7 +317,7 @@ test('a failed read says why, and not that the line a link names is gone', async
     await open(`/security-log?day=${DAY}&line=0`);
     expect(text()).toContain('Could not load the security log. Server error (500)');
     expect(text()).not.toContain('Line not found');
-    expect(document.querySelector('[aria-label="Loading"]')).toBeNull();
+    expect(document.querySelectorAll('[aria-label="Loading"]').length).toBe(0);
 });
 
 test('a cut day, lines that could not be read and a log the server cannot write are said above the list', async () => {
