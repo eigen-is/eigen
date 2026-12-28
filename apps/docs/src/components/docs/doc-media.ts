@@ -89,14 +89,7 @@ export function useDocMedia(path: DrivePath, yDoc: Y.Doc): DocMedia {
         pastedMediaName: (item) => {
             if (!needsReUpload(item.sourceParentId, mediaFolderId) || !mediaFolderId) return item.mediaName;
             const mediaName = newMediaName(item.mediaName);
-            void reUploadImage(
-                item.sourcePathId,
-                item.sourceOwnerId,
-                item.sourceMountId,
-                mediaFolderId,
-                uploadFile.mutateAsync,
-                mediaName,
-            ).then((stored) => {
+            void reUploadImage(item, mediaFolderId, uploadFile.mutateAsync, mediaName).then((stored) => {
                 if (!stored) return removeUnlessStored(mediaName, removeFigures);
             });
             return mediaName;

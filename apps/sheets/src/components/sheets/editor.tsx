@@ -215,21 +215,13 @@ export function SheetEditor({
             if (!mediaFolderId) return;
             const near: EigenClipboardImageItem[] = [];
             for (const item of items) {
-                const { sourcePathId, sourceOwnerId, sourceMountId, mediaName } = item;
-                if (!isMediaName(mediaName)) continue;
+                if (!isMediaName(item.mediaName)) continue;
                 if (!needsReUpload(item.sourceParentId, mediaFolderId)) {
                     near.push(item);
                     continue;
                 }
-                void reUploadImage(
-                    sourcePathId,
-                    sourceOwnerId,
-                    sourceMountId,
-                    mediaFolderId,
-                    uploadFile.mutateAsync,
-                    mediaName,
-                ).then((copy) => {
-                    if (copy) workbookRef.current?.insertImages([{ ...item, mediaName: copy.mediaName }]);
+                void reUploadImage(item, mediaFolderId, uploadFile.mutateAsync).then((copy) => {
+                    if (copy) workbookRef.current?.insertImages([{ ...item, mediaName: copy.name }]);
                 });
             }
             workbookRef.current?.insertImages(near);

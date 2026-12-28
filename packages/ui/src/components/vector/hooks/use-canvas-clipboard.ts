@@ -175,15 +175,7 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
             const drain = async (): Promise<void> => {
                 const next = waiting.shift();
                 if (!next || !mediaFolderId) return;
-                const { sourcePathId, sourceOwnerId, sourceMountId } = next.item;
-                const stored = await reUploadImage(
-                    sourcePathId,
-                    sourceOwnerId,
-                    sourceMountId,
-                    mediaFolderId,
-                    uploadFile,
-                    next.mediaName,
-                );
+                const stored = await reUploadImage(next.item, mediaFolderId, uploadFile, next.mediaName);
                 if (!stored) await removeUnlessStored(next.mediaName, deleteImagesUntracked);
                 return drain();
             };
