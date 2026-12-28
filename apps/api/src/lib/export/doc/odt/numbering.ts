@@ -61,8 +61,13 @@ export function listOf(node: JSONContent, context: Context): Block[] {
         const last = index === nodes.length - 1;
         const end = { closing: last ? below : 0, ends: last && context.ends };
         const floats = holdsFloat(child);
-        const own: Context = { ...item, ...(floats ? { closing: 0 } : end), checkbox: undefined };
-        if (tasks) own.checkbox = own.done = child.attrs?.['checked'] === true;
+        const checkbox = tasks ? child.attrs?.['checked'] === true : undefined;
+        const own: Context = {
+            ...item,
+            ...(floats ? { closing: 0 } : end),
+            checkbox,
+            done: checkbox ?? context.done,
+        };
         const number = index === 0 && start !== 1 ? ` text:start-value="${start}"` : '';
         let inner = '';
         let opened = false;
@@ -118,8 +123,11 @@ function listStyle({ pkg }: Context, type: string | undefined, base: number): st
     const levels = Array.from({ length: LEVELS }, (_, index) => {
         const level = index + 1;
         const text = base + LIST_LEVEL * level;
-        const label = type === '' ? 'nothing' : `listtab" text:list-tab-stop-position="${pt(twipsToPt(text))}`;
-        const alignment = `<style:list-level-label-alignment text:label-followed-by="${label}" fo:margin-left="${pt(twipsToPt(text))}" fo:text-indent="${pt(-twipsToPt(LIST_LEVEL))}"/>`;
+        const tab =
+            type === ''
+                ? 'text:label-followed-by="nothing"'
+                : `text:label-followed-by="listtab" text:list-tab-stop-position="${pt(twipsToPt(text))}"`;
+        const alignment = `<style:list-level-label-alignment ${tab} fo:margin-left="${pt(twipsToPt(text))}" fo:text-indent="${pt(-twipsToPt(LIST_LEVEL))}"/>`;
         const properties = `<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">${alignment}</style:list-level-properties>`;
         return type === undefined
             ? `<text:list-level-style-bullet text:level="${level}" text:bullet-char="•">${properties}</text:list-level-style-bullet>`

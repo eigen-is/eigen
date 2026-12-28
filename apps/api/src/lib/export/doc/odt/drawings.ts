@@ -79,12 +79,13 @@ export function standOf(frame: FigureFrameAttrs, textblock: JSONContent, context
     const fromLeft = ' style:horizontal-pos="from-left" style:horizontal-rel="paragraph"';
     if (positions !== undefined && isPositioned(frame.layout)) {
         const y = (frame.offsetY ?? 0) - anchorPaddingPx(textblock, !!list || quotes > 0, pkg.normal);
+        const paper = Math.floor(positions);
         const layer = frame.layout === 'behind' ? 'background' : 'foreground';
         return {
             properties: ` style:wrap="run-through" style:run-through="${layer}"${fromLeft} style:vertical-pos="from-top" style:vertical-rel="paragraph-content"`,
             attributes: at((frame.offsetX ?? 0) + start, y),
-            room: positions,
-            unsized: positions,
+            room: paper,
+            unsized: paper,
         };
     }
     const side = frame.layout === 'wrap-right' ? 'right' : 'left';

@@ -261,6 +261,22 @@ test.each<[string, JSONContent[]]>([
         ],
     ],
     [
+        'page breaks before a figure, a chart and a text box',
+        [
+            p('a'),
+            BREAK,
+            figure({ caption: 'A caption' }),
+            BREAK,
+            figure({ alignment: 'left' }),
+            BREAK,
+            p(layer({}, p('b'), p('c'))),
+            BREAK,
+            p('d', layer({ layout: 'wrap-right' }, p('e'))),
+            BREAK,
+            chart('pie', {}),
+        ],
+    ],
+    [
         'rules, also in a list and a quote',
         [
             { type: 'horizontalRule' },

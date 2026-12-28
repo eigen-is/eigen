@@ -93,7 +93,7 @@ export function writeOdt(
             images,
             charts: [],
             publicOrigin,
-            pagelessPaperPx: page.pageless ? pagePx(page).width : undefined,
+            pageless: page.pageless,
             lost,
         },
         column: pageColumnWidth(pageTwips(page)),
@@ -101,7 +101,7 @@ export function writeOdt(
         quotes: 0,
         numbered: 0,
         closing: 0,
-        positions: Math.floor(pagePx(page).width),
+        positions: pagePx(page).width,
     };
     const body = flowXml(json.content ?? [], flow);
     // The bands' styles stand beside them in styles.xml. OpenDocument has a header of page 1's own only beside the other
@@ -109,7 +109,7 @@ export function writeOdt(
     const bandStyles = stylePool('M');
     const bandFlow: Context = {
         ...flow,
-        pkg: { ...flow.pkg, automatic: bandStyles, pagelessPaperPx: undefined },
+        pkg: { ...flow.pkg, automatic: bandStyles },
         ends: true,
         positions: undefined,
     };

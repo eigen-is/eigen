@@ -54,8 +54,7 @@ type Package = {
     images: PackageImages;
     charts: OdfPackageFile[];
     publicOrigin: string | undefined;
-    // The paper's width in px where the doc has no pages, the most a column of its tables takes.
-    pagelessPaperPx: number | undefined;
+    pageless: boolean;
     lost: LossCounter['lost'];
 };
 
@@ -83,8 +82,8 @@ export type Context = {
     list?: { level: number; text: number };
     // The style a table cell or a frame gives its paragraphs, unless they are in a done task.
     cell?: 'Table Contents' | 'Table Heading' | 'Frame contents';
-    // The paper's width in px, which a figure in front of or behind the text may take. None where nothing stands there,
-    // such as in a header, a cell or a text box.
+    // The paper's width in px, which a figure in front of or behind the text may take, and a column of a page-less doc's
+    // table. None where neither reaches past the text, such as in a header, a cell or a text box.
     positions?: number;
     // The alignment that cell gives a paragraph that states none.
     align?: OwnFormat['align'];
