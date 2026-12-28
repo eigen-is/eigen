@@ -73,6 +73,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Opening a cell in Sheets** — pressing Enter in a cell you opened but didn't change keeps its value. A date shown as 26/09/2008 turned into text, and 12.345% shown as 12% became 12%
 - **Links and lists in Sheets** — a link to a range, and a drop-down list that takes its options from cells, follow those cells when you move them, rename their sheet, or insert or delete rows and columns
 - **Number format colors in Sheets** — a color in a number format, such as `[Red]` for negative numbers, also shows in a PDF, an HTML export and Drive's preview. The grid shows the other colors too, such as `[Blue]`
+- **Number formats with a condition in Sheets** — a format of three parts that starts with a condition, such as `[>1]">100%";(0%);0%`, shows as in Excel. 5% showed as (5%), and a minus could show twice
 - **Working days in LibreOffice** — `NETWORKDAYS.INTL` and `WORKDAY.INTL` calculate when you open an Excel file from Sheets in LibreOffice, where they showed `#NAME?`
 - **Selecting rows and columns in Sheets** — Shift-click a row or column header to select everything up to it as whole rows or columns, and keep dragging from there
 - **Dragging cells in Sheets** — a click on the small square at a selection's corner no longer fills the cells beside it. With several ranges selected you drag the last one, where a drag of another moved the wrong cells
