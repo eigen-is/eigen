@@ -997,6 +997,14 @@ describe('doc export — trailing breaks', () => {
         expect(renderDocHtml(block('javascript'), () => null)).toContain('<span class="hljs-keyword">const</span>');
     });
 
+    test('a code block with no language that looks like none keeps its text', () => {
+        const json = {
+            type: 'doc',
+            content: [{ type: 'codeBlock', content: [{ type: 'text', text: 'npm install' }] }],
+        };
+        expect(renderDocHtml(json, () => null)).toBe('<pre><code class="hljs">npm install</code></pre>');
+    });
+
     test('a render spends one 64 kB budget across its code blocks with no language, the rest render plain', () => {
         const half = 'const a = 1;\n'.repeat(Math.ceil((32 * 1024) / 13) + 1);
         const block = { type: 'codeBlock', attrs: { language: null }, content: [{ type: 'text', text: half }] };
