@@ -163,16 +163,16 @@ export function readDocument(reader: Reader): JSONContent[] {
     return placeAnchors(assembleBlocks(items), reader.normal, LIST_LEVELS);
 }
 
-// A header or footer part's blocks, read as the body's are, through the part's own relationships, its lists counting
-// on their own as a band's do in Eigen.
+// A header or footer part's blocks, read as the body's are, through the part's own relationships.
 export function readBand(reader: Reader, part: Part): JSONContent[] {
-    reader.fields.length = 0;
-    reader.openToc = undefined;
-    const { numbering } = reader;
-    reader.numbering = numbering.restarted();
-    const blocks = assembleBlocks(readBlocks(reader, xmlElements(part.root), { part, story: 'band', tables: 0 }));
-    reader.numbering = numbering;
-    return blocks;
+    const scope: Scope = { part, story: 'band', tables: 0 };
+    return assembleBlocks(readBlocks(ownStory(reader), xmlElements(part.root), scope));
+}
+
+// The state a band or a note is read with. A field or a table of contents open in the body around it stays open there,
+// and its lists count on their own, as they do in Eigen.
+function ownStory(reader: Reader): Reader {
+    return { ...reader, fields: [], openToc: undefined, numbering: reader.numbering.restarted() };
 }
 
 // Endnotes are footnotes: Google Docs has none, and Word draws both from one kind of part. The separators and the
@@ -198,8 +198,7 @@ function noteElements(pkg: DocxPackage): Map<string, { part: Part; note: XmlElem
 // A note's paragraphs, read through its part's own relationships, once per depth however often it is referenced: each
 // copy past the first is charged as the pieces no tag counts are. A note referenced in a note is its text there; one
 // referenced deeper, or from inside itself, is dropped, so the walk nests at most twice and a note's text is the same
-// whichever reference reads it first. Its lists count on their own, as a note's do in Eigen. Undefined for a note the
-// file lacks.
+// whichever reference reads it first. Undefined for a note the file lacks.
 export function readNote(reader: Reader, type: 'footnote' | 'endnote', id: string): JSONContent[] | undefined {
     const note = `${type}-${id}`;
     const key = `${note}@${reader.openNotes.length}`;
@@ -210,20 +209,9 @@ export function readNote(reader: Reader, type: 'footnote' | 'endnote', id: strin
     }
     const found = reader.noteElements.get(note);
     if (!found || reader.openNotes.length > 1 || reader.openNotes.includes(note)) return undefined;
-    // A field open in the body around the reference stays open there, a table of contents too, and so do the body's
-    // list counters.
-    const { fields, openToc, numbering } = reader;
-    reader.fields = [];
-    reader.openToc = undefined;
-    reader.numbering = numbering.restarted();
-    reader.openNotes.push(note);
-    const blocks = assembleBlocks(
-        readBlocks(reader, xmlElements(found.note), { part: found.part, story: 'note', tables: 0 }),
-    );
-    reader.openNotes.pop();
-    reader.fields = fields;
-    reader.openToc = openToc;
-    reader.numbering = numbering;
+    const own: Reader = { ...ownStory(reader), openNotes: [...reader.openNotes, note] };
+    const scope: Scope = { part: found.part, story: 'note', tables: 0 };
+    const blocks = assembleBlocks(readBlocks(own, xmlElements(found.note), scope));
     const paragraphs = blocks.flatMap(storyParagraphs);
     trimStart(paragraphs[0]?.content ?? []);
     const content =
