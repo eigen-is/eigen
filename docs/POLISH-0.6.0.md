@@ -12,7 +12,6 @@ About twenty fixes since 0.5.2 are about the open cell. Its address is kept twic
 
 - [ ] **One address for the open cell** (M, design tried in part): Draw the text where it is saved, and let `Session.step` save the open text before any edit that needs it, so the 12 `saveEditThen` places go. About +20 lines. It touches every edit, so it needs all sheet tests on it.
 - [ ] **Small ones** (XS, read): `usePresence` does what the shared `useAwarenessIdentity` does (-8 lines), but its header says Sheets waits for the first sync: find out why first, and leave it when the reason holds. The filter by color lists one color twice, in capitals and small letters (`toHexColor`).
-- [ ] **A lost test for picking a cell in a formula** (XS, proven by breaking the code): Nothing checks any more that the caret ends behind a reference you replace, so the next key could land in front of it. Two lines in `formula-pick.test.tsx`. The code is right today.
 
 ## Round 2: Calendar, moving a series keeps every date
 
