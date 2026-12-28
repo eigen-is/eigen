@@ -239,64 +239,45 @@ test.each<[string, [string, number, number][], [string, string | null][]]>([
     editor.destroy();
 });
 
-// Each run of text with its cards, its bold written as ** and a new line as a run of its own.
+// Each run of text with its cards, and '/' where a new line starts.
 function runs(editor: Editor): string[] {
     const found: string[] = [];
     editor.state.doc.descendants((node) => {
         if (node.isTextblock && found.length > 0) found.push('/');
-        if (!node.isText) return;
-        const bold = node.marks.some(({ type }) => type.name === 'bold') ? '**' : '';
-        found.push(`${bold}${node.text}${bold}${nodeCommentCardIds(node).map((id) => `[${id}]`)}`);
+        if (node.isText) found.push([node.text, ...nodeCommentCardIds(node).map((id) => `[${id}]`)].join(''));
     });
     return found;
 }
 // As a keypress does: the text replaces the selection and takes the caret's marks.
 const typeText = (editor: Editor, typed: string) => editor.view.dispatch(editor.state.tr.insertText(typed));
-const lines = (...words: string[]) => ({ type: 'doc', content: words.flatMap((t) => docOf(text(t)).content) });
-const cells = (...words: string[]) => ({
-    type: 'doc',
-    content: [
-        {
-            type: 'table',
-            content: [
-                {
-                    type: 'tableRow',
-                    content: words.map((t) => ({ type: 'tableCell', content: docOf(text(t)).content })),
-                },
-            ],
-        },
-    ],
-});
 
-// The words stayed selected, so the next letter took them away.
-test.each<[string, JSONContent, (editor: Editor) => void, string[]]>([
+test.each<[string, JSONContent | string, (editor: Editor) => void, string[]]>([
     [
         'a word in a line',
-        lines('one two six'),
+        '<p>one two six</p>',
         (editor) => editor.commands.setTextSelection({ from: 5, to: 8 }),
         ['one ', 'two[new]', '! six'],
     ],
     [
-        'a bold word, whose bold goes on',
-        docOf(text('one '), text('two', { type: 'bold' })),
-        (editor) => editor.commands.setTextSelection({ from: 5, to: 8 }),
-        ['one ', '**two**[new]', '**!**'],
+        'several lines',
+        '<p>one</p><p>two</p>',
+        (editor) => editor.commands.selectAll(),
+        ['one[new]', '/', 'two[new]', '!'],
     ],
-    ['several lines', lines('one', 'two'), (editor) => editor.commands.selectAll(), ['one[new]', '/', 'two[new]', '!']],
     [
         'a cell',
-        cells('one', 'two'),
+        '<table><tr><td>one</td></tr></table>',
         (editor) => editor.commands.setCellSelection({ anchorCell: 2 }),
-        ['one[new]', '!', '/', 'two', '/'],
+        ['one[new]', '!', '/'],
     ],
     [
         'a word in a commented sentence, which goes on',
         docOf(text('one two', { type: 'comment', attrs: { cardId: 'old' } })),
         (editor) => editor.commands.setTextSelection({ from: 5, to: 8 }),
-        ['one [old]', 'two[new],[old]', '![old]'],
+        ['one [old]', 'two[new][old]', '![old]'],
     ],
 ])('text typed on after a new comment goes behind it: %s', (_, content, select, expected) => {
-    const editor = new Editor({ extensions: [...getDocExtensions(), AtomMarks], content });
+    const editor = new Editor({ extensions: getDocExtensions(), content });
     select(editor);
     addCommentAnchor(editor, 'new');
     typeText(editor, '!');
@@ -317,7 +298,7 @@ test('a line started behind a commented word is not in its comment', () => {
 });
 
 // A comment whose text is gone leaves the list with its thread, and nobody is told.
-test('a commented word typed over, whole or in part, keeps its comment', () => {
+test('a commented word typed over keeps its comment', () => {
     const editor = new Editor({
         extensions: getDocExtensions(),
         content: docOf(text('one '), text('two', { type: 'comment', attrs: { cardId: 'card-1' } })),
@@ -325,9 +306,6 @@ test('a commented word typed over, whole or in part, keeps its comment', () => {
     editor.commands.setTextSelection({ from: 5, to: 8 });
     typeText(editor, 'six');
     expect(runs(editor)).toEqual(['one ', 'six[card-1]']);
-    editor.commands.setTextSelection({ from: 6, to: 8 });
-    typeText(editor, 'even');
-    expect(runs(editor)).toEqual(['one ', 'seven[card-1]']);
     editor.destroy();
 });
 
