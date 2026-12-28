@@ -1,10 +1,10 @@
 import { describe, expect, spyOn, test } from 'bun:test';
-import { ApiError } from '../../lib/core/errors';
 import { openZip, writeZip } from '../../lib/core/zip';
 import { odfAttr, odfChild } from '../../lib/odf/odf';
 import type { OdfPackageFile } from '../../lib/odf/package';
 import { addObject, odfRoot, openPackage, packagePath, writePackage } from '../../lib/odf/package';
 import { buildOdt, ODT_TYPE } from '../fixtures/odf';
+import { refusal } from '../fixtures/refusal';
 
 const MESSAGES = { passwordProtected: 'It has a password', tooLarge: 'It is too large' };
 const SPREADSHEET = 'application/vnd.oasis.opendocument.spreadsheet';
@@ -16,16 +16,6 @@ const ENCRYPTED =
 
 const open = (bytes: Uint8Array, work = 10_000) => openPackage(bytes, ODT_TYPE, MESSAGES, work);
 
-function refusal(bytes: Uint8Array): [number, string] | undefined {
-    try {
-        open(bytes);
-    } catch (error) {
-        if (error instanceof ApiError) return [error.status, error.message];
-        throw error;
-    }
-    return undefined;
-}
-
 describe('opening a file', () => {
     test.each([
         ['a text document', buildOdt({})],
@@ -34,7 +24,7 @@ describe('opening a file', () => {
         ['one with no mimetype file', buildOdt({ mimetype: null, manifest: typed(ODT_TYPE) })],
         ['one that names no type at all', buildOdt({ mimetype: null, manifest: null })],
     ])('%s opens', (_name, bytes) => {
-        expect(refusal(bytes)).toBeUndefined();
+        expect(refusal(() => open(bytes))).toBeUndefined();
     });
 
     test.each([
@@ -53,7 +43,7 @@ describe('opening a file', () => {
             MESSAGES.passwordProtected,
         ],
     ])('%s is refused in words that say so', (_name, bytes, message) => {
-        expect(refusal(bytes)).toEqual([400, message]);
+        expect(refusal(() => open(bytes))).toEqual([400, message]);
     });
 
     test('a damaged manifest leaves the document readable', () => {
@@ -61,7 +51,7 @@ describe('opening a file', () => {
             { name: 'mimetype', data: ODT_TYPE },
             { name: 'META-INF/manifest.xml', data: '<broken' },
         ]);
-        expect(refusal(bytes)).toBeUndefined();
+        expect(refusal(() => open(bytes))).toBeUndefined();
     });
 });
 
@@ -171,7 +161,7 @@ test('a written file names its type first, lists its files and opens again', () 
     });
     // The type stands at a fixed offset, uncompressed, where file and mail programs look for it.
     expect(Buffer.from(bytes.subarray(30, 38 + ODT_TYPE.length)).toString('latin1')).toBe(`mimetype${ODT_TYPE}`);
-    expect(refusal(bytes)).toBeUndefined();
+    expect(refusal(() => open(bytes))).toBeUndefined();
     const text = (name: string) => new TextDecoder().decode(openZip(bytes).read(name));
     expect(text('META-INF/manifest.xml')).toContain(
         '<manifest:file-entry manifest:full-path="Pictures/a.png" manifest:media-type="image/png"/>',

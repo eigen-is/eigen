@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { countCalls } from '@workspace/lib/test/count-calls';
-import { ApiError } from '../../../../lib/core/errors';
 import { writeZip } from '../../../../lib/core/zip';
 import { MAX_CELLS } from '../../../../lib/import/sheets/limits';
 import { readOds } from '../../../../lib/import/sheets/ods/from-ods';
@@ -19,6 +18,7 @@ import {
     table,
     words,
 } from '../../../fixtures/ods';
+import { refusal } from '../../../fixtures/refusal';
 import { buildDeclaredSizeBombZip } from '../../../fixtures/zip-bomb';
 
 const INVALID: [number, string] = [400, 'Not a valid ods file'];
@@ -28,16 +28,6 @@ const PASSWORD: [number, string] = [
     400,
     'This spreadsheet is password-protected. Remove the password in LibreOffice and import it again.',
 ];
-
-function refusal(read: () => unknown): [number, string] {
-    try {
-        read();
-    } catch (error) {
-        if (error instanceof ApiError) return [error.status, error.message];
-        throw error;
-    }
-    throw new Error('expected a refusal');
-}
 
 const HUGE = '2000000000';
 const rowsRepeated = (count: number | string) => `table:number-rows-repeated="${count}"`;
@@ -95,7 +85,7 @@ describe('a small file that asks for much is refused before it gets it', () => {
             row(words(`<text:a xlink:href="${'x'.repeat(30_000)}">a</text:a>`, columnsRepeated(16_384))),
         ],
     ])('%s', (_name, rows) => {
-        expect(refusal(() => readParts({ body: table(rows) }))[0]).toBe(413);
+        expect(refusal(() => readParts({ body: table(rows) }))?.[0]).toBe(413);
     });
 
     test('a formula repeated, which each copy parses at its own cell', () => {
@@ -210,9 +200,9 @@ describe('an empty repeat costs nothing', () => {
 describe('nesting', () => {
     test('far too deep is refused, not a crash', () => {
         const deep = '<text:span>'.repeat(200_000) + '</text:span>'.repeat(200_000);
-        expect(refusal(() => readParts({ body: table(row(cell('', deep))) }))[0]).toBeOneOf([400, 413]);
+        expect(refusal(() => readParts({ body: table(row(cell('', deep))) }))?.[0]).toBeOneOf([400, 413]);
         const groups = '<table:table-row-group>'.repeat(200_000) + '</table:table-row-group>'.repeat(200_000);
-        expect(refusal(() => readParts({ body: table(groups) }))[0]).toBeOneOf([400, 413]);
+        expect(refusal(() => readParts({ body: table(groups) }))?.[0]).toBeOneOf([400, 413]);
     });
 
     test('style parents in a ring end', () => {

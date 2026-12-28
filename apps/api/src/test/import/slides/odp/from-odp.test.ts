@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { MAX_SLIDE_WIDTH } from '@workspace/lib/vector';
-import { ApiError } from '../../../../lib/core/errors';
 import { importToSlidesUpdate } from '../../../../lib/import/slides/transform';
 import { buildOdt } from '../../../fixtures/odf';
 import { at, buildOdp, graphic, masterPage, p, page, readParts } from '../../../fixtures/odp';
 import { PIXEL_PNG } from '../../../fixtures/pptx';
+import { refusal } from '../../../fixtures/refusal';
 
 const RED = graphic('Red', 'draw:fill="solid" draw:fill-color="#ff0000" draw:stroke="none"');
 const TEXT = graphic('Text', 'draw:fill="none" draw:stroke="none"');
@@ -260,16 +260,6 @@ describe('what a slide show leaves out is not on the slide', () => {
 });
 
 describe('a file that is no presentation is refused in words that say why', () => {
-    const refusal = (bytes: Uint8Array): [number, string] => {
-        try {
-            importToSlidesUpdate(new Uint8Array(bytes).buffer, { sourceFormat: 'odp', maxMediaBytes: 1_000_000 });
-        } catch (error) {
-            if (error instanceof ApiError) return [error.status, error.message];
-            throw error;
-        }
-        throw new Error('expected a refusal');
-    };
-
     test.each<[string, Uint8Array, string]>([
         ['no zip', Buffer.from('hello'), 'Not a valid odp file'],
         [
@@ -286,6 +276,8 @@ describe('a file that is no presentation is refused in words that say why', () =
             'This presentation is password-protected. Remove the password in LibreOffice and import it again.',
         ],
     ])('%s', (_name, bytes, message) => {
-        expect(refusal(bytes)).toEqual([400, message]);
+        const read = () =>
+            importToSlidesUpdate(new Uint8Array(bytes).buffer, { sourceFormat: 'odp', maxMediaBytes: 1_000_000 });
+        expect(refusal(read)).toEqual([400, message]);
     });
 });

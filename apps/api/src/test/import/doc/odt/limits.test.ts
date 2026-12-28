@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
-import { ApiError } from '../../../../lib/core/errors';
 import { writeZip } from '../../../../lib/core/zip';
 import * as blocks from '../../../../lib/import/doc/blocks';
 import { readOdt } from '../../../../lib/import/doc/odt/from-odt';
@@ -9,19 +8,10 @@ import * as paragraphs from '../../../../lib/import/doc/odt/paragraphs';
 import * as tableGrid from '../../../../lib/import/doc/table-grid';
 import type { OdtParts } from '../../../fixtures/odf';
 import { buildOdt, contentPart, ODT_TYPE, readParts, shapeOfParts } from '../../../fixtures/odf';
+import { refusal } from '../../../fixtures/refusal';
 
 const TOO_LARGE: [number, string] = [413, 'This document is too large to import'];
 const INVALID: [number, string] = [400, 'Not a valid odt file'];
-
-function refusal(read: () => unknown): [number, string] {
-    try {
-        read();
-    } catch (error) {
-        if (error instanceof ApiError) return [error.status, error.message];
-        throw error;
-    }
-    throw new Error('expected a refusal');
-}
 
 const readBytes = (bytes: Uint8Array) =>
     readOdt(Buffer.from(bytes), { publicOrigin: undefined, maxMediaBytes: 1_000_000 });
