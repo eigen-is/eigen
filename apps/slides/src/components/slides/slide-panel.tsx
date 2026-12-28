@@ -98,7 +98,8 @@ export function SlidePanel({
                     </SortableContext>
                     <DragOverlay>
                         {dragged ? (
-                            <div className="w-36">
+                            // Inset as a FrameThumbnail's picture is in its row, so the card lifts off its own tile.
+                            <div className="py-1 pr-1 pl-7">
                                 <div
                                     className="mx-auto rounded border border-primary overflow-hidden shadow-lg"
                                     style={{
