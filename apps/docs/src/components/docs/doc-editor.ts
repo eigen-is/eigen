@@ -30,7 +30,6 @@ import {
     STYLE_ROOT,
 } from '@workspace/lib/docs/eigendoc';
 import { useIsCoarsePointer } from '@workspace/lib/media';
-import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import { presenceSelection, renderPresenceCaret } from '@workspace/ui/components/collab';
 import { common, createLowlight } from 'lowlight';
 import { useLayoutEffect, useRef } from 'react';
@@ -172,7 +171,6 @@ export function docEditorOptions({
         const style = readNormalStyle(yDoc.getMap(STYLE_ROOT).toJSON());
         return story === 'footnote' ? { ...style, size: FOOTNOTE_FONT_SIZE } : style;
     };
-    const settle = note ? target.body : editor;
     const leave = (onLeave: () => void) =>
         Extension.create({
             name: 'leave',
@@ -298,7 +296,7 @@ export function docEditorOptions({
                         const tr = view.state.tr.setSelection(Selection.near(view.state.doc.resolve(dropPos.pos)));
                         view.dispatch(tr);
                     }
-                    media().uploadImage(editor, imageFile, settle);
+                    media().uploadImage(editor, imageFile);
                     return true;
                 }
                 return false;
@@ -311,7 +309,7 @@ export function docEditorOptions({
 
                 if (paste.svg && mediaFolderId) {
                     event.preventDefault();
-                    uploadSvg(editor, paste.svg, settle).catch(() => {});
+                    uploadSvg(editor, paste.svg).catch(() => {});
                     return true;
                 }
 
@@ -324,8 +322,7 @@ export function docEditorOptions({
                     const hasText = items.some((i) => i.type === 'text' && clipboardTextItemHasContent(i));
                     if (hasAtom || (hasText && !hasRichHtmlBeyondMarker(event.clipboardData))) {
                         event.preventDefault();
-                        const nameOf = (item: EigenClipboardImageItem) => pastedMediaName(item, settle);
-                        insertEigenItems(target, items, paste.html, nameOf, textColumnWidth());
+                        insertEigenItems(target, items, paste.html, pastedMediaName, textColumnWidth());
                         return true;
                     }
                 }
@@ -333,7 +330,7 @@ export function docEditorOptions({
                 const imageFile = paste.imageFiles[0];
                 if (imageFile && mediaFolderId) {
                     event.preventDefault();
-                    uploadImage(editor, imageFile, settle);
+                    uploadImage(editor, imageFile);
                     return true;
                 }
                 return false;

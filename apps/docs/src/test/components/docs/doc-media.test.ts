@@ -23,7 +23,7 @@ const { renderInDocument } = await import('@workspace/ui/test/render-in-document
 const { useDocEditor } = await import('../../../components/docs/doc-editor');
 const { useDocMedia } = await import('../../../components/docs/doc-media');
 const { createDocUndoManager } = await import('../../../components/docs/page-setup');
-const { figureNames, linkedDocs } = await import('../../fixtures/doc-editor');
+const { destroyDocEditors, figureNames, linkedDocs, mountDocEditor } = await import('../../fixtures/doc-editor');
 
 type QueryClient = import('@tanstack/react-query').QueryClient;
 type YDoc = ReturnType<typeof linkedDocs>['mine'];
@@ -39,6 +39,7 @@ afterAll(() => fetched.mockRestore());
 afterEach(() => {
     jest.useRealTimers();
     uploads.listing.fails = false;
+    destroyDocEditors();
 });
 
 // The doc's page in a tab of its own, with the editor and the media paths it uploads through.
@@ -47,7 +48,7 @@ async function openTab(yDoc: YDoc) {
     const target = { undoManager, cardIds: () => new Set<string>() };
     const shown: { editor?: Editor; media?: ReturnType<typeof useDocMedia>; queryClient?: QueryClient } = {};
     function Page() {
-        const media = useDocMedia(path);
+        const media = useDocMedia(path, yDoc);
         const editor = useDocEditor({ media, yDoc, provider: null, editable: true, target });
         Object.assign(shown, { editor, media, queryClient: useQueryClient() });
         return createElement(EditorContent, { editor });
@@ -205,7 +206,7 @@ test('a picture whose tab closed during the upload stays in every tab, unwritten
     expectUntouched();
 });
 
-test('a failed upload takes the picture and its copy out of both docs', async () => {
+test('a failed upload takes the picture and its copies, one in a header too, out of both docs', async () => {
     const { mine, theirs } = linkedDocs();
     const uploader = await openTab(mine);
     const colleague = await openTab(theirs);
@@ -214,6 +215,9 @@ test('a failed upload takes the picture and its copy out of both docs', async ()
     const copy = { type: 'paragraph', content: [{ type: 'figure', attrs: { mediaName: name } }] };
     await act(async () => void colleague.editor.commands.insertContentAt(0, [GONE, copy]));
     expect(figureNames(uploader.editor.state.doc)).toEqual(['gone.png', name, name]);
+    const header = mountDocEditor(theirs, { field: 'header', onLeave: () => {} });
+    header.commands.insertContent(copy);
+    expect(figureNames(header.state.doc)).toEqual([name]);
 
     await act(async () => uploads.fail());
     await waitUntil(() => figureNames(uploader.editor.state.doc).length < 3, 'the picture to go');
@@ -221,6 +225,7 @@ test('a failed upload takes the picture and its copy out of both docs', async ()
         ['gone.png'],
         ['gone.png'],
     ]);
+    expect(figureNames(header.state.doc)).toEqual([]);
 });
 
 type Tab = Awaited<ReturnType<typeof openTab>>;

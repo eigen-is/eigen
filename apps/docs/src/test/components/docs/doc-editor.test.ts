@@ -809,7 +809,7 @@ async function renderBody() {
     const undoManager = createDocUndoManager(doc);
     const rendered: { editor: InstanceType<typeof Editor> | null; media: Media | null } = { editor: null, media: null };
     function Body() {
-        const media = useDocMedia(path);
+        const media = useDocMedia(path, doc);
         const target = { undoManager, cardIds: () => new Set<string>() };
         rendered.editor = useDocEditor({ media, yDoc: doc, provider: null, editable: true, target });
         rendered.media = media;
@@ -978,7 +978,7 @@ async function renderNotes() {
         session: ReturnType<typeof useOpenStory> | null;
     } = { body: null, note: null, session: null };
     function Host() {
-        const media = useDocMedia(path);
+        const media = useDocMedia(path, doc);
         const body = useDocEditor({
             media,
             yDoc: doc,
@@ -1077,7 +1077,7 @@ test.each([
     function Host() {
         const [canWrite, set] = useState(before);
         setCanWrite = set;
-        const media = useDocMedia(path);
+        const media = useDocMedia(path, doc);
         const options = { media, yDoc: doc, provider: null, editable: canWrite };
         const body = useDocEditor({ ...options, target: { undoManager, cardIds: () => new Set() } });
         const note = useDocEditor({ ...options, target: { body: () => body, onLeave: () => {}, story: 'footnote' } });
@@ -1103,7 +1103,7 @@ test("a band left or entered by a viewer's tab takes no edits", async () => {
     const shown: { bands: Record<string, InstanceType<typeof Editor>> } = { bands: {} };
     function Host() {
         shown.bands = useBandEditors({
-            media: useDocMedia(path),
+            media: useDocMedia(path, doc),
             yDoc: doc,
             provider: null,
             editable: false,
