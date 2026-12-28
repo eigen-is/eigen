@@ -84,7 +84,7 @@ export function readDrawing(reader: Reader, drawing: XmlElement, context: RunCon
         // there a chart keeps its title and a box its paragraphs.
         const inBody = context.scope.story === 'body';
         const docPr = xmlChild(frame, WP_NS, 'docPr');
-        const alt = (docPr && (xmlAttr(docPr, '', 'descr') || xmlAttr(docPr, '', 'title'))) || null;
+        const alt = xmlAttr(docPr, '', 'descr') || xmlAttr(docPr, '', 'title') || null;
         const figures: JSONContent[] = [];
         for (const { element: picture, ext, scale } of pictures) {
             const [blip] = descendants(picture, A_NS, 'blip');
@@ -98,7 +98,7 @@ export function readDrawing(reader: Reader, drawing: XmlElement, context: RunCon
                 const rels = context.scope.part.rels;
                 const outside =
                     [svg, raster].some((id) => id && rels.get(id)?.external) ||
-                    (blip && !raster && xmlAttr(blip, R_NS, 'link'));
+                    (!raster && xmlAttr(blip, R_NS, 'link'));
                 if (svg || raster || outside) pictureLeftOut(reader, context, outside ? alt : null);
                 continue;
             }
@@ -260,12 +260,12 @@ function cropAndFlips(
     { width, height }: Pick<FigureAttrs, 'width' | 'height'>,
 ): Pick<FigureAttrs, 'crop' | 'flipH' | 'flipV'> {
     const [fill] = descendants(picture, PIC_NS, 'blipFill');
-    const crop = readCrop(fill && xmlChild(fill, A_NS, 'srcRect'));
+    const crop = readCrop(xmlChild(fill, A_NS, 'srcRect'));
     const drawn = crop && width && height ? crop : null;
     if (crop !== '' && !drawn) reader.lost('crops-dropped');
     const spPr = xmlChild(picture, PIC_NS, 'spPr');
-    const xfrm = spPr && xmlChild(spPr, A_NS, 'xfrm');
-    const attribute = (name: string) => xfrm && xmlAttr(xfrm, '', name);
+    const xfrm = xmlChild(spPr, A_NS, 'xfrm');
+    const attribute = (name: string) => xmlAttr(xfrm, '', name);
     const halfTurn = normalizeAngle(Number(attribute('rot')) / DEGREE) === 180;
     const flipped = (name: string) => (isOn(attribute(name)) === true) !== halfTurn || null;
     return { crop: drawn, flipH: flipped('flipH'), flipV: flipped('flipV') };
@@ -314,8 +314,8 @@ function graphicsIn(frame: XmlElement, extent: XmlElement | undefined): { pictur
         const { element, ext, scale } = next;
         if (hasXmlName(element, PIC_NS, 'pic')) {
             const spPr = xmlChild(element, PIC_NS, 'spPr');
-            const xfrm = spPr && xmlChild(spPr, A_NS, 'xfrm');
-            pictures.push({ element, ext: element === lone ? extent : xfrm && xmlChild(xfrm, A_NS, 'ext'), scale });
+            const xfrm = xmlChild(spPr, A_NS, 'xfrm');
+            pictures.push({ element, ext: element === lone ? extent : xmlChild(xfrm, A_NS, 'ext'), scale });
         } else if (hasXmlName(element, C_NS, 'chart')) charts.push(next);
         else if (!hasXmlName(element, W_NS, 'txbxContent')) {
             const xfrm =
@@ -333,7 +333,7 @@ function graphicsIn(frame: XmlElement, extent: XmlElement | undefined): { pictur
 // times the outer group's scale. A canvas is no group: it places what it holds in plain EMU.
 function groupScale(element: XmlElement, outer: Scale): Scale {
     const spPr = xmlChild(element, WPG_NS, 'grpSpPr');
-    const xfrm = spPr && xmlChild(spPr, A_NS, 'xfrm');
+    const xfrm = xmlChild(spPr, A_NS, 'xfrm');
     if (!xfrm) return outer;
     const drawn = extentOf(xmlChild(xfrm, A_NS, 'ext'));
     const laid = extentOf(xmlChild(xfrm, A_NS, 'chExt'));
@@ -437,10 +437,10 @@ function anchorPlacement(
     const { story } = context.scope;
     const wrapped = xmlElements(anchor).some((child) => child.ns === WP_NS && FLOATING_WRAPS.has(child.local));
     const positionH = xmlChild(anchor, WP_NS, 'positionH');
-    const align = positionH && xmlChild(positionH, WP_NS, 'align');
-    const offset = positionH && xmlChild(positionH, WP_NS, 'posOffset');
+    const align = xmlChild(positionH, WP_NS, 'align');
+    const offset = xmlChild(positionH, WP_NS, 'posOffset');
     const drawn = drawnWidth(anchor, room);
-    const area = areaOf(reader, positionH && xmlAttr(positionH, '', 'relativeFrom'));
+    const area = areaOf(reader, xmlAttr(positionH, '', 'relativeFrom'));
     const placed = align ? alignedIn(xmlText(align).trim(), area.width, drawn) : roundedInt(offset && xmlText(offset));
     // The offset from the text column's left edge, kept on the paper's whole px, which a drawing is sized to.
     const marginLeft = pageTwips(reader.page).margin.left * EMU_PER_TWIP;
@@ -507,7 +507,7 @@ function areaOf(reader: Reader, relativeFrom: string | undefined): { start: numb
 // one from the paragraph from the top of the space before it.
 function lineOffset(anchor: XmlElement, context: RunContext): number | null {
     const positionV = xmlChild(anchor, WP_NS, 'positionV');
-    const offset = positionV && xmlChild(positionV, WP_NS, 'posOffset');
+    const offset = xmlChild(positionV, WP_NS, 'posOffset');
     if (!offset || isOn(xmlAttr(anchor, '', 'simplePos'))) return null;
     const px = (roundedInt(xmlText(offset)) ?? 0) / EMU_PER_PX;
     const relativeFrom = xmlAttr(positionV, '', 'relativeFrom');

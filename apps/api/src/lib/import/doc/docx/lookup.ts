@@ -42,11 +42,11 @@ const WORD_PREFIXES = new Set([
 export const wordAlternative = alternativeFor(WORD_PREFIXES);
 
 export function w(element: XmlElement | undefined, local: string): string | undefined {
-    return element && xmlAttr(element, W_NS, local);
+    return xmlAttr(element, W_NS, local);
 }
 
 export function wChild(element: XmlElement | undefined, local: string): XmlElement | undefined {
-    return element && xmlChild(element, W_NS, local);
+    return xmlChild(element, W_NS, local);
 }
 
 export function onOff(element: XmlElement | undefined): boolean | undefined {
@@ -65,14 +65,13 @@ export function roundedInt(value: string | undefined): number | undefined {
 // A drawing's size, a wp:extent's or an a:ext's, in whole EMU. A side that is missing, no number or not positive is 0,
 // which every caller reads as no size.
 export function extentOf(ext: XmlElement | undefined): { cx: number; cy: number } {
-    const side = (name: string) => Math.max(0, roundedInt(ext && xmlAttr(ext, '', name)) ?? 0);
+    const side = (name: string) => Math.max(0, roundedInt(xmlAttr(ext, '', name)) ?? 0);
     return { cx: side('cx'), cy: side('cy') };
 }
 
 // What a drawing's graphic holds, when it holds one thing alone, such as a picture, a chart or a wps shape.
 export function loneGraphic(frame: XmlElement): XmlElement | undefined {
-    const graphic = xmlChild(frame, A_NS, 'graphic');
-    const data = graphic && xmlChild(graphic, A_NS, 'graphicData');
+    const data = xmlChild(xmlChild(frame, A_NS, 'graphic'), A_NS, 'graphicData');
     const [first, ...others] = data ? xmlElements(data) : [];
     return others.length === 0 ? first : undefined;
 }

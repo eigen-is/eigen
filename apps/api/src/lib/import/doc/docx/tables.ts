@@ -50,9 +50,7 @@ export function readTable(reader: Reader, table: XmlElement, scope: Scope): Item
             : fittedColumns(grid.map(twipsToPx), scope.room ?? reader.columnPx);
     const tableStyle = w(wChild(tblPr, 'tblStyle'), 'val');
     const look = wChild(tblPr, 'tblLook');
-    const firstRowOn = look
-        ? (isOn(w(look, 'firstRow')) ?? (Number.parseInt(w(look, 'val') ?? '0', 16) & 0x20) !== 0)
-        : false;
+    const firstRowOn = isOn(w(look, 'firstRow')) ?? (Number.parseInt(w(look, 'val') ?? '0', 16) & 0x20) !== 0;
     const tableRun = reader.styles.run(tableStyle);
     const tableLook = reader.styles.table(tableStyle);
     const tableFill = shadingOf(wChild(tblPr, 'shd')) ?? tableLook.fill;

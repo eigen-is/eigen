@@ -144,8 +144,7 @@ export function readInlines(reader: Reader, elements: XmlElement[], context: Run
             case 'sdt': {
                 const checkbox = xmlChild(wChild(element, 'sdtPr') ?? element, W14_NS, 'checkbox');
                 if (checkbox) {
-                    const checked = xmlChild(checkbox, W14_NS, 'checked');
-                    const value = checked && xmlAttr(checked, W14_NS, 'val');
+                    const value = xmlAttr(xmlChild(checkbox, W14_NS, 'checked'), W14_NS, 'val');
                     context.pieces.push({ kind: 'checkbox', checked: isOn(value) === true });
                     break;
                 }
