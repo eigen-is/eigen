@@ -2,7 +2,6 @@
 // line breaks are elements, and a word's look is the span around it. readText gives a reader the paragraph as pieces
 // in order, each with the look its spans state and the link it is in. textXml and textPropertiesXml write the same.
 
-import type { EigenFont } from '@workspace/lib/constants/fonts';
 import { EIGEN_FONTS } from '@workspace/lib/constants/fonts';
 import { escapeXml, escapeXmlText } from '@workspace/lib/xml';
 import type { XmlElement } from '../core/xml';
@@ -20,6 +19,7 @@ import {
     readShare,
 } from './odf';
 import type { OdfStyles, StyleChain } from './styles';
+import { GENERIC_FAMILIES } from './styles';
 
 export type TextProperties = {
     // The name of a font face the part declares. Read from a file it may name a family.
@@ -33,6 +33,12 @@ export type TextProperties = {
     strike?: boolean;
     // From 0 to 1. No property of the standard, but LibreOffice's.
     opacity?: number;
+    // Two properties that a style states apart, though programs draw capitals over small ones.
+    uppercase?: boolean;
+    smallCaps?: boolean;
+    // Null where a style states none, over what is around it.
+    position?: 'superscript' | 'subscript' | null;
+    background?: string | null;
 };
 
 // The color of text a program draws in its own, black or white by what is behind it.
@@ -130,7 +136,7 @@ export function readTextProperties(chain: Pick<StyleChain, 'property'>): TextPro
     const property = (...names: OdfName[]) => chain.property('style:text-properties', ...names);
     const weight = property('fo:font-weight');
     const slant = property('fo:font-style');
-    const underline = property('style:text-underline-style');
+    const underline = property('style:text-underline-style', 'style:text-underline-type');
     const strike = property('style:text-line-through-style', 'style:text-line-through-type');
     const font = property('style:font-name', 'fo:font-family');
     const sizePt = readLength(property('fo:font-size'));
@@ -138,6 +144,11 @@ export function readTextProperties(chain: Pick<StyleChain, 'property'>): TextPro
     const letterSpacingPt = spacing === 'normal' ? 0 : readLength(spacing);
     const color = statedColor(chain);
     const opacity = readShare(property('loext:opacity'));
+    const transform = property('fo:text-transform');
+    const variant = property('fo:font-variant');
+    const position = readPosition(property('style:text-position'));
+    const fill = property('fo:background-color');
+    const background = fill === 'transparent' ? null : readColor(fill);
     return {
         ...(font !== undefined && { font }),
         ...(sizePt !== undefined && sizePt > 0 && { sizePt }),
@@ -148,7 +159,20 @@ export function readTextProperties(chain: Pick<StyleChain, 'property'>): TextPro
         ...(underline !== undefined && { underline: underline !== 'none' }),
         ...(strike !== undefined && { strike: strike !== 'none' }),
         ...(opacity !== undefined && { opacity }),
+        ...(transform !== undefined && { uppercase: transform === 'uppercase' }),
+        ...(variant !== undefined && { smallCaps: variant === 'small-caps' }),
+        ...(position !== undefined && { position }),
+        ...(background !== undefined && { background }),
     };
+}
+
+// How far text is raised, and at what share of its size: at its full size it only sits off the line.
+function readPosition(value: string | undefined): TextProperties['position'] {
+    const [, raised, size] = value?.slice(0, 64).match(/^\s*(super|sub|[+-]?[\d.]+%)(?:\s+([\d.]+%))?\s*$/) ?? [];
+    if (raised === undefined) return undefined;
+    const by = raised === 'super' ? 1 : raised === 'sub' ? -1 : Number.parseFloat(raised);
+    if (!by || size === '100%') return null;
+    return by > 0 ? 'superscript' : 'subscript';
 }
 
 // The color of text as a hex, or none for what a program draws in its own text color.
@@ -176,9 +200,13 @@ export function textXml(text: string, collapsing: boolean): string {
     });
 }
 
+// Raised and lowered as far and as small as LibreOffice's own.
+const POSITIONS = { superscript: 'super 58%', subscript: 'sub 58%', none: '0% 100%' };
+
 // Written for the three scripts OpenDocument tells apart, since Eigen has one look for all.
 export function textPropertiesXml(properties: TextProperties): string {
     const { font, sizePt, color, letterSpacingPt, bold, italic, underline, strike, opacity } = properties;
+    const { uppercase, smallCaps, position, background } = properties;
     const scripts = (name: (script: string) => string, value: string) =>
         ['', '-asian', '-complex'].map((script) => ` ${name(script)}="${value}"`).join('');
     const attributes = [
@@ -197,16 +225,13 @@ export function textPropertiesXml(properties: TextProperties): string {
         strike !== undefined &&
             ` style:text-line-through-style="${strike ? 'solid' : 'none'}"${strike ? ' style:text-line-through-type="single"' : ''}`,
         opacity !== undefined && ` loext:opacity="${percentOf(opacity)}"`,
+        uppercase !== undefined && ` fo:text-transform="${uppercase ? 'uppercase' : 'none'}"`,
+        smallCaps !== undefined && ` fo:font-variant="${smallCaps ? 'small-caps' : 'normal'}"`,
+        position !== undefined && ` style:text-position="${POSITIONS[position ?? 'none']}"`,
+        background !== undefined && ` fo:background-color="${background ?? 'transparent'}"`,
     ].filter(Boolean);
     return attributes.length === 0 ? '' : `<style:text-properties${attributes.join('')}/>`;
 }
-
-const GENERIC_FAMILIES: Record<EigenFont['category'], string> = {
-    'sans-serif': 'swiss',
-    serif: 'roman',
-    monospace: 'modern',
-    'hand-drawn': 'script',
-};
 
 // The fonts a part's styles name. A computer without one goes by its kind.
 export function fontFacesXml(fonts: string[]): string {

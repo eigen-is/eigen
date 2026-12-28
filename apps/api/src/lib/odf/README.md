@@ -134,8 +134,8 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 ### styles.ts
 
 - `odfStyles(part, stylesPart): OdfStyles`: the styles the part's elements name, its own automatic ones first.
-- `OdfStyles`: `chain(family, name): StyleChain`, `listLevel(name, level): XmlElement | undefined` and `dataStyle(name): XmlElement | undefined`, a number format's. `drawing(kind, name)` is a marker, a dash, a gradient or a hatch a style names, and `bundledFont(name)` the font of Eigen's a font face or a family stands for.
-- `StyleChain`: `styles`, a style and its parents, nearest first. `property(group, ...names)` is the first value one of them states, or else what `style:default-style` states for the family. A `text` chain skips those defaults, as a span takes the look of the text around it. `direct.property(…)` asks the automatic style alone. `listLevel(level)` is a level of the list a drawing's style holds in itself.
+- `OdfStyles`: `chain(family, name): StyleChain`, `listLevel(name, level): XmlElement | undefined` and `dataStyle(name): XmlElement | undefined`, a number format's. `drawing(kind, name)` is a marker, a dash, a gradient or a hatch a style names, and `bundledFont(name)` the font of Eigen's a font face or a family stands for, or the one of its kind where Eigen knows no such family.
+- `StyleChain`: `styles`, a style and its parents, nearest first. `property(group, ...names)` is the first value one of them states, or else what `style:default-style` states for the family. A `text` chain skips those defaults, as a span takes the look of the text around it. `direct.property(…)` asks the automatic style alone, and `named.property(…)` all but that one. `listLevel(level)` is a level of the list a drawing's style holds in itself.
 
 ### style-pool.ts
 

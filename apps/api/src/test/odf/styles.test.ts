@@ -52,6 +52,11 @@ describe('a style and its parents', () => {
             styles.chain('paragraph', name).direct.property('style:text-properties', 'fo:font-weight'),
         );
         expect(direct).toEqual([undefined, 'normal', undefined]);
+        expect(
+            ['P1', 'P2', 'Top'].map((name) =>
+                styles.chain('paragraph', name).named.property('style:text-properties', 'fo:font-weight'),
+            ),
+        ).toEqual(['bold', 'bold', 'bold']);
     });
 
     test('a style is known by its display name, or by what its name spells', () => {
@@ -199,5 +204,19 @@ describe('what a style names', () => {
         const face = `<office:font-face-decls><style:font-face style:name="Arial1" svg:font-family="Gone, 'JetBrains Mono', Inter"/></office:font-face-decls>`;
         const styles = odfStyles(parsed(contentPart('').replace('<office:body>', `${face}<office:body>`)), undefined);
         expect(['Arial1', 'Inter', 'Gone'].map(styles.bundledFont)).toEqual(['JetBrains Mono', 'Inter', undefined]);
+    });
+
+    test.each([
+        ['roman', 'variable', 'Source Serif 4'],
+        ['swiss', 'variable', 'Inter'],
+        ['modern', 'fixed', 'JetBrains Mono'],
+        ['system', 'fixed', 'JetBrains Mono'],
+        // Word says roman for a font it doesn't know, with no pitch.
+        ['roman', 'default', undefined],
+        ['script', 'variable', undefined],
+    ])('a font Eigen has no name for is taken by its kind, %s and %s', (generic, pitch, font) => {
+        const face = `<office:font-face-decls><style:font-face style:name="Odd" svg:font-family="Odd" style:font-family-generic="${generic}" style:font-pitch="${pitch}"/></office:font-face-decls>`;
+        const styles = odfStyles(parsed(contentPart('').replace('<office:body>', `${face}<office:body>`)), undefined);
+        expect(styles.bundledFont('Odd')).toBe(font);
     });
 });

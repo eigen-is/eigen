@@ -45,9 +45,32 @@ test('every property of a look is read back as it was written', () => {
         underline: true,
         strike: true,
         opacity: 0.4,
+        uppercase: true,
+        smallCaps: false,
+        position: 'subscript',
+        background: '#ffff00',
     };
     const xml = textPropertiesXml(look);
     const root = parseXml(contentPart('', `<style:style style:name="T" style:family="text">${xml}</style:style>`));
+    expect(root && readTextProperties(odfStyles(root, undefined).chain('text', 'T'))).toEqual(look);
+});
+
+test.each<[string, TextProperties]>([
+    // Word states the line's type alone where it draws none, and LibreOffice its style.
+    ['style:text-underline-type="none"', { underline: false }],
+    ['style:text-underline-type="single" style:text-underline-style="solid"', { underline: true }],
+    ['fo:text-transform="none" fo:font-variant="small-caps"', { uppercase: false, smallCaps: true }],
+    ['style:text-position="super 58%"', { position: 'superscript' }],
+    ['style:text-position="-33% 58%"', { position: 'subscript' }],
+    ['style:text-position="0% 100%"', { position: null }],
+    // Moved off the line at its full size, text is neither.
+    ['style:text-position="4% 100%"', { position: null }],
+    ['style:text-position="odd"', {}],
+    ['fo:background-color="transparent"', { background: null }],
+    ['fo:background-color="#C0C0C0"', { background: '#c0c0c0' }],
+    ['fo:background-color="red;x:y"', {}],
+])('%s reads as %p', (attributes, look) => {
+    const root = parseXml(contentPart('', textStyle('T', attributes)));
     expect(root && readTextProperties(odfStyles(root, undefined).chain('text', 'T'))).toEqual(look);
 });
 
