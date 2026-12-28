@@ -961,6 +961,23 @@ describe('Splitting a series at a date', () => {
         ]);
     });
 
+    test('an all-day COUNT series keeps its last date and stays all-day', async () => {
+        const o = await organizer();
+        const { id } = await series(o, { ...ALL_DAY, rrule: 'FREQ=WEEKLY;BYDAY=TH;COUNT=4' });
+        const friday = { startTime: new Date('2026-12-18T00:00:00Z'), endTime: new Date('2026-12-19T00:00:00Z') };
+        await update(o, id, { scope: 'this-and-following', occurrence: '2026-12-17', ...friday });
+        expect(await days(o)).toEqual([
+            '2026-12-03 all day',
+            '2026-12-10 all day',
+            '2026-12-18 all day',
+            '2026-12-25 all day',
+        ]);
+        expect(await files(o, 'DTSTART', 'RRULE')).toEqual([
+            ['DTSTART;VALUE=DATE:20261203', 'RRULE:FREQ=WEEKLY;BYDAY=TH;UNTIL=20261216'],
+            ['DTSTART;VALUE=DATE:20261218', 'RRULE:FREQ=WEEKLY;COUNT=2;BYDAY=FR'],
+        ]);
+    });
+
     test('an RDATE stays in the old file alone', async () => {
         const o = await organizer();
         const body = [

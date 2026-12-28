@@ -20,7 +20,6 @@ About twenty fixes since 0.5.2 are about the open cell. Its address is kept twic
 ## Round 2: Calendar, moving a series keeps every date
 
 - [ ] **A monthly series loses dates when all of it moves** (M, run): Every third month on the 28th, moved from 28 April to 1 May for all events, has 1 April and 1 July and no 1 May. Monthly on the 1st until 15 September, moved one day back, loses one date. The code counts in days while months differ in length, and three searches repair the result, the reason for six fixes so far. Count in months for monthly and yearly rules: one function gives the rule, the start and the new place of each changed date. Two designers came to it apart from each other, and a prototype made 0 mistakes in 70,975 random moves where today's code made 1,828. About -35 lines. Still to prove: time zones, all-day events and the route. 3,500 lines of tests pin today's behavior. The "last Monday" row in [KNOWN-ISSUES.md](KNOWN-ISSUES.md) is in the same function, `shiftRRuleDays`, so the plan says whether this closes it.
-- [ ] **No test splits an all-day series at a date** (XS): `calendar/series-edit.test.ts` stays green when the split loses the last date and gives it a time. One all-day split with a count, 12 lines.
 
 ## Round 3: Pictures that upload
 
