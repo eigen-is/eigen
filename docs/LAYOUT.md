@@ -282,7 +282,7 @@ A properties panel has no Delete button. An object's Delete is its menu's last r
 
 ## An icon-only button is flat, a button with text has an edge
 
-**An icon-only button is `TooltipButton` as it comes: `ghost`, in the text color, a soft background on hover and its tooltip as its name.** The ⋮ of a bar or a row and the notification bell show theirs the same way, and a menu that closes gives its button the focus back without the tooltip, which would take the next Esc. It is 32px in toolbars, dialog footers and panel rows, and 28px in dense rows and properties panels. A row of bordered boxes competes with the one action that has a label, and the icon already says what it does.
+**An icon-only button is `TooltipButton` as it comes: `ghost`, in the text color, a soft background on hover and its tooltip as its name.** The ⋮ of a bar or a row and the notification bell show theirs the same way, and a menu that closes gives its button the focus back without the tooltip, which would take the next Esc. It is 32px in toolbars, dialog footers and panel rows, and 28px in dense rows and properties panels. A select in a bar is as high as the buttons beside it, through its `size="sm"`, as a height class loses to the select's own. A row of bordered boxes competes with the one action that has a label, and the icon already says what it does.
 
 A button with text keeps an edge, `outline`, or is filled when it is the main action, so Cancel, Save and Share with team still read as buttons beside flat icons.
 

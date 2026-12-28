@@ -159,7 +159,8 @@ function SecurityLogRoute() {
                                 value={kind ?? 'all'}
                                 onChange={showKind}
                                 options={FILTER_OPTIONS}
-                                className="w-36 h-8 @max-[400px]:hidden"
+                                size="sm"
+                                className="w-36 @max-[400px]:hidden"
                             />
                         </>
                     )}

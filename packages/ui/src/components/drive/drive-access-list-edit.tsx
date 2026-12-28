@@ -346,7 +346,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                                     )
                                 }
                             >
-                                <SelectTrigger aria-labelledby={`${formId}-${access.id}`} className="h-7 w-28 shrink-0">
+                                <SelectTrigger aria-labelledby={`${formId}-${access.id}`} className="w-28 shrink-0">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -429,7 +429,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                                 value={visibility}
                                 onChange={(value) => editGeneralAccess({ visibility: value, visibilityExpiresAt })}
                                 options={LINK_PERMISSIONS}
-                                className="h-7 w-28"
+                                className="w-28"
                             />
                         )}
                     </GeneralAccess>

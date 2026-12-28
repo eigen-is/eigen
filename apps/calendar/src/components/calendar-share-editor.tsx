@@ -107,7 +107,7 @@ export function CalendarShareEditor({ shares, onChange, input }: CalendarShareEd
                                 defaultValue={share.permission}
                                 onValueChange={(value) => handlePermissionChange(share.targetId, value)}
                             >
-                                <SelectTrigger aria-labelledby={`${id}-${share.targetId}`} className="h-7 w-32">
+                                <SelectTrigger aria-labelledby={`${id}-${share.targetId}`} className="w-32">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
