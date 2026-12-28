@@ -15,8 +15,8 @@ import type { DeckWalk } from './package';
 import { readOdpPackage } from './package';
 import { readSlide } from './shapes';
 
-// The largest real deck, of 180,000 drawings and formulas, takes a third of it.
-export const MAX_ODP_WORK = 10_000_000;
+// The largest real deck, of 180,000 drawings and formulas, takes two fifths of it.
+const MAX_ODP_WORK = 20_000_000;
 
 export function readOdp(bytes: Uint8Array, options: DeckOptions): ReadDeck {
     try {

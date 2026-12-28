@@ -3,7 +3,6 @@
 // leaves out what the pptx reader does: a run's own size, color, font and spacing, and a paragraph's size and indents.
 
 import { readableTextColor } from '@workspace/lib/constants/colors';
-import { bundledFontOfStack } from '@workspace/lib/constants/fonts';
 import { LIGHT_EDITOR_HREF } from '@workspace/lib/html';
 import type { TextAlign, Textual, VerticalAlign } from '@workspace/lib/vector';
 import { DEFAULT_TEXT_BOX_PROPS, SLIDES_STYLE_DEFAULTS } from '@workspace/lib/vector';
@@ -11,7 +10,7 @@ import type { XmlElement } from '../../../core/xml';
 import { xmlElements } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
 import type { OdfName } from '../../../odf/odf';
-import { odfAttr, odfChildren, odfName, readColor, readLength } from '../../../odf/odf';
+import { elementWork, odfAttr, odfChildren, odfName, readColor, readLength } from '../../../odf/odf';
 import type { OdfStyles, StyleChain } from '../../../odf/styles';
 import type { TextProperties } from '../../../odf/text';
 import { AUTO_COLOR, readText, readTextProperties } from '../../../odf/text';
@@ -79,9 +78,7 @@ export function textOf(
         let base: TextProperties = {};
         for (const link of inherited) base = { ...readTextProperties(link), ...base };
         text.paragraph(list, level);
-        const pieces = readText(paragraph, styles, deck.work, 'collapsed', fields);
-        deck.work.charge(1 + pieces.length);
-        for (const piece of pieces) {
+        for (const piece of readText(paragraph, styles, deck.work, 'collapsed', fields)) {
             if (piece.kind === 'break') {
                 text.lineBreak();
                 line += ' ';
@@ -90,7 +87,7 @@ export function textOf(
             const value = piece.text.replace(/\t/g, ' ');
             const href = piece.link?.href;
             // Every run in a link spells the link out.
-            deck.work.charge(value.length + (href?.length ?? 0));
+            deck.work.charge(href?.length ?? 0);
             const link = href && LIGHT_EDITOR_HREF.test(href) ? href : undefined;
             const style = runStyle({ ...base, ...piece.properties }, source, deck.scale);
             // The canvas underlines every link by itself.
@@ -104,13 +101,17 @@ export function textOf(
     const readBlocks = (blocks: XmlElement[], depth: number, list: ListTag | undefined, listStyle?: string) => {
         for (const block of blocks) {
             const name = odfName(block);
-            if (name === 'text:p' || name === 'text:h') readParagraph(block, list, Math.max(0, depth - 1));
+            if (name === 'text:p' || name === 'text:h') {
+                readParagraph(block, list, Math.max(0, depth - 1));
+                continue;
+            }
+            deck.work.charge(elementWork(block));
             if (name !== 'text:list') continue;
             const level = Math.min(depth + 1, MAX_LEVELS);
             const style = odfAttr(block, 'text:style-name') ?? listStyle;
             const tag = listTag(styles.listLevel(style, level) ?? chain.listLevel(level));
             for (const item of xmlElements(block)) {
-                deck.work.charge(1);
+                deck.work.charge(elementWork(item));
                 // The first paragraph of an item draws its marker, and a header has none.
                 const [first, ...rest] = xmlElements(item);
                 if (first) readBlocks([first], level, odfName(item) === 'text:list-item' ? tag : undefined, style);
@@ -163,7 +164,7 @@ function runStyle(properties: TextProperties, { styles, ground }: TextSource, sc
     // Text nobody can see is worse than a color that differs.
     const shown = color === AUTO_COLOR ? undefined : readColor(color, opacity || 1);
     return {
-        fontFamily: (font && bundledFontOfStack(styles.fontFamily(font))) ?? SLIDES_STYLE_DEFAULTS.fontFamily,
+        fontFamily: (font && styles.bundledFont(font)) ?? SLIDES_STYLE_DEFAULTS.fontFamily,
         size: sizePt * scale,
         color: shown ?? automaticColor(ground),
         letterSpacing: letterSpacingPt * scale,
@@ -182,8 +183,8 @@ export function automaticColor(ground: string): string {
 // The name of a master's outline styles without the level it ends in, for a shape that builds on them.
 function outlineStyles(chain: StyleChain): string | undefined {
     for (const { element } of chain.styles) {
-        const [, outline] = odfAttr(element, 'style:name')?.match(/^(.*-outline)\d$/) ?? [];
-        if (outline) return outline;
+        const name = odfAttr(element, 'style:name') ?? '';
+        if (/^-outline\d$/.test(name.slice(-9))) return name.slice(0, -1);
     }
     return undefined;
 }

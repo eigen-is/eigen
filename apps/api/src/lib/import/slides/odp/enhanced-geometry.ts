@@ -5,7 +5,7 @@
 import { round4 } from '@workspace/lib/vector';
 import type { Budget } from '../../../core/budget';
 import type { XmlElement } from '../../../core/xml';
-import { odfAttr, odfChildren, odfLongAttr } from '../../../odf/odf';
+import { elementWork, odfAttr, odfChildren, odfLongAttr } from '../../../odf/odf';
 import type { DrawnPath, GeometryPath, Pen, Point } from '../geometry';
 import { arcCurves, geometriesOf, inBox, subpathPen } from '../geometry';
 import { formulaValues } from './formulas';
@@ -51,21 +51,18 @@ export function enhancedGeometry(
 ): GeometryPath[] | undefined {
     // LibreOffice states an arc as PowerPoint does in an attribute of its own, and the standard one leaves it out.
     const path = odfLongAttr(geometry, 'drawooo:enhanced-path') ?? odfLongAttr(geometry, 'draw:enhanced-path') ?? '';
+    work.charge(elementWork(geometry));
     const formulas = new Map<string, string>();
-    // Each command, value and curve takes a character of the path at least.
-    let length = 1 + path.length;
     for (const equation of odfChildren(geometry, 'draw:equation')) {
-        const formula = odfAttr(equation, 'draw:formula') ?? '';
-        formulas.set(odfAttr(equation, 'draw:name') ?? '', formula);
-        length += 1 + formula.length;
+        work.charge(elementWork(equation));
+        formulas.set(odfAttr(equation, 'draw:name') ?? '', odfAttr(equation, 'draw:formula') ?? '');
     }
-    if (!work.spend(length)) return undefined;
     const own = { width: width * UNITS_PER_POINT, height: height * UNITS_PER_POINT };
     const [left = 0, top = 0, boxWidth = 0, boxHeight = 0] = numbersOf(
         odfAttr(geometry, 'svg:viewBox') ?? DEFAULT_VIEW_BOX,
     );
     // Where the box has no size, each path may have one, or it draws in the shape's own.
-    const sizes = numbersOf(odfAttr(geometry, 'drawooo:sub-view-size'));
+    const sizes = numbersOf(odfLongAttr(geometry, 'drawooo:sub-view-size'));
     // A shape with a stretch point scales as its shorter side does, so its corners stay as they are and its box is
     // longer than the view box says. Only `right` and `bottom` follow, and a path's own value on that edge.
     const [stretchX, stretchY] = (['draw:path-stretchpoint-x', 'draw:path-stretchpoint-y'] as const).map((name) =>

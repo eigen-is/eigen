@@ -176,10 +176,9 @@ describe('what a style names', () => {
         expect(styles.drawing('draw:marker', 'B')).toBeUndefined();
     });
 
-    test('a font face is the families it declares, and any other name is a family', () => {
-        const face = `<office:font-face-decls><style:font-face style:name="Arial1" svg:font-family="Arial, 'Liberation Sans'"/></office:font-face-decls>`;
+    test('a font face is the first of its families Eigen has, and any other name is a family', () => {
+        const face = `<office:font-face-decls><style:font-face style:name="Arial1" svg:font-family="Gone, 'JetBrains Mono', Inter"/></office:font-face-decls>`;
         const styles = odfStyles(parsed(contentPart('').replace('<office:body>', `${face}<office:body>`)), undefined);
-        expect(styles.fontFamily('Arial1')).toBe("Arial, 'Liberation Sans'");
-        expect(styles.fontFamily('Georgia')).toBe('Georgia');
+        expect(['Arial1', 'Inter', 'Gone'].map(styles.bundledFont)).toEqual(['JetBrains Mono', 'Inter', undefined]);
     });
 });

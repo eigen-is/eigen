@@ -60,6 +60,15 @@ export function parseOdf(data: Uint8Array): XmlElement | null {
     return parseXml(data, { maxAttributes: MAX_ATTRIBUTES });
 }
 
+// What an element costs a read's budget each time it is visited, where a character costs 1: the looking up of what it
+// names, and its own size.
+const VISIT = 16;
+export function elementWork({ attributes, children }: XmlElement): number {
+    let work = VISIT + children.length;
+    for (const name in attributes) work += attributes[name].length;
+    return work;
+}
+
 // Twice the longest value in 2,591 real files but those of odfLongAttr.
 const MAX_VALUE_LENGTH = 1024;
 

@@ -13,7 +13,16 @@ import type { CountedWarningCode, Lost } from '../../../document/transform/proto
 import type { Placed } from '../../../odf/drawing';
 import { placedBox, placedPoint, readArrowhead, readClip } from '../../../odf/drawing';
 import type { OdfName } from '../../../odf/odf';
-import { odfAttr, odfChild, odfChildren, odfLongAttr, odfName, readLength, readShare } from '../../../odf/odf';
+import {
+    elementWork,
+    odfAttr,
+    odfChild,
+    odfChildren,
+    odfLongAttr,
+    odfName,
+    readLength,
+    readShare,
+} from '../../../odf/odf';
 import type { OdfStyles, StyleChain } from '../../../odf/styles';
 import { CHART_NOT_IMPORTED } from '../../../ooxml/ooxml-chart';
 import { PICTURE_NOT_IMPORTED, PICTURE_TYPES } from '../../media';
@@ -108,7 +117,7 @@ export function readSlide(deck: DeckWalk, page: XmlElement, number: number): Rea
     ]);
     const walk: Walk = { deck, styles: deck.pkg.styles, ground, fields, elements: [], title: '' };
     addDecorations(walk, page);
-    readTree(walk, xmlElements(page), 0);
+    for (const drawing of drawingsIn(deck, xmlElements(page))) readDrawing(walk, drawing);
     const name = odfAttr(page, 'draw:name')?.trim() ?? '';
     return {
         name: truncateText(walk.title || (DEFAULT_NAME.test(name) ? '' : name), NAME_MAX_LENGTH),
@@ -124,7 +133,7 @@ const FOOTERS: ReadonlyMap<string, OdfName> = new Map([
     ['page-number', 'presentation:display-page-number'],
 ]);
 
-// The shapes of the page's master, beneath its own. What it says of the slide, such as its number, is read again for
+// The drawings of the page's master, beneath its own. What it says of the slide, such as its number, is read again for
 // each one.
 function addDecorations(walk: Walk, page: XmlElement): void {
     const { deck } = walk;
@@ -133,15 +142,14 @@ function addDecorations(walk: Walk, page: XmlElement): void {
     const look = pageLook(pkg.styles, page);
     if (!master || look('presentation:background-objects-visible') === 'false') return;
     for (const decoration of decorationsOf(walk, master)) {
-        deck.work.charge(1);
-        if ('elements' in decoration) {
-            for (const element of decoration.elements) addElement(walk.elements, { ...element }, deck);
+        if ('element' in decoration) {
+            addElement(walk.elements, { ...decoration.element }, deck);
             continue;
         }
-        const { shape } = decoration;
-        const shown = FOOTERS.get(odfAttr(shape, 'presentation:class') ?? '');
-        if (shown && look(shown) !== 'true') continue;
-        readTree({ ...walk, styles: pkg.masterStyles }, [shape], 0);
+        const { drawing } = decoration;
+        deck.work.charge(elementWork(drawing));
+        const shown = FOOTERS.get(odfAttr(drawing, 'presentation:class') ?? '');
+        if (!shown || look(shown) === 'true') readDrawing({ ...walk, styles: pkg.masterStyles }, drawing);
     }
 }
 
@@ -151,41 +159,43 @@ function decorationsOf(walk: Walk, master: XmlElement): Decoration[] {
     const known = deck.decorations.get(master);
     if (known) return known;
     const decorations: Decoration[] = [];
-    for (const shape of xmlElements(master)) {
-        const placeholder = odfAttr(shape, 'presentation:class');
+    for (const drawing of drawingsIn(deck, xmlElements(master))) {
+        const placeholder = odfAttr(drawing, 'presentation:class');
         if (placeholder !== undefined && !FOOTERS.has(placeholder)) continue;
-        if (placeholder !== undefined || numbersSlide(shape)) {
-            decorations.push({ shape });
+        if (placeholder !== undefined || numbersSlide(drawing)) {
+            decorations.push({ drawing });
             continue;
         }
         const elements: NewVectorElement[] = [];
         // Weighed again on each slide, the first one too.
-        readTree({ ...walk, styles: deck.pkg.masterStyles, elements }, [shape], 0);
-        decorations.push({ elements });
+        readDrawing({ ...walk, styles: deck.pkg.masterStyles, elements }, drawing);
+        for (const element of elements) decorations.push({ element });
     }
     deck.decorations.set(master, decorations);
     return decorations;
 }
 
-function readTree(walk: Walk, shapes: XmlElement[], depth: number): void {
+// The drawings in order, those of a group in its place.
+function* drawingsIn(deck: DeckWalk, shapes: XmlElement[], depth = 0): Generator<XmlElement> {
     if (depth > MAX_GROUP_DEPTH) throw new ApiError(413, IMPORT_MESSAGES.odp.tooLarge);
     for (const shape of shapes) {
-        walk.deck.work.charge(1);
-        const name = odfName(shape) ?? '';
-        if (name === 'draw:g' || name === 'draw:a') {
-            readTree(walk, xmlElements(shape), depth + 1);
-            continue;
-        }
-        if (odfAttr(shape, 'presentation:placeholder') === 'true' || walk.deck.pkg.isHidden(shape)) continue;
-        if (LINES.has(name)) readLine(walk, shape, name);
-        else if (name === 'draw:frame') readFrame(walk, shape);
-        else if (name === 'dr3d:scene' || name === 'draw:control') {
-            const placed = placedOn(walk, shape);
-            if (placed) dropped(walk, shape, 'object', placed.box);
-        } else if (SHAPES.has(name)) {
-            const placed = placedOn(walk, shape);
-            if (placed) readShape(walk, shape, placed, figureOf(walk, shape, name, placed));
-        }
+        deck.work.charge(elementWork(shape));
+        const name = odfName(shape);
+        if (name === 'draw:g' || name === 'draw:a') yield* drawingsIn(deck, xmlElements(shape), depth + 1);
+        else if (odfAttr(shape, 'presentation:placeholder') !== 'true' && !deck.pkg.isHidden(shape)) yield shape;
+    }
+}
+
+function readDrawing(walk: Walk, drawing: XmlElement): void {
+    const name = odfName(drawing) ?? '';
+    if (LINES.has(name)) readLine(walk, drawing, name);
+    else if (name === 'draw:frame') readFrame(walk, drawing);
+    else if (name === 'dr3d:scene' || name === 'draw:control') {
+        const placed = placedOn(walk, drawing);
+        if (placed) dropped(walk, drawing, 'object', placed.box);
+    } else if (SHAPES.has(name)) {
+        const placed = placedOn(walk, drawing);
+        if (placed) readShape(walk, drawing, placed, figureOf(walk, drawing, name, placed));
     }
 }
 
@@ -281,10 +291,12 @@ function figureOf({ deck }: Walk, shape: XmlElement, name: string, { own, mirror
     const flips = { x: x !== mirrored, y };
     const kind = KINDS.get(type);
     if (kind) return { kind, textBox: type === 'mso-spt202' };
-    const [start, end] = (odfAttr(geometry, 'draw:modifiers') ?? '').trim().split(/\s+/).map(Number);
-    if (type === 'ooxml-pie' && !flips.y && Number.isFinite(start) && Number.isFinite(end))
+    if (type === 'ooxml-pie' && !flips.y) {
         // PowerPoint's own angles, in 60,000ths of a degree.
-        return { kind: pieBetween(start / 60_000, end / 60_000, own, flips.x) };
+        const [start, end] = (odfAttr(geometry, 'draw:modifiers') ?? '').trim().split(/\s+/).map(Number);
+        if (Number.isFinite(start) && Number.isFinite(end))
+            return { kind: pieBetween(start / 60_000, end / 60_000, own, flips.x) };
+    }
     const outline = enhancedGeometry(geometry, own, flips, deck.work);
     return outline?.length === 1 && outline[0].path === WHOLE_BOX && outline[0].stroked
         ? { kind: RECTANGLE }
@@ -427,6 +439,7 @@ function readFrame(walk: Walk, frame: XmlElement): void {
         dropped(walk, frame, chart ? 'chart' : kind, placed.box);
     } else if (images.length > 0) readPicture(walk, frame, images, placed);
     else if (textBox) {
+        walk.deck.work.charge(elementWork(textBox));
         const rounded = (readLength(odfAttr(textBox, 'draw:corner-radius')) ?? 0) > 0;
         readShape(walk, frame, placed, { kind: rounded ? ROUNDED : RECTANGLE }, textBox);
     }
@@ -436,7 +449,7 @@ function readFrame(walk: Walk, frame: XmlElement): void {
 function readPicture(walk: Walk, frame: XmlElement, images: XmlElement[], { box, mirrored }: OnSlide): void {
     const { deck, styles } = walk;
     const [picture] = images.flatMap((image) => {
-        deck.work.charge(1);
+        deck.work.charge(elementWork(image));
         const part = odfMediaPart(deck.pkg.zip, odfAttr(image, 'xlink:href'), PICTURE_TYPES);
         return (part && deck.picture(part)) ?? [];
     });
@@ -503,15 +516,11 @@ function readLine(walk: Walk, shape: XmlElement, name: string): void {
     const unit = stored ? ROUTE_UNIT : 1;
     const route = stored ?? routeBetween(start, end, type === 'curve');
     const points: Point[] = [];
-    const measured = svgSubpaths(
-        route,
-        (p) => {
-            points.push(p);
-            return p;
-        },
-        deck.work,
-    );
-    if (!measured || points.length === 0) return;
+    svgSubpaths(route, (p) => {
+        points.push(p);
+        return p;
+    });
+    if (points.length === 0) return;
     // The route starts at the line's start, whatever its own origin is.
     const { minX, minY, maxX, maxY } = pointsBounds(points);
     const corner = inFrame(deck, {
@@ -521,11 +530,7 @@ function readLine(walk: Walk, shape: XmlElement, name: string): void {
     const [width, height] = [maxX - minX, maxY - minY];
     const box = { ...corner, width: width * unit * deck.scale, height: height * unit * deck.scale, angle: 0 };
     if (!onSlide(box, deck)) return;
-    const subpaths = svgSubpaths(
-        route,
-        (p) => ({ x: inBox(p.x - minX, width), y: inBox(p.y - minY, height) }),
-        deck.work,
-    );
+    const subpaths = svgSubpaths(route, (p) => ({ x: inBox(p.x - minX, width), y: inBox(p.y - minY, height) }));
     const outline = geometriesOf([{ filled: false, stroked: true, subpaths }], deck.work);
     if (!outline) {
         deck.lost('shapes-simplified', shape);

@@ -40,8 +40,8 @@ export type OdpPackage = Pick<XmlPackage, 'zip' | 'readMedia'> & {
     isChart(href: string | undefined): boolean;
 };
 
-// An element of a master as a slide shows it: read once, or one whose text each slide fills in.
-export type Decoration = { elements: NewVectorElement[] } | { shape: XmlElement };
+// What a master shows on a slide: an element read once, or a drawing whose text each slide fills in.
+export type Decoration = { element: NewVectorElement } | { drawing: XmlElement };
 
 // What a walk over one deck shares: its budgets, its pictures, its losses.
 export type DeckWalk = Omit<SlideFit, 'page'> &
@@ -49,9 +49,9 @@ export type DeckWalk = Omit<SlideFit, 'page'> &
         pkg: OdpPackage;
         // The deck's width in pt, whose half points a text size snaps to.
         slideWidth: number;
-        // The read's work, a unit for each element it visits and each character it reads.
+        // The read's work, as elementWork counts it for each element visited, and a unit for each character read.
         work: Budget;
-        // Each master's elements in order, copied onto every slide that shows it.
+        // Each master's in order, copied onto every slide that shows it.
         decorations: Map<XmlElement, Decoration[]>;
         // A picture part as the deck keeps it, with the size it has by itself, in points; none when its bytes don't read.
         picture(part: MediaPart): { name: string; natural: { width: number; height: number } | undefined } | undefined;

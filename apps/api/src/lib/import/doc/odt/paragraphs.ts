@@ -33,7 +33,8 @@ export type Reader = {
     listLevel: (level: XmlElement | undefined) => ListLevel | undefined;
     // The text column's width.
     columnPx: number;
-    // Charged before the spaces of a text:s, and before a repeated column, cell or row is made.
+    // Charged for each element and character of the text before it is read, and for a repeated column, cell or row
+    // before it is made.
     spaces: Budget;
     repeats: Budget;
     publicOrigin: string | undefined;
