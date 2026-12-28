@@ -114,10 +114,7 @@ export type Reader = {
     page: PageSetup;
     columnTwips: number;
     columnPx: number;
-    // What the doc can't hold, by kind: SmartArt, whose graphic the schema can't hold, a chart that came in as words, an
-    // earlier section whose page differs from the doc's, a picture a band anchored, which it holds as a block figure,
-    // and what a band drops (a picture behind the text or a VML one, a letterhead or a watermark, a note reference).
-    // Tracked changes count here too, as the doc shows them accepted.
+    // What the doc can't hold, and the tracked changes it takes as accepted, counted by kind.
     lost: LossCounter['lost'];
     publicOrigin: string | undefined;
 };

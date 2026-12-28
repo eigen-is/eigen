@@ -22,7 +22,7 @@ Importing replaces the entire document: its text, headers and footers, and page 
 2. In the **Import docx file** dialog, select the `.docx` file in your Drive and click **Select**. To use a file from your computer, click **Upload from device**.
 3. A dialog reminds you that the file replaces the whole document. Click **Import**.
 
-After the import, a message counts anything that didn't come across, and says when tracked changes were accepted.
+After the import, a message counts anything that didn't come across, and the tracked insertions and deletions of text that were accepted.
 
 ## Convert a Word file in Drive
 
@@ -31,7 +31,7 @@ To turn a `.docx` file in Drive into a new document instead:
 1. Right-click the `.docx` file in Drive (or open its **⋮** menu).
 2. Click **Convert to document**.
 
-Eigen creates a new document in the same folder, with the same name, and opens it. If something didn't come across, or tracked changes were accepted, a message says so first; click **Open** to go to the document. The Word file stays in place.
+Eigen creates a new document in the same folder, with the same name, and opens it. If something didn't come across, or tracked insertions or deletions of text were accepted, a message says so first; click **Open** to go to the document. The Word file stays in place.
 
 ## What comes across
 

@@ -128,7 +128,7 @@ export async function convertToDocument(
     );
 }
 
-// Answers the summary of what the file held that did not come over, for the toast. A replace saves a version first, so
+// Answers the summary of what did not come over or was accepted, for the toast. A replace saves a version first, so
 // the document as it was is one restore away in its version history.
 export async function importIntoDocument(
     drive: DriveLike,
