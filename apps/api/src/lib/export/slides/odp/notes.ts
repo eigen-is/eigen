@@ -1,5 +1,5 @@
-// The odp writer's speaker notes: the notes page inside each slide that has them, the slide's picture above and the text
-// below, as PowerPoint lays one out. The slide writer puts it after the slide's own drawings.
+// The odp writer's speaker notes: the notes page inside each slide that has them, the slide's picture above and the
+// text below, as PowerPoint lays one out. The slide writer puts it after the slide's own drawings.
 
 import type { VectorFrame } from '@workspace/lib/vector';
 import { boxAttributes } from '../../../odf/drawing';

@@ -56,8 +56,8 @@ export type PptxRoundtripContext = { a: Deck; b: Deck; prepared: ReadonlyMap<str
 // takes from the order itself, and the roughjs seed an import draws afresh.
 const UNCOMPARED = new Set(['id', 'index', 'frameId', 'seed', 'commentCardIds']);
 
-// The writer's units (export/slides/pptx/): lengths in EMU at the deck's scale, text sizes in 100ths of a point, angles in
-// 60,000ths of a degree, shares in 1000ths of a percent.
+// The writer's units (export/slides/pptx/): lengths in EMU at the deck's scale, text sizes in 100ths of a point, angles
+// in 60,000ths of a degree, shares in 1000ths of a percent.
 const LENGTHS = new Set(['x', 'y', 'width', 'height', 'strokeWidth', 'axisWidth', 'seriesStrokeWidth', 'padding']);
 const TEXT_SIZES = new Set(['fontSize', 'letterSpacing']);
 const ANGLES = new Set(['angle', 'startAngle', 'sweepAngle']);

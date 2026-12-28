@@ -30,9 +30,8 @@ export function renderEigenslidesPreviewBody(
     const resolveMedia: MediaResolver = (mediaName) => mediaUrls.get(mediaName) ?? null;
     const full = readVectorFromDoc(doc);
     const warnings: TransformWarning[] = [];
-    // Sliced BEFORE composing: framePages renders every frame's layers, so a 200-slide deck would pay
-    // for 200 pages to serve 8 of them. The shown frames' elements then go through the budget the
-    // drawing preview shares, so one crowded slide cannot cost what 200 slides were refused.
+    // Sliced before composing, so a long deck pays only for the pages it shows. Their elements go through the budget a
+    // drawing's preview has, so one crowded slide can't cost what many slides were refused.
     const frames = orderByFractionalIndex(full.frames).slice(0, PREVIEW_MAX_SLIDES);
     const shown = new Set(frames.map((frame) => frame.id));
     const capped = capPreviewElements({

@@ -44,11 +44,8 @@ export function textBoxDefaults(style: StyleDefaults) {
     return { ...kindDefaults('rectangle', style), ...textBoxOverrides(style) };
 }
 
-// One element into the doc's `elements` map at the given fractional index, under its kind's defaults in the host's
-// style table, or a text box's. A caller-supplied seed lets a drag-create preview and its committed element share one
-// roughjs jitter, so nothing pops on release. A caller-supplied `id` is the seeders': two peers seeding one empty deck
-// write the same key, so they converge on one element instead of two. Nested in a live transact it joins that one, so
-// a caller's origin and single-atom guarantee both survive.
+// The style table is the host's. A caller's seed lets a drag's preview and its element share one roughjs jitter, and a
+// seeder's fixed `id` makes two peers who seed one empty deck converge on one element.
 export function writeElementInDoc(
     doc: Y.Doc,
     partial: NewVectorElement,
@@ -76,9 +73,8 @@ export function writeElementInDoc(
     return id;
 }
 
-// The whole frame record, through the FRAME_FIELDS allow-list. A frame stores no size, because the deck's slide size
-// is the one truth for it. A frame with no background gets DEFAULT_FRAME_BACKGROUND, and a caller copying a frame
-// passes its own. Inside a live transact it joins that one.
+// A frame stores no size, because the deck's page is the one truth for it. A caller that copies a frame passes its
+// background, or it gets DEFAULT_FRAME_BACKGROUND.
 export function writeFrameInDoc(doc: Y.Doc, frame: Partial<VectorFrame> & { id: string }): void {
     const map = new Y.Map<unknown>();
     const record = { name: '', background: DEFAULT_FRAME_BACKGROUND, ...frame };
@@ -86,9 +82,8 @@ export function writeFrameInDoc(doc: Y.Doc, frame: Partial<VectorFrame> & { id: 
     doc.transact(() => doc.getMap('frames').set(frame.id, map));
 }
 
-// The topmost fractional index in an `elements` or `frames` map. It skips entries that are not maps and indexes that
-// don't parse, because a corrupt peer write must not make generateKeyBetween throw and stop every add. The reader
-// heals those on read.
+// The topmost index in an `elements` or `frames` map. A corrupt peer write is skipped, because it must not make
+// generateKeyBetween throw and stop every add.
 export function topmostIndex(map: Y.Map<unknown>): string | null {
     let topmost: string | null = null;
     for (const value of map.values()) {
@@ -100,10 +95,8 @@ export function topmostIndex(map: Y.Map<unknown>): string | null {
     return topmost;
 }
 
-// `count` keys that place frames right after `afterId`, in order. A null `afterId` places them first, and an unknown
-// one places them last. `excludeId` leaves out the frame being moved. Two peers may each add a slide after the same
-// slide, so frames can share a key. Those sort by id, and the new keys go above all of them, as keysAfter places a
-// z-order move.
+// `count` keys that place frames right after `afterId`, first for null and last for an unknown one. Two peers' new
+// slides may share a key, and the new keys go above all of those.
 export function frameKeysAfter(
     framesMap: Y.Map<unknown>,
     afterId: string | null,

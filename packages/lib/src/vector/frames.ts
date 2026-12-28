@@ -60,9 +60,8 @@ export function snapSlideFontSize(px: number, slideWidth: number): number {
 export const MIN_FONT_SIZE_PX = slidePtToPx(MIN_FONT_SIZE, MAX_SLIDE_SIDE);
 export const MAX_FONT_SIZE_PX = slidePtToPx(MAX_FONT_SIZE, TEN_INCH_SLIDE_WIDTH);
 
-// `background` is a serialized BackgroundFill ('' = none), the same codec element fills use, so the
-// reader has one validator and the panel one writer. `index` is a fractional index like an element's.
-// `notes` is what the presenter says with the slide, rich text as a text box's `html`, '' for none.
+// `background` is a serialized BackgroundFill, '' for none. `notes` is what the presenter says with the slide, rich
+// text as a text box's `html`, '' for none.
 export type VectorFrame = {
     id: string;
     index: string;

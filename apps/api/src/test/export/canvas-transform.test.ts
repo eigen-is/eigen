@@ -117,7 +117,7 @@ describe('renderEigenslidesHtml', () => {
         expect(zoom).toBe(0.2);
     });
 
-    // A PowerPoint widescreen deck is 960 pt, 1280 px at 96 dpi, wide: the PDF's zoom and the download's pages follow it.
+    // A PowerPoint widescreen deck is 960 pt wide, 1280 px at 96 dpi: the PDF's zoom and the download follow it.
     test.each([
         [720, 0.5, 960],
         [960, 2 / 3, 1280],
