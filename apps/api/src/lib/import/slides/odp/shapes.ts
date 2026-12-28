@@ -43,7 +43,7 @@ const DEFAULT_NAME = /^(page|slide)\d+$/i;
 const WHITE = '#ffffff';
 
 // What a frame holds beside a text or a picture. LibreOffice puts a picture of it in the frame too, for a program that
-// can't draw the thing itself.
+// can't draw the thing itself. Of a table that picture is shown, where it is one a browser draws, as PowerPoint's is.
 const HELD: ReadonlyMap<string, Dropped> = new Map([
     ['table:table', 'table'],
     ['draw:object', 'embedded'],
@@ -340,7 +340,10 @@ function readFrame(walk: Walk, frame: XmlElement): void {
     if (!placed) return;
     const held = odfElements(frame).find((child) => HELD.has(odfName(child) ?? ''));
     const images = odfChildren(frame, 'draw:image');
-    if (held) {
+    if (held && odfName(held) === 'table:table' && walk.deck.picture(images)) {
+        walk.deck.lost('tables-simplified', frame);
+        readPicture(walk, frame, images, placed);
+    } else if (held) {
         const object = walk.deck.pkg.object(odfAttr(held, 'xlink:href'));
         const isChart = object?.kind === 'chart';
         const chart = isChart ? readOdfChart(object, 'table', 1 / walk.deck.scale) : undefined;
