@@ -71,6 +71,21 @@ describe('a patch that changes nothing', () => {
     });
 });
 
+test('an event that ends past the year 9999, which a file cannot say, is refused and keeps what it had', async () => {
+    const harness = await makeCalendar();
+    const calendarId = await defaultCalendarId(harness);
+    const calendar = harness.instance;
+    const times = { startTime: new Date('2027-01-04T00:00:00Z'), endTime: new Date('2027-01-05T00:00:00Z') };
+    const past = { title: 'Long', allDay: true, ...times, endTime: new Date(Date.UTC(10000, 0, 1)) };
+    const { id } = await calendar.createEvent(calendarId, { ...past, ...times }, calendar.home.user);
+
+    expect(await rejectionOf(calendar.updateEvent(calendarId, id, past))).toMatchObject({ status: 400 });
+    expect(await rejectionOf(calendar.createEvent(calendarId, past, calendar.home.user))).toMatchObject({
+        status: 400,
+    });
+    expect(storedEvents(calendar, calendarId)).toMatchObject([{ id, ...times }]);
+});
+
 describe("the first web save of a client's event", () => {
     const GUEST = 'guest@example.com';
     const AMSTERDAM = [

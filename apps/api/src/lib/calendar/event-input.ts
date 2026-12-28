@@ -15,6 +15,9 @@ import { isOutOfRangeRecurrenceStart, isTooCostlyRrule, MAX_LIST_VALUES } from '
 import { acceptStamp, stampForGuest } from '../user/references';
 import type { AttendeeInput, CreateEventArgs, EventDataInput } from './types';
 
+// A file states a year in four digits, and a day of room keeps every zone's clock and an all-day end within them.
+const LAST_END = Date.UTC(9999, 11, 31);
+
 // What a create refuses before it writes anything, so a refused event leaves the collection untouched.
 export function validateEventInput(input: { rrule?: string | null; startTime: Date; endTime: Date }): void {
     const { rrule, startTime, endTime } = input;
@@ -39,6 +42,7 @@ export function validateEventInput(input: { rrule?: string | null; startTime: Da
     }
     // Zero length stays legal: RFC 5545 §3.6.1 lets DTEND equal DTSTART.
     if (endTime < startTime) throw new ApiError(400, 'Event end time cannot be before start time');
+    if (endTime.getTime() > LAST_END) throw new ApiError(400, 'An event must end before 31 December 9999');
 }
 
 // The shape of a row about to be written; the VCALENDAR buildResource makes of it is what the projection re-derives.
