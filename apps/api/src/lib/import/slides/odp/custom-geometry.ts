@@ -2,11 +2,11 @@
 // shape's unit box, which geometriesOf turns into the paths a canvas stores. LibreOffice draws every preset and every
 // freeform of a PowerPoint file this way, and PowerPoint itself writes each shape as one.
 
-import { round4 } from '@workspace/lib/vector';
+import type { Point } from '@workspace/lib/vector';
 import type { XmlElement } from '../../../core/xml';
 import { odfAttr, odfChildren, odfWork } from '../../../odf/odf';
-import type { DrawnPath, GeometryPath, Pen, Point } from '../geometry';
-import { arcCurves, geometriesOf, inBox, subpathPen } from '../geometry';
+import type { DrawnPath, GeometryPath, Pen } from '../geometry';
+import { arcCurves, geometriesOf, subpathPen, unitBox } from '../geometry';
 import { guideValues } from './guides';
 
 // The formulas of a shape measure its size in hundredths of a millimeter.
@@ -93,13 +93,7 @@ export function customGeometry(
             ['pi', Math.PI],
         ]),
     );
-    const boxedIn = (index: number) => {
-        const { longer } = extentsOf(index);
-        return (p: Point): Point => {
-            const x = inBox(p.x - left, longer.width);
-            return { x: mirrored ? round4(1 - x) : x, y: inBox(p.y - top, longer.height) };
-        };
-    };
+    const boxedIn = (index: number) => unitBox({ x: left, y: top, ...extentsOf(index).longer }, mirrored);
     // The values are x and y in turn, but for a command's angles, which no box is as wide as.
     const edges = [
         [String(left + viewWidth), 'right'],

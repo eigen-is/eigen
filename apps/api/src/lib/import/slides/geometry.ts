@@ -3,6 +3,7 @@
 // alike, and simplifies a path past the canvas's caps. A deck's reader hands it the subpaths of its format's own
 // geometry, such as a pptx's custGeom.
 
+import type { Point } from '@workspace/lib/vector';
 import {
     clamp,
     MAX_PATH_BYTES,
@@ -39,7 +40,6 @@ const MAX_SIMPLIFY_DEPTH = 16;
 // the shape's fill shaded: blended toward white by a positive fraction, toward black by a negative one.
 export type GeometryPath = { path: string; closed: boolean; filled: boolean; stroked: boolean; shade?: number };
 
-export type Point = { x: number; y: number };
 export type Segment = { op: 'L' | 'C' | 'Q'; points: Point[] };
 // In the shape's unit box, with a segment at least. A reader takes every point through unitBox, so it is finite, in the
 // range the canvas keeps and at 4 decimals: the canvas refuses a path with a NaN, and longer numbers fill its cap.
@@ -110,7 +110,7 @@ export function closedPath(path: string): string {
 }
 
 // A box of no extent puts every point at its edge; NaN, from infinities canceling, at 0.
-export function inBox(value: number, extent: number): number {
+function inBox(value: number, extent: number): number {
     const unit = extent > 0 ? value / extent : 0;
     return Number.isNaN(unit) ? 0 : round4(clamp(unit, PATH_COORD_MIN, PATH_COORD_MAX));
 }
