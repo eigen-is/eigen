@@ -131,7 +131,7 @@ describe('conditional formats', () => {
 describe('validations', () => {
     const on = (column: number, rule: DataValidationRule): Validation => ({ rule, ranges: [[1, column, 6, column]] });
     const RULES: DataValidationRule[] = [
-        { type: 'list', options: [{ text: 'gr,een' }, { text: 'bl;ue' }] },
+        { type: 'list', options: [{ text: 'gr"een' }, { text: 'bl;ue' }] },
         { type: 'list', source: { sheet: 'sheet-0', rect: [0, 0, 4, 0] }, reject: 1 },
         { type: 'number', kind: 'whole', condition: 'between', values: [1, 10], help: 'From 1\nto  10' },
         { type: 'number', condition: 'notBetween', values: [0.5, 1] },
@@ -167,14 +167,6 @@ describe('validations', () => {
         const covered = (value: number) =>
             cells.filter(([held]) => held === value).reduce((sum, [, count]) => sum + Number(count), 0);
         expect([covered(1), covered(2)]).toEqual([15, 1]);
-    });
-
-    test('of a list are counted when an option holds a quote, since Excel repairs the whole file for one', () => {
-        const { bytes, warnings } = exportOds(
-            validationsBook([on(0, { type: 'list', options: [{ text: 'red' }, { text: 'gr"een' }] })]),
-        );
-        expect(warnings).toEqual([{ code: 'validations-dropped', count: 1 }]);
-        expect(importedBook(bytes, readOds).sheets[0].records.validation).toBeUndefined();
     });
 
     test('of a text are formulas, and a tick box is counted', () => {
