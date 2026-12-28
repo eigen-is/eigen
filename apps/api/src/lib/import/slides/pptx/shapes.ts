@@ -36,7 +36,7 @@ import {
 } from '../../../ooxml/ooxml';
 import type { Part } from '../../../ooxml/opc';
 import { IMPORT_MESSAGES } from '../../messages';
-import { onSlide, turned } from '../deck';
+import { MAX_GROUP_DEPTH, onSlide, SLIDE_NAME_MAX_LENGTH, turned } from '../deck';
 import type { Dropped, Figure, Stroke } from '../elements';
 import {
     addElement,
@@ -75,17 +75,12 @@ import { inFrame, inGroup, place } from './placement';
 import { PRESET_KINDS, presetGeometry } from './preset-geometry';
 import { richTextOf, verticalTurnOf } from './text';
 
-const MAX_GROUP_DEPTH = 32;
-
 const GRAPHIC_KINDS = new Map<string, Dropped>([
     [TBL_NS, 'table'],
     [C_NS, 'chart'],
     [DGM_NS, 'diagram'],
     [OLE_NS, 'embedded'],
 ]);
-
-// The title's text, one line, for the frame's name.
-const TITLE_MAX_LENGTH = 100;
 
 export type SlideShapes = { elements: NewVectorElement[]; title: string };
 
@@ -129,7 +124,7 @@ export function readSlideShapes(deck: DeckWalk, inheritance: SlideInheritance): 
     if (tree) readTree(walk, xmlElements(tree), root, 0, undefined);
     // A slide without a title keeps the name its cSld gives it, which the writer writes a frame's name to.
     const cSld = childOf(inheritance.slide.root, P_NS, 'cSld');
-    out.title ||= truncateText((cSld && xmlAttr(cSld, '', 'name')?.trim()) ?? '', TITLE_MAX_LENGTH);
+    out.title ||= truncateText((cSld && xmlAttr(cSld, '', 'name')?.trim()) ?? '', SLIDE_NAME_MAX_LENGTH);
     return out;
 }
 
@@ -338,7 +333,7 @@ function dropped(walk: Walk, shape: XmlElement, what: Dropped, box: Box, lines =
 }
 
 function titleOf(body: XmlElement): string {
-    return truncateText(drawingLines(body).join(' ').replace(/\s+/g, ' ').trim(), TITLE_MAX_LENGTH);
+    return truncateText(drawingLines(body).join(' ').replace(/\s+/g, ' ').trim(), SLIDE_NAME_MAX_LENGTH);
 }
 
 // The first fill the chain states, a placeholder's own before its layout's and master's. Without one, the fill is
