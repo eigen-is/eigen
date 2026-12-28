@@ -14,7 +14,8 @@ import type { OdfStyles, StyleChain } from './styles';
 type Lookup = Pick<StyleChain, 'property'>;
 type Resources = Pick<OdfStyles, 'drawing'>;
 
-const graphic = (chain: Lookup, ...names: OdfName[]) => chain.property('style:graphic-properties', ...names);
+// What a drawing's style says of how it is placed and painted.
+export const graphic = (chain: Lookup, ...names: OdfName[]) => chain.property('style:graphic-properties', ...names);
 
 type Size = { width: number; height: number };
 

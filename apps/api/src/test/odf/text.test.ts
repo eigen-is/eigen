@@ -87,9 +87,9 @@ test.each<[string, TextProperties]>([
 });
 
 test.each([
-    ['fo:color="#1f4e79"', '#1F4E79'],
+    ['fo:color="#1f4e79"', '#1f4e79'],
     ['fo:color="#1f4e79" style:use-window-font-color="true"', undefined],
-    ['fo:color="#1f4e79" style:use-window-font-color="false"', '#1F4E79'],
+    ['fo:color="#1f4e79" style:use-window-font-color="false"', '#1f4e79'],
     ['fo:color="red;x:y"', undefined],
     ['', undefined],
 ])('the text color of %s', (attributes, color) => {

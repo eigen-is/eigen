@@ -153,19 +153,17 @@ export function writePackage({ mimetype, title, content, styles, settings, view 
         ['meta.xml', metaXml(title)],
         ['settings.xml', settingsXml({ 'ooo:view-settings': view, 'ooo:configuration-settings': settings })],
     ];
-    const listed = [
-        ['/', mimetype],
-        ...parts.map(([path]) => [path, 'text/xml']),
-        ...files.map(({ name, type }) => [
-            name,
-            type ?? IMAGE_MIME_BY_EXTENSION.get(name.slice(name.lastIndexOf('.') + 1)) ?? '',
-        ]),
+    const entry = (path: string, type: string, version = '') =>
+        `<manifest:file-entry manifest:full-path="${escapeXml(path)}"${version} manifest:media-type="${type}"/>`;
+    const version = ` manifest:version="${ODF_VERSION}"`;
+    const entries = [
+        entry('/', mimetype, version),
+        ...parts.map(([path]) => entry(path, 'text/xml')),
+        ...files.map(({ name, type }) =>
+            entry(name, type ?? IMAGE_MIME_BY_EXTENSION.get(name.slice(name.lastIndexOf('.') + 1)) ?? ''),
+        ),
     ];
-    const entries = listed.map(([path = '', type = '']) => {
-        const version = path === '/' ? ` manifest:version="${ODF_VERSION}"` : '';
-        return `<manifest:file-entry manifest:full-path="${escapeXml(path)}"${version} manifest:media-type="${type}"/>`;
-    });
-    const manifest = `<manifest:manifest${namespaceDeclarations(['manifest'])} manifest:version="${ODF_VERSION}">${entries.join('')}</manifest:manifest>`;
+    const manifest = `<manifest:manifest${namespaceDeclarations(['manifest'])}${version}>${entries.join('')}</manifest:manifest>`;
     return writeZip([
         // First and stored, so that a program reads the type at a fixed place in the file.
         { name: 'mimetype', data: mimetype, store: true },

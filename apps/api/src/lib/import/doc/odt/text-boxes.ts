@@ -7,8 +7,7 @@ import { readHexColor } from '@workspace/lib/constants/colors';
 import type { Border } from '@workspace/lib/docs/eigendoc';
 import { borderValue, ptToPx, readFigureAttrs, TEXT_BOX_INSET, TEXT_BOX_MIN_SIDE } from '@workspace/lib/docs/eigendoc';
 import type { XmlElement } from '../../../core/xml';
-import { placedBox, readFill, readStroke, rectangleCorners, textTurn } from '../../../odf/drawing';
-import type { OdfName } from '../../../odf/odf';
+import { graphic, placedBox, readFill, readStroke, rectangleCorners, textTurn } from '../../../odf/drawing';
 import { odfAttr, odfChild, odfElements, odfName, readLength } from '../../../odf/odf';
 import type { StyleChain } from '../../../odf/styles';
 import { inlineText, isInFlowFigure } from '../figures';
@@ -76,8 +75,6 @@ function captionedFigure([head, ...lines]: Block[]): JSONContent | undefined {
 
 // `simplified` says that the box draws in a way Eigen's own can't.
 type Look = BoxLook & { simplified: boolean };
-
-const graphic = (chain: StyleChain, ...names: OdfName[]) => chain.property('style:graphic-properties', ...names);
 
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 

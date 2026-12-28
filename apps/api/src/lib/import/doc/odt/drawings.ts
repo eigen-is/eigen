@@ -9,8 +9,7 @@ import { pagePx, ptToPx, pxToPt, readFigureAttrs } from '@workspace/lib/docs/eig
 import { parseCrop, serializeCrop } from '@workspace/lib/vector';
 import { CHART_NOT_IMPORTED, droppedChart } from '../../../charts/file-chart';
 import type { XmlElement } from '../../../core/xml';
-import { mirroredCrop, placedBox, readPictureLook } from '../../../odf/drawing';
-import type { OdfName } from '../../../odf/odf';
+import { graphic, mirroredCrop, placedBox, readPictureLook } from '../../../odf/drawing';
 import { odfAttr, odfChild, odfChildren, odfElements, odfName, odfText, readCount, readLength } from '../../../odf/odf';
 import { readOdfChart } from '../../../odf/odf-chart';
 import type { OdfObject } from '../../../odf/package';
@@ -77,8 +76,6 @@ export function readDrawing(
         for (const block of following) after.push(block);
     }
 }
-
-const graphic = (chain: StyleChain, ...names: OdfName[]) => chain.property('style:graphic-properties', ...names);
 
 const chainOf = ({ styles }: Reader, drawing: XmlElement) =>
     styles.chain('graphic', odfAttr(drawing, 'draw:style-name'));

@@ -147,7 +147,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 
 - `readText(paragraph, styles, whiteSpace?, fields?): TextPiece[]`: the paragraph as pieces in order: text with its look, its link and the styles of its spans, one piece until one changes, a break, or an object such as a drawing, which each format reads its own way. White space collapses as the standard says, except in a spreadsheet's cell (`'kept'`), where LibreOffice writes it raw and reads it raw. `fields` is what a field shows here, such as a slide's number, or null for one the reader gets as an object. Any other shows the text it holds.
 - `readTextProperties(chain): TextProperties`: what a chain says of a run's look.
-- `readTextColor(chain): string | undefined`: the color of a run as `#RRGGBB`, or none for the program's own text color.
+- `readTextColor(chain): string | undefined`: the color of a run, or none for the program's own text color.
 - `textAlignOf(chain): 'center' | 'right' | 'justify' | null`: the side a paragraph's text stands on in Writer and Impress, none for the left. Calc reads `start` otherwise, so an ods doesn't use it.
 - `textXml(text, collapsing): string`, `textPropertiesXml(properties): string`, `fontFacesXml(fonts, files?): string`. `files` are the font files the package carries for a font, by their paths in it.
 
@@ -165,7 +165,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 - `readPictureLook(chain, placed, natural): PictureLook` and `pictureLook(picture, crop, natural)`: the turn, the mirror and the crop of a picture, from a frame's style and transform and as what the frame states. A picture upside down is half a turn of one mirrored across, the one way LibreOffice mirrors.
 - `mirroredCrop(crop, flips): ImageCrop`: a crop in a text document's order, which mirrors before it cuts, as Eigen's, which cuts first, and back.
 - `imagesXml(names): string`: the `draw:image` elements of a frame, best first.
-- `readFill(property, styles): ReadFill` and `fillAttributes(color, opacity?): string`. A gradient or a hatch gives its kind and its first color.
+- `graphic(chain, ...names): string | undefined`: a property of a drawing's style. `readFill(property, styles): ReadFill` and `fillAttributes(color, opacity?): string`. A gradient or a hatch gives its kind and its first color.
 - `readStroke(chain, styles, fallback): OdfStroke | undefined`, `readArrowhead(chain, styles, end): Arrowhead`, and `strokeAttributes(stroke, opacity?, ends?): string`, whose markers and dashes `strokeResourcesXml()` defines in `styles.xml`.
 - `rectangleCorners(geometry): 'straight' | 'curved' | undefined`: whether a `draw:enhanced-geometry` is a rectangle, by its name or its path, and which corners it has. `roundRectangleXml(size, radius): string` writes a rounded one.
 - `plainFrameStyle(pool, extra?): string`: the style of a frame around something that paints itself.
