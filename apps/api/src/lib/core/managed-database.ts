@@ -62,7 +62,7 @@ export function tuneConnection(db: Database, synchronous: DatabaseConfig<SchemaT
     db.run('PRAGMA temp_store = MEMORY;');
 }
 
-// Opens a database file that no ManagedDatabase holds. Read-write because a closed WAL database has no -shm and a
+// Opens a database file outside ManagedDatabase. Read-write because a closed WAL database has no -shm and a
 // read-only open fails. It waits out a writer as long as the API does, so a busy database is not read as damaged.
 export function openToCheck(filePath: string): Database {
     const db = new Database(filePath, { readwrite: true, create: false });

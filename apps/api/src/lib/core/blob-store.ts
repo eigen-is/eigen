@@ -33,7 +33,7 @@ export function readBlobTableSize(dbPath: string, table: string, column: string)
                 .all();
             return row.total;
         } catch {
-            // A database this build does not recognise is sized by the build that does: the column may not exist yet.
+            // A database this build does not recognize is sized by the build that does: the column may not exist yet.
             return 0;
         }
     });
