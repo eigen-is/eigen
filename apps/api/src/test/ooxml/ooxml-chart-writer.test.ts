@@ -133,8 +133,8 @@ function read(xml: string, data: Parameters<typeof readChart>[1]['data']): Chart
     return seriesIdsByPlace(result.spec);
 }
 
-const throughRanges = (spec: ChartSpec, cache?: ChartData) =>
-    read(writeChart(spec, { ranges, cache, look: FLAT_CHART_LOOK, frame: FRAME }), { ranges: ids });
+const throughRanges = (spec: ChartSpec, shown?: ChartData) =>
+    read(writeChart(spec, { ranges, shown, look: FLAT_CHART_LOOK, frame: FRAME }), { ranges: ids });
 
 // Every element named `local` in the chart namespace, depth first.
 function find(element: XmlElement, local: string, ns = C_NS): XmlElement[] {
@@ -188,13 +188,13 @@ describe('writeChart with range data', () => {
 
     test("a pie writes its first series' points as c:dPt fills, an absent one automatic, and reads them back", () => {
         const spec = rangeSpec('pie', { points: { 's-1': { 1: { color: '#abcdef' } } } }, RANGE_SERIES.slice(0, 1));
-        const cache: ChartData = {
+        const shown: ChartData = {
             categories: ['North', 'South', 'East'],
             series: [{ id: 's-1', name: 'Sales', values: [1, 2, 3] }],
         };
-        const xml = writeChart(spec, { ranges, cache, look: FLAT_CHART_LOOK, frame: FRAME });
-        expect(throughRanges(spec, cache)).toEqual(axesOf(spec));
-        expect(throughRanges(spec, cache).points).toEqual({ 's-1': { 1: { color: '#abcdef' } } });
+        const xml = writeChart(spec, { ranges, shown, look: FLAT_CHART_LOOK, frame: FRAME });
+        expect(throughRanges(spec, shown)).toEqual(axesOf(spec));
+        expect(throughRanges(spec, shown).points).toEqual({ 's-1': { 1: { color: '#abcdef' } } });
         // Excel draws the palette's colour for the automatic slices, explicitly.
         const colors = find(root(xml), 'dPt').map((point) => find(point, 'srgbClr', A_NS)[0]);
         expect(colors.map((color) => xmlAttr(color, '', 'val'))).toEqual([
@@ -313,14 +313,14 @@ describe('writeChart with range data', () => {
             { ...RANGE_SERIES[1], values: null },
             { ...RANGE_SERIES[1], id: 's-3', name: 'Actual' },
         ]);
-        const cache: ChartData = {
+        const shown: ChartData = {
             categories: ['North', 'South', 'East'],
             series: [
                 { id: 's-1', name: 'Sales', values: [1, null, 3] },
                 { id: 's-3', name: 'Actual', values: [4.5, 5, -6e-7] },
             ],
         };
-        const inline = read(writeChart(spec, { ranges, cache, look: FLAT_CHART_LOOK, frame: FRAME }), 'cache');
+        const inline = read(writeChart(spec, { ranges, shown, look: FLAT_CHART_LOOK, frame: FRAME }), 'cache');
         expect(inline.data).toEqual({
             source: 'inline',
             categories: ['North', 'South', 'East'],
@@ -331,7 +331,7 @@ describe('writeChart with range data', () => {
             ],
         });
         expect(inline.series).toEqual({ 's-1': DEFAULT_CHART_SERIES_STYLE, ...series });
-        expect(throughRanges(spec, cache)).toEqual(spec);
+        expect(throughRanges(spec, shown)).toEqual(spec);
     });
 
     test('without caches the refs go alone, and the chart still reads back', () => {

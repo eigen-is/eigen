@@ -69,7 +69,7 @@ export function drawingOf(
             spec,
             {
                 ranges: sheetName,
-                cache: typeof data === 'object' ? data : undefined,
+                shown: typeof data === 'object' ? data : undefined,
                 look: readChartLook(chart),
                 frame: { width: placed.width, height: placed.height, emuPerPx: EMU_PER_PX },
             },
