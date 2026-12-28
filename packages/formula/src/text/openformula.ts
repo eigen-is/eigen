@@ -63,9 +63,10 @@ const PARAMETER = /^_xlpm\./i;
 
 const FORMULA = /^(?:(\w+):)?=?=?(.*)$/s;
 const EXCEL_GRAMMAR = 'msoxl';
-// A boolean, a function's name and a reference in brackets are told apart by their group.
+// A boolean, a function's name and a reference in brackets are told apart by their group. A doubled quote ends one quoted
+// part and opens the next: a second way to read it would double the time of a bracket that never ends with every pair.
 const PIECE =
-    /"(?:[^"]|"")*"|(TRUE|FALSE)\(\)|([\p{L}_][\p{L}\p{N}_.]*)(?=\s*\()|\[((?:'(?:[^']|'')*'|[^[\]'])*)\]|#[\w/]+[!?]?|[\p{L}_][\p{L}\p{N}_.]*|\s+|./gisu;
+    /"(?:[^"]|"")*"|(TRUE|FALSE)\(\)|([\p{L}_][\p{L}\p{N}_.]*)(?=\s*\()|\[((?:'[^']*'|[^[\]'])*)\]|#[\w/]+[!?]?|[\p{L}_][\p{L}\p{N}_.]*|\s+|./gisu;
 // One side of a reference in brackets: its sheet, bare or in quotes, a dot, and what it names there.
 const SIDE = "(?:\\$?('(?:[^']|'')*'|[^'.:#$]+)?\\.)?([^.:'#]+)";
 const REFERENCE = new RegExp(`^${SIDE}(?::${SIDE})?$`, 'u');
