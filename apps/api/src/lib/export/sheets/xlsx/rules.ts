@@ -91,7 +91,7 @@ function cfRuleOf(rule: Readonly<ConditionalFormatRecord>, sheetName: GridContex
     const fits = (cfRule: CfRule) => ((cfRule.formulas ?? []).every(fitsExcel) ? cfRule : undefined);
     if (isValueCondition(name)) {
         const operands = values.slice(0, VALUE_COUNT[name]).map(String);
-        // A number as Excel holds it; anything else a quoted string, as the reader's parseCfLiteral reads them.
+        // A number as Excel holds it; anything else a quoted string.
         const formulas = operands.map((value) => (isRuleNumber(value) ? value : quoted(value)));
         return fits({ type: 'cellIs', attributes: ` operator="${name}"`, formulas });
     }
