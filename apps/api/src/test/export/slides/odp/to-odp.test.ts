@@ -79,13 +79,19 @@ describe('a shape', () => {
         expect(odfAttr(only(content, 'draw:enhanced-geometry'), 'draw:type')).toBe(type);
     });
 
-    test('with text keeps its size, where a text box grows with its words', () => {
+    test('with text keeps its size, where a text box grows with its words unless it is painted', () => {
         const text = { ...AT, html: '<p>Hi</p>', type: 'rectangle' } as const;
-        const { content } = written([text, { ...text, autoFit: true, corners: 'straight' }]);
-        expect(shapesOf(content)).toEqual(['draw:custom-shape', 'draw:frame']);
+        const box = { ...text, autoFit: true, corners: 'straight' } as const;
+        const { content } = written([
+            text,
+            box,
+            { ...box, fill: solidFill('#ff0000') },
+            { ...box, strokeColor: '#ff0000' },
+        ]);
+        expect(shapesOf(content)).toEqual(['draw:custom-shape', 'draw:frame', 'draw:frame', 'draw:frame']);
         expect(
             xmlElements(only(content, 'draw:page')).map((shape) => styled(content, shape, 'draw:auto-grow-height')),
-        ).toEqual(['false', 'true']);
+        ).toEqual(['false', 'true', 'false', 'false']);
     });
 
     test('a slice too thin to see draws nothing but its text', () => {

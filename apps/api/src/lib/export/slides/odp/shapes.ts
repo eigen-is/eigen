@@ -121,10 +121,12 @@ export function shapeXml(box: Box, geometry: string, look: Look, deck: Deck): st
     return `<draw:custom-shape draw:style-name="${style}"${boxAttributes(inPoints(box, deck))}>${look.text?.xml ?? ''}${geometry}</draw:custom-shape>`;
 }
 
-// A box that grows keeps at least the height it has.
+// LibreOffice grows a box to its text as it opens the file, and to a line where it has none. A painted one, such as a
+// thin bar, keeps its height.
 export function textBoxXml(box: Box, look: Look, deck: Deck): string {
     const at = inPoints(box, deck);
-    const style = graphicStyle(look, deck, ` draw:auto-grow-height="${look.text?.grows ?? false}"`);
+    const grows = look.text?.grows === true && look.fill === NO_FILL && look.stroke === NO_STROKE;
+    const style = graphicStyle(look, deck, ` draw:auto-grow-height="${grows}"`);
     return `<draw:frame draw:style-name="${style}"${boxAttributes(at)}><draw:text-box>${look.text?.xml ?? ''}</draw:text-box></draw:frame>`;
 }
 
