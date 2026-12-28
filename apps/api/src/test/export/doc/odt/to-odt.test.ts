@@ -613,6 +613,9 @@ describe('pictures', () => {
         const written = write([list], { media: [picture('a.png')] });
         const breaks = all(written.content, 'text:list-item').map((each) => all(each, 'text:line-break').length);
         expect(breaks).toEqual([1, 0]);
+        // LibreOffice moves the bullet past a picture the text runs beside on one side only.
+        const [frame] = all(written.content, 'draw:frame');
+        expect(stated(written, frame && odfAttr(frame, 'draw:style-name'), 'style:wrap')).toBe('parallel');
     });
 
     test('one whose file is gone is left out and counted', () => {

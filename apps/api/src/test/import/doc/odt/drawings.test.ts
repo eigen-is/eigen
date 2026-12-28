@@ -251,11 +251,36 @@ describe('captions', () => {
             'p[textBox[p[<left 96x48>] p[b<center 96x48>]]]',
         ],
         ['after a table', `<table:table/>${p('b', 'Caption')}`, 'p[b]'],
+        [
+            'one that counts pages, which a caption can’t',
+            p(boxed(p(picture) + p('b<text:page-number/>', 'Caption'))),
+            'p[textBox[p[<left 96x48>] p[bpageNumber[]]]]',
+        ],
         ['text in a frame that is no caption', p(boxed(p(picture) + p('b'))), 'p[textBox[p[<left 96x48>] p[b]]]'],
     ])('%s', (_name, body, shape) => {
         const result = read(body);
         expect(result.shape).toBe(shape);
         expect(result.warnings).toEqual([]);
+    });
+
+    test('a frame as wide as the column leaves its picture where its own paragraph puts it', () => {
+        const wide = frame(`<draw:text-box>${p(picture, 'Middle')}</draw:text-box>`, 'svg:width="20in"');
+        expect([read(p(wide)).shape, read(p(boxed(p(picture, 'Middle')))).shape]).toEqual([
+            'p[<center 96x48>]',
+            'p[<left 96x48>]',
+        ]);
+    });
+
+    test.each([
+        ['a border on one side', 'fo:border-top="1pt solid #000000"', ''],
+        ['a turn', '', 'draw:transform="rotate (0.5)"'],
+    ])('a frame around a picture loses %s, and is counted', (_name, properties, attributes) => {
+        const { nodes, warnings } = nodesOf(
+            p(boxed(p(picture), `draw:style-name="S" ${attributes}`)),
+            styled(properties),
+        );
+        expect(nodes.map(({ type }) => type)).toEqual(['figure']);
+        expect(warnings).toEqual([{ code: 'text-simplified', count: 1 }]);
     });
 
     test('a painted frame around a picture is a box', () => {
@@ -342,16 +367,22 @@ describe('text boxes', () => {
     });
 
     test.each([
-        ['turned', 'draw:transform="rotate (0.5)"', ''],
-        ['with its text turned', '', 'style:writing-mode="tb-rl"'],
-    ])('one %s stands upright, and is counted', (_name, attributes, properties) => {
-        const body = p(frame(FRAME, `svg:width="1in" svg:height="1in" draw:style-name="S" ${attributes}`));
+        ['turned', 'draw:transform="rotate (0.5)"', '', FRAME],
+        ['with its text turned', '', 'style:writing-mode="tb-rl"', FRAME],
+        [
+            'that hands its text on',
+            '',
+            '',
+            FRAME.replace('<draw:text-box', '<draw:text-box draw:chain-next-name="next"'),
+        ],
+    ])('one %s is a plain box, and is counted', (_name, attributes, properties, content) => {
+        const body = p(frame(content, `svg:width="1in" svg:height="1in" draw:style-name="S" ${attributes}`));
         const { nodes, warnings } = nodesOf(body, styled(properties));
         expect(nodes.length).toBe(1);
         expect(warnings).toEqual([{ code: 'text-simplified', count: 1 }]);
     });
 
-    test('one in another is its text, and one in a header follows its line', () => {
+    test('one in another is its text, and the ones of a group follow its line', () => {
         const nested = p(frame(`<draw:text-box>${p(`a${frame(FRAME)}`)}</draw:text-box>`));
         const result = read(nested);
         expect(result.shape).toBe('p[textBox[p[a] p[b]]]');

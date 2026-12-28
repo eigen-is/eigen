@@ -15,7 +15,7 @@ import { inlineText, isInFlowFigure } from '../figures';
 import type { BoxLook } from '../text-boxes';
 import { meanPadding, textBoxNode } from '../text-boxes';
 import type { Block } from './assemble';
-import { assembleBlocks, captionOf, isFilled } from './assemble';
+import { assembleBlocks, captionOf, isCaptionText, isFilled } from './assemble';
 import type { Spot } from './drawings';
 import type { Reader, Scope } from './paragraphs';
 import { readBlocks, scopeInside } from './paragraphs';
@@ -44,6 +44,7 @@ export function readBoxed(
     const filled = boxed.filter(isFilled);
     const captioned = box && !look.fill && !look.outline ? captionedFigure(filled) : undefined;
     if (captioned) {
+        if (simplified) reader.lost('text-simplified');
         const { alignment, ...attrs } = captioned.attrs ?? {};
         // In a frame that fills the column its own paragraph places the picture.
         const fills = look.width !== null && look.width >= room - 1 && !layout.layout;
@@ -63,7 +64,9 @@ function captionedFigure([head, ...lines]: Block[]): JSONContent | undefined {
     const inlines = head.node.content ?? [];
     const [figure, second] = inlines.filter(isInFlowFigure);
     if (!figure || second) return undefined;
-    const beside = inlineText(inlines.filter((node) => node !== figure)).trim();
+    const others = inlines.filter((node) => node !== figure);
+    if (!isCaptionText(others)) return undefined;
+    const beside = inlineText(others).trim();
     const below = lines.length > 0 ? captionOf(lines) : '';
     if ((beside && !head.caption) || below === undefined) return undefined;
     const { layout, ...attrs } = figure.attrs ?? {};

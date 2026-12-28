@@ -159,6 +159,7 @@ export function readBlocks(
             const figures: JSONContent[] = [];
             const after: Block[] = [];
             readDrawing(reader, element, figures, after, scope);
+            if (figures.length > MAX_INLINE_NODES) throw new ApiError(413, IMPORT_MESSAGES.odt.tooLarge);
             if (figures.length > 0) into.push({ kind: 'block', node: figureParagraph(figures, null, {}), quote: 0 });
             for (const block of after) into.push(block);
         } else if (INDEXES.has(name)) {

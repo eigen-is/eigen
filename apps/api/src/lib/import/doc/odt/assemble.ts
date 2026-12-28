@@ -4,7 +4,7 @@
 // between two parts of one goes back into the item its margin lines up with.
 
 import type { JSONContent } from '@tiptap/core';
-import { isFigureFrameNode, twipsToPt } from '@workspace/lib/docs/eigendoc';
+import { twipsToPt } from '@workspace/lib/docs/eigendoc';
 import { QUOTE_LOOK, untypedListType } from '../../../document/looks';
 import { inlineText } from '../figures';
 import type { ListLevel } from './numbering';
@@ -103,11 +103,15 @@ export function placeTable(nodes: JSONContent[], marginPt: number, into: Block[]
 export const isFilled = (block: Block) =>
     block.kind === 'list' || (block.kind === 'block' && !!block.node.content?.length);
 
-// What blocks that are all captions say, a line for each. One that holds a picture is no caption, which is text alone.
+// A caption is text alone, so a line with a picture or a page number is none.
+export const isCaptionText = (inlines: JSONContent[]): boolean =>
+    inlines.every(({ type }) => type === 'text' || type === 'hardBreak');
+
+// What blocks that are all captions say, a line for each.
 export function captionOf(blocks: Block[]): string | undefined {
     const lines = blocks.map((block) => {
         const inlines = (block.kind === 'block' && block.caption && block.node.content) || undefined;
-        return inlines?.some(({ type }) => isFigureFrameNode(type)) ? undefined : inlines && inlineText(inlines);
+        return inlines && isCaptionText(inlines) ? inlineText(inlines) : undefined;
     });
     return lines.length > 0 && !lines.includes(undefined) ? lines.join('\n') : undefined;
 }
