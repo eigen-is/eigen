@@ -14,7 +14,7 @@ import { useUploadFile } from './hooks/writes';
 
 // For a file a copy or an upload just returned: a lookup by name reads the media folder's listing, which doesn't hold
 // that file yet.
-function resolveMediaUrlByPath(path: DrivePath): string {
+export function resolveMediaUrlByPath(path: DrivePath): string {
     return getDrivePreviewUrl(path.ownerId, path.mountId, path.id, path.updatedAt);
 }
 
@@ -23,7 +23,6 @@ type MediaResolverValue = {
     // The still thumbnail, for a small copy of a picture such as a tile in the Slides rail. A picture without one yet
     // gets its preview.
     resolveMediaThumbnailUrl: (name: string) => string | null;
-    resolveMediaUrlByPath: (path: DrivePath) => string;
     resolveMediaPath: (name: string) => DrivePath | undefined;
     // True once a name is known not to resolve, so a renderer swaps its loader for a missing look. A picture another tab
     // may still be uploading is not missing.
@@ -41,7 +40,6 @@ type MediaResolverValue = {
 const MediaResolverContext = createContext<MediaResolverValue>({
     resolveMediaUrl: () => null,
     resolveMediaThumbnailUrl: () => null,
-    resolveMediaUrlByPath,
     resolveMediaPath: () => undefined,
     isMediaMissing: () => false,
     resolveChatId: () => null,
@@ -159,7 +157,6 @@ export function MediaResolverProvider({
         () => ({
             resolveMediaUrl,
             resolveMediaThumbnailUrl,
-            resolveMediaUrlByPath,
             resolveMediaPath,
             // The editor routes mount this only after the document's listing loaded, so a null
             // folder id means the document has no such folder, not that it is still unknown.
