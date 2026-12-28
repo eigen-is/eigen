@@ -60,7 +60,7 @@ describe('the rows of a sheet', () => {
         const text = 'x'.repeat(BATCH_CHARS / 100);
         const cells = Object.fromEntries(Array.from({ length: 250 }, (_, row) => [`A${row + 1}`, text]));
         const [sheet] = bookOf({ cells }).sheets();
-        const context = { styles: odsStyles(() => {}), lost: () => {}, sheetName: () => undefined };
+        const context = { styles: odsStyles(() => {}), frames: new Map(), lost: () => {}, sheetName: () => undefined };
         const batches = [...rowsXml(sheet, lookLayout(sheet), context)];
         expect(batches.length).toBeGreaterThan(2);
         for (const batch of batches) expect(batch.length).toBeLessThan(1.1 * BATCH_CHARS);

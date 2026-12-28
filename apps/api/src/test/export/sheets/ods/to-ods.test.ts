@@ -146,6 +146,7 @@ test('what the file leaves out is counted', () => {
                         width: 300,
                         height: 200,
                         ...newChartSpecParts(sampleChartSpec('column')),
+                        specData: '{',
                     },
                 },
                 validation: {

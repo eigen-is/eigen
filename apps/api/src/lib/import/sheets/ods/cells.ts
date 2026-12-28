@@ -18,6 +18,7 @@ import { TOO_MANY_CELLS } from '../../messages';
 import type { Grid, GridCell, Look, LookSpan, RowLine } from '../grid';
 import { firstReaching, mergeList, showsEmpty, spanAt } from '../grid';
 import { finiteNumber, holdsResult, isoSerial, textLength, valueLength } from '../values';
+import type { ObjectFrame } from './drawing';
 import { countCellParts } from './left-out';
 import type { OdsLooks, ShownAs } from './styles';
 import { isHidden } from './worksheet';
@@ -37,6 +38,8 @@ type GridContext = {
     stored(formula: string, row: number, column: number, plain: boolean): string | undefined;
     // Whether a cell holding this stored key keeps the value it came with, whatever cell is edited.
     fixed(key: string): boolean;
+    // Called once for a frame that holds an object, however often its cell repeats.
+    onObject(placed: ObjectFrame): void;
     lost: Lost;
 };
 
@@ -63,7 +66,7 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
             const left = right;
             const repeated = readCount(odfAttr(element, 'table:number-columns-repeated'));
             right = Math.min(left + repeated, REFERENCE_COLUMN_COUNT);
-            countCellParts(element, lost);
+            countCellParts(element, lost, (frame) => context.onObject({ frame, row: top, column: left }));
             const read = readCell(element, context);
             const copies = (bottom - top) * (right - left);
             if (copies === 0) {

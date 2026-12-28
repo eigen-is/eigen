@@ -31,6 +31,7 @@ import { readLooks } from '../../lib/import/sheets/xlsx/styles';
 import { parseOoxml } from '../../lib/ooxml/ooxml';
 import { getUserById } from '../../lib/user';
 import { cellAt, formulaAt, importedSheets, lineAt, linksOf, placesOf } from '../fixtures/imported-sheets';
+import { chartContent, chartEntry, chartFile, manifestPart, series } from '../fixtures/odf-charts';
 import { buildOds, float, row, table } from '../fixtures/ods';
 import { PIXEL_PNG } from '../fixtures/pptx';
 import { build, deflated } from '../fixtures/raw-zip';
@@ -46,6 +47,7 @@ import {
     driveGet,
     drivePut,
     driveUpload,
+    exportRequest,
     getTestContext,
     listVersions,
     setMaxUploadSizeMB,
@@ -377,6 +379,35 @@ describe('Sheets xlsx import/convert', () => {
 
             await assertJson<ImportResult>(await importRequest(target.id, dataAndSummaryOds(), 'replace', 'ods'));
             expect(names(await readLive(target.id))).toEqual(['Data', 'Summary']);
+        });
+
+        test('its chart is the same one after Convert, Download as and Import', async () => {
+            const frame =
+                '<table:shapes><draw:frame svg:x="75pt" svg:y="30pt" svg:width="300pt" svg:height="150pt"><draw:object xlink:href="./Object 1"/></draw:frame></table:shapes>';
+            const plot = series('chart:values-cell-range-address="Data.$A$1:.$B$1"');
+            const files = [
+                { name: 'META-INF/manifest.xml', data: manifestPart(chartEntry()) },
+                chartFile(chartContent({ plot, table: '' })),
+            ];
+            const file = toTransferableBuffer(
+                buildOds({ body: table(frame + row(float(5) + float(6)), 'Data'), files }),
+            );
+            const { path: source, summary } = await convertUpload(file, 'chart.ods', ODS_MIME);
+            const download = await exportRequest(ctx.alice.user, mountId, source.id, 'ods');
+            const target = await uploadAndConvert(buildXlsxBuffer([{ a1: 'A1', value: 'Mine' }]), 'chart-target.xlsx');
+            const body = await download.arrayBuffer();
+            const result = await assertJson<ImportResult>(await importRequest(target.id, body, 'replace', 'ods'));
+            expect([summary, result]).toEqual([null, { success: true, summary: null }]);
+            const chartsOf = async (id: string) => {
+                const [sheet] = await readLive(id);
+                // A sheet's id is its own in each document.
+                return JSON.parse(
+                    JSON.stringify(Object.values(sheet.records.chart ?? {})).replaceAll(sheet.id, 'data'),
+                );
+            };
+            const charts = await chartsOf(source.id);
+            expect(charts).toMatchObject([{ x: 100, y: 40, width: 400, height: 200 }]);
+            expect(await chartsOf(target.id)).toEqual(charts);
         });
 
         test('an xlsx under its name is refused, and the document stays', async () => {

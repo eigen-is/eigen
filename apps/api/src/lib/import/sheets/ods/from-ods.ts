@@ -14,6 +14,7 @@ import type { XmlElement } from '../../../core/xml';
 import { optional } from '../../../core/xml-package';
 import { lossCounter } from '../../../document/transform/protocol';
 import { odfAttr, odfChild, odfChildren } from '../../../odf/odf';
+import { odfCharts } from '../../../odf/odf-chart';
 import { openPackage } from '../../../odf/package';
 import type { OdfStyles } from '../../../odf/styles';
 import { odfStyles } from '../../../odf/styles';
@@ -26,7 +27,9 @@ import { identifySheets, outputBudget, requireSheets } from '../book';
 import { MAX_TEXT } from '../limits';
 import { rowLines } from '../rows';
 import { readGrid } from './cells';
-import { countSheetParts } from './left-out';
+import type { ObjectFrame, SheetObjects } from './drawing';
+import { placeCharts } from './drawing';
+import { countCellParts, countSheetParts } from './left-out';
 import { readContent } from './package';
 import { odsLooks } from './styles';
 import { readColumns, readRowDefaults, rowsOf } from './worksheet';
@@ -44,7 +47,8 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
         const pkg = openPackage(bytes, ODS_MIME, IMPORT_MESSAGES.ods);
         const part = pkg.zip.read('content.xml');
         if (!part) throw new ApiError(400, invalid);
-        const content = readContent(part, readBudget(tooLarge));
+        const reads = readBudget(tooLarge);
+        const content = readContent(part, reads);
         const { root } = content;
         const body = root && odfChild(root, 'office:body');
         const spreadsheet = body && odfChild(body, 'office:spreadsheet');
@@ -70,9 +74,13 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
         const texts = new Map<string, number>();
         let order: string | null = null;
         const sheets: SheetContent[] = [];
+        const objects: SheetObjects[] = [];
         for (const [index, table] of tables.entries()) {
             const id = ids[index];
             const columns = readColumns(table, looks);
+            const frames: ObjectFrame[] = [];
+            const shapes = odfChild(table, 'table:shapes');
+            if (shapes) countCellParts(shapes, losses.lost, (frame) => frames.push({ frame, row: 0, column: 0 }));
             const grid = readGrid(rowsOf(table, content), {
                 styles,
                 looks,
@@ -82,13 +90,14 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
                 spaces,
                 stored,
                 fixed,
+                onObject: (placed) => frames.push(placed),
                 lost: losses.lost,
             });
             const { defaultRowHeight, rows } = readRowDefaults(grid.rows);
             const fields = { defaultColWidth: columns.defaultColWidth, defaultRowHeight };
             order = generateKeyBetween(order, null);
             const merge = Object.fromEntries(grid.merges.map((rect) => [`${id}/${rect[0]}_${rect[1]}`, { rect }]));
-            sheets.push({
+            const sheet: SheetContent = {
                 id,
                 fields: { name: names[index], order, ...(isHiddenSheet(table, styles) && { hide: 1 }), ...fields },
                 ...cellsAndBands(grid, columns.looks, looks.cell(undefined), charge, texts),
@@ -99,9 +108,19 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
                 ),
                 columns: columns.columns,
                 records: grid.merges.length > 0 ? { merge } : {},
-            });
+            };
+            sheets.push(sheet);
+            objects.push({ sheet, fields, frames });
         }
         requireSheets(sheets, invalid);
+        placeCharts(objects, {
+            charts: odfCharts(pkg),
+            sheetId: (name) => findSheet(name)?.id,
+            spend: reads.elements.spend,
+            charge,
+            spaces,
+            lost: losses.lost,
+        });
         return { sheets, formulas: [...texts.keys()], media: [], warnings: losses.warnings() };
     } catch (error) {
         throw importError(error, 'ods');
