@@ -14,9 +14,8 @@ const VALUES: Record<string, number> = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 
 
 const PATH_TOKEN = /[A-Za-z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g;
 
-// The subpaths up to the first thing that is no SVG path, or undefined where the read's budget can't cover them.
-export function svgSubpaths(path: string, boxed: (point: Point) => Point, work: Budget): Subpath[] | undefined {
-    if (!work.spend(1 + path.length)) return undefined;
+// The subpaths up to the first thing that is no SVG path.
+export function svgSubpaths(path: string, boxed: (point: Point) => Point): Subpath[] {
     const pen = subpathPen(boxed);
     const tokens = path.match(PATH_TOKEN) ?? [];
     let command = '';
@@ -74,7 +73,7 @@ export function svgGeometry(shape: XmlElement, mirrored: boolean, work: Budget):
         const x = inBox(p.x - left, width);
         return { x: mirrored ? round4(1 - x) : x, y: inBox(p.y - top, height) };
     };
-    const subpaths = svgSubpaths(path, boxed, work);
-    const filled = subpaths?.every((subpath) => subpath.closed) ?? false;
+    const subpaths = svgSubpaths(path, boxed);
+    const filled = subpaths.every((subpath) => subpath.closed);
     return geometriesOf([{ filled, stroked: true, subpaths }], work);
 }

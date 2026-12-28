@@ -79,7 +79,7 @@ const styles = odfStyles(content, pkg.part('styles.xml'));
 const body = odfChild(content, 'office:body');
 const flow = body && odfChild(body, 'office:text');
 for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
-    console.log(readText(paragraph, styles, budget(1000, 'Too many spaces')));
+    console.log(readText(paragraph, styles, budget(1000, 'Too much text')));
 ```
 
 ```
@@ -125,6 +125,8 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 
 - `OdfPrefix`, `OdfName`: a prefix the standard uses, and a name under one, such as `text:p`. A file may bind any prefix it likes: names are matched by namespace.
 - `odfName(element): string | undefined`, `odfAttr(element, name): string | undefined`, `odfLongAttr(element, name): string | undefined`, `odfChild(element, name): XmlElement | undefined`, `odfChildren(element, name): XmlElement[]`.
+- `parseOdf(data): XmlElement | null`: a part's XML. `openPackage` parses with it, and so must a reader that takes a part apart itself.
+- `elementWork(element): number`: what visiting the element costs a read's budget, where a character costs 1.
 - `namespaceDeclarations(prefixes): string`.
 - `readLength(value): number | undefined` and `pt(points): string`: a length in points.
 - `readShare(value): number | undefined` and `percentOf(share): string`: a share such as an opacity, from 0 to 1.
@@ -143,7 +145,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 ### styles.ts
 
 - `odfStyles(part, stylesPart): OdfStyles`: the styles the part's elements name, its own automatic ones first.
-- `OdfStyles`: `chain(family, name): StyleChain`, `listLevel(name, level): XmlElement | undefined` and `dataStyle(name): XmlElement | undefined`, a number format's. `drawing(kind, name)` is a marker, a dash, a gradient or a hatch a style names, and `fontFamily(name)` the families behind a font face.
+- `OdfStyles`: `chain(family, name): StyleChain`, `listLevel(name, level): XmlElement | undefined` and `dataStyle(name): XmlElement | undefined`, a number format's. `drawing(kind, name)` is a marker, a dash, a gradient or a hatch a style names, and `bundledFont(name)` the font of Eigen's a font face or a family stands for.
 - `StyleChain`: `styles`, a style and its parents, nearest first. `property(group, ...names)` is the first value one of them states, or else what `style:default-style` states for the family. A `text` chain skips those defaults, as a span takes the look of the text around it. `direct.property(…)` asks the automatic style alone. `listLevel(level)` is a level of the list a drawing's style holds in itself.
 
 ### style-pool.ts
@@ -152,7 +154,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 
 ### text.ts
 
-- `readText(paragraph, styles, spaces, whiteSpace?, fields?): TextPiece[]`: the paragraph as pieces in order: text with its look and link, a break, or an object such as a drawing, which each format reads its own way. White space collapses as the standard says, except in a spreadsheet's cell (`'kept'`), where LibreOffice writes it raw and reads it raw. `fields` is what a field shows here, such as a slide's number; any other shows the text it holds.
+- `readText(paragraph, styles, work, whiteSpace?, fields?): TextPiece[]`: the paragraph as pieces in order: text with its look and link, a break, or an object such as a drawing, which each format reads its own way. White space collapses as the standard says, except in a spreadsheet's cell (`'kept'`), where LibreOffice writes it raw and reads it raw. `fields` is what a field shows here, such as a slide's number; any other shows the text it holds.
 - `readTextProperties(chain): TextProperties`: what a chain says of a run's look.
 - `readTextColor(chain): string | undefined`: the color of a run as `#RRGGBB`, or none for the program's own text color.
 - `textXml(text, collapsing): string`, `textPropertiesXml(properties): string`, `fontFacesXml(fonts): string`.
@@ -160,7 +162,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 ### data-styles.ts
 
 - `dataStyle(code): ((name) => string) | undefined`: what `use('N', …)` of a style pool takes. None for a code OpenDocument can't say, such as native digits.
-- `numberFormats(named): (style) => string | undefined`: the code of a data style, `named` being `OdfStyles.dataStyle`. A style that others pick by a condition is read once. None for a style with a part no code has, such as a quarter, or longer than Excel's 255 characters. The caller checks that numfmt can show it.
+- `numberFormats(named): (style) => string | undefined`: the code of a data style, `named` being `OdfStyles.dataStyle`. Each style is read once. None for a style with a part no code has, such as a quarter, or longer than Excel's 255 characters. The caller checks that numfmt can show it.
 
 ### drawing.ts
 
@@ -188,9 +190,10 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 - The zip and the XML have the guards of `../core`: entry count, declared size, checksum, no DOCTYPE, a depth cap, and one budget for all parts of a package.
 - The manifest is read for encryption before any content is parsed.
 - `packagePath` returns nothing for a link that leaves the package, so nothing is ever fetched and no path climbs out.
-- A `text:s` is charged to the caller's budget before its spaces are made.
-- An `OdfChart`'s `cost` counts what its repeats make and its table once for every series. A read builds no more, and an object inside an object is never opened.
-- `odfAttr` reads a value past 4,096 characters as absent, since a value of megabytes is legal XML in a file of a few KB and a style's is read again wherever it is worn. In 2,591 real files no value is over 432 characters but formulas, links, texts, conditions, cell ranges and the points and paths of a shape. A reader asks `odfLongAttr` for those, once an element.
+- An element of more than 256 attributes refuses its part, as a damaged one is, in `parseOdf`. A lookup goes through an element's attributes, and a dash or a gradient is looked into again by every line and shape that names it. The most in 2,559 real files is 54.
+- `readText` charges the caller's budget for every element and character before it is read, and for the spaces of a `text:s` before they are made. A reader that visits elements more than once, such as a master's on each slide, charges `elementWork` for each visit.
+- An `OdfChart`'s `cost` is the work of its elements, what its repeats make and its table once for every series. A read builds no more, its texts are charged by `readText`, and an object inside an object is never opened.
+- `odfAttr` reads a value past 1,024 characters as absent, since a value of megabytes is legal XML in a file of a few KB and a style's is read again wherever it is worn. In 2,591 real files no value is over 432 characters but formulas, links, texts, conditions, cell ranges and the points, paths and path sizes of a shape. A reader asks `odfLongAttr` for those, once an element.
 - A style is linked to the one it builds on, and keeps the answer to each question it was asked. So one huge parent, or a chain of thousands, is searched once a question however many styles build on it, and a loop reads as what the styles in it say. `StyleChain.styles` lists 32 at most, and a reader that goes through them itself asks each style once too, as `odsLooks` does.
 
 ## What it does not do

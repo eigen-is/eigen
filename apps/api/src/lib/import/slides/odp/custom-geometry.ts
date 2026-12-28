@@ -5,10 +5,10 @@
 import { round4 } from '@workspace/lib/vector';
 import type { Budget } from '../../../core/budget';
 import type { XmlElement } from '../../../core/xml';
-import { odfAttr, odfChildren, odfLongAttr } from '../../../odf/odf';
+import { elementWork, odfAttr, odfChildren, odfLongAttr } from '../../../odf/odf';
 import type { DrawnPath, GeometryPath, Pen, Point } from '../geometry';
 import { arcCurves, geometriesOf, inBox, subpathPen } from '../geometry';
-import { formulaValues } from './formulas';
+import { guideValues } from './guides';
 
 // The formulas of a shape measure its size in hundredths of a millimeter.
 const UNITS_PER_POINT = 2540 / 72;
@@ -39,41 +39,37 @@ const SHADES: Record<string, number> = { H: -0.4, I: -0.2, J: 0.4, K: 0.2 };
 const PATH_TOKEN = /[A-Z]|\?\w+|\$\d+|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?|[a-z]+/g;
 
 type Extents = { width: number; height: number };
-export type Flips = { x: boolean; y: boolean };
 
 // The geometries the element draws in a shape of these extents, in points, or undefined where geometriesOf finds none
 // or the read's budget is passed.
-export function enhancedGeometry(
+export function customGeometry(
     geometry: XmlElement,
     { width, height }: Extents,
-    flips: Flips,
+    mirrored: boolean,
     work: Budget,
 ): GeometryPath[] | undefined {
     // LibreOffice states an arc as PowerPoint does in an attribute of its own, and the standard one leaves it out.
     const path = odfLongAttr(geometry, 'drawooo:enhanced-path') ?? odfLongAttr(geometry, 'draw:enhanced-path') ?? '';
+    work.charge(elementWork(geometry));
     const formulas = new Map<string, string>();
-    // Each command, value and curve takes a character of the path at least.
-    let length = 1 + path.length;
     for (const equation of odfChildren(geometry, 'draw:equation')) {
-        const formula = odfAttr(equation, 'draw:formula') ?? '';
-        formulas.set(odfAttr(equation, 'draw:name') ?? '', formula);
-        length += 1 + formula.length;
+        work.charge(elementWork(equation));
+        formulas.set(odfAttr(equation, 'draw:name') ?? '', odfAttr(equation, 'draw:formula') ?? '');
     }
-    if (!work.spend(length)) return undefined;
     const own = { width: width * UNITS_PER_POINT, height: height * UNITS_PER_POINT };
     const [left = 0, top = 0, boxWidth = 0, boxHeight = 0] = numbersOf(
         odfAttr(geometry, 'svg:viewBox') ?? DEFAULT_VIEW_BOX,
     );
-    // Where the box has no size, each path may have one, or it draws in the shape's own.
-    const sizes = numbersOf(odfAttr(geometry, 'drawooo:sub-view-size'));
+    // LibreOffice may state a size for each path, before the box's. With neither, a path draws in the shape's own.
+    const sizes = numbersOf(odfLongAttr(geometry, 'drawooo:sub-view-size'));
     // A shape with a stretch point scales as its shorter side does, so its corners stay as they are and its box is
     // longer than the view box says. Only `right` and `bottom` follow, and a path's own value on that edge.
     const [stretchX, stretchY] = (['draw:path-stretchpoint-x', 'draw:path-stretchpoint-y'] as const).map((name) =>
         numberOf(odfAttr(geometry, name)),
     );
     const extentsOf = (index: number) => {
-        const width = boxWidth || sizes[2 * index] || own.width;
-        const height = boxHeight || sizes[2 * index + 1] || own.height;
+        const width = sizes[2 * index] || boxWidth || own.width;
+        const height = sizes[2 * index + 1] || boxHeight || own.height;
         const scale = Math.min(own.width / width, own.height / height);
         const longer = {
             width: stretchX === undefined || scale === 0 ? width : own.width / scale,
@@ -82,7 +78,7 @@ export function enhancedGeometry(
         return { width, height, longer };
     };
     const { width: viewWidth, height: viewHeight, longer } = extentsOf(0);
-    const valueFor = formulaValues(
+    const valueFor = guideValues(
         formulas,
         numbersOf(odfAttr(geometry, 'draw:modifiers')),
         new Map([
@@ -104,8 +100,8 @@ export function enhancedGeometry(
     const boxedIn = (index: number) => {
         const { longer } = extentsOf(index);
         return (p: Point): Point => {
-            const [x, y] = [inBox(p.x - left, longer.width), inBox(p.y - top, longer.height)];
-            return { x: flips.x ? round4(1 - x) : x, y: flips.y ? round4(1 - y) : y };
+            const x = inBox(p.x - left, longer.width);
+            return { x: mirrored ? round4(1 - x) : x, y: inBox(p.y - top, longer.height) };
         };
     };
     // The values are x and y in turn, but for a command's angles, which no box is as wide as.

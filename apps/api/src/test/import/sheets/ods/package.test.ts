@@ -164,6 +164,16 @@ describe('rows cut out of the bytes', () => {
         expect(() => contentOf(contentXml(table(row(cell() + cell() + cell()))), budget)).toThrow(TOO_LARGE);
     });
 
+    test.each([
+        ['a column', (wide: string) => `<table:table-column ${wide}/>${row('')}`],
+        ['a row', (wide: string) => row('', wide)],
+    ])('%s of more attributes than any real one has is refused', (_name, rows) => {
+        const read = (count: number) =>
+            rowNames(contentXml(table(rows(Array.from({ length: count }, (_, i) => `table:a${i}=""`).join(' ')))));
+        expect(read(256)).toEqual([[undefined]]);
+        expect(() => read(257)).toThrow('Too many attributes');
+    });
+
     test('a row longer than a batch may be is refused', () => {
         const long = table(row(cell('', 'x'.repeat(12 * BATCH_BYTES))));
         expect(() => contentOf(contentXml(long))).toThrow(TOO_LARGE);

@@ -210,6 +210,15 @@ describe('a line', () => {
         ]);
     });
 
+    test('of less than 2 points has the head of one that wide', () => {
+        const headOf = (widthPt: number) =>
+            strokeAttributes({ color: '#112233', widthPt, style: 'solid' }, 1, ['none', 'triangle']).match(
+                / draw:marker-end-width="[^"]+"/,
+            )?.[0];
+        expect(headOf(0.5)).toBe(headOf(2));
+        expect(headOf(2)).not.toBe(headOf(4));
+    });
+
     const HEADS: Arrowhead[] = ['none', 'arrow', 'triangle', 'circle'];
     test.each(['solid', 'dashed', 'dotted'] as const)('%s is read back as it was written, with every head', (style) => {
         for (const [i, start] of HEADS.entries()) {

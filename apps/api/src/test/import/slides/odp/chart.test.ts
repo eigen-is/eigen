@@ -49,9 +49,9 @@ test('one large object in many frames is charged for each, and those past the bu
     );
     const { slides, warnings } = readParts({
         ...chartParts(chartContent({ plot: series(), table: wide })),
-        shapes: frame.repeat(150),
+        shapes: frame.repeat(300),
     });
     const charts = slides[0].elements.filter(({ type }) => type === 'chart').length;
     expect(charts).toBeGreaterThan(20);
-    expect(warnings).toEqual([{ code: 'charts-dropped', count: 150 - charts }]);
+    expect(warnings).toEqual([{ code: 'charts-dropped', count: 300 - charts }]);
 });

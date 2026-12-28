@@ -31,7 +31,7 @@ type GridContext = {
     // Called for each place the grid emits with the characters it writes, and with the characters of each value.
     charge(cells: number, text: number): void;
     chargeValue(text: number): void;
-    // Charged for the spaces a text asks for by their count.
+    // Charged for each element and character of the text before it is read.
     spaces: Budget;
     // The stored key of a file's formula at its cell, or none for one that can't be stored. A plain formula is no
     // array formula.

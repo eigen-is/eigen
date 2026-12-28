@@ -12,7 +12,6 @@ import {
     MAX_CHART_POINTS,
     MAX_CHART_SERIES,
 } from '@workspace/lib/charts';
-import { bundledFontOfStack } from '@workspace/lib/constants/fonts';
 import type {
     CellRangeRef,
     ChartBlanks,
@@ -35,7 +34,7 @@ import { numberFormats } from './data-styles';
 import type { OdfStroke } from './drawing';
 import { readFill, readStroke } from './drawing';
 import type { OdfName } from './odf';
-import { odfAttr, odfChild, odfChildren, odfName, readCount, readLength } from './odf';
+import { elementWork, odfAttr, odfChild, odfChildren, odfName, readCount, readLength } from './odf';
 import { packagePath } from './package';
 import type { OdfStyles, StyleChain } from './styles';
 import { odfStyles } from './styles';
@@ -45,9 +44,14 @@ import { readText, readTextColor, readTextProperties } from './text';
 // follow, such as one over two sheets, brings in the table's numbers inline: those show, but follow no cell.
 type ChartSource = 'table' | { ranges: (sheetName: string) => string | undefined };
 
-// A chart as its object holds it, with the resolver of that object's own styles. `cost` is what a format charges before
-// each read of it.
-export type OdfChart = { root: XmlElement; styles: OdfStyles; cost: number };
+// A chart as its object holds it, with the resolver of that object's own styles and the code of each number format in
+// it, read once however many frames show the chart. `cost` is what a format charges before each read of it.
+export type OdfChart = {
+    root: XmlElement;
+    styles: OdfStyles;
+    codeOf: ReturnType<typeof numberFormats>;
+    cost: number;
+};
 
 // ── Tables the writer shares ────────────────────────────────────────────────────────────────────────────────────
 
@@ -120,7 +124,8 @@ function openChart(pkg: Pick<XmlPackage, 'part'>, folder: string): OdfChart | un
     const root = holder && odfChild(holder, 'chart:chart');
     if (!root) return undefined;
     const common = optional(() => pkg.part(`${folder}/styles.xml`));
-    return { root, styles: odfStyles(content, common), cost: chartCost(root) };
+    const styles = odfStyles(content, common);
+    return { root, styles, codeOf: numberFormats(styles.dataStyle), cost: chartCost(root) };
 }
 
 // A chart's own table is read this far: the names or the categories, and the most points or series a chart has. A
@@ -128,16 +133,17 @@ function openChart(pkg: Pick<XmlPackage, 'part'>, folder: string): OdfChart | un
 const MAX_TABLE_ROWS = MAX_CHART_POINTS + 1;
 const MAX_TABLE_COLUMNS = 2 * MAX_CHART_SERIES + 1;
 
-// A chart's elements, the cells its table's repeats make, the points its repeats color, and for every series and the
-// categories as many cells as one may name, since a range spans columns too.
+// The work of a chart's elements, the cells its table's repeats make, the points its repeats color, and for every series
+// and the categories as many cells as one may name, since a range spans columns too. readText charges the paragraphs.
 function chartCost(root: XmlElement): number {
-    let nodes = 0;
+    let work = 0;
     let series = 0;
     let points = 0;
     const open = [root];
     for (let element = open.pop(); element; element = open.pop()) {
-        nodes++;
         const name = odfName(element);
+        if (name === 'text:p') continue;
+        work += elementWork(element);
         if (name === 'chart:series') series++;
         if (name === 'chart:data-point') points += repeatsOf(element, 'chart:repeated', MAX_CHART_POINTS);
         for (const found of xmlElements(element)) open.push(found);
@@ -154,7 +160,7 @@ function chartCost(root: XmlElement): number {
             width += repeatsOf(cell, 'table:number-columns-repeated', MAX_TABLE_COLUMNS - width);
         cells += repeats * (width + 1);
     }
-    return nodes + points + cells + (Math.min(series, MAX_CHART_SERIES) + 1) * Math.min(cells, MAX_CHART_POINTS);
+    return work + points + cells + (Math.min(series, MAX_CHART_SERIES) + 1) * Math.min(cells, MAX_CHART_POINTS);
 }
 
 function repeatsOf(element: XmlElement, name: OdfName, most: number): number {
@@ -175,8 +181,8 @@ function tooLarge(): never {
     throw TOO_LARGE;
 }
 
-// `ptPerPx` is the points per px of the chart's box, which its line widths are read at, and `spaces` is charged for the
-// spaces its texts ask for by their count.
+// `ptPerPx` is the points per px of the chart's box, which its line widths are read at, and `spaces` is charged for its
+// texts as they are read.
 type ChartReadOptions = { data: ChartSource; ptPerPx: number; spaces: Budget };
 
 // Reads the chart as a spec, or as unsupported. Range data that can't be followed is read again from the chart's table.
@@ -276,7 +282,7 @@ const chartLook =
     (name) =>
         chain.property('style:chart-properties', name);
 
-function partsOf({ root, styles }: OdfChart): Parts {
+function partsOf({ root, styles, codeOf }: OdfChart): Parts {
     const chainOf = (element: XmlElement) => styles.chain('chart', odfAttr(element, 'chart:style-name'));
     const chain = chainOf(root);
     const plotArea = odfChild(root, 'chart:plot-area');
@@ -306,6 +312,7 @@ function partsOf({ root, styles }: OdfChart): Parts {
     return {
         root,
         styles,
+        codeOf,
         chain,
         kind,
         kinds: [...new Set(elements.map((element) => kindOf(element) ?? kind))],
@@ -414,24 +421,25 @@ function slicesOf({ styles }: Parts, { element }: Series): Map<number, string> {
 // does. One linked to its cells is the cells' own in a sheet, and in a table, which has no formats, the one the file
 // saved.
 function valuesFormat(
-    { axes, series, styles }: Parts,
+    parts: Parts,
     id: ChartValueAxisId,
     stacking: ChartStacking,
     data: ChartSource,
 ): string | undefined {
+    const { axes, series } = parts;
     const onAxis = series.filter((item) => item.axis === id);
     const shares = stacking === 'percent' && onAxis.some(({ type }) => type !== 'line');
     const holder = shares ? onAxis[0] : axes[id];
     if (!holder) return undefined;
     const linked = isOn(chartLook(holder.chain)('chart:link-data-style-to-source'));
-    return linked && data !== 'table' ? undefined : formatOf(holder.element, styles);
+    return linked && data !== 'table' ? undefined : formatOf(holder.element, parts);
 }
 
-function formatOf(element: XmlElement, styles: OdfStyles): string | undefined {
+function formatOf(element: XmlElement, { styles, codeOf }: Parts): string | undefined {
     // The style's name sits on the style and not among its properties.
     const [style] = styles.chain('chart', odfAttr(element, 'chart:style-name')).styles;
     const format = style && styles.dataStyle(odfAttr(style.element, 'style:data-style-name'));
-    return format && numberFormats(styles.dataStyle)(format);
+    return format && codeOf(format);
 }
 
 // A cell of a chart's own table.
@@ -491,7 +499,7 @@ function tableData(parts: Parts, spaces: Budget): ChartSpec['data'] {
     };
     const below = (column: number): Cells => ({ row: [1, last], column: [column, column] });
     const axis = parts.axes.x;
-    const format = (axis && formatOf(axis.element, parts.styles)) ?? 'General';
+    const format = (axis && formatOf(axis.element, parts)) ?? 'General';
     // A cell its table repeats is read once.
     const labels = new Map<XmlElement, string>();
     const labelOf = ({ element, value }: Cell): string => {
@@ -640,7 +648,7 @@ function textChains({ root, styles, chain, axes }: Parts): StyleChain[] {
 function chartFont(parts: Parts): string {
     for (const chain of textChains(parts)) {
         const { font } = readTextProperties(chain);
-        if (font) return bundledFontOfStack(parts.styles.fontFamily(font)) ?? DEFAULT_CHART_FONT;
+        if (font) return parts.styles.bundledFont(font) ?? DEFAULT_CHART_FONT;
     }
     return DEFAULT_CHART_FONT;
 }

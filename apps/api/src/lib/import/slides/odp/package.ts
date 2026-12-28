@@ -32,8 +32,8 @@ export type OdpPackage = Pick<XmlPackage, 'zip' | 'readMedia'> & {
     masterStyles: OdfStyles;
     // The style:master-page a page shows.
     masterOf(page: XmlElement): XmlElement | undefined;
-    // Whether a slide show leaves out what is on the shape's layer. PowerPoint keeps a hidden shape on one.
-    isHidden(shape: XmlElement): boolean;
+    // Whether the shape's layer is one that isn't shown. PowerPoint keeps a hidden shape on one.
+    onHiddenLayer(shape: XmlElement): boolean;
     // In points, as the first page's master states it.
     slide: { width: number; height: number };
     // The words of a presentation:footer-decl or a presentation:date-time-decl, by its name.
@@ -41,8 +41,8 @@ export type OdpPackage = Pick<XmlPackage, 'zip' | 'readMedia'> & {
     charts: OdfCharts;
 };
 
-// An element of a master as a slide shows it: read once, or one whose text each slide fills in.
-export type Decoration = { elements: NewVectorElement[] } | { shape: XmlElement };
+// What a master shows on a slide: an element read once, or a drawing whose text each slide fills in.
+export type Decoration = { element: NewVectorElement } | { drawing: XmlElement };
 
 // What a walk over one deck shares: its budgets, its pictures, its losses.
 export type DeckWalk = Omit<SlideFit, 'page'> &
@@ -50,9 +50,9 @@ export type DeckWalk = Omit<SlideFit, 'page'> &
         pkg: OdpPackage;
         // The deck's width in pt, whose half points a text size snaps to.
         slideWidth: number;
-        // The read's work, a unit for each element it visits and each character it reads.
+        // The read's work, as elementWork counts it for each element visited, and a unit for each character read.
         work: Budget;
-        // Each master's elements in order, copied onto every slide that shows it.
+        // Each master's in order, copied onto every slide that shows it.
         decorations: Map<XmlElement, Decoration[]>;
         // A picture part as the deck keeps it, with the size it has by itself, in points; none when its bytes don't read.
         picture(part: MediaPart): { name: string; natural: { width: number; height: number } | undefined } | undefined;
@@ -87,6 +87,8 @@ export function readOdpPackage(bytes: Uint8Array): OdpPackage {
             .filter(isUndisplayed)
             .map((layer) => odfAttr(layer, 'draw:name')),
     );
+    // LibreOffice shows this one whatever the file says, as an old one of its own marked it hidden by mistake.
+    hidden.delete('DrawnInSlideshow');
     const declarations = new Map(
         [
             ...odfChildren(presentation, 'presentation:footer-decl'),
@@ -100,7 +102,7 @@ export function readOdpPackage(bytes: Uint8Array): OdpPackage {
         styles: odfStyles(content, common),
         masterStyles: common ? odfStyles(common, common) : odfStyles(content, undefined),
         masterOf,
-        isHidden: (shape) => isUndisplayed(shape) || hidden.has(odfAttr(shape, 'draw:layer') ?? 'layout'),
+        onHiddenLayer: (shape) => hidden.has(odfAttr(shape, 'draw:layer') ?? 'layout'),
         slide: slideSize(common, pages[0] && masterOf(pages[0])),
         declared: (kind, name) => declarations.get(`${kind} ${name}`),
         charts: odfCharts(pkg),
@@ -126,7 +128,7 @@ function slideSize(common: XmlElement | undefined, master: XmlElement | undefine
 }
 
 // LibreOffice says of a shape what the standard says of a layer.
-function isUndisplayed(drawn: XmlElement): boolean {
+export function isUndisplayed(drawn: XmlElement): boolean {
     const display = odfAttr(drawn, 'draw:display') ?? odfAttr(drawn, 'drawooo:display');
     return display === 'none' || display === 'printer';
 }

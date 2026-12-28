@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test';
+import * as fonts from '@workspace/lib/constants/fonts';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import * as xml from '../../../../lib/core/xml';
 import type { OdpParts } from '../../../fixtures/odp';
@@ -13,8 +14,11 @@ const BOX = at(10, 10, 20, 20);
 const RED = graphic('Red', 'draw:fill="solid" draw:fill-color="#ff0000" draw:stroke="none"');
 const words = (inner: string, attributes = '') =>
     `<draw:frame ${BOX} ${attributes}><draw:text-box>${inner}</draw:text-box></draw:frame>`;
-const custom = (path: string, formulas: string[] = []) =>
-    `<draw:custom-shape draw:style-name="Red" ${BOX}><draw:enhanced-geometry svg:viewBox="0 0 100 100" draw:enhanced-path="${path}">${formulas.map((formula, i) => `<draw:equation draw:name="f${i}" draw:formula="${formula}"/>`).join('')}</draw:enhanced-geometry></draw:custom-shape>`;
+const custom = (path: string, formulas: string[] = [], attributes = '', text = '') =>
+    `<draw:custom-shape draw:style-name="Red" ${BOX}>${text}<draw:enhanced-geometry svg:viewBox="0 0 100 100" draw:enhanced-path="${path}" ${attributes}>${formulas.map((formula, i) => `<draw:equation draw:name="f${i}" draw:formula="${formula}"/>`).join('')}</draw:enhanced-geometry></draw:custom-shape>`;
+const NUMBER = '<text:page-number/>';
+// What a master draws again for each of its slides.
+const numbered = (shapes: string): OdpParts => ({ masters: masterPage(shapes), pages: page('').repeat(500) });
 const pathOf = (path: string, formulas?: string[]) => {
     const [shape] = readParts({ shapes: custom(path, formulas), automatic: RED }).slides[0].elements;
     return 'path' in shape ? shape.path : undefined;
@@ -30,26 +34,57 @@ describe('a file that asks for more than a deck holds is refused', () => {
             'a master of many shapes on many slides',
             { masters: masterPage(`<draw:rect ${BOX}/>`.repeat(101)), pages: page('').repeat(200) },
         ],
+        ['many empty groups on many slides', { pages: page('<draw:g/>'.repeat(2600)).repeat(500) }],
         [
-            'a master of many empty groups on many slides',
-            { masters: masterPage('<draw:g/>'.repeat(21_000)), pages: page('').repeat(500) },
+            'a number beside many empty spans, on many slides',
+            numbered(words(p(`${NUMBER}${'<text:span/>'.repeat(3000)}`))),
+        ],
+        ['a number beside many empty blocks', numbered(words(p(NUMBER) + '<text:x/>'.repeat(3000)))],
+        ['a number beside many comments', numbered(words(p(NUMBER) + '<!---->'.repeat(42_000)))],
+        ['a number in white space', numbered(words(p(NUMBER + ' '.repeat(42_000))))],
+        [
+            'a number on a long path',
+            numbered(
+                `<draw:path ${BOX} svg:viewBox="0 0 9 9" svg:d="M0 0${'L9 9'.repeat(10_500)}">${p(NUMBER)}</draw:path>`,
+            ),
+        ],
+        [
+            'a number on a long route',
+            numbered(
+                `<draw:connector svg:x2="9pt" svg:y2="9pt" svg:d="M0 0${'L9 9'.repeat(10_500)}">${p(NUMBER)}</draw:connector>`,
+            ),
+        ],
+        [
+            'a number on a shape of many modifiers',
+            numbered(custom('N', [], `draw:modifiers="${'1 '.repeat(21_000)}"`, p(NUMBER))),
+        ],
+        [
+            'a number on a shape of many formulas',
+            numbered(
+                custom(
+                    'N',
+                    Array.from({ length: 1500 }, () => '1+1+1+1+1+1'),
+                    '',
+                    p(NUMBER),
+                ),
+            ),
         ],
         [
             'a long footer on many slides',
             {
                 masters: masterPage(words(p('<presentation:footer/>'), 'presentation:class="footer"')),
                 automatic: footers,
-                pages: `<presentation:footer-decl presentation:name="f">${'a '.repeat(50_000)}</presentation:footer-decl>${page('', 'draw:style-name="S" presentation:use-footer-name="f"').repeat(101)}`,
+                pages: `<presentation:footer-decl presentation:name="f">${'a '.repeat(50_000)}</presentation:footer-decl>${page('', 'draw:style-name="S" presentation:use-footer-name="f"').repeat(201)}`,
             },
         ],
         ['spaces', { shapes: words(p('<text:s text:c="2000000000"/>a')) }],
-        ['spaces, a few at a time', { shapes: words(p('<text:s text:c="1000000"/>a')).repeat(11) }],
+        ['spaces, a few at a time', { shapes: words(p('<text:s text:c="1000000"/>a')).repeat(20) }],
         [
             'a long link every word spells out',
             {
                 shapes: words(
                     p(
-                        `<text:a xlink:href="https://eigen.test/${'a'.repeat(100_000)}">${'a<text:line-break/>'.repeat(101)}</text:a>`,
+                        `<text:a xlink:href="https://eigen.test/${'a'.repeat(100_000)}">${'a<text:line-break/>'.repeat(201)}</text:a>`,
                     ),
                 ),
             },
@@ -123,6 +158,35 @@ describe('what many shapes share is looked up once', () => {
         const [one, many] = [await scansOf(1), await scansOf(200)];
         // Each slide reads a few things of its own, and none of its master's shapes again.
         expect((many - one) / 199).toBeLessThan(one / 20);
+    });
+
+    test('a master with a number in a group of many shapes', async () => {
+        const group = (rects: number) =>
+            masterPage(`<draw:g>${words(p(NUMBER))}${`<draw:rect ${BOX}/>`.repeat(rects)}</draw:g>`);
+        const perSlide = async (rects: number) => {
+            const scansOf = (slides: number) =>
+                countCalls(1_000_000, countXmlScans, () => {
+                    readParts({ masters: group(rects), pages: page('').repeat(slides) });
+                });
+            return (await scansOf(51)) - (await scansOf(1));
+        };
+        // Only the number is read again, however many shapes stand beside it.
+        expect(await perSlide(100)).toBe(await perSlide(1));
+    });
+
+    test('a font of many families, by the text in it', async () => {
+        const automatic = `<style:style style:name="P" style:family="paragraph"><style:text-properties fo:font-family="${'a,'.repeat(500)}Inter"/></style:style>`;
+        const looked = await countCalls(
+            1,
+            (count) => {
+                count(spyOn(fonts, 'bundledFontOfStack'));
+            },
+            () => {
+                const { slides } = readParts({ automatic, shapes: words(p('a', 'text:style-name="P"').repeat(50)) });
+                expect(slides[0].elements).toMatchObject([{ fontFamily: 'Inter' }]);
+            },
+        );
+        expect(looked).toBe(1);
     });
 });
 

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { MAX_SLIDE_WIDTH } from '@workspace/lib/vector';
 import { ApiError } from '../../../../lib/core/errors';
 import { importToSlidesUpdate } from '../../../../lib/import/slides/transform';
 import { buildOdt } from '../../../fixtures/odf';
@@ -32,6 +33,16 @@ describe('the slides', () => {
         expect(page.slideWidth).toBeCloseTo(slideWidth, 0);
     });
 
+    test('of a mile are as large as a slide can be, with their shapes in its corner', () => {
+        const { page, slides } = readParts({
+            shapes: rect(),
+            automatic: RED,
+            size: 'fo:page-width="63360in" fo:page-height="63360in"',
+        });
+        expect(page).toEqual({ slideSize: '4:3', slideWidth: MAX_SLIDE_WIDTH });
+        expect(slides[0].elements[0].x).toBeCloseTo((10 * 1920) / MAX_SLIDE_WIDTH, 6);
+    });
+
     test('in a deck that is open fill its frame', () => {
         const { slides } = readParts(
             {
@@ -61,6 +72,12 @@ describe('the background', () => {
             { type: 'solid', color: '#112233' },
             { type: 'solid', color: '#445566' },
         ]);
+    });
+
+    test('is a style named after the master where an old LibreOffice wrote one', () => {
+        const common =
+            '<style:style style:name="M-background" style:family="presentation"><style:graphic-properties draw:fill="solid" draw:fill-color="#778899"/></style:style>';
+        expect(readParts({ common }).slides[0].background).toEqual({ type: 'solid', color: '#778899' });
     });
 
     test('of a master a slide hides is none', () => {
@@ -118,6 +135,35 @@ describe('what a slide shows of its master', () => {
         ]);
     });
 
+    test('is a footer and no number where the slide says nothing of them', () => {
+        const { slides } = readParts({
+            pages: page(''),
+            masterAutomatic: RED + TEXT,
+            masters: masterPage(words(p('Annual report'), 'presentation:class="footer"') + number),
+        });
+        expect(htmlOf(slides[0].elements)).toEqual(['<p>Annual report</p>']);
+    });
+
+    test("is the slide's own words in any shape that has a field for them", () => {
+        const decl = (kind: string, name: string) =>
+            `<presentation:${kind}-decl presentation:name="${name}">${kind} ${name}</presentation:${kind}-decl>`;
+        const { slides } = readParts({
+            pages:
+                ['a', 'b'].map((name) => decl('footer', name) + decl('date-time', name)).join('') +
+                ['a', 'b']
+                    .map((name) =>
+                        page('', `presentation:use-footer-name="${name}" presentation:use-date-time-name="${name}"`),
+                    )
+                    .join(''),
+            masterAutomatic: TEXT,
+            masters: masterPage(words(p('<presentation:footer/>')) + words(p('<presentation:date-time/>'))),
+        });
+        expect(slides.map(({ elements }) => htmlOf(elements))).toEqual([
+            ['<p>footer a</p>', '<p>date-time a</p>'],
+            ['<p>footer b</p>', '<p>date-time b</p>'],
+        ]);
+    });
+
     test('is nothing where the slide hides it', () => {
         const { slides } = readParts({
             pages: page('', 'draw:style-name="Bare"'),
@@ -129,17 +175,23 @@ describe('what a slide shows of its master', () => {
     });
 });
 
-test('what a slide show leaves out is not on the slide', () => {
-    const { slides } = readParts({
-        shapes:
-            rect('draw:layer="Hidden"') +
-            rect('drawooo:display="none"') +
-            rect('presentation:placeholder="true"') +
-            rect('draw:layer="layout"'),
-        automatic: RED,
-        masters: `<draw:layer-set><draw:layer draw:name="layout"/></draw:layer-set><draw:layer-set><draw:layer draw:name="Hidden" draw:display="none"/></draw:layer-set>${masterPage('')}`,
+describe('what a slide show leaves out is not on the slide', () => {
+    const layer = (name: string) => `<draw:layer draw:name="${name}" draw:display="none"/>`;
+    const masters = `<draw:layer-set><draw:layer draw:name="layout"/></draw:layer-set><draw:layer-set>${layer('Hidden')}${layer('DrawnInSlideshow')}</draw:layer-set>${masterPage('')}`;
+
+    test.each([
+        ['a shape on a hidden layer', rect('draw:layer="Hidden"'), 0],
+        ['a hidden shape', rect('drawooo:display="none"'), 0],
+        ['a hidden group', `<draw:g draw:display="none">${rect()}</draw:g>`, 0],
+        ['a shape on another layer', rect('draw:layer="layout"'), 1],
+        ["a shape on LibreOffice's layer for a slide show", rect('draw:layer="DrawnInSlideshow"'), 1],
+        ['a shape in a group on a hidden layer', `<draw:g draw:layer="Hidden">${rect()}</draw:g>`, 1],
+        ['an empty placeholder that is painted', rect('presentation:placeholder="true"'), 1],
+        ['one that is not', words('', 'presentation:placeholder="true"'), 0],
+    ])('%s', (_name, shapes, shown) => {
+        const { slides } = readParts({ shapes, automatic: RED + TEXT, masters });
+        expect(slides[0].elements.length).toBe(shown);
     });
-    expect(slides[0].elements.length).toBe(1);
 });
 
 describe('a file that is no presentation is refused in words that say why', () => {

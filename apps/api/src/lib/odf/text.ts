@@ -8,7 +8,18 @@ import { escapeXml, escapeXmlText } from '@workspace/lib/xml';
 import type { Budget } from '../core/budget';
 import type { XmlElement } from '../core/xml';
 import type { OdfName } from './odf';
-import { odfAttr, odfLongAttr, odfName, percentOf, pt, readColor, readCount, readLength, readShare } from './odf';
+import {
+    elementWork,
+    odfAttr,
+    odfLongAttr,
+    odfName,
+    percentOf,
+    pt,
+    readColor,
+    readCount,
+    readLength,
+    readShare,
+} from './odf';
 import type { OdfStyles, StyleChain } from './styles';
 
 export type TextProperties = {
@@ -41,13 +52,14 @@ const UNREAD = new Set(['office:annotation', 'text:ruby-text', 'text:script']);
 
 type Place = { properties: TextProperties; link?: OdfLink };
 
-// `spaces` is charged for every space a text:s asks for before the space is made. LibreOffice writes the white space of a
-// spreadsheet's cell as it is, against the standard, so a cell's text is `kept`. `fields` is what a field shows in this
-// place by its name, such as text:page-number on a slide that draws its master's; any other shows the text it holds.
+// `work` is charged for each element and each character before it is read, a space a text:s asks for too. LibreOffice
+// writes the white space of a spreadsheet's cell as it is, against the standard, so a cell's text is `kept`. `fields` is
+// what a field shows in this place by its name, such as text:page-number on a slide that draws its master's; any other
+// shows the text it holds.
 export function readText(
     paragraph: XmlElement,
     styles: OdfStyles,
-    spaces: Budget,
+    work: Budget,
     whiteSpace: 'collapsed' | 'kept' = 'collapsed',
     fields?: ReadonlyMap<string, string>,
 ): TextPiece[] {
@@ -60,6 +72,7 @@ export function readText(
     const walk = (parent: XmlElement, place: Place) => {
         for (const child of parent.children) {
             if (typeof child === 'string') {
+                work.charge(child.length);
                 if (whiteSpace === 'kept') {
                     push(child, place);
                     continue;
@@ -70,15 +83,19 @@ export function readText(
                 continue;
             }
             if (!('name' in child)) continue;
+            work.charge(elementWork(child));
             const name = odfName(child) ?? '';
             if (UNREAD.has(name)) continue;
+            const field = fields?.get(name);
             if (name === 'text:s') {
                 const count = readCount(odfAttr(child, 'text:c'));
-                spaces.charge(count);
+                work.charge(count);
                 push(' '.repeat(count), place);
             } else if (name === 'text:tab') push('\t', place);
-            else if (fields?.has(name)) push(fields.get(name) ?? '', place);
-            else if (name === 'text:line-break') pieces.push({ kind: 'break' });
+            else if (field !== undefined) {
+                work.charge(field.length);
+                push(field, place);
+            } else if (name === 'text:line-break') pieces.push({ kind: 'break' });
             else if (name.startsWith('draw:') || name === 'text:note') pieces.push({ kind: 'object', element: child });
             else {
                 walkInside(child, name, place);
@@ -97,6 +114,7 @@ export function readText(
             link: href === undefined ? place.link : { href, title: odfAttr(element, 'office:title') },
         });
     };
+    work.charge(elementWork(paragraph));
     walk(paragraph, { properties: {} });
     return pieces;
 }

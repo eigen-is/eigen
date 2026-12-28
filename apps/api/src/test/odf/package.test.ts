@@ -62,6 +62,15 @@ describe('opening a file', () => {
     });
 });
 
+test('a part with an element of more attributes than any real one has is refused before anything looks into it', () => {
+    const marker = (count: number) =>
+        `<draw:marker ${Array.from({ length: count }, (_, i) => `draw:a${i}=""`).join(' ')}/>`;
+    const contentOf = (count: number) =>
+        openPackage(buildOdt({ body: marker(count) }), ODT_TYPE, MESSAGES).part('content.xml');
+    expect(contentOf(256)?.local).toBe('document-content');
+    expect(() => contentOf(257)).toThrow('Too many attributes');
+});
+
 test.each([
     ['Pictures/a.png', 'Pictures/a.png'],
     ['./ObjectReplacements/Object 1', 'ObjectReplacements/Object 1'],

@@ -3,6 +3,7 @@
 // reader resolves its looks here, one resolver per part, since a header's automatic styles live beside it in styles.xml
 // and the body's in content.xml.
 
+import { bundledFontOfStack } from '@workspace/lib/constants/fonts';
 import type { XmlElement } from '../core/xml';
 import { xmlElements } from '../core/xml';
 import type { OdfName } from './odf';
@@ -45,9 +46,8 @@ export type OdfStyles = {
     dataStyle(name: string | undefined): XmlElement | undefined;
     // What a style names to draw with: a draw:marker, a draw:stroke-dash, a draw:gradient or a draw:hatch.
     drawing(kind: OdfName, name: string | undefined): XmlElement | undefined;
-    // The families of a font face the file declares, best first with commas between, or the name itself, as a style may
-    // name a family.
-    fontFamily(name: string): string;
+    // The font of Eigen's a font face of the file stands for, or a family, as a style may name one.
+    bundledFont(name: string): string | undefined;
 };
 
 export function odfStyles(part: XmlElement, stylesPart: XmlElement | undefined): OdfStyles {
@@ -100,6 +100,7 @@ export function odfStyles(part: XmlElement, stylesPart: XmlElement | undefined):
             if (name && family) families.set(name, family);
         }
 
+    const fonts = new Map<string, string | undefined>();
     const chains = new Map<string, StyleChain>();
     return {
         chain: (family, name) => {
@@ -125,7 +126,10 @@ export function odfStyles(part: XmlElement, stylesPart: XmlElement | undefined):
         listLevel: (name, level) => lists.get(name ?? '')?.get(String(level)),
         dataStyle: (name) => dataStyles.get(name ?? ''),
         drawing: (kind, name) => drawings.get(`${kind} ${name}`),
-        fontFamily: (name) => families.get(name) ?? name,
+        bundledFont: (name) => {
+            if (!fonts.has(name)) fonts.set(name, bundledFontOfStack(families.get(name) ?? name));
+            return fonts.get(name);
+        },
     };
 }
 

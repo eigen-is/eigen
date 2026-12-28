@@ -25,7 +25,7 @@ export function naturalSize(bytes: Uint8Array): Size | undefined {
             : start.startsWith('RIFF') && start.endsWith('WEBP')
               ? webpSize(data)
               : svgSize(data);
-    return size && size.width > 0 && size.height > 0 ? size : undefined;
+    return size && [size.width, size.height].every((side) => side > 0 && Number.isFinite(side)) ? size : undefined;
 }
 
 function atDpi(width: number, height: number, x = DEFAULT_DPI, y = DEFAULT_DPI): Size {
@@ -94,17 +94,24 @@ const POINTS_PER_UNIT: ReadonlyMap<string, number> = new Map([
 ]);
 
 // A side its root leaves out, or gives as a percentage, is the viewBox's.
-function svgSize(data: Buffer): Size | undefined {
-    const root = data.toString('utf8', 0, SVG_HEAD_BYTES).match(/<svg\s[^>]*>/)?.[0];
-    if (!root) return undefined;
-    const [, , width = 0, height = 0] = (root.match(/\sviewBox=["']([^"']*)["']/)?.[1] ?? '')
+function svgSize(data: Buffer): Size {
+    const [, , width = 0, height = 0] = (svgRootAttribute(data, 'viewBox') ?? '')
         .trim()
         .split(/[\s,]+/)
         .map(Number);
     const side = (name: 'width' | 'height', box: number) => {
-        const [, number, unit = ''] = root.match(new RegExp(`\\s${name}=["']\\s*([\\d.]+)\\s*([a-z]*)\\s*["']`)) ?? [];
+        const [, number, unit = ''] =
+            svgRootAttribute(data, name)
+                ?.trim()
+                .match(/^([\d.]+)\s*([a-z]*)$/) ?? [];
         const points = POINTS_PER_UNIT.get(unit);
         return number && points ? Number(number) * points : (box * POINTS_PER_INCH) / DEFAULT_DPI;
     };
     return { width: side('width', width), height: side('height', height) };
+}
+
+// What the root of an SVG states, or undefined for bytes that hold none.
+export function svgRootAttribute(data: Buffer, name: 'width' | 'height' | 'viewBox'): string | undefined {
+    const root = data.toString('utf8', 0, SVG_HEAD_BYTES).match(/<svg\s[^>]*>/)?.[0];
+    return root?.match(new RegExp(`\\s${name}=["']([^"']*)["']`))?.[1];
 }

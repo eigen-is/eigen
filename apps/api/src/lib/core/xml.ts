@@ -18,7 +18,8 @@ export type XmlElement = {
 
 type XmlContent = string | XmlElement | XML.Comment | XML.ProcessingInstruction;
 
-// Every refusal of parseXml (malformed, DOCTYPE, too deep, a namespace rule) and of serializeXmlChildren is this 400.
+// Every refusal of parseXml (malformed, DOCTYPE, too deep, too many attributes, a namespace rule) and of
+// serializeXmlChildren is this 400.
 export class XmlError extends ApiError {
     public constructor(message: string, options?: ErrorOptions) {
         super(400, message, options);
@@ -31,13 +32,20 @@ const XMLNS_NAMESPACE = 'http://www.w3.org/2000/xmlns/';
 // Shared, so an element without a prefixed attribute costs no object of its own.
 const NO_ATTRIBUTE_NS: Readonly<Record<string, string>> = Object.freeze({});
 
+type ParseOptions = {
+    // A namespace by the one it is read as.
+    aliases?: ReadonlyMap<string, string>;
+    // Of one element, its namespace declarations included.
+    maxAttributes?: number;
+};
+
 // Blank input is null rather than an error: an empty PROPFIND means allprop, an empty PROPPATCH does nothing.
-export function parseXml(input: string | Uint8Array, aliases?: ReadonlyMap<string, string>): XmlElement | null {
+export function parseXml(input: string | Uint8Array, options: ParseOptions = {}): XmlElement | null {
     const prolog =
         typeof input === 'string' ? scanProlog(input, input.charCodeAt(0) === 0xfeff ? 1 : 0, true) : scanBytes(input);
     if (prolog === 'blank') return null;
     try {
-        return resolve(XML.parse(input, { compact: false }), aliases);
+        return resolve(XML.parse(input, { compact: false }), options);
     } catch (error) {
         if (error instanceof SyntaxError || (error instanceof RangeError && !isOutOfMemory(error))) {
             throw new XmlError('Malformed XML', { cause: error });
@@ -98,7 +106,7 @@ function scanBytes(bytes: Uint8Array): 'blank' | 'root' {
 }
 
 // An explicit stack, as recursion barely outlasts Bun's nesting limit; bindings are undone by setting, since a delete costs JSC's Map its size.
-function resolve(root: XML.Node, aliases: ReadonlyMap<string, string> | undefined): XmlElement {
+function resolve(root: XML.Node, { aliases, maxAttributes = Number.POSITIVE_INFINITY }: ParseOptions): XmlElement {
     const bindings = new Map<string, string | undefined>([['xml', XML_NAMESPACE]]);
     const open: { content: XML.Node['children']; next: number; element: XmlElement; shadowed: [string, string?][] }[] =
         [];
@@ -106,7 +114,9 @@ function resolve(root: XML.Node, aliases: ReadonlyMap<string, string> | undefine
         const { name, attributes } = node;
         const shadowed: [string, string?][] = [];
         let prefixed = false;
+        let count = 0;
         for (const attribute in attributes) {
+            if (++count > maxAttributes) throw new XmlError('Too many attributes');
             const prefix = declaredPrefix(attribute);
             if (prefix === undefined) {
                 prefixed ||= attribute.includes(':');

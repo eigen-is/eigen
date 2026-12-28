@@ -102,6 +102,12 @@ describe('any other shape is the path it draws', () => {
         expect(warnings).toEqual([]);
     });
 
+    test('each path in the size the file gives it, before that of the box', () => {
+        const d = 'M 0 0 L 200 0 0 50 Z N M 0 0 L 50 0 0 100 Z N';
+        const triangle = { path: 'M 0 0 L 1 0 L 0 1 Z' };
+        expect(elementsOf(path(d, 'drawooo:sub-view-size="200 50 50 100"'))).toMatchObject([triangle, triangle]);
+    });
+
     function polygon(viewBox: string, points: string) {
         return `<draw:polygon draw:style-name="Red" ${BOX} svg:viewBox="${viewBox}" draw:points="${points}"/>`;
     }
@@ -113,10 +119,42 @@ describe('any other shape is the path it draws', () => {
         ['T', 'T 50 50 50 50 180 360'],
         ['G', 'M 0 50 G 50 50 180 180'],
         ['X, two quarters', 'M 0 50 Y 50 0 X 100 50'],
+        ['Y, whose second quarter turns the other way', 'M 0 50 Y 50 0 100 50'],
     ])('an arc by %s', (_name, d) => {
         expect(elementsOf(path(`${d} N`))).toMatchObject([
             { path: 'M 0 0.5 C 0 0.2239 0.2239 0 0.5 0 C 0.7761 0 1 0.2239 1 0.5 Z' },
         ]);
+    });
+
+    test('an arc by A goes against the clock, where W goes with it', () => {
+        const under = 'M 0 0.5 C 0 0.7761 0.2239 1 0.5 1 C 0.7761 1 1 0.7761 1 0.5 Z';
+        expect(elementsOf(path('A 0 0 100 100 0 50 100 50 N'))).toMatchObject([{ path: under }]);
+    });
+
+    test('an arc runs between the rays through its two points, on an ellipse too', () => {
+        // The ray to the corner of a box twice as wide as high meets the ellipse at its eighth.
+        const arcs = ['100 50 100 75', '100 75 0 50'].map((rays) =>
+            elementsOf(path(`W 0 25 100 75 ${rays} L 50 50 Z N`)).map((arc) => ('path' in arc ? arc.path : '')),
+        );
+        const eighth = [0.5 + Math.SQRT1_2 / 2, 0.5 + Math.SQRT1_2 / 4].map((n) => n.toFixed(4)).join(' ');
+        expect(arcs).toEqual([
+            [expect.stringContaining(` ${eighth} L 0.5 0.5`)],
+            [expect.stringMatching(new RegExp(`^M ${eighth} C`))],
+        ]);
+    });
+
+    test.each([
+        ['S', 'M0 5C0 0 5 0 5 5S10 10 10 5', 'M 0 0.5 C 0 0 0.5 0 0.5 0.5 C 0.5 1 1 1 1 0.5'],
+        ['T', 'M0 5Q0 0 5 5T10 5', 'M 0 0.5 Q 0 0 0.5 0.5 Q 1 1 1 0.5'],
+        ['S after a line, which has nothing to mirror', 'M0 5L5 5S10 10 10 5', 'M 0 0.5 L 0.5 0.5 C 0.5 0.5 1 1 1 0.5'],
+    ])('a smooth curve by %s leaves as the last one arrived', (_name, d, drawn) => {
+        const shape = `<draw:path draw:style-name="Line" ${BOX} svg:viewBox="0 0 10 10" svg:d="${d}"/>`;
+        expect(elementsOf(shape)).toMatchObject([{ path: drawn, closed: false }]);
+    });
+
+    test('a drawn path that stays open only strokes', () => {
+        const shape = `<draw:path draw:style-name="Red" ${BOX} svg:viewBox="0 0 10 10" svg:d="M0 0L10 0 10 10"/>`;
+        expect(elementsOf(shape)).toEqual([]);
     });
 
     test('corners keep their size where the shape is stretched, and what names a far side follows it', () => {
@@ -157,14 +195,43 @@ describe('a turned or mirrored shape', () => {
 
     test.each([
         ['one way turns the other way', 'draw:mirror-horizontal="true"', 330],
-        ['both ways turns as it says', 'draw:mirror-horizontal="true" draw:mirror-vertical="true"', 30],
+        ['upside down turns half a turn more', 'draw:mirror-vertical="true"', 150],
+        ['both ways is half a turn', 'draw:mirror-horizontal="true" draw:mirror-vertical="true"', 210],
     ])('mirrored %s, as LibreOffice draws it', (_name, mirror, angle) => {
         const [shape] = elementsOf(custom(`draw:type="rectangle" ${mirror}/>`, { place }));
         expect(shape.angle).toBeCloseTo(angle, 6);
     });
 });
 
+test('a slanted shape keeps its box, and is counted', () => {
+    const shape = `<draw:rect draw:style-name="Red" svg:width="200pt" svg:height="100pt" draw:transform="skewX (0.3) translate (100pt 50pt)"/>`;
+    expect(elementsOf(shape)).toMatchObject([{ type: 'rectangle', angle: 0 }]);
+    expect(lossesOf(shape)).toEqual(['shapes-simplified 1']);
+});
+
+test('a mirrored slice is cut from the other side', () => {
+    const slice = (transform: string) =>
+        `<draw:ellipse draw:style-name="Red" svg:width="200pt" svg:height="100pt" draw:kind="section" draw:start-angle="0" draw:end-angle="60" draw:transform="${transform}"/>`;
+    expect(elementsOf(slice('translate (100pt 50pt)') + slice('scale (-1 1) translate (300pt 50pt)'))).toMatchObject([
+        { ...PLACE, startAngle: 300, sweepAngle: 60 },
+        { ...PLACE, startAngle: 180, sweepAngle: 60 },
+    ]);
+});
+
 describe('text in a shape', () => {
+    test('makes a rectangle that grows with it a text box', () => {
+        const automatic = graphic('Grows', 'draw:auto-grow-height="true"') + graphic('Stays', '');
+        const rect = (style: string) => `<draw:rect draw:style-name="${style}" ${BOX}>${p('Hi')}</draw:rect>`;
+        const { elements } = read(rect('Grows') + rect('Stays'), { automatic });
+        expect(elements.map((element) => 'autoFit' in element && element.autoFit)).toEqual([true, false]);
+    });
+
+    test('in a frame of no height stands in the least height the box has', () => {
+        const place = 'svg:x="100pt" svg:y="50pt" svg:width="200pt"';
+        const frame = `<draw:frame draw:style-name="Bare" ${place}><draw:text-box fo:min-height="100pt">${p('Hi')}</draw:text-box></draw:frame>`;
+        expect(elementsOf(frame)).toMatchObject([PLACE]);
+    });
+
     test('is held by a kind and by a path of one piece', () => {
         const text = p('Hi');
         const [box, star] = elementsOf(
@@ -190,8 +257,24 @@ describe('text in a shape', () => {
         expect(rest).toEqual([]);
     });
 
+    test.each([
+        ['down the page', custom('draw:type="ellipse"/>', { style: 'Down', text: p('Hi') }), 90],
+        ['up the page', custom('draw:type="ellipse"/>', { style: 'Up', text: p('Hi') }), 270],
+        [
+            'against the clock by an angle of its own',
+            custom('draw:type="ellipse" draw:text-rotate-angle="90"/>', { text: p('Hi') }),
+            270,
+        ],
+        ['by less than an eighth', custom('draw:type="ellipse" draw:text-rotate-angle="40"/>', { text: p('Hi') }), 0],
+    ])('that runs %s turns in its shape', (_name, shape, angle) => {
+        const automatic = `${AUTOMATIC}${graphic('Down', 'draw:fill="none" loext:writing-mode="tb-rl"')}${graphic('Up', 'draw:fill="none" loext:writing-mode="bt-lr"')}`;
+        const text = read(shape, { automatic }).elements.find((element) => 'html' in element && element.html);
+        expect(text).toMatchObject({ html: '<p>Hi</p>', angle });
+    });
+
     test('set along a path is kept as text, and counted', () => {
-        const shape = custom('draw:type="fontwork-wave" draw:text-path="true"/>', { text: p('Wave') });
+        const geometry = 'svg:viewBox="0 0 9 9" draw:text-path="true" draw:enhanced-path="M 0 0 L 9 0 0 9 Z N"/>';
+        const shape = custom(geometry, { text: p('Wave') });
         expect(elementsOf(shape)).toMatchObject([{ type: 'rectangle', html: '<p>Wave</p>' }]);
         expect(lossesOf(shape)).toEqual(['shapes-simplified 1']);
     });
@@ -227,6 +310,11 @@ describe('a line', () => {
             [200, 200],
             [400, 200],
         ]);
+    });
+
+    test('a connector off the slide is not there', () => {
+        const ends = 'svg:x1="2000pt" svg:y1="50pt" svg:x2="2100pt" svg:y2="150pt"';
+        expect(elementsOf(line('Head', ends, 'connector'))).toEqual([]);
     });
 
     test('a connector that says no route goes across, over and across', () => {
@@ -265,6 +353,31 @@ describe('a picture', () => {
         const image = { ...PLACE, type: 'image', mediaName: media[0].name, crop: '', flipH: false, opacity: 100 };
         expect(slides[0].elements).toMatchObject([image, image]);
         expect(warnings).toEqual([]);
+    });
+
+    test('shows as much as its style lets through, and stands on its head where the style says so', () => {
+        const automatic =
+            graphic('Faint', 'draw:image-opacity="40%"') +
+            graphic('Over', 'style:mirror="vertical"') +
+            graphic('Both', 'style:mirror="horizontal vertical"');
+        const shapes = ['Faint', 'Over', 'Both'].map((style) => picture('Pictures/a.png', style)).join('');
+        expect(read(shapes, { automatic, files }).elements).toMatchObject([
+            { opacity: 40, angle: 0, flipH: false },
+            { opacity: 100, angle: 180, flipH: true },
+            { opacity: 100, angle: 180, flipH: false },
+        ]);
+    });
+
+    test('in two formats is the first Eigen reads, and only that one is stored', () => {
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>';
+        const both = (first: string) =>
+            `<draw:frame draw:style-name="Bare" ${BOX}><draw:image xlink:href="${first}"/><draw:image xlink:href="Pictures/a.png"/></draw:frame>`;
+        const typesOf = (first: string) =>
+            readParts({ shapes: both(first), files: [...files, { name: 'Pictures/a.svg', data: svg }] }).media.map(
+                ({ contentType }) => contentType,
+            );
+        expect(typesOf('Pictures/a.svg')).toEqual(['image/svg+xml']);
+        expect(typesOf('Pictures/a.wmf')).toEqual(['image/png']);
     });
 
     test.each([

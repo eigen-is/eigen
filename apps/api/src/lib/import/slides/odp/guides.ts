@@ -1,4 +1,4 @@
-// The numbers of a custom shape's enhanced geometry: its formulas, which name each other, the shape's modifiers and
+// A custom shape's guides, the numbers its path is drawn by: its formulas, which name each other, its modifiers and
 // measures such as its width. The path reader asks for each value its commands name, as a number, a ?name or a $index.
 
 // Of parentheses, functions and formulas that name formulas. The deepest of 9,660 real shapes is far below it.
@@ -21,7 +21,7 @@ const FORMULA_TOKEN = /\?\w+|\$\d+|(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?|[A-Za-z]
 
 // Each formula is worked out once, the first time something names it. One that names itself, one too deep, an unknown
 // name and what is no number all read as 0.
-export function formulaValues(
+export function guideValues(
     formulas: ReadonlyMap<string, string>,
     modifiers: number[],
     measures: ReadonlyMap<string, number>,

@@ -34,11 +34,10 @@ export type Reader = {
     roleOf: (style: OdfStyle) => StyleRole;
     listLevel: (level: XmlElement | undefined) => ListLevel | undefined;
     charts: OdfCharts;
-    // Spent by each chart before it is read. One it can't cover is left out.
-    chartWork: Budget;
     // The text column's width.
     columnPx: number;
-    // Charged before the spaces of a text:s, and before a repeated column, cell or row is made.
+    // Charged for each element and character of the text before it is read, and for a repeated column, cell or row
+    // before it is made. A chart spends its cost, and one `spaces` can't cover is left out.
     spaces: Budget;
     repeats: Budget;
     publicOrigin: string | undefined;

@@ -7,13 +7,12 @@ import { escapeXml } from '@workspace/lib/xml';
 import { ApiError } from '../core/errors';
 import { IMAGE_MIME_BY_EXTENSION } from '../core/image-types';
 import type { XmlElement } from '../core/xml';
-import { parseXml } from '../core/xml';
 import type { XmlPackage } from '../core/xml-package';
 import { openXmlPackage, optional } from '../core/xml-package';
 import type { ZipWriteEntry } from '../core/zip';
 import { writeZip } from '../core/zip';
 import type { OdfPrefix } from './odf';
-import { namespaceDeclarations, odfAttr, odfChild, odfChildren } from './odf';
+import { namespaceDeclarations, odfAttr, odfChild, odfChildren, parseOdf } from './odf';
 
 // The version of the standard whose features the writers use, and whose schema their files meet.
 const ODF_VERSION = '1.3';
@@ -35,7 +34,7 @@ const MAX_MIMETYPE_BYTES = 256;
 type PackageMessages = { passwordProtected: string; tooLarge: string };
 
 export function openPackage(bytes: Uint8Array, mimetype: string, messages: PackageMessages): XmlPackage {
-    const pkg = openXmlPackage(bytes, parseXml, messages.tooLarge);
+    const pkg = openXmlPackage(bytes, parseOdf, messages.tooLarge);
     const manifest = optional(() => pkg.part('META-INF/manifest.xml'));
     const entries = manifest ? odfChildren(manifest, 'manifest:file-entry') : [];
     if (
