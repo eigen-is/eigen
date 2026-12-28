@@ -395,6 +395,7 @@ describe('a small chart that asks for much', () => {
         ],
         ['a hundred thousand series', { plot: many(100_000, series(B)) }, 100_000],
         ['a hundred thousand axes', { plot: many(100_000, axis('x')) + series(B) }, 100_000],
+        ['a long value on every series', { plot: many(32, series(`chart:style-name="${'s'.repeat(1000)}"`)) }, 32_000],
     ])('%s is charged for it', async (_, parts, least) => {
         const chart = openChart(chartContent(parts));
         expect(chart.cost).toBeGreaterThanOrEqual(least);
@@ -423,6 +424,14 @@ describe('a small chart that asks for much', () => {
         expect(new Set(categories).size).toBe(1);
         expect(categories).toHaveLength(200);
         expect(categories[0].length).toBeLessThan(1000);
+    });
+
+    test('a number format of many conditions is read once however often the chart is', async () => {
+        const styles = `<style:style style:name="y" style:family="chart" style:data-style-name="N"/><number:number-style style:name="N">${many(1000, '<style:map style:condition="value()&gt;0" style:apply-style-name="N"/>')}<number:number number:decimal-places="2" number:min-integer-digits="1"/></number:number-style>`;
+        const chart = openChart(chartContent({ plot: axis('y', '', 'chart:style-name="y"') + series(B), styles }));
+        const readOnce = () => readChart(chart, { data: 'table', ptPerPx: PT_PER_PX, spaces: spaces() });
+        const first = await countCalls(100_000, countXmlScans, readOnce);
+        expect(await countCalls(first, countXmlScans, readOnce)).toBeLessThan(first / 2);
     });
 
     test('spaces by their count are charged', () => {

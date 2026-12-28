@@ -162,7 +162,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 ### data-styles.ts
 
 - `dataStyle(code): ((name) => string) | undefined`: what `use('N', …)` of a style pool takes. None for a code OpenDocument can't say, such as native digits.
-- `numberFormats(named): (style) => string | undefined`: the code of a data style, `named` being `OdfStyles.dataStyle`. A style that others pick by a condition is read once. None for a style with a part no code has, such as a quarter, or longer than Excel's 255 characters. The caller checks that numfmt can show it.
+- `numberFormats(named): (style) => string | undefined`: the code of a data style, `named` being `OdfStyles.dataStyle`. Each style is read once. None for a style with a part no code has, such as a quarter, or longer than Excel's 255 characters. The caller checks that numfmt can show it.
 
 ### drawing.ts
 
@@ -192,7 +192,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 - `packagePath` returns nothing for a link that leaves the package, so nothing is ever fetched and no path climbs out.
 - An element of more than 256 attributes refuses its part, as a damaged one is, in `parseOdf`. A lookup goes through an element's attributes, and a dash or a gradient is looked into again by every line and shape that names it. The most in 2,559 real files is 54.
 - `readText` charges the caller's budget for every element and character before it is read, and for the spaces of a `text:s` before they are made. A reader that visits elements more than once, such as a master's on each slide, charges `elementWork` for each visit.
-- An `OdfChart`'s `cost` counts what its repeats make and its table once for every series. A read builds no more, and an object inside an object is never opened.
+- An `OdfChart`'s `cost` is the work of its elements, what its repeats make and its table once for every series. A read builds no more, its texts are charged by `readText`, and an object inside an object is never opened.
 - `odfAttr` reads a value past 1,024 characters as absent, since a value of megabytes is legal XML in a file of a few KB and a style's is read again wherever it is worn. In 2,591 real files no value is over 432 characters but formulas, links, texts, conditions, cell ranges and the points, paths and path sizes of a shape. A reader asks `odfLongAttr` for those, once an element.
 - A style is linked to the one it builds on, and keeps the answer to each question it was asked. So one huge parent, or a chain of thousands, is searched once a question however many styles build on it, and a loop reads as what the styles in it say. `StyleChain.styles` lists 32 at most, and a reader that goes through them itself asks each style once too, as `odsLooks` does.
 

@@ -77,7 +77,7 @@ function readChartFrame(
     };
     const ptPerPx = pxToPt(drawn.width) / size.width;
     const read =
-        chart && reader.chartWork.spend(chart.cost)
+        chart && reader.spaces.spend(chart.cost)
             ? readChart(chart, { data: 'table', ptPerPx, spaces: reader.spaces })
             : undefined;
     if (chart && read && 'spec' in read) {

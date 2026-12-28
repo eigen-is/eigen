@@ -193,9 +193,9 @@ describe('charts', () => {
         const spread = 'table:number-rows-repeated="2000"';
         const wide = chartTable(row(cell('')) + row(cell(1, 'table:number-columns-repeated="60"'), spread));
         const parts = chartParts(chartContent({ plot: series(), table: wide }));
-        const { doc, warnings } = readParts({ body: p(frame(object)).repeat(40), ...parts });
+        const { doc, warnings } = readParts({ body: p(frame(object)).repeat(200), ...parts });
         const charts = JSON.stringify(doc.toJSON()).split('"type":"chart"').length - 1;
         expect(charts).toBeGreaterThan(5);
-        expect(warnings).toEqual([{ code: 'charts-dropped', count: 40 - charts }]);
+        expect(warnings).toEqual([{ code: 'charts-dropped', count: 200 - charts }]);
     });
 });

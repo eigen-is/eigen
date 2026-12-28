@@ -22,9 +22,6 @@ import { listCounts, readListLevel } from './numbering';
 import { readFlow } from './paragraphs';
 import { oncePer, styleRole } from './styles';
 
-// A chart element or data point weighs one, so this is some 700 charts of thousands of each.
-const MAX_CHART_WORK = 2_000_000;
-
 export function readOdt(buffer: Buffer, options: ReadOptions): ReadDoc {
     try {
         const messages = IMPORT_MESSAGES.odt;
@@ -47,7 +44,6 @@ export function readOdt(buffer: Buffer, options: ReadOptions): ReadDoc {
                 roleOf: oncePer(styleRole),
                 listLevel: oncePer(readListLevel),
                 charts: odfCharts(pkg),
-                chartWork: budget(MAX_CHART_WORK, messages.tooLarge),
                 columnPx: Math.floor(pageColumnWidth(pagePx(DEFAULT_PAGE_SETUP))),
                 spaces: budget(MAX_DOC_TEXT, messages.tooLarge),
                 repeats: budget(MAX_DOC_WEIGHT, messages.tooLarge),

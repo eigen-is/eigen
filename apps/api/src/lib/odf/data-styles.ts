@@ -278,17 +278,17 @@ function digitsOf(shape: string, tokens: FormatToken[]): string | undefined {
     return `<number:number ${attributes.filter(Boolean).join(' ')}>${texts.join('')}</number:number>`;
 }
 
-// Gives the code of a data style. `named` finds the styles its conditions pick, which many styles may share, so each is
-// read once. None for a style with a part no code has, or longer than a code may be.
+// Gives the code of a data style, each read once. `named` finds the styles its conditions pick, which many styles may
+// share. None for a style with a part no code has, or longer than a code may be.
 export function numberFormats(
     named: (name: string | undefined) => XmlElement | undefined,
 ): (style: XmlElement) => string | undefined {
-    const codes = new Map<XmlElement, string | undefined>();
+    const sectionCodes = new Map<XmlElement, string | undefined>();
     const codeOf = (section: XmlElement) => {
-        if (!codes.has(section)) codes.set(section, sectionCode(section));
-        return codes.get(section);
+        if (!sectionCodes.has(section)) sectionCodes.set(section, sectionCode(section));
+        return sectionCodes.get(section);
     };
-    return (style) => {
+    const styleCode = (style: XmlElement) => {
         const picked = odfChildren(style, 'style:map').flatMap((map) => {
             const test = odfAttr(map, 'style:condition');
             const [, operator, value] = test?.match(MAP_CONDITION) ?? [];
@@ -319,6 +319,11 @@ export function numberFormats(
         // A style of one empty section hides the number, which an empty code would not.
         const code = sections.join(';') || '""';
         return code.length > MAX_NUMBER_FORMAT_LENGTH ? undefined : code;
+    };
+    const codes = new Map<XmlElement, string | undefined>();
+    return (style) => {
+        if (!codes.has(style)) codes.set(style, styleCode(style));
+        return codes.get(style);
     };
 }
 
