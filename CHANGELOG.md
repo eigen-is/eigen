@@ -95,7 +95,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Files opened by a link in Drive** — when a folder's link also opens the files in it, their **Share** dialog says so, where it said **Restricted**. **Shared by me** also lists what you shared only with a link
 - **Sharing in a file's activity** — a line shows who opened or closed a link, set its expiry date, gave someone another role or changed **Editors can share**. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Finding a file by its name** — in ⌘K, the file with exactly the name you type comes before newer files that only mention the word
-- **Pages and lists that fail to load** — say so, and why, in every app. Chat could call a room empty or tell you to request access to it, and Contacts kept loading
+- **Pages and lists that fail to load** — say so, and most say why. Chat could call a room empty or tell you to request access to it, and Contacts kept loading
 - **Pop-ups in chat** — a new message in the chat or comment thread you are looking at no longer raises a pop-up. A message that arrives while the tab is in the background stays unread until you come back to it. Thanks to [Prowin7](https://github.com/Prowin7)
 - **The newest message in Chat** — stays in view when you attach a file, type a long message or make the window smaller. The message box could slide over it
 - **`/reply` in Chat and comments** — goes to the last person who whispered to you. It kept going to the one you first replied to
@@ -122,7 +122,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Access you took away** — saving the **Share** dialog in Drive, or a calendar's name or color, no longer gives access back to someone removed in another window after you opened it
 - **Deleted comments on a public link** — a document opened through its public link no longer carries the text and author of comments you deleted
 - **Team calendars** — someone with only **Free/busy** on a team's calendar sees just when the team is busy, also through Eigen's API. One address there gave every member of the team all events in full
-- **Private events on a shared calendar** — people with **Can view** no longer see the details of an event marked private in Outlook or on a phone, only "Busy" and its time
+- **Private events on a shared calendar** — a **Viewer** no longer sees the details of an event marked private in Outlook or on a phone, only "Busy" and its time
 - **Files picked from Drive in Chat** — a file you pick from Drive goes into the chat when you send the message, no longer when you pick it. People could open one you removed before sending. Comments do the same
 - **Whispers** — a whisper in Chat or a comment no longer takes files, and a message can't be edited into one, because everyone in the chat could open or read them
 - **Requests made to slow the server down** — a very large request from someone without an account, or a calendar event, a mail or an upload built for it, no longer holds up Eigen for everyone. A profile picture can be at most 32 MB
