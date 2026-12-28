@@ -155,7 +155,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 ### data-styles.ts
 
 - `dataStyle(code): ((name) => string) | undefined`: what `use('N', …)` of a style pool takes. None for a code OpenDocument can't say, such as native digits.
-- `numberFormatOf(style, named): string | undefined`: the code, `named` being `OdfStyles.dataStyle`. None for a style with a part no code has, such as a quarter. The caller checks the code's length and that numfmt can show it.
+- `numberFormats(named): (style) => string | undefined`: the code of a data style, `named` being `OdfStyles.dataStyle`. A style that others pick by a condition is read once. None for a style with a part no code has, such as a quarter, or longer than Excel's 255 characters. The caller checks that numfmt can show it.
 
 ## Safety model for untrusted files
 

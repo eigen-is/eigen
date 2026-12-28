@@ -8,11 +8,11 @@ import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import { MAX_LINE_SIZE } from '@workspace/lib/sheets/limits';
 import type { CellAttrs, LineAttrs } from '@workspace/lib/sheets/ops';
 import type { Lost } from '../../../document/transform/protocol';
-import { numberFormatOf } from '../../../odf/data-styles';
+import { numberFormats } from '../../../odf/data-styles';
 import { odfAttr, odfChildren, readLength } from '../../../odf/odf';
 import type { OdfStyles, StyleChain } from '../../../odf/styles';
 import { readTextColor, readTextProperties } from '../../../odf/text';
-import { MAX_NUMBER_FORMAT_LENGTH, MAX_ROW_HEIGHT_PT } from '../../../ooxml/spreadsheetml';
+import { MAX_ROW_HEIGHT_PT } from '../../../ooxml/spreadsheetml';
 import type { Look, RowLine } from '../grid';
 
 // The kinds of value that show as something other than a bare number.
@@ -47,12 +47,12 @@ const VERTICAL_ALIGN = new Map<string, 0 | 1 | 2>([
 export function odsLooks(styles: OdfStyles, lost: Lost): OdsLooks {
     // By data style, so one a file's looks share is counted once when Eigen can't show it.
     const formats = new Map<string, string | undefined>();
+    const codeOf = numberFormats(styles.dataStyle);
     const formatOf = (name: string) => {
         if (formats.has(name)) return formats.get(name);
         const style = styles.dataStyle(name);
-        const code = style && numberFormatOf(style, styles.dataStyle);
-        const isShown =
-            code !== undefined && code.length <= MAX_NUMBER_FORMAT_LENGTH && numberFormatError(0, code) === null;
+        const code = style && codeOf(style);
+        const isShown = code !== undefined && numberFormatError(0, code) === null;
         if (style && !isShown) lost('number-formats-dropped');
         const format = isShown && code !== 'General' ? code : undefined;
         formats.set(name, format);

@@ -1,20 +1,24 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { numberDisplay } from '@workspace/formula/format';
+import { countCalls } from '@workspace/lib/test/count-calls';
+import * as xml from '../../lib/core/xml';
 import { parseXml, xmlElements } from '../../lib/core/xml';
-import { dataStyle, numberFormatOf } from '../../lib/odf/data-styles';
+import { dataStyle, numberFormats } from '../../lib/odf/data-styles';
 import { namespaceDeclarations, odfAttr } from '../../lib/odf/odf';
 import { present } from '../wait-test-helpers';
 
-// The code the last of the styles gives, with the others to pick from.
-function codeOf(styles: string): string | undefined {
+// The code each of the styles gives, with the others to pick from.
+function codesOf(styles: string): (string | undefined)[] {
     const root = present(
         parseXml(`<r${namespaceDeclarations(['fo', 'loext', 'number', 'style'])}>${styles}</r>`),
         'xml',
     );
     const elements = xmlElements(root);
     const byName = new Map(elements.map((element) => [odfAttr(element, 'style:name'), element]));
-    return numberFormatOf(present(elements.at(-1), 'a style'), (name) => byName.get(name));
+    return elements.map(numberFormats((name) => byName.get(name)));
 }
+
+const codeOf = (styles: string) => codesOf(styles).at(-1);
 
 const written = (code: string) => present(dataStyle(code), `a style for ${code}`)('N');
 const number = (attributes: string, content = '') =>
@@ -176,5 +180,25 @@ describe('a style as other programs write it', () => {
             'number:decimal-places="999999999" number:min-integer-digits="999999999" number:grouping="true"',
         );
         expect(present(codeOf(huge), 'a code').length).toBeLessThan(300);
+    });
+
+    test('a style many others pick is read once, and no further than a code may go', async () => {
+        const texts = (name: string, count: number) =>
+            `<number:number-style style:name="${name}">${'<number:text>a</number:text>'.repeat(count)}</number:number-style>`;
+        const picking = (target: string) =>
+            number('', `<style:map style:condition="value()&gt;0" style:apply-style-name="${target}"/>`).repeat(100);
+        const styles = texts('Short', 50) + texts('Long', 5000) + picking('Short') + picking('Long');
+        let codes: (string | undefined)[] = [];
+        // The 50 texts of one and the 86 of three characters each that pass 255.
+        const read = await countCalls(
+            200,
+            (count) => count(spyOn(xml, 'xmlText')),
+            () => {
+                codes = codesOf(styles);
+            },
+        );
+        expect(read).toBe(50 + 86);
+        expect(codes.slice(1, 3)).toEqual([undefined, `[>0]${'"a"'.repeat(50)};General`]);
+        expect(codes.at(-1)).toBeUndefined();
     });
 });
