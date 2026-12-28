@@ -3,16 +3,14 @@
 // fonts and the media. What Word can't hold is counted through the loss counter the caller passes.
 
 import type { JSONContent } from '@tiptap/core';
-import type { NormalStyle, PageSetup } from '@workspace/lib/docs/eigendoc';
 import { FIRST_PAGE_BAND, flattenNestedStories, pageColumnWidth, pageTwips } from '@workspace/lib/docs/eigendoc';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
-import type { EigendocBands } from '../../../document/doc';
+import type { DocContent } from '../../../document/doc';
 import { codeHighlighter } from '../../../document/lowlight';
-import type { LossCounter } from '../../../document/transform/protocol';
 import type { PackagePart } from '../../../ooxml/opc';
 import { partRelationships, relationshipsXml, relsPathOf, writePackage } from '../../../ooxml/opc';
 import { NOTE_SEPARATORS, WML } from '../../../ooxml/wordml';
-import type { PackageMedia } from '../../export-image';
+import type { WriteOptions } from '../../export-image';
 import { OFFICE_IMAGE_CONTENT_TYPES, packageImages } from '../../export-image';
 import { officeChartContentTypes, officeCharts } from '../../office-chart';
 import type { FontSlot } from '../font-files';
@@ -27,18 +25,8 @@ import { tocStyleLook } from './table-of-contents';
 
 // Every look comes from eigen-prose.css. No schema checked the CRDT's JSON, so attrs are checked where they are used.
 export function writeDocx(
-    {
-        json,
-        bands,
-        page: setup,
-        style: normal,
-    }: { json: JSONContent; bands: EigendocBands; page: PageSetup; style: NormalStyle },
-    {
-        title,
-        media,
-        publicOrigin,
-        lost,
-    }: { title: string; media: PackageMedia[]; publicOrigin?: string; lost: LossCounter['lost'] },
+    { json, bands, page: setup, style: normal }: DocContent,
+    { title, media, publicOrigin, lost }: WriteOptions & { publicOrigin?: string },
 ): Uint8Array {
     const page = pageTwips(setup);
     const column = pageColumnWidth(page);

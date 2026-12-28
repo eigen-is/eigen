@@ -38,7 +38,7 @@ export type GridContext = {
     sheetName: (id: string) => string | undefined;
 };
 
-export type Grid = {
+type Grid = {
     // The area the cells span.
     dimension: string;
     // The columns' styles, which the sheet's <cols> carry.

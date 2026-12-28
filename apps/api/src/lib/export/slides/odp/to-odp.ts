@@ -7,13 +7,12 @@ import { stripEigenExtension } from '@workspace/lib/types/drive';
 import type { VectorScene } from '@workspace/lib/vector';
 import { elementsInFrame, SLIDE_SIZES, slidePxToPt } from '@workspace/lib/vector';
 import { ApiError } from '../../../core/errors';
-import type { LossCounter } from '../../../document/transform/protocol';
 import { strokeResourcesXml } from '../../../odf/drawing';
 import type { OdfPrefix } from '../../../odf/odf';
 import { odfRoot, writePackage } from '../../../odf/package';
 import { stylePool } from '../../../odf/style-pool';
 import { fontFacesXml } from '../../../odf/text';
-import type { PackageMedia } from '../../export-image';
+import type { WriteOptions } from '../../export-image';
 import { packageImages } from '../../export-image';
 import type { Deck } from './package';
 import { mastersXml, slideXml } from './package';
@@ -22,10 +21,7 @@ const PREFIXES: OdfPrefix[] = ['draw', 'fo', 'loext', 'office', 'presentation', 
 
 // Takes the scene sanitizeSceneHtml returns, and media by name as the main thread's media prep hands it over (an SVG
 // beside its PNG).
-export function writeOdp(
-    scene: VectorScene,
-    { title, media, lost }: { title: string; media: PackageMedia[]; lost: LossCounter['lost'] },
-): Uint8Array {
+export function writeOdp(scene: VectorScene, { title, media, lost }: WriteOptions): Uint8Array {
     if (scene.frames.length === 0) throw new ApiError(400, 'The deck is empty');
     const { slideSize, slideWidth } = scene.meta;
     const deck: Deck = {

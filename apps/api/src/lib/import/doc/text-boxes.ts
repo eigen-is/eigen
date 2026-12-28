@@ -12,7 +12,7 @@ import {
     PROSE_TEXTBLOCKS,
     readTextBoxSide,
 } from '@workspace/lib/docs/eigendoc';
-import type { LossCounter } from '../../document/transform/protocol';
+import type { Lost } from '../../document/transform/protocol';
 
 // The look a box draws in. A width is null where the file gives none.
 export type BoxLook = Required<
@@ -26,7 +26,7 @@ export function textBoxNode(
     look: BoxLook,
     layout: FigureFrameAttrs,
     simplified: boolean,
-    lost: LossCounter['lost'],
+    lost: Lost,
 ): JSONContent | null {
     const paragraphs = blocks.flatMap(storyParagraphs);
     if (

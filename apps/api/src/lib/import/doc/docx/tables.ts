@@ -48,32 +48,32 @@ export function readTable(reader: Reader, table: XmlElement, scope: Scope): Item
                   Math.min(width, Math.floor(mmToPx(reader.page.width))),
               )
             : fittedColumns(grid.map(twipsToPx), scope.room ?? reader.columnPx);
-    const tableStyle = reader.styles.get(w(wChild(tblPr, 'tblStyle'), 'val'));
+    const tableStyle = w(wChild(tblPr, 'tblStyle'), 'val');
     const look = wChild(tblPr, 'tblLook');
     const firstRowOn = look
         ? (isOn(w(look, 'firstRow')) ?? (Number.parseInt(w(look, 'val') ?? '0', 16) & 0x20) !== 0)
         : false;
-    const tableRun = tableStyle ? reader.styles.run(tableStyle.id) : undefined;
-    const tableLook = tableStyle ? reader.styles.table(tableStyle.id) : undefined;
-    const tableFill = shadingOf(wChild(tblPr, 'shd')) ?? tableLook?.fill;
+    const tableRun = reader.styles.run(tableStyle);
+    const tableLook = reader.styles.table(tableStyle);
+    const tableFill = shadingOf(wChild(tblPr, 'shd')) ?? tableLook.fill;
     const tableBorders = tableBordersOf(wChild(tblPr, 'tblBorders'));
     // A side a cell draws: its own, else its table style's first row's, else the table's, else its style's, else none.
     // An outer side takes the table's side there, an inner one insideH or insideV.
     const sideOf = (cell: XmlElement, rowIndex: number, side: CellSide, outer: boolean): string | undefined => {
         const at = outer ? side : INSIDE[side];
-        const firstRow = rowIndex === 0 && firstRowOn ? tableLook?.firstRowBorders : undefined;
+        const firstRow = rowIndex === 0 && firstRowOn ? tableLook.firstRowBorders : undefined;
         const border =
             tableBordersOf(wChild(wChild(cell, 'tcPr'), 'tcBorders'))[side] ??
             firstRow?.[side === 'top' || side === 'bottom' ? side : at] ??
             tableBorders[at] ??
-            tableLook?.borders[at] ??
+            tableLook.borders[at] ??
             'none';
         return storedSide(border);
     };
     // The fill a cell draws: its own, else its table style's first row's, else the table's.
     const fillOf = (cell: XmlElement, rowIndex: number) =>
         shadingOf(wChild(wChild(cell, 'tcPr'), 'shd')) ??
-        (rowIndex === 0 && firstRowOn ? tableLook?.firstRowFill : undefined) ??
+        (rowIndex === 0 && firstRowOn ? tableLook.firstRowFill : undefined) ??
         tableFill;
     const cellItems = (
         cell: XmlElement,
@@ -81,12 +81,11 @@ export function readTable(reader: Reader, table: XmlElement, scope: Scope): Item
         colwidth: number[] | null,
         content = cellContent(cell),
     ): Item[] => {
-        const first = rowIndex === 0 && firstRowOn && tableLook?.firstRowRun;
         const fill = fillOf(cell, rowIndex);
         const cellScope: Scope = {
             ...scope,
             tables: scope.tables + 1,
-            tableRun: first ? mergeRun(tableRun ?? {}, first) : tableRun,
+            tableRun: rowIndex === 0 && firstRowOn ? mergeRun(tableRun, tableLook.firstRowRun) : tableRun,
             room: colwidth
                 ? colwidth.reduce((sum, width) => sum + width, 0) - (2 * TABLE_CELL_PADDING.horizontal) / TWIPS_PER_PX
                 : scope.room,
@@ -108,7 +107,7 @@ export function readTable(reader: Reader, table: XmlElement, scope: Scope): Item
     }
 
     // A first row the table style fills is a header row, as Word marks one with w:tblHeader.
-    const styledHeader = firstRowOn && isFill(tableLook?.firstRowFill);
+    const styledHeader = firstRowOn && isFill(tableLook.firstRowFill);
     const rowNodes: { cells: JSONContent[]; end: number }[] = [];
     // The merged cells a continuation in the next row extends, by the column each starts at.
     let open = new Map<number, CellAttrs>();

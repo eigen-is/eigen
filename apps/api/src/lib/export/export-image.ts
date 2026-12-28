@@ -5,7 +5,7 @@ import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import { svgRootAttribute } from '../core/image-size';
 import { IMAGE_EXTENSION_BY_MIME } from '../core/image-types';
 import type { ZipWriteEntry } from '../core/zip';
-import type { ExportMedia, Lost } from '../document/transform/protocol';
+import type { ExportMedia, LossCounter } from '../document/transform/protocol';
 import { toTransferableBuffer } from '../document/transform/protocol';
 import { THUMBNAIL_TIMEOUT_SECONDS } from '../shared/thumbnail-timeout';
 import type { ImageResult, WorkerInput } from '../shared/thumbnail-worker';
@@ -15,7 +15,7 @@ import type { ImageResult, WorkerInput } from '../shared/thumbnail-worker';
 export type PackageMedia = ExportMedia & { png?: ArrayBuffer };
 
 // What a writer of an Office or OpenDocument package takes beside the content.
-export type WriteOptions = { title: string; media: PackageMedia[]; publicOrigin?: string; lost: Lost };
+export type WriteOptions = { title: string; media: PackageMedia[]; lost: LossCounter['lost'] };
 
 // An exported picture's largest side: the raster made from a source, and the PNG an SVG falls back to.
 export const EXPORT_IMAGE_MAX_SIZE = 2560;
