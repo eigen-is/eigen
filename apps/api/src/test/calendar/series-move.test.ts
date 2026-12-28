@@ -901,6 +901,27 @@ describe('A date an outside organizer sends that the copy does not hold', () => 
         expect(await shown(g.calendar, g.calendarId)).toContain('2027-01-13T09:00:00.000Z Kept');
     });
 
+    test('in a move by a week, a date takes no answer the guest gave the one that was on its day', async () => {
+        const { g, send } = await guestOf();
+        const [accepted, declined] = ['ACCEPTED', 'DECLINED'].map((answer) => `ATTENDEE;PARTSTAT=${answer}:mailto:ME`);
+        await send('20261201T000000Z', 0, [series(accepted), date('20270111', 'First', accepted)]);
+        const copy = findOrFail(await g.calendar.getEventsByUid('boss@else'), (e) => !e.parentEventId);
+        await g.calendar.rsvp(copy.id, g.user, { status: 'declined', scope: 'this', recurrenceDate: '2027-01-18' });
+        const later = [at('DTSTART', '20270111'), at('DTEND', '20270111', '11')];
+        const moved = [...later, 'RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=4', 'SUMMARY:Weekly', accepted];
+        await send('20261202T000000Z', 1, [
+            moved,
+            date('20270118', 'First', accepted),
+            date('20270125', 'Weekly', declined),
+        ]);
+        const held = await g.calendar.getEventsByUid('boss@else');
+        const answers = held.map((e) => {
+            const mine = e.data?.attendees?.find((a) => a.email === g.user.email)?.status;
+            return `${e.recurrenceDate} ${mine}`;
+        });
+        expect(answers.toSorted()).toEqual(['2027-01-18 accepted', '2027-01-25 declined', 'null accepted']);
+    });
+
     test('in an update that moves nothing, the date keeps the answer the guest gave the series', async () => {
         const { g, send } = await guestOf();
         await send('20261201T000000Z', 0, [series()]);

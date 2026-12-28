@@ -601,6 +601,23 @@ describe('A rule kept on a series that moves to another day', () => {
         expect(renamed.recurrenceDate).toBe('2027-02-02');
     });
 
+    test.each([
+        ['a plain day', [], ['01-06 First', '01-07', '01-08', '01-11', '01-12']],
+        [
+            'a day edited before, whose edit gives way',
+            ['2027-01-06'],
+            ['01-06 First', '01-07', '01-08', '01-11', '01-12'],
+        ],
+    ])('an edited first date of a set of weekdays goes to %s', async (_, others, expected) => {
+        const o = await organizer();
+        const { id } = await series(o, { rrule: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;COUNT=5' });
+        for (const occurrence of others) await update(o, id, { scope: 'this', occurrence, title: 'Second' });
+        await update(o, id, { scope: 'this', occurrence: '2027-01-04', title: 'First' });
+        const wednesday = { startTime: new Date('2027-01-06T09:00:00Z'), endTime: new Date('2027-01-06T10:00:00Z') };
+        await update(o, id, { scope: 'all', occurrence: '2027-01-04', ...wednesday });
+        expect((await shown(o)).map((line) => line.replace(/T09:00( Weekly)?/, ''))).toEqual(expected);
+    });
+
     // A week on, every Monday but the first is still a date of the series.
     describe('by a whole step', () => {
         const mondays = async () => {
@@ -795,11 +812,12 @@ describe('A monthly or yearly series moved by one of its dates', () => {
     });
 
     test.each([
-        ['on a day its rule does not name', '2027-03-20', '2027-03-21'],
-        ['after the end of its series', '2027-09-04', '2027-09-06'],
-    ])('an edited date %s moves alone', async (_, occurrence, moved) => {
+        ['on a day its rule does not name', 'FREQ=MONTHLY;BYMONTHDAY=4;COUNT=3', '2027-03-20', '2027-03-21'],
+        ['on a day its rule leaves out', 'FREQ=MONTHLY;COUNT=3', '2027-03-20', '2027-03-21'],
+        ['after the end of its series', 'FREQ=MONTHLY;BYMONTHDAY=4;COUNT=3', '2027-09-04', '2027-09-06'],
+    ])('an edited date %s moves alone', async (_, rrule, occurrence, moved) => {
         const o = await organizer();
-        const { id } = await importedSeries(o, 'FREQ=MONTHLY;BYMONTHDAY=4;COUNT=3', [occurrence.replaceAll('-', '')]);
+        const { id } = await importedSeries(o, rrule, [occurrence.replaceAll('-', '')]);
         await update(o, id, { scope: 'all', occurrence, ...at(moved) });
         expect(await datesOf(o)).toEqual(['2027-01-04', '2027-02-04', '2027-03-04', moved]);
     });
@@ -928,6 +946,35 @@ describe('A rule picked on one date of a series', () => {
         expect([renamed.recurrenceDate, renamed.startTime]).toEqual(['2026-12-11', new Date('2026-12-11T15:00:00Z')]);
         expect(await days(o)).toEqual(['2026-12-04', '2026-12-11', '2026-12-18']);
     });
+
+    test.each([
+        [
+            'a Thursday, from a set of weekdays',
+            'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR',
+            ['2027-01-15', '2027-01-14'],
+            'FREQ=WEEKLY;BYDAY=TH;COUNT=2',
+            ['2027-01-14', '2027-01-21'],
+        ],
+        [
+            'the 14th, from two days a month',
+            'FREQ=MONTHLY;BYMONTHDAY=4,15',
+            ['2027-01-15', '2027-01-14'],
+            'FREQ=MONTHLY;BYMONTHDAY=14;COUNT=2',
+            ['2027-01-14', '2027-02-14'],
+        ],
+    ])(
+        'at this and following, picked with a new date it starts there: %s',
+        async (_, old, [from, to], rrule, expected) => {
+            const o = await organizer();
+            const { id } = await series(o, { rrule: old });
+            const typed = { startTime: new Date(`${to}T09:00:00Z`), endTime: new Date(`${to}T10:00:00Z`) };
+            await update(o, id, { scope: 'this', occurrence: from, title: 'Renamed' });
+            await update(o, id, { scope: 'this-and-following', occurrence: from, ...typed, rrule });
+            expect((await days(o)).filter((day) => day >= to).slice(-2)).toEqual(expected);
+            const renamed = findOrFail(storedEvents(o.calendar, o.calendarId), (row) => row.title === 'Renamed');
+            expect(renamed.recurrenceDate).toBe(to);
+        },
+    );
 
     test('a new day of the month picked with its date keeps the months the rule skips', async () => {
         const o = await organizer();

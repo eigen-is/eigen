@@ -69,13 +69,13 @@ export function isSeriesMove(before: Schedule, after: Schedule): boolean {
 }
 
 // Where a move takes each edited or cancelled date, null for one that goes. `yielded` says which keys were dates of the
-// old rule, and `picked` that the rule is a new one, under which a date stays on its day where it can.
+// old rule, `put` where the user put the date they opened, and `picked` that the rule is a new one, under which a date
+// stays on its day where it can.
 export function seriesMoves(
     before: Series,
     yielded: (key: string) => boolean,
     after: Schedule,
-    along: Along,
-    picked: boolean,
+    { along, picked, put }: { along: Along; picked: boolean; put: Move | null },
 ): { moves: Map<string, string | null>; patches: Map<string, EventPatch> } {
     const from = before.master;
     const day = after.rrule && along.months !== null && monthDay(RRule.parseString(after.rrule), seriesDay(after));
@@ -88,17 +88,22 @@ export function seriesMoves(
     const held = before.dates.flatMap((date) =>
         date.recurrenceDate ? [{ date, key: date.recurrenceDate, place: placeOf(date.recurrenceDate) }] : [],
     );
-    const ahead = held.flatMap(({ key, place }) => [key, place]);
+    const [opened, own] = put ? [occurrenceDateToString(put.from), occurrenceDateToString(put.to)] : [];
+    const ahead = [...held.flatMap(({ key, place }) => [key, place]), ...(own ? [own] : [])];
     const yields = ruleYields(after.rrule, after.startTime, after.timezone, ahead);
     // A date of its own that a new rule keeps is not the place for an edit of a day it drops.
     const wasDate = picked ? ruleYields(from.rrule, from.startTime, from.timezone, ahead) : () => false;
-    const staying = new Set(held.flatMap(({ key }) => (!yielded(key) || (picked && yields(key)) ? [key] : [])));
+    // An edited date the user moved goes where they put it, and another edit of that day gives way.
+    const taken = own && yields(own) && held.some(({ key }) => key === opened) ? own : null;
+    const stays = (key: string) =>
+        !yielded(key) || (picked && yields(key) && !(taken && [opened, taken].includes(key)));
+    const staying = new Set(held.flatMap(({ key }) => (stays(key) ? [key] : [])));
     const moves = new Map<string, string | null>();
     const patches = new Map<string, EventPatch>();
     for (const { date, key, place } of held) {
         if (!yielded(key)) continue;
-        const isFree = yields(place) && !wasDate(place) && !staying.has(place);
-        const to = staying.has(key) ? key : isFree ? place : null;
+        const isFree = yields(place) && !wasDate(place) && !staying.has(place) && place !== taken;
+        const to = key === opened && taken ? taken : staying.has(key) ? key : isFree ? place : null;
         moves.set(key, to);
         if (!to || date.status === 'cancelled') continue;
         const atSlot = date.startTime.getTime() === computeOccurrenceTimes(from, key).startTime.getTime();
@@ -210,7 +215,9 @@ export function movedRule(
 
     const [named, ...others] = [byweekday ?? [], bymonthday ?? [], byyearday ?? [], byweekno ?? []].flat();
     const turns = named instanceof Weekday && !named.n && !others.length && !bysetpos;
-    const along = turns || named === undefined ? days : freq === RRule.WEEKLY ? days - (days % 7) : 0;
+    const weeks = freq === RRule.WEEKLY ? days - (days % 7) : 0;
+    // A date the rule doesn't give, such as an RDATE's, moves alone.
+    const along = !isDate && !isFirst ? 0 : turns || named === undefined ? days : weeks;
     const moved = turns ? { ...options, byweekday: new Weekday(wrap(named.weekday + along, 7)) } : options;
     const [base, by] = isFirst ? [start, days] : [firstFrom(options, start, interval), along];
     return {

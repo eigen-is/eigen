@@ -177,7 +177,9 @@ function seriesEdits(
     const isFirst = opened === occurrenceDateToString(seriesDay(stored));
     const isMoved = typedDays !== 0 || clock !== clockOf(held) || switched;
     const kept = master.rrule ? movedRule(master.rrule, master, { allDay, timezone }, move, isFirst) : null;
-    const wallStart = (isMoved && kept ? kept.start.getTime() : dayOf(held) + typedDays) + clock;
+    // A picked rule starts where the user put the date, but in the months the old one keeps.
+    const goesByRule = isMoved && kept && (!picked || kept.along.months !== null);
+    const wallStart = (goesByRule ? kept.start.getTime() : dayOf(held) + typedDays) + clock;
     // A series nothing moved keeps its instant, which a wall clock can't always name twice.
     const startTime =
         wallStart === held && !switched ? master.startTime : fromWallClock(new Date(wallStart), zone({ allDay }));
@@ -191,7 +193,11 @@ function seriesEdits(
     const after = picked || !isSameDay ? settleRule(placed) : placed;
     const { moves, patches } =
         kept && isSeriesMove(master, after)
-            ? seriesMoves(series, yields, after, kept.along, !!picked)
+            ? seriesMoves(series, yields, after, {
+                  along: kept.along,
+                  picked: !!picked,
+                  put: picked || isFirst ? move : null,
+              })
             : { moves: new Map<string, string | null>(), patches: new Map<string, EventPatch>() };
     const attendees = typed.data?.attendees;
     const patch = {
