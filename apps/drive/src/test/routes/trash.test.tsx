@@ -4,14 +4,13 @@
 // everything.
 // A trashed row's menu and the command palette offer the same two rows: Restore and Delete permanently.
 // When Delete permanently gets only part of a selection through, the dialog stays open on the items that
-// failed, and confirming again sends only those. A canceled dialog keeps its count while it fades out.
+// failed, and confirming again sends only those.
 // The list spans every drive the viewer can restore from, so a team drive's item shows its team under Owner,
 // and Restore and Delete permanently reach that team's drive. Empty trash empties the viewer's own mounts
 // only, and says so when team items are listed.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { PaletteSelectionActions } from '@workspace/lib/types/command-palette';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { closingDialog, holdClosingDialogs } from '@workspace/ui/test/closing-dialog';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { clickRow, menuRows } from '@workspace/ui/test/menu-rows';
@@ -328,24 +327,6 @@ test('a trashed row’s menu draws the same rows, Delete permanently last and re
     expect(rows.map((entry) => entry.getAttribute('data-variant'))).toEqual(['default', 'destructive']);
 });
 
-test('the Delete permanently dialog keeps its count while it closes', async () => {
-    const release = holdClosingDialogs();
-    try {
-        trash.items = [trashed('a.txt', 1, 3), trashed('b.txt', 1, 2), trashed('c.txt', 1, 1)];
-        const container = await open();
-        const rows = [...container.querySelectorAll('[role="grid"] [data-index] > *')];
-        await click(rows[0]);
-        await act(async () => {
-            rows[2]?.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
-        });
-        await act(async () => palette.actions?.find(({ action }) => action.id === 'delete-permanently')?.run());
-        await click(button(document.querySelector('[role="dialog"]') ?? document, 'Cancel'));
-        expect(closingDialog()?.querySelector('p')?.textContent).toBe('Delete 3 items? This cannot be undone.');
-    } finally {
-        release();
-    }
-});
-
 test('confirming Delete permanently again after a partial failure sends only the refused item', async () => {
     trash.items = [trashed('a.txt', 1, 3), trashed('b.txt', 1, 2), trashed('c.txt', 1, 1)];
     const container = await open();
@@ -355,6 +336,7 @@ test('confirming Delete permanently again after a partial failure sends only the
         rows[2]?.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
     });
     await act(async () => palette.actions?.find(({ action }) => action.id === 'delete-permanently')?.run());
+    expect(dialog()?.querySelector('p')?.textContent).toBe('Delete 3 items? This cannot be undone.');
     const confirm = () => click(button(dialog() ?? document, 'Delete permanently'));
     await confirm();
     expect(writes).toEqual([`POST /drive/${OWNER}/default/trash/delete a.txt b.txt c.txt`]);

@@ -151,6 +151,8 @@ A sidebar row is selected by its path alone (`includeSearch: false` in `SidebarI
 
 A question with only a yes and a no, such as Delete calendar, Move to trash or Discard changes, is `ConfirmDialog`, with no wrapper per kind. Its caller writes the whole description as sentences and names its own button; the dialog adds nothing to the text. The title names the action, "Delete calendar", and asks only where the text doesn't, as in "Sign out?". A delete has one wording: "Delete **name**? This cannot be undone.", with one sentence between the two where something else goes or stays (`<>Delete <strong>{name}</strong>? All events in it are deleted too. This cannot be undone.</>`). The last sentence is left out where undo or a version restore brings it back, as for a comment, and a board's column says how long undo can. In Slides and Vector [some deleted comments stay gone](COMMENTS.md#a-delete-strips-the-anchor-and-keeps-the-card), but nothing tells which, so the question doesn't say it. A comment names its kind first, "Delete the comment **title** and its replies?", because its title is often the text it is on or "Cell B2", and "Delete **Cell B2**" would read as if the cell goes. A board's card asks in the same words. No "Are you sure" in front: the question and the red button say that. `destructive` makes the yes red where it loses work or access: delete, trash, empty trash, remove, delete history, leave a share, and a restore that replaces an account's live data. A restore of a document version saves the current state as a version first, so it stays plain.
 
+A question closes at once, its box and its backdrop, while other dialogs fade out (`closesAtOnce` on `DialogContent`). A fading dialog holds the focus until the fade ends, and after an answer people type on at once, so the first letters would be lost.
+
 ## A closing dialog gives the focus back
 
 Radix gives the focus back only to a `DialogTrigger`. A dialog opened from a menu or a key would drop the focus on `<body>` as it closes, and a list's keys would do nothing until a click. `useFocusReturn` (`packages/ui/src/hooks/use-focus-return.ts`) fixes that: `DialogContent` and `FilePreview` call it, and so does any Radix dialog built outside `DialogContent`. It reads what had the focus as the dialog opens, before a field's `autoFocus` moves it.
@@ -169,11 +171,11 @@ The returned focus shows a ring only when its target had one as it left (`:focus
 
 ## A dialog opened by a value keeps it while it closes
 
-A dialog that shows a value, such as the items to delete, still draws its text while it fades out, so its owner never clears that value on close. `useDialogValue<T>()` (`packages/ui/src/hooks/use-dialog-value.ts`) holds the open flag and the last value: `openDialog(value)` sets both, `setOpen` is the dialog's `onOpenChange`, and the owner mounts the dialog once `value` is set. An `open` derived from `value !== null` is the bug, because the close then blanks the text or counts "0 items", and unmounting the dialog on close skips its fade-out.
+A form that shows a value, such as the file whose sharing it changes, still draws it while it fades out, so its owner never clears that value on close. `useDialogValue<T>()` (`packages/ui/src/hooks/use-dialog-value.ts`) holds the open flag and the last value: `openDialog(value)` sets both, `setOpen` is the dialog's `onOpenChange`, and the owner mounts the dialog once `value` is set. An `open` derived from `value !== null` is the bug, because the close then blanks the text, and unmounting the dialog on close skips its fade-out. A question is gone at once, but it uses the same hook: the value it opened with keeps its words the same when the row behind it changes, such as while its save runs.
 
 Accepted: a dialog opened again while it still fades out, within about 200 ms, shows its new title over its old fields, because Radix keeps the content mounted. Every form dialog would need a key and its own focus for it. Reopen if someone meets it in use.
 
-A test reads a closing dialog with `holdClosingDialogs` (`packages/ui/src/test/closing-dialog.ts`). It goes in before the dialog mounts, because Radix reads the content's animation as it mounts.
+A test reads a dialog that fades out with `holdClosingDialogs` (`packages/ui/src/test/closing-dialog.ts`), which doesn't hold a question. It goes in before the dialog mounts, because Radix reads the content's animation as it mounts.
 
 ## One `DriveCapabilities` value gates every Drive action
 
@@ -226,7 +228,7 @@ A context menu closes in one step, without the fade a dropdown has. Its rows are
 
 ## A menu opens at once
 
-Dropdown menus, their submenus, context menus, selects, popovers, bar menus and the app switcher have no opening motion. shadcn's fade, zoom and slide take 150 ms, a wait added to an action that is otherwise instant, so a component copied from shadcn loses its `data-[state=open]` animation and its `slide-in-from-*` classes. Closing still fades, except for a context menu, a bar menu and a submenu, which would still fade while the next submenu already stands. Dialogs, tooltips and hover cards keep their opening motion.
+Dropdown menus, their submenus, context menus, selects, popovers, bar menus and the app switcher have no opening motion. shadcn's fade, zoom and slide take 150 ms, a wait added to an action that is otherwise instant, so a component copied from shadcn loses its `data-[state=open]` animation and its `slide-in-from-*` classes. Closing still fades, except for a context menu, a bar menu and a submenu, which would still fade while the next submenu already stands. Dialogs, tooltips and hover cards keep their opening motion, but [a question](#every-yes-or-no-is-one-confirmdialog) closes without a fade.
 
 ## The app bar's menus are one Radix Menubar
 

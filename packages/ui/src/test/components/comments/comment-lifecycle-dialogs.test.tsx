@@ -2,10 +2,8 @@
 // then runs the host's delete and closes the open comment: a thread a link opened drops its ?chat= by replace.
 import { afterAll, afterEach, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
-import { waitUntil } from '@workspace/lib/test/wait-until';
 import * as Y from 'yjs';
 import type { CommentContextMenuItem } from '../../../components/comments/comment-menu-items';
-import { closingDialog, holdClosingDialogs } from '../../closing-dialog';
 import { installHappyDom } from '../../happy-dom';
 import { renderInDocument } from '../../render-in-document';
 
@@ -109,7 +107,7 @@ async function mountBoard() {
         ),
     ));
     const chat = () => new URLSearchParams(history.location.search).get('chat');
-    return { doc, onDelete, handle, chat, index: () => history.location.state.__TSR_index };
+    return { onDelete, handle, chat, index: () => history.location.state.__TSR_index };
 }
 
 // A navigate commits a tick later.
@@ -150,19 +148,4 @@ test('cancelling keeps the card and its thread, and the menu asks the same way',
     expect(onDelete).not.toHaveBeenCalled();
     expect(chat()).toBe('ship.eigenchat');
     expect(confirmDialog()).toBeNull();
-});
-
-test('the question keeps the title while it closes, with the card gone', async () => {
-    const release = holdClosingDialogs();
-    try {
-        const { doc, onDelete, handle } = await mountBoard();
-        onDelete.mockImplementation((cardId) => doc.getMap('tasks').delete(cardId));
-        await act(async () => handle.requestDelete?.('card-1'));
-        await act(async () => dialogButton('Delete').click());
-        await waitUntil(() => !!closingDialog(), 'the dialog to close');
-        expect(onDelete).toHaveBeenCalledTimes(1);
-        expect(closingDialog()?.textContent).toContain('Delete the card Ship it and its replies?');
-    } finally {
-        release();
-    }
 });
