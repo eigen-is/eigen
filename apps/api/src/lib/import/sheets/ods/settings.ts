@@ -163,10 +163,13 @@ function placesOf(sheets: readonly SheetContent[], isSought: (text: string) => b
     return places;
 }
 
+// What looking for a reference's rows in one column takes.
+const COLUMN_SEARCH_WORK = 4;
+
 // Whether a reference names one of the places from the cell its formula sits in.
 function namesOne(reference: FormulaNode, host: { sheet: string; row: number; column: number }, places: Holding) {
     const columns = places.get(reference.sheetKind === SheetKind.Host ? host.sheet : reference.sheet);
-    odfWork.charge(1 + (columns?.size ?? 0));
+    odfWork.charge(1 + (columns?.size ?? 0) * COLUMN_SEARCH_WORK);
     if (!columns) return false;
     const [top, bottom] = reference.op === RefKind.Columns ? ALL : linesOf(reference, true, host.row);
     const [left, right] = reference.op === RefKind.Rows ? ALL : linesOf(reference, false, host.column);

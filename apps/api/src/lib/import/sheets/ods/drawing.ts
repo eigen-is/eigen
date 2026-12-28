@@ -9,7 +9,7 @@ import type { XmlElement } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
 import type { Placed } from '../../../odf/drawing';
 import { placedBox, readPictureLook } from '../../../odf/drawing';
-import { odfAttr, odfChild, odfChildren, odfWork } from '../../../odf/odf';
+import { odfAttr, odfChild, odfChildren, odfElements, odfName, odfWork } from '../../../odf/odf';
 import type { ChartSource } from '../../../odf/odf-chart';
 import { readOdfChart } from '../../../odf/odf-chart';
 import type { OdfPackage } from '../../../odf/package';
@@ -36,6 +36,21 @@ type DrawingContext = {
 };
 
 const PT_PER_PX = pxToPt(1);
+
+// Hands on the frames inside a cell or over a sheet, at any depth, that hold an object, which may be a chart, or a
+// picture. Any other object is counted, and a picture in a group, which the xlsx reader doesn't read either.
+export function readFrames(element: XmlElement, lost: Lost, onObject: (frame: XmlElement) => void): void {
+    for (const child of odfElements(element)) {
+        const name = odfName(child);
+        // An object carries a picture of itself for programs that can't show it.
+        if (name === 'draw:frame' && odfChild(child, 'draw:object')) onObject(child);
+        else if (name === 'draw:frame' && odfChild(child, 'draw:object-ole')) lost('objects-dropped');
+        else if (name === 'draw:frame' && odfChild(child, 'draw:image')) {
+            if (odfName(element) === 'draw:g') lost('images-dropped');
+            else onObject(child);
+        } else readFrames(child, lost, onObject);
+    }
+}
 
 // One the reader can't place or draw is left out and counted, as is an object that is no chart.
 export function placeDrawings(sheets: readonly SheetObjects[], context: DrawingContext): void {

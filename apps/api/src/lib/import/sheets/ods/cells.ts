@@ -1,7 +1,6 @@
 // The rows of an ods sheet as a grid: what each cell holds and wears, the merges, the rows' heights and the cells its
-// rules are on. A row or a cell
-// may repeat to the end of the sheet. One that holds something is charged for every copy before the first is made, and
-// an empty one stays a single span however far it reaches.
+// rules are on. A row or a cell may repeat to the end of the sheet. One that holds something is charged for every copy
+// before the first is made, and an empty one stays a single span however far it reaches.
 
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
@@ -14,7 +13,7 @@ import type { Grid, GridCell, Look, LookSpan, RowLine } from '../grid';
 import { firstReaching, mergeList, showsEmpty, spanAt } from '../grid';
 import { holdsResult, textLength, valueLength } from '../values';
 import type { ObjectFrame } from './drawing';
-import { countCellParts } from './left-out';
+import { readFrames } from './drawing';
 import { mergeBorders } from './merge-borders';
 import type { WornRules } from './rules';
 import type { OdsLooks } from './styles';
@@ -25,6 +24,8 @@ import { wornSpans } from './worn';
 
 // What parsing a character of a formula takes. Its references count from its cell, so each copy parses it again.
 export const FORMULA_CHAR_WORK = 8;
+// What handing on the look of a run of columns takes, which every row does again.
+const COLUMN_LOOK_WORK = 3;
 
 type GridContext = ValueContext & {
     looks: OdsLooks;
@@ -83,7 +84,7 @@ export function readGrid(
             const left = right;
             const repeated = readCount(odfAttr(element, 'table:number-columns-repeated'), REFERENCE_COLUMN_COUNT);
             right = Math.min(left + repeated, REFERENCE_COLUMN_COUNT);
-            countCellParts(element, lost, (frame) => context.onObject({ frame, row: top, column: left }));
+            readFrames(element, lost, (frame) => context.onObject({ frame, row: top, column: left }));
             const read = readCell(element, context);
             const copies = (bottom - top) * (right - left);
             if (copies === 0) {
@@ -196,6 +197,7 @@ function wornRules({ columns, maps, isValidated, charge }: GridContext) {
             const [first, last] = span;
             for (let at = firstReaching(columns, first); at < columns.length && columns[at][0][0] <= last; at++) {
                 const [[from, to], under] = columns[at];
+                odfWork.charge(COLUMN_LOOK_WORK);
                 if (maps.has(under)) mapped.wear(under, [Math.max(from, first), Math.min(to, last)]);
             }
         },

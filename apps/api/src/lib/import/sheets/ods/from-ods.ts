@@ -38,8 +38,7 @@ import { nameInliner } from '../names';
 import { rowLines } from '../rows';
 import { FORMULA_CHAR_WORK, readGrid } from './cells';
 import type { ObjectFrame, SheetObjects } from './drawing';
-import { placeDrawings } from './drawing';
-import { countCellParts } from './left-out';
+import { placeDrawings, readFrames } from './drawing';
 import { definedNames } from './names';
 import { readContent } from './package';
 import { formatLists, namedValidations, readRules } from './rules';
@@ -48,7 +47,7 @@ import { odsLooks, PLAIN } from './styles';
 import { sheetViews } from './views';
 import { readColumns, readFilters, readRowDefaults, readTab, rowsOf } from './worksheet';
 
-// The largest of 939 real files, whose content.xml is 167 MB, takes half of it. A crafted file spends it in 5 seconds.
+// The largest of 939 real files, whose content.xml is 167 MB, takes half of it. A crafted file spends it in 7 seconds.
 const MAX_ODS_WORK = 160_000_000;
 
 // OpenFormula spells a reference and a newer function's name longer than Excel does, so its text may pass Excel's limit
@@ -107,7 +106,7 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
             const columns = readColumns(table, looks);
             const frames: ObjectFrame[] = [];
             const shapes = odfChild(table, 'table:shapes');
-            if (shapes) countCellParts(shapes, losses.lost, (frame) => frames.push({ frame, row: 0, column: 0 }));
+            if (shapes) readFrames(shapes, losses.lost, (frame) => frames.push({ frame, row: 0, column: 0 }));
             const { formula, key, ...keys } = formulaKeys(findSheet, inlineOn(written[index]));
             const isListed = formatLists(table).length > 0;
             const grid = readGrid(rowsOf(table, content), {
@@ -213,7 +212,10 @@ function formulaKeys(findSheet: SheetFinder, inline: (formula: string) => string
     return {
         formula: textOf,
         // A rule's formula is no cell's, so it is read as an array's is.
-        key: (text: string, row: number, column: number) => keyOf(text, row, column, false),
+        key: (text: string, row: number, column: number) => {
+            odfWork.charge(text.length * FORMULA_CHAR_WORK);
+            return keyOf(text, row, column, false);
+        },
         stored: (formula: string, row: number, column: number, plain: boolean): string | undefined => {
             const text = textOf(formula);
             return text === undefined ? undefined : keyOf(text, row, column, plain);

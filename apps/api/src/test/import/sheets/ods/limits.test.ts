@@ -139,6 +139,47 @@ test('each look a merge’s border makes with the look of a covered cell is paid
     expect(work).toBeGreaterThan(count * count * 500);
 });
 
+const workOf = (parts: Parameters<typeof readParts>[0]) =>
+    countCalls(Number.POSITIVE_INFINITY, countOdfWork, () => readParts(parts));
+
+test('each column whose formats an empty cell wears is paid for in every row', async () => {
+    const map = '<style:map style:condition="cell-content()&gt;1" style:apply-style-name="red"/>';
+    const [columns, rows] = [400, 50];
+    const column = (index: number) => `<table:table-column table:default-cell-style-name="m${index % 2}"/>`;
+    const work = await workOf({
+        body: table(
+            Array.from({ length: columns }, (_, index) => column(index)).join('') +
+                row(cell(columnsRepeated(columns))).repeat(rows),
+        ),
+        automatic: RED + cellStyle('m0', map) + cellStyle('m1', map),
+    });
+    expect(work).toBeGreaterThan(columns * rows * 2);
+});
+
+test('a formula of a conditional format is paid for as a cell’s is, on each style that takes it', async () => {
+    const [styles, length] = [20, 2000];
+    const names = Array.from({ length: styles }, (_, index) => `s${index}`);
+    const formula = `${'1+'.repeat(length / 2)}1`;
+    const map = `<style:map style:condition="is-true-formula(${formula})" style:apply-style-name="red"/>`;
+    const work = await workOf({
+        body: table(row(names.map((name) => cell(`table:style-name="${name}"`)).join(''))),
+        automatic: RED + names.map((name) => cellStyle(name, '', 'style:parent-style-name="P"')).join(''),
+        common: cellStyle('P', map),
+    });
+    expect(work).toBeGreaterThan(styles * length * 7);
+});
+
+test('each column a criterion is looked for in is paid for', async () => {
+    const [columns, cells] = [500, 50];
+    const formula = 'table:formula="of:=COUNTIF([.A1];[.A9:.ZZ9])"';
+    const work = await workOf({
+        body: table(
+            row(words('a.c', columnsRepeated(columns))) + row(float(1, `${formula} ${columnsRepeated(cells)}`)),
+        ),
+    });
+    expect(work).toBeGreaterThan(columns * cells * 3);
+});
+
 test('the cells of a row cost the same however long the name of the style it gives them', async () => {
     const read = (name: string) => {
         const styled = (cells: number) => row(cell().repeat(cells), `table:default-cell-style-name="${name}"`);
