@@ -48,8 +48,7 @@ function pictureOf(reader: Reader, frame: XmlElement, images: XmlElement[], afte
         const mediaName = mediaNameOf(reader, packagePath(href));
         if (!mediaName) continue;
         const style = reader.styles.chain('graphic', odfAttr(frame, 'draw:style-name'));
-        // Four lengths, so no longer than this.
-        const clip = style.property('style:graphic-properties', 'fo:clip')?.slice(0, 256) ?? '';
+        const clip = style.property('style:graphic-properties', 'fo:clip') ?? '';
         if (/[1-9]/.test(clip)) reader.lost('crops-dropped');
         const width = sideOf(frame, 'svg:width');
         const size = width ? pictureSize(width, sideOf(frame, 'svg:height'), reader.columnPx) : UNSIZED;
