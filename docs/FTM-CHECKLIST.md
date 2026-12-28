@@ -262,7 +262,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 |---|---|---|---|---|
 | 131 | Create and edit spreadsheets | Yes | [SHEETS.md](SHEETS.md) | |
 | 132 | Import, edit and export .xlsx | Yes | | |
-| 133 | Import, edit and export .ods | No | | [ROADMAP.md P2](ROADMAP.md#documents-and-drive) "OpenDocument import and export" |
+| 133 | Import, edit and export .ods | Partly | Values, formulas and basic looks. No charts, pictures or borders yet | [ROADMAP.md P2](ROADMAP.md#documents-and-drive) "OpenDocument import and export" |
 | 134 | Import, edit and export .csv | No | A .csv previews as text only. Copy and paste carry cells as tab-separated text | [ROADMAP.md P1](ROADMAP.md#p1-high-value-per-effort-start-next) "CSV import and export in Sheets" |
 | 135 | Export to PDF | Yes | | |
 | 136 | Font, colour, borders, alignment, number formats | Yes | | |

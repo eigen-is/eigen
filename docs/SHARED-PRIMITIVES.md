@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2926 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2930 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1364,7 +1364,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1598)
+## Utilities & constants (1602)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1385,6 +1385,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `staysFixed` | `@workspace/formula` | packages/formula/src/eval/facts.ts |
 | `VALUE` | `@workspace/formula` | packages/formula/src/values/errors.ts |
 | `formatKind` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |
+| `formatLanguage` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |
 | `isError` | `@workspace/formula/format` | packages/formula/src/values/value.ts |
 | `numberColor` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |
 | `numberDisplay` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |
@@ -1423,11 +1424,13 @@ rather than inlining `queryClient.invalidateQueries`.
 | `parseA1Range` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseDateTime` | `@workspace/formula/text` | packages/formula/src/values/parse-number.ts |
 | `parseNumber` | `@workspace/formula/text` | packages/formula/src/values/parse-number.ts |
+| `parseOpenFormula` | `@workspace/formula/text` | packages/formula/src/text/openformula.ts |
 | `parseRangeText` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseStored` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseXlsx` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |
 | `pinReferences` | `@workspace/formula/text` | packages/formula/src/edit/pin.ts |
 | `printA1` | `@workspace/formula/text` | packages/formula/src/text/printer.ts |
+| `printOpenFormula` | `@workspace/formula/text` | packages/formula/src/text/openformula.ts |
 | `printStored` | `@workspace/formula/text` | packages/formula/src/text/printer.ts |
 | `printXlsx` | `@workspace/formula/text` | packages/formula/src/text/printer.ts |
 | `quoteSheetName` | `@workspace/formula/text` | packages/formula/src/text/sheet-name.ts |
@@ -1884,6 +1887,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `MIN_FONT_SIZE` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `NEW_EVENT_MINUTES` | `@workspace/lib/constants` | packages/lib/src/constants/calendar.ts |
 | `nextFontSize` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
+| `ODS_MIME` | `@workspace/lib/constants` | packages/lib/src/constants/mime.ts |
 | `ODT_MIME` | `@workspace/lib/constants` | packages/lib/src/constants/mime.ts |
 | `ORG_NAME_MAX_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/settings.ts |
 | `parseRgb` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |

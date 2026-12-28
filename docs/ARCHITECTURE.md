@@ -38,7 +38,7 @@ Paths are under `apps/api/src/` unless they say otherwise.
 | **XML reads** | `lib/core/xml.ts` | `parseXml`, the one XML reader: refuses a DOCTYPE, matches by namespace, never prefix ([WEBDAV.md](WEBDAV.md)) |
 | **XML packages** | `lib/core/xml-package.ts` | `openXmlPackage`, a zip of XML parts, each parsed once under one budget ([DOCUMENT-TRANSFORMS.md](DOCUMENT-TRANSFORMS.md#a-packages-parts-have-a-parse-budget-before-the-memory-limit)) |
 | **OOXML** | `lib/ooxml/` | What the docx, xlsx and pptx readers and writers share, apart so `export/` and `import/` never import each other (`lib/ooxml/README.md`, [EXPORT.md](EXPORT.md)) |
-| **OpenDocument** | `lib/odf/` | The package, styles and text that the OpenDocument readers and writers share, the odt ones first (`lib/odf/README.md`, [EXPORT.md](EXPORT.md)) |
+| **OpenDocument** | `lib/odf/` | The package, styles and text that the OpenDocument readers and writers share, the odt and ods ones first (`lib/odf/README.md`, [EXPORT.md](EXPORT.md)) |
 | **Window limiter** | `lib/core/window-limiter.ts` | An in-memory sliding window per key (protocol auth failures, demo entry, access-request and assignment mail, away replies) |
 | **SSE emission** | `lib/[domain]/sse-events.ts` | `home.broadcast(buildEvent(...))` ([SSE.md](SSE.md)) |
 | **Notifications** | `lib/notification-center/` | `home.notify({...})` stores and broadcasts a notification, shown as a toast ([NOTIFICATION-CENTER.md](NOTIFICATION-CENTER.md), [ACTIVITY-ROWS.md](ACTIVITY-ROWS.md)) |
