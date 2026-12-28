@@ -4,8 +4,15 @@
 
 import type { JSONContent } from '@tiptap/core';
 import { isFigureFrameNode, ptToTwips, readParagraphFormat, twipsToPt } from '@workspace/lib/docs/eigendoc';
-import { BLOCK_MARGINS, CODE_BLOCK_LOOK, FIGURE_MARGIN, QUOTE_LOOK, TABLE_MARGIN } from '../../../document/looks';
-import { LIST_FORMATS, LIST_LEVELS, LIST_TYPES, untypedListFormat } from '../../../ooxml/wordml';
+import {
+    BLOCK_MARGINS,
+    CODE_BLOCK_LOOK,
+    FIGURE_MARGIN,
+    QUOTE_LOOK,
+    TABLE_MARGIN,
+    untypedListType,
+} from '../../../document/looks';
+import { LIST_LEVELS, LIST_TYPES } from '../../../ooxml/wordml';
 import { MAX_QUOTE_DEPTH } from '../blocks';
 import { inlineText, isFigureOnly, isFrameOnly, isInFlowFigure, isWhitespace } from '../figures';
 import type { ListRef } from './numbering';
@@ -665,7 +672,7 @@ function textblockOf(para: ParagraphItem, edge: number | undefined, above?: numb
 function listType(para: ParagraphItem, stack: Open[]): string | null {
     const type = LIST_TYPES.get(para.list?.format ?? '') ?? '1';
     const numbered = stack.filter((open) => open.kind === 'orderedList').length;
-    return LIST_FORMATS.get(type) === untypedListFormat(numbered) ? null : type;
+    return type === untypedListType(numbered) ? null : type;
 }
 
 // A table's cells and a quote were read as flows of their own, so a list in one took its type at its depth there; in
@@ -674,10 +681,8 @@ function numberWithin(node: JSONContent, numbered: number, depth = 0): void {
     if (numbered === 0) return;
     const ordered = node.type === 'orderedList';
     if (ordered && node.attrs) {
-        const type = node.attrs['type'];
-        const format = typeof type === 'string' ? LIST_FORMATS.get(type) : untypedListFormat(depth);
-        node.attrs['type'] =
-            format === untypedListFormat(depth + numbered) ? null : (LIST_TYPES.get(format ?? '') ?? null);
+        const type = node.attrs['type'] ?? untypedListType(depth);
+        node.attrs['type'] = type === untypedListType(depth + numbered) ? null : type;
     }
     for (const child of node.content ?? []) numberWithin(child, numbered, depth + (ordered ? 1 : 0));
 }
