@@ -114,6 +114,12 @@ describe('a kind Eigen has none of is refused by its name', () => {
 });
 
 describe('the numbers a chart keeps', () => {
+    // As LibreOffice writes a label in levels: whole, and as a list of its levels.
+    const inLevels = (...levels: string[]) => {
+        const items = levels.map((level) => `<text:list-item><text:p>${level}</text:p></text:list-item>`).join('');
+        return `<table:table-cell office:value-type="string"><text:p>${levels.filter(Boolean).join(' ')}</text:p><text:list>${items}</text:list></table:table-cell>`;
+    };
+
     test.each<[string, ChartParts, ReturnType<typeof inline>]>([
         [
             'under the names and beside the categories its series point at',
@@ -209,17 +215,22 @@ describe('the numbers a chart keeps', () => {
             { categories: ['2026', '0.5'], series: [['2025', 1, 2]] },
         ],
         [
-            'with labels in levels keep the innermost',
+            'with labels in levels keep a category’s innermost and all of a series’ name',
             {
-                plot: series(),
+                plot: series() + series(),
                 table: chartTable(
-                    row(cell('') + cell('One')) +
-                        row(
-                            `<table:table-cell><text:list><text:list-item><text:p>2026</text:p></text:list-item><text:list-item><text:p>Q1</text:p></text:list-item></text:list></table:table-cell>${cell(1)}`,
-                        ),
+                    row(cell('') + inLevels('A', 'In0') + inLevels('B', '')) +
+                        row(inLevels('2026', 'Q1') + cell(1) + cell(2)) +
+                        row(inLevels('', '') + cell(3) + cell(4)),
                 ),
             },
-            { categories: ['Q1'], series: [['One', 1]] },
+            {
+                categories: ['Q1', ''],
+                series: [
+                    ['A In0', 1, 3],
+                    ['B', 2, 4],
+                ],
+            },
         ],
     ])('%s', (_, parts, expected) => {
         expect(inline(parts)).toEqual(expected);

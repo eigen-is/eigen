@@ -522,13 +522,11 @@ function tableData(parts: Parts): ChartSpec['data'] {
     const axis = parts.axes.x;
     const format = (axis && formatOf(axis.element, parts)) ?? 'General';
     // A cell its table repeats is read once.
-    const labels = new Map<XmlElement, string>();
-    const labelOf = ({ element, value }: Cell): string => {
-        const known = element && labels.get(element);
-        if (!element || known !== undefined) return known ?? '';
-        const read = value === null ? textOf(element, parts.styles) : numberDisplay(value, format);
-        labels.set(element, chartLabel(read));
-        return chartLabel(read);
+    const labels = new Map<Cell, CellLabel>();
+    const labelOf = (cell: Cell): CellLabel => {
+        const label = labels.get(cell) ?? cellLabel(cell, format, parts.styles);
+        labels.set(cell, label);
+        return label;
     };
     const positioned = !series.some((item) => valuesOf(item) !== undefined);
     const values = series.map((item, i) => {
@@ -543,12 +541,17 @@ function tableData(parts: Parts): ChartSpec['data'] {
         categories:
             categories === undefined && !positioned
                 ? Array.from({ length: points }, (_, i) => String(i + 1))
-                : cellsAt(categories, below(0)).map(labelOf),
+                : cellsAt(categories, below(0)).map((cell) => labelOf(cell).innermost),
         series: series.map(({ element }, i) => {
             const address = odfAttr(element, 'chart:label-cell-address');
             const named = address !== undefined || positioned;
             const cells = named ? cellsAt(address, { row: [0, 0], column: [i + 1, i + 1] }) : [];
-            const name = ownName(element) ?? cells.map(labelOf).filter(Boolean).join(' ');
+            const name =
+                ownName(element) ??
+                cells
+                    .map((cell) => labelOf(cell).whole)
+                    .filter(Boolean)
+                    .join(' ');
             return { id: seriesId(i), name: chartLabel(name || seriesName(i)), values: values[i] };
         }),
     };
@@ -640,12 +643,21 @@ function refOf(address: string | undefined, sheetId: SheetId): CellRangeRef | nu
 // A chart's cost holds its texts, so reading them charges nothing more.
 const PAID = budget(Number.POSITIVE_INFINITY, '');
 
-// The text of a title or a cell on one line. A cell with labels in levels lists them, the innermost last.
+// A cell's label. One in levels holds them all as its text and lists them too, the innermost last. A series goes by the
+// whole and a category by the innermost, as in the file LibreOffice makes for Office.
+type CellLabel = { whole: string; innermost: string };
+
+function cellLabel({ element, value }: Cell, format: string, styles: OdfStyles): CellLabel {
+    const whole = chartLabel(value === null ? textOf(element, styles) : numberDisplay(value, format));
+    const list = value === null && element && odfChild(element, 'text:list');
+    const innermost = list && odfChildren(list, 'text:list-item').at(-1);
+    return { whole, innermost: innermost ? chartLabel(textOf(innermost, styles)) : whole };
+}
+
+// The text of a title or a label on one line.
 function textOf(holder: XmlElement | undefined, styles: OdfStyles): string {
     if (!holder) return '';
-    const list = odfChild(holder, 'text:list');
-    const item = list && odfChildren(list, 'text:list-item').at(-1);
-    return odfChildren(item ?? holder, 'text:p')
+    return odfChildren(holder, 'text:p')
         .map((paragraph) =>
             readText(paragraph, styles, PAID)
                 .map((piece) => (piece.kind === 'text' ? piece.text : ' '))
