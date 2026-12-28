@@ -74,8 +74,9 @@ export function PageSizeFields({ label, size, onSizeChange, presets, min, max, d
                         setCustom(!preset);
                         if (!preset) return;
                         const { width, height } = preset;
-                        const asListed = width > height === landscape;
-                        onSizeChange(asListed ? { width, height } : { width: height, height: width });
+                        // A paper takes the orientation picked. A screen is listed landscape and stays so.
+                        const turned = landscape && width < height;
+                        onSizeChange(turned ? { width: height, height: width } : { width, height });
                     }}
                     options={[
                         ...presets.map((preset) => ({ value: preset.name, label: presetLabel(preset) })),
@@ -127,11 +128,10 @@ const FLOAT_SLACK_MM = 1e-6;
 const isSideInRange = (mm: number, min: number, max: number) =>
     mm >= min - FLOAT_SLACK_MM && mm <= max + FLOAT_SLACK_MM;
 
-// The preset a page is cut from, either way round. Within 1 mm, because Word stores the page in twips. Of two that
-// match, the later one, so a caller lists the preferred name last.
+// The preset a page is cut from, either way round. Within 1 mm, because Word stores the page in twips.
 function matchPreset({ width, height }: PageSize, presets: readonly PagePreset[]): PagePreset | undefined {
     const near = (a: number, b: number) => Math.abs(a - b) <= 1;
-    return presets.findLast(
+    return presets.find(
         (preset) =>
             (near(width, preset.width) && near(height, preset.height)) ||
             (near(width, preset.height) && near(height, preset.width)),

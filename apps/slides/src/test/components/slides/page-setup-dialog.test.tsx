@@ -15,6 +15,7 @@ const { PageSetupDialog } = await import('../../../components/slides/page-setup-
 const WIDESCREEN: SlidePage = { slideWidth: 960, slideHeight: 540 };
 const STANDARD: SlidePage = { slideWidth: 960, slideHeight: 720 };
 const A0 = 'A0 (84.1 cm × 118.9 cm)';
+const WIDESCREEN_ROW = 'Widescreen 16:9 (33.9 cm × 19.1 cm)';
 
 const dialog = () => document.querySelector('[role="dialog"]');
 // A footer button, apart from the corner X, which a screen reader calls Close too.
@@ -93,8 +94,8 @@ test('Page setup keeps the dialog contract', async () => {
     });
 });
 
-test("the sizes are the screen shapes at the deck's long side, the posters, the papers, and Custom", async () => {
-    await render();
+test('the sizes are the same on every deck: the screen shapes, the posters, the papers, and Custom', async () => {
+    await render({ slideWidth: 1684, slideHeight: 1191 });
     expect(dialog()?.querySelector('h2')?.textContent).toBe('Page setup');
     expect(landscape()).toBe(true);
     await pressTrigger(field('Slide size'));
@@ -123,24 +124,34 @@ test("the sizes are the screen shapes at the deck's long side, the posters, the 
 });
 
 test.each([
-    ['a 10 in 16:9 deck', 720, 405, 'Widescreen 16:9 (25.4 cm × 14.3 cm)'],
-    ['a phone story', 540, 960, 'Widescreen 16:9 (33.9 cm × 19.1 cm)'],
+    ['a new deck', 960, 540, WIDESCREEN_ROW],
+    ['a new deck upright', 540, 960, WIDESCREEN_ROW],
+    ['a 4:3 deck', 960, 720, 'Standard 4:3 (33.9 cm × 25.4 cm)'],
+    ['a 4:3 deck upright', 720, 960, 'Standard 4:3 (33.9 cm × 25.4 cm)'],
+    ['a 16:10 deck', 960, 600, 'Widescreen 16:10 (33.9 cm × 21.2 cm)'],
+    ['a 16:10 deck upright', 600, 960, 'Widescreen 16:10 (33.9 cm × 21.2 cm)'],
+    ["Google's 10 in 16:9 deck", 720, 405, 'Custom'],
+    ["PowerPoint's 10 in 4:3 deck", 720, 540, 'Custom'],
     // PowerPoint files written in cm: 33.867 by 19.05.
-    ['a 16:9 deck a hair off', 960.0094488, 540, 'Widescreen 16:9 (33.9 cm × 19.1 cm)'],
+    ['a 16:9 deck a hair off', 960.0094488, 540, WIDESCREEN_ROW],
     ['an A4 deck turned', 841.8897638, 595.2755906, 'A4 (21.0 cm × 29.7 cm)'],
-    ['a 24 by 18 in deck, a paper before a shape', 1728, 1296, '18 × 24 in (45.7 cm × 61.0 cm)'],
+    ['a 24 by 18 in deck', 1728, 1296, '18 × 24 in (45.7 cm × 61.0 cm)'],
     ['a square', 600, 600, 'Custom'],
 ])('%s shows its name', async (_, slideWidth, slideHeight, name) => {
     await render({ slideWidth, slideHeight });
     expect(shown()).toBe(name);
 });
 
-test('a landscape deck switches shape at its own exact width, in one write', async () => {
-    await render({ slideWidth: 960.0094488, slideHeight: 540 });
-    await pickOption(field('Slide size'), 'Standard 4:3 (33.9 cm × 25.4 cm)');
+test.each([
+    [WIDESCREEN_ROW, 540],
+    ['Standard 4:3 (33.9 cm × 25.4 cm)', 720],
+    ['Widescreen 16:10 (33.9 cm × 21.2 cm)', 600],
+])('%s picked on an A2 portrait poster is that size, landscape, in one write', async (row, slideHeight) => {
+    await render({ slideWidth: (420 / 25.4) * 72, slideHeight: (594 / 25.4) * 72 });
+    await pickOption(field('Slide size'), row);
     const page = await applied();
-    expect(page.slideWidth).toBeCloseTo(960.0094488, 9);
-    expect(page.slideHeight).toBeCloseTo(720.0070866, 6);
+    expect(page.slideWidth).toBeCloseTo(960, 9);
+    expect(page.slideHeight).toBeCloseTo(slideHeight, 9);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
 
@@ -175,15 +186,10 @@ test('the largest side can be typed', async () => {
     expect((await applied()).slideWidth).toBeCloseTo(4032, 9);
 });
 
-test('every shape fits the least deck', async () => {
-    await render({ slideWidth: 72, slideHeight: 72 });
-    await pickOption(field('Slide size'), 'Widescreen 16:9 (4.5 cm × 2.5 cm)');
-    expect((await applied()).slideWidth).toBeCloseTo(72, 9);
-});
-
 // A side comes back from mm a float off, such as the largest one and an A4 page's.
 test.each([
     ['Apply at once', 4032, 2268, async () => {}],
+    ["Apply at once on Google's 10 in deck", 720, 405, async () => {}],
     [
         'a turn and back',
         4032,
@@ -194,12 +200,12 @@ test.each([
         },
     ],
     [
-        'another shape and back',
-        4032,
-        2268,
+        'another size and back',
+        960,
+        540,
         async () => {
             await pickOption(field('Slide size'), A0);
-            await pickOption(field('Slide size'), 'Widescreen 16:9 (142.2 cm × 80.0 cm)');
+            await pickOption(field('Slide size'), WIDESCREEN_ROW);
         },
     ],
     [

@@ -16,10 +16,7 @@ type Size = { width: number; height: number };
 const LETTER = { name: 'Letter', width: 215.9, height: 279.4 };
 const A4 = { name: 'A4', width: 210, height: 297 };
 const WIDESCREEN = { name: 'Widescreen 16:9', width: 338.67, height: 190.5 };
-// The same shape and size, 24 by 18 in: a screen listed before a paper.
-const STANDARD = { name: 'Standard 4:3', width: 609.6, height: 457.2 };
-const ARCH_C = { name: '18 x 24 in', width: 457.2, height: 609.6 };
-const PRESETS = [WIDESCREEN, STANDARD, LETTER, A4, ARCH_C];
+const PRESETS = [WIDESCREEN, LETTER, A4];
 const MIN = 25.4;
 const MAX = 1422.4;
 
@@ -70,10 +67,8 @@ test('each preset reads in its own order, and Custom comes last', async () => {
     await pressTrigger(field('Slide size'));
     expect([...document.querySelectorAll('[role="option"]')].map((option) => option.textContent)).toEqual([
         'Widescreen 16:9 (33.9 cm × 19.1 cm)',
-        'Standard 4:3 (61.0 cm × 45.7 cm)',
         'Letter (21.6 cm × 27.9 cm)',
         'A4 (21.0 cm × 29.7 cm)',
-        '18 x 24 in (45.7 cm × 61.0 cm)',
         'Custom',
     ]);
 });
@@ -86,7 +81,7 @@ test.each([
     ['a size 0.9 mm off', 216.8, 278.5, 'Letter (21.6 cm × 27.9 cm)', 'Portrait'],
     ['a size 1.1 mm off', 211.1, 297, 'Custom', 'Portrait'],
     ['a size of its own', 148, 105, 'Custom', 'Landscape'],
-    ['a size two presets have, by the later one', 609.6, 457.2, '18 x 24 in (45.7 cm × 61.0 cm)', 'Landscape'],
+    ['a screen upright', 190.5, 338.67, 'Widescreen 16:9 (33.9 cm × 19.1 cm)', 'Portrait'],
 ])('%s shows as its preset', async (_, width, height, name, side) => {
     await render({ width, height });
     expect(shown()).toBe(name);
@@ -94,15 +89,25 @@ test.each([
     expect(inputs().length).toBe(name === 'Custom' ? 2 : 0);
 });
 
-test('a turn swaps the sides, and a preset picked then keeps the orientation', async () => {
+test('a turn swaps the sides, and a paper picked then keeps the orientation', async () => {
     await render({ width: 210, height: 297 });
     await click(field('Landscape'));
     expect(lastSize()).toEqual({ width: 297, height: 210 });
     await pick('Letter (21.6 cm × 27.9 cm)');
     expect(lastSize()).toEqual({ width: 279.4, height: 215.9 });
     await click(field('Portrait'));
+    await pick('A4 (21.0 cm × 29.7 cm)');
+    expect(lastSize()).toEqual({ width: 210, height: 297 });
+});
+
+test('a screen picked on a portrait page is landscape, and a turn sets it upright', async () => {
+    await render({ width: 210, height: 297 });
     await pick('Widescreen 16:9 (33.9 cm × 19.1 cm)');
+    expect(lastSize()).toEqual({ width: 338.67, height: 190.5 });
+    expect(orientation()).toBe('Landscape');
+    await click(field('Portrait'));
     expect(lastSize()).toEqual({ width: 190.5, height: 338.67 });
+    expect(shown()).toBe('Widescreen 16:9 (33.9 cm × 19.1 cm)');
 });
 
 test("Custom keeps the page's size and stays while a paper's exact size is typed, until a preset is picked", async () => {
@@ -179,11 +184,11 @@ test('a landscape page stays landscape while a side is empty', async () => {
     await pick('Custom');
     await type('Width', '');
     expect(orientation()).toBe('Landscape');
-    await pick('Widescreen 16:9 (33.9 cm × 19.1 cm)');
-    expect(lastSize()).toEqual({ width: 338.67, height: 190.5 });
+    await pick('A4 (21.0 cm × 29.7 cm)');
+    expect(lastSize()).toEqual({ width: 297, height: 210 });
 });
 
-test('a square page takes the orientation picked for it, and the next preset follows it', async () => {
+test('a square page takes the orientation picked for it, and the next paper follows it', async () => {
     await render({ width: 200, height: 200 });
     await click(field('Landscape'));
     expect(orientation()).toBe('Landscape');

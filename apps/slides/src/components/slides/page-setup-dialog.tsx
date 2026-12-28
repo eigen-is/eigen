@@ -20,6 +20,13 @@ type PageSetupDialogProps = PageSetupFormProps & {
     onOpenChange: (open: boolean) => void;
 };
 
+// Google's screen shapes, 13.33 in wide as a new deck is.
+const SCREEN_SIZES = [
+    { name: 'Widescreen 16:9', width: ptToMm(960), height: ptToMm(540) },
+    { name: 'Standard 4:3', width: ptToMm(960), height: ptToMm(720) },
+    { name: 'Widescreen 16:10', width: ptToMm(960), height: ptToMm(600) },
+];
+
 const POSTER_SIZES = [
     { name: 'A0', width: 841, height: 1189 },
     { name: 'A1', width: 594, height: 841 },
@@ -62,22 +69,11 @@ function PageSetupForm({ page, canWrite, onPageChange }: PageSetupFormProps) {
                 label="Slide size"
                 size={size}
                 onSizeChange={setPicked}
-                presets={[...screenShapes(page), ...POSTER_SIZES, ...PAPER_SIZES]}
+                presets={[...SCREEN_SIZES, ...POSTER_SIZES, ...PAPER_SIZES]}
                 min={MIN_MM}
                 max={MAX_MM}
                 disabled={!canWrite}
             />
         </FormDialogForm>
     );
-}
-
-// Google's screen shapes at the deck's own long side, so a landscape deck that switches shape keeps its width and its
-// text sizes. A deck too small for a 16:9 short side takes the least one that fits.
-function screenShapes({ slideWidth, slideHeight }: SlidePage) {
-    const width = ptToMm(Math.max(slideWidth, slideHeight, (MIN_SLIDE_SIDE * 16) / 9));
-    return [
-        { name: 'Widescreen 16:9', width, height: (width * 9) / 16 },
-        { name: 'Standard 4:3', width, height: (width * 3) / 4 },
-        { name: 'Widescreen 16:10', width, height: (width * 10) / 16 },
-    ];
 }
