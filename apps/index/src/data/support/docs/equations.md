@@ -6,7 +6,7 @@ category: Basics
 tags: [docs, equations, math, latex, editor]
 related: [docs/images-and-tables, docs/export, docs/comments]
 order: 56
-updated: 2026-12-13
+updated: 2026-12-28
 ---
 
 Put math in a document, from a quick x² in a sentence to a formula on a line of its own. You write each equation in LaTeX, the notation most math tools use, and a preview shows how it looks as you type.
@@ -48,6 +48,6 @@ To comment on an equation, right-click it and choose **Add comment**. See [Comme
 
 ## Paste equations
 
-Copy an equation from Word for the web, or from a web page that shows math, and paste it into a document. It comes in as an equation you can edit. An equation copied from one Eigen document to another stays an equation too. To bring in the equations of a Word file, [import the file](/support/docs/import-word).
+Copy an equation from Word for the web, or from a web page that shows math, and paste it into a document. It comes in as an equation you can edit. An equation copied from one Eigen document to another stays an equation too. To bring in the equations of a Word or OpenDocument file, [import the file](/support/docs/import-word).
 
-A Word download turns each equation into a Word equation, and a PDF or web page download draws it. See [Export to Word, PDF, or HTML](/support/docs/export).
+A Word download turns each equation into a Word equation, an OpenDocument download into one LibreOffice can edit, and a PDF or web page download draws it. See [Export a document](/support/docs/export).
