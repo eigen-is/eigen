@@ -37,9 +37,10 @@ import type { GeometryPath } from '../geometry';
 import { arcCurves, geometriesOf, inBox, subpathPen } from '../geometry';
 import { enhancedGeometry } from './enhanced-geometry';
 import type { DeckWalk, Decoration } from './package';
+import { isUndisplayed } from './package';
 import { backgroundOf, fillColor, fillOf, pageLook, strokeOf } from './paint';
 import { svgGeometry, svgSubpaths } from './svg-path';
-import { automaticColor, numbersSlide, textOf } from './text';
+import { automaticColor, hasSlideField, textOf } from './text';
 
 const MAX_GROUP_DEPTH = 32;
 
@@ -125,11 +126,12 @@ export function readSlide(deck: DeckWalk, page: XmlElement, number: number): Rea
     };
 }
 
-// The master's placeholders that each slide says for itself whether it shows, by presentation:class.
-const FOOTERS: ReadonlyMap<string, OdfName> = new Map([
-    ['footer', 'presentation:display-footer'],
-    ['date-time', 'presentation:display-date-time'],
-    ['page-number', 'presentation:display-page-number'],
+// The master's placeholders that each slide says for itself whether it shows, by presentation:class, and whether one
+// that doesn't say shows it, as in LibreOffice.
+const FOOTERS: ReadonlyMap<string, { shows: OdfName; unsaid: boolean }> = new Map([
+    ['footer', { shows: 'presentation:display-footer', unsaid: true }],
+    ['date-time', { shows: 'presentation:display-date-time', unsaid: true }],
+    ['page-number', { shows: 'presentation:display-page-number', unsaid: false }],
 ]);
 
 // The drawings of the page's master, beneath its own. What it says of the slide, such as its number, is read again for
@@ -147,8 +149,9 @@ function addDecorations(walk: Walk, page: XmlElement): void {
         }
         const { drawing } = decoration;
         deck.work.charge(elementWork(drawing));
-        const shown = FOOTERS.get(odfAttr(drawing, 'presentation:class') ?? '');
-        if (!shown || look(shown) === 'true') readDrawing({ ...walk, styles: pkg.masterStyles }, drawing);
+        const footer = FOOTERS.get(odfAttr(drawing, 'presentation:class') ?? '');
+        if (!footer || (look(footer.shows) ?? String(footer.unsaid)) === 'true')
+            readDrawing({ ...walk, styles: pkg.masterStyles }, drawing);
     }
 }
 
@@ -161,7 +164,7 @@ function decorationsOf(walk: Walk, master: XmlElement): Decoration[] {
     for (const drawing of drawingsIn(deck, xmlElements(master))) {
         const placeholder = odfAttr(drawing, 'presentation:class');
         if (placeholder !== undefined && !FOOTERS.has(placeholder)) continue;
-        if (placeholder !== undefined || numbersSlide(drawing)) {
+        if (placeholder !== undefined || hasSlideField(drawing)) {
             decorations.push({ drawing });
             continue;
         }
@@ -179,9 +182,11 @@ function* drawingsIn(deck: DeckWalk, shapes: XmlElement[], depth = 0): Generator
     if (depth > MAX_GROUP_DEPTH) throw new ApiError(413, IMPORT_MESSAGES.odp.tooLarge);
     for (const shape of shapes) {
         deck.work.charge(elementWork(shape));
+        if (isUndisplayed(shape)) continue;
         const name = odfName(shape);
+        // A group's own layer says nothing of the shapes in it.
         if (name === 'draw:g' || name === 'draw:a') yield* drawingsIn(deck, xmlElements(shape), depth + 1);
-        else if (odfAttr(shape, 'presentation:placeholder') !== 'true' && !deck.pkg.isHidden(shape)) yield shape;
+        else if (!deck.pkg.onHiddenLayer(shape)) yield shape;
     }
 }
 

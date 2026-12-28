@@ -10,7 +10,7 @@ import type { XmlElement } from '../../../core/xml';
 import { xmlElements } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
 import type { OdfName } from '../../../odf/odf';
-import { elementWork, odfAttr, odfChildren, odfName, readColor, readLength } from '../../../odf/odf';
+import { elementWork, odfAttr, odfName, readColor, readLength } from '../../../odf/odf';
 import type { OdfStyles, StyleChain } from '../../../odf/styles';
 import type { TextProperties } from '../../../odf/text';
 import { AUTO_COLOR, readText, readTextProperties } from '../../../odf/text';
@@ -196,9 +196,9 @@ function listTag(level: XmlElement | undefined): ListTag | undefined {
     return odfAttr(level, 'style:num-format') ? 'ol' : undefined;
 }
 
-// Whether the element holds a field that shows its slide's number.
-export function numbersSlide(element: XmlElement): boolean {
-    return (
-        odfChildren(element, 'text:page-number').length > 0 || xmlElements(element).some((child) => numbersSlide(child))
-    );
+// The fields that show something of the slide they are on.
+const SLIDE_FIELDS = new Set(['text:page-number', 'presentation:footer', 'presentation:date-time']);
+
+export function hasSlideField(element: XmlElement): boolean {
+    return xmlElements(element).some((child) => SLIDE_FIELDS.has(odfName(child) ?? '') || hasSlideField(child));
 }
