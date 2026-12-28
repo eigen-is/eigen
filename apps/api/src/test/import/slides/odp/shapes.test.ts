@@ -268,6 +268,18 @@ describe('a picture', () => {
         expect(warnings).toEqual([]);
     });
 
+    test('in two formats is the first Eigen reads, and only that one is stored', () => {
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>';
+        const both = (first: string) =>
+            `<draw:frame draw:style-name="Bare" ${BOX}><draw:image xlink:href="${first}"/><draw:image xlink:href="Pictures/a.png"/></draw:frame>`;
+        const typesOf = (first: string) =>
+            readParts({ shapes: both(first), files: [...files, { name: 'Pictures/a.svg', data: svg }] }).media.map(
+                ({ contentType }) => contentType,
+            );
+        expect(typesOf('Pictures/a.svg')).toEqual(['image/svg+xml']);
+        expect(typesOf('Pictures/a.wmf')).toEqual(['image/png']);
+    });
+
     test.each([
         ['outside the file', 'https://eigen.test/a.png'],
         ['on the server', '/etc/a.png'],

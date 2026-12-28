@@ -439,13 +439,19 @@ function readFrame(walk: Walk, frame: XmlElement): void {
 }
 
 // A frame may hold one picture in several formats, best first, such as an SVG and its PNG: the first the deck keeps.
-function readPicture(walk: Walk, frame: XmlElement, images: XmlElement[], { box, mirrored }: OnSlide): void {
-    const { deck, styles } = walk;
-    const [picture] = images.flatMap((image) => {
+function pictureOf(deck: DeckWalk, images: XmlElement[]): ReturnType<DeckWalk['picture']> {
+    for (const image of images) {
         deck.work.charge(elementWork(image));
         const part = odfMediaPart(deck.pkg.zip, odfAttr(image, 'xlink:href'), PICTURE_TYPES);
-        return (part && deck.picture(part)) ?? [];
-    });
+        const picture = part && deck.picture(part);
+        if (picture) return picture;
+    }
+    return undefined;
+}
+
+function readPicture(walk: Walk, frame: XmlElement, images: XmlElement[], { box, mirrored }: OnSlide): void {
+    const { deck, styles } = walk;
+    const picture = pictureOf(deck, images);
     if (!picture) {
         dropped(walk, frame, 'picture', box);
         return;
