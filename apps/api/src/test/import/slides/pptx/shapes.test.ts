@@ -814,6 +814,28 @@ describe('kinds', () => {
         expect(deck.warnings).toEqual([]);
     });
 
+    test('an open freeform line keeps its heads at their own ends, whichever way it turns and flips', () => {
+        const ln = `<a:ln w="12700">${solid('0000FF')}<a:tailEnd type="triangle"/></a:ln>`;
+        const path =
+            '<a:path w="100" h="100"><a:moveTo><a:pt x="100" y="100"/></a:moveTo><a:lnTo><a:pt x="100" y="0"/></a:lnTo><a:lnTo><a:pt x="0" y="0"/></a:lnTo></a:path>';
+        const arrow = (attributes: string) => {
+            const spPr = `${custGeom(path)}<a:noFill/>${ln}`;
+            const [found] = elementsOf(sp({ xfrm: box(100, 100, 100, 100, attributes), spPr }));
+            expect(found).toMatchObject({ type: 'arrow', startArrowhead: 'none', endArrowhead: 'triangle' });
+            return scenePoints(found);
+        };
+        expect(arrow('')).toEqual([
+            [200, 200],
+            [200, 100],
+            [100, 100],
+        ]);
+        expect(arrow(' flipH="1"')).toEqual([
+            [100, 200],
+            [100, 100],
+            [200, 100],
+        ]);
+    });
+
     test('an open freeform curve with a head is a curved arrow through points along it', () => {
         const ln = `<a:ln w="12700">${solid('0000FF')}<a:tailEnd type="triangle"/></a:ln>`;
         const curve =

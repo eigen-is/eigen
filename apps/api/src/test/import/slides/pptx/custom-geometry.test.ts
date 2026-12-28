@@ -547,11 +547,11 @@ describe('caps', () => {
         });
         const nesting = path(rings.join(''), 'w="1000" h="1000"');
         expect(leftAfter(120_000, () => expect(geometry(nesting)).toBeUndefined())).toBeGreaterThan(30_000);
-        // 500 curves in one filled subpath, whose chords the budget can't cover.
+        // 500 curves in one closed subpath, whose chords the budget can't cover.
         let waves = moveTo(0, 50);
         for (let i = 0; i < 500; i++)
             waves += `<a:cubicBezTo>${pt(i / 5, 0)}${pt(i / 5, 100)}${pt((i + 1) / 5, 50)}</a:cubicBezTo>`;
-        expect(leftAfter(8000, () => expect(geometry(path(waves))).toBeUndefined())).toBeGreaterThan(5000);
+        expect(leftAfter(8000, () => expect(geometry(path(waves + CLOSE))).toBeUndefined())).toBeGreaterThan(5000);
         // 1000 arcs, whose curves the budget can't cover.
         const turns = path(moveTo(100, 50) + arcTo(50, 50, 0, 360).repeat(1000));
         expect(leftAfter(3000, () => expect(geometry(turns)).toBeUndefined())).toBeGreaterThan(1500);
