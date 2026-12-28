@@ -62,8 +62,8 @@ export type Context = {
     // The types of the blocks around it.
     previous?: string;
     next?: string;
-    // The list level that holds it, from 1, and where that level's text starts.
-    list?: { level: number; text: number };
+    // The list level that holds it, from 1, where that level's text starts, and the list's style.
+    list?: { level: number; text: number; style: string };
     // The style a table cell or a frame gives its paragraphs, unless they are in a done task.
     cell?: 'Table Contents' | 'Table Heading' | 'Frame contents';
     // The paper's width in px, which a figure in front of or behind the text may take, and a column of a page-less doc's

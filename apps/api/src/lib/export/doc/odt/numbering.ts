@@ -40,7 +40,7 @@ export function listOf(node: JSONContent, context: Context): Block[] {
     const item: Context = {
         ...context,
         indent: text,
-        list: { level, text },
+        list: { level, text, style },
         numbered: numbered + (ordered ? 1 : 0),
         after: INNER_MARGINS[tasks ? 'taskItem' : 'listItem'],
     };

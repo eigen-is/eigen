@@ -65,14 +65,18 @@ function all(root: XmlElement, name: OdfName): XmlElement[] {
 
 const everyElement = (root: XmlElement): XmlElement[] => [root, ...xmlElements(root).flatMap(everyElement)];
 
-// What the named style, automatic or common, states in one of its properties elements.
-function stated({ content, styles }: Written, name: string | undefined, attribute: OdfName): string | undefined {
-    const style = [...all(content, 'style:style'), ...all(styles, 'style:style')].find(
-        (element) => odfAttr(element, 'style:name') === name,
+// What the named style, automatic or common, or else its parent states in one of its properties elements.
+function stated(written: Written, name: string | undefined, attribute: OdfName): string | undefined {
+    const styles = [...all(written.content, 'style:style'), ...all(written.styles, 'style:style')];
+    const style = present(
+        styles.find((element) => odfAttr(element, 'style:name') === name),
+        `style ${name}`,
     );
-    return xmlElements(present(style, `style ${name}`))
+    const parent = odfAttr(style, 'style:parent-style-name');
+    const own = xmlElements(style)
         .map((properties) => odfAttr(properties, attribute))
         .find((value) => value !== undefined);
+    return own ?? (parent === undefined ? undefined : stated(written, parent, attribute));
 }
 
 const text = (value: string): JSONContent => ({ type: 'text', text: value });
@@ -518,6 +522,31 @@ describe('a table of contents', () => {
         expect(all(content, 'text:list').flatMap((list) => all(list, 'text:table-of-content'))).toEqual([]);
         expect(textOf(present(all(content, 'office:text')[0], 'body'))).toBe('aOnebOne');
     });
+});
+
+// AbiWord indents an item only by the list its paragraph's style names.
+test('the paragraphs of an item name their list in their style, and one after the list does not', () => {
+    const quote = { type: 'blockquote', content: [p('c')] };
+    const inner = { type: 'orderedList', content: [{ type: 'listItem', content: [p('b'), quote] }] };
+    const items = [{ type: 'listItem', content: [p('a'), inner, table([cell('d')])] }];
+    const { content } = write([{ type: 'bulletList', content: items }, p('e')]);
+    const lists = new Map(
+        all(content, 'style:style').map((style) => [
+            odfAttr(style, 'style:name'),
+            odfAttr(style, 'style:list-style-name'),
+        ]),
+    );
+    const [outer, nested] = all(content, 'text:list').map((list) => odfAttr(list, 'text:style-name'));
+    expect(nested).not.toBe(outer);
+    expect(
+        all(content, 'text:p').map((element) => [textOf(element), lists.get(odfAttr(element, 'text:style-name'))]),
+    ).toEqual([
+        ['a', outer],
+        ['b', nested],
+        ['c', nested],
+        ['d', undefined],
+        ['e', undefined],
+    ]);
 });
 
 test('a list closes around a table, which stands where the text of its item does', () => {

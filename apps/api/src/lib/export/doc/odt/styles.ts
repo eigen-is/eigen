@@ -328,11 +328,13 @@ export function paragraphStyle(context: Context, kind: Kind, own: OwnFormat = {}
     };
     const properties = paragraphPropertiesXml(look);
     const parent = styleNameOf(named.name);
-    if (properties === paragraphPropertiesXml({})) return parent;
+    if (!list && properties === paragraphPropertiesXml({})) return parent;
+    // LibreOffice needs no list here, but AbiWord indents an item only by the one its style names.
+    const inList = list ? ` style:list-style-name="${list.style}"` : '';
     return pkg.automatic.use(
         'P',
         (name) =>
-            `<style:style style:name="${name}" style:family="paragraph" style:parent-style-name="${parent}">${properties}</style:style>`,
+            `<style:style style:name="${name}" style:family="paragraph" style:parent-style-name="${parent}"${inList}>${properties}</style:style>`,
     );
 }
 
