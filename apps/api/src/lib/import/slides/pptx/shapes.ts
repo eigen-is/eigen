@@ -1,7 +1,7 @@
-// The pptx reader's shapes: readSlideShapes turns a slide's shape tree into canvas elements, the layout's and the
-// master's shapes beneath the slide's own, groups flattened into their children, and a SmartArt graphic into the shapes
-// of the drawing PowerPoint cached of it. A shape takes what it leaves out from its placeholder and the theme, and
-// anything past the caps is refused. The deck reader calls it once per slide.
+// The pptx reader's shapes: readSlide reads a slide's background, notes and shape tree. The tree becomes canvas
+// elements, the layout's and the master's shapes beneath the slide's own, groups flattened into their children, and a
+// SmartArt graphic into the shapes of the drawing PowerPoint cached of it. A shape takes what it leaves out from its
+// placeholder and the theme, and anything past the caps is refused. The deck reader calls it once per slide.
 
 import { truncateText } from '@workspace/lib/validation';
 import type { Arrowhead, Box, NewVectorElement } from '@workspace/lib/vector';
@@ -36,6 +36,7 @@ import {
 } from '../../../ooxml/ooxml';
 import type { Part } from '../../../ooxml/opc';
 import { IMPORT_MESSAGES } from '../../messages';
+import type { ReadSlide } from '../deck';
 import { MAX_GROUP_DEPTH, onSlide, SLIDE_NAME_MAX_LENGTH, turned } from '../deck';
 import type { Dropped, Figure, Stroke } from '../elements';
 import {
@@ -66,10 +67,11 @@ import {
     spTreeOf,
 } from './inherit';
 import { cachedBy, charge, childOf, prefixedAttrOf } from './lookup';
+import { readNotes } from './notes';
 import type { DeckWalk } from './package';
 import { blipMedia, presentationAlternative } from './package';
 import type { GroupFill } from './paint';
-import { elementGradientAngle, fillIn, paintOf, styleFill, styleLine, textColorOf } from './paint';
+import { backgroundOf, elementGradientAngle, fillIn, paintOf, styleFill, styleLine, textColorOf } from './paint';
 import type { Place, Placed } from './placement';
 import { inFrame, inGroup, place } from './placement';
 import { PRESET_KINDS, presetGeometry } from './preset-geometry';
@@ -82,7 +84,7 @@ const GRAPHIC_KINDS = new Map<string, Dropped>([
     [OLE_NS, 'embedded'],
 ]);
 
-export type SlideShapes = { elements: NewVectorElement[]; title: string };
+type SlideShapes = { elements: NewVectorElement[]; title: string };
 
 type Walk = {
     deck: DeckWalk;
@@ -94,7 +96,7 @@ type Walk = {
     out: SlideShapes;
 };
 
-export function readSlideShapes(deck: DeckWalk, inheritance: SlideInheritance): SlideShapes {
+export function readSlide(deck: DeckWalk, inheritance: SlideInheritance): ReadSlide {
     const out: SlideShapes = { elements: [], title: '' };
     // The frame: its name, a title of at most 100 characters, weighs nothing besides.
     deck.weight.charge(1);
@@ -124,8 +126,13 @@ export function readSlideShapes(deck: DeckWalk, inheritance: SlideInheritance): 
     if (tree) readTree(walk, xmlElements(tree), root, 0, undefined);
     // A slide without a title keeps the name its cSld gives it, which the writer writes a frame's name to.
     const cSld = childOf(inheritance.slide.root, P_NS, 'cSld');
-    out.title ||= truncateText((cSld && xmlAttr(cSld, '', 'name')?.trim()) ?? '', SLIDE_NAME_MAX_LENGTH);
-    return out;
+    const name = truncateText((cSld && xmlAttr(cSld, '', 'name')?.trim()) ?? '', SLIDE_NAME_MAX_LENGTH);
+    return {
+        name: out.title || name,
+        background: backgroundOf(inheritance, deck),
+        notes: readNotes(deck, inheritance),
+        elements: out.elements,
+    };
 }
 
 function readTree(walk: Walk, shapes: XmlElement[], placeIn: Place, depth: number, group: GroupFill | undefined): void {
