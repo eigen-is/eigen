@@ -84,7 +84,8 @@ mock.module('../../../components/comments/comment-thread', () => ({
         thread.chatName = props.chatName;
         thread.autoFocus = props.autoFocus;
         setDraft = props.onDraftChange;
-        return createElement('div', { 'data-testid': 'thread' }, props.chatName);
+        const replyBox = createElement('textarea', { 'aria-label': 'Reply' });
+        return createElement('div', { 'data-testid': 'thread' }, props.chatName, replyBox);
     },
 }));
 // The guard blocks a leave with unsynced edits, which this canvas never has.
@@ -153,7 +154,7 @@ function Editor() {
     useEffect(() => {
         mounts++;
     }, []);
-    return createElement('div', { 'data-testid': 'editor' });
+    return createElement('div', { 'data-testid': 'editor', tabIndex: -1 });
 }
 
 let openCard: (cardId: string) => void = () => {};
@@ -308,6 +309,12 @@ const click = async (element: HTMLElement | null | undefined) => {
     if (!element) throw new Error('nothing to click');
     await act(async () => element.click());
     await settle();
+};
+const focus = async (selector: string) => {
+    const element = document.querySelector<HTMLElement>(selector);
+    if (!element) throw new Error(`nothing matches ${selector}`);
+    await act(async () => element.focus());
+    return element;
 };
 const pressEscape = async () => {
     await act(async () => {
@@ -614,6 +621,29 @@ test('a deleted comment that comes back takes no focus, until a click opens it a
     await click(button('Comments'));
     await click(listRow());
     expect(thread.autoFocus).toBe(true);
+});
+
+// A canvas beside the column stands its keys down while the column has the focus.
+test.each([
+    ['its reply box', undefined, 'textarea[aria-label="Reply"]'],
+    ['its edit form', 'Edit', '[role="dialog"] input'],
+])('a colleague deletes the comment while you type in %s: the column keeps the focus', async (_field, open, field) => {
+    await openCanvas(['/?panel=comments']);
+    await click(listRow());
+    if (open) await click(button(open));
+    await focus(field);
+    await deleteCard();
+    expect(column()?.contains(document.activeElement)).toBe(true);
+    // happy-dom focuses any element, a browser only one with a tabindex.
+    expect(document.activeElement?.hasAttribute('tabindex')).toBe(true);
+});
+
+test('a colleague deletes the open comment while you work in the document: the focus stays there', async () => {
+    await openCanvas(['/?panel=comments&chat=thread-1.eigenchat']);
+    const editor = await focus('[data-testid="editor"]');
+    await deleteCard();
+    expect(column()?.textContent).toContain('This comment was deleted');
+    expect(document.activeElement === editor).toBe(true);
 });
 
 test('a click from a deleted comment to another opens that one with its reply box focused', async () => {
