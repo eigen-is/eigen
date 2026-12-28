@@ -1,14 +1,19 @@
 // What reading a deck takes and gives, whatever the file's format: the slides and their pictures, the page they take,
-// and where a slide of the file's size lands in it. Each format's reader opens its file with these, and the import step
-// writes what comes back as a Yjs update.
+// where a slide of the file's size lands in it, and what a walk over the deck shares. Each format's
+// reader opens its file with these, and the import step writes what comes back as a Yjs update.
 
 import type { BackgroundFill } from '@workspace/lib/types/background';
 import type { Box, NewVectorElement, SlidePage } from '@workspace/lib/vector';
 import { MAX_SLIDE_WIDTH, MIN_SLIDE_WIDTH, nearestSlideSize, normalizeAngle, SLIDE_SIZES } from '@workspace/lib/vector';
-import type { TransformWarning } from '../../document/transform/protocol';
+import type { CountedWarningCode, TransformWarning } from '../../document/transform/protocol';
 import type { ImportedMedia } from '../media';
+import type { DeckSize } from './elements';
 
 export const MAX_SLIDES = 500;
+// How deep groups may nest: past it the file is refused.
+export const MAX_GROUP_DEPTH = 32;
+// A slide's name is one line.
+export const SLIDE_NAME_MAX_LENGTH = 100;
 
 export type ReadSlide = { name: string; background: BackgroundFill | null; elements: NewVectorElement[] };
 
@@ -32,6 +37,16 @@ export type SlideFit = {
     offset: { x: number; y: number };
     slide: { width: number; height: number };
 };
+
+// What a walk over one deck shares, whatever the format: where its slides land, how much it may hold, and its losses.
+export type DeckWalkBase = Omit<SlideFit, 'page'> &
+    DeckSize & {
+        // The deck's width in pt, whose half points a text size snaps to.
+        slideWidth: number;
+        // Counts what the import leaves out or draws simpler, once for the part of the file it is in, such as a shape,
+        // however many slides show it.
+        lost(code: CountedWarningCode, source: object): void;
+    };
 
 // `width` and `height` are the file's slide in its own unit, as many of them to a point as `unitsPerPoint`.
 export function fitSlide(

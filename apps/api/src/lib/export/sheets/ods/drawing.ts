@@ -13,8 +13,8 @@ import { naturalSize } from '../../../core/image-size';
 import type { Lost } from '../../../document/transform/protocol';
 import { boxAttributes, imagesXml, pictureLook } from '../../../odf/drawing';
 import type { OdfPackageFile } from '../../../odf/package';
-import { addChartObject } from '../../chart-object';
 import type { PackageImages } from '../../export-image';
+import { addChartObject } from '../../odf-chart';
 import { sheetAxis, trackAt } from '../cell-style';
 
 // What every sheet's drawings share: the book its chart ranges read, the names its sheets are written under, the style

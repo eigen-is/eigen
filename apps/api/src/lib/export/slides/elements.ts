@@ -1,10 +1,20 @@
-// Which of a slide's elements a deck writer writes, and what an Office or OpenDocument shape can't show of one. Each
-// format's writer walks what shownElements returns, and counts the losses of each element once.
+// Which of a slide's elements a deck writer writes, what an Office or OpenDocument shape can't show of one, and the
+// outlines and angles a file states otherwise than Eigen stores them. Each format's writer walks what shownElements
+// returns, and counts the losses of each element once.
 
-import type { VectorElement, VectorFrame } from '@workspace/lib/vector';
+import type {
+    OutlineShape,
+    VectorDiamondElement,
+    VectorElement,
+    VectorFrame,
+    VectorPieElement,
+    VectorRectangleElement,
+} from '@workspace/lib/vector';
 import {
     arrowRoute,
     capabilitiesOf,
+    cornerRadius,
+    diamondOutline,
     elementBounds,
     FREEDRAW_SIZE_FACTOR,
     isBordered,
@@ -13,6 +23,7 @@ import {
     parseFill,
     parsePoints,
     pointsBounds,
+    rectOutline,
 } from '@workspace/lib/vector';
 import type { CountedWarningCode } from '../../document/transform/protocol';
 
@@ -48,4 +59,24 @@ export function plainLookLosses(el: VectorElement): CountedWarningCode[] {
     const outlined = el.type !== 'freedraw' && isBordered(el);
     if (el.roughness > 0 && (filled || outlined)) losses.push('shapes-simplified');
     return losses;
+}
+
+// The outline, in px from its box's corner, of a rounded diamond or a text box that paints rounded corners. No preset
+// draws either as Eigen does: none rounds a diamond, and a rounded rectangle's insets its text by the corners.
+export function roundedOutline(
+    el: VectorRectangleElement | VectorDiamondElement,
+): Extract<OutlineShape, { kind: 'rounded' }> | undefined {
+    const box = { x: 0, y: 0, width: el.width, height: el.height };
+    if (el.type === 'rectangle' && !isBordered(el) && isTransparentFill(parseFill(el.fill))) return undefined;
+    const outline =
+        el.type === 'diamond'
+            ? diamondOutline(box, cornerRadius(el, 'diamond'), 0)
+            : rectOutline(box, cornerRadius(el), 0);
+    return outline.kind === 'rounded' ? outline : undefined;
+}
+
+// A pie's stored angle as drawn, in degrees: Eigen counts on the circle its box squeezes, a file on the ellipse itself.
+export function drawnAngle({ width, height }: VectorPieElement, stored: number): number {
+    const theta = (stored * Math.PI) / 180;
+    return (Math.atan2(height * Math.sin(theta), width * Math.cos(theta)) * 180) / Math.PI;
 }

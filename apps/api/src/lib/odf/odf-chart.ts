@@ -24,8 +24,8 @@ import type {
     LegendPosition,
 } from '@workspace/lib/types/chart';
 import { solidFill, TRANSPARENT_COLOR } from '@workspace/lib/vector';
-import type { ChartPartRead, ChartRead, FileChart, FileSeries, FileValueAxis } from '../charts/file-chart';
-import { seriesWidths, specOf } from '../charts/file-chart';
+import type { ChartRead, FileChart, FileSeries, FileValueAxis, FrameChart } from '../charts/file-chart';
+import { ChartRefusal, numberOf, seriesWidths, specOf, tooLarge, unsupported } from '../charts/file-chart';
 import type { XmlElement } from '../core/xml';
 import { numberFormat } from './data-styles';
 import type { OdfStroke } from './drawing';
@@ -68,18 +68,11 @@ export const BLANKS_BY_NAME: ReadonlyMap<string, ChartBlanks> = new Map<string, 
 
 // ── Reading a chart ─────────────────────────────────────────────────────────────────────────────────────────────
 
-// Its title and its kind, for one Eigen can't draw.
-type Refused = Extract<ChartRead, { unsupported: unknown }>;
-
 // A spec is made and checked however little the file says of the chart.
 const CHART_WORK = 2_000;
 
 // The chart in a frame of so many points per px. None when the object is damaged.
-export function readOdfChart(
-    object: OdfObject,
-    data: ChartSource,
-    ptPerPx: number,
-): (ChartPartRead & { look: Omit<ChartLook, 'seed'> }) | Refused | undefined {
+export function readOdfChart(object: OdfObject, data: ChartSource, ptPerPx: number): FrameChart | undefined {
     odfWork.charge(CHART_WORK);
     const content = object.content();
     const body = content && odfChild(content, 'office:body');
@@ -98,18 +91,6 @@ export function readOdfChart(
 
 // ── The spec ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const UNSUPPORTED = new Error('unsupported chart');
-// A chart past the spec's caps on points or series. Eigen draws its kind, so it is told apart from one it can't draw.
-const TOO_LARGE = new Error('chart too large');
-
-function unsupported(): never {
-    throw UNSUPPORTED;
-}
-
-function tooLarge(): never {
-    throw TOO_LARGE;
-}
-
 // Reads the chart as a spec, or as unsupported. Range data that can't be followed is read again from the chart's table.
 function readChart(parts: Parts, data: ChartSource, ptPerPx: number): ChartRead {
     const title = titleOf(parts.root, parts.styles);
@@ -118,10 +99,9 @@ function readChart(parts: Parts, data: ChartSource, ptPerPx: number): ChartRead 
         // The spec is built within the caps on what each part holds, so a spec that doesn't parse holds too much.
         return spec ? { spec, simplified: overlapsColumns(parts) } : tooLarge();
     } catch (error) {
-        if (error !== UNSUPPORTED && error !== TOO_LARGE) throw error;
+        if (!(error instanceof ChartRefusal)) throw error;
         if (data !== 'table') return readChart(parts, 'table', ptPerPx);
-        // A chart refused for its size names no kind, so its line doesn't read as a kind Eigen can't draw.
-        return { unsupported: { title, name: error === TOO_LARGE ? '' : chartName(parts) } };
+        return { unsupported: { title, name: error.tooLarge ? '' : chartName(parts) } };
     }
 }
 
@@ -707,10 +687,4 @@ function seriesWidth(chain: StyleChain, type: ChartType | undefined, styles: Odf
 // In the px of the chart's box, to a hundredth.
 function pxOf(width: LineWidth, ptPerPx: number): number {
     return width === 'hairline' ? 1 : Math.round((width / ptPerPx) * 100) / 100;
-}
-
-// NaN and INF, which a schema's double may be, are no number.
-function numberOf(value: string | undefined): number | null {
-    const number = value?.trim() ? Number(value) : Number.NaN;
-    return Number.isFinite(number) ? number : null;
 }

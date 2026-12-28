@@ -2,13 +2,13 @@
 // unit box, which geometriesOf turns into the paths a canvas stores. A custGeom comes through it, and so does every
 // preset the preset reader expands.
 
-import { clamp, round4 } from '@workspace/lib/vector';
+import { clamp } from '@workspace/lib/vector';
 import type { XmlElement } from '../../../core/xml';
 import { xmlAttr, xmlElements } from '../../../core/xml';
 import { DEGREE } from '../../../ooxml/drawingml';
 import { A_NS, emu, isOn } from '../../../ooxml/ooxml';
-import type { DrawnPath, GeometryPath, Point, Subpath } from '../geometry';
-import { arcCurves, geometriesOf, inBox, subpathPen } from '../geometry';
+import type { DrawnPath, GeometryPath, Subpath } from '../geometry';
+import { arcCurves, geometriesOf, subpathPen, unitBox } from '../geometry';
 import type { GuideList, Guides } from './guides';
 import { evaluateGuides, guideListOf, guideValue, RADIANS_PER_UNIT } from './guides';
 import { affords, charge, childOf, spend } from './lookup';
@@ -82,13 +82,8 @@ function subpathsOf(path: XmlElement, guides: Guides, { width, height, mirrored 
         const stated = emu(xmlAttr(path, '', local));
         return stated !== undefined && stated > 0 ? stated : extent;
     };
-    const [w, h] = [span('w', width), span('h', height)];
-    const boxed = (p: Point): Point => {
-        const x = inBox(p.x, w);
-        return { x: mirrored ? round4(1 - x) : x, y: inBox(p.y, h) };
-    };
     const value = (command: XmlElement, local: string) => guideValue(guides, xmlAttr(command, '', local));
-    const pen = subpathPen(boxed);
+    const pen = subpathPen(unitBox({ x: 0, y: 0, width: span('w', width), height: span('h', height) }, mirrored));
     const commands = xmlElements(path);
     // One node, but up to four curves each pass scans.
     if (!spend(4 * commands.filter((command) => command.local === 'arcTo').length)) return undefined;

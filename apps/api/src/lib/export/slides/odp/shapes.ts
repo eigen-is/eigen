@@ -14,19 +14,17 @@ import type {
 } from '@workspace/lib/vector';
 import {
     cornerRadius,
-    diamondOutline,
     drawsTextBody,
     isBordered,
-    isTransparentFill,
+    normalizeAngle,
     parseFill,
     parsePoints,
-    rectOutline,
     scaledPathCommands,
 } from '@workspace/lib/vector';
 import type { OdfStroke } from '../../../odf/drawing';
 import { boxAttributes, fillAttributes, plainFrameStyle, strokeAttributes } from '../../../odf/drawing';
-import { addChartObject } from '../../chart-object';
-import { plainLookLosses } from '../elements';
+import { addChartObject } from '../../odf-chart';
+import { drawnAngle, plainLookLosses, roundedOutline } from '../elements';
 import { paragraphsOf, textBoxOf } from '../text';
 import { arrowXml, freedrawXml, linearXml } from './lines';
 import type { Deck, Slide } from './package';
@@ -63,32 +61,22 @@ export function elementXml(el: VectorElement, slide: Slide): string {
     };
     switch (el.type) {
         case 'rectangle': {
-            const radius = cornerRadius(el);
-            if (!el.autoFit) return shapeXml(el, radius > 0 ? roundRectangle(el, radius) : RECTANGLE, look, deck);
-            // A rounded preset insets its text by its corners, where Eigen's keeps the box, so a painted rounded text
-            // box is its outline, and an unpainted one shows no corners.
-            const outline = rectOutline({ x: 0, y: 0, width: el.width, height: el.height }, radius, 0);
-            const painted = isBordered(el) || !isTransparentFill(parseFill(el.fill));
-            return painted && outline.kind === 'rounded'
-                ? shapeXml(el, roundedOutline(outline.core, outline.radius, el), look, deck)
-                : textBoxXml(el, look, deck);
+            if (!el.autoFit) {
+                const radius = cornerRadius(el);
+                return shapeXml(el, radius > 0 ? roundRectangle(el, radius) : RECTANGLE, look, deck);
+            }
+            const outline = roundedOutline(el);
+            return outline ? shapeXml(el, outlineGeometry(outline, el), look, deck) : textBoxXml(el, look, deck);
         }
         case 'ellipse':
             return shapeXml(el, ELLIPSE, look, deck);
         case 'diamond': {
-            const box = { x: 0, y: 0, width: el.width, height: el.height };
-            const outline = diamondOutline(box, cornerRadius(el, 'diamond'), 0);
-            const geometry = outline.kind === 'rounded' ? roundedOutline(outline.core, outline.radius, el) : DIAMOND;
-            return shapeXml(el, geometry, look, deck);
+            const outline = roundedOutline(el);
+            return shapeXml(el, outline ? outlineGeometry(outline, el) : DIAMOND, look, deck);
         }
         case 'pie': {
-            // Eigen's angles are the box-normalized circle's, and PowerPoint's are drawn on the ellipse.
-            const visual = (stored: number) => {
-                const theta = (stored * Math.PI) / 180;
-                const angle = Math.atan2(el.height * Math.sin(theta), el.width * Math.cos(theta));
-                return Math.round((((angle * 180) / Math.PI + 360) % 360) * PIE_DEGREE);
-            };
-            const [start, end] = [visual(el.startAngle), visual(el.startAngle + el.sweepAngle)];
+            const start = pieAngle(drawnAngle(el, el.startAngle));
+            const end = pieAngle(drawnAngle(el, el.startAngle + el.sweepAngle));
             // A slice too thin to tell draws nothing but its text, and one that full draws the disc.
             const meets = start === end;
             if (meets && el.sweepAngle < 180)
@@ -200,6 +188,10 @@ function roundRectangle({ width, height }: Box, radius: number): string {
 
 const PIE_DEGREE = 60_000;
 
+function pieAngle(degrees: number): number {
+    return Math.round(normalizeAngle(degrees) * PIE_DEGREE) % (360 * PIE_DEGREE);
+}
+
 // The name LibreOffice gives PowerPoint's own pie, whose two angles are its modifiers. A program that knows no such
 // name draws the path.
 function pie({ width, height }: Box, start: number, end: number): string {
@@ -240,7 +232,7 @@ const FULL_TURN = 2 * Math.PI;
 
 // A rounded outline is its core's edges pushed out by the radius, joined by arcs about the core's corners. The arcs are
 // curves, since Google Slides draws nothing of a path with arc commands in it.
-function roundedOutline(core: Point[], radius: number, box: Box): string {
+function outlineGeometry({ core, radius }: { core: Point[]; radius: number }, box: Box): string {
     const next = (i: number) => (i + 1) % core.length;
     // The core winds clockwise with y pointing down, so an edge's outward normal is a quarter turn back from it.
     const normals = core.map(({ x, y }, i) => Math.atan2(x - core[next(i)].x, core[next(i)].y - y));

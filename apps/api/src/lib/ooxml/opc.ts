@@ -7,7 +7,7 @@ import { escapeXml } from '@workspace/lib/xml';
 import { ApiError } from '../core/errors';
 import type { XmlElement } from '../core/xml';
 import { hasXmlName, xmlElements } from '../core/xml';
-import type { XmlPackage } from '../core/xml-package';
+import type { PackageMessages, XmlPackage } from '../core/xml-package';
 import { openXmlPackage } from '../core/xml-package';
 import type { ZipWriteEntry } from '../core/zip';
 import { writeZip } from '../core/zip';
@@ -27,10 +27,6 @@ export type OoxmlPackage = XmlPackage & {
     relationships(partPath: string): Map<string, Relationship>;
     contentTypeOf(path: string): string | undefined;
 };
-
-// The format's words for an encrypted package, which name the application that removes the password, and for a
-// package past the budget.
-type PackageMessages = { passwordProtected: string; tooLarge: string };
 
 export function openPackage(bytes: Uint8Array, messages: PackageMessages): OoxmlPackage {
     if (isEncryptedPackage(bytes)) throw new ApiError(400, messages.passwordProtected);

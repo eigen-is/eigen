@@ -7,7 +7,7 @@ import { escapeXml } from '@workspace/lib/xml';
 import { ApiError } from '../core/errors';
 import { IMAGE_MIME_BY_EXTENSION } from '../core/image-types';
 import type { XmlElement } from '../core/xml';
-import type { XmlPackage } from '../core/xml-package';
+import type { PackageMessages, XmlPackage } from '../core/xml-package';
 import { openXmlPackage, optional } from '../core/xml-package';
 import type { ZipWriteEntry } from '../core/zip';
 import { writeZip } from '../core/zip';
@@ -50,10 +50,6 @@ export type OdfPackage = XmlPackage & {
     // object counts from that object, so none is followed deeper.
     object(href: string | undefined): OdfObject | undefined;
 };
-
-// The format's words for an encrypted file, which name the application that removes the password, and for one past a
-// budget.
-type PackageMessages = { passwordProtected: string; tooLarge: string };
 
 // `work` is the most the read may do, in the units odfWork counts.
 export function openPackage(bytes: Uint8Array, mimetype: string, messages: PackageMessages, work: number): OdfPackage {

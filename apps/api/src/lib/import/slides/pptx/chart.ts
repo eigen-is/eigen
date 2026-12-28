@@ -3,8 +3,7 @@
 // one the core reader reads for every format, at the slide's scale.
 
 import { newChartSpecParts } from '@workspace/lib/charts';
-import type { ChartLook } from '@workspace/lib/types/chart';
-import type { ChartPartRead, ChartRead } from '../../../charts/file-chart';
+import type { FrameChart } from '../../../charts/file-chart';
 import type { XmlElement } from '../../../core/xml';
 import type { DrawingTheme } from '../../../ooxml/drawingml';
 import { C_NS, R_NS } from '../../../ooxml/ooxml';
@@ -12,11 +11,6 @@ import { chartCost, readChart, readChartPartLook } from '../../../ooxml/ooxml-ch
 import type { Part } from '../../../ooxml/opc';
 import { affords, cachedBy, charge, childOf, prefixedAttrOf } from './lookup';
 import type { DeckWalk } from './package';
-
-// A chart with the look the chart kind stores beside it, or what the reader names one it can't draw as the file does.
-export type FrameChart =
-    | (ChartPartRead & { look: Omit<ChartLook, 'seed'> })
-    | Extract<ChartRead, { unsupported: unknown }>;
 
 const read = cachedBy<DrawingTheme, FrameChart | undefined>();
 // Counted once per part, however many color maps it is read in.

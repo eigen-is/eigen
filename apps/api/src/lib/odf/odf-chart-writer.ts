@@ -35,7 +35,16 @@ import type {
 } from '@workspace/lib/types/chart';
 import { isBordered, isTransparentFill, parseFill, TRANSPARENT_COLOR } from '@workspace/lib/vector';
 import { escapeXml } from '@workspace/lib/xml';
-import { gapWidth, PERCENT_AXIS_FORMAT, plainBackground, seriesFormat, writtenAxes } from '../charts/written-chart';
+import type { ChartLayer } from '../charts/written-chart';
+import {
+    chartLookSimplified,
+    gapWidth,
+    inverted,
+    PERCENT_AXIS_FORMAT,
+    plainBackground,
+    seriesFormat,
+    writtenAxes,
+} from '../charts/written-chart';
 import { dataStyle } from './data-styles';
 import { fillAttributes, strokeAttributes } from './drawing';
 import { colorAndOpacity, pt } from './odf';
@@ -65,27 +74,14 @@ const AXIS_NAMES: Record<ChartValueAxisId, string> = { y: 'primary-y', y2: 'seco
 
 const MARKER_SIZE = '5pt';
 
-// Whether the object draws the chart plainer than Eigen does. A sketch, hatch, dash, gradient or rounded corner goes
-// plain, and so does a chart its host turns or fades by its `layer`. The plot stacks one way and its lines all curve or
-// none do, and an axis goes without a number format that OpenDocument can't say.
-export function isChartSimplified(
-    spec: ChartSpec,
-    look: ChartLook,
-    layer?: { angle: number; opacity: number },
-): boolean {
-    const background = parseFill(look.fill);
-    const painted = !isTransparentFill(background);
+// Whether the object draws the chart plainer than Eigen does. A look any file draws plainer does, and here a rounded
+// corner too. The plot stacks one way, its lines all curve or none do, and an axis goes without a format ODF can't say.
+export function isChartSimplified(spec: ChartSpec, look: ChartLook, layer?: ChartLayer): boolean {
     const lines = spec.data.series.filter(({ id }) => chartSeriesType(spec, id) === 'line');
     const curved = lines.filter(({ id }) => chartSeriesStyle(spec, id).line.smooth);
     return (
-        look.roughness > 0 ||
-        look.axisStyle !== 'solid' ||
-        (look.strokeStyle !== 'solid' && isBordered(look)) ||
-        (look.corners !== 'straight' && (painted || isBordered(look))) ||
-        (look.seriesFillStyle !== 'solid' && look.seriesFillStyle !== 'none') ||
-        background.type === 'gradient' ||
-        (background.style !== 'solid' && painted) ||
-        (layer !== undefined && (layer.angle !== 0 || layer.opacity !== 100)) ||
+        chartLookSimplified(look, layer) ||
+        (look.corners !== 'straight' && (isBordered(look) || !isTransparentFill(parseFill(look.fill)))) ||
         stackingsOf(spec).size > 1 ||
         (curved.length > 0 && curved.length < lines.length) ||
         writtenAxes(spec).some((id) => {
@@ -449,8 +445,4 @@ function tableXml(data: InlineChartData): string {
         `<table:table-rows>${rows.length > 0 ? rows.join('') : '<table:table-row><table:table-cell/></table:table-row>'}</table:table-rows>`,
         '</table:table>',
     ].join('');
-}
-
-function inverted<K, V>(read: ReadonlyMap<K, V>): Map<V, K> {
-    return new Map([...read].reverse().map(([key, value]) => [value, key]));
 }

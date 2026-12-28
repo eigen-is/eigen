@@ -5,7 +5,7 @@
 import { readableTextColor } from '@workspace/lib/constants/colors';
 import { LIGHT_EDITOR_HREF } from '@workspace/lib/html';
 import type { TextAlign, Textual, VerticalAlign } from '@workspace/lib/vector';
-import { DEFAULT_TEXT_BOX_PROPS, SLIDES_STYLE_DEFAULTS } from '@workspace/lib/vector';
+import { SLIDES_STYLE_DEFAULTS } from '@workspace/lib/vector';
 import type { XmlElement } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
 import type { OdfName } from '../../../odf/odf';
@@ -13,8 +13,8 @@ import { odfAttr, odfElements, odfName, readColor, readLength } from '../../../o
 import type { OdfStyles, StyleChain } from '../../../odf/styles';
 import type { TextProperties } from '../../../odf/text';
 import { AUTO_COLOR, readText, readTextProperties } from '../../../odf/text';
-import type { RunStyle } from '../text';
-import { textBody } from '../text';
+import type { ListTag, RunStyle } from '../text';
+import { SINGLE_LINE_HEIGHT, textBody } from '../text';
 import type { DeckWalk } from './package';
 
 export type TextSource = {
@@ -33,8 +33,6 @@ export type TextSource = {
 // LibreOffice's size and side inset where no style states one.
 const DEFAULT_SIZE_PT = 18;
 const DEFAULT_SIDE_INSET_PT = 7.1;
-// A single line, as a CSS line height.
-const SINGLE_LINE_HEIGHT = DEFAULT_TEXT_BOX_PROPS.lineHeight;
 
 // A list nested deeper is of the last.
 const MAX_LEVELS = 10;
@@ -50,7 +48,6 @@ const VERTICAL_ALIGNS: ReadonlyMap<string, VerticalAlign> = new Map([
     ['bottom', 'bottom'],
 ]);
 
-type ListTag = 'ul' | 'ol';
 type Lookup = Pick<StyleChain, 'property'>;
 
 // The element's text, and its words as one line, for a title. Undefined when it shows no text.

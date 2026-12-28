@@ -4,9 +4,12 @@
 
 import { escapeHtml } from '@workspace/lib/html';
 import type { Textual } from '@workspace/lib/vector';
-import { MAX_HTML_BYTES, snapSlideFontSize } from '@workspace/lib/vector';
+import { DEFAULT_TEXT_BOX_PROPS, MAX_HTML_BYTES, snapSlideFontSize } from '@workspace/lib/vector';
 
-type ListTag = 'ul' | 'ol';
+// A single line's spacing in an office file, as a CSS line height.
+export const SINGLE_LINE_HEIGHT = DEFAULT_TEXT_BOX_PROPS.lineHeight;
+
+export type ListTag = 'ul' | 'ol';
 type Marks = { bold: boolean; italic: boolean; underline: boolean; strike: boolean };
 
 // Its sizes in the frame's px.
@@ -91,7 +94,7 @@ export function textBody(): TextBody {
     };
 }
 
-type OpenList = { tag: 'ul' | 'ol'; level: number };
+type OpenList = { tag: ListTag; level: number };
 
 // A paragraph's HTML token by token: an entity, a tag or one character.
 const HTML_TOKEN = /&[^;]*;|<[^>]*>|./gsu;

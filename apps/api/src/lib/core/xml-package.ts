@@ -17,6 +17,10 @@ export type XmlPackage = {
     readMedia(path: string): Uint8Array | undefined;
 };
 
+// A format's words for an encrypted package, which name the application that removes the password, and for one past a
+// budget.
+export type PackageMessages = { passwordProtected: string; tooLarge: string };
+
 // The bytes of the parts a package parses whole, all together. A parsed tree costs many times its text, and the
 // transform process's memory limit is the backstop past this budget.
 export const MAX_PACKAGE_XML_BYTES = 32 * 1024 * 1024;

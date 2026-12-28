@@ -36,11 +36,18 @@ import type {
     RangeChartData,
     RangeChartSeries,
 } from '@workspace/lib/types/chart';
-import { isBordered, isTransparentFill, parseFill, TRANSPARENT_COLOR } from '@workspace/lib/vector';
+import { TRANSPARENT_COLOR } from '@workspace/lib/vector';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Book } from '@workspace/sheet/engine';
 import { BLANK_SHEET_ID, engineBook, loadBook } from '@workspace/sheet/engine';
-import { gapWidth, PERCENT_AXIS_FORMAT, plainBackground, seriesFormat, writtenAxes } from '../charts/written-chart';
+import {
+    gapWidth,
+    inverted,
+    PERCENT_AXIS_FORMAT,
+    plainBackground,
+    seriesFormat,
+    writtenAxes,
+} from '../charts/written-chart';
 import { clampTextSize, DEGREE, solidFillXml } from './drawingml';
 import { A_NS, C_NS, EMU_PER_POINT, R_NS } from './ooxml';
 import { LEGEND_BY_POSITION, PLACEMENT_BY_CROSS_BETWEEN, STACKING_BY_GROUPING } from './ooxml-chart';
@@ -55,7 +62,7 @@ export type ChartWriteOptions = {
     ranges?: (sheetId: string) => string | undefined;
     // What range data's cells show (resolveRangeChartData), with a series for each that has values. It becomes the
     // refs' caches, which Excel shows until it recalculates. Without it the refs are written without caches.
-    cache?: ChartData;
+    shown?: ChartData;
     look: ChartLook;
     frame: ChartFrame;
     // For a docx or a pptx: the r:id of the part's relationship to the workbook that holds its inline data. The refs
@@ -71,8 +78,6 @@ const VALUE_AXIS: Record<ChartValueAxisId, number> = { y: 2, y2: 4 };
 const CATEGORY_AXIS = 1;
 const HIDDEN_CATEGORY_AXIS = 3;
 
-// The reader's tables, inverted. Where two spellings read the same, the reader's first is the one written:
-// clustered rather than standard, r rather than tr.
 const GROUPING_BY_STACKING = inverted(STACKING_BY_GROUPING);
 const POSITION_BY_LEGEND = inverted(LEGEND_BY_POSITION);
 const CROSS_BETWEEN_BY_PLACEMENT = inverted(PLACEMENT_BY_CROSS_BETWEEN);
@@ -81,21 +86,6 @@ const CROSS_BETWEEN_BY_PLACEMENT = inverted(PLACEMENT_BY_CROSS_BETWEEN);
 // writes it, so no host part has to.
 export function chartGraphicXml(rId: string): string {
     return `<a:graphic><a:graphicData uri="${C_NS}"><c:chart xmlns:c="${C_NS}" xmlns:r="${R_NS}" r:id="${rId}"/></a:graphicData></a:graphic>`;
-}
-
-// Whether the part draws the look plainer than Eigen does: a sketch, hatch, dash or gradient goes plain. A host whose
-// frame turns or fades the chart passes that as `layer`, since no chart part carries either.
-export function chartLookSimplified(look: ChartLook, layer?: { angle: number; opacity: number }): boolean {
-    const background = parseFill(look.fill);
-    return (
-        look.roughness > 0 ||
-        look.axisStyle !== 'solid' ||
-        (look.strokeStyle !== 'solid' && isBordered(look)) ||
-        (look.seriesFillStyle !== 'solid' && look.seriesFillStyle !== 'none') ||
-        background.type === 'gradient' ||
-        (background.style !== 'solid' && !isTransparentFill(background)) ||
-        (layer !== undefined && (layer.angle !== 0 || layer.opacity !== 100))
-    );
 }
 
 // Whether Office draws the chart's values differently, or the reader reads them back so: columns on both value axes,
@@ -107,14 +97,14 @@ export function chartAxesSimplified(spec: ChartSpec): boolean {
 
 export function writeChart(
     spec: ChartSpec,
-    { ranges = () => undefined, cache, look, frame, workbook }: ChartWriteOptions,
+    { ranges = () => undefined, shown, look, frame, workbook }: ChartWriteOptions,
 ): string {
     const sizes = textSizes(frame);
     const emu = (px: number) => Math.round(px * frame.emuPerPx);
     const text = textProperties(look.color, spec.chart.fontFamily, sizes.text);
     const embedded = workbook !== undefined && spec.data.source === 'inline';
     const marks = { width: emu(look.seriesStrokeWidth), style: look.seriesFillStyle };
-    const series = seriesXml(spec, marks, sourcesOf(spec, ranges, cache, embedded), emu);
+    const series = seriesXml(spec, marks, sourcesOf(spec, ranges, shown, embedded), emu);
     const plot =
         spec.chart.type === 'pie'
             ? `<c:pieChart><c:varyColors val="1"/>${series.join('')}<c:firstSliceAng val="0"/></c:pieChart>`
@@ -154,10 +144,10 @@ function textProperties(color: string, font: string, size: number): string {
 
 type Source = { name: string; data: string; points: number };
 
-function sourcesOf(spec: ChartSpec, ranges: Ranges, cache: ChartData | undefined, embedded: boolean): Source[] {
+function sourcesOf(spec: ChartSpec, ranges: Ranges, shown: ChartData | undefined, embedded: boolean): Source[] {
     const { data } = spec;
     const formatOf = (id: string) => seriesFormat(spec, id) ?? 'General';
-    if (data.source === 'range') return rangeSources(data, ranges, cache, formatOf);
+    if (data.source === 'range') return rangeSources(data, ranges, shown, formatOf);
     return data.series.map((series, i) =>
         embedded
             ? embeddedSource(data.categories, series, i, formatOf(series.id))
@@ -232,14 +222,14 @@ export function embeddedChartBook(spec: ChartSpec): Book | undefined {
 function rangeSources(
     data: RangeChartData,
     ranges: Ranges,
-    cache: ChartData | undefined,
+    shown: ChartData | undefined,
     formatOf: (id: string) => string,
 ): Source[] {
     let resolved = 0;
     return data.series.map((series) =>
         rangeSource(data.categories, series, ranges, formatOf(series.id), {
-            categories: cache?.categories,
-            series: series.values ? cache?.series[resolved++] : undefined,
+            categories: shown?.categories,
+            series: series.values ? shown?.series[resolved++] : undefined,
         }),
     );
 }
@@ -498,8 +488,4 @@ function titleXml(
 
 function legendXml(position: Exclude<LegendPosition, 'none'>): string {
     return `<c:legend><c:legendPos val="${POSITION_BY_LEGEND.get(position)}"/><c:overlay val="0"/></c:legend>`;
-}
-
-function inverted<K, V>(read: ReadonlyMap<K, V>): Map<V, K> {
-    return new Map([...read].reverse().map(([key, value]) => [value, key]));
 }
