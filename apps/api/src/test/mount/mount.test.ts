@@ -3242,8 +3242,9 @@ describe('the content reindex queue', () => {
         expect(getContentDirtyPaths(mount, -1, 100).map((p) => p.id)).not.toContain(txt);
     });
 
-    test('a path changed as a drain with nothing to do ends is still extracted', async () => {
-        const id = await mount.touchFile(rootId, 'reindex-at-drain-end.txt', 'text/plain');
+    // The drain of the first kick is over within these ticks, and the second kick must not join it.
+    test.each([0, 1])('a path changed %i ticks into a drain with nothing to do is still extracted', async (ticks) => {
+        const id = await mount.touchFile(rootId, `reindex-at-drain-end-${ticks}.txt`, 'text/plain');
         const extracted: string[] = [];
         const queue = new ContentReindexQueue({
             mount,
@@ -3257,6 +3258,7 @@ describe('the content reindex queue', () => {
         expect(extracted).toEqual([id]);
 
         queue.kick();
+        for (let tick = 0; tick < ticks; tick++) await null;
         mount.db.run(sql`UPDATE paths SET contentDirty = 1, contentIndexedAt = NULL WHERE id = ${id}`);
         queue.kick();
 

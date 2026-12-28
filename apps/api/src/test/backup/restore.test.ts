@@ -1462,6 +1462,7 @@ describe('Backup restore over a live user', () => {
     // longer matches the archive is a different person, and their home is not this archive's to
     // replace.
     test('refuses when the email no longer matches the archive, before the home is taken', async () => {
+        await getTestContext();
         const user = await createTestUser(emailOf('restore-email'), PASSWORD, 'Restore Email');
         const mountId = await firstMountId(user.sessionToken, user.id);
         const rootId = (
