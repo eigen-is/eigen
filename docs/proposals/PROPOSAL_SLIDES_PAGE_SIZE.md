@@ -40,8 +40,8 @@ Custom sets both sides too. A new deck stays 16:9 at 960 pt.
 ### What reads the page
 
 - `eigenslides-render.ts`: the blank page of an empty deck's preview.
-- `to-pptx.ts`: `cx`/`cy` from the two pt values; the `screen16x9`/`screen4x3` type only when the page is exactly one of those.
-- `from-pptx.ts`: a Convert keeps the file's own page instead of the nearer of two shapes, so a 16:10 or A4 deck stops being letterboxed. An Import into an open deck still fits each slide to that deck's page.
+- `to-pptx.ts`: `cx`/`cy` from the two pt values; the `screen16x9`/`screen4x3` type only when the page is exactly one of those. The odp's `mastersXml` writes any width and height already, portrait included.
+- `fitSlide` (`import/slides/deck.ts`), which the pptx and the odp reader share: a Convert keeps the file's own page instead of the nearer of two shapes, so a 16:10 or A4 deck stops being letterboxed. An Import into an open deck still fits each slide to that deck's page.
 - `drive-preview.tsx`: the card is `aspect-[16/9]`, so a portrait poster shows letterboxed. Acceptable at first.
 - `seed-deck.ts`: unchanged, since a new deck is 16:9.
 
