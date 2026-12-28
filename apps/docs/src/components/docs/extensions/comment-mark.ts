@@ -25,7 +25,6 @@ import {
     writeCommentCardIds,
 } from '@workspace/lib/docs/eigendoc';
 import type { CommentHover } from '@workspace/lib/types/comments';
-import { truncateText } from '@workspace/lib/validation';
 import { cn } from '@workspace/ui/lib/utils';
 import type React from 'react';
 import { proseMirrorKey } from './prosemirror-key';
@@ -119,10 +118,13 @@ export function addCommentAnchor(editor: Editor, cardId: string): false | undefi
         return;
     }
     const mark = editor.schema.marks[CommentMarkSchema.name].create({ [COMMENT_MARK_CARD_ATTRIBUTE]: cardId });
-    doc.nodesBetween(from, to, (child, pos, parent) => {
-        if (takesComment(child, parent)) tr.addMark(Math.max(from, pos), Math.min(to, pos + child.nodeSize), mark);
-        return !isStoryNode(child.type.name);
-    });
+    for (const { $from, $to } of selection.ranges) {
+        doc.nodesBetween($from.pos, $to.pos, (child, pos, parent) => {
+            if (takesComment(child, parent))
+                tr.addMark(Math.max($from.pos, pos), Math.min($to.pos, pos + child.nodeSize), mark);
+            return !isStoryNode(child.type.name);
+        });
+    }
     // The next key would replace text left selected, so the caret goes behind it, and what is typed on is not commented.
     editor.view.dispatch(tr.setSelection(Selection.near(tr.doc.resolve(to), -1)).removeStoredMark(mark));
     editor.commands.focus();
@@ -136,15 +138,18 @@ function takesComment({ isText, type, marks }: Node, parent: Node | null): boole
 
 // Whether addCommentAnchor would anchor a card on the selection. AtomMarks strips the mark from any other atom, and a
 // story keeps the body's marks off its text, so a page number or a note's reference alone takes no comment.
-export function canAnchorComment({ doc, selection: { from, to, empty } }: EditorState): boolean {
+export function canAnchorComment({ doc, selection }: EditorState): boolean {
+    const { from, to, empty, ranges } = selection;
     if (empty) return false;
     const node = doc.nodeAt(from);
     if (node && anchorsByAttribute(node) && to === from + node.nodeSize) return true;
     let text = false;
-    doc.nodesBetween(from, to, (child, _pos, parent) => {
-        text ||= takesComment(child, parent);
-        return !text && !isStoryNode(child.type.name);
-    });
+    for (const { $from, $to } of ranges) {
+        doc.nodesBetween($from.pos, $to.pos, (child, _pos, parent) => {
+            text ||= takesComment(child, parent);
+            return !text && !isStoryNode(child.type.name);
+        });
+    }
     return text;
 }
 
@@ -189,7 +194,7 @@ export function commentAnchorText(doc: Node, from: number, to: number): string {
         else if (takesComment(node, parent)) text += node.textBetween(Math.max(0, from - pos), to - pos);
         return !isStoryNode(node.type.name);
     });
-    return truncateText(text.replace(/\s+/g, ' ').trim(), 100);
+    return text.replace(/\s+/g, ' ').trim();
 }
 
 function buildDecorations(doc: Node, { resolvedIds, colorMap, openId }: CommentColors): DecorationSet {

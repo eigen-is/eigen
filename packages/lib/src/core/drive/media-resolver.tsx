@@ -10,17 +10,20 @@ import { getDrivePreviewUrl, getDriveThumbnailUrl } from '../api';
 import { useFolderLookup } from './hooks/reads';
 import { useUploadFile } from './hooks/writes';
 
-// The start of a media name that exists only in this tab until its upload lands. Every host that shows an image
-// before its upload finishes, such as a paste onto the canvas, writes one.
-export const PENDING_PREFIX = 'pending:';
+const PENDING_PREFIX = 'pending:';
+
+// A media name that exists only in this tab until its upload lands. Every host that shows an image before its upload
+// finishes, such as a paste onto the canvas, writes one.
+export function pendingMediaName(): string {
+    return `${PENDING_PREFIX}${crypto.randomUUID()}`;
+}
 
 export function isPendingMediaName(name: string): boolean {
     return name.startsWith(PENDING_PREFIX);
 }
 
-// The URL of a file whose DrivePath a copy or an upload just returned. A lookup by name reads the media folder's
-// listing, which doesn't hold that file yet, so it would find nothing. Render still resolves by name, because a name
-// is all a document stores, and the listing catches up.
+// For a file a copy or an upload just returned: a lookup by name reads the media folder's listing, which doesn't hold
+// that file yet.
 function resolveMediaUrlByPath(path: DrivePath): string {
     return getDrivePreviewUrl(path.ownerId, path.mountId, path.id, path.updatedAt);
 }
@@ -77,9 +80,8 @@ export function MediaResolverProvider({
     // mutateAsync keeps its identity across renders. The whole mutation object doesn't, and depending on it would
     // rebuild startUpload, and with it the context value, on every render.
     const { mutateAsync: uploadMutateAsync } = useUploadFile(ownerId, mountId);
-    // Pending uploads live in a ref, not in state. A renderer needs the latest URL only when it renders for its own
-    // reason, such as its media name changing in Yjs. So the context value stays the same, and an upload doesn't
-    // render every image again.
+    // A ref, not state, so the context value stays the same and an upload doesn't render every image again. A renderer
+    // reads it when its media name changes.
     const pendingRef = useRef(new Map<string, string>());
 
     useEffect(() => {
@@ -96,7 +98,7 @@ export function MediaResolverProvider({
             if (!mediaFolderId) {
                 return { pendingName: '', promise: Promise.resolve(null) };
             }
-            const pendingName = `${PENDING_PREFIX}${crypto.randomUUID()}`;
+            const pendingName = pendingMediaName();
             const blobUrl = URL.createObjectURL(file);
             pendingRef.current.set(pendingName, blobUrl);
 

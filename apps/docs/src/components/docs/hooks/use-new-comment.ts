@@ -5,6 +5,7 @@
 
 import type { Editor } from '@tiptap/react';
 import type { useCreateCommentCard } from '@workspace/lib/comments';
+import { truncateText } from '@workspace/lib/validation';
 import type { CardFormDialog } from '@workspace/ui/components/cards';
 import type { ComponentProps } from 'react';
 import { useState } from 'react';
@@ -25,8 +26,11 @@ export function useNewComment(editor: Editor, createCard: ReturnType<typeof useC
     return {
         quote,
         start: () => {
-            const { from, to } = editor.state.selection;
-            setQuote(commentAnchorText(editor.state.doc, from, to));
+            const { doc, selection } = editor.state;
+            // Of several selected cells, the one the drag ended in comes first.
+            const ranges = selection.ranges.toSorted((a, b) => a.$from.pos - b.$from.pos);
+            const texts = ranges.map(({ $from, $to }) => commentAnchorText(doc, $from.pos, $to.pos));
+            setQuote(truncateText(texts.filter(Boolean).join(' '), 100));
         },
         close: () => setQuote(null),
         save: async (patch, attachments, assignee) => {

@@ -512,6 +512,44 @@ describe('tracked changes and hidden text', () => {
         expect(await blocks(body)).toEqual(['Kept inserted end']);
     });
 
+    const inserted = (inner: string) => `<w:ins w:id="1" w:author="A">${inner}</w:ins>`;
+    const deleted = '<w:del w:id="2" w:author="A"><w:r><w:delText>gone</w:delText></w:r></w:del>';
+    const oneRow = (trPr: string) =>
+        `<w:tbl><w:tr>${trPr}<w:tc>${EMPTY}</w:tc></w:tr><w:tr><w:tc>${EMPTY}</w:tc></w:tr></w:tbl>`;
+    // How many insertions and deletions the import says it accepted.
+    const accepted = (warnings: Awaited<ReturnType<typeof importDocxBody>>['warnings']) =>
+        ['insertions-accepted', 'deletions-accepted'].map((code) =>
+            warnings.reduce(
+                (sum, warning) => sum + (warning.code === code && 'count' in warning ? warning.count : 0),
+                0,
+            ),
+        );
+    test.each([
+        ['no change', paragraph(run('Text')), 0, 0],
+        ['two insertions and a deletion', paragraph(`${inserted(run('a')).repeat(2)}${deleted}`), 2, 1],
+        [
+            'a move, one at each end',
+            paragraph(`<w:moveFrom w:id="1">${run('m')}</w:moveFrom>`) +
+                paragraph(`<w:moveTo w:id="2">${run('m')}</w:moveTo>`),
+            1,
+            1,
+        ],
+        ['an inserted row', oneRow('<w:trPr><w:ins w:id="1" w:author="A"/></w:trPr>'), 1, 0],
+        ['a deleted row', oneRow('<w:trPr><w:del w:id="1" w:author="A"/></w:trPr>'), 0, 1],
+    ])('the import counts what it accepts: %s', async (_what, body, insertions, deletions) => {
+        expect(accepted((await importDocxBody(body)).warnings)).toEqual([insertions, deletions]);
+    });
+
+    test('a change in a note read at two depths counts once', async () => {
+        const note = (id: number, inner: string) => `<w:footnote w:id="${id}">${paragraph(inner)}</w:footnote>`;
+        const reference = (id: number) => `<w:r><w:footnoteReference w:id="${id}"/></w:r>`;
+        const { json, warnings } = await importDocxBody(paragraph(`${run('Text')}${reference(1)}${reference(2)}`), {
+            footnotes: note(1, `${run('Outer')}${reference(2)}`) + note(2, inserted(run('Inner'))),
+        });
+        expect(nodesOfType(json, 'text').filter((node) => node.text?.includes('Inner'))).toHaveLength(2);
+        expect(accepted(warnings)).toEqual([1, 0]);
+    });
+
     // Accepted, a deleted paragraph mark leaves the following paragraph's mark, and so its properties, to both.
     test('a paragraph whose mark is deleted joins the next, which keeps its properties and its number', async () => {
         const numbering =

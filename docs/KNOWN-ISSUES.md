@@ -14,16 +14,12 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 - **Two windows that both edit a calendar's shares overwrite each other** (S): Edit calendar sends the whole list once it was edited, so the later save gives access back to someone the first removed. In the app only the calendar's owner can, in two tabs or on two devices. Send only what to add and remove, as Drive's Share does (`acceptShares` in `apps/api/src/lib/calendar/shares.ts`).
 - **A team calendar shared by name with someone outside the team never loads for them** (S, a product choice): It shows in their list, but its events answer 403 (`checkCalendarAccess`). Refuse such a share, or let them in.
 - **A series that repeats several times a day treats each day as one date** (M, a design, a *migration*): A date is keyed by its day (`occurrenceDate`), so a delete or an edit of the 20:00 one hides 08:00 too, and the file then names 08:00, which a synced phone drops instead. Only an import, a CalDAV client or a mail makes such a series.
-- **A monthly weekday series that moves can lose or gain its last date** (S): Its rule counts the weekday again, such as from the second Monday to the third Wednesday, which can fall later or earlier in the last month than the `UNTIL` moved (`shiftRRuleDays` in `apps/api/src/lib/calendar/recurrence.ts`). Set the end to the new rule's date in that month.
+- **A "last Monday" series dragged to the start of its month loses dates** (XS): Moved from Monday 29 to Monday 1 March, it still counts from the end and becomes `-5MO`, the fifth Monday from the end, which many months lack, so ten dates until December become four (`shiftRRuleDays` in `apps/api/src/lib/calendar/recurrence.ts`). Likely one line: let `fromEnd` count from the end only while `daysLeft` is under 28, else from the start.
 
 ## Mail
 
 - **`from:` and `to:` miss a capital outside ASCII** (S, a product choice): `from:Özlem` and `from:Иван` find nothing, though the plain word does, since `searchMail` compares with SQLite's `lower()`, which folds ASCII only. Asking the word index for the sender instead would fix it and end the slow scan of a rare sender, but it matches the start of a word, so `from:bank` no longer finds rabobank.
 - **A mail can be starred only with the S key** (S, a UI choice): No button or menu row stars a mail, and the key works only once keyboard shortcuts are turned on (`use-mail-shortcuts.ts` in `apps/mail`).
-
-## Contacts
-
-- **An import of a big `.vcf` file holds up the server** (S): A file of a thousand cards holds it for about a second, since `importCards` (`apps/api/src/lib/contacts/transfer.ts`) handles every card with no turn for other requests. Give it one between chunks with `inChunks`, as a delete of many contacts has.
 
 ## Storage, versions and collaboration
 
@@ -35,8 +31,8 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 ## Sharing, teams and accounts
 
-- **Sharing with many people at once can lose some of the emails** (S): Each recipient's mail opens a connection of its own, all at the same moment, and a mail server that takes 50 or fewer refuses the rest (`emailCollaborators` in `apps/api/src/lib/drive/sharing.ts` and the share mails in `acl-propagation.ts`). Send them one after another, as Calendar's `mailQueue` does.
-- **Admin can make an account that can't sign in** (S): On a sign-in provider's domain that is not the mail domain, **Create** with a password takes an address such as `jürgen@acme.com`, but better-auth's password sign-in checks the address with `z.email()` and refuses it, and SSO refuses it too. `createMember` (`apps/api/src/lib/user/member.ts`) and the dialog's `addressProblem` should refuse what neither way in takes.
+- **Email collaborators to many people can fail for some** (S, a design choice): All the mails open a connection at the same moment, and a mail server that takes few at once refuses the rest (`emailCollaborators` in `apps/api/src/lib/drive/sharing.ts`). A message names each address that failed, so nobody is missed in silence, and sending them one after another, as the share mails go, would make the request wait for all of them.
+- **Reset password, or making someone an admin, can lock them out** (XS): A member who signs in by SSO on a domain with an international ending, such as `.xn--p1ai`, loses their SSO login and gets a password that better-auth's sign-in refuses for that address. Refuse the address with `isPasswordAddress` in `resetUserPassword` (`apps/api/src/lib/user/reset-password.ts`) before its first write, as `createMember` does: Admin's **Reset password**, `setMemberRole` and the control socket's reset all go through it.
 - **Members on an international mail domain see `xn--` in their own address** (S): On a server whose mail domain or SSO member domain is, say, `münchen.de`, a member's account holds the `xn--` form and the screens show it as stored ([IDENTITY.md](IDENTITY.md#every-spelling-of-an-address-is-one-person)). Show it through `cleanAddress`, first in `shownPerson` (`packages/lib/src/core/public/hooks/use-person.ts`), then where a page prints `user.email`.
 
 ## Interface
@@ -45,7 +41,6 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 - **A failed name lookup is asked again one person at a time** (S): A screen asks for all its people in one request (`user-batcher.ts`), but when that fails each person's query retries on a timer of its own, so Admin's users page with 190 people sends about 190 requests at once. The per-IP limit of 1,000 a minute can then refuse other work. Retry the request in the batcher, and set `retry: false` in `personQuery`.
 - **Dragging a scrollbar may not stop Follow in Safari and Firefox** (S): Not tried there. A press ends Follow (`onOwnInput`), and a browser that sends no press for its scrollbar pulls the view back until you press **Stop**. The wheel, a key and a click do end it.
 - **Following someone on a Stickies board is not tried on an iPhone** (S): Follow turns the board's snap off while it moves the board (`useBoardFollow`). If Safari on iOS keeps snapping, the board jumps between two columns.
-- **⌘K and ⌘A in a list ignore a non-Latin layout** (S): On a layout such as Russian, Ctrl+K doesn't open the search and Ctrl+A doesn't select every row, as both compare the typed letter (`use-palette-shortcuts.ts`, `use-keyboard-list-navigation.ts`). Match them with `matchesKeyboardEvent`, as undo does. Then only the system's own key counts, and ⇧⌘K no longer opens the search, which DOCS.md names.
 - **Two people without a photo can look the same in the top bar** (S, a UI choice): Each is a plain circle in a color of their own. The ring in their cursor color and the name on hover help. A first letter in the circle would help everywhere in Eigen.
 
 ## Code and tests

@@ -361,7 +361,7 @@ const listRow = (name: string) =>
 test('Delete on a selection of every card leaves your own out and deletes the others in one request', async () => {
     await open('/book/all');
     await click(listRow('Ada Lovelace'));
-    await press('a', { metaKey: true });
+    await press('a', { ctrlKey: true });
     await act(async () => {
         listRow('Grace Hopper')?.dispatchEvent(contextMenuEvent('right-click'));
     });
@@ -385,7 +385,7 @@ test('a selection of your own card and a copy of it deletes the copy', async () 
     await click(
         [...document.querySelectorAll('.eigen-list-item')].find((r) => r.textContent?.startsWith('Me Imported')),
     );
-    await press('a', { metaKey: true });
+    await press('a', { ctrlKey: true });
     await act(async () => {
         listRow('Me Myself')?.dispatchEvent(contextMenuEvent('right-click'));
     });

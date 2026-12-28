@@ -130,6 +130,7 @@ export function DriveBrowser({
                     items={sortedContents}
                     activeItemId={selectedId}
                     onItemClick={handleItemClick}
+                    clicksOnMove={(item) => !isFolderType(item.type)}
                     isItemDisabled={isItemDisabled}
                     hideModified
                     hideOwner

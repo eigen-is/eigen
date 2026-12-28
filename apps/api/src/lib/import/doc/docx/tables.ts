@@ -30,7 +30,7 @@ import type { Item, ParagraphItem } from './assemble';
 import { buildBlocks, inlineText, isWhitespace } from './assemble';
 import { floatSide, onOff, roundedInt, twipsOf, w, wChild } from './package';
 import type { Reader, Scope } from './paragraphs';
-import { readBlocks, WRAPPERS } from './paragraphs';
+import { countTrackedChange, readBlocks, WRAPPERS } from './paragraphs';
 import { mergeRun, shadingOf, tableBordersOf } from './styles';
 
 type Row = { trPr?: XmlElement; cells: XmlElement[] };
@@ -54,7 +54,7 @@ const INSIDE = { top: 'insideH', bottom: 'insideH', left: 'insideV', right: 'ins
 const NO_SIDES = Object.fromEntries(CELL_BORDER_SIDES.map(([name]) => [name, 'none']));
 
 export function readTable(reader: Reader, table: XmlElement, scope: Scope): Item[] {
-    const rows = tableRows(table);
+    const rows = tableRows(reader, table);
     if (scope.tables >= MAX_TABLE_DEPTH)
         return rows.flatMap((row) => row.cells.flatMap((cell) => readBlocks(reader, cellContent(cell), scope)));
     const tblPr = wChild(table, 'tblPr');
@@ -312,7 +312,7 @@ function floatingFigure(reader: Reader, items: Item[], float: XmlElement, grid: 
 }
 
 // Rows and cells as Word lays them out: content controls, custom XML and insertions unwrapped, deleted rows gone.
-function tableRows(table: XmlElement): Row[] {
+function tableRows(reader: Reader, table: XmlElement): Row[] {
     const rows: Row[] = [];
     const visitCells = (children: XmlElement[], cells: XmlElement[]) => {
         for (const child of children) {
@@ -327,6 +327,8 @@ function tableRows(table: XmlElement): Row[] {
             if (element.ns !== W_NS) continue;
             if (element.local === 'tr') {
                 const trPr = wChild(element, 'trPr');
+                // A row's own insertion or deletion is a mark in its properties.
+                for (const mark of trPr ? xmlElements(trPr) : []) countTrackedChange(reader, mark);
                 if (wChild(trPr, 'del')) continue;
                 const cells: XmlElement[] = [];
                 visitCells(xmlElements(element), cells);
@@ -374,9 +376,8 @@ function unsizedColumns(rows: Row[]): Set<number> {
     return unsized;
 }
 
-// Twips to px, within the room's whole px, which the writer's column holds: a column too thin to draw takes the floor
-// and the others scale into what is left, rounded at the running sum so they fill it exactly. At most one pass per
-// column, of at most 63.
+// Twips to px within the room: a column too thin to draw takes the floor and the others scale into what is left,
+// rounded at the running sum so they fill it exactly.
 function scaled(grid: number[], room: number): number[] {
     const px = grid.map((width) => (width > 0 ? width / TWIPS_PER_PX : 0));
     const total = px.reduce((sum, width) => sum + width, 0);

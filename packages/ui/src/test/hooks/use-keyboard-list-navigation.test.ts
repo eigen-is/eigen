@@ -214,6 +214,18 @@ describe('useKeyboardListNavigation Space and Enter', () => {
     });
 });
 
+describe('useKeyboardListNavigation select all', () => {
+    // A Russian keyboard types ф on the key of the A.
+    test.each(['a', 'A', 'ф'])('Mod and the A key select every row when the key types %s', async (key) => {
+        const selected: string[] = [];
+        const selection = { ...selectionOf([]), selectAll: () => selected.push('all') };
+        const { list, keydown, unmount } = await mountList(0, selection);
+        expect((await keydown(list, key, { ctrlKey: true, code: 'KeyA' })).defaultPrevented).toBe(true);
+        expect(selected).toEqual(['all']);
+        await unmount();
+    });
+});
+
 // Esc is the list's only while it clears a selection of two or more rows. With one row selected, the open one, the
 // list leaves the key alone, so the detail column beside it closes on it.
 describe('useKeyboardListNavigation Esc', () => {

@@ -5,8 +5,15 @@
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
 import { cleanAddress } from '@workspace/lib/validation';
 import { eq } from 'drizzle-orm';
-import { ApiError, decodeUtf8Strict, NOT_A_VCARD_FILE, NOT_UTF8_FILE, VCARD_IMPORT_MAX_CARDS } from '../core';
-import { insufficientStorage } from '../core/errors';
+import {
+    ApiError,
+    decodeUtf8Strict,
+    inChunks,
+    insufficientStorage,
+    NOT_A_VCARD_FILE,
+    NOT_UTF8_FILE,
+    VCARD_IMPORT_MAX_CARDS,
+} from '../core';
 import {
     makeLine,
     parseVCard,
@@ -17,6 +24,7 @@ import {
     VCardError,
 } from '../vcard';
 import type { ParsedCard, VCardLine } from '../vcard/types';
+import { CARD_BYTES_PER_CHUNK, CARDS_PER_CHUNK } from './card-store';
 import type { Contacts } from './contacts';
 import * as davStore from './dav-store';
 import * as schema from './schema';
@@ -75,56 +83,60 @@ export async function importCards(contacts: Contacts, bytes: Uint8Array): Promis
     // Built outside the write lock, so a concurrent import or DAV PUT may still add the same address twice.
     const known = new Set((await contacts.getContacts()).flatMap((contact) => contact.email.map(cleanAddress)));
 
+    const chunks = inChunks(cards, CARDS_PER_CHUNK, { max: CARD_BYTES_PER_CHUNK, of: Buffer.byteLength });
     const result: ImportCountsResult = { imported: 0, skipped: 0, failed: 0 };
     // The store announces nothing, so the file is one event, sent even when a refusal stops it partway.
     try {
-        for (const card of cards) {
-            let parsed: ParsedCard;
-            let body: string;
-            try {
-                body = transcodeTo30(card);
-                parsed = parseVCard(body);
-            } catch {
-                result.failed++;
-                continue;
-            }
+        for await (const chunk of chunks) {
+            for (const card of chunk) {
+                let parsed: ParsedCard;
+                let body: string;
+                try {
+                    body = transcodeTo30(card);
+                    parsed = parseVCard(body);
+                } catch {
+                    result.failed++;
+                    continue;
+                }
 
-            // A group is no contact and no duplicate, so it counts as neither: the client calls a skip a duplicate.
-            if (parsed.isGroup) continue;
-            if (parsed.uid) {
-                // Queried per card, so the loop's own writes count: a repeated UID skips like a re-import.
-                const stored = contacts.db
-                    .select({ id: schema.contacts.id })
-                    .from(schema.contacts)
-                    .where(eq(schema.contacts.uid, parsed.uid))
-                    .get();
-                if (stored) {
+                // A group is no contact and no duplicate, so it counts as neither: the client calls a skip a duplicate.
+                if (parsed.isGroup) continue;
+                if (parsed.uid) {
+                    // Queried per card, so the loop's own writes count: a repeated UID skips like a re-import.
+                    const stored = contacts.db
+                        .select({ id: schema.contacts.id })
+                        .from(schema.contacts)
+                        .where(eq(schema.contacts.uid, parsed.uid))
+                        .get();
+                    if (stored) {
+                        result.skipped++;
+                        continue;
+                    }
+                }
+                const emails = parsed.email.map(cleanAddress);
+                if (emails[0] && known.has(emails[0])) {
                     result.skipped++;
                     continue;
                 }
-            }
-            const emails = parsed.email.map(cleanAddress);
-            if (emails[0] && known.has(emails[0])) {
-                result.skipped++;
-                continue;
-            }
-            if (!parsed.uid) body = withMintedUid(parsed);
+                if (!parsed.uid) body = withMintedUid(parsed);
 
-            // A UID is not a safe filename (Apple's `…:ABPerson`, `urn:uuid:`), so mint one; If-None-Match: * keeps the write a create.
-            const put = await davStore.putCard(contacts, `${crypto.randomUUID()}.vcf`, body, {
-                ifMatch: null,
-                ifNoneMatch: '*',
-                import: true,
-            });
-            if (put.ok) {
-                result.imported++;
-                for (const email of emails) known.add(email);
-            } else if (put.error === 'uid-conflict') {
-                result.skipped++;
-            } else if (put.error === 'quota') {
-                throw insufficientStorage();
-            } else {
-                result.failed++;
+                // A UID is not a safe filename (Apple's `…:ABPerson`, `urn:uuid:`), so mint one. If-None-Match: * keeps
+                // the write a create.
+                const put = await davStore.putCard(contacts, `${crypto.randomUUID()}.vcf`, body, {
+                    ifMatch: null,
+                    ifNoneMatch: '*',
+                    import: true,
+                });
+                if (put.ok) {
+                    result.imported++;
+                    for (const email of emails) known.add(email);
+                } else if (put.error === 'uid-conflict') {
+                    result.skipped++;
+                } else if (put.error === 'quota') {
+                    throw insufficientStorage();
+                } else {
+                    result.failed++;
+                }
             }
         }
     } finally {

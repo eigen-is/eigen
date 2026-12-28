@@ -232,26 +232,24 @@ function eigenTextItemContent({ text, typography }: EigenClipboardTextItem): JSO
     }));
 }
 
-// Pastes the eigen items at the caret, each image under the name `pastedMediaName` gives it, asked once per name. A
+// Pastes the eigen items at the caret, each image under the name `pastedMediaName` gives it, asked once per image. A
 // docs copy pastes through its own HTML, which keeps the headings, lists and marks that text items flatten.
-export async function insertEigenItems(
+export function insertEigenItems(
     editor: Editor,
     items: EigenClipboardItem[],
     html: string,
-    pastedMediaName: (item: EigenClipboardImageItem) => Promise<string | null>,
+    pastedMediaName: (item: EigenClipboardImageItem) => string,
     columnWidth: number,
-): Promise<void> {
-    const sources = new Map<string, EigenClipboardImageItem>();
-    for (const item of items) if (item.type === 'image') sources.set(item.mediaName, item);
-    const storedNames = new Map(
-        await Promise.all([...sources].map(async ([name, item]) => [name, await pastedMediaName(item)] as const)),
-    );
-    if (editor.isDestroyed) return;
+): void {
+    const names = new Map<string, string>();
+    for (const item of items) {
+        if (item.type === 'image' && !names.has(item.mediaName)) names.set(item.mediaName, pastedMediaName(item));
+    }
 
     const docsCopy = new DOMParser().parseFromString(html, 'text/html');
     if (docsCopy.querySelector('[data-pm-slice]')) {
         for (const img of docsCopy.querySelectorAll('img[data-media-name]')) {
-            const mediaName = storedNames.get(img.getAttribute('data-media-name') ?? '');
+            const mediaName = names.get(img.getAttribute('data-media-name') ?? '');
             if (mediaName) img.setAttribute('data-media-name', mediaName);
             else (img.closest('.figure') ?? img).remove();
         }
@@ -266,7 +264,7 @@ export async function insertEigenItems(
             if (paragraphs.length > 0) editor.chain().focus().insertContent(paragraphs).run();
             continue;
         }
-        const node = atomContent(item, storedNames, columnWidth);
+        const node = atomContent(item, names, columnWidth);
         if (!node) continue;
         editor
             .chain()
@@ -276,15 +274,14 @@ export async function insertEigenItems(
     }
 }
 
-// An image item as a figure under its stored name, a chart item as a chart in its look.
+// An image item as a figure under its name in `names`, a chart item as a chart in its look.
 function atomContent(
     item: EigenClipboardItem,
-    storedNames: Map<string, string | null>,
+    names: ReadonlyMap<string, string>,
     columnWidth: number,
 ): JSONContent | null {
     if (item.type === 'image') {
-        const mediaName = storedNames.get(item.mediaName);
-        if (!mediaName) return null;
+        const mediaName = names.get(item.mediaName);
         const flips = { flipH: item.flipH || null, flipV: item.flipV || null };
         // A crop is drawn in the box, so it keeps the height; any other picture takes its own ratio.
         const size = item.crop ? { ...fitFrame(item, columnWidth), crop: item.crop } : { width: item.width };

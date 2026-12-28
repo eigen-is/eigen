@@ -1,7 +1,7 @@
 // The file-action runner performs a row of the shared file action registry for one subject, such as Download, Save to
-// Drive or a convert, and owns the dialogs those rows open, such as a picker, a progress box or what a convert left
-// out. A host such as the file preview or a chip's context menu builds one runner and renders its dialogs once, so a
-// picker outlives the menu that opened it.
+// Drive or a convert, and owns the dialogs those rows open, such as a picker, a progress box or a convert's summary. A
+// host such as the file preview or a chip's context menu builds one runner and renders its dialogs once, so a picker
+// outlives the menu that opened it.
 
 import { openDocument } from '@workspace/lib/api';
 import { useImportContactsFile } from '@workspace/lib/contacts';
@@ -62,7 +62,7 @@ export function useFileActionRunner(
     const [picker, setPicker] = useState<PickerState>({ subjects: [] });
     const [pickerOpen, setPickerOpen] = useState(false);
     const [calendarPickerOpen, setCalendarPickerOpen] = useState(false);
-    // A convert whose file held something that did not come over, which the user reads before the document opens.
+    // A convert with something to say, such as a table left out, which the user reads before the document opens.
     const converted = useDialogValue<ConvertResult & { targetType: ConvertTarget }>();
 
     const openPicker = (subjects: FileSubject[], convert?: PickerState['convert']) => {

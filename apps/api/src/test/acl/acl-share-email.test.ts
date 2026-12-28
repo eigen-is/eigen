@@ -1,7 +1,9 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import type { Notification } from '@workspace/lib/types/notification';
+import { eventLoopTurn } from '../../lib/core';
 import { getHome } from '../../lib/home';
 import { drainHomeDeliveries, pushToHomes } from '../../lib/home/home-relay';
+import * as composers from '../../lib/mailer/mail-composers';
 import { mailing } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
@@ -83,6 +85,40 @@ describe('ACL share email', () => {
             const calls = to(ctx.bob.user.email);
             expect(calls.length).toBe(1);
             expect(calls[0].subject).toContain(ctx.alice.user.name);
+        });
+    });
+
+    test('mails several people one after another once the share is answered, and a failure skips nobody after it', async () => {
+        const [refused, unwritten, last] = ['ada', 'bo', 'cy'].map(
+            (name) => `${name}-${crypto.randomUUID()}@out.example`,
+        );
+        const doc = await createDoc('share-in-turn');
+        await mailing(async ({ spy, sent }) => {
+            const recipients = () => sent().flatMap((mail) => mail.to.map(({ address }) => address));
+            const held = Promise.withResolvers<boolean>();
+            const delivered: string[] = [];
+            spy.mockImplementation(async (mail) => {
+                await eventLoopTurn();
+                return delivered.push(...mail.to.map(({ address }) => address)) > 0;
+            }).mockReturnValueOnce(held.promise);
+            await setAcl(doc.id, {
+                add: [refused, unwritten, last].map((id) => ({ id, read: true, write: false })),
+            });
+            await eventLoopTurn();
+            const whileHeld = recipients();
+            const compose = spyOn(composers, 'composeShareEmail').mockImplementationOnce(() => {
+                throw new Error('no mail');
+            });
+            try {
+                held.resolve(false);
+                await drainHomeDeliveries();
+            } finally {
+                compose.mockRestore();
+            }
+            expect(whileHeld).toEqual([refused]);
+            expect(recipients()).toEqual([refused, last]);
+            // A shutdown waits for the last mail too, as the drain above did.
+            expect(delivered).toEqual([last]);
         });
     });
 

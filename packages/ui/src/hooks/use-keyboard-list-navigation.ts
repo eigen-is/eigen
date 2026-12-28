@@ -3,6 +3,8 @@
 // menu, ⌘A selects every row and Esc clears a selection of two or more. The list spreads the returned handleKeyDown on
 // its focusable container, and the hook keeps the focus there while nothing else holds it and no dialog or menu is open.
 
+import { matchesKeyboardEvent } from '@tanstack/react-hotkeys';
+import { SELECT_ALL_HOTKEY } from '@workspace/lib/constants/hotkeys';
 import type { KeyboardEvent, RefObject } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { isKeyboardContextMenu } from '../components/context-menu/use-context-menu';
@@ -14,9 +16,8 @@ import type { UseListSelectionReturn } from './use-list-selection';
 // stands for the row, so Enter there still opens the row.
 const OWNS_ENTER_AND_SPACE = 'button, input, select, textarea';
 
-// Both props or neither. With both, the parent owns the cursor, such as a list that tracks it by id so it survives a
-// new sort. The hook then moves from cursorIndex, reports each move to onCursorChange, and leaves activeId alone,
-// since the parent decides where the cursor goes when a row opens.
+// With both props the parent owns the cursor, such as a list that tracks it by id so it survives a new sort. The hook
+// then doesn't follow activeId, since the parent decides where the cursor goes when a row opens.
 type LiftedCursorOptions =
     | { cursorIndex: number; onCursorChange: (index: number) => void }
     | { cursorIndex?: undefined; onCursorChange?: undefined };
@@ -37,9 +38,8 @@ type UseKeyboardListNavigationOptions<T> = {
     columns?: number;
     // The list draws only the rows near the view, so a key brings its row in through the list's virtualizer.
     scrollToIndex: (index: number) => void;
-    // Off while another part of the page owns typing, such as mail's inline composer. The list then neither takes the
-    // focus on mount nor takes it back from <body>, so the arrows can't switch conversations under a half-written
-    // reply. On by default.
+    // Off while another part of the page owns typing, such as mail's inline composer, so the arrows can't switch
+    // conversations under a half-written reply.
     reclaimFocus?: boolean;
 } & LiftedCursorOptions;
 
@@ -179,7 +179,7 @@ export function useKeyboardListNavigation<T>({
         const onControl = e.target instanceof Element && e.target.closest(OWNS_ENTER_AND_SPACE) !== null;
         if (onControl && (e.key === 'Enter' || e.key === ' ')) return;
 
-        if (selection && (e.key === 'a' || e.key === 'A') && (e.metaKey || e.ctrlKey)) {
+        if (selection && matchesKeyboardEvent(e.nativeEvent, SELECT_ALL_HOTKEY)) {
             e.preventDefault();
             selection.selectAll();
             return;
@@ -239,9 +239,8 @@ export function useKeyboardListNavigation<T>({
 
             case ' ': {
                 e.preventDefault();
-                // React renders the quick-look overlay before this native event finishes bubbling. The overlay
-                // closes on Space through a hotkey on the document, so without this it would close again on the
-                // same press that opened it.
+                // The quick-look overlay is drawn before this event reaches the document, where a hotkey closes it on
+                // Space, so the press that opened it would close it again.
                 e.stopPropagation();
                 const index = targetIndex();
                 if (index >= 0) {

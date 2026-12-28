@@ -2,6 +2,7 @@
 // beside it stays open until the next one. An Escape with nothing to cancel is left for the column.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { CANVAS_PROPS } from '../../canvas-props';
+import { pointer } from '../../crop-gestures';
 import { installHappyDom } from '../../happy-dom';
 import { renderInDocument } from '../../render-in-document';
 
@@ -111,6 +112,20 @@ test('an Escape that drops back to the select tool is marked as used', async () 
     await render('rectangle', []);
     expect(await pressEscape()).toBe(true);
     expect(toolPicks).toEqual(['select']);
+});
+
+test('the first Escape after a stroke leaves the Draw tool and keeps the stroke selected', async () => {
+    await render('freedraw', []);
+    const canvas = document.querySelector('.touch-none');
+    await pointer('pointerdown', canvas, 10, 10);
+    await pointer('pointermove', canvas, 40, 40);
+    await pointer('pointerup', canvas, 40, 40);
+    const strokes = [...doc.getMap('elements').keys()].filter((id) => id !== 'box');
+    expect(strokes.length).toBe(1);
+    expect(selection).toEqual(strokes);
+    expect(await pressEscape()).toBe(true);
+    expect(toolPicks).toEqual(['select']);
+    expect(selection).toEqual(strokes);
 });
 
 test('an Escape with nothing selected and the select tool on is left alone', async () => {

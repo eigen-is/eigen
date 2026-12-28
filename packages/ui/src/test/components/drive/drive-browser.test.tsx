@@ -404,6 +404,23 @@ test('Cmd+Enter on a folder with nothing picked confirms nothing and opens no fo
     expect(rowNames()).toEqual(['Docs', 'Notes.txt']);
 });
 
+test('with a file picked, an arrow key onto a folder keeps the pick, and Enter there opens the folder', async () => {
+    await openFilePicker();
+    await clickRow('Notes.txt');
+    await pressOnList('ArrowUp');
+    expect(rowNames()).toEqual(['Docs', 'Notes.txt']);
+    await pressOnList('ArrowDown');
+    expect(onSelect.mock.calls).toEqual([]);
+    await pressOnList('ArrowUp');
+    await click(buttonNamed('Select'));
+    expect(onSelect.mock.calls).toEqual([[[notes]]]);
+    await act(async () => reopen());
+    await clickRow('Notes.txt');
+    await pressOnList('ArrowUp');
+    await pressOnList('Enter');
+    expect(rowNames()).toEqual(['Plans']);
+});
+
 test('the file picker opens at the root again after it was closed in another folder', async () => {
     await openFilePicker();
     await click(buttonNamed('Design drive'));

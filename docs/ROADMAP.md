@@ -14,7 +14,7 @@ The first readers of the public repository are self-hosters trying an install. N
 
 ### Nothing typed or uploaded gets lost
 
-- **The zombie media sweep can remove a peer's upload** (S–M): A tab removes every `pending:` placeholder still there after 60 s (`useZombieMediaSweep`), so a peer's slow upload disappears for everyone. ⌘Z after an upload slower than half a second also brings the placeholder back, over an inserted image or in place of the old picture after Replace image, and the next tab that opens the doc then deletes the figure. The fix (owner): Docs, Slides and Vector store the final file name at once, as Sheets does, and the sweep goes.
+- **The zombie media sweep can remove a peer's upload** (S–M): A tab removes every `pending:` placeholder still there after 60 s (`useZombieMediaSweep`), so a peer's slow upload disappears for everyone. In Docs, ⌘Z after an upload slower than half a second also brings the placeholder back, over an image inserted or pasted from another document, or in place of the old picture after Replace image, and the next tab that opens the doc then deletes the figure. The fix (owner): Docs, Slides and Vector store the final file name at once, as Sheets does, and the sweep goes.
 - **E2E multi-user collab test suite** ([proposal](proposals/PROPOSAL_E2E_COLLAB_TESTING.md)) (M): Playwright with several clients at once, in CI. Phase 1 is four Docs tests. Add a test for two people who split the same paragraph at once ([DOCS.md](DOCS.md#two-people-who-split-one-paragraph-at-once-double-its-end)).
 
 ### Polish for the first visitors

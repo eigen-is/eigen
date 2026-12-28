@@ -30,7 +30,7 @@ import {
     QUOTE_LOOK,
     TASK_DONE_LOOK,
 } from '../../../document/looks';
-import type { Lost } from '../../../document/transform/protocol';
+import type { CountedWarningCode, LossCounter } from '../../../document/transform/protocol';
 import type { DrawingTheme } from '../../../ooxml/drawingml';
 import { drawingTheme } from '../../../ooxml/drawingml';
 import { isAlternateContent, W_NS } from '../../../ooxml/ooxml';
@@ -71,6 +71,14 @@ import { readTable } from './tables';
 // in their place.
 export const WRAPPERS = new Set(['customXml', 'ins', 'moveTo', 'smartTag']);
 
+// Word's tracked changes, which the doc takes as accepted.
+const TRACKED_CHANGES = new Map<string, CountedWarningCode>([
+    ['ins', 'insertions-accepted'],
+    ['moveTo', 'insertions-accepted'],
+    ['del', 'deletions-accepted'],
+    ['moveFrom', 'deletions-accepted'],
+]);
+
 // y-tiptap spreads a paragraph's children into one call, which overflows near 500,000; the corpus's most is 274.
 export const MAX_INLINE_NODES = 50_000;
 
@@ -106,23 +114,23 @@ export type Reader = {
     page: PageSetup;
     columnTwips: number;
     columnPx: number;
-    // What the doc can't hold, by kind: SmartArt, whose graphic the schema can't hold, a chart that came in as words, an
-    // earlier section whose page differs from the doc's, a picture a band anchored, which it holds as a block figure,
-    // and what a band drops (a picture behind the text or a VML one, a letterhead or a watermark, a note reference).
-    lost: Lost;
+    // What the doc can't hold, and the tracked changes it takes as accepted, counted by kind.
+    lost: LossCounter['lost'];
     publicOrigin: string | undefined;
 };
 
-// Per part: its relationships, the story it tells (only the body's breaks page, and only the body's pictures float), the
-// tables around it, the table style, the cell's width in px, whether the text sits on a fill the schema drops, the
-// cell fill drawn behind it, whether it is a shape's text, and whether a text box's.
+// Where the walk is. Only the body's breaks page, and only its pictures float.
 export type Scope = {
     part: Part;
     story: 'body' | 'note' | 'band';
+    // How many tables are around it.
     tables: number;
     tableRun?: DocxRunProps;
+    // The cell's width in px.
     room?: number;
+    // On a fill the schema drops.
     onFill?: boolean;
+    // The cell fill drawn behind it.
     fill?: string;
     inShape?: boolean;
     // Inside a text box, whose paragraphs own no spacing and whose pictures draw in line.
@@ -132,7 +140,7 @@ export type Scope = {
 export function createReader(
     pkg: DocxPackage,
     files: MediaFiles,
-    lost: Lost,
+    lost: LossCounter['lost'],
     publicOrigin: string | undefined,
 ): Reader {
     const defaults = wChild(wChild(wChild(pkg.styles, 'docDefaults'), 'rPrDefault'), 'rPr');
@@ -221,9 +229,8 @@ export function readDocument(reader: Reader): JSONContent[] {
     return placeAnchors(buildBlocks(items), reader.normal);
 }
 
-// A header or footer part's blocks, read as the body's are, through the part's own relationships, its lists counting
-// on their own as a band's do in Eigen. A band's last block draws no space after (PAGE_BAND_CLASS), so one the docx sets
-// there isn't kept.
+// A header's or footer's lists count on their own, as a band's do in Eigen, and its last block draws no space after, so
+// one the docx sets there isn't kept.
 export function readBand(reader: Reader, part: Part): JSONContent[] {
     reader.fields.length = 0;
     reader.openToc = undefined;
@@ -256,16 +263,14 @@ function noteElements(pkg: DocxPackage): Map<string, { part: Part; note: XmlElem
     return notes;
 }
 
-// A note's paragraphs, read through its part's own relationships, once per depth however often it is referenced: each
-// copy past the first is charged as the pieces no tag counts are. A note referenced in a note is its text there; one
-// referenced deeper, or from inside itself, is dropped, so the walk nests at most twice and a note's text is the same
-// whichever reference reads it first. Its lists count on their own, as a note's do in Eigen. Undefined for a note the
-// file lacks.
+// A note referenced in a note is its text there. One referenced deeper, or from inside itself, is dropped, so the walk
+// nests at most twice and a note's text is the same whichever reference reads it first.
 export function readNote(reader: Reader, type: 'footnote' | 'endnote', id: string): JSONContent[] | undefined {
     const note = `${type}-${id}`;
     const key = `${note}@${reader.openNotes.length}`;
     const read = reader.notes.get(key);
     if (read) {
+        // Each copy counts against the piece limit, or a small file could name one long note thousands of times.
         reader.pkg.pieces.charge(read.weight);
         return read.content;
     }
@@ -307,6 +312,12 @@ export function storyParagraphs(block: JSONContent): JSONContent[] {
 
 function weightOf(nodes: JSONContent[]): number {
     return nodes.reduce((sum, node) => sum + 1 + (node.marks?.length ?? 0) + weightOf(node.content ?? []), 0);
+}
+
+// Counted by its element, as a note read at two depths meets its changes twice.
+export function countTrackedChange(reader: Reader, element: XmlElement): void {
+    const code = element.ns === W_NS ? TRACKED_CHANGES.get(element.local) : undefined;
+    if (code) reader.lost(code, element);
 }
 
 // flatMap, not a spread push: a body inside one content control can hold more items than a call takes arguments.
@@ -597,9 +608,8 @@ function paragraphItems(
     let numbered = false;
     for (const [index, half] of halves.entries()) {
         if (index > 0) items.push({ kind: 'break' });
-        // A task's heading is a paragraph (assemble.ts), and only the half that takes the task is one. In an italic
-        // node an italic mark is a run Word draws upright, and Google Docs writes the node's own look as direct
-        // formatting.
+        // A task's heading is a paragraph, and only the half that takes the task is one. In an italic node an italic mark
+        // is a run Word draws upright.
         const look = !numbered && task ? {} : roleLook;
         for (const piece of half)
             if (piece.kind === 'node' && piece.italic !== undefined && piece.italic !== !!look.italic)
@@ -701,9 +711,8 @@ function betweenBodyBlocks(scope: Scope): boolean {
     return scope.story === 'body' && scope.tables === 0 && !scope.inShape;
 }
 
-// A heading, a table or the body's end inside a table of contents' result, which holds none, means the file ends the
-// field late or never. What the field held stays its paragraphs, counted as flattened. Left open, the field would hold
-// the next table of contents as one nested in it.
+// Ends a field the file ends late or never, whose paragraphs then stay. Left open, it would hold the next table of
+// contents as one nested in it.
 function abandonToc(reader: Reader, toc = reader.openToc): Item[] {
     if (!toc) return [];
     if (reader.openToc === toc) reader.openToc = undefined;
