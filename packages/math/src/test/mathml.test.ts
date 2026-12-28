@@ -37,6 +37,7 @@ describe('the typed LaTeX rides along as the annotation', () => {
 
     test('no annotation is no LaTeX', () => {
         expect(readMathmlLatex(el(writeMathml(x)))).toBeUndefined();
+        expect(readMathmlLatex(el(writeMathml(x, 'x', 'StarMath 5.0')))).toBeUndefined();
     });
 
     test('the LaTeX reads on its own beside a tree past a bound', () => {

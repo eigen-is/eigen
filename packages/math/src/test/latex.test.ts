@@ -6,6 +6,7 @@ import { LATEX_COMMANDS } from '../latex-commands';
 import { readMathml, readMathmlLatex, writeMathml } from '../mathml';
 import { ACCENTS, LARGE_OPERATORS, naryLimits } from '../notation';
 import { readOmml, writeOmml } from '../omml';
+import { writeStarMath } from '../starmath';
 import type { MathNode, MathRow } from '../tree';
 import { MATH_ENCLOSURES, MATH_LIMITS, MATH_SPACES, MATH_VARIANTS } from '../tree';
 import { canonicalIssue } from './canonical';
@@ -978,7 +979,7 @@ describe('typed LaTeX rides along as the annotation', () => {
         expect(readMathmlLatex(written)).toBe(latex);
     });
 
-    test('the longest LaTeX with the largest tree fits the MathML cap', () => {
+    test('the longest LaTeX with the largest tree fits the MathML cap, and so does its StarMath', () => {
         const units = Math.floor((MATH_LIMITS.size - 1) / 2);
         const largest: MathRow = Array.from({ length: units }, () => ({
             kind: 'enclose',
@@ -987,6 +988,8 @@ describe('typed LaTeX rides along as the annotation', () => {
         }));
         const latex = '"'.repeat(MATH_LIMITS.latexLength);
         expect(writeMathml(largest, latex).length).toBeLessThanOrEqual(MATH_LIMITS.mathmlLength);
+        const starMath = writeStarMath(largest);
+        expect(writeMathml(largest, starMath, 'StarMath 5.0').length).toBeLessThanOrEqual(MATH_LIMITS.mathmlLength);
     });
 });
 

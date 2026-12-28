@@ -159,7 +159,7 @@ Everything `src/index.ts` exports.
 
 - `readMathml(math: MathXmlElement): MathRow`: reads a `math` element into a tree, ignoring any annotation.
 - `readMathmlLatex(math: MathXmlElement): string | undefined`: returns the `application/x-tex` annotation when a `semantics` is the whole equation.
-- `writeMathml(row: MathRow, latex?: string): string`: writes a `math` element, with the LaTeX as an annotation when given.
+- `writeMathml(row: MathRow, annotation?: string, encoding?): string`: writes a `math` element, with the equation in another notation as an annotation when given: LaTeX, or `'StarMath 5.0'` where `encoding` says so.
 - `MATHML_NAMESPACE`: `http://www.w3.org/1998/Math/MathML`.
 
 ### OMML

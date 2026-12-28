@@ -723,11 +723,12 @@ function writeTable(node: Extract<MathNode, { kind: 'table' }>, layout: string):
     return `<mtable${layout}>${rows.join('')}</mtable>`;
 }
 
-export function writeMathml(row: MathRow, latex?: string): string {
+// `annotation` is the same equation in the notation `encoding` names.
+export function writeMathml(row: MathRow, annotation?: string, encoding: typeof TEX | 'StarMath 5.0' = TEX): string {
     const content =
-        latex === undefined
+        annotation === undefined
             ? writeRow(row)
-            : `<semantics>${writeArgument(row)}<annotation encoding="${TEX}">${escapeXml(latex)}</annotation></semantics>`;
+            : `<semantics>${writeArgument(row)}<annotation encoding="${encoding}">${escapeXml(annotation)}</annotation></semantics>`;
     const mathml = checkedXml(`<math xmlns="${MATHML_NAMESPACE}">${content}</math>`);
     if (mathml.length > MATH_LIMITS.mathmlLength) {
         throw new MathError(`An equation's MathML is at most ${MATH_LIMITS.mathmlLength} characters`);

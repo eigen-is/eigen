@@ -174,12 +174,6 @@ function group(row: MathRow): string {
     return BRACED.has(row[0].kind) || /^[^\s~`]+$/.test(text) ? text : `{${text}}`;
 }
 
-// ONLYOFFICE draws a gap after a function name that stands in braces of its own.
-function writeBase(row: MathRow): string {
-    const [node] = row;
-    return row.length === 1 && node.kind === 'identifier' && isFunctionName(node) ? writeToken(node) : group(row);
-}
-
 function scripts(node: { sub?: MathRow; sup?: MathRow }, sub: string, sup: string): string {
     return `${node.sub ? ` ${sub} ${group(node.sub)}` : ''}${node.sup ? ` ${sup} ${group(node.sup)}` : ''}`;
 }
@@ -249,7 +243,7 @@ function writeNode(node: MathNode): string {
             return `{${numerator} ${node.line === 'bar' ? 'over' : 'wideslash'} ${denominator}}`;
         }
         case 'scripts':
-            return writeBase(node.base) + (node.pre ? scripts(node, 'lsub', 'lsup') : scripts(node, '_', '^'));
+            return group(node.base) + (node.pre ? scripts(node, 'lsub', 'lsup') : scripts(node, '_', '^'));
         case 'radical':
             return node.degree ? `nroot ${group(node.degree)} ${group(node.body)}` : `sqrt ${group(node.body)}`;
         case 'nary': {
@@ -261,7 +255,7 @@ function writeNode(node: MathNode): string {
         case 'fenced':
             return writeFenced(node);
         case 'function':
-            return `{${writeBase(node.name)} ${group(node.body)}}`;
+            return `{${group(node.name)} ${group(node.body)}}`;
         case 'accent': {
             const word = ACCENT_WORDS.get(node.accent);
             if (!word) return `${group(node.body)} csup ${quoted(ACCENTS.get(node.accent) ?? node.accent)}`;
@@ -278,7 +272,7 @@ function writeNode(node: MathNode): string {
             // The label of a brace stands beyond it.
             if (node.base.length === 1 && base.kind === 'brace' && base.position === node.position)
                 return writeBrace(base, node.limit);
-            return `${writeBase(node.base)} ${node.position === 'over' ? 'csup' : 'csub'} ${group(node.limit)}`;
+            return `${group(node.base)} ${node.position === 'over' ? 'csup' : 'csub'} ${group(node.limit)}`;
         }
         case 'enclose':
             return writeEnclose(node);

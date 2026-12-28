@@ -151,7 +151,7 @@ describe('writeStarMath', () => {
             'left lbrace x mline x right rbrace left [ x "│" x right ]',
         ],
         ['a fence StarMath has no word for', fenced('⟮', ''), '"⟮" x'],
-        ['a function', [{ kind: 'function', name: letter('sin'), body: sum('x', 'y') }], '{func sin {x + y}}'],
+        ['a function', [{ kind: 'function', name: letter('sin'), body: sum('x', 'y') }], '{{func sin} {x + y}}'],
         [
             'a function with a limit',
             [
@@ -161,7 +161,7 @@ describe('writeStarMath', () => {
                     body: X,
                 },
             ],
-            '{{func lim csub x} x}',
+            '{{{func lim} csub x} x}',
         ],
         [
             'an accent over one letter or more',
