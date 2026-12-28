@@ -5,6 +5,7 @@ import { MIN_TABLE_COLUMN_PX } from '@workspace/lib/docs/eigendoc';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import * as math from '@workspace/math';
+import { CHART_NOT_IMPORTED } from '../../../../lib/charts/file-chart';
 import { CHARS_PER_UNIT } from '../../../../lib/core/budget';
 import { ApiError } from '../../../../lib/core/errors';
 import * as xml from '../../../../lib/core/xml';
@@ -30,7 +31,7 @@ import { MAX_MERGED_ROWS } from '../../../../lib/import/doc/table-grid';
 import { PICTURE_NOT_IMPORTED } from '../../../../lib/import/media';
 import { IMPORT_MESSAGES } from '../../../../lib/import/messages';
 import { C_NS, M_NS, parseOoxml } from '../../../../lib/ooxml/ooxml';
-import { CHART_NOT_IMPORTED, chartCost } from '../../../../lib/ooxml/ooxml-chart';
+import { chartCost } from '../../../../lib/ooxml/ooxml-chart';
 import * as wordml from '../../../../lib/ooxml/wordml';
 import { LIST_LEVELS } from '../../../../lib/ooxml/wordml';
 import {

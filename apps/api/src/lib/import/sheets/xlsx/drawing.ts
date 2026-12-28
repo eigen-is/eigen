@@ -12,6 +12,7 @@ import {
 } from '@workspace/lib/sheets';
 import type { ChartRecord, ImageRecord, SheetContent } from '@workspace/lib/sheets/ops';
 import { generateKeyBetween, normalizeAngle } from '@workspace/lib/vector';
+import type { ChartPartRead } from '../../../charts/file-chart';
 import type { XmlElement } from '../../../core/xml';
 import { hasXmlName, xmlAttr, xmlChild, xmlTrimmedText } from '../../../core/xml';
 import { optional } from '../../../core/xml-package';
@@ -31,7 +32,6 @@ import {
     SML_NS,
     XDR_NS,
 } from '../../../ooxml/ooxml';
-import type { ChartPartRead } from '../../../ooxml/ooxml-chart';
 import { chartCost, chartPart, readChart, readChartPartLook } from '../../../ooxml/ooxml-chart';
 import type { OoxmlPackage, Relationship } from '../../../ooxml/opc';
 import { relTarget } from '../../../ooxml/opc';

@@ -11,6 +11,8 @@ import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import type { ChartSpec } from '@workspace/lib/types/chart';
 import { TRANSPARENT_COLOR } from '@workspace/lib/vector';
+import type { ChartRead } from '../../lib/charts/file-chart';
+import { CHART_NOT_IMPORTED, droppedChart } from '../../lib/charts/file-chart';
 import { ApiError } from '../../lib/core/errors';
 import type { XmlElement } from '../../lib/core/xml';
 import { XmlError } from '../../lib/core/xml';
@@ -18,16 +20,8 @@ import type { DrawingTheme } from '../../lib/ooxml/drawingml';
 import { IDENTITY_COLOR_MAP } from '../../lib/ooxml/drawingml';
 import * as ooxml from '../../lib/ooxml/ooxml';
 import { A_NS, C_NS, EMU_PER_PX, MC_NS, parseOoxml } from '../../lib/ooxml/ooxml';
-import type { ChartHost, ChartRead } from '../../lib/ooxml/ooxml-chart';
-import {
-    CHART_CONTENT_TYPE,
-    CHART_NOT_IMPORTED,
-    chartCost,
-    chartPart,
-    droppedChart,
-    readChart,
-    readChartPartLook,
-} from '../../lib/ooxml/ooxml-chart';
+import type { ChartHost } from '../../lib/ooxml/ooxml-chart';
+import { CHART_CONTENT_TYPE, chartCost, chartPart, readChart, readChartPartLook } from '../../lib/ooxml/ooxml-chart';
 import type { Relationship } from '../../lib/ooxml/opc';
 import { present } from '../wait-test-helpers';
 

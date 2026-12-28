@@ -6,6 +6,7 @@
 import { truncateText } from '@workspace/lib/validation';
 import type { Box, NewVectorElement, Point } from '@workspace/lib/vector';
 import { isBordered, normalizeAngle, pointsBounds, serializeCrop, TRANSPARENT_COLOR } from '@workspace/lib/vector';
+import { CHART_NOT_IMPORTED } from '../../../charts/file-chart';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
 import { xmlElements } from '../../../core/xml';
@@ -15,7 +16,6 @@ import { placedBox, placedPoint, readArrowhead, readClip } from '../../../odf/dr
 import type { OdfName } from '../../../odf/odf';
 import { odfAttr, odfChild, odfChildren, odfLongAttr, odfName, readLength, readShare } from '../../../odf/odf';
 import type { OdfStyles, StyleChain } from '../../../odf/styles';
-import { CHART_NOT_IMPORTED } from '../../../ooxml/ooxml-chart';
 import { PICTURE_NOT_IMPORTED, PICTURE_TYPES } from '../../media';
 import { IMPORT_MESSAGES } from '../../messages';
 import { odfMediaPart } from '../../odf-media';

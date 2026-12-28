@@ -8,13 +8,13 @@ import path from 'node:path';
 import { readChartSpec } from '@workspace/lib/charts';
 import type { ChartSpec } from '@workspace/lib/types/chart';
 import { isChartSpecPartKey } from '@workspace/lib/types/chart';
+import { CHART_NOT_IMPORTED, KIND_NOT_IMPORTED } from '../lib/charts/file-chart';
 import { peakRss } from '../lib/document/transform/peak-rss';
 import type { ExportMedia, TransformWarning } from '../lib/document/transform/protocol';
 import { toTransferableBuffer } from '../lib/document/transform/protocol';
 import { TRANSFORM_LIMITS } from '../lib/document/transform/runner';
 import type { OfficeMedia } from '../lib/export/export-image';
 import type { ImportedMedia } from '../lib/import/media';
-import { CHART_NOT_IMPORTED, KIND_NOT_IMPORTED } from '../lib/ooxml/ooxml-chart';
 
 export const MB = 1024 * 1024;
 
