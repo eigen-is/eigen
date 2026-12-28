@@ -1,4 +1,5 @@
 import { afterAll, afterEach, expect, spyOn, test } from 'bun:test';
+import { SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
 import type { CellContent, Op } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import type { Hooks } from '../../../state';
@@ -345,6 +346,22 @@ test.each<[string, Op, [row: number, column: number]]>([
     await grid.enter(CELL_EDITOR);
     const sheet = grid.book().sheet('s1');
     expect([sheet?.value(...to), sheet?.value(to[0] + 1, to[1])]).toEqual(['mine', 'theirs']);
+});
+
+test("the editor is drawn over the row a peer's sort took its cell to, past the rows laid out", async () => {
+    const grid = await mount();
+    // The sheet opened empty, on a hundred rows.
+    const names = Array.from({ length: 200 }, (_, row): [number, number, { v: string }] => [
+        row,
+        3,
+        { v: `name ${row}` },
+    ]);
+    await grid.type(CELL_EDITOR, 'mine');
+    const order = [...names.keys()].reverse();
+    const sort: Op = { kind: 'reorder', sheet: 's1', rect: [0, 3, 199, 3], rows: true, order };
+    await grid.peers({ kind: 'input', sheet: 's1', cells: names }, sort);
+    const [selection] = grid.context().selections ?? [];
+    expect([selection?.row, selection?.top]).toEqual([[195, 195], 195 * SHEET_DEFAULT_ROW_HEIGHT]);
 });
 
 test('Delete clears the selected cell where a row a peer inserted moved it', async () => {

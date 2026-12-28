@@ -87,8 +87,8 @@ export function changeSheet(ctx: Context, id: string): void {
     layOut(ctx);
 }
 
-// A drag of cells, a fill, a line resize and an open list write the cells they began on, where other cells may stand now,
-// so they end. The release of the mouse still takes the preview away.
+// A drag of cells, a fill, a line resize and an open list write the cells they began on, where other cells may stand
+// now, so they end. The release of the mouse still takes the preview away.
 export function endCellDrags(ctx: Context): void {
     ctx.cellSelectMoving = false;
     ctx.cellSelectExtending = false;

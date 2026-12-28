@@ -64,8 +64,8 @@ export function handleOverlayMouseUp(
     fxInput: HTMLDivElement | null,
 ) {
     const { viewX, viewY, width, height } = sheetPoint(ctx, e, cellArea);
-    // Lines that move under a drag of cells or a fill, or another sheet on screen, end it before the release, so both ends run on every release, to
-    // take the preview away.
+    // A peer's row or a deleted sheet can end a drag of cells or a fill before the release, so both ends run on every
+    // release, to take the preview away.
     onCellsMoveEnd(ctx, apply, globalCache, e, cellArea, container);
     if (ctx.picker.picking) {
         if (document.activeElement?.id === 'sheet-functionbox-cell') {

@@ -11,7 +11,7 @@ import type { MovedCells } from '../../engine/book/log';
 import { LineMap } from '../../engine/book/record-lines';
 import type { Context } from '../context';
 import type { Selection, TakenCells, TakenRange } from '../types';
-import { endCellDrags } from '../view';
+import { endCellDrags, reachView } from '../view';
 import { cellSelection, focusOf } from './selection';
 
 // Where the lines `first` to `last` of one axis stand now, or null when none is left.
@@ -78,6 +78,7 @@ export function followLines(ctx: Context, moved: MovedCells, asked: readonly Op[
             ctx.editingCellPosition = [cell.row, cell.column];
             // A sort or a cut-paste takes the cell away from the selection, where its editor is drawn.
             if (held(true, row, row)?.[0] !== cell.row || held(false, column, column)?.[0] !== cell.column) {
+                reachView(ctx, cell.row, cell.column);
                 ctx.selections = [cellSelection(ctx, cell.row, cell.column)];
             }
         }
