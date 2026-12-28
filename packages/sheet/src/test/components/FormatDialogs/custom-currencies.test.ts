@@ -13,6 +13,7 @@ installHappyDom();
 const { act, createElement } = await import('react');
 const { pickableByKeyboard, presetRow, renderSheetDialog, sheetDialogForm } = await import('../sheet-dialog');
 const { CustomCurrencies } = await import('../../../components/FormatDialogs/CustomCurrencies');
+const { CURRENCIES } = await import('../../../state');
 type SheetsContext = import('../../state/factories/context').SheetsContext;
 
 // The number format the last batch written set.
@@ -25,6 +26,9 @@ const SYMBOL = 'Currency symbol';
 
 const rowNames = () =>
     [...document.querySelectorAll('[role="dialog"] .eigen-list-item')].map((row) => row.firstChild?.textContent);
+
+// The sample a currency row shows beside its name: 1000.12 in that currency's format.
+const rowSample = (name: string) => presetRow(name)?.lastChild?.textContent;
 
 // A1 selected, holding a number.
 const A1_NUMBER = {
@@ -83,6 +87,19 @@ test('typing filters the list, and a currency picked by mouse or keyboard takes 
     expect(dialog.field(SYMBOL).value).toBe('kr');
     await dialog.click('Apply');
     expect(written(dialog.applied())).toBe('#,##0.00"kr"');
+});
+
+// A question mark in a symbol is what a lost character leaves behind, and the cell would show it as typed.
+test('no currency in the list has a question mark in its symbol', () => {
+    expect(CURRENCIES.filter((currency) => currency.value.includes('?')).map((currency) => currency.name)).toEqual([]);
+});
+
+test('the list shows a currency with its own symbol, before or after the number', async () => {
+    await openCurrencies();
+    expect(rowSample('Thai Baht')).toBe('฿1,000.12');
+    expect(rowSample('Polish Zloty')).toBe('1,000.12zł');
+    // The mark in soʻm is the letter U+02BB, not a quote character.
+    expect(rowSample('Uzbekistan som')).toBe('so\u02BBm1,000.12');
 });
 
 test('with no symbol, Enter says so under the field and keeps the dialog open', async () => {
