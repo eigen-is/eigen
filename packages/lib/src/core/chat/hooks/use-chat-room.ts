@@ -1,8 +1,9 @@
 // Everything a chat room view needs, in one hook: the messages in order, the members, the attachments waiting to be
 // sent, the search for the message a file came with, and the send handler, which also runs slash commands such as /help
 // or /invite. Such a command leaves the attachments waiting, and a send that fails takes its files back out of the
-// chat. A whisper or an emote goes out as the box wrote it, its person a mention token, and the server parses it. A chat
-// file and a comment thread on a document both render through it, each keyed by the chat's id, as its state is one room's.
+// chat. A typed whisper or an emote goes out as the box wrote it, its person a mention token, and the server parses it.
+// A /reply goes to whoever last whispered to the viewer. A chat file and a comment thread on a document both render
+// through it, each keyed by the chat's id, as its state is one room's.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';

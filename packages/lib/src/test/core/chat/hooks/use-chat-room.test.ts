@@ -1,12 +1,13 @@
 // A send clears the drive attachments waiting beside the composer at once. Pinned here: a post that fails puts them
 // back and still rejects, so the composer restores its own text, and a post that succeeds leaves them gone. A send that
-// fails also deletes, without a word, the files it put in the room, however late one of them landed. A local
-// command, such as /help, posts and uploads nothing, leaves them waiting and tells the composer to keep its files. A
-// file picked from Drive is copied into the room only by the send, so one removed again never gets there. The
-// composer can't send until the room's media folder is known, so no staged file is ever skipped. A whisper or an emote
-// goes out as the text the box wrote, its person a mention token, for the server to parse. The message a file came with
-// is looked for page by page, and a search nobody waits for any more stops and stays silent. A deleted message leaves
-// the room by a reload, so a scroll up never cancels one. A comment thread loads its older replies by itself.
+// fails also deletes, without a word, the files it put in the room, however late one of them landed. A local command,
+// such as /help, posts and uploads nothing, leaves them waiting and tells the composer to keep its files. A file picked
+// from Drive is copied into the room only by the send, so one removed again never gets there. The composer can't send
+// until the room's media folder is known, so no staged file is ever skipped. A typed whisper or an emote goes out as
+// the text the box wrote, its person a mention token, for the server to parse. A /reply goes to whoever last whispered
+// to the viewer. The message a file came with is looked for page by page, and a search nobody waits for any more stops
+// and stays silent. A deleted message leaves the room by a reload, so a scroll up never cancels one. A comment thread
+// loads its older replies by itself.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import type { ChatMessage } from '../../../../types/chat';
