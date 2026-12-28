@@ -81,11 +81,15 @@ Verified, bounded, cheap to fix on the next touch.
 
 - **A list pasted at the end of a paragraph merges its first item into it** (S): Pasting `<ol><li>one</li><li>two</li></ol>` at the end of a paragraph joins "one" onto it, autolinked across the join, and leaves a one-item list. ProseMirror fits the open slice into the paragraph; `EigenLink`'s autolink reads the join as a domain. Compare with Google Docs before changing it.
 
+- **A table in a quote is upright and dark in a docx** (S): The editor draws its cells in the quote's gray italic, and the writer starts a cell as a flow of its own (`cellXml`, `export/doc/docx/tables.ts`). Written directly, that look would come back as marks, as the reader reads a cell before it knows the table's quote (`blockDepth`, `import/doc/docx/assemble.ts`), so the reader has to strip it there.
+
+- **A wrapped image alone in a quote's paragraph leaves the quote through a docx** (S): After an export and an import the paragraph stands outside the quote and splits it in two.
+
 - **The doc docx runs a table of many columns off the page** (XS): `laidOutColumns` (`export/doc/table-grid.ts`) floors columns at `MIN_TABLE_COLUMN_PX` (25 px), so a table of more than 25 columns on A4 writes a grid wider than the page, and so does the odt. The PDF fits at a 1 px floor ([EXPORT.md](EXPORT.md#a-table-wider-than-the-text-column-prints-fitted-to-it)); the docx could take the same.
 
 - **Prosemirror-tables' `findWidth` is quadratic in rows once a table has a rowspan** (S): `findWidth`, under every `TableMap`, rescans every earlier row after a rowspan: 49,000 one-cell rows took 27 s in `asOpened`, and the editor pays it on every rebuild. The docx reader splits a merged table every `MAX_MERGED_ROWS` (2,000) rows (`import/doc/table-grid.ts`), but a table grown in the editor is unbounded. Filed upstream as [prosemirror-tables#347](https://github.com/ProseMirror/prosemirror-tables/issues/347); the split stays until a release fixes it.
 
-- **A link's right-click rows miss two places** (S): A right-click on a link opens its Open, Copy, Edit and Remove rows only in body text (`selectPressedLink`, `apps/docs/src/components/docs/link-menu-sections.tsx`). In a table cell the table menu wins, and in a header, footer or open note the browser's menu shows. Spread `linkMenuSections` into the table menu, and wire the bands' and the story's editors.
+- **A link's right-click rows miss two places** (S): A right-click on a link opens its Open, Copy, Edit and Remove rows only in body text (`selectPressedLink`, `apps/docs/src/components/docs/link-menu-sections.tsx`). In a table cell the table menu wins, and in a header, footer or open note the browser's menu shows. A click there does show the link card, with the same four. Spread `linkMenuSections` into the table menu, and wire the bands' and the story's editors.
 
 ## After 1.0
 

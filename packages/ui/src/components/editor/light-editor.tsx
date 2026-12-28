@@ -33,6 +33,9 @@ type LightEditorProps = {
     proseStyle?: boolean;
     // A minimum height goes here: the editor fills this box, and the shared .tiptap style overrides one of its own.
     containerClassName?: string;
+    // An editor in a scaled layer draws its floating toolbar in here, not beside its text. Read once, when the editor
+    // mounts.
+    toolbarParent?: HTMLElement;
     // Read once, when the editor mounts.
     taskList?: boolean;
     // Inside a form, Mod+Enter adds no line break, so the form's submit shortcut gets the key. Read once, when the editor
@@ -54,10 +57,12 @@ export function LightEditor({
     editable = true,
     proseStyle = true,
     containerClassName = 'relative flex flex-col h-full',
+    toolbarParent,
     taskList = false,
     submitOnModEnter = false,
     leaveQuoteOnEnter = false,
 }: LightEditorProps) {
+    const menu = useRef<HTMLDivElement>(null);
     const editor = useEditor({
         extensions: [
             StarterKit.configure({
@@ -98,6 +103,12 @@ export function LightEditor({
             onChange?.(trimEmptyEdges(e.getHTML()));
             onChangeText?.(lightEditorText(e.state.doc));
         },
+        // Tiptap keeps the toolbar through the first blur after a press on it, though our buttons leave the focus in the
+        // text, and while the focus is anywhere in its parent.
+        onBlur: ({ editor: e, event }) => {
+            if (event.relatedTarget instanceof Node && menu.current?.contains(event.relatedTarget)) return;
+            e.commands.setMeta(LIGHT_EDITOR_BUBBLE_MENU, 'hide');
+        },
     });
 
     const readyFiredRef = useRef(false);
@@ -110,7 +121,13 @@ export function LightEditor({
 
     return (
         <div className={containerClassName}>
-            <BubbleMenu editor={editor} pluginKey={LIGHT_EDITOR_BUBBLE_MENU}>
+            <BubbleMenu
+                ref={menu}
+                editor={editor}
+                pluginKey={LIGHT_EDITOR_BUBBLE_MENU}
+                appendTo={toolbarParent}
+                className={toolbarParent && 'z-50'}
+            >
                 <LightEditorToolbar editor={editor} taskList={taskList} />
             </BubbleMenu>
             <EditorContent editor={editor} className="flex-1 flex flex-col [&>.tiptap]:flex-1" />

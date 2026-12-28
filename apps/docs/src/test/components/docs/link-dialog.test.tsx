@@ -2,7 +2,7 @@
 // formatting; at a bare caret Display text is typed and inserted as the link. Apply refuses an address a browser can't
 // open, as the sheet's does, and leaves the caret after the link. On a link the dialog edits that link whole, and
 // every way out hands the focus back to the editor. A link's right-click rows open, copy, edit and remove it.
-import { afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { menuRows, renderOpenMenu } from '@workspace/ui/test/menu-rows';
@@ -13,11 +13,10 @@ installHappyDom();
 
 const { act, createElement, useEffect } = await import('react');
 const { Editor } = await import('@tiptap/react');
-const { getDocExtensions } = await import('@workspace/lib/docs/eigendoc');
+const { getDocExtensions, openLink } = await import('@workspace/lib/docs/eigendoc');
 const { MenuSections } = await import('@workspace/ui/components/context-menu');
-const { linkDialogTarget } = await import('../../../components/docs/link-at');
 const { LinkDialog } = await import('../../../components/docs/link-dialog');
-const { useLinkDialog } = await import('../../../components/docs/hooks/use-link-dialog');
+const { linkDialogTarget, useLinkDialog } = await import('../../../components/docs/hooks/use-link-dialog');
 const { linkMenuSections } = await import('../../../components/docs/link-menu-sections');
 const { keepEditorFocus } = await import('../../../components/docs/editor-toolbar');
 
@@ -181,6 +180,23 @@ test('on a link the dialog edits that link whole, and its formatting stays', asy
 });
 
 // The address it opens with is its link's, though the selection starts before that link.
+test('a link into this Eigen, stored as a path, opens as one, and Apply keeps it', async () => {
+    const opened = spyOn(window, 'open').mockReturnValue(null);
+    openLink('/drive/file?id=1');
+    expect(opened.mock.calls).toEqual([['/drive/file?id=1', '_blank', 'noopener,noreferrer']]);
+    opened.mockRestore();
+    editor.commands.setContent({
+        type: 'doc',
+        content: [
+            { type: 'paragraph', content: [{ type: 'text', text: 'the file', marks: [link('/drive/file?id=1')] }] },
+        ],
+    });
+    editor.commands.setTextSelection(3);
+    await openDialog();
+    await click('Apply');
+    expect(runs()).toEqual([['the file', ['/drive/file?id=1']]]);
+});
+
 test('a selection wider than its link takes the new address on all of it', async () => {
     editor.commands.setContent(LINKED);
     editor.commands.setTextSelection({ from: 1, to: 13 });

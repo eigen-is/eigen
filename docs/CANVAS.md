@@ -230,6 +230,10 @@ Enter does what a double-click on the element does, so it also opens an arrow's 
 
 During a text session the canvas keymap is disabled, because its undo and redo run in text fields too, so ⌘Z would undo on the canvas as well as in the text editor. It is off while the focus sits in the comments column too, which has no focus trap, so Delete there or ⌘Z in a reply box leaves the canvas alone. The viewport freezes so the editor stays on its element.
 
+The floating toolbar of a selection is drawn at the end of the page (`toolbarParent` of `LightEditor`), not in the element's layer, whose scale and rotation would draw it small and turned. React still sends its events through the text box, so a press on it keeps the session. Tiptap keeps a toolbar while the focus is anywhere in its parent, here the whole page, and through the first blur after a press on it, so `LightEditor` hides it itself once the focus leaves the text for anything but the toolbar.
+
+Accepted: Tab goes from a slide's or drawing's text to the page's next control and never into the toolbar, which comes last on the page. Bold, italic, the lists and quote have shortcuts; a link there needs the mouse. Reopen if a keyboard user asks for it.
+
 Outside a text editor the canvas cancels every `dragstart`. With text selected over the scene, Safari drags that selection from a press anywhere on the canvas, and Chrome from selectable text; the page then gets no pointerup, so the shape never moves and the text shows as a ghost image.
 
 A text box's height only grows (`textBoxFitHeight`): the stored height is the user's minimum, and the room below the text is what vertical alignment uses. The layer measures its own text, so every change re-fits in one place. A font slice that loads late re-wraps the text without a change to the element, so the fit also watches the text's blocks: the body itself is pinned to the box, and its size never changes on a reflow. Every client measures the same box and only a shortfall of 1 px or more is written, so concurrent writers converge instead of echoing. The typing user's fit is tracked, so ⌘Z takes back the text and the growth together.

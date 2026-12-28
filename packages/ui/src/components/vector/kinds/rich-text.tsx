@@ -88,6 +88,8 @@ export function RichTextInPlaceEditor({ element, onChange, onExit }: InPlaceEdit
                 // measure one height.
                 className={`${RICH_TEXT_CLASS} break-words`}
                 containerClassName="relative flex flex-col w-full"
+                // The layer's scale and rotation would draw it small and turned.
+                toolbarParent={document.body}
                 onReady={({ editor }) => {
                     editorRef.current = editor;
                     editor.chain().focus('end').run();

@@ -31,7 +31,7 @@ import { useFace } from './fonts';
 import type { Context, Package } from './package';
 import type { Block, Inset, Paragraph } from './paragraphs';
 import { indentOf, paragraphXml, quoteBar, styleSpacing } from './paragraphs';
-import { textXml } from './runs';
+import { rPrXml, textXml, withQuoteLook } from './runs';
 import { TABLE_BORDER_SIDES } from './tables';
 
 // One image file per media name, and one relationship per part that shows it; an SVG's PNG is its blip, the SVG its
@@ -66,8 +66,11 @@ export function figureOf(node: JSONContent, context: Context): Block[] {
     const { layout, alignment, caption } = readFigureAttrs(node.attrs ?? {});
     const side = layout === 'wrap-left' ? 'left' : layout === 'wrap-right' ? 'right' : undefined;
     const jc = side ? 'center' : (alignment ?? 'center');
-    const captionRuns = caption ? textXml(caption) : '';
-    if (captionRuns) useFace(context.pkg, {}, 'Caption');
+    const captionText = caption ? textXml(caption) : '';
+    const captionLook = withQuoteLook({}, context, 'Caption');
+    const captionRPr = rPrXml(captionLook);
+    const captionRuns = captionText && `<w:r>${captionRPr && `<w:rPr>${captionRPr}</w:rPr>`}${captionText}</w:r>`;
+    if (captionRuns) useFace(context.pkg, captionLook, 'Caption');
     const { top, bottom } = FIGURE_MARGIN;
     const captionBefore = styleSpacing(context.pkg.styles, 'Caption', 'before');
     const captionParagraph = (before: number, inset: Inset): Paragraph => ({
@@ -78,7 +81,7 @@ export function figureOf(node: JSONContent, context: Context): Block[] {
             ind: indentOf('Caption', context),
             jc,
         },
-        runs: `<w:r>${captionRuns}</w:r>`,
+        runs: captionRuns,
         inset,
     });
     const columnPx = Math.floor((context.column - context.indent) / TWIPS_PER_PX);
@@ -127,7 +130,7 @@ export function figureOf(node: JSONContent, context: Context): Block[] {
                     spacing: { before: captionBefore, after: 0 },
                     jc: 'center',
                 },
-                runs: `<w:r>${captionRuns}</w:r>`,
+                runs: captionRuns,
             }),
     ].join('');
     // Unsplit, or Google Docs moves the caption to the next page.

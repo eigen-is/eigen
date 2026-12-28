@@ -3,7 +3,7 @@
 // its formatting, so its box only shows it. The editor component draws it, and useLinkDialog says what it is about and
 // writes the link.
 
-import { webLinkHref } from '@workspace/lib/validation';
+import { linkHref } from '@workspace/lib/docs/eigendoc';
 import type { DialogProps } from '@workspace/ui/components/form-dialog';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { LinkAddressField, LinkTextField } from '@workspace/ui/components/link-fields';
@@ -36,13 +36,13 @@ export function LinkDialog({ open, onOpenChange, onCloseAutoFocus, ...link }: Li
 function LinkForm({ href, atCaret, text: initialText, onApply }: LinkFormProps) {
     const [text, setText] = useState(initialText);
     const [address, setAddress] = useState(href);
-    const linkHref = webLinkHref(address);
+    const stored = linkHref(address);
 
     return (
         <FormDialogForm
             submitLabel="Apply"
             changed={text !== initialText || address !== href}
-            onSubmit={() => (linkHref == null ? false : onApply(linkHref, text))}
+            onSubmit={() => (stored == null ? false : onApply(stored, text))}
         >
             <LinkTextField value={text} onValueChange={setText} disabled={!atCaret} />
             <LinkAddressField value={address} onValueChange={setAddress} />
