@@ -29,8 +29,9 @@ export function codeHighlighter(): CodeHighlighter {
     return (language, code) => {
         if (language && lowlight.registered(language)) return lowlight.highlight(language, code);
         autoSpent += code.length;
-        if (autoSpent > MAX_AUTO_HIGHLIGHT) return { type: 'root', children: [{ type: 'text', value: code }] };
-        return lowlight.highlightAuto(code);
+        const guessed = autoSpent > MAX_AUTO_HIGHLIGHT ? undefined : lowlight.highlightAuto(code);
+        // Code that looks like no language, such as a shell command, comes back as an empty tree.
+        return guessed?.children.length ? guessed : { type: 'root', children: [{ type: 'text', value: code }] };
     };
 }
 
