@@ -2,7 +2,7 @@
 // crop cuts off, and the fill, the line and the arrowheads a graphic style draws with. A length is in points and
 // everything else in Eigen's own terms. What a slide, a page or a sheet makes of a drawing is up to its format.
 
-import type { Arrowhead, Box, ImageCrop, StrokeStyle } from '@workspace/lib/vector';
+import type { Arrowhead, Box, ImageCrop, Point, StrokeStyle } from '@workspace/lib/vector';
 import { normalizeAngle } from '@workspace/lib/vector';
 import { escapeXml } from '@workspace/lib/xml';
 import type { XmlElement } from '../core/xml';
@@ -11,7 +11,6 @@ import { colorAndOpacity, odfAttr, percentOf, pt, readColor, readLength, readSha
 import type { StylePool } from './style-pool';
 import type { OdfStyles, StyleChain } from './styles';
 
-type Point = { x: number; y: number };
 type Size = { width: number; height: number };
 
 // x' = a·x + c·y + e, y' = b·x + d·y + f, with y pointing down.

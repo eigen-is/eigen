@@ -9,7 +9,7 @@ import {
 import type { Budget } from '../../../lib/core/budget';
 import { budget } from '../../../lib/core/budget';
 import type { DrawnPath, GeometryPath, Subpath } from '../../../lib/import/slides/geometry';
-import { closedPath, geometriesOf, inBox, MAX_SHAPE_PATHS } from '../../../lib/import/slides/geometry';
+import { closedPath, geometriesOf, MAX_SHAPE_PATHS, unitBox } from '../../../lib/import/slides/geometry';
 
 // A shape's subpaths, spelled as a path in its unit box → what the canvas path elements store.
 
@@ -59,7 +59,8 @@ test.each([
     ['far below the box is the least the canvas keeps', -1e9, 300, PATH_COORD_MIN],
     ['far above it is the most', 1e9, 300, PATH_COORD_MAX],
 ])('a coordinate in its box: %s', (_, value, extent, expected) => {
-    expect(inBox(value, extent)).toBe(expected);
+    const boxed = unitBox({ x: 0, y: 0, width: extent, height: extent });
+    expect(boxed({ x: value, y: value })).toEqual({ x: expected, y: expected });
 });
 
 describe('the paths of a shape', () => {

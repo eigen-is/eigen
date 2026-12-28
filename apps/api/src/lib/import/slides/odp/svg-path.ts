@@ -2,11 +2,11 @@
 // subpaths they draw. LibreOffice writes its lines and curves relative to the last point, in every short form SVG has.
 // It writes no arc, so an arc reads as the line between its ends.
 
-import { round4 } from '@workspace/lib/vector';
+import type { Point } from '@workspace/lib/vector';
 import type { XmlElement } from '../../../core/xml';
 import { odfAttr, odfWork } from '../../../odf/odf';
-import type { GeometryPath, Point, Subpath } from '../geometry';
-import { geometriesOf, inBox, subpathPen } from '../geometry';
+import type { GeometryPath, Subpath } from '../geometry';
+import { geometriesOf, subpathPen, unitBox } from '../geometry';
 
 // How many values a command takes, over and over until the next command.
 const VALUES: Record<string, number> = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7 };
@@ -68,11 +68,7 @@ export function svgGeometry(shape: XmlElement, mirrored: boolean): GeometryPath[
     const [left = 0, top = 0, width = 0, height = 0] = (odfAttr(shape, 'svg:viewBox') ?? '')
         .split(/[\s,]+/)
         .map(Number);
-    const boxed = (p: Point): Point => {
-        const x = inBox(p.x - left, width);
-        return { x: mirrored ? round4(1 - x) : x, y: inBox(p.y - top, height) };
-    };
-    const subpaths = svgSubpaths(path, boxed);
+    const subpaths = svgSubpaths(path, unitBox({ x: left, y: top, width, height }, mirrored));
     const filled = subpaths.every((subpath) => subpath.closed);
     return geometriesOf([{ filled, stroked: true, subpaths }], odfWork);
 }
