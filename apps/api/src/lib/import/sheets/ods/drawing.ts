@@ -8,7 +8,7 @@ import { generateKeyBetween, normalizeAngle, round4 } from '@workspace/lib/vecto
 import type { XmlElement } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
 import type { Placed } from '../../../odf/drawing';
-import { placedBox, readFill, readPictureLook, readStroke } from '../../../odf/drawing';
+import { graphic, placedBox, readFill, readPictureLook, readStroke } from '../../../odf/drawing';
 import { odfAttr, odfChild, odfChildren, odfElements, odfName, odfText, odfWork } from '../../../odf/odf';
 import type { ChartSource } from '../../../odf/odf-chart';
 import { readOdfChart } from '../../../odf/odf-chart';
@@ -83,7 +83,7 @@ function isSeen(shape: XmlElement, styles: OdfStyles): boolean {
     if (holdsText(shape)) return true;
     const chain = styles.chain('graphic', odfAttr(shape, 'draw:style-name'));
     const paint = odfName(shape) === 'draw:frame' ? 'none' : 'solid';
-    const fill = readFill((...names) => chain.property('style:graphic-properties', ...names), styles);
+    const fill = readFill((...names) => graphic(chain, ...names), styles);
     return (fill.kind ?? paint) !== 'none' || readStroke(chain, styles, paint) !== undefined;
 }
 
