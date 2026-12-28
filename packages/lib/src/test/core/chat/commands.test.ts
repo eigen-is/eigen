@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { getLocalCommand, parseCommand } from '../../../core/chat/commands';
+import { getLocalCommand, isCommand, isUnknownCommand, parseCommand } from '../../../core/chat/commands';
 import type { Reference } from '../../../types/owner';
 import { parseReference } from '../../../types/owner';
 import { formatMention } from '../../../validation';
@@ -34,6 +34,14 @@ test('plain text is no command, and an unknown word is an error on both sides', 
     expect(getLocalCommand('hello')).toBeNull();
     expect(parseCommand('/nonsense').kind).toBe('error');
     expect(getLocalCommand('/nonsense')?.kind).toBe('error');
+});
+
+test('text that starts with a slash is a command on both sides, whatever whitespace is before it', () => {
+    for (const before of ['', ' ', '\n', '\t ', '\u00a0']) expect(isCommand(`${before}/whisper`)).toBe(true);
+    for (const plain of ['', ' ', 'and/or', 'see /help']) expect(isCommand(plain)).toBe(false);
+    expect(getLocalCommand(' \n/help')).toEqual({ kind: 'help' });
+    expect(isUnknownCommand(' \n/nonsense')).toBe(true);
+    expect(parseCommand(` \n/whisper ${anna} hi`)).toEqual({ kind: 'whisper', target: ANNA, content: 'hi' });
 });
 
 test('a command word in capitals reads as the command', () => {

@@ -196,6 +196,25 @@ test('a post that fails puts the drive attachments back, rejects, and toasts onc
     await unmount();
 });
 
+test("an edit the server refuses rejects, and the toast says the server's words", async () => {
+    const words = "An edited message can't start with a slash. Send a command as a new message.";
+    globalThis.fetch = Object.assign(async () => new Response(words, { status: 400 }), {
+        preconnect: realFetch.preconnect,
+    });
+    const { room, unmount } = await renderRoom();
+    let rejected = false;
+    await act(async () => {
+        await room()
+            .handleEditMessage('message-1', '/whisper secret')
+            .catch(() => {
+                rejected = true;
+            });
+    });
+    expect(rejected).toBe(true);
+    expect(toasts).toEqual([words]);
+    await unmount();
+});
+
 test('messages and files that fail to load hand on why, and files that did load do not', async () => {
     answerPostsWith(200, { message: 'Server busy' });
     const { room, queryClient, unmount } = await renderRoom();

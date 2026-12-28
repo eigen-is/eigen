@@ -152,7 +152,7 @@ test('Edit from the menu keeps the focus in the edit box', async () => {
                     roomMembers: [],
                     editingMessageId: editing,
                     onEditMessage: setEditing,
-                    onSaveEdit: () => setEditing(null),
+                    onSaveEdit: async () => setEditing(null),
                     onCancelEdit: () => setEditing(null),
                     onDeleteMessage: () => {},
                 }),
@@ -205,7 +205,7 @@ async function mountEditing(message: ChatMessage, wrap = (list: ReturnType<typeo
                     roomMembers,
                     editingMessageId: editing,
                     onEditMessage: setEditing,
-                    onSaveEdit: (_id: string, content: string) => {
+                    onSaveEdit: async (_id: string, content: string) => {
                         saved.push(content);
                         setEditing(null);
                     },
@@ -354,7 +354,7 @@ test('a message being edited shows no Edit and Delete bar, and the others still 
                 editingMessageId: MINE.id,
                 onEditMessage: () => {},
                 onDeleteMessage: () => {},
-                onSaveEdit: () => {},
+                onSaveEdit: async () => {},
                 onCancelEdit: () => {},
             }),
         ),

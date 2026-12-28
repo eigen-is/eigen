@@ -42,6 +42,8 @@ A document container has a `chat/` folder, and every `.eigenchat` in it is the t
 
 Commands the server stores as messages are the built-in emotes, `/me` and `/whisper` (alias `/tell`). `parseCommand` (`packages/lib/src/core/chat/commands.ts`) turns them into an `emote` or `whisper` row. `/help`, `/inspect` (`/look`, `/finger`), `/whoami`, `/invite` and `/reply` run in the browser (`getLocalCommand`, `packages/lib/src/core/chat/commands.ts`) and never reach the server; `/invite` calls the invite route. Anything else starting with `/` shows a local error.
 
+Text that starts with `/` once trimmed is a command (`isCommand`, in the same file, asked by the browser and the server): it is run or refused, never stored as a plain message. Otherwise the whole room could read text meant for one person. So an edit to such text answers 400, since an edit runs no command, and the edit box stays open with its text. A post also answers 400 when it is a whisper without a `whisperTo`, or has a `whisperTo` and is no whisper. A message stored before this rule stays as it is, and can be edited once the slash goes.
+
 Both sides read a command with the same `validateCommand` (`packages/lib/src/validation/command.ts`), the one reader of the grammar, which returns the command with its person or text or an error; `parseCommand` and `getLocalCommand` only pick the kinds their side runs. The emote list `EMOTE_COMMANDS` (`packages/lib/src/core/chat/emotes.ts`) feeds both the parser and the autocomplete. An emote's `canTarget` and `requiresTarget` flags decide whether it takes a target.
 
 ## A mention is a token the server checks

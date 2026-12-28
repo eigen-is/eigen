@@ -3,6 +3,7 @@
 // at the one they are reading as messages come and its box changes, and asks for older ones near the top. The chat page
 // and a comment's thread draw it; a caller may put content above the messages, or ask for one message to be shown.
 
+import { rethrowUntoasted } from '@workspace/lib/api-error';
 import { formatDateTime } from '@workspace/lib/date';
 import { useAttachmentSubjects } from '@workspace/lib/drive';
 import type { ChatMessage, RoomMember } from '@workspace/lib/types/chat';
@@ -53,7 +54,7 @@ type ChatMessageListProps = {
     onEditMessage?: (messageId: string) => void;
     onDeleteMessage?: (message: ChatMessage) => void;
     editingMessageId?: string | null;
-    onSaveEdit?: (messageId: string, content: string) => void;
+    onSaveEdit?: (messageId: string, content: string) => Promise<void>;
     onCancelEdit?: () => void;
     roomMembers: readonly RoomMember[];
 };
@@ -525,7 +526,7 @@ function MessageRow({
 }
 
 // Enter saves, Esc cancels only this edit, even inside a dialog such as a card's, and leaving the box unchanged
-// cancels too.
+// cancels too. A save that fails leaves the box open with its text.
 function MessageEdit({
     message,
     roomMembers,
@@ -536,14 +537,14 @@ function MessageEdit({
     message: ChatMessage;
     roomMembers: readonly RoomMember[];
     viewer: Reference | undefined;
-    onSave: (content: string) => void;
+    onSave: (content: string) => Promise<void>;
     onCancel: () => void;
 }) {
     const [content, setContent] = useState(message.content);
 
     const handleSave = () => {
         const trimmed = content.trim();
-        if (trimmed && trimmed !== message.content) onSave(trimmed);
+        if (trimmed && trimmed !== message.content) onSave(trimmed).catch(rethrowUntoasted);
         else onCancel();
     };
 
