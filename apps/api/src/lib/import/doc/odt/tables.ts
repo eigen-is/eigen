@@ -9,7 +9,7 @@ import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
 import { TABLE_CELL_PADDING } from '../../../document/looks';
 import type { OdfName } from '../../../odf/odf';
-import { odfAttr, odfElements, odfName, readCount, readLength, readShare } from '../../../odf/odf';
+import { MAX_TABLE_COLUMNS, odfAttr, odfElements, odfName, readCount, readLength, readShare } from '../../../odf/odf';
 import { IMPORT_MESSAGES } from '../../messages';
 import { MAX_DOC_WEIGHT, MAX_TABLE_DEPTH, SLOTS_PER_UNIT, sizeOf } from '../blocks';
 import { hexColor, isFill } from '../colors';
@@ -19,9 +19,6 @@ import { columnWidths, fillerCell, fittedColumns, MAX_MERGED_ROWS } from '../tab
 import type { Reader, Scope } from './package';
 import { readFlow, scopeInside } from './paragraphs';
 import { borderOf } from './styles';
-
-// Fitting the columns can cost their number squared. No real table comes near.
-const MAX_COLUMNS = 1000;
 
 type CellLook = Omit<CellAttrs, 'colspan' | 'rowspan' | 'colwidth'>;
 type Cell = { type: string; colspan: number; rowspan: number; look: CellLook; content: JSONContent[] };
@@ -46,7 +43,7 @@ export function readTable(reader: Reader, table: XmlElement, scope: Scope): JSON
         const name = 'table:number-columns-repeated';
         return repeated(reader, column, name, readColumn(reader, column), 0);
     });
-    if (grid.length > MAX_COLUMNS) throw new ApiError(413, IMPORT_MESSAGES.odt.tooLarge);
+    if (grid.length > MAX_TABLE_COLUMNS) throw new ApiError(413, IMPORT_MESSAGES.odt.tooLarge);
     const room = scope.room ?? reader.columnPx;
     const shares = grid.reduce((sum, { share }) => sum + share, 0) || 1;
     const shared = tableWidth(reader, table, room);
@@ -65,7 +62,7 @@ export function readTable(reader: Reader, table: XmlElement, scope: Scope): JSON
         return repeated(reader, row, 'table:number-rows-repeated', cells, cells.length + sizeOf(content).weight);
     });
     const width = read.reduce((widest, row) => Math.max(widest, row.length), columnPx.length);
-    if (width > MAX_COLUMNS) throw new ApiError(413, IMPORT_MESSAGES.odt.tooLarge);
+    if (width > MAX_TABLE_COLUMNS) throw new ApiError(413, IMPORT_MESSAGES.odt.tooLarge);
     reader.repeats.charge((read.length * width) / SLOTS_PER_UNIT);
     return placed(read, columnPx, width);
 }
@@ -164,7 +161,7 @@ function readRow(
         );
         const property = (...names: OdfName[]) => style.property('style:table-cell-properties', ...names);
         const fill = hexColor(property('fo:background-color')) || rowFill;
-        const colspan = readCount(odfAttr(element, 'table:number-columns-spanned'), MAX_COLUMNS);
+        const colspan = readCount(odfAttr(element, 'table:number-columns-spanned'), MAX_TABLE_COLUMNS);
         const widths = columnWidths(columnPx, cells.length, colspan);
         const content = readFlow(reader, odfElements(element), {
             ...scopeInside(scope),

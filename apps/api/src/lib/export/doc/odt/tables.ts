@@ -5,7 +5,7 @@
 import type { JSONContent } from '@tiptap/core';
 import { CELL_BORDER_SIDES, ptToPx, ptToTwips, pxToPt, readBorder, twipsToPt } from '@workspace/lib/docs/eigendoc';
 import { CELL_BORDER, TABLE_CELL_PADDING, TABLE_MARGIN } from '../../../document/looks';
-import { pt } from '../../../odf/odf';
+import { MAX_TABLE_COLUMNS, pt } from '../../../odf/odf';
 import type { GridCell } from '../table-grid';
 import { cellFill, laidOutColumns, placedCells } from '../table-grid';
 import type { Context } from './package';
@@ -13,12 +13,9 @@ import type { Block } from './paragraphs';
 import { ALIGNMENTS, flowXml } from './paragraphs';
 import { borderOf, PARAGRAPH, paragraphStyle, pxBorder, takePageBreak } from './styles';
 
-// The reader takes no table of more columns.
-const MAX_COLUMNS = 1000;
-
 export function tableOf(node: JSONContent, context: Context): Block[] {
     const { pkg, column, indent, closing, ends } = context;
-    const { grid, widths, cut } = placedCells(node.content ?? [], MAX_COLUMNS);
+    const { grid, widths, cut } = placedCells(node.content ?? [], MAX_TABLE_COLUMNS);
     if (widths.length === 0) return [];
     if (cut) pkg.lost('tables-simplified');
     const room = column - indent;
