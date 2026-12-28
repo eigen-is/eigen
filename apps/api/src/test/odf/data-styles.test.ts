@@ -131,6 +131,20 @@ describe('a style as other programs write it', () => {
         expect(codeOf(`${styles}${part('N', dash + map('&gt;0', 'A') + map('&lt;0', 'B'))}`)).toBe('#;-00;-??');
     });
 
+    test('Excel’s third section without a digit is a style for text, whose conditions all count', () => {
+        const part = (name: string, body: string) =>
+            `<number:number-style style:name="${name}">${body}</number:number-style>`;
+        const styles =
+            part('A', '<number:number number:min-integer-digits="1" number:decimal-places="0"/>') +
+            part('B', '<number:number number:min-integer-digits="1" number:decimal-places="1"/>');
+        const maps = ['&gt;0.5', '&lt;-0.5'].map(
+            (condition, index) =>
+                `<style:map style:condition="value()${condition}" style:apply-style-name="${'AB'[index]}"/>`,
+        );
+        const text = `<number:text-style style:name="N"><number:text>-</number:text>${maps.join('')}</number:text-style>`;
+        expect(codeOf(`${styles}${text}`)).toBe('[>0.5]0;[<-0.5]0.0;-');
+    });
+
     test('a currency that names the language of the format names it once', () => {
         const euro = (language: string) =>
             `<number:currency-style style:name="N" number:language="nl" number:country="NL"><number:currency-symbol ${language}>€</number:currency-symbol><number:text> </number:text><number:number number:decimal-places="2" number:min-decimal-places="2" number:min-integer-digits="1"/></number:currency-style>`;

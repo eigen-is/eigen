@@ -287,8 +287,10 @@ export function numberFormatOf(
     const isDefault = numbers.every(({ condition }, index) => condition === '' || condition === defaults[index]);
     const sections = numbers.map(({ condition, section }, index) => {
         const code = sectionCode(section, index === 2);
-        // The last section takes what the others leave. An empty one hides its numbers only once it is quoted.
-        return isDefault || index === numbers.length - 1 || code === undefined ? code : `[${condition}]${code || '""'}`;
+        // The section that takes what the others leave states no condition. An empty one hides its numbers only once it
+        // is quoted.
+        const isStated = !isDefault && condition !== '' && condition !== ANY_NUMBER;
+        return isStated && code !== undefined ? `[${condition}]${code || '""'}` : code;
     });
     if (isText) sections.push(sectionCode(style, false));
     // A style of one empty section hides the number, which an empty code would not.
