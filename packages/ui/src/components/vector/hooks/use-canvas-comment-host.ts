@@ -6,7 +6,8 @@
 
 import { useCommentCards, useCommentFilter, useCommentHover } from '@workspace/lib/comments';
 import { useDocCommentSearchHalf } from '@workspace/lib/search';
-import type { CardAttachmentDraft, CardFormPatch, CommentHover } from '@workspace/lib/types/comments';
+import type { AttachmentDraft } from '@workspace/lib/types/chat';
+import type { CardFormPatch, CommentHover } from '@workspace/lib/types/comments';
 import type { DocCommentSearch } from '@workspace/lib/types/doc-search';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { Reference } from '@workspace/lib/types/owner';
@@ -50,7 +51,7 @@ export type CanvasCommentHost = {
     addCommentTo: (elementId: string) => void;
     handleSaveNew: (
         patch: CardFormPatch,
-        attachments?: CardAttachmentDraft[],
+        attachments?: AttachmentDraft[],
         assignee?: Reference | null,
     ) => Promise<void>;
     deleteCard: (cardId: string) => void;
@@ -113,7 +114,7 @@ export function useCanvasCommentHost({
     }, []);
 
     const handleSaveNew = useCallback(
-        async (patch: CardFormPatch, attachments?: CardAttachmentDraft[], assignee?: Reference | null) => {
+        async (patch: CardFormPatch, attachments?: AttachmentDraft[], assignee?: Reference | null) => {
             const anchorId = commentAnchorId;
             const card = await createCard({ ...patch, attachments, assignee });
             if (card && anchorId) {

@@ -5,19 +5,23 @@
 // change, and Esc, or leaving it unchanged, cancels.
 // Each author shows by reference, as the lookup answers for them, and only the viewer's own messages offer Edit and
 // Delete: an old message under the viewer's address is not theirs to change.
+// The newest message stays in view as the list changes size, such as beside a column that opens. A message the page asks
+// for, such as the one a file came with, scrolls to the middle and flashes.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { ChatMessage } from '@workspace/lib/types/chat';
 import type { Contact } from '@workspace/lib/types/contact';
 import type { Person } from '@workspace/lib/types/public';
 import { formatMention } from '@workspace/lib/validation';
+import type { ComponentProps } from 'react';
 import { messageBox, pressInBox, shownText, typeInBox } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
 import { expectKeyboardReveal } from '../../hover-reveal';
 import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
-installHappyDom();
+const resizeCallbacks: (() => void)[] = [];
+installHappyDom({ onResizeObserver: (callback) => resizeCallbacks.push(callback) });
 
 const ME = testRef('me000000000000000000000000000000');
 const ANNA = testRef('anna0000000000000000000000000000');
@@ -88,7 +92,6 @@ const MINE: ChatMessage = {
     whisperTo: null,
     replyTo: null,
     editedAt: null,
-    deletedAt: null,
     createdAt: new Date('2026-11-02T09:00:00Z'),
 };
 
@@ -407,83 +410,224 @@ test("an inspect card shows the person's name and address, and the company on th
     expect(container.textContent).toContain('ada@example.com');
 });
 
-test('a deleted message between two of one author keeps them in one group', async () => {
-    const at = (id: string, minutes: number, deletedAt: Date | null = null): ChatMessage => ({
-        ...MINE,
-        id,
-        content: `from ${id}`,
-        deletedAt,
-        createdAt: new Date(Date.UTC(2026, 10, 2, 9, minutes)),
-    });
-    const { container } = await renderInDocument(
-        createElement(
-            PreviewContext.Provider,
-            { value: NO_PREVIEW },
-            createElement(ChatMessageList, {
-                messages: [at('first', 0), at('gone', 1, new Date()), at('third', 2)],
-                isLoading: false,
-                viewer: ME,
-                roomMembers: [],
-                onEditMessage: () => {},
-                onDeleteMessage: () => {},
-            }),
-        ),
-    );
-    for (let i = 0; i < 50 && !container.textContent?.includes('Me Myself'); i++) {
-        await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
-    }
-    expect(container.textContent).toContain('from third');
-    expect(container.textContent).not.toContain('from gone');
-    expect(container.querySelectorAll('span.font-medium')).toHaveLength(1);
+// happy-dom lays nothing out, so a test sets the list's box, gives each message 100 px, and tells the list that the box
+// changed, as a browser does.
+const ROW_HEIGHT = 100;
+const LEAD = 'The card';
+Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
+    get(this: HTMLElement) {
+        const rows = [...(this.parentElement?.querySelectorAll('[data-message-id]') ?? [])];
+        return (rows.indexOf(this) + (this.parentElement?.textContent?.startsWith(LEAD) ? 1 : 0)) * ROW_HEIGHT;
+    },
 });
-
-// Older messages land above the one the reader is on, and the list keeps that message where it was. Left at the top,
-// it would ask for the next page at once, and the next, until the whole history had loaded. The scroller's height is
-// faked here as 100 px a message; whether a real browser keeps the position needs a look in one.
-test('an older page loads behind a late loader, keeps the reader where they were and asks for no more', async () => {
-    const older = Array.from(
-        { length: 10 },
-        (_, i): ChatMessage => ({
-            ...MINE,
-            id: `old-${i}`,
-            content: `Earlier ${i}`,
-            createdAt: new Date(Date.UTC(2026, 10, 1, 9, i)),
-        }),
-    );
-    const asked = { count: 0 };
-    const page = { land: () => {} };
+async function mountInBox(first: Partial<ComponentProps<typeof ChatMessageList>> = {}) {
+    resizeCallbacks.length = 0;
+    const page = { set: (_props: Partial<ComponentProps<typeof ChatMessageList>>) => {} };
     function Host() {
-        const [state, setState] = useState({ messages: [MINE], fetching: false });
-        page.land = () => setState({ messages: [...older, MINE], fetching: false });
+        const [props, setProps] = useState(first);
+        page.set = (next) => setProps((prev) => ({ ...prev, ...next }));
         return createElement(ChatMessageList, {
-            messages: state.messages,
+            messages: [MINE],
             isLoading: false,
             viewer: ME,
             roomMembers: [],
-            hasOlderMessages: true,
-            isFetchingOlderMessages: state.fetching,
-            onLoadMore: () => {
-                asked.count++;
-                setState((prev) => ({ ...prev, fetching: true }));
-            },
+            ...props,
         });
     }
     const { container } = await renderInDocument(
         createElement(PreviewContext.Provider, { value: NO_PREVIEW }, createElement(Host)),
     );
-    const scroller = container.querySelector<HTMLElement>('.overflow-y-auto');
-    if (!scroller) throw new Error('no scroller');
-    Object.defineProperty(scroller, 'scrollHeight', {
-        configurable: true,
-        get: () => scroller.querySelectorAll('.group').length * 100,
+    const list = container.querySelector<HTMLElement>('.overflow-y-auto');
+    if (!list) throw new Error('no scroller');
+    const box = { clientWidth: 0, clientHeight: 0, scrollHeight: 0 };
+    Object.defineProperties(list, {
+        clientWidth: { get: () => box.clientWidth },
+        clientHeight: { get: () => box.clientHeight },
+        scrollHeight: { get: () => box.scrollHeight },
     });
-    scroller.scrollTop = 50;
-    await act(async () => scroller.dispatchEvent(new Event('scroll')));
-    expect(asked.count).toBe(1);
-    expect(scroller.querySelector('.eigen-late [aria-label="Loading"]')).not.toBeNull();
+    const scrollTo = (top: number) =>
+        act(async () => {
+            list.scrollTop = top;
+            list.dispatchEvent(new Event('scroll'));
+        });
+    const observe = () =>
+        act(async () => {
+            for (const callback of resizeCallbacks) callback();
+        });
+    Object.assign(box, WIDE);
+    await observe();
+    const setProps = (props: Parameters<typeof page.set>[0]) => act(async () => page.set(props));
+    return { list, box, scrollTo, observe, setProps };
+}
+const WIDE = { clientWidth: 700, clientHeight: 500, scrollHeight: 2000 };
+const says = (id: string, minutes: number, over: Partial<ChatMessage> = {}): ChatMessage => ({
+    ...MINE,
+    id,
+    content: `from ${id}`,
+    createdAt: new Date(Date.UTC(2026, 10, 2, 9, minutes)),
+    ...over,
+});
+const saysMany = (from: number, count: number) =>
+    Array.from({ length: count }, (_, i) => says(`m${from + i}`, from + i));
+const NARROW = { clientWidth: 300, clientHeight: 500, scrollHeight: 4000 };
+const HIDDEN = { clientWidth: 0, clientHeight: 0, scrollHeight: 0 };
 
-    await act(async () => page.land());
-    expect(scroller.scrollTop).toBe(1050);
-    await act(async () => scroller.dispatchEvent(new Event('scroll')));
-    expect(asked.count).toBe(1);
+// Left at the top, the list would ask for the next page at once, and the next, until the whole history had loaded.
+test('an older page loads behind a late loader, keeps the reader where they were and asks for no more', async () => {
+    const onLoadMore = mock(() => {});
+    const messages = saysMany(10, 20);
+    const { list, scrollTo, setProps } = await mountInBox({ messages, hasOlderMessages: true, onLoadMore });
+    await scrollTo(50);
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
+    await setProps({ isFetchingOlderMessages: true });
+    expect(list.querySelector('.eigen-late [aria-label="Loading"]')).not.toBeNull();
+
+    await setProps({ messages: [...saysMany(0, 10), ...messages], isFetchingOlderMessages: false });
+    expect(list.scrollTop).toBe(1050);
+    await scrollTo(list.scrollTop);
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
+});
+
+test('older pages that land while a column hides the list on a phone leave the reader on the same message', async () => {
+    const { list, box, scrollTo, observe, setProps } = await mountInBox({ messages: saysMany(20, 20) });
+    await scrollTo(730);
+    Object.assign(box, HIDDEN);
+    await observe();
+    await setProps({ messages: saysMany(10, 30) });
+    await setProps({ messages: saysMany(0, 40) });
+    Object.assign(box, WIDE);
+    await observe();
+    expect(list.scrollTop).toBe(2730);
+});
+
+test("a new message scrolls down a reader at the newest one, and one further up only for the viewer's own", async () => {
+    const { list, box, scrollTo, setProps } = await mountInBox({ messages: saysMany(0, 20) });
+    const add = (id: string, author: ChatMessage['author'], scrollHeight: number) => {
+        box.scrollHeight = scrollHeight;
+        return setProps({ messages: [...saysMany(0, 20), says(id, 30, { author })] });
+    };
+    await scrollTo(1500);
+    await add('anna-1', ANNA, 2400);
+    expect(list.scrollTop).toBe(1900);
+
+    await scrollTo(700);
+    await add('anna-2', ANNA, 2800);
+    expect(list.scrollTop).toBe(700);
+    await add('mine', ME, 3200);
+    expect(list.scrollTop).toBe(2700);
+});
+
+test('an edit or a fresh read moves nobody, not even a reader a little above the newest message', async () => {
+    const messages = saysMany(0, 20);
+    const { list, scrollTo, setProps } = await mountInBox({ messages });
+    await scrollTo(1440);
+    await setProps({ messages: messages.map((message) => ({ ...message })) });
+    expect(list.scrollTop).toBe(1440);
+});
+
+// The message before the deleted one is then the newest, and here the viewer's own.
+test('a newest message that is deleted moves nobody further up', async () => {
+    const { list, scrollTo, setProps } = await mountInBox({
+        messages: [...saysMany(0, 20), says('anna', 30, { author: ANNA })],
+    });
+    await scrollTo(700);
+    await setProps({ messages: saysMany(0, 20) });
+    expect(list.scrollTop).toBe(700);
+});
+
+test('a reply to a thread whose reader is at its top leaves them there', async () => {
+    const { list, box, setProps } = await mountInBox({ lead: LEAD, messages: saysMany(0, 3) });
+    box.scrollHeight = 2400;
+    await setProps({ messages: [...saysMany(0, 3), says('reply', 30, { author: ANNA })] });
+    expect(list.scrollTop).toBe(0);
+});
+
+// Browsers keep a message in place as the text above it wraps, and scroll the list before it hears that its box changed.
+test('a reader at the newest message stays there as the list gets narrower', async () => {
+    const { list, box, scrollTo, observe } = await mountInBox();
+    await scrollTo(1500);
+    Object.assign(box, NARROW);
+    await scrollTo(2600);
+    await observe();
+    expect(list.scrollTop).toBe(3500);
+});
+
+test('a reader further up stays where they are as the list changes size or is hidden for a while', async () => {
+    const { list, box, scrollTo, observe } = await mountInBox();
+    await scrollTo(700);
+    Object.assign(box, NARROW);
+    await observe();
+    expect(list.scrollTop).toBe(700);
+
+    Object.assign(box, HIDDEN);
+    await scrollTo(0);
+    await observe();
+    await scrollTo(0);
+    list.scrollTop = 700;
+    Object.assign(box, NARROW);
+    await observe();
+    expect(list.scrollTop).toBe(700);
+});
+
+test('a list that opens on a card stays at its top as it changes size', async () => {
+    const { list, box, observe } = await mountInBox({ lead: LEAD });
+    Object.assign(box, NARROW);
+    await observe();
+    expect(list.scrollTop).toBe(0);
+});
+
+// Records which message is scrolled to and where it lands. happy-dom has no layout, so the scroll puts the list at 900.
+function watchReveals() {
+    const revealed: string[] = [];
+    spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element, options) {
+        const block = typeof options === 'object' ? options.block : undefined;
+        revealed.push(`${this.textContent?.match(/from [\w-]+/)?.[0]} at the ${block}`);
+        const list = this.closest('.overflow-y-auto');
+        if (list) list.scrollTop = 900;
+    });
+    return revealed;
+}
+const flashing = (list: HTMLElement) => [...list.querySelectorAll('.eigen-row-flash')].map((row) => row.textContent);
+test('a message the page asks for is scrolled to the middle and flashes, and so again when asked again', async () => {
+    const revealed = watchReveals();
+    const { list, setProps } = await mountInBox({ messages: [says('first', 0), says('second', 1)] });
+    await setProps({ messageToShow: { id: 'second' } });
+    expect(revealed).toEqual(['from second at the center']);
+    expect(flashing(list)).toHaveLength(1);
+    expect(flashing(list)[0]).toContain('from second');
+
+    await act(async () => list.querySelector('.eigen-row-flash')?.dispatchEvent(new Event('animationend')));
+    expect(flashing(list)).toEqual([]);
+    await setProps({ messageToShow: { id: 'second' } });
+    expect(revealed).toHaveLength(2);
+    expect(flashing(list)).toHaveLength(1);
+});
+
+test('a message asked for before its page is drawn shows as it lands, over the scroll to the newest', async () => {
+    const revealed = watchReveals();
+    const { list, setProps } = await mountInBox({ messages: [], isLoading: true });
+    await setProps({ messageToShow: { id: 'second' } });
+    expect(revealed).toEqual([]);
+
+    await setProps({ messages: [says('first', 0), says('second', 1), says('third', 2)], isLoading: false });
+    expect(revealed).toEqual(['from second at the center']);
+    expect(list.scrollTop).toBe(900);
+
+    // An older page that lands later doesn't scroll to it again.
+    await setProps({ messages: [says('zeroth', 0), says('first', 0), says('second', 1), says('third', 2)] });
+    expect(revealed).toHaveLength(1);
+});
+
+test('a message asked for while a column hides the list on a phone shows once the list is back', async () => {
+    const revealed = watchReveals();
+    const { list, box, observe, setProps } = await mountInBox({ messages: [says('first', 0), says('second', 1)] });
+    Object.assign(box, HIDDEN);
+    await observe();
+    await setProps({ messageToShow: { id: 'first' } });
+    expect(revealed).toEqual([]);
+
+    Object.assign(box, WIDE);
+    await observe();
+    expect(revealed).toEqual(['from first at the center']);
+    expect(list.scrollTop).toBe(900);
 });

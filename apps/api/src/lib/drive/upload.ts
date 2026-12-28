@@ -73,8 +73,8 @@ type StagedFile = {
     user: User;
 };
 
-// The file keeps the name it came with beside the free one: inside a document nobody sees the stored name, so
-// an attachment shows and downloads under this one.
+// The file keeps the name it came with beside the free one: inside a document nobody picked or can change the stored
+// name, so an attachment's chip shows this one and its download takes it.
 export async function finalizeUpload(drive: Drive, mount: Mount, file: StagedFile): Promise<DrivePath> {
     const originalName = cleanName(file.name);
     return withFreeName(folderIn(mount, file.parentId), originalName, (name) =>

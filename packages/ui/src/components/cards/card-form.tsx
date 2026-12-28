@@ -5,9 +5,10 @@
 // offer Delete, which the host confirms.
 
 import { useMyReference } from '@workspace/lib/auth';
+import { withDrivePicks } from '@workspace/lib/chat';
 import { DEFAULT_CARD_COLOR, EIGEN_STICKIES_COLORS } from '@workspace/lib/constants';
-import type { ChatAttachment } from '@workspace/lib/types/chat';
-import type { CardAttachmentDraft, CardFormPatch } from '@workspace/lib/types/comments';
+import type { AttachmentDraft, ChatAttachment } from '@workspace/lib/types/chat';
+import type { CardFormPatch } from '@workspace/lib/types/comments';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
 import { FIELD_MESSAGES } from '@workspace/lib/validation';
@@ -44,7 +45,7 @@ type CardFormProps = {
     // The host runs it through its pending lifecycle, which says `pending` while it runs.
     onSave: (
         patch: CardFormPatch,
-        attachments?: CardAttachmentDraft[],
+        attachments?: AttachmentDraft[],
         // Undefined when untouched, so the host skips the assignment.
         assignee?: Reference | null,
     ) => ReturnType<DialogAction>;
@@ -93,7 +94,7 @@ export function CardForm({
     const [description, setDescription] = useState(initial.description);
     const [color, setColor] = useState(initial.color);
     const [assignee, setAssignee] = useState(initial.assignee);
-    const [drafts, setDrafts] = useState<CardAttachmentDraft[]>(initial.attachments);
+    const [drafts, setDrafts] = useState<AttachmentDraft[]>(initial.attachments);
     const [pickerOpen, setPickerOpen] = useState(false);
     // The editor rewrites a plain-text description as HTML as it loads. A save with no edits compares against that
     // form, or it would write the rewrite back.
@@ -122,7 +123,7 @@ export function CardForm({
     const handleSubmit = () => {
         if (problem) return false;
         const patch: CardFormPatch = {};
-        let attachments: CardAttachmentDraft[] | undefined;
+        let attachments: AttachmentDraft[] | undefined;
         let assigneeArg: Reference | null | undefined;
         if (mode === 'create') {
             patch.title = title.trim();
@@ -237,7 +238,7 @@ export function CardForm({
                                         onOpenChange={setPickerOpen}
                                         multiSelect
                                         multiple
-                                        onPickFromDrive={(paths) => setDrafts((prev) => [...prev, ...paths])}
+                                        onPickFromDrive={(paths) => setDrafts((prev) => withDrivePicks(prev, paths))}
                                         onPickFromDevice={stageFiles}
                                     />
                                 </>
