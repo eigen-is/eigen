@@ -36,8 +36,8 @@ import { RichContent } from './rich-content';
 type ChatMessageListProps = {
     messages: readonly ChatMessage[];
     isLoading: boolean;
-    // Why there are no messages to show.
-    error?: Error | null;
+    // Why the chat's messages did not load. The chat's own answers, such as the one to /help, still show.
+    error: Error | null;
     viewer: Reference | undefined;
     ownerId?: string;
     mountId?: string;
@@ -196,7 +196,7 @@ export function ChatMessageList({
     };
 
     // The scroller is drawn while loading too, so the observer finds it on mount.
-    if (isLoading || error || messages.length === 0) {
+    if (isLoading || messages.length === 0) {
         return (
             <div
                 ref={scrollRef}
@@ -225,6 +225,7 @@ export function ChatMessageList({
     return (
         <div ref={scrollRef} onScroll={handleScroll} className={cn('flex-1 overflow-y-auto relative', className)}>
             {lead}
+            {error && <LoadErrorState what="messages" error={error} />}
             {isFetchingOlderMessages && (
                 <div className="eigen-late sticky top-0 z-10 flex h-0 justify-center">
                     <div className="mt-2 flex h-8 items-center rounded-md border bg-background px-2 shadow-sm">
@@ -555,6 +556,7 @@ function MessageEdit({
                 initialText={message.content}
                 roomMembers={roomMembers}
                 viewer={viewer}
+                offersCommands={false}
                 autoFocus
                 onChange={setContent}
                 onSubmit={handleSave}

@@ -6,7 +6,8 @@
 // Each author shows by reference, as the lookup answers for them, and only the viewer's own messages offer Edit and
 // Delete: an old message under the viewer's address is not theirs to change.
 // The newest message stays in view as the list changes size, such as beside a column that opens. A message the page asks
-// for, such as the one a file came with, scrolls to the middle and flashes. Messages that failed to load say why.
+// for, such as the one a file came with, scrolls to the middle and flashes. Messages that failed to load say why, above
+// the chat's own answers when there are some.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { ChatMessage } from '@workspace/lib/types/chat';
@@ -103,6 +104,7 @@ test("a message's Edit and Delete show on hover only for a mouse, and Tab reache
             createElement(ChatMessageList, {
                 messages: [MINE],
                 isLoading: false,
+                error: null,
                 viewer: ME,
                 roomMembers: [],
                 onEditMessage: () => {},
@@ -134,6 +136,24 @@ test('messages that failed to load say why, not that there are none', async () =
     await unmount();
 });
 
+test("a failed load shows together with the chat's own answers, such as the one to /help", async () => {
+    const answer: ChatMessage = { ...MINE, type: 'system', content: 'Available commands' };
+    const { container } = await renderInDocument(
+        createElement(
+            PreviewContext.Provider,
+            { value: NO_PREVIEW },
+            createElement(ChatMessageList, {
+                messages: [answer],
+                isLoading: false,
+                error: new Error('Server error (500)'),
+                viewer: ME,
+                roomMembers: [],
+            }),
+        ),
+    );
+    expect(container.textContent).toMatch(/Could not load messages\. Server error \(500\).*Available commands/s);
+});
+
 // On touch a long press leaves the focus in the composer, so the menu opens from there. Edit focuses its own box, and
 // the closing menu must not give the focus back to the composer: the box would lose it and close unchanged.
 test('Edit from the menu keeps the focus in the edit box', async () => {
@@ -148,6 +168,7 @@ test('Edit from the menu keeps the focus in the edit box', async () => {
                 createElement(ChatMessageList, {
                     messages: [MINE],
                     isLoading: false,
+                    error: null,
                     viewer: ME,
                     roomMembers: [],
                     editingMessageId: editing,
@@ -201,6 +222,7 @@ async function mountEditing(message: ChatMessage, wrap = (list: ReturnType<typeo
                 createElement(ChatMessageList, {
                     messages: [message],
                     isLoading: false,
+                    error: null,
                     viewer: ME,
                     roomMembers,
                     editingMessageId: editing,
@@ -269,6 +291,19 @@ test('Enter on an edit that changed nothing, or emptied the text, cancels it (45
     await emptied.cleanup();
 });
 
+test('an edit offers no commands and no person for one, as it runs none', async () => {
+    const { box, cleanup } = await mountEditing({ ...MINE, content: 'Hi ' });
+    await typeInBox(box, '@gra');
+    expect(document.querySelectorAll('li').length).toBe(1);
+    for (const text of ['/wh', '/whisper gra']) {
+        await act(async () => {
+            box.commands.setContent(text, { emitUpdate: true });
+        });
+        expect({ text, rows: document.querySelectorAll('li').length }).toEqual({ text, rows: 0 });
+    }
+    await cleanup();
+});
+
 test('Save and Cancel keep the focus in the box as they are pressed, and do their job (45b)', async () => {
     const { box, saved, ended, cleanup } = await mountEditing(MINE);
     for (const name of ['Save', 'Cancel']) {
@@ -328,6 +363,7 @@ test('an own emote or whisper offers no Edit, which would open nothing, but stil
             createElement(ChatMessageList, {
                 messages,
                 isLoading: false,
+                error: null,
                 viewer: ME,
                 roomMembers: [],
                 onEditMessage: () => {},
@@ -349,6 +385,7 @@ test('a message being edited shows no Edit and Delete bar, and the others still 
             createElement(ChatMessageList, {
                 messages: [MINE, other],
                 isLoading: false,
+                error: null,
                 viewer: ME,
                 roomMembers: [],
                 editingMessageId: MINE.id,
@@ -385,6 +422,7 @@ test("each author shows by reference, and only the viewer's own message offers E
                     written('old-mine', OLD_ME, 30),
                 ],
                 isLoading: false,
+                error: null,
                 viewer: ME,
                 roomMembers: [],
                 onEditMessage: () => {},
@@ -419,6 +457,7 @@ test("an inspect card shows the person's name and address, and the company on th
             createElement(ChatMessageList, {
                 messages: [{ ...MINE, type: 'system', content: `inspect:${ADA}` }],
                 isLoading: false,
+                error: null,
                 viewer: ME,
                 roomMembers: [],
             }),
@@ -448,6 +487,7 @@ async function mountInBox(first: Partial<ComponentProps<typeof ChatMessageList>>
         return createElement(ChatMessageList, {
             messages: [MINE],
             isLoading: false,
+            error: null,
             viewer: ME,
             roomMembers: [],
             ...props,
