@@ -34,8 +34,6 @@ The backlog for the canvas apps: Slides, Vector and the canvas engine they share
 
 - **pptx: a shape's text lays out in the shape's own text rectangle** ([EXPORT.md](EXPORT.md)) (M): PowerPoint lays text in the rectangle a preset names (`a:rect`): an ellipse's inscribed rectangle, a diamond's middle half. Eigen uses the whole box minus `padding`, so text in an ellipse, diamond or pie wraps wider than in PowerPoint. Draw and export each preset's text rectangle. Independent of the merge above.
 
-- **Vector: Escape after a stroke keeps the Draw tool** (XS): Picking Draw and pressing Escape goes back to Select, but after drawing a stroke Escape leaves Draw active, so the next drag draws another stroke. Escape after a stroke returns to Select, as it does before one.
-
 - **Text on a curve in Slides and Vector** (M–L): A text block lays out in a straight box only ([CANVAS.md](CANVAS.md#text-is-one-block-that-the-closed-shapes-share)), so a round badge or an arched banner can't set its text along its shape ([PROPOSAL_CLIPART.md](proposals/PROPOSAL_CLIPART.md#6-poster-pieces)). Text along a circle or an arch, at least, in a new text field (additive). The live canvas and the SVG can use `textPath`. Check each export before promising it: pptx has warped text (`prstTxWarp`), and what WeasyPrint draws from an SVG `textPath` is unverified.
 
 - **Slide and Arrange menus in Slides** (M): The Slides bar has File, Edit and Insert (`packages/ui/src/components/vector/canvas-toolbar.tsx`). The slide rows live only on a thumbnail's menu and the order rows only on an object's right-click menu. As Google Slides: a Slide menu for new, duplicate and delete, and an Arrange menu for order and align, both after Insert.

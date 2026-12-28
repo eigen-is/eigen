@@ -624,8 +624,8 @@ export function CanvasEditor({
                     setPanning(false);
                 }
             } else if (s.cropping) setCroppingId(null);
-            else if (s.hasSelection) setSelectedIds([]);
             else if (s.tool !== 'select') setTool('select');
+            else if (s.hasSelection) setSelectedIds([]);
             else return;
             // Used, so a detail column beside the canvas closes only on an Escape with nothing left to cancel.
             e.preventDefault();

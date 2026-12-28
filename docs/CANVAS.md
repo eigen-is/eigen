@@ -240,7 +240,7 @@ A text box's height only grows (`textBoxFitHeight`): the stored height is the us
 
 ## Escape is layered per host, on purpose
 
-On the canvas Escape goes to the innermost active mode: rich-text editing, then a mid-gesture cancel, then crop mode, then deselect, then the select tool. The text editor stops propagation. `ObjectTransform` claims a resize in the capture phase. The canvas' bubble-phase listener handles the rest, and calls `preventDefault` on an Escape it used, so the comments column beside it, which hears Escape last, closes only on one with nothing left to cancel. Slides adds present mode as the outer layer. Don't extract a shared Escape router: the per-host phase ordering is what makes the innermost mode win.
+On the canvas Escape goes to the innermost active mode: rich-text editing, then a mid-gesture cancel, then crop mode, then back to the select tool, then deselect. The text editor stops propagation. `ObjectTransform` claims a resize in the capture phase. The canvas' bubble-phase listener handles the rest, and calls `preventDefault` on an Escape it used, so the comments column beside it, which hears Escape last, closes only on one with nothing left to cancel. Slides adds present mode as the outer layer. Don't extract a shared Escape router: the per-host phase ordering is what makes the innermost mode win.
 
 ## Touch policy lives beside the canvas
 
