@@ -229,31 +229,50 @@ export function inUnits(commands: PathCommand[], { width, height }: Box): PathCo
 }
 
 export function freeform(commands: PathCommand[], filled: boolean): string {
-    return outline(`${filled ? '' : 'F '}${pathData(commands)}`);
+    return `<draw:enhanced-geometry svg:viewBox="${VIEW_BOX}" draw:type="non-primitive" draw:enhanced-path="${filled ? '' : 'F '}${pathData(commands)} N"/>`;
 }
 
 export function pathData(commands: PathCommand[]): string {
     return commands.map(({ op, points }) => [op, ...points.flatMap(({ x, y }) => [x, y])].join(' ')).join(' ');
 }
 
-function outline(path: string): string {
-    return `<draw:enhanced-geometry svg:viewBox="${VIEW_BOX}" draw:type="non-primitive" draw:enhanced-path="${path} N"/>`;
+const FULL_TURN = 2 * Math.PI;
+
+// A rounded outline is its core's edges pushed out by the radius, joined by arcs about the core's corners. The arcs are
+// curves, since Google Slides draws nothing of a path with arc commands in it.
+function roundedOutline(core: Point[], radius: number, box: Box): string {
+    const next = (i: number) => (i + 1) % core.length;
+    // The core winds clockwise with y pointing down, so an edge's outward normal is a quarter turn back from it.
+    const normals = core.map(({ x, y }, i) => Math.atan2(x - core[next(i)].x, core[next(i)].y - y));
+    const sides = core.flatMap((_, i): PathCommand[] => {
+        const corner = core[next(i)];
+        // A core of one point has no edges, and its corner is the whole circle.
+        const sweep = (normals[next(i)] - normals[i] + FULL_TURN) % FULL_TURN || FULL_TURN;
+        const edge: PathCommand = { op: 'L', points: [onCircle(corner, radius, normals[i])] };
+        return [...(core.length > 1 ? [edge] : []), ...cornerCurves(corner, radius, normals[i], sweep)];
+    });
+    const start: PathCommand = { op: 'M', points: [onCircle(core[0], radius, normals[0])] };
+    return freeform(inUnits([start, ...sides, { op: 'Z', points: [] }], box), true);
 }
 
-// A rounded outline is its core's edges pushed out by the radius, joined by arcs about the core's corners.
-function roundedOutline(core: Point[], radius: number, box: Box): string {
-    const at = (x: number, y: number) => `${unit(x / box.width)} ${unit(y / box.height)}`;
-    if (core.length === 1) return outline(`U ${at(core[0].x, core[0].y)} ${at(radius, radius)} 0 360 Z`);
-    // The core winds clockwise with y pointing down, so an edge's outward normal is a quarter turn back from it.
-    const onEdge = (corner: Point, i: number) => {
-        const [v, w] = [core[i % core.length], core[(i + 1) % core.length]];
-        const length = Math.hypot(w.x - v.x, w.y - v.y);
-        return at(corner.x + ((w.y - v.y) / length) * radius, corner.y - ((w.x - v.x) / length) * radius);
-    };
-    const arcs = core.map((_, i) => {
-        const corner = core[(i + 1) % core.length];
-        const around = `${at(corner.x - radius, corner.y - radius)} ${at(corner.x + radius, corner.y + radius)}`;
-        return `W ${around} ${onEdge(corner, i)} ${onEdge(corner, i + 1)}`;
+// The point at an angle, or `along` radii from it on the tangent there.
+function onCircle(center: Point, radius: number, angle: number, along = 0): Point {
+    const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+    return { x: center.x + radius * (cos - along * sin), y: center.y + radius * (sin + along * cos) };
+}
+
+// An arc with the clock, a quarter turn to a curve at most.
+function cornerCurves(center: Point, radius: number, from: number, sweep: number): PathCommand[] {
+    const count = Math.ceil(sweep / (Math.PI / 2));
+    const step = sweep / count;
+    const reach = (4 / 3) * Math.tan(step / 4);
+    return Array.from({ length: count }, (_, i) => {
+        const [start, end] = [from + i * step, from + (i + 1) * step];
+        const points = [
+            onCircle(center, radius, start, reach),
+            onCircle(center, radius, end, -reach),
+            onCircle(center, radius, end),
+        ];
+        return { op: 'C', points };
     });
-    return outline(`M ${onEdge(core[0], 0)} ${arcs.join(' ')} Z`);
 }

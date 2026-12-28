@@ -108,6 +108,17 @@ describe('a shape', () => {
         expect(odfAttr(only(content, 'draw:enhanced-geometry'), 'draw:type')).toBe(type);
     });
 
+    // Google Slides leaves out a shape with one of the arc commands in its path.
+    test.each<[string, NewVectorElement]>([
+        ['a diamond with curved corners', { type: 'diamond', corners: 'curved' }],
+        ['one that is a circle', { type: 'diamond', corners: 'round', width: 200 }],
+        ['a painted text box', { type: 'rectangle', autoFit: true, corners: 'curved', fill: solidFill('#ff0000') }],
+    ])('%s is a path of lines and curves', (_name, kind) => {
+        const { content } = written([{ ...AT, html: '<p>Hi</p>', ...kind }]);
+        const path = odfAttr(only(content, 'draw:enhanced-geometry'), 'draw:enhanced-path') ?? '';
+        expect(path.replace(/[^A-Z]/g, '')).toMatch(/^M(?:L?C+)+ZN$/);
+    });
+
     test('with text keeps its size, where a text box grows with its words unless it is painted', () => {
         const text = { ...AT, html: '<p>Hi</p>', type: 'rectangle' } as const;
         const box = { ...text, autoFit: true, corners: 'straight' } as const;
