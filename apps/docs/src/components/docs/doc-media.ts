@@ -37,20 +37,16 @@ export function useDocMedia(path: DrivePath): DocMedia {
     const { mediaFolderId, startUpload, resolveMediaPath } = useMediaResolver();
 
     const uploadWith =
-        (
-            place: (chain: ChainedCommands, mediaName: string) => ChainedCommands,
-            addToHistory: boolean,
-        ): DocMedia['uploadImage'] =>
+        (place: (chain: ChainedCommands, mediaName: string) => ChainedCommands): DocMedia['uploadImage'] =>
         async (editor, file, settle = editor) => {
             const target = editor();
             if (!mediaFolderId || !file.type.startsWith('image/') || !target) return;
             const { pendingName, promise } = startUpload(file);
             place(target.chain().focus(), pendingName).run();
             const result = await promise;
-            swapFigureMediaName(settle(), pendingName, result?.name ?? null, { addToHistory });
+            swapFigureMediaName(settle(), pendingName, result?.name ?? null);
         };
-    // Out of the history, or undo after a slow upload would bring the pending name back.
-    const uploadImage = uploadWith((chain, mediaName) => chain.setFigure({ mediaName }), false);
+    const uploadImage = uploadWith((chain, mediaName) => chain.setFigure({ mediaName }));
 
     return {
         mediaFolderId,
@@ -72,8 +68,7 @@ export function useDocMedia(path: DrivePath): DocMedia {
                 settled.chain().focus().setFigure({ mediaName: result.name }).run();
             }
         },
-        // In the history, as undo puts the old name back only over a write it tracked.
-        replaceImage: uploadWith((chain, mediaName) => chain.updateFigure({ mediaName, ...NEW_PICTURE }), true),
+        replaceImage: uploadWith((chain, mediaName) => chain.updateFigure({ mediaName, ...NEW_PICTURE })),
         replaceFromDrive: async (editor, paths) => {
             const target = editor();
             if (!mediaFolderId || !target || paths.length === 0) return;
@@ -101,21 +96,15 @@ export function useDocMedia(path: DrivePath): DocMedia {
                 mediaFolderId,
                 uploadFile.mutateAsync,
                 item.mediaName,
-            ).then((stored) =>
-                swapFigureMediaName(settle(), pendingName, stored?.mediaName ?? null, { addToHistory: false }),
-            );
+            ).then((stored) => swapFigureMediaName(settle(), pendingName, stored?.mediaName ?? null));
             return pendingName;
         },
     };
 }
 
-// Gives the figures that wait on an upload their stored name, or takes them out when it failed: `newName` null.
-export function swapFigureMediaName(
-    editor: Editor | null,
-    pendingName: string,
-    newName: string | null,
-    { addToHistory }: { addToHistory: boolean },
-) {
+// `newName` is null when the upload failed. Always an undo step: a new figure can take over an old one's Yjs element, and
+// undo brings the old one back only over writes it tracked.
+export function swapFigureMediaName(editor: Editor | null, pendingName: string, newName: string | null) {
     if (!editor || editor.isDestroyed) return;
     const positions: number[] = [];
     editor.state.doc.descendants((node, pos) => {
@@ -138,7 +127,7 @@ export function swapFigureMediaName(
             }
         }
         // A story's image takes its name too, a change to a story the body otherwise never makes.
-        if (dispatch) dispatch(tr.setMeta(STORY_EDIT, true).setMeta('addToHistory', addToHistory));
+        if (dispatch) dispatch(tr.setMeta(STORY_EDIT, true));
         return true;
     });
 }

@@ -878,32 +878,69 @@ const INSERTS: [string, (media: Media, editor: InstanceType<typeof Editor>) => v
     ['pasted from another document', (_media, editor) => pasteLogoItem(editor)],
 ];
 
-// A slow upload lands after the undo step of the insert has closed.
-test.each(INSERTS)(
-    'undo takes out an image %s that took a while to store, and redo brings it back under its stored name',
-    async (_from, insert) => {
+// A paragraph of "ab", the old picture and "cd", with the picture selected or the caret right before it.
+async function renderOldPicture(place: 'over' | 'before') {
+    const rendered = await renderBody();
+    const { editor, undoManager } = rendered;
+    // Only a stopCapturing ends an undo step, however slow the machine.
+    undoManager.captureTimeout = Number.POSITIVE_INFINITY;
+    await act(async () => {
+        editor.commands.setContent({
+            type: 'doc',
+            content: [
+                {
+                    type: 'paragraph',
+                    content: [
+                        { type: 'text', text: 'ab' },
+                        { type: 'figure', attrs: old },
+                        { type: 'text', text: 'cd' },
+                    ],
+                },
+            ],
+        });
+        if (place === 'over') editor.commands.setNodeSelection(3);
+        else editor.commands.setTextSelection(3);
+    });
+    undoManager.stopCapturing();
+    return rendered;
+}
+
+const expectOldPicture = (editor: InstanceType<typeof Editor>) => {
+    expect(figureNames(editor.state.doc)).toEqual(['old.png']);
+    expect(editor.state.doc.nodeAt(3)?.attrs).toMatchObject(old);
+};
+
+// y-tiptap writes the new figure onto the old one's element in both places. A slow upload lands after the insert's undo
+// step has closed, so it is a step of its own.
+describe.each(INSERTS)('an image %s', (_from, insert) => {
+    test.each([
+        ['over a selected image', 'over', 1],
+        ['right before an image', 'before', 1],
+        ['over a selected image, stored slowly', 'over', 2],
+        ['right before an image, stored slowly', 'before', 2],
+    ] as const)('%s: undo brings the old image back whole', async (_where, place, undos) => {
         answerRequests(async () => Response.json({ copies: [{ ...path, name: 'logo-5.png' }], failed: [] }));
-        const { editor, media, undoManager } = await renderBody();
+        const { editor, media, undoManager } = await renderOldPicture(place);
         act(() => insert(media, editor));
-        expect(figureNames(editor.state.doc)).toEqual([expect.stringMatching(/^pending:/)]);
-        undoManager.stopCapturing();
+        expect(figureNames(editor.state.doc)).toContainEqual(expect.stringMatching(/^pending:/));
+        if (undos === 2) undoManager.stopCapturing();
         await waitUntil(() => {
             finishUpload('logo-5.png');
             return figureNames(editor.state.doc).includes('logo-5.png');
         }, 'the stored name');
-        await act(async () => editor.commands.undo());
-        expect(figureNames(editor.state.doc)).toEqual([]);
-        await act(async () => editor.commands.redo());
-        expect(figureNames(editor.state.doc)).toEqual(['logo-5.png']);
-    },
-);
+        for (let undo = 0; undo < undos; undo++) await act(async () => editor.commands.undo());
+        expectOldPicture(editor);
+    });
+});
 
-test('a pasted image whose file is not stored is taken out', async () => {
+test('a pasted image whose file is not stored is taken out, and undo brings back the image it replaced', async () => {
     answerRequests(async () => new Response(null, { status: 404 }));
-    const { editor } = await renderBody();
+    const { editor } = await renderOldPicture('over');
     act(() => pasteLogoItem(editor));
-    expect(figureNames(editor.state.doc)).toHaveLength(1);
+    expect(figureNames(editor.state.doc)).toEqual([expect.stringMatching(/^pending:/)]);
     await waitUntil(() => figureNames(editor.state.doc).length === 0, 'the figure to go');
+    await act(async () => editor.commands.undo());
+    expectOldPicture(editor);
 });
 
 // The picture writes its width as it loads, which has to fall in the insert's undo step.
