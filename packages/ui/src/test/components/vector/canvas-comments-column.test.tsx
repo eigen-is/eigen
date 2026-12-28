@@ -12,6 +12,7 @@ import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { DocSearchController } from '@workspace/lib/types/doc-search';
 import type { Follow } from '../../../components/collab';
 import { NO_FOLLOW, receivePeers } from '../../awareness-peers';
+import { contextMenuEvent } from '../../context-menu-event';
 import { drivePath } from '../../drive-path';
 import { type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
@@ -105,6 +106,7 @@ const { commentKeys } = await import('@workspace/lib/chat');
 const { driveKeys, MediaResolverProvider } = await import('@workspace/lib/drive');
 const { generateNKeysBetween, VECTOR_STYLE_DEFAULTS, writeElementInDoc } = await import('@workspace/lib/vector');
 const { CanvasDocumentShell, useCanvasCommentHost, useCanvasDoc } = await import('../../../components/vector');
+const { deleteCommentCardInDoc } = await import('../../../components/vector/hooks/element-writes');
 const { eigenDocEditorValidateSearch } = await import('../../../components/drive/eigendoc-config');
 const { LayoutContext } = await import('../../../components/layout/app/layout-context');
 const { PreviewProvider } = await import('../../../components/preview-provider');
@@ -130,11 +132,7 @@ beforeEach(() => {
     doc = new Y.Doc();
     provider = new WebsocketProvider('ws://localhost:1', 'test', doc, { connect: false });
     // A document-level comment, which no element anchors.
-    const card = new Y.Map<unknown>();
-    card.set('title', 'The title');
-    card.set('description', '');
-    card.set('chatName', 'thread-1.eigenchat');
-    doc.getMap('comments').set('card-1', card);
+    addCard('card-1', 'thread-1.eigenchat');
     reveal.mockClear();
     thread.chatName = undefined;
     thread.autoFocus = undefined;
@@ -176,6 +174,19 @@ const anchorCard = (x = 0) => {
     const [key] = generateNKeysBetween(null, null, 1);
     const box = { type: 'rectangle' as const, x, y: 0, width: 100, height: 100, commentCardIds: '["card-1"]' };
     writeElementInDoc(doc, box, key, VECTOR_STYLE_DEFAULTS, 'box');
+};
+
+const addCard = (id: string, chatName: string, title = 'The title') => {
+    const card = new Y.Map<unknown>();
+    card.set('title', title);
+    card.set('description', '');
+    card.set('chatName', chatName);
+    doc.getMap('comments').set(id, card);
+};
+// As a colleague's delete arrives.
+const deleteCard = async () => {
+    await act(async () => deleteCommentCardInDoc(doc, 'card-1', 'peer'));
+    await settle();
 };
 
 // Rows null leave the comment index unanswered, as on a landing before it loads. A browser history runs the router's
@@ -311,11 +322,7 @@ test('the first card in the list starts one gutter under the bar, as an opened o
 });
 
 test('the list opens filtered on Open, the button shows how many comments pass, and Clear filters shows them all', async () => {
-    const card = new Y.Map<unknown>();
-    card.set('title', 'Done');
-    card.set('description', '');
-    card.set('chatName', 'thread-2.eigenchat');
-    doc.getMap('comments').set('card-2', card);
+    addCard('card-2', 'thread-2.eigenchat', 'Done');
     const resolved: CommentEntry = {
         chatName: 'thread-2.eigenchat',
         status: 'resolved',
@@ -576,6 +583,84 @@ test('forward to a thread a click opened and X closed is a landing: no focus, an
     expect(search().get('chat')).toBe('thread-1.eigenchat');
     expect(thread.autoFocus).toBe(false);
     expect(reveal.mock.calls).toEqual([['box', 0]]);
+});
+
+test('back from a linked thread to the one a click opened is a landing: no focus, and its anchor reveals', async () => {
+    anchorCard();
+    addCard('card-2', 'thread-2.eigenchat');
+    await openCanvas(['/']);
+    await act(async () => openCard('card-1'));
+    await settle();
+    await act(async () => history.push('/?chat=thread-2.eigenchat'));
+    await settle();
+    expect(thread.chatName).toBe('thread-2.eigenchat');
+    await act(async () => history.back());
+    await settle();
+    expect(thread).toEqual({ chatName: 'thread-1.eigenchat', autoFocus: false });
+    expect(reveal.mock.calls).toEqual([['box', 0]]);
+});
+
+// A deleted comment comes back when an undo brings back the element that holds it.
+test('a deleted comment that comes back takes no focus, until a click opens it again', async () => {
+    await openCanvas(['/?panel=comments']);
+    await click(listRow());
+    expect(thread.autoFocus).toBe(true);
+    await deleteCard();
+    expect(column()?.textContent).toContain('This comment was deleted');
+    await act(async () => anchorCard());
+    await settle();
+    expect(column()?.textContent).toContain('thread-1.eigenchat');
+    expect(thread.autoFocus).toBe(false);
+    await click(button('Comments'));
+    await click(listRow());
+    expect(thread.autoFocus).toBe(true);
+});
+
+test('a click from a deleted comment to another opens that one with its reply box focused', async () => {
+    addCard('card-2', 'thread-2.eigenchat');
+    await openCanvas(['/']);
+    await act(async () => openCard('card-1'));
+    await settle();
+    await deleteCard();
+    expect(column()?.textContent).toContain('This comment was deleted');
+    await act(async () => openCard('card-2'));
+    await settle();
+    expect(thread).toEqual({ chatName: 'thread-2.eigenchat', autoFocus: true });
+});
+
+test('a click from an open comment to another reveals neither anchor', async () => {
+    anchorCard();
+    addCard('card-2', 'thread-2.eigenchat');
+    await openCanvas(['/']);
+    await act(async () => openCard('card-1'));
+    await settle();
+    await act(async () => openCard('card-2'));
+    await settle();
+    expect(thread.chatName).toBe('thread-2.eigenchat');
+    expect(reveal).not.toHaveBeenCalled();
+});
+
+test("a row menu's Edit comment leaves the focus to the edit form over the thread", async () => {
+    await openCanvas(['/?panel=comments']);
+    await act(async () => listRow()?.dispatchEvent(contextMenuEvent('right-click')));
+    await settle();
+    await clickRow('Edit comment');
+    await settle();
+    expect(document.querySelector<HTMLInputElement>('[role="dialog"] input')?.value).toBe('The title');
+    expect(thread).toEqual({ chatName: 'thread-1.eigenchat', autoFocus: false });
+});
+
+test('an edit ends as its comment is deleted, so the form stays away when the comment comes back', async () => {
+    await openCanvas(['/?panel=comments']);
+    await click(listRow());
+    await click(button('Edit'));
+    expect(!!editDialog()).toBe(true);
+    await deleteCard();
+    expect(!!editDialog()).toBe(false);
+    await act(async () => anchorCard());
+    await settle();
+    expect(column()?.textContent).toContain('thread-1.eigenchat');
+    expect(!!editDialog()).toBe(false);
 });
 
 test('the editor stays mounted through the list, a thread, back and close', async () => {
