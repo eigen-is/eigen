@@ -55,8 +55,8 @@ const FONT_FIELDS = ['fontSize', 'fontFamily', 'fontWeight', 'letterSpacing'] as
 
 type CanvasClipboardParams = {
     canEdit: boolean;
-    // Whether a text editor owns the keyboard, and with it the native clipboard.
-    textEditingRef: { current: boolean };
+    // Whether the canvas has the keyboard, and with it the native clipboard. A menu's rows ask only canEdit.
+    keysEnabled: boolean;
     // The canvas surface. A text run selected outside it, such as in a comment, owns copy and cut.
     containerRef: { current: HTMLDivElement | null };
     viewport: 'infinite' | 'frame';
@@ -85,7 +85,7 @@ type CanvasClipboardParams = {
 };
 
 export function useCanvasClipboard(params: CanvasClipboardParams) {
-    const { canEdit, textEditingRef, containerRef, viewport, frameId, styleDefaults, ordered, meta } = params;
+    const { canEdit, keysEnabled, containerRef, viewport, frameId, styleDefaults, ordered, meta } = params;
     const { selectedIds, setSelectedIds, addElements, updateElements, updateElementsUntracked } = params;
     const { deleteElements, deleteElementsUntracked, undoManager, viewportCenterScene } = params;
     const { insertImageFiles, mediaFolderId, resolveMediaPath, resolveMediaUrl, uploadFile } = params;
@@ -260,7 +260,7 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
     // The document's listeners bind once and read the scene and writers through this ref, so a canvas render, such as
     // a drag preview, never rebinds them.
     const handlers = {
-        canEdit,
+        keysEnabled,
         selectedIds,
         buildData,
         plainText,
@@ -273,7 +273,7 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
     live.current = handlers;
 
     useEffect(() => {
-        const blocked = () => isTypingTarget() || !live.current.canEdit || textEditingRef.current;
+        const blocked = () => isTypingTarget() || !live.current.keysEnabled;
         const textSelectedOutside = () => outsideTextSelection(containerRef.current) !== null;
         const onCopyEvent = (e: ClipboardEvent) => {
             const { selectedIds, buildData, plainText } = live.current;
@@ -314,7 +314,7 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
             document.removeEventListener('cut', onCutEvent);
             document.removeEventListener('paste', onPasteEvent, true);
         };
-    }, [textEditingRef, containerRef]);
+    }, [containerRef]);
 
     // The menu's rows have no clipboard event, so they go through the async clipboard.
     const onMenuCopy = () => {

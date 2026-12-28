@@ -379,9 +379,6 @@ export function CanvasEditor({
     richTextEditRef.current = richTextEditId;
     // Whether a text editor owns the keyboard and the pointer.
     const textEditing = editing !== null || richTextEditId !== null;
-    // The same answer for the listeners bound once, such as the clipboard hook's, which can't read state.
-    const textEditingRef = useRef(false);
-    textEditingRef.current = textEditing;
 
     // Comments and search read the host's `elements` instead, because both must reach an element on another frame.
     const visibleElements = useMemo(
@@ -523,9 +520,10 @@ export function CanvasEditor({
 
     // All hotkeys stand down for a text editor, whose ⌘Z would undo here too, and for a dialog or the detail column, which
     // don't trap Delete. An open menu keeps only undo and redo.
+    const keysEnabled = canEdit && !textEditing && !dialogOpen && !focusInDetail;
     const menuOpen = useMenuOpen();
     useCanvasKeyboard({
-        enabled: canEdit && !textEditing && !dialogOpen && !focusInDetail,
+        enabled: keysEnabled,
         menuOpen,
         elements: visibleElements,
         selectedIds,
@@ -891,7 +889,7 @@ export function CanvasEditor({
     const imagesEnabled = canEdit && !!mediaFolderId && !textEditing;
     const { onMenuCopy, onMenuCut, onMenuPaste, pasteSvgText, downloadImage } = useCanvasClipboard({
         canEdit,
-        textEditingRef,
+        keysEnabled,
         containerRef,
         viewport,
         frameId,

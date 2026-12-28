@@ -72,7 +72,13 @@ beforeEach(() => {
 });
 
 let unmount = async () => {};
-afterEach(() => unmount());
+afterEach(async () => {
+    dialog.remove();
+    await unmount();
+});
+
+const dialog = document.createElement('div');
+dialog.setAttribute('role', 'dialog');
 
 let selection: string[] = [];
 let closes = 0;
@@ -131,6 +137,25 @@ test("Delete on the column's button keeps the selected element", async () => {
     await render(['box']);
     const resolve = await focus('[data-slot="detail-column"] button');
     await press(resolve, { key: 'Delete', code: 'Delete' });
+    expect(elementCount()).toBe(1);
+});
+
+const cut = () => new ClipboardEvent('cut', { bubbles: true, cancelable: true, clipboardData: new DataTransfer() });
+
+test("⌘X on the column's button keeps the selected element, and on the canvas cuts it", async () => {
+    await render(['box']);
+    const resolve = await focus('[data-slot="detail-column"] button');
+    await act(async () => resolve.dispatchEvent(cut()));
+    expect(elementCount()).toBe(1);
+    await act(async () => resolve.blur());
+    await act(async () => document.body.dispatchEvent(cut()));
+    expect(elementCount()).toBe(0);
+});
+
+test('⌘X in a dialog over the canvas keeps the selected element', async () => {
+    await render(['box']);
+    await act(async () => document.body.append(dialog));
+    await act(async () => dialog.dispatchEvent(cut()));
     expect(elementCount()).toBe(1);
 });
 
