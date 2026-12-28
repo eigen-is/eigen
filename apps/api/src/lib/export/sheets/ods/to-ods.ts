@@ -17,7 +17,7 @@ import { activeTabOf, sheetNames } from '../book';
 import { anchorLooks, textCells } from './cells';
 import { framesXml } from './drawing';
 import { sheetRules, validationsXml } from './rules';
-import { commonStylesXml, styleRegistry } from './styles';
+import { commonStylesXml, PLAIN, styleRegistry } from './styles';
 import type { WorksheetContext } from './worksheet';
 import { collectStyles, filtersXml, linkTargets, viewSettings, worksheetXml } from './worksheet';
 
@@ -40,6 +40,9 @@ const PREFIXES: OdfPrefix[] = [
 // regular expression, and the whole cell counts.
 const CALCULATION =
     '<table:calculation-settings table:case-sensitive="false" table:automatic-find-labels="false" table:use-regular-expressions="false" table:use-wildcards="true"/>';
+
+// Without the name and number LibreOffice prints around a sheet whose page states none.
+const PAGE = `<office:automatic-styles><style:page-layout style:name="Page"/></office:automatic-styles><office:master-styles><style:master-page style:name="${PLAIN}" style:page-layout-name="Page"/></office:master-styles>`;
 
 export function writeOds(book: Book, { title, media, lost }: WriteOptions): Uint8Array {
     const tabs = book.sheets();
@@ -81,7 +84,11 @@ export function writeOds(book: Book, { title, media, lost }: WriteOptions): Uint
         mimetype: ODS_MIME,
         title: stripEigenExtension(title),
         content,
-        styles: odfRoot('document-styles', PREFIXES, `${fonts}${commonStylesXml(styles)}`),
+        styles: odfRoot(
+            'document-styles',
+            PREFIXES,
+            `${fonts}<office:styles>${commonStylesXml(styles)}</office:styles>${PAGE}`,
+        ),
         settings: {},
         view: {
             Views: [

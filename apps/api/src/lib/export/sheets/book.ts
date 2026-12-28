@@ -36,10 +36,15 @@ export function filterArea(sheet: Sheet): Rect | undefined {
     return filter?.rect;
 }
 
-// The cells that hold a value or a formula, each once as row * REFERENCE_COLUMN_COUNT + column, ascending.
+// A cell as one number, which sorts row by row.
+export function cellKey(row: number, column: number): number {
+    return row * REFERENCE_COLUMN_COUNT + column;
+}
+
+// The cells that hold a value or a formula, each once by cellKey, ascending.
 export function valueKeys(sheet: Sheet): Float64Array {
     const keys: number[] = [];
-    for (const { r, c } of sheet.values()) keys.push(r * REFERENCE_COLUMN_COUNT + c);
+    for (const { r, c } of sheet.values()) keys.push(cellKey(r, c));
     return Float64Array.from(keys).sort();
 }
 

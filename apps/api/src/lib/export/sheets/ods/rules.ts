@@ -14,7 +14,7 @@ import { apartValidations } from '../validations';
 import type { RuleRow } from './rule-rows';
 import { ruleRows } from './rule-rows';
 import type { ValueContext } from './values';
-import { openFormula, paragraphsXml } from './values';
+import { formulaText, paragraphsXml } from './values';
 
 type RulesContext = ValueContext & {
     // The sheet as the file writes its name.
@@ -122,12 +122,11 @@ function dataBarXml(color: string): string {
 
 // None for a percent or a percentile that is a formula, which LibreOffice has no place for.
 function stopAttributes(at: ScaleStop['at'], context: RulesContext): string | undefined {
-    const place = (type: string, value: string | number) =>
-        ` calcext:value="${escapeXml(String(value))}" calcext:type="${type}"`;
-    if (at === 'min' || at === 'max') return place(at === 'min' ? 'minimum' : 'maximum', 0);
-    const value = stopValue(at) ?? 0;
-    if (typeof value === 'number')
-        return place('number' in at ? 'number' : 'percent' in at ? 'percent' : 'percentile', value);
+    const place = (type: string, value: string) => ` calcext:value="${escapeXml(value)}" calcext:type="${type}"`;
+    if (at === 'min' || at === 'max') return place(at === 'min' ? 'minimum' : 'maximum', '0');
+    const value = stopValue(at);
+    if (typeof value !== 'string')
+        return place('number' in at ? 'number' : 'percent' in at ? 'percent' : 'percentile', String(value));
     const formula = 'number' in at ? formulaOf(value, [0, 0, 0, 0], context) : undefined;
     return formula && place('formula', `=${formula}`);
 }
@@ -202,7 +201,7 @@ function cellComparison(name: ValueCondition, operands: readonly (string | numbe
 
 // None for a formula OpenDocument can't hold.
 function formulaOf(stored: string, [row, column]: Rect, { sheetName }: RulesContext): string | undefined {
-    return openFormula(stored, row, column, sheetName).text?.replace(/^of:=/, '');
+    return formulaText(stored, row, column, sheetName).text?.replace(/^of:=/, '');
 }
 
 function quoted(text: string): string {

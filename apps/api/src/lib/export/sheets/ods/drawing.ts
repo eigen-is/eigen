@@ -15,6 +15,7 @@ import { boxAttributes, imagesXml, pictureLook } from '../../../odf/drawing';
 import type { OdfPackageFile } from '../../../odf/package';
 import type { PackageImages } from '../../export-image';
 import { addChartObject } from '../../odf-chart';
+import { cellKey } from '../book';
 import { sheetAxis, trackAt } from '../cell-style';
 
 // What every sheet's drawings share: the book its chart ranges read, the names its sheets are written under, the style
@@ -31,8 +32,8 @@ type DrawingContext = {
 // What a frame holds, the style it wears and the angle it turns by.
 type Drawn = { content: string; style: string; angle: number };
 
-// The frames by the cell each stands in, under row * REFERENCE_COLUMN_COUNT + column, bottom first. No frame names the
-// cell it ends in, as LibreOffice would size it by that one.
+// The frames by the cellKey of the cell each stands in, bottom first. No frame names the cell it ends in, as LibreOffice
+// would size it by that one.
 export function framesXml(sheet: Sheet, context: DrawingContext): Map<number, string> {
     const frames = new Map<number, string>();
     const columns = sheetAxis(sheet, 'columns');
@@ -50,7 +51,7 @@ export function framesXml(sheet: Sheet, context: DrawingContext): Map<number, st
             height: pxToPt(box.height),
             angle: drawn.angle,
         });
-        const cell = row.index * REFERENCE_COLUMN_COUNT + column.index;
+        const cell = cellKey(row.index, column.index);
         const frame = `<draw:frame draw:z-index="${z}" draw:style-name="${drawn.style}"${place}>${drawn.content}</draw:frame>`;
         frames.set(cell, `${frames.get(cell) ?? ''}${frame}`);
     }

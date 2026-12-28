@@ -14,7 +14,7 @@ import { resolveWebLink } from '@workspace/lib/validation';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Sheet } from '@workspace/sheet/engine';
 import type { Settings } from '../../../odf/package';
-import { filterArea, spanWalk } from '../book';
+import { cellKey, filterArea, spanWalk } from '../book';
 import { trackLength } from '../cell-style';
 import type { LookLayout } from '../looks';
 import { lookLayout } from '../looks';
@@ -61,13 +61,13 @@ export function filtersXml(sheets: readonly Sheet[], names: readonly string[]): 
     return ranges.length > 0 ? `<table:database-ranges>${ranges.join('')}</table:database-ranges>` : '';
 }
 
-// The targets of a sheet's links by the key of their cell. An address no editor opens, a script's among them, and a
+// The targets of a sheet's links by cellKey. An address no editor opens, a script's among them, and a
 // sheet that is gone are left out. One to a sheet goes to its first cell, as an xlsx's does.
 export function linkTargets(sheet: Sheet, { sheetName, lost }: Pick<GridContext, 'sheetName' | 'lost'>) {
     const targets = new Map<number, string>();
     for (const { row, column, link } of sheet.links(WHOLE_GRID)) {
         const target = link.type === 'webpage' ? resolveWebLink(link.address) : locationOf(link, sheetName);
-        if (target) targets.set(row * REFERENCE_COLUMN_COUNT + column, target);
+        if (target) targets.set(cellKey(row, column), target);
         else lost('links-dropped');
     }
     return targets;
@@ -109,7 +109,7 @@ export function collectStyles(sheet: Sheet, context: WorksheetContext): void {
     }
 }
 
-// The row and column a key stands for.
+// The row and column of a cellKey.
 function placeOf(key: number): [row: number, column: number] {
     return [Math.floor(key / REFERENCE_COLUMN_COUNT), key % REFERENCE_COLUMN_COUNT];
 }
