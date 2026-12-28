@@ -4,6 +4,7 @@
 // body's plain text, finds a SmartArt graphic's cached drawing and text, and anchors a turned picture over a
 // spreadsheet's cells.
 
+import { hexChannels } from '@workspace/lib/constants/colors';
 import type { BorderStyle } from '@workspace/lib/docs/eigendoc';
 import type { Arrowhead, ImageCrop, StrokeStyle, TextAlign, VerticalAlign } from '@workspace/lib/vector';
 import { isColorToken, isTransparentColor, normalizeAngle, serializeCrop } from '@workspace/lib/vector';
@@ -139,13 +140,14 @@ function baseColor(element: XmlElement, theme: DrawingTheme): Rgba | undefined {
     const attr = (name: string) => xmlAttr(element, '', name);
     switch (element.local) {
         case 'srgbClr':
-            return hexRgba(attr('val'));
+            return hexRgba(`#${attr('val') ?? ''}`);
         case 'sysClr':
-            return hexRgba(attr('lastClr'));
+            return hexRgba(`#${attr('lastClr') ?? ''}`);
         case 'schemeClr': {
-            if (attr('val') === 'phClr') return placeholderRgba(theme.phClr);
+            // The placeholder keeps its alpha, which the entry's own alpha then replaces.
+            if (attr('val') === 'phClr') return hexRgba(theme.phClr, [6, 8]);
             const slot = theme.map.get(attr('val') ?? '');
-            return hexRgba(slot && theme.scheme.get(slot)?.slice(1));
+            return hexRgba(slot && theme.scheme.get(slot));
         }
         case 'prstClr':
             return presetRgba(attr('val'));
@@ -168,17 +170,9 @@ function baseColor(element: XmlElement, theme: DrawingTheme): Rgba | undefined {
     }
 }
 
-function hexRgba(hex: string | undefined): Rgba | undefined {
-    if (!hex || !/^[0-9a-f]{6}$/i.test(hex)) return undefined;
-    const value = Number.parseInt(hex, 16);
-    return [(value >> 16) / 255, ((value >> 8) & 0xff) / 255, (value & 0xff) / 255, 1];
-}
-
-// The placeholder keeps its alpha, which the entry's own alpha then replaces.
-function placeholderRgba(color: string | undefined): Rgba | undefined {
-    const [, rgb, alpha] = color?.match(/^#([0-9a-f]{6})([0-9a-f]{2})?$/i) ?? [];
-    const rgba = hexRgba(rgb);
-    return rgba && alpha ? [rgba[0], rgba[1], rgba[2], Number.parseInt(alpha, 16) / 255] : rgba;
+function hexRgba(color = '', digits: (6 | 8)[] = [6]): Rgba | undefined {
+    const channels = hexChannels(color, digits);
+    return channels && [channels.red / 255, channels.green / 255, channels.blue / 255, channels.alpha];
 }
 
 // CSS color keywords that ECMA-376 has no preset for.
@@ -190,7 +184,7 @@ function presetRgba(name: string | undefined): Rgba | undefined {
     const keyword = name.replace(/^(dk|lt|med)(?=[A-Z])/, (prefix) =>
         prefix === 'dk' ? 'dark' : prefix === 'lt' ? 'light' : 'medium',
     );
-    return hexRgba(Bun.color(keyword.toLowerCase(), 'hex')?.slice(1));
+    return hexRgba(Bun.color(keyword.toLowerCase(), 'hex') ?? undefined);
 }
 
 // An ST_Percentage as a fraction. Transitional writes thousandths of a percent, and Strict writes '50%'.
