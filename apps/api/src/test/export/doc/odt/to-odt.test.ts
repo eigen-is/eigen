@@ -401,46 +401,16 @@ describe('an equation', () => {
         expect(written.warnings).toEqual([]);
     });
 
-    test('its parts stand in one row, as LibreOffice stacks those that do not', () => {
-        const mathml = '<math xmlns="http://www.w3.org/1998/Math/MathML"><mi>x</mi><mo>+</mo><mn>1</mn></math>';
+    test('its object holds the MathML of the page, in one row, and the same equation in StarMath', () => {
+        const mathml = `<math xmlns="http://www.w3.org/1998/Math/MathML"><mover accent="true"><mi>x</mi><mo>→</mo></mover><mo>&lt;</mo><mtext>"&amp;$'</mtext></math>`;
         const { objects } = write([
             { type: 'paragraph', content: [{ type: 'equation', attrs: { mathml, display: true } }] },
         ]);
-        expect(objects.map(({ attributes }) => attributes['display'])).toEqual(['block']);
-        expect(objects.map((math) => xmlElements(math).map(({ local }) => local))).toEqual([['mrow']]);
-        expect(objects.map(textOf)).toEqual(['x+1']);
-    });
-
-    test("an accent or a line is named by its character, in one LibreOffice draws, and a sum's limit is not", () => {
-        const accented = [
-            '<mover accent="true"><mi>x</mi><mo>→</mo></mover>',
-            '<mover accent="true"><mi>x</mi><mo>`</mo></mover>',
-            '<munder accentunder="true"><mi>x</mi><mo>_</mo></munder>',
-            '<mrow><munder><mo largeop="true">∑</mo><mo>_</mo></munder></mrow>',
-        ];
-        const mathml = `<math xmlns="http://www.w3.org/1998/Math/MathML">${accented.join('')}</math>`;
-        const { objects } = write([{ type: 'paragraph', content: [{ type: 'equation', attrs: { mathml } }] }]);
-        const marks = objects
-            .flatMap(everyElement)
-            .filter(({ local }) => local === 'mover' || local === 'munder')
-            .map((element) => {
-                const mark = present(xmlElements(element)[1], 'the mark');
-                return [element.attributes, mark.attributes, textOf(mark)];
-            });
-        expect(marks).toEqual([
-            [{}, { accent: 'true' }, '→'],
-            [{}, { accent: 'true' }, 'ˋ'],
-            [{}, { accent: 'true' }, '‾'],
-            [{}, {}, '_'],
-        ]);
-    });
-
-    test('an accent in a script stands in a row, as LibreOffice puts it over the base of one that does not', () => {
-        const accented = '<msup><mi>a</mi><mover accent="true"><mi>x</mi><mo>→</mo></mover></msup>';
-        const mathml = `<math xmlns="http://www.w3.org/1998/Math/MathML">${accented}</math>`;
-        const { objects } = write([{ type: 'paragraph', content: [{ type: 'equation', attrs: { mathml } }] }]);
-        const names = objects.flatMap(everyElement).map(({ local }) => local);
-        expect(names).toEqual(['math', 'mrow', 'msup', 'mi', 'mrow', 'mover', 'mi', 'mo']);
+        const row =
+            '<mrow><mover accent="true"><mi>x</mi><mo>→</mo></mover><mo>&lt;</mo><mtext>&quot;&amp;$&#39;</mtext></mrow>';
+        const annotation = '<annotation encoding="StarMath 5.0">vec x &lt; "”&amp;$\'"</annotation>';
+        const xml = `<math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics>${row}${annotation}</semantics></math>`;
+        expect(objects).toEqual([present(parseXml(xml), 'the equation')]);
     });
 
     test('each object has a folder of its own, whatever it shows', () => {

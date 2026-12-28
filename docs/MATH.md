@@ -1,6 +1,6 @@
 # Math
 
-> **TLDR:** An equation is a tree of math nodes: identifiers, numbers, fractions, scripts, fences, large operators and the rest. Each format reads into that tree and is written out of it: Word's OMML, MathML and LaTeX, plus a plain-text form. `@workspace/math` (`packages/math/`) holds the tree, one reader and one writer per format, and the bounds every reader checks. It imports nothing, so the browser, the API, a Worker and Node run it unchanged.
+> **TLDR:** An equation is a tree of math nodes: identifiers, numbers, fractions, scripts, fences, large operators and the rest. Each format reads into that tree and is written out of it: Word's OMML, MathML and LaTeX, plus a plain-text form and LibreOffice's StarMath, both written only. `@workspace/math` (`packages/math/`) holds the tree, one reader and one writer per format, and the bounds every reader checks. It imports nothing, so the browser, the API, a Worker and Node run it unchanged.
 
 A conversion is a reader and then a writer: `writeMathml(readOmml(oMath))` takes a Word equation to MathML. There are no converters between pairs of formats. Recognising structure, such as which large operator owns which body, happens once, in the reader that needs it. Each writer is a switch over the closed node union in `src/tree.ts`, so `tsc` proves it handles every node. The tree follows OMML's objects, because OMML is the most structured of the formats.
 
@@ -173,6 +173,16 @@ Typed LaTeX is kept as it was typed. These losses only touch `writeLatex` output
 ## The text form is Word's linear format, written only
 
 `writeText` writes an equation on one line as plain text, in a small subset of UnicodeMath, Word's linear format: `(a+b)/2`, `x^(n+1)`, `∑_(i=1)^n i`, `√(x+1)`, `sin x`. A fraction without a bar takes UnicodeMath's `¦`, so a binomial is `(n¦k)`, never n over k. An operand of more than one node is parenthesised, and so is a lone fraction, scripts, n-ary or function, so `(a/b)^2` never reads as a/(b²). A space after a fraction, scripts, n-ary or function ends it before anything but an operator or a space, as UnicodeMath reads a space: `x^2 4`, never `x^24`. Variants stay as Unicode alphanumerics, such as 𝐯 and ℝ. Nothing reads it back, so it is in no round trip; `src/test/text.test.ts` pins one example per node. It is not LaTeX, because as plain text `sin(x)` reads better than `\sin{\left(x\right)}`.
+
+## StarMath is written only, for an odt
+
+`writeStarMath` writes an equation in the notation of LibreOffice's formula editor, `{a + b} over 2`, for the annotation beside the MathML in an odt ([EXPORT.md](EXPORT.md#a-footnote-a-table-of-contents-and-an-equation-are-libreoffices-own-in-an-odt)). Nothing reads it back.
+
+- A bare word is a command, or a run of letters LibreOffice draws as one variable. So only a word from the tables in `starmath.ts`, one letter and a number stand bare, and all else is quoted. A `"` in the text becomes ”, since ONLYOFFICE doesn't know `\"`, and a last backslash gets a space after it, so no text leaves its quotes.
+- An operator that misses an operand is an error mark in LibreOffice, so `{}` takes the empty place: `x ^ {{} * {}}`. Every row of a matrix has as many cells, for the same reason.
+- ONLYOFFICE reads the annotation with a smaller parser of its own, so only words both know are written. It knows no `nitalic`, `\lbrace` or `oper "⨁"`, it doesn't draw `bold`, for which Unicode's bold letters stand, it ends a `{` at a quoted `)` inside, and it crashes on `\( csup {x y}`, so a bracket that opens is quoted where something stands on it.
+
+`src/test/starmath.test.ts` pins one example per node, and that the quotes and braces of any generated tree close.
 
 ## The bounds are on the tree, and the MathML cap follows
 

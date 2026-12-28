@@ -36,7 +36,7 @@ The file has your text and its formatting: headings, lists, tables, images, char
 
 - **PDF, Word, and OpenDocument file**: the header and footer are on every page, with the page numbers filled in, and footnotes are at the bottom of their page.
 - **Word file**: charts are Word charts and equations Word equations, so you can edit them in Word. The fonts your document uses are included, so it keeps its typeface on a computer that doesn't have them.
-- **OpenDocument file**: LibreOffice can edit the charts and equations too, and the fonts are included. In an equation, LibreOffice draws an accent, a line or a brace over several letters no wider than over one.
+- **OpenDocument file**: LibreOffice can edit the charts and equations too, and the fonts are included.
 - **Web page**: the header is at the top and the footer at the end, and footnotes are listed at the end, each linking back to its place.
 
 See [Add headers, footers, and page numbers](/support/docs/headers-and-footers) and [Add a table of contents](/support/docs/table-of-contents).

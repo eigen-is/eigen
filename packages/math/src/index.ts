@@ -15,6 +15,7 @@ export {
     WORDML_NAMESPACE,
     writeOmml,
 } from './omml';
+export { writeStarMath } from './starmath';
 export { writeText } from './text';
 export type { MathNode, MathRow, MathVariant } from './tree';
 export { MATH_LIMITS, mathText } from './tree';
