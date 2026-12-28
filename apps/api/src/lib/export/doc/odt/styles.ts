@@ -299,7 +299,7 @@ export function spacingOf(
     const { look } = namedStyle(context, kind);
     const plain = kind.type === 'paragraph';
     // A heading keeps its own space in a list item, but takes none above where it opens its flow.
-    const opens = plain ? context.after !== undefined : kind.type === 'heading' && context.first;
+    const opens = plain ? context.after !== undefined : kind.type === 'heading' && context.firstInFlow;
     return {
         before: own.before ?? (opens ? 0 : look.before),
         after: own.after ?? (plain ? context.after : undefined) ?? look.after,

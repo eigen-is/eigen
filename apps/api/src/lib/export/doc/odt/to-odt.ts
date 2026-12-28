@@ -91,7 +91,7 @@ export function writeOdt(
         column,
         indent: 0,
         quotes: 0,
-        numbered: 0,
+        orderedListsAround: 0,
         closing: 0,
         positions: pagePx(page).width,
     };

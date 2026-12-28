@@ -48,7 +48,7 @@ export type Context = {
     indent: number;
     // The quotes and the numbered lists around it.
     quotes: number;
-    numbered: number;
+    orderedListsAround: number;
     // The space the container keeps below its last block, which that block takes where its own is less.
     closing: number;
     // Whether it is the last of a header or footer, whose last block has no space after.
@@ -56,7 +56,7 @@ export type Context = {
     // The space after each paragraph in a list item, which owns the spacing of what it holds.
     after?: number;
     // Whether it opens its flow, where a heading has no space above.
-    first?: boolean;
+    firstInFlow?: boolean;
     // Whether it opens its list item, whose first line has the number or the checkbox.
     opensItem?: boolean;
     // The types of the blocks around it.

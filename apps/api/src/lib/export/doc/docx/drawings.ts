@@ -156,7 +156,7 @@ export function anchoredFigureXml(node: JSONContent, textblock: JSONContent, con
 // above its text into Y.
 export function positionedPlacement(frame: FigureFrameAttrs, textblock: JSONContent, context: Context): Placement {
     // A numbered paragraph's own indent isn't in the file, so it isn't in X either, as the reader reads it back.
-    const x = (frame.offsetX ?? 0) + anchorIndentPx(context.indent, context.numbered ? undefined : textblock);
+    const x = (frame.offsetX ?? 0) + anchorIndentPx(context.indent, context.opensItem ? undefined : textblock);
     const nested = context.depth > 0 || context.quotes > 0;
     const y = (frame.offsetY ?? 0) - anchorPaddingPx(textblock, nested, context.pkg.normal);
     return { x: pxToEmu(x), y: pxToEmu(y), behind: frame.layout === 'behind' };

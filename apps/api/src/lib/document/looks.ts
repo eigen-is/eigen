@@ -324,6 +324,9 @@ export const BLOCK_MARGINS = {
     blockquote: proseTwips('.eigen-prose blockquote', 'margin-bottom'),
 };
 
+// In twips: below a numbered list that another one follows.
+export const RUNS_ON_MARGIN = proseTwips('.eigen-prose ol:has(+ ol)', 'margin-bottom');
+
 // In twips: the space below each paragraph in one.
 export const INNER_MARGINS = {
     listItem: proseTwips('.eigen-prose li', 'margin-bottom'),

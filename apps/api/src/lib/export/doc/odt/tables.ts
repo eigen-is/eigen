@@ -91,14 +91,19 @@ export function tableOf(node: JSONContent, context: Context): Block[] {
 
 // A cell is a flow of its own, with no list or quote around it and its paragraphs aligned as it is. Places no cell
 // takes get an empty one that repeats.
-function cellXml(cell: GridCell | undefined, column: number, { pkg, numbered }: Context, repeat = ''): string {
+function cellXml(
+    cell: GridCell | undefined,
+    column: number,
+    { pkg, orderedListsAround }: Context,
+    repeat = '',
+): string {
     const header = cell?.node.type === 'tableHeader';
     const inner: Context = {
         pkg,
         column,
         indent: 0,
         quotes: 0,
-        numbered,
+        orderedListsAround,
         closing: 0,
         cell: header ? 'Table Heading' : 'Table Contents',
         align: ALIGNMENTS.get(cell?.node.attrs?.['align']),

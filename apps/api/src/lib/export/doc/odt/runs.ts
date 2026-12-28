@@ -83,7 +83,15 @@ export function runsXml(nodes: JSONContent[], context: Context, textblock: Textb
 // A program numbers the notes itself. A note in a note is text there.
 function noteXml(node: JSONContent, pkg: Context['pkg']): string {
     const number = ++pkg.notes;
-    const context: Context = { pkg, column: pkg.column, indent: 0, quotes: 0, numbered: 0, closing: 0, note: true };
+    const context: Context = {
+        pkg,
+        column: pkg.column,
+        indent: 0,
+        quotes: 0,
+        orderedListsAround: 0,
+        closing: 0,
+        note: true,
+    };
     const paragraphs = flowXml(flattenNestedStories(node).content ?? [], context);
     return `<text:note text:note-class="footnote"><text:note-citation>${number}</text:note-citation><text:note-body>${paragraphs}</text:note-body></text:note>`;
 }

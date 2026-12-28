@@ -81,8 +81,8 @@ const emptyParagraph = (context: Context) => paragraphXml(paragraphStyle(context
 
 // Nothing stands before a break that opens the doc, nor between two in a row, but the editor shows an empty page there.
 function pageBreakOf(_node: JSONContent, context: Context): Block[] {
-    const { pkg, first, list, quotes, cell } = context;
-    const opensDoc = first && !list && quotes === 0 && !cell;
+    const { pkg, firstInFlow, list, quotes, cell } = context;
+    const opensDoc = firstInFlow && !list && quotes === 0 && !cell;
     const blocks = opensDoc || pkg.pageBreak ? [{ xml: emptyParagraph(context) }] : [];
     pkg.pageBreak = true;
     return blocks;
@@ -136,7 +136,7 @@ export function blocksOf(nodes: JSONContent[], context: Context): Block[] {
         if (!write) throw new Error(`no odt mapping for ${node.type}`);
         const place: Context = {
             ...context,
-            first: index === 0,
+            firstInFlow: index === 0,
             opensItem: index === 0 && context.opensItem,
             previous: nodes[index - 1]?.type,
             next: nodes[index + 1]?.type,

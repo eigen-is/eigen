@@ -9,7 +9,7 @@ import {
     CHECKBOX_GLYPHS,
     INNER_MARGINS,
     LIST_LEVEL,
-    proseTwips,
+    RUNS_ON_MARGIN,
     SINGLE_LINE,
     untypedListType,
 } from '../../../document/looks';
@@ -23,9 +23,6 @@ import { rPrXml } from './runs';
 export type List = { format: string; start: number; base: number };
 
 export const CLEAR_FLOATS = '<w:r><w:br w:type="textWrapping" w:clear="all"/></w:r>';
-
-// Below a numbered list that another one follows.
-const RUNS_ON = proseTwips('.eigen-prose ol:has(+ ol)', 'margin-bottom');
 
 // A task list and an empty one number nothing.
 export function listOf(node: JSONContent, context: Context): Block[] {
@@ -49,7 +46,7 @@ export function listOf(node: JSONContent, context: Context): Block[] {
     const blocks = blocksOf(content, textProps({}, items), items);
     // Only an outermost list has a margin of its own.
     if (depth > 0) return blocks;
-    const margin = ordered && next === 'orderedList' ? RUNS_ON : BLOCK_MARGINS[ordered ? 'ol' : 'ul'];
+    const margin = ordered && next === 'orderedList' ? RUNS_ON_MARGIN : BLOCK_MARGINS[ordered ? 'ol' : 'ul'];
     return withAfter(blocks, margin, pkg.styles);
 }
 
@@ -94,7 +91,7 @@ function itemOf(
         depth: context.depth + 1,
         after,
         list: undefined,
-        numbered: true,
+        opensItem: true,
     };
     const props = textProps({}, inner);
     const blocks = blocksOf(node.content ?? [], props, inner);
