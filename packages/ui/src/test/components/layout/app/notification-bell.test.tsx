@@ -1,10 +1,13 @@
 // The bell's rows, as the viewer reads them once the bell is open: chat text names each token by the name the lookup
-// gives it. It says there are none only once the list has arrived, and shows a loader while it hasn't.
+// gives it. It says there are none only once the list has arrived, and shows a loader while it hasn't. Its label never
+// stands over the open list.
 import { afterAll, expect, mock, test } from 'bun:test';
 import type { Notification } from '@workspace/lib/types/notification';
 import type { Reference } from '@workspace/lib/types/owner';
 import { formatMention } from '@workspace/lib/validation';
 import { installHappyDom } from '../../../happy-dom';
+import { nextTask, pressKeyAtFocus } from '../../../pointer-press';
+import { pressKey } from '../../../press-key';
 import { testRef } from '../../../reference';
 import { renderInDocument } from '../../../render-in-document';
 
@@ -115,4 +118,36 @@ test('the bell says there are no notifications only once the list has arrived', 
     expect(arrived.text).toContain('No notifications');
     expect(document.querySelectorAll('.eigen-late')).toHaveLength(0);
     await arrived.cleanup();
+});
+
+test('the label shows on hover and focus, never while the list is open or as it gives the focus back', async () => {
+    notifications.splice(0, notifications.length, notice({ title: 'One' }), notice({ title: 'Two' }));
+    const { container } = await renderInDocument(createElement(NotificationBell));
+    const bell = container.querySelector('button');
+    if (!bell) throw new Error('the bell rendered no button');
+    const label = () => document.querySelector('[data-slot="tooltip-content"]')?.firstChild?.textContent;
+    const point = async (type: string) => {
+        await act(async () => {
+            bell.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'mouse' }));
+        });
+        await nextTask();
+    };
+
+    await act(async () => bell.focus());
+    expect(label()).toBe('Notifications');
+    expect(bell.getAttribute('aria-label')).toBe('Notifications, 2 unread');
+
+    await act(async () => pressKey(bell, 'Enter'));
+    await nextTask();
+    expect(document.querySelectorAll('[data-slot="popover-content"]')).toHaveLength(1);
+    expect(label()).toBeUndefined();
+    await point('pointermove');
+    expect(label()).toBeUndefined();
+    await point('pointerout');
+
+    await pressKeyAtFocus('Escape');
+    await nextTask();
+    expect(document.querySelectorAll('[data-slot="popover-content"]')).toHaveLength(0);
+    expect(document.activeElement === bell).toBe(true);
+    expect(label()).toBeUndefined();
 });

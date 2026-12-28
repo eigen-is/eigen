@@ -1,12 +1,14 @@
 // shadcn's Tooltip on Radix: a small label shown on hover or focus of its trigger. Each Tooltip brings
 // its own provider with no delay, so a tooltip shows at once unless its caller passes a delayDuration.
 // A focus shows it only with a focus ring, as from a Tab, so a closing dialog that gives the focus back to a button a
-// mouse clicked opens no tooltip to take the next Esc.
+// mouse clicked opens no tooltip to take the next Esc. Nor does the menu or the popover a trigger opened, as it closes
+// and gives that trigger the focus back.
 
 import { hasFocusRing } from '@workspace/ui/hooks/use-focus-return';
 import { cn } from '@workspace/ui/lib/utils';
 import { Tooltip as TooltipPrimitive } from 'radix-ui';
 import type * as React from 'react';
+import { useRef } from 'react';
 
 function TooltipProvider({ delayDuration = 0, ...props }: React.ComponentProps<typeof TooltipPrimitive.Provider>) {
     return <TooltipPrimitive.Provider data-slot="tooltip-provider" delayDuration={delayDuration} {...props} />;
@@ -20,7 +22,8 @@ function Tooltip({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Root
     );
 }
 
-function TooltipTrigger({ onFocus, ...props }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
+function TooltipTrigger({ onFocus, onBlur, ...props }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
+    const lostFocusToOwnMenu = useRef(false);
     return (
         <TooltipPrimitive.Trigger
             data-slot="tooltip-trigger"
@@ -28,7 +31,12 @@ function TooltipTrigger({ onFocus, ...props }: React.ComponentProps<typeof Toolt
             // its own handler once this one prevents the default.
             onFocus={(event) => {
                 onFocus?.(event);
-                if (!hasFocusRing(event.currentTarget)) event.preventDefault();
+                if (!hasFocusRing(event.currentTarget) || lostFocusToOwnMenu.current) event.preventDefault();
+                lostFocusToOwnMenu.current = false;
+            }}
+            onBlur={(event) => {
+                onBlur?.(event);
+                lostFocusToOwnMenu.current = event.currentTarget.getAttribute('aria-expanded') === 'true';
             }}
             {...props}
         />

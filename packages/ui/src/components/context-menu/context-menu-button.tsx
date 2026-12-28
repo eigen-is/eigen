@@ -5,6 +5,7 @@
 
 import { MoreVertical } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../tooltip';
 
 type ContextMenuButtonProps = {
     onOpen: (button: HTMLElement) => void;
@@ -13,17 +14,25 @@ type ContextMenuButtonProps = {
 
 export function ContextMenuButton({ onOpen, className }: ContextMenuButtonProps) {
     return (
-        <button
-            type="button"
-            aria-label="More actions"
-            tabIndex={-1}
-            onClick={(e) => {
-                e.stopPropagation();
-                onOpen(e.currentTarget);
-            }}
-            className={cn('flex items-center justify-center rounded text-muted-foreground hover:bg-accent', className)}
-        >
-            <MoreVertical className="h-4 w-4" />
-        </button>
+        <Tooltip>
+            <TooltipTrigger asChild>
+                <button
+                    type="button"
+                    aria-label="More actions"
+                    tabIndex={-1}
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        onOpen(e.currentTarget);
+                    }}
+                    className={cn(
+                        'flex items-center justify-center rounded text-muted-foreground hover:bg-accent',
+                        className,
+                    )}
+                >
+                    <MoreVertical className="h-4 w-4" />
+                </button>
+            </TooltipTrigger>
+            <TooltipContent>More actions</TooltipContent>
+        </Tooltip>
     );
 }

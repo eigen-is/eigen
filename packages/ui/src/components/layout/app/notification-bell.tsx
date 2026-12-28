@@ -23,6 +23,7 @@ import { ActivityRow } from '../../activity-row';
 import { Button } from '../../button';
 import { CountBadge } from '../../count-badge';
 import { Popover, PopoverContent, PopoverTrigger } from '../../popover';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../tooltip';
 import { LoadingState } from './loading-state';
 import { NotificationBadge } from './notification-badge';
 
@@ -107,17 +108,23 @@ export function NotificationBell() {
 
     return (
         <Popover open={open} onOpenChange={setOpen}>
-            <PopoverTrigger asChild>
-                <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={count > 0 ? `Notifications, ${count} unread` : 'Notifications'}
-                    className="relative h-8 w-8 text-[var(--topbar-icon)] hover:bg-[var(--topbar-icon-hover-bg)] hover:text-[var(--topbar-icon-hover-fg)]"
-                >
-                    <Bell className="h-4 w-4" />
-                    <CountBadge count={count} />
-                </Button>
-            </PopoverTrigger>
+            <Tooltip>
+                <TooltipTrigger asChild>
+                    <PopoverTrigger asChild>
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={count > 0 ? `Notifications, ${count} unread` : 'Notifications'}
+                            className="relative h-8 w-8 text-[var(--topbar-icon)] hover:bg-[var(--topbar-icon-hover-bg)] hover:text-[var(--topbar-icon-hover-fg)]"
+                        >
+                            <Bell className="h-4 w-4" />
+                            <CountBadge count={count} />
+                        </Button>
+                    </PopoverTrigger>
+                </TooltipTrigger>
+                {/* The top bar leaves room only below, where a pointer back on the bell would lay it over the list. */}
+                {!open && <TooltipContent>Notifications</TooltipContent>}
+            </Tooltip>
             <PopoverContent className="w-80 sm:w-96 p-0" align="end">
                 <div className="flex items-center justify-between app-gutter-x py-2 border-b">
                     <span className="text-sm font-medium">Notifications</span>
