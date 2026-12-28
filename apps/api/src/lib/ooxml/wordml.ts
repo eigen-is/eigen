@@ -1,6 +1,6 @@
-// Word's vocabulary, one source for the docx writer that writes it and the docx reader that recognizes it. It holds,
-// for example, the content types, the style names, Word's spelling of a list number and the table of contents field.
-// The OOXML every format shares sits in its own module.
+// Word's vocabulary, one source for the docx writer that writes it and the docx reader that recognizes it, such as the
+// content types, the style names, the list formats and the table of contents field. The OOXML every Office format
+// shares sits in ooxml.ts.
 
 import type { EigenFont } from '@workspace/lib/constants/fonts';
 import type { BorderStyle, PageNumberKind } from '@workspace/lib/docs/eigendoc';

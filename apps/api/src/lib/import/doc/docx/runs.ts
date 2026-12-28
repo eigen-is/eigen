@@ -359,13 +359,7 @@ function hyperlinkField(reader: Reader, code: string): Link | undefined {
 }
 
 // An equation's text is set off from the text beside it by a space where none is, as inlineText sets off an equation.
-export function pushText(
-    reader: Reader,
-    text: string,
-    direct: DocxRunProps,
-    context: RunContext,
-    equation?: true,
-): void {
+function pushText(reader: Reader, text: string, direct: DocxRunProps, context: RunContext, equation?: true): void {
     if (!text) return;
     const last = context.pieces.at(-1);
     const before = last?.kind === 'node' && last.node.type === 'text' ? last : undefined;

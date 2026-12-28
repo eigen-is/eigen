@@ -175,7 +175,7 @@ Signatures are as the code declares them. Types the signatures name but the modu
 - Namespaces: `W_NS`, `R_NS`, `A_NS`, `C_NS`, `SML_NS`, `P_NS`, `MC_NS` and the rest, one constant each.
 - `parseOoxml(input: string | Uint8Array): XmlElement | null`: parses with Strict namespaces read as transitional.
 - `alternativeFor(understood: ReadonlySet<string>)`, `isAlternateContent(element)`, `ooxmlElements(element, alternative)`, `ooxmlChild(element, ns, local, alternative)`: markup compatibility.
-- `EMU_PER_PX`, `EMU_PER_POINT`, `POINTS_PER_UNIT`.
+- `EMU_PER_PX`, `EMU_PER_POINT`.
 - `emu(value: string | undefined): number | undefined`, `measure(value: string | undefined, perPoint: number): number | undefined`, and `MAX_MEASURE_CHARS`, the length past which both read nothing.
 - `isOn(value: string | undefined): boolean | undefined`, `isOnElement(element: XmlElement | undefined, ns = ''): boolean | undefined`.
 
