@@ -86,5 +86,4 @@ Found by putting pictures of the apps side by side. Sizes are small, one to ten 
 
 - [ ] **Update a copy of a real 0.5.2 server**: spreadsheets, chats on S3 and SSO passwords change for good, so look at real data after the update, and at a restore of the backup the update makes.
 - [ ] **Run the MinIO tests by hand** (`scripts/s3-local/README.md`): CI never runs them.
-- [ ] **Drag cards and columns on a Stickies board**, also with a colleague in it: no test drops one, and that code changed since 0.5.2.
 - [ ] **By hand on real devices**: hold and drag a slide on an iPad, follow someone on a Stickies board on an iPhone, and open an exported Excel, Word and PowerPoint file in Office.
