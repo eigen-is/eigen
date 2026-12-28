@@ -1,6 +1,6 @@
 import { afterAll, afterEach, expect, spyOn, test } from 'bun:test';
 import type { CellLink } from '@workspace/lib/sheets';
-import type { LinesOp, Op } from '@workspace/lib/sheets/ops';
+import type { Op } from '@workspace/lib/sheets/ops';
 import { field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { workers } from '../../workers';
@@ -55,10 +55,12 @@ async function mount(link?: CellLink) {
     };
 }
 
-test.each<[string, LinesOp, [row: number, column: number]]>([
+test.each<[string, Op, [row: number, column: number]]>([
     ['a row inserted above', lines(true, true, 0), [3, 1]],
     ['a row deleted above', lines(true, false, 0), [1, 1]],
     ['a column inserted before', lines(false, true, 0), [2, 2]],
+    ['a sort', { kind: 'reorder', sheet: 's1', rect: [1, 1, 3, 1], rows: true, order: [1, 2, 0] }, [1, 1]],
+    ['a cut-paste', { kind: 'move', sheet: 's1', from: [2, 1, 2, 1], toSheet: 's1', toRow: 5, toColumn: 3 }, [5, 3]],
 ])("Apply writes the link on the cell where %s by a peer moved it, beside the peer's text", async (_, op, to) => {
     const grid = await mount();
     await grid.openDialog();
@@ -87,10 +89,11 @@ test('Apply writes the link on the cell where an undo on its way as the dialog o
 });
 
 test.each<[string, Op]>([
-    ['row', lines(true, false, 2)],
-    ['column', lines(false, false, 1)],
-    ['sheet', { kind: 'sheet', delete: ['s1'] }],
-])('Apply writes nothing once the %s of the cell is deleted, and keeps the text to copy', async (_, op) => {
+    ['with its row', lines(true, false, 2)],
+    ['with its column', lines(false, false, 1)],
+    ['with its sheet', { kind: 'sheet', delete: ['s1'] }],
+    ['under a paste', { kind: 'move', sheet: 's1', from: [3, 1, 3, 1], toSheet: 's1', toRow: 2, toColumn: 1 }],
+])('Apply writes nothing once the cell is gone %s, and keeps the text to copy', async (_, op) => {
     const grid = await mount();
     await grid.openDialog();
     await grid.peers(op);

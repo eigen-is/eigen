@@ -6,7 +6,7 @@
 
 import { fits, MAX_BATCH_JSON, MIDWAY } from '@workspace/lib/sheets/limits';
 import type { Batch, Op } from '@workspace/lib/sheets/ops';
-import { isStructural } from '@workspace/lib/sheets/ops';
+import { movesCells } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import type { FromWorker, ToWorker } from '../engine/book/book-worker';
@@ -14,7 +14,7 @@ import { heaviest } from '../engine/book/commutes';
 import type { Intent } from '../engine/book/derive';
 import { blankSheet, DressCopy } from '../engine/book/dress';
 import { cellsOf } from '../engine/book/handle';
-import type { MovedLines } from '../engine/book/log';
+import type { MovedCells } from '../engine/book/log';
 import type { ChangedCells } from '../engine/book/value-view';
 import { ValueView } from '../engine/book/value-view';
 import { writeAhead } from './ahead';
@@ -56,8 +56,8 @@ export type Listener = (changed: Changed) => void;
 // with it and not yet answered by a post.
 type Waiting = { n: number; kind: 'undo' | 'lines' | Intent['kind'] };
 
-// The line edits one post names, and the ops of the tab's own batches the worker had not answered before it.
-type Moved = { lines: MovedLines; asked: Op[] };
+// The edits one post names that moved cells, and the ops of the tab's own batches the worker had not answered before it.
+type Moved = { cells: MovedCells; asked: Op[] };
 
 // What an own edit made while one waits for its post is told: it would land on what that one moves.
 const BUSY: Record<Waiting['kind'], string> = {
@@ -252,7 +252,7 @@ export class Session {
         };
     };
 
-    // Refuses the tab's own edits and intents for now, with the notice that says why. While a text stands open whose row
+    // Refuses the tab's own edits and intents for now, with the notice that says why. While a text stands open whose cell
     // is gone, the selection is on the cells that took its place, so a write would land on those.
     private refuses(ctx: Context): boolean {
         if (ctx.editingCellGone) ctx.warning = CELL_GONE;
@@ -301,8 +301,7 @@ export class Session {
         this.log(this.document.append(text), [text], true, this.gesture);
         this.pending.push({ n: this.sent, ops: read.ops });
         // The next own edit would be built on the places as they were before these ops moved them.
-        if (read.ops.some((op) => isStructural(op) && op.kind !== 'sheet'))
-            this.waiting = { n: this.sent, kind: 'lines' };
+        if (read.ops.some(movesCells)) this.waiting = { n: this.sent, kind: 'lines' };
         const { cells, laysOut } = writeAhead(this.dress, this.view, read.ops);
         ctx.book = cellsOf(this.dress, this.view);
         ctx.computing = true;
@@ -402,8 +401,8 @@ export class Session {
                 this.g = post.refusal === undefined ? post.g : undefined;
             }
             const { taken } = this;
-            if (post.lines) {
-                moved.push({ lines: post.lines, asked: this.pending.flatMap(({ n, ops }) => (n > taken ? ops : [])) });
+            if (post.moved) {
+                moved.push({ cells: post.moved, asked: this.pending.flatMap(({ n, ops }) => (n > taken ? ops : [])) });
             }
             this.taken = post.taken;
             this.steps = post.steps;
@@ -448,7 +447,7 @@ export class Session {
         ctx.computing = this.taken < this.sent || !settled;
         if (ctx.steps[0] !== this.steps[0] || ctx.steps[1] !== this.steps[1]) ctx.steps = this.steps;
         if (refusal) ctx.allowEdit = false;
-        for (const { lines, asked } of moved) followLines(ctx, lines, asked);
+        for (const { cells, asked } of moved) followLines(ctx, cells, asked);
         settleView(ctx, changed, laysOut);
         this.commit(ctx, changed === 'all' ? 'all' : [...changed, ...(answered ?? [])]);
     }

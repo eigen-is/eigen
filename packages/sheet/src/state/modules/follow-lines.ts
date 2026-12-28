@@ -1,75 +1,97 @@
-// The grid's own addresses after rows or columns were inserted or deleted, by a peer or by the tab itself, such as the
-// open cell, the selection and a copied range. The Context names them by row and column, so without this a text would
-// land on, and a paste would take, the cell that moved to the old place. The Session runs followLines in the version
-// that shows the moved lines, before the view is laid out. A range moves as its lines do, and nothing here touches the
-// open editor's text or caret.
+// The grid's own addresses after an edit that moved cells, by a peer or by the tab itself, such as the open cell, the
+// selection and a copied range after rows were inserted. The Context names them by row and column, so without this a
+// text would land on, and a paste would take, the cell that moved to the old place. The Session runs followLines in the
+// version that shows the edit, before the view is laid out. A range moves as its lines do. The open cell, and the cell
+// a link is written in, go with a sort or a cut-paste too. Nothing here touches the open editor's text or caret.
 
-import type { LinesOp, Op, Span } from '@workspace/lib/sheets/ops';
+import type { MoveOp, Op, PlaceOp, ReorderOp, Span } from '@workspace/lib/sheets/ops';
+import { covers, movedBy, shiftOf } from '@workspace/lib/sheets/rect';
 import { clamp, mapValues, uniqBy } from 'es-toolkit';
-import type { MovedLines } from '../../engine/book/log';
+import type { MovedCells } from '../../engine/book/log';
 import { LineMap } from '../../engine/book/record-lines';
 import type { Context } from '../context';
 import type { Selection, TakenCells, TakenRange } from '../types';
-import { activeCell } from './selection';
+import { activeCell, cellSelection } from './selection';
 
 // Where the lines `first` to `last` of one axis stand now, or null when none is left.
 type Follow = (rows: boolean, first: number, last: number) => Span | null;
 
+// How an edit moves cells, or, for one taken back, how taking it back does.
+type Places = LineMap | MoveOp | ReorderOp;
+
+type Cell = { sheet: string; row: number; column: number };
+
 // `asked` are the tab's own batches the worker had not answered before this message. The one exception to following
-// is the line an own insert makes: the person asked for it where they stand, so a selection standing there keeps its
-// row, or its column, from the moment the insert is sent, under a peer's lines too, since the insert lands on the lines
-// it names. A cell open there stays for an asked insert only, whose line is empty: one a press gives back holds its old
-// text.
-export function followLines(ctx: Context, lines: MovedLines, asked: readonly Op[]): void {
-    const takenBack = lines.takenBack.map((op) => ({ op, map: new LineMap({ ...op, insert: !op.insert }) }));
-    const landed = lines.landed.map((op) => ({ op, map: new LineMap(op) }));
-    const follow = (sheet: string): Follow => {
-        return (rows, first, last) => {
-            let span: Span = [first, last];
-            const moves = ({ map }: { map: LineMap }) => map.edit.sheet === sheet && map.rows === rows;
-            let from = 0;
-            for (const { op, map } of takenBack.filter(moves)) {
-                const next = map.span(...span, 'closed');
-                if (!next) {
-                    // An insert that lands again does so on the rows it names, so its lines go on after it as they were.
-                    from = landed.findIndex((again) => again.op === op) + 1;
-                    if (from === 0) return null;
-                    break;
-                }
-                span = next;
+// is a place an own edit fills, a new line or the target of a cut-paste: the person asked for it where they stand, so a
+// selection standing there keeps its row, or its column, from the moment the edit is sent, under a peer's lines too,
+// since the edit lands on the lines it names. A cell open there stays for an asked edit only: a line a press gives back
+// holds its old text.
+export function followLines(ctx: Context, moved: MovedCells, asked: readonly Op[]): void {
+    const takenBack = moved.takenBack.map((op) => ({ op, places: placesOf(undone(op)) }));
+    const landed = moved.landed.map((op) => ({ op, places: placesOf(op) }));
+    // Takes an address through all the edits, or to null when one of them leaves it no place.
+    const through = <A>(address: A, by: (at: A, places: Places) => A | null): A | null => {
+        let at = address;
+        let from = 0;
+        for (const { op, places } of takenBack) {
+            const next = by(at, places);
+            if (next === null) {
+                // An edit that lands again does so on the places it names, so its own go on after it as they were.
+                from = landed.findIndex((again) => again.op === op) + 1;
+                if (from === 0) return null;
+                break;
             }
-            for (const { map } of landed.slice(from).filter(moves)) {
-                const next = map.span(...span, 'closed');
-                if (!next) return null;
-                span = next;
-            }
-            return span;
-        };
+            at = next;
+        }
+        for (const { places } of landed.slice(from)) {
+            const next = by(at, places);
+            if (next === null) return null;
+            at = next;
+        }
+        return at;
     };
-    const here = follow(ctx.currentSheetId);
-    const open = ctx.editingCellPosition;
-    const isOpen = open.length > 0;
-    const stands = isOpen ? { row: open[0], column: open[1] } : activeCell(ctx.selections);
-    const made = isOpen || !lines.own ? asked : [...asked, ...lines.landed];
-    const held: Follow = (rows, first, last) =>
-        onNewLine(ctx, made, rows, rows ? stands?.row : stands?.column) ? [first, last] : here(rows, first, last);
-    if (isOpen) {
-        const cell = cellAfter(held, open);
-        if (cell) ctx.editingCellPosition = cell;
-        else ctx.editingCellGone = true;
-    }
-    // A field that picks a range takes a selection that moved for a pick. An open cell takes the selection along, as its
-    // editor is drawn there.
+    const follow = (sheet: string): Follow => {
+        return (rows, first, last) =>
+            through<Span>([first, last], (span, places) =>
+                places instanceof LineMap && places.edit.sheet === sheet && places.rows === rows
+                    ? places.span(...span, 'closed')
+                    : span,
+            );
+    };
+    const sheet = ctx.currentSheetId;
+    const here = follow(sheet);
+    const isOpen = ctx.editingCellPosition.length > 0;
+    const [row, column] = ctx.editingCellPosition;
+    const stands = isOpen ? { row, column } : activeCell(ctx.selections);
+    const made = isOpen || !moved.own ? asked : [...asked, ...moved.landed];
+    const stays = (rows: boolean) => stands !== null && made.some((op) => fills(op, rows, { sheet, ...stands }));
+    const held: Follow = (rows, first, last) => (stays(rows) ? [first, last] : here(rows, first, last));
+    // A field that picks a range takes a selection that moved for a pick. An open cell takes the selection along.
     if (isOpen || !ctx.pickingRange) ctx.selections = selectionsAfter(held, ctx.selections);
-    if (!lines.own) {
-        ctx.sheetViewRecord = mapValues(ctx.sheetViewRecord, (record, sheet) => ({
+    if (isOpen) {
+        const cell = through<Cell>({ sheet, row, column }, (at, places) => {
+            const kept = places instanceof LineMap ? stays(places.rows) : stays(true) || stays(false);
+            return kept ? at : cellAfter(at, places);
+        });
+        // Cut to another sheet, the cell is as gone from this one as a deleted one.
+        if (cell?.sheet !== sheet) ctx.editingCellGone = true;
+        else {
+            ctx.editingCellPosition = [cell.row, cell.column];
+            // A sort or a cut-paste takes the cell away from the selection, where its editor is drawn.
+            if (held(true, row, row)?.[0] !== cell.row || held(false, column, column)?.[0] !== cell.column) {
+                ctx.selections = [cellSelection(ctx, cell.row, cell.column)];
+            }
+        }
+    }
+    if (!moved.own) {
+        ctx.sheetViewRecord = mapValues(ctx.sheetViewRecord, (record, id) => ({
             ...record,
-            selections: selectionsAfter(follow(sheet), record.selections),
+            selections: selectionsAfter(follow(id), record.selections),
         }));
     }
     // The dashed frame is of the sheet on screen, whichever sheet the copy or the painter took.
     ctx.formulaRangeSelections = rangesAfter(here, ctx.formulaRangeSelections);
-    const { copyState } = ctx;
+    const { copyState, linkTarget } = ctx;
     if (copyState) {
         const copyRange = rangesAfter(follow(copyState.dataSheetId), copyState.copyRange);
         // With no cell left to copy, a paste lands the clipboard's own table.
@@ -77,8 +99,15 @@ export function followLines(ctx: Context, lines: MovedLines, asked: readonly Op[
         else ctx.copyState = { ...copyState, copyRange };
     }
     ctx.painterSource = takenAfter(follow, ctx.painterSource);
-    ctx.linkTarget = takenAfter(follow, ctx.linkTarget);
-    if (![...lines.takenBack, ...lines.landed].some(({ sheet }) => sheet === ctx.currentSheetId)) return;
+    if (linkTarget) {
+        const { sheetId, range } = linkTarget;
+        const cell = through({ sheet: sheetId, row: range.row[0], column: range.column[0] }, cellAfter);
+        ctx.linkTarget = cell
+            ? { sheetId: cell.sheet, range: { row: [cell.row, cell.row], column: [cell.column, cell.column] } }
+            : undefined;
+    }
+    const onScreen = (op: PlaceOp) => op.sheet === sheet || (op.kind === 'move' && op.toSheet === sheet);
+    if (![...moved.takenBack, ...moved.landed].some(onScreen)) return;
     // A drag, an open list and the link card write the cells they began on, where other cells may stand now, so they end.
     ctx.cellSelectMoving = false;
     ctx.cellSelectExtending = false;
@@ -88,21 +117,51 @@ export function followLines(ctx: Context, lines: MovedLines, asked: readonly Op[
     ctx.linkCard = undefined;
 }
 
-// Whether one of these ops inserts this row or column of the sheet on screen.
-function onNewLine(ctx: Context, ops: readonly Op[], rows: boolean, line: number | undefined): boolean {
-    const makes = (op: Op): op is LinesOp =>
-        op.kind === 'lines' && op.insert && op.sheet === ctx.currentSheetId && op.rows === rows;
-    return (
-        line !== undefined &&
-        ops.filter(makes).some(({ spans }) => spans.some(([first, last]) => first <= line && line <= last))
-    );
+function placesOf(op: PlaceOp): Places {
+    return op.kind === 'lines' ? new LineMap(op) : op;
 }
 
-// The cell where it stands now, or null when it is deleted.
-function cellAfter(follow: Follow, [row, column]: number[]): number[] | null {
-    const rows = follow(true, row, row);
-    const columns = follow(false, column, column);
-    return rows && columns && [rows[0], columns[0]];
+// The edit that puts every cell back where `op` took it from.
+function undone(op: PlaceOp): PlaceOp {
+    if (op.kind === 'lines') return { ...op, insert: !op.insert };
+    if (op.kind === 'reorder') {
+        const order: number[] = [];
+        for (const [at, from] of op.order.entries()) order[from] = at;
+        return { ...op, order };
+    }
+    const [toRow, toColumn] = op.from;
+    return { kind: 'move', sheet: op.toSheet, from: movedBy(op, op.from), toSheet: op.sheet, toRow, toColumn };
+}
+
+// Whether the edit fills the cell's row, or its column: an insert of that line, or a cut-paste onto the cell.
+function fills(op: Op, rows: boolean, { sheet, row, column }: Cell): boolean {
+    if (op.kind === 'move') return op.toSheet === sheet && covers(movedBy(op, op.from), row, column);
+    if (op.kind !== 'lines' || !op.insert || op.sheet !== sheet || op.rows !== rows) return false;
+    const line = rows ? row : column;
+    return op.spans.some(([first, last]) => first <= line && line <= last);
+}
+
+// Where one edit takes a cell with what it holds, or null when the cell is deleted or pasted over.
+function cellAfter(cell: Cell, places: Places): Cell | null {
+    const { sheet, row, column } = cell;
+    if (places instanceof LineMap) {
+        if (places.edit.sheet !== sheet) return cell;
+        const line = places.rows ? row : column;
+        const span = places.span(line, line, 'closed');
+        return span && { ...cell, [places.rows ? 'row' : 'column']: span[0] };
+    }
+    if (places.kind === 'reorder') {
+        const { rect, rows, order } = places;
+        if (places.sheet !== sheet || !covers(rect, row, column)) return cell;
+        return rows
+            ? { ...cell, row: rect[0] + order.indexOf(row - rect[0]) }
+            : { ...cell, column: rect[1] + order.indexOf(column - rect[1]) };
+    }
+    if (places.sheet === sheet && covers(places.from, row, column)) {
+        const [down, right] = shiftOf(places);
+        return { sheet: places.toSheet, row: row + down, column: column + right };
+    }
+    return places.toSheet === sheet && covers(movedBy(places, places.from), row, column) ? null : cell;
 }
 
 function takenAfter(follow: (sheet: string) => Follow, held: TakenCells | undefined): TakenCells | undefined {

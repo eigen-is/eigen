@@ -2,11 +2,11 @@
 // the tab's undo and redo stacks, bounded by count and by weight. An entry a peer got in earlier lands on top when it
 // commutes with those it overtook; otherwise they are taken back and all land again in the log's order. A press of
 // undo or redo, or an edit the worker built for the tab, lands here at once and is handed back as text to append. The
-// line edits a message made are handed back too, for the grid's own addresses to follow.
+// edits that moved cells are handed back too, for the grid's own addresses to follow.
 
 import { fits, MAX_BATCH_JSON, MIDWAY } from '@workspace/lib/sheets/limits';
-import type { Batch, LinesOp, Op, RecordOp } from '@workspace/lib/sheets/ops';
-import { isStructural } from '@workspace/lib/sheets/ops';
+import type { Batch, LinesOp, Op, PlaceOp, RecordOp } from '@workspace/lib/sheets/ops';
+import { isStructural, movesCells } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
@@ -19,9 +19,10 @@ import type { Workbook } from './workbook';
 // Why the tab's person is told something about an own edit or a press.
 export type Notice = 'edit-lost' | 'no-undo' | 'step-too-large' | 'undo-lost' | 'redo-lost' | 'too-large';
 
-// The line edits one message made and whose they are: those taken back, newest first, then those that landed. One that
-// lands again is the same object in both lists, which a post keeps, as a structured clone does.
-export type MovedLines = { takenBack: LinesOp[]; landed: LinesOp[]; own: boolean };
+// The edits of one message that moved cells, such as inserted rows or a sort, and whose they are: those taken back,
+// newest first, then those that landed. One that lands again is the same object in both lists, which a post keeps, as a
+// structured clone does.
+export type MovedCells = { takenBack: PlaceOp[]; landed: PlaceOp[]; own: boolean };
 
 // What a message did to the book: `wrote` is null when any part of the book may now read differently, and `made` is
 // the text of the batch a press or a derive built.
@@ -30,7 +31,7 @@ export type Outcome = {
     refusal?: RefusalKey;
     notice?: Notice;
     made?: string;
-    lines?: MovedLines;
+    moved?: MovedCells;
 };
 
 // One entry of the log: `batch` is null when the entry is no batch of this book's generation, `inverse` null when it
@@ -143,12 +144,12 @@ export class Log {
             const last = this.ring.findLast(({ inverse }) => inverse !== null)?.batch ?? this.base;
             this.book.setClock(last.now, last.seed);
         }
-        const lines: MovedLines = {
-            takenBack: onTop ? [] : landed.flatMap(linesOf).reverse(),
-            landed: (onTop ? late : this.ring.slice(from)).filter(({ inverse }) => inverse !== null).flatMap(linesOf),
+        const moved: MovedCells = {
+            takenBack: onTop ? [] : landed.flatMap(movesOf).reverse(),
+            landed: (onTop ? late : this.ring.slice(from)).filter(({ inverse }) => inverse !== null).flatMap(movesOf),
             own,
         };
-        if (lines.takenBack.length + lines.landed.length > 0) outcome.lines = lines;
+        if (moved.takenBack.length + moved.landed.length > 0) outcome.moved = moved;
         this.trimRing();
         return outcome;
     }
@@ -173,9 +174,7 @@ export class Log {
         if (!held.inverse) return { wrote: ops, refusal };
         this.keep(held);
         const notice = this.push(redo ? 0 : 1, held);
-        const landed = linesOf(held);
-        const lines: MovedLines | undefined = landed.length > 0 ? { takenBack: [], landed, own: true } : undefined;
-        return { wrote: [...ops, ...held.inverse], notice, made, lines };
+        return { wrote: [...ops, ...held.inverse], notice, made, moved: ownMoves(held) };
     }
 
     // An edit the worker built for the tab, such as a sort by computed values, lands at the log's end as the tab's
@@ -192,7 +191,7 @@ export class Log {
         const refusal = this.land(held);
         if (!held.inverse) return { wrote: ops, refusal };
         this.keep(held);
-        return { wrote: [...ops, ...held.inverse], notice: this.landedOnTop(held), made };
+        return { wrote: [...ops, ...held.inverse], notice: this.landedOnTop(held), made, moved: ownMoves(held) };
     }
 
     // An entry this tab makes ends the ring. Its inverse is weighed as it lands.
@@ -314,6 +313,15 @@ export class Log {
         this.ring.splice(0, over);
         this.start += over;
     }
+}
+
+function movesOf({ batch }: Held): PlaceOp[] {
+    return (batch?.ops ?? []).filter(movesCells);
+}
+
+function ownMoves(held: Held): MovedCells | undefined {
+    const landed = movesOf(held);
+    return landed.length > 0 ? { takenBack: [], landed, own: true } : undefined;
 }
 
 function linesOf({ batch }: Held): LinesOp[] {

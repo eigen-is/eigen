@@ -1,24 +1,24 @@
 import { describe, expect, test } from 'bun:test';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
-import type { LinesOp, Op } from '@workspace/lib/sheets/ops';
+import type { LinesOp, Op, PlaceOp } from '@workspace/lib/sheets/ops';
 import { loadBook } from '../../../engine/book/load-book';
-import type { MovedLines } from '../../../engine/book/log';
+import type { MovedCells } from '../../../engine/book/log';
 import { Log } from '../../../engine/book/log';
 import type { Context } from '../../../state/context';
 import { followLines } from '../../../state/modules/follow-lines';
 import type { Selection, SingleRange } from '../../../state/types';
 import { reader, workbookOf } from '../../book';
-import { below, linesOp, randomOf } from '../../engine/book/book-fixtures';
+import { below, linesOp, moveOp, randomOf } from '../../engine/book/book-fixtures';
 import { DrawnCases, seedChunks } from '../../seeds';
 import { blankView } from '../session/frames';
 
 // The Context on sheet S after a message moved these lines.
-function afterLines(set: Partial<Context>, lines: MovedLines, asked: Op[] = []): Context {
+function afterLines(set: Partial<Context>, lines: MovedCells, asked: Op[] = []): Context {
     const ctx: Context = { ...blankView(), currentSheetId: 'S', ...set };
     followLines(ctx, lines, asked);
     return ctx;
 }
-const after = (set: Partial<Context>, ...landed: LinesOp[]) => afterLines(set, { takenBack: [], landed, own: false });
+const after = (set: Partial<Context>, ...landed: PlaceOp[]) => afterLines(set, { takenBack: [], landed, own: false });
 // The same after an own edit the person asked for, or after a press, whose lines the worker made.
 const afterAsked = (set: Partial<Context>, ...landed: LinesOp[]) =>
     afterLines(set, { takenBack: [], landed, own: true }, landed);
@@ -120,7 +120,7 @@ describe('the selection', () => {
     test('of a new line stays on it through a replay, and a longer one that starts there leaves it out', () => {
         const own = linesOp(true, true, 5, 1);
         // As the worker's post brings it, where the insert that lands again is still one object.
-        const replay: MovedLines = structuredClone({ takenBack: [own], landed: [rowAbove, own], own: false });
+        const replay: MovedCells = structuredClone({ takenBack: [own], landed: [rowAbove, own], own: false });
         const rows = (...row: number[]) =>
             afterLines({ selections: [selected(row, [0, 0])] }, replay).selections?.[0].row;
         // The line an own insert made stands on the row that insert names; the ones beside it moved with the peer's.
@@ -150,7 +150,7 @@ describe("the tab's own line edits", () => {
     });
 
     test("hold both there under a peer's lines that land while the insert waits, and no longer", () => {
-        const peers: MovedLines = { takenBack: [], landed: [rowAbove], own: false };
+        const peers: MovedCells = { takenBack: [], landed: [rowAbove], own: false };
         const waiting = afterLines(open, peers, [rowHere]);
         expect([waiting.editingCellPosition, waiting.selections]).toEqual([[3, 1], held.selections]);
         const answered = afterLines(open, peers);
@@ -158,10 +158,23 @@ describe("the tab's own line edits", () => {
     });
 
     test("follow a peer's column while an own row waits, as the insert names only its row", () => {
-        const peers: MovedLines = { takenBack: [], landed: [linesOp(false, true, 0, 1)], own: false };
+        const peers: MovedCells = { takenBack: [], landed: [linesOp(false, true, 0, 1)], own: false };
         const waiting = afterLines(open, peers, [rowHere]);
         expect([waiting.editingCellPosition, waiting.selections]).toEqual([[3, 2], [selected([3, 3], [2, 2])]]);
         expect(afterLines(held, peers, [rowHere]).selections).toEqual([selected([3, 3], [2, 2])]);
+    });
+
+    test("hold both on the target of a cut-paste the person asked for, under a peer's row that lands first too", () => {
+        const paste = moveOp([7, 1, 8, 1], 2, 1);
+        for (const landed of [[paste], [rowAbove], [rowAbove, paste]]) {
+            const ctx = afterLines(open, { takenBack: [], landed, own: false }, [paste]);
+            expect([ctx.editingCellPosition, ctx.editingCellGone, ctx.selections]).toEqual([
+                [3, 1],
+                undefined,
+                held.selections,
+            ]);
+        }
+        expect(after(open, paste).editingCellGone).toBe(true);
     });
 
     test('leave the selection on a line a press gives back, and move a cell open there off its text', () => {
@@ -189,7 +202,7 @@ describe("the tab's own line edits", () => {
     });
 });
 
-test('lines of the sheet on screen end a drag, an open list and the link card, and those of another none', () => {
+test('cells that move on the sheet on screen end a drag, an open list and the link card, on another sheet none', () => {
     const position = { left: 0, top: 0, right: 0, bottom: 0 };
     const origin = { originText: '', originType: 'webpage' as const, originAddress: '' };
     const held = {
@@ -204,6 +217,8 @@ test('lines of the sheet on screen end a drag, an open list and the link card, a
     const left = (ctx: Context) => keys.filter((key) => Reflect.get(ctx, key));
     expect(left(after(held, rowAbove))).toEqual([]);
     expect(left(after(held, { ...rowAbove, sheet: 'T' }))).toEqual(keys);
+    const fromT = { ...moveOp([0, 0, 0, 0], 3, 1), sheet: 'T' };
+    expect([left(after(held, fromT)), left(after(held, { ...fromT, toSheet: 'T' }))]).toEqual([[], keys]);
 });
 
 describe('a copied range and the format painter', () => {
@@ -262,61 +277,94 @@ describe('a copied range and the format painter', () => {
 
 describe('the law of a followed cell', () => {
     const drawn = new DrawnCases();
-    const cells = Object.fromEntries(Array.from({ length: 8 }, (_, row) => [`A${row + 1}`, `s${row}`]));
-    const snapshot = encodeBook(workbookOf({ id: 'S', cells }).content());
+    const cells = Object.fromEntries(
+        Array.from({ length: 8 }, (_, row) => [
+            [`A${row + 1}`, `a${row}`],
+            [`B${row + 1}`, `b${row}`],
+        ]).flat(),
+    );
+    const snapshot = encodeBook(workbookOf({ id: 'S', cells }, { id: 'T' }).content());
 
-    test.each(seedChunks(100, 25))('a copied cell goes where the book puts its text, seeds %i to %i', (first, last) => {
+    // An edit that moves cells of the first rows, and what else its batch does.
+    function drawOps(random: () => number, turn: number): Op[] {
+        const at = below(random, 9);
+        const kind = random();
+        // A new row holds a text of its own, which its batch types, so every row can be told from the others.
+        if (kind < 0.4) {
+            const typed: Op = { kind: 'input', sheet: 'S', cells: [[at, 0, { v: `n${turn}` }]] };
+            return [linesOp(true, true, at, 1), typed];
+        }
+        if (kind < 0.6) return [linesOp(true, false, at, 1)];
+        const column = below(random, 2);
+        if (kind < 0.8) {
+            const order = Array.from({ length: 5 }, (_, line) => ({ line, by: random() }))
+                .sort((a, b) => a.by - b.by)
+                .map(({ line }) => line);
+            // One column of the two or both, so a cell beside the sorted ones stays.
+            return [{ kind: 'reorder', sheet: 'S', rect: [at, column, at + 4, 1], rows: true, order }];
+        }
+        return [moveOp([at, column, at + 1, column], below(random, 9), below(random, 3), random() < 0.8 ? 'S' : 'T')];
+    }
+
+    test.each(seedChunks(200, 25))('a cell goes where the book puts its text, seeds %i to %i', (first, last) => {
         for (let run = first; run <= last; run += 1) {
             const random = randomOf(run);
             const book = loadBook(snapshot, []);
             if (typeof book === 'string') throw new Error(book);
             const log = new Log(book, 0);
-            const rows = () => {
+            const places = () => {
                 const sheet = reader(book).sheet('S');
-                return new Map(Array.from({ length: 60 }, (_, row) => [sheet?.value(row, 0), row]));
+                return new Map(
+                    Array.from({ length: 60 }, (_, row) =>
+                        [0, 1, 2].map((column) => [sheet?.value(row, column), [row, column]] as [unknown, number[]]),
+                    ).flat(),
+                );
             };
-            // A replay can land a row a press gave back beside the one it was, so its text names no one row.
+            // A replay can land a text a press gave back beside the one it was, so that text names no one cell.
             const givenBack = new Set<unknown>();
             let length = 0;
             for (let turn = 0; turn < 20; turn += 1) {
-                const before = rows();
+                const before = places();
                 const now = 45_000 + turn;
                 const kind = random();
                 const own = kind < 0.35;
                 let path = own ? 'own' : 'on top';
-                let lines: MovedLines | undefined;
+                let moved: MovedCells | undefined;
                 if (kind < 0.55 && !own) {
                     const pressed = log.press(random() < 0.4, now, turn);
-                    lines = pressed.lines;
+                    moved = pressed.moved;
                     if (pressed.made !== undefined) length += 1;
-                    for (const text of rows().keys()) if (!before.has(text)) givenBack.add(text);
+                    for (const text of places().keys()) if (!before.has(text)) givenBack.add(text);
                     path = 'pressed';
                 } else {
-                    // A new row holds a text of its own, which its batch types, so every row can be told from the others.
-                    const at = below(random, 9);
-                    const typed: Op = { kind: 'input', sheet: 'S', cells: [[at, 0, { v: `n${turn}` }]] };
-                    const insert = random() < 0.6;
-                    const ops = insert ? [linesOp(true, true, at, 1), typed] : [linesOp(true, false, at, 1)];
+                    const ops = drawOps(random, turn);
                     const from = own || random() < 0.3 ? length : below(random, length + 1);
                     if (from < length) path = 'replayed';
-                    lines = log.take(from, [JSON.stringify({ g: 0, now, seed: turn, ops })], own)?.lines;
+                    moved = log.take(from, [JSON.stringify({ g: 0, now, seed: turn, ops })], own)?.moved;
                     // The worker's post crosses to the grid as a copy.
-                    lines = lines && structuredClone(lines);
+                    moved = moved && structuredClone(moved);
                     length += 1;
                 }
-                if (!lines) continue;
-                const moved = rows();
-                for (const [text, row] of before) {
+                if (!moved) continue;
+                const ops = [...moved.takenBack, ...moved.landed];
+                const byLines = ops.every((op) => op.kind === 'lines');
+                const after = places();
+                for (const [text, [row, column]] of before) {
                     if (typeof text !== 'string' || givenBack.has(text)) continue;
-                    const copyRange = [{ row: [row, row], column: [0, 0] }];
-                    const copyState = { id: 'x', text, cut: false, dataSheetId: 'S', copyRange };
-                    const ctx = afterLines({ copyState, editingCellPosition: [row, 0] }, lines);
-                    const to = moved.get(text);
-                    expect([text, ctx.copyState?.copyRange[0].row[0]]).toEqual([text, to]);
-                    const open = [to ?? row, to === undefined ? true : undefined];
-                    expect([text, ctx.editingCellPosition[0], ctx.editingCellGone]).toEqual([text, ...open]);
+                    const range = { row: [row, row], column: [column, column] };
+                    const copyState = { id: 'x', text, cut: false, dataSheetId: 'S', copyRange: [range] };
+                    const ctx = afterLines({ copyState, editingCellPosition: [row, column] }, moved);
+                    const to = after.get(text);
+                    expect([text, ctx.editingCellPosition, ctx.editingCellGone]).toEqual([
+                        text,
+                        to ?? [row, column],
+                        to ? undefined : true,
+                    ]);
+                    // A copied range stays under a sort and a cut-paste.
+                    if (byLines) expect([text, ctx.copyState?.copyRange[0].row[0]]).toEqual([text, to?.[0]]);
                     const which = path === 'replayed' && text.startsWith('n') ? 'new line replayed' : path;
-                    drawn.count(`${which} ${to === undefined ? 'gone' : 'there'}`);
+                    drawn.count(`${which} ${to ? 'there' : 'gone'}`);
+                    for (const { kind } of ops) drawn.count(kind);
                 }
             }
         }
@@ -324,16 +372,18 @@ describe('the law of a followed cell', () => {
 
     test('the seeds above drew every case', () => {
         const floors = {
-            'on top gone': 67,
-            'on top there': 1730,
-            'own gone': 125,
-            'own there': 3270,
-            'pressed gone': 28,
-            'pressed there': 495,
-            'replayed gone': 140,
-            'replayed there': 1300,
-            'new line replayed gone': 46,
-            'new line replayed there': 1040,
+            'on top gone': 195,
+            'on top there': 5450,
+            'own gone': 320,
+            'own there': 9700,
+            'pressed gone': 35,
+            'pressed there': 1230,
+            'replayed gone': 420,
+            'replayed there': 5100,
+            'new line replayed gone': 32,
+            'new line replayed there': 1250,
+            reorder: 18_000,
+            move: 16_000,
         };
 
         expect(drawn.short(floors)).toEqual([]);
