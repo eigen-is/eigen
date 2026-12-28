@@ -49,11 +49,13 @@ const VERTICAL_ALIGNS: ReadonlyMap<string, VerticalAlign> = new Map([
 
 type Lookup = Pick<StyleChain, 'property'>;
 
-// The element's text, and its words as one line, for a title. Undefined when it shows no text.
+// The element's text, and its words as one line, for a title. Undefined when it shows no text. A caller that keeps only
+// the HTML, such as the speaker notes', asks for every mark in it.
 export function richTextOf(
     source: TextSource,
     deck: Pick<DeckWalk, 'scale' | 'slideWidth'>,
     lost: Lost,
+    marksInHtml = false,
 ): { text: Textual; line: string } | undefined {
     const { holder, styles, chain, fields } = source;
     const outline = outlineStyles(chain);
@@ -111,7 +113,7 @@ export function richTextOf(
         }
     };
     readBlocks(odfElements(holder), 0, undefined);
-    const read = text.read(deck.slideWidth, false);
+    const read = text.read(deck.slideWidth, marksInHtml);
     if (!read) return undefined;
     const { mixed, ...bodyText } = read;
     if (mixed) lost('text-simplified');

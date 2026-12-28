@@ -283,11 +283,11 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 |---|---|---|---|---|
 | 147 | Create and edit presentations | Yes | [SLIDES.md](SLIDES.md) | |
 | 148 | Import, edit and export .pptx | Yes | A pptx table comes in as a placeholder box | |
-| 149 | Import, edit and export .odp | Partly | Text, shapes, lines, pictures and masters. No charts, tables, gradients or notes yet | [ROADMAP.md P2](ROADMAP.md#documents-and-drive) "OpenDocument import and export" |
+| 149 | Import, edit and export .odp | Partly | Text, shapes, lines, pictures and masters. No tables or gradients yet | [ROADMAP.md P2](ROADMAP.md#documents-and-drive) "OpenDocument import and export" |
 | 150 | Export to PDF | Yes | | |
 | 151 | Text, images, shapes, tables and charts on slides | Partly | All but tables: slides have no table element | [CANVAS-TODO.md](CANVAS-TODO.md) "Slides: tables on a slide" |
 | 152 | Slide layouts | No | A new slide is blank; a pptx import flattens its layouts onto each slide | None |
-| 153 | Speaker notes | Yes | In the panel with nothing selected, and in pptx both ways | |
+| 153 | Speaker notes | Yes | In the panel with nothing selected, and in pptx and odp both ways | |
 | 154 | Present mode | Yes | Full screen, with click, keyboard and clicker | |
 | 155 | Comments | Yes | | |
 | 156 | A presenter view on a second screen | No | Present mode is one full-screen view | [CANVAS-TODO.md](CANVAS-TODO.md) "Slides: a presenter view" |

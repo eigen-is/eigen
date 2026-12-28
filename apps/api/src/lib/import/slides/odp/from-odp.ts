@@ -1,6 +1,6 @@
 // Reads an odp file into the slides of a deck: the frames, the elements on them and the pictures they show. It runs in
-// the transform process, whose slides import step writes the result as a Yjs update. Speaker notes, tables, equations,
-// gradients and animations are not read yet.
+// the transform process, whose slides import step writes the result as a Yjs update. Tables, equations, gradients and animations
+// are not read yet.
 
 import { lossCounter } from '../../../document/transform/protocol';
 import { importMedia } from '../../media';

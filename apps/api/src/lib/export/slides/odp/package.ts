@@ -12,11 +12,13 @@ import type { OdfPackageFile } from '../../../odf/package';
 import type { StylePool } from '../../../odf/style-pool';
 import type { PackageImages } from '../../export-image';
 import { shownElements } from '../elements';
+import { notesXml } from './notes';
 import { elementXml } from './shapes';
 
 export type Deck = {
-    // Points per px.
+    // Points per px, and the deck's width in pt, which its speaker notes' size converts at.
     scale: number;
+    slideWidth: number;
     automatic: StylePool;
     // The styles others build on, which stand in styles.xml.
     common: StylePool;
@@ -57,7 +59,8 @@ function pageStyleXml(name: string, fill: string): string {
     return `<style:style style:name="${name}" style:family="drawing-page"><style:drawing-page-properties${fill} draw:background-size="border" presentation:background-visible="true" presentation:background-objects-visible="true"/></style:style>`;
 }
 
-export function slideXml(frame: VectorFrame, elements: VectorElement[], deck: Deck): string {
+// `number` is the slide's, counted from 1.
+export function slideXml(frame: VectorFrame, elements: VectorElement[], number: number, deck: Deck): string {
     const { automatic, masters } = deck;
     const ground = groundOf(parseBackgroundFill(frame.background), frame, deck);
     const shapes = shownElements(frame, elements, deck.byId).map((el) => elementXml(el, { deck, ground }));
@@ -66,7 +69,7 @@ export function slideXml(frame: VectorFrame, elements: VectorElement[], deck: De
     const master = masters.get(fill) ?? `Master${masters.size + 1}`;
     masters.set(fill, master);
     const name = frame.name ? ` draw:name="${escapeXml(frame.name)}"` : '';
-    return `<draw:page${name} draw:style-name="${style}" draw:master-page-name="${master}">${shapes.join('')}</draw:page>`;
+    return `<draw:page${name} draw:style-name="${style}" draw:master-page-name="${master}">${shapes.join('')}${notesXml(frame, number, deck)}</draw:page>`;
 }
 
 // A gradient is drawn in the color it starts in, and a picture not at all.

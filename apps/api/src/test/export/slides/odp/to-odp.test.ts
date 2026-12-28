@@ -68,7 +68,11 @@ test('two decks of the same slides are the same file', () => {
 // PowerPoint draws no background a slide states itself.
 test('a slide has its background from its master page, one for each background of the deck', () => {
     const [blue, shout] = ['#224466', '#224466'.toUpperCase()].map((color) => ({ type: 'solid', color }) as const);
-    const zip = openZip(Buffer.from(writtenDeck([[], [], [], []], [], undefined, [blue, undefined, shout]).odp));
+    const zip = openZip(
+        Buffer.from(
+            writtenDeck([[], [], [], []], [], undefined, [{ background: blue }, {}, { background: shout }]).odp,
+        ),
+    );
     const [content, styles] = ['content.xml', 'styles.xml'].map((part) => parsed(zip.read(part)));
     const fillOf = (root: XmlElement, page: XmlElement) => {
         const name = odfAttr(page, 'draw:style-name');
@@ -90,6 +94,28 @@ test('a slide has its background from its master page, one for each background o
         '#224466',
         '#ffffff',
     ]);
+});
+
+test('a slide with speaker notes has a page of them in it, with its picture and the text', () => {
+    const { odp, lost } = writtenDeck([[], [], []], [], 720, [
+        {},
+        { notes: '<p>Say <strong>hi</strong></p><ul><li><p>one</p></li></ul>' },
+    ]);
+    const content = parsed(openZip(Buffer.from(odp)).read('content.xml'));
+    expect(all(content, 'draw:page').map((page) => all(page, 'presentation:notes').length)).toEqual([0, 1, 0]);
+    const notes = only(content, 'presentation:notes');
+    const picture = only(notes, 'draw:page-thumbnail');
+    expect([odfAttr(picture, 'draw:page-number'), odfAttr(picture, 'svg:width')]).toEqual(['2', '432pt']);
+    const frame = only(notes, 'draw:frame');
+    expect(odfAttr(frame, 'presentation:class')).toBe('notes');
+    // LibreOffice gives a frame that says nothing a fill and a line.
+    expect([styled(content, frame, 'draw:fill'), styled(content, frame, 'draw:stroke')]).toEqual(['none', 'none']);
+    expect(all(frame, 'text:list').length).toBe(1);
+    const sizes = all(content, 'style:style')
+        .filter((style) => odfAttr(style, 'style:family') === 'text')
+        .map((style) => odfAttr(only(style, 'style:text-properties'), 'fo:font-size'));
+    expect(new Set(sizes)).toEqual(new Set(['12pt']));
+    expect(lost).toEqual([]);
 });
 
 describe('a shape', () => {

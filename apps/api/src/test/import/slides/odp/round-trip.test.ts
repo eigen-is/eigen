@@ -288,7 +288,7 @@ test('the slides keep their order and their backgrounds, and the deck its size',
             slides.map((elements) => [...elements]),
             [],
             720,
-            [blue, undefined, blue, red],
+            [{ background: blue }, {}, { background: blue }, { background: red }],
         ).odp,
     );
     expect(deck.slides.map(({ elements }) => elements.map(({ type }) => type))).toEqual([
@@ -301,4 +301,13 @@ test('the slides keep their order and their backgrounds, and the deck its size',
     const white = { type: 'solid', color: '#ffffff' } as const;
     expect(deck.slides.map(({ background }) => background)).toEqual([blue, white, blue, red]);
     expect(deck.page).toEqual({ slideSize: '16:9', slideWidth: 720 });
+});
+
+test('the speaker notes of a slide are the same after it', () => {
+    const notes =
+        '<p>Say <strong>hello</strong> &amp; <em>wait</em></p><p></p><ul><li><p>one</p><ol><li><p><a href="https://eigen.test/">two</a></p></li></ol></li></ul><p><u>all of it</u></p>';
+    const { odp } = writtenDeck([[{ ...SHAPE, type: 'ellipse' }], []], [], undefined, [{ notes }]);
+    const { slides } = read(odp);
+    expect(slides.map((slide) => slide.notes)).toEqual([notes, '']);
+    expect(slides[0].elements.length).toBe(1);
 });

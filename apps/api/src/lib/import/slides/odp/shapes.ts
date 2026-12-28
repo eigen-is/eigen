@@ -23,6 +23,7 @@ import type { DrawnShape, Dropped, Figure } from '../elements';
 import { addElement, DROPPED, droppedBox, NO_FILL, pieBetween, shapeElements } from '../elements';
 import { arcCurves, geometriesOf, subpathPen, unitBox } from '../geometry';
 import { customGeometry, HUNDREDTH_MM_PT } from './custom-geometry';
+import { readNotes } from './notes';
 import type { DeckWalk, Decoration } from './package';
 import { isUndisplayed } from './package';
 import { backgroundOf, fillColor, fillOf, pageLook, strokeOf } from './paint';
@@ -95,7 +96,7 @@ export function readSlide(deck: DeckWalk, page: XmlElement, number: number): Rea
     return {
         name: truncateText(walk.title || (DEFAULT_NAME.test(name) ? '' : name), SLIDE_NAME_MAX_LENGTH),
         background,
-        notes: '',
+        notes: readNotes(deck, page),
         elements: walk.elements,
     };
 }
