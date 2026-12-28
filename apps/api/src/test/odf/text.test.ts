@@ -221,6 +221,12 @@ describe('writing text', () => {
         );
     });
 
+    test('a font is named and its family stated, which is all a chart in LibreOffice reads', () => {
+        expect(textPropertiesXml({ font: "A & B's" })).toBe(
+            '<style:text-properties style:font-name="A &amp; B&apos;s" style:font-name-asian="A &amp; B&apos;s" style:font-name-complex="A &amp; B&apos;s" fo:font-family="\'A &amp; B&apos;s\'"/>',
+        );
+    });
+
     test('a look is written for all three scripts', () => {
         expect(textPropertiesXml({ bold: true, italic: false, sizePt: 11 })).toBe(
             '<style:text-properties fo:font-size="11pt" style:font-size-asian="11pt" style:font-size-complex="11pt" fo:font-weight="bold" style:font-weight-asian="bold" style:font-weight-complex="bold" fo:font-style="normal" style:font-style-asian="normal" style:font-style-complex="normal"/>',

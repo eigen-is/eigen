@@ -216,7 +216,8 @@ const CAPS = {
     none: ' fo:font-variant="normal" fo:text-transform="none"',
 };
 
-// Written for the three scripts OpenDocument tells apart, since Eigen has one look for all.
+// Written for the three scripts OpenDocument tells apart, since Eigen has one look for all. A font goes by its name and
+// its family, as LibreOffice reads the name alone in a text and the family alone in a chart.
 export function textPropertiesXml(properties: TextProperties): string {
     const { font, sizePt, color, letterSpacingPt, bold, italic, underline, strike, opacity } = properties;
     const { caps, position, background } = properties;
@@ -226,6 +227,7 @@ export function textPropertiesXml(properties: TextProperties): string {
         color !== undefined && ` fo:color="${color}"`,
         letterSpacingPt !== undefined && ` fo:letter-spacing="${pt(letterSpacingPt)}"`,
         font !== undefined && scripts((script) => `style:font-name${script}`, escapeXml(font)),
+        font !== undefined && ` fo:font-family="'${escapeXml(font)}'"`,
         sizePt !== undefined && scripts((script) => `${script ? 'style' : 'fo'}:font-size${script}`, pt(sizePt)),
         bold !== undefined &&
             scripts((script) => `${script ? 'style' : 'fo'}:font-weight${script}`, bold ? 'bold' : 'normal'),
