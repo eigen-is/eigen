@@ -51,6 +51,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Fixed
 
+- **Searching dates in a Sheets filter** — typing a date such as `2023-04` or `2023-03-16` in a column's filter box shows the matching days, where only the first date of each year could be found
 - **Comments that overlap in Docs** — text or an image with a comment can take another, where the new one silently removed the older. Right-click the selected text or the image for **Add comment**. A resolved comment on text opens from the comments column, no longer with a click
 - **Right-clicking commented text in Docs** — a link inside it shows the link's rows too, where only the comment's showed. **Add comment** shows only on the words you selected, where it could land on an older selection elsewhere
 - **Going back to another text file in Drive** — with the editor open, the browser's Back and Forward could leave one file's text under another file's name, and a save could overwrite that file. It no longer happens
