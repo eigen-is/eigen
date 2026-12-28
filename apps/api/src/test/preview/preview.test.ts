@@ -18,7 +18,7 @@ import type {
     TransformError,
 } from '../../lib/document/transform/protocol';
 import type { TransformPriority } from '../../lib/document/transform/runner';
-import { BUSY_MESSAGE, documentTransformRunner, textTransformRunner } from '../../lib/document/transform/runner';
+import { BUSY_MESSAGE, documentTransformRunner } from '../../lib/document/transform/runner';
 import { SharedDrive } from '../../lib/drive/shared-drive';
 import { getHome } from '../../lib/home/get-home';
 import { Mount } from '../../lib/mount/mount';
@@ -1095,8 +1095,8 @@ describe('a failed preview', () => {
     });
 });
 
-// A code or a Markdown file renders in a child, apart from the main thread and the documents' jobs. Its text shows
-// whatever happens to that job.
+// A code or a Markdown file renders in a child, one of the document runner's jobs. Its text shows whatever happens to
+// that job.
 describe('a text file whose rendering fails', () => {
     const CODE = 'const a = "<b>";';
     const files = [
@@ -1109,7 +1109,7 @@ describe('a text file whose rendering fails', () => {
     ];
 
     function answerRuns(error: TransformError) {
-        return spyOn(textTransformRunner, 'run').mockImplementation(async () => ({ ok: false as const, error }));
+        return spyOn(documentTransformRunner, 'run').mockImplementation(async () => ({ ok: false as const, error }));
     }
 
     test.each(
@@ -1149,7 +1149,7 @@ describe('a text file whose rendering fails', () => {
     });
 
     test('a file renders at the priority of its reader, and a .txt needs no job', async () => {
-        const run = spyOn(textTransformRunner, 'run');
+        const run = spyOn(documentTransformRunner, 'run');
         try {
             const code = await previewMount('text-priority', 'a.js', 'text/javascript', Buffer.from(CODE));
             await getTextPreview(code.mount, code.path, async () => 'background');
