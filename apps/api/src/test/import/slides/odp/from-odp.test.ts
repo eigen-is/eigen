@@ -164,6 +164,22 @@ describe('what a slide shows of its master', () => {
         ]);
     });
 
+    test('is its words in the color that shows on that slide, as is the box for what is left out', () => {
+        const table = `<draw:frame draw:style-name="Text" ${at(10, 50, 200, 20)}><table:table/></draw:frame>`;
+        const ground = (name: string, color: string) => pageStyle(name, `draw:fill="solid" draw:fill-color="${color}"`);
+        const { slides } = readParts({
+            pages: ['Light', 'Dark', 'Light'].map((name) => page('', `draw:style-name="${name}"`)).join(''),
+            automatic: ground('Light', '#eeeeee') + ground('Dark', '#000040'),
+            masterAutomatic: TEXT,
+            masters: masterPage(words(p('Hi')) + table),
+        });
+        expect(slides.map(({ elements }) => elements.map(({ color }) => color))).toEqual([
+            ['#000000', '#000000'],
+            ['#ffffff', '#ffffff'],
+            ['#000000', '#000000'],
+        ]);
+    });
+
     test('is nothing where the slide hides it', () => {
         const { slides } = readParts({
             pages: page('', 'draw:style-name="Bare"'),

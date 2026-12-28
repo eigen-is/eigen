@@ -135,8 +135,10 @@ function addDecorations(walk: Walk, page: XmlElement): void {
 
 // A master's other placeholders are prompts, never drawn on a slide.
 function decorationsOf(walk: Walk, master: XmlElement): Decoration[] {
-    const { deck } = walk;
-    const known = deck.decorations.get(master);
+    const { deck, ground } = walk;
+    // Text that states no color is black or white by the slide behind it.
+    const key = `${odfAttr(master, 'style:name')} ${automaticColor(ground)}`;
+    const known = deck.decorations.get(key);
     if (known) return known;
     const decorations: Decoration[] = [];
     for (const drawing of drawingsIn(deck, odfElements(master))) {
@@ -151,7 +153,7 @@ function decorationsOf(walk: Walk, master: XmlElement): Decoration[] {
         readDrawing({ ...walk, styles: deck.pkg.masterStyles, elements }, drawing);
         for (const element of elements) decorations.push({ element });
     }
-    deck.decorations.set(master, decorations);
+    deck.decorations.set(key, decorations);
     return decorations;
 }
 

@@ -45,8 +45,8 @@ export type DeckWalk = Omit<SlideFit, 'page'> &
         pkg: OdpPackage;
         // The deck's width in pt, whose half points a text size snaps to.
         slideWidth: number;
-        // Each master's in order, copied onto every slide that shows it.
-        decorations: Map<XmlElement, Decoration[]>;
+        // Each master's in order, copied onto every slide that shows it: once for the light slides and once for the dark.
+        decorations: Map<string, Decoration[]>;
         // A picture part as the deck keeps it, with the size it has by itself, in points; none when its bytes don't read.
         picture(part: MediaPart): { name: string; natural: { width: number; height: number } | undefined } | undefined;
         // Counts what the import leaves out or draws simpler, once for the element of the file it is in, however many
