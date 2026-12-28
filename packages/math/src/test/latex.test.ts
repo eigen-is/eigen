@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
+import { countCalls } from '../../../lib/src/test/count-calls';
 import { MathError } from '../error';
 import { readLatex, writeLatex } from '../latex';
 import type { LatexCommand } from '../latex-commands';
@@ -1174,6 +1175,28 @@ describe('readLatex ends in a tree or a MathError, in linear time', () => {
                 latex: latex.slice(0, 12),
                 ms: true,
             });
+        }
+    });
+});
+
+describe('commands nested without braces read without doubling the work at each level', () => {
+    const LEVELS = 12;
+    const MOST = 3000;
+    const nested = [...LATEX_COMMANDS].filter(([, command]) => command.arguments > 0).map(([name]) => name);
+
+    // Every walk looks its commands up: under 1,000 times here, and over 8,000 where a level walks its argument twice.
+    test.each(nested)('\\%s', async (name) => {
+        for (const latex of [
+            `${`\\${name}`.repeat(LEVELS)} x`,
+            `${`\\${name}\\bra`.repeat(LEVELS)} x`,
+            `${`\\braket\\${name}`.repeat(LEVELS)} x${'{b}'.repeat(LEVELS)}`,
+        ]) {
+            const lookups = await countCalls(
+                MOST,
+                (count) => count(spyOn(LATEX_COMMANDS, 'get')),
+                () => thrown(() => readLatex(latex)),
+            );
+            expect(lookups).toBeLessThanOrEqual(MOST);
         }
     });
 });

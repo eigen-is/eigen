@@ -275,8 +275,9 @@ class LatexReader {
                 return this.#isChar(end, '{') ? this.#argumentEnd(end, nesting) : end;
             case 'braket': {
                 end = this.#starred(end, command.stars);
-                const ket = this.#ketAt(command, end, nesting);
-                if (ket === undefined) break;
+                const argumentEnd = this.#argumentEnd(end, nesting);
+                const ket = this.#ketAt(command, end, argumentEnd, nesting);
+                if (ket === undefined) return argumentEnd;
                 return this.#isChar(ket, '{') ? this.#argumentEnd(ket, nesting) : ket;
             }
             case 'matrixElement':
@@ -293,22 +294,26 @@ class LatexReader {
         return end;
     }
 
-    // Each | at the top of the argument at `index`, where a \braket or \set splits it.
+    // Each | at the top of the argument at `index`, where a \braket or \set splits it. Without braces the argument is
+    // one atom, which holds a bar at its top only when it is one.
     #bars(index: number, nesting: number): number[] {
-        const braced = this.#isChar(index, '{');
-        const end = Math.min(braced ? this.#partners[index] : this.#argumentEnd(index, nesting), this.#end);
+        if (!this.#isChar(index, '{')) return this.#isChar(index, '|') ? [index] : [];
         const bars: number[] = [];
-        for (let at = braced ? index + 1 : index; at < end; at = this.#atomEnd(at, nesting + 1)) {
+        for (let at = index + 1; at < this.#partners[index]; at = this.#atomEnd(at, nesting + 1)) {
             if (this.#isChar(at, '|')) bars.push(at);
         }
         return bars;
     }
 
-    // Where the ket starts that physics joins to the bra-ket argument at `index`, which makes ⟨a|b⟩. A \ket right after
-    // \bra{a} joins, and so does a group right after a \braket{a} that has no bar. Physics reads only a group as the
-    // ket's argument, so `\bra{a}\ket\psi` is ⟨a|⟩ followed by ψ. Undefined where nothing joins.
-    #ketAt(command: Extract<LatexCommand, { kind: 'braket' }>, index: number, nesting: number): number | undefined {
-        const end = this.#argumentEnd(index, nesting);
+    // Where the ket starts that physics joins to the bra-ket argument from `index` to `end`, which makes ⟨a|b⟩. A \ket
+    // right after \bra{a} joins, and so does a group right after a \braket{a} that has no bar. Physics reads only a
+    // group as the ket's argument, so `\bra{a}\ket\psi` is ⟨a|⟩ followed by ψ. Undefined where nothing joins.
+    #ketAt(
+        command: Extract<LatexCommand, { kind: 'braket' }>,
+        index: number,
+        end: number,
+        nesting: number,
+    ): number | undefined {
         const next = this.#commandAt(end);
         if (command.join === 'ket' && next?.kind === 'braket' && this.#tokens[end].text === command.join)
             return this.#starred(end + 1, next.stars);
@@ -851,7 +856,7 @@ class LatexReader {
                 return;
             case 'braket': {
                 this.#pos = this.#starred(this.#pos, command.stars);
-                const at = this.#ketAt(command, this.#pos, 0);
+                const at = this.#ketAt(command, this.#pos, this.#argumentEnd(this.#pos, 0), 0);
                 if (at === undefined) {
                     into.push({ node: this.#braket(command.open, command.close, command.split, style, depth) });
                     return;
