@@ -4,17 +4,17 @@
 // `bun apps/api/scripts/version-retention-sim.ts`.
 
 import type { SnapshotEntry } from '../src/lib/versioning/retention';
-import { DEFAULT_RETENTION, selectSnapshotsToPrune } from '../src/lib/versioning/retention';
+import { DAY_MS, DEFAULT_RETENTION, HOUR_MS, selectSnapshotsToPrune } from '../src/lib/versioning/retention';
+import { AUTOMATIC_GAP_MS } from '../src/lib/versioning/snapshot';
 import { formatSnapshotTimestamp, parseSnapshotTimestamp } from '../src/lib/versioning/timestamp';
 
 const START = Date.parse('2026-06-01T09:00:00.000Z');
-const GAP_MS = 10 * 60_000;
 
-function editingTimeline(days: number, sessionHours: number, gapMs: number): number[] {
+function editingTimeline(days: number, sessionHours: number): number[] {
     const ts: number[] = [];
     for (let day = 0; day < days; day++) {
-        const dayStart = START + day * 86_400_000;
-        for (let t = 0; t <= sessionHours * 3_600_000; t += gapMs) ts.push(dayStart + t);
+        const dayStart = START + day * DAY_MS;
+        for (let t = 0; t <= sessionHours * HOUR_MS; t += AUTOMATIC_GAP_MS) ts.push(dayStart + t);
     }
     return ts;
 }
@@ -45,7 +45,7 @@ function fmt(name: string): string {
 }
 
 for (const days of [3, 10]) {
-    const timeline = editingTimeline(days, 4, GAP_MS);
+    const timeline = editingTimeline(days, 4);
     const stored = simulate(timeline);
     console.log(
         `\n${days} days, 4h/day continuous (snapshot every 10 min): ${timeline.length} created → ${stored.length} stored`,

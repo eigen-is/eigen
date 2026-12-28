@@ -1,12 +1,12 @@
 // Takes a version of a document: a copy of its database saved in the document's versions folder, after which old
-// versions are removed by the retention rules. A save by the user waits for its turn, and the periodic save skips
-// when the document is busy or has a version of the last few minutes. It can also replace the live database with a
-// copy, which is what a restore uses. The restore code decides which version to bring back.
+// versions are removed by the retention rules. A save by the user waits for its turn, and the automatic one, at a tick
+// or a close, skips when the document is busy or has a version of the last ten minutes. It can also replace the live
+// database with a copy, which is what a restore uses. The restore code decides which version to bring back.
 
 import { constants, Database } from 'bun:sqlite';
 import * as fs from 'node:fs';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { ApiError, storageGone } from '../core';
+import { ApiError, eventLoopTurn, storageGone } from '../core';
 import { CONTAINER_DATA_DB } from '../mount/container-dbs';
 import { closeInSlot, flushContainerDb, withDocumentDb } from '../mount/document-db';
 import { isViableRecoveryTemp } from '../mount/helpers';
@@ -23,7 +23,7 @@ import { formatSnapshotTimestamp } from './timestamp';
 import { VERSIONS_FOLDER_NAME } from './versions-folder';
 
 // The least time between any version and the automatic one after it.
-const AUTOMATIC_GAP_MS = 10 * 60_000;
+export const AUTOMATIC_GAP_MS = 10 * 60_000;
 
 // Which copy of a managed database a snapshot reads first: a tick or a close reuses what its sync just staged, and
 // everyone else, with nothing staged for them, takes the open database or the crash temp.
@@ -97,7 +97,10 @@ async function takeSnapshot(
     const older = (await mount.listFolder(versions.id)).filter((version) => version.id !== copy.id);
     // One request for all objects: the first version after a day off prunes that whole day, while an open may wait.
     const removed: RemovedFile[] = [];
-    for (const item of selectSnapshotsToPrune(older, policy, now)) removed.push(...(await mount.deleteRows(item.id)));
+    for (const item of selectSnapshotsToPrune(older, policy, now)) {
+        removed.push(...(await mount.deleteRows(item.id)));
+        await eventLoopTurn();
+    }
     await mount.removeObjects(removed);
     return copy;
 }
@@ -222,7 +225,7 @@ export async function replaceContainerDataDb(mount: Mount, containerId: string, 
         if (!dataDb) throw new ApiError(404, `data.db not found in container ${containerId}`);
         const { size, hash } = await hashFile(sourcePath);
         await withDocumentDb(mount, dataDb.id, async (slot) => {
-            // No final snapshot: these bytes are about to go, and a snapshot would take this container lock again.
+            // No final snapshot: the restore saved these bytes as a version before it came here.
             await closeInSlot(slot, dataDb.id, { skipFinalSnapshot: true });
             // The next open would adopt a crash temp over the new bytes.
             await mount.cleanupTemp(dataDb.id);

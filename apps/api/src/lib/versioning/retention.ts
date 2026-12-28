@@ -1,7 +1,7 @@
 // Decides which saved versions of a document's data.db a prune deletes. Every version of the last day stays, so the way
-// back from a restore or an import is never gone the same day. An older one stays while it is the newest of its hour,
-// day, week or month among the most recent ones that hold a version, so older work keeps a thinner trail. The snapshot
-// step calls it after each new version.
+// back from a restore or an import is there for a day. An older one stays while it is the newest of its hour, day, week
+// or month among the most recent ones that hold a version, so older work keeps a thinner trail. The snapshot step calls
+// it after each new version.
 
 import { parseSnapshotTimestamp } from './timestamp';
 

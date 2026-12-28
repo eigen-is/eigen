@@ -96,7 +96,7 @@ export class ManagedDatabase<S extends SchemaType> {
     }
 
     // skipFinalSnapshot is for a caller that needs no version of the last state, such as a delete, or a restore, which
-    // has saved one already.
+    // has saved what there was.
     public async close(opts: { skipFinalSnapshot?: boolean } = {}): Promise<void> {
         // Before the wait, so no tick queues behind this close.
         if (this.syncTimer) {

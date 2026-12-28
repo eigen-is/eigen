@@ -6,6 +6,7 @@ import type { Snapshot } from '@workspace/lib/types/versioning';
 import { sql } from 'drizzle-orm';
 import * as Y from 'yjs';
 import { pick, seeded } from '../../../../../packages/math/src/test/generate';
+import { getHome } from '../../lib/home';
 import type { Mount } from '../../lib/mount/mount';
 import type { RetentionPolicy, SnapshotEntry } from '../../lib/versioning/retention';
 import { DAY_MS, DEFAULT_RETENTION, HOUR_MS, selectSnapshotsToPrune } from '../../lib/versioning/retention';
@@ -114,7 +115,7 @@ describe('retention pruning (absolute time buckets)', () => {
         expect(pruned(base + 2 * DAY_MS)).toEqual(items.slice(0, 49));
     });
 
-    // The rule before every version of a day stayed is the same policy that keeps none for its age.
+    // With keepAllMs 0 only the buckets keep a version.
     test.each([1, 2, 3, 4, 5, 6, 7, 8])(
         'life %i of a document never loses a version the buckets alone keep',
         (seed) => {
@@ -125,16 +126,16 @@ describe('retention pruning (absolute time buckets)', () => {
                 return [...stored.filter((version) => !pruned.has(version)), at(now.toISOString(), id)];
             };
             let now = Date.parse('2026-01-01T00:00:00.000Z');
-            let before: SnapshotEntry[] = [];
-            let after: SnapshotEntry[] = [];
+            let byBuckets: SnapshotEntry[] = [];
+            let byPolicy: SnapshotEntry[] = [];
             for (let i = 0; i < 600; i++) {
                 // Now and then a long pause, or a clock that jumps back.
                 const step = random() < 0.9 ? HOUR_MS / 3 : pick(random, [2 * DAY_MS, 60 * DAY_MS, -2 * DAY_MS]);
                 now += Math.round(step * random());
-                before = save(before, bucketsOnly, new Date(now), `v${i}`);
-                after = save(after, DEFAULT_RETENTION, new Date(now), `v${i}`);
-                const kept = new Set(after.map((version) => version.id));
-                expect(before.filter((version) => !kept.has(version.id))).toEqual([]);
+                byBuckets = save(byBuckets, bucketsOnly, new Date(now), `v${i}`);
+                byPolicy = save(byPolicy, DEFAULT_RETENTION, new Date(now), `v${i}`);
+                const kept = new Set(byPolicy.map((version) => version.id));
+                expect(byBuckets.filter((version) => !kept.has(version.id))).toEqual([]);
             }
         },
     );
@@ -204,7 +205,6 @@ describe('versions HTTP routes', () => {
 
         // The restored data.db row's hash must be the sha256 of the restored snapshot's bytes —
         // pins the hasher in replaceContainerDataDb (opening the chat above updates size, never hash).
-        const { getHome } = await import('../../lib/home');
         const home = await getHome(ownerId);
         const mount = (home.drive as unknown as { getMount(id: string): Mount }).getMount(aliceMountId);
         const versionsFolder = await mount.getChildByName(chat.id, 'versions');
@@ -226,7 +226,6 @@ describe('versions HTTP routes', () => {
         const saved = await saveVersion(token, ownerId, aliceMountId, chat.id);
         await restoreVersion(token, ownerId, aliceMountId, chat.id, saved.name);
 
-        const { getHome } = await import('../../lib/home');
         const home = await getHome(ownerId);
         const mount = (home.drive as unknown as { getMount(id: string): Mount }).getMount(aliceMountId);
         const restored = await mount.getChildByName(chat.id, 'data.db');
@@ -251,7 +250,6 @@ describe('versions HTTP routes', () => {
         await chatPost(token, ownerId, aliceMountId, `${chat.id}/messages`, { content: 'grobblev1 body' });
         const saved = await saveVersion(token, ownerId, aliceMountId, chat.id);
 
-        const { getHome } = await import('../../lib/home');
         const home = await getHome(ownerId);
         // The save's flush auto-indexed v1; the 2-min cap would defer every later re-extract, so
         // age the index stamp before each drain. Settle the in-flight drain first so it can't
@@ -312,7 +310,6 @@ describe('versions HTTP routes', () => {
         const doc = await drivePost<DrivePath>(token, ownerId, aliceMountId, `folder/${aliceRootId}/create/sheets`, {
             fileName: 'versions-restore-older',
         });
-        const { getHome } = await import('../../lib/home');
         const drive = (await getHome(ownerId)).drive;
         // Two versions of one hour, older than the day in which every version stays.
         const hour = Math.floor((Date.now() - 2 * DAY_MS) / HOUR_MS) * HOUR_MS;
@@ -341,7 +338,6 @@ describe('versions HTTP routes', () => {
         // and asserts that:
         //   1. The live Y.Doc's state matches the snapshot's content after restore.
         //   2. data.db retains its identity (same path id) — only doc_updates grows.
-        const { getHome } = await import('../../lib/home');
         const home = await getHome(ctx.alice.user.id);
         const drive = home.drive;
 
@@ -369,7 +365,6 @@ describe('versions HTTP routes', () => {
     test('eigendoc: restore from a corrupt snapshot fails 422 and leaves the live doc untouched', async () => {
         // materializeYjsState skips unreadable blobs, so a restore must refuse a corrupt version file before it
         // touches the live Y.Doc, or the document comes back half empty.
-        const { getHome } = await import('../../lib/home');
         const home = await getHome(ctx.alice.user.id);
         const drive = home.drive;
 
@@ -405,7 +400,6 @@ describe('versions HTTP routes', () => {
 
     test('eigendoc: concurrent restores of the same snapshot do not share a temp file', async () => {
         // A temp download keyed by the snapshot alone would be deleted by the first restore under the second's read.
-        const { getHome } = await import('../../lib/home');
         const home = await getHome(ctx.alice.user.id);
         const drive = home.drive;
 
@@ -436,7 +430,6 @@ describe('versions HTTP routes', () => {
         // nothing calls unsubscribe → closeCollabDocument, so the doc + its
         // data.db would leak in Drive.documents until the Home is destructed.
         // restoreYjsContainer must close the doc it opened.
-        const { getHome } = await import('../../lib/home');
         const drive = (await getHome(ctx.alice.user.id)).drive;
 
         // Create + save through the HTTP surface so no CollabDocument is opened
@@ -460,7 +453,6 @@ describe('versions HTTP routes', () => {
         // the snapshot into the live Y.Doc's XmlFragment root, not a data.db swap.
         // Sheets (Y.Map) is covered above; this exercises the XmlFragment root —
         // the type the pre-surgery restore couldn't handle — end to end.
-        const { getHome } = await import('../../lib/home');
         const home = await getHome(ctx.alice.user.id);
         const drive = home.drive;
 
@@ -491,7 +483,6 @@ describe('versions HTTP routes', () => {
     test('doc: a document whose data.db file is gone answers 410 and a restore brings the version back', async () => {
         const token = ctx.alice.user.sessionToken;
         const ownerId = ctx.alice.user.id;
-        const { getHome } = await import('../../lib/home');
         const home = await getHome(ownerId);
         const drive = home.drive;
 
@@ -516,14 +507,7 @@ describe('versions HTTP routes', () => {
         await drive.closeCollabDocument(aliceMountId, docPath.id);
     });
 
-    test('chat: restore survives the close-time snapshot fire during evict', async () => {
-        // A chat restore overwrites data.db's bytes from the snapshot.
-        // replaceContainerDataDb closes the live db with skipFinalSnapshot — without
-        // it ManagedDatabase.close would take a close-time snapshot during eviction
-        // which, sharing replaceContainerDataDb's container lock, would deadlock.
-        //
-        // The close-time snapshot only fires when there are unsnapshotted writes, so
-        // the trailing chatPost provides them.
+    test('chat: a restore over writes in no version yet keeps one data.db, with the restored messages', async () => {
         const token = ctx.alice.user.sessionToken;
         const ownerId = ctx.alice.user.id;
 

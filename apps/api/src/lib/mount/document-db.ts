@@ -17,7 +17,7 @@ import { setFileSize } from './sizes';
 import { uploadFromTemp } from './temp-files';
 import { getShutdownDrainDeadline } from './upload-limits';
 
-// A database with no holder stays open for five minutes: a close takes a version and an upload, so
+// A database with no holder stays open for five minutes: a close can take a version and an upload, so
 // a chat with a message now and then must not pay that for each, and the reindex must not reopen it.
 export const IDLE_CLOSE_MS = 5 * 60_000;
 // A close waits this long for the holders to let go. Then it closes anyway and logs, so a holder that
