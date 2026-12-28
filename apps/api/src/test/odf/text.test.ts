@@ -113,6 +113,10 @@ describe('reading text', () => {
         ['<text:ruby><text:ruby-base>a</text:ruby-base><text:ruby-text>x</text:ruby-text></text:ruby>', 'a'],
         ['page <text:page-number>4</text:page-number>', 'page 4'],
         ['a<text:span text:style-name="Hidden">secret</text:span>b', 'ab'],
+        ['a <text:variable-set text:display="none">secret</text:variable-set>b', 'a b'],
+        ['a<text:hidden-text text:is-hidden="true">secret</text:hidden-text>b', 'ab'],
+        ['a<text:hidden-text text:is-hidden="false">shown</text:hidden-text>b', 'ashownb'],
+        ['a<text:chapter text:display="name">One</text:chapter>b', 'aOneb'],
         ['a<text:bookmark-start text:name="x"/>b<x:odd xmlns:x="urn:x">c</x:odd>', 'abc'],
         ['a<draw:frame/>b<text:note/>', 'a#b#'],
     ])('%p reads as %p', (inline, text) => {

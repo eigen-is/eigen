@@ -152,7 +152,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 
 ### text.ts
 
-- `readText(paragraph, styles, whiteSpace?, fields?): TextPiece[]`: the paragraph as pieces in order: text with its look, its link and the styles of its spans, one piece until one changes, a break, or an object such as a drawing, which each format reads its own way. White space collapses as the standard says, except in a spreadsheet's cell (`'kept'`), where LibreOffice writes it raw and reads it raw. `fields` is what a field shows here, such as a slide's number, or null for one the reader gets as an object. Any other shows the text it holds.
+- `readText(paragraph, styles, whiteSpace?, fields?): TextPiece[]`: the paragraph as pieces in order: text with its look, its link and the styles of its spans, one piece until one changes, a break, or an object such as a drawing, which each format reads its own way. White space collapses as the standard says, except in a spreadsheet's cell (`'kept'`), where LibreOffice writes it raw and reads it raw. `fields` is what a field shows here, such as a slide's number, or null for one the reader gets as an object. Any other shows the text it holds, or none where the file hides it.
 - `readTextProperties(chain): TextProperties`: what a chain says of a run's look.
 - `readTextColor(chain): string | undefined`: the color of a run, or none for the program's own text color.
 - `textAlignOf(chain): 'center' | 'right' | 'justify' | null`: the side a paragraph's text stands on in Writer and Impress, none for the left. Calc reads `start` otherwise, so an ods doesn't use it.
