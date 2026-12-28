@@ -12,7 +12,7 @@ import { proseValue } from '../../../document/prose-css';
 import { uriReference } from '../../../ooxml/opc';
 import type { StyleId } from '../../../ooxml/wordml';
 import { PAGE_NUMBER_FIELDS } from '../../../ooxml/wordml';
-import { exportedLink } from '../links';
+import { linkedRuns } from '../links';
 import { highlightFill, storedTextStyle } from '../marks';
 import { useFace } from './fonts';
 import type { Context } from './package';
@@ -153,13 +153,11 @@ export function withQuoteLook(props: RunProps, { pkg, quotes }: Context, style: 
 
 // Runs that share a link share one w:hyperlink.
 export function runsXml(nodes: JSONContent[], context: Context, style: StyleId | undefined): string {
-    const links = nodes.map((node) => exportedLink(node, context.pkg.publicOrigin));
     let xml = '';
-    for (let i = 0; i < nodes.length; ) {
-        const link = links[i];
-        let runs = '';
-        do runs += INLINES.get(nodes[i].type ?? '')?.(nodes[i], link !== undefined, context, style) ?? '';
-        while (++i < nodes.length && links[i]?.href === link?.href && links[i]?.title === link?.title);
+    for (const { link, nodes: linked } of linkedRuns(nodes, context.pkg.publicOrigin)) {
+        const runs = linked
+            .map((node) => INLINES.get(node.type ?? '')?.(node, link !== undefined, context, style))
+            .join('');
         if (!link) {
             xml += runs;
             continue;
