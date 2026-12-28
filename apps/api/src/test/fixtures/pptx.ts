@@ -24,6 +24,9 @@ export type SlideFixture = {
     attributes?: string;
     after?: string;
     rels?: string;
+    // The shapes of its notes page; none for a slide without one.
+    notes?: string;
+    notesRels?: string;
 };
 export type LayoutFixture = { shapes?: string; bg?: string; master?: number; attributes?: string; rels?: string };
 export type MasterFixture = { shapes?: string; bg?: string; clrMap?: string; txStyles?: string; rels?: string };
@@ -267,9 +270,19 @@ export function pptxParts(fixture: PptxFixture): Record<string, string | Uint8Ar
         override(path, `${PML}.slide+xml`);
         parts[path] =
             `<p:sld ${NS}${slide.attributes ?? ''}>${cSld(slide.shapes, slide.bg)}${slide.after ?? ''}</p:sld>`;
+        if (slide.notes !== undefined) {
+            const notesPath = `ppt/notesSlides/notesSlide${i + 1}.xml`;
+            override(notesPath, `${PML}.notesSlide+xml`);
+            parts[notesPath] = `<p:notes ${NS}>${cSld(slide.notes)}</p:notes>`;
+            parts[`ppt/notesSlides/_rels/notesSlide${i + 1}.xml.rels`] = rels(slide.notesRels ?? '');
+        }
         const layout = slide.layout ?? 1;
         parts[`ppt/slides/_rels/slide${i + 1}.xml.rels`] = rels(
-            (layout ? rel('rId1', 'slideLayout', `../slideLayouts/slideLayout${layout}.xml`) : '') + (slide.rels ?? ''),
+            (layout ? rel('rId1', 'slideLayout', `../slideLayouts/slideLayout${layout}.xml`) : '') +
+                (slide.notes === undefined
+                    ? ''
+                    : rel('rIdNotes', 'notesSlide', `../notesSlides/notesSlide${i + 1}.xml`)) +
+                (slide.rels ?? ''),
         );
     }
     parts['[Content_Types].xml'] =

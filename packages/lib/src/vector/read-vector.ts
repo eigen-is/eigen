@@ -1,6 +1,6 @@
 // The one reader of a canvas document, such as a drawing or a deck, from its Y.Doc into a plain VectorScene.
-// readVectorFromDoc reads all of it and repairs what a concurrent merge can leave, and readVectorChange brings a scene
-// up to date after an edit. It has no React, so the API's transform process runs it too. Each element kind validates its
+// readVectorFromDoc reads all of it and repairs what a concurrent merge can leave, and readVectorChange and
+// readFramesChange bring a scene up to date after an edit. It has no React, so the API's transform process runs it too. Each element kind validates its
 // own fields, and this module what elements and frames say of each other.
 
 import type * as Y from 'yjs';
@@ -14,6 +14,7 @@ import {
     clampNum,
     color,
     coord,
+    htmlField,
     isYMapLike,
     labelText,
     num,
@@ -91,6 +92,20 @@ export function readVectorChange(
     return { ...scene, elements };
 }
 
+// Called inside the observeDeep handler of `frames`. A change to a slide's own fields, such as a letter typed in its
+// notes, keeps every element's object.
+export function readFramesChange(
+    doc: Y.Doc,
+    scene: VectorScene,
+    events: readonly Y.YEvent<Y.AbstractType<unknown>>[],
+): VectorScene {
+    // An element whose slide is gone goes to the first one, so what slides there are, and which is first, is of the
+    // elements too.
+    if (events.some(({ path, keys }) => path.length !== 1 || keys.has('id') || keys.has('index')))
+        return readVectorFromDoc(doc);
+    return { ...scene, frames: readFrames(doc.getMap('frames'), SLIDE_SIZES[scene.meta.slideSize]) };
+}
+
 // The deck's slide size and physical width alone, for a writer that fits what it adds to the deck's frames.
 export function readSlidePage(doc: Y.Doc): SlidePage {
     const meta = doc.getMap('meta');
@@ -114,6 +129,7 @@ function readFrames(framesMap: Y.Map<unknown>, size: Extent): VectorFrame[] {
             width: size.width,
             height: size.height,
             background: serializeBackgroundFill(parseBackgroundFill(str(value.get('background'), ''))),
+            notes: htmlField(value.get('notes')),
         });
     }
     return syncInvalidIndices(orderByFractionalIndex(frames));

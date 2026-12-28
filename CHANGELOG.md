@@ -28,6 +28,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Crop and flip pictures** — in Docs, Sheets, Slides and Vector, double-click a picture to crop it, and right-click to flip it or take the crop off with **Reset image**. A crop hides a part and never removes it
 - **See who is in a document and follow them** — in Docs, Sheets, Slides, Vector and Stickies, the top bar shows the people who have it open. Click a picture, and you see what they see, with their mouse and the comments or cards they open, until you scroll, click or type
 - **Your mouse while you present** — in Slides, people who look at the slide you present see your mouse on it, with your name
+- **Speaker notes in Slides** — with nothing selected, type what you want to say in the panel on the right, with bold, lists and links. PowerPoint files keep the notes, coming in and going out
 - **All files of a chat** — the **Attachments** icon at the top of a chat shows every file posted in it. Right-click one to download it, save it to Drive or go to its message with **Show in chat**
 - **Private events in Calendar** — tick **Private** in an event's form, and people who can only view the calendar see "Busy" instead of the details
 - **Require 2FA** — the owner can require two-factor authentication under **Sign-in** in Admin's **Settings**. Everyone with an Eigen password then sets it up before going on. Thanks to [Tobias Sattler](https://github.com/seitsu)
@@ -83,7 +84,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Selecting rows and columns in Sheets** — Shift-click a row or column header to select everything up to it as whole rows or columns, and keep dragging from there
 - **Dragging cells in Sheets** — a click on the small square at a selection's corner no longer fills the cells beside it. With several ranges selected you drag the last one, where a drag of another moved the wrong cells
 - **Date rules in Sheets** — a conditional format with **Date is** colors the cells that hold that date. It never colored anything before
-- **Years and months in a Sheets filter** — Enter and Space fold and unfold them, and a screen reader says whether one is open. Thanks to [Jay](https://github.com/jay23606)
+- **Keys in a Sheets filter** — once its menu closes, the arrow keys and typing work in the grid without a click. Enter and Space fold and unfold years and months, and a screen reader says whether one is open. Thanks to [Jay](https://github.com/jay23606)
 - **Unusual file names in Drive** — a quick preview of a PDF, video or sound file with # or ? in its name opens, and a file such as `say "hi".txt` keeps its quotes when you upload it
 - **People in a document after a short lost connection** — the cursors of others come back as soon as your connection does. They could stay away for up to 18 seconds
 - **Wide tables in Docs** — a table wider than the page scrolls sideways with the mouse, a trackpad or a finger. Its last columns were cut off

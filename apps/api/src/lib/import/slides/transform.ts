@@ -43,6 +43,7 @@ export function importPptxToSlidesUpdate(
                     id: frameId,
                     index: frameKeys[i],
                     name: slide.name,
+                    notes: slide.notes,
                     ...(slide.background && { background: serializeBackgroundFill(slide.background) }),
                 });
                 for (const element of slide.elements)

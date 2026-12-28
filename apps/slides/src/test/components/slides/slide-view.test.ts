@@ -5,7 +5,15 @@ import { describe, expect, test } from 'bun:test';
 import type { VectorFrame } from '@workspace/lib/vector';
 import { slideView } from '../../../components/slides/slide-view';
 
-const frame = (id: string): VectorFrame => ({ id, index: 'a0', name: '', width: 1, height: 1, background: '' });
+const frame = (id: string): VectorFrame => ({
+    id,
+    index: 'a0',
+    name: '',
+    width: 1,
+    height: 1,
+    background: '',
+    notes: '',
+});
 
 describe('slideView', () => {
     let shown = 'one';
