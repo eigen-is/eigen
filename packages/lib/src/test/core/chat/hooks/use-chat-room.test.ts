@@ -7,7 +7,7 @@
 // the text the box wrote, its person a mention token, for the server to parse. A /reply goes to whoever last whispered
 // to the viewer. The message a file came with is looked for page by page, and a search nobody waits for any more stops
 // and stays silent. A deleted message leaves the room by a reload, so a scroll up never cancels one. A comment thread
-// loads its older replies by itself.
+// loads its older replies by itself. Messages and files that fail to load hand on why.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import type { ChatMessage } from '../../../../types/chat';
@@ -193,6 +193,18 @@ test('a post that fails puts the drive attachments back, rejects, and toasts onc
     expect(await sendRejects(room())).toBe(true);
     expect(room().driveAttachments).toEqual([toAttachmentReference(doc)]);
     expect(toasts).toHaveLength(1);
+    await unmount();
+});
+
+test('messages and files that fail to load hand on why, and files that did load do not', async () => {
+    answerPostsWith(200, { message: 'Server busy' });
+    const { room, queryClient, unmount } = await renderRoom();
+    await waitUntil(() => room().messagesError !== null, 'the messages to fail');
+    expect(room().messagesError?.message).toBe('Server busy');
+    expect(room().filesError).toBeNull();
+    await act(async () => queryClient.resetQueries({ queryKey: driveKeys.folder('owner-1', 'm1', 'chat-1') }));
+    await waitUntil(() => room().filesError !== null, 'the files to fail');
+    expect(room().filesError?.message).toBe('Server busy');
     await unmount();
 });
 

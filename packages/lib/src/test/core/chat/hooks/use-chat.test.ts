@@ -19,7 +19,9 @@ installTransferHarness();
 // Team ids as the server makes them, so each owner id is a reference.
 const [X, A, B, Z] = ['x', 'a', 'b', 'z'].map((letter) => letter.repeat(32));
 
-const { useChatSections, useMessages, usePostMessage } = await import('../../../../core/chat/hooks/use-chat');
+const { useAllChats, useChatSections, useMessages, usePostMessage } = await import(
+    '../../../../core/chat/hooks/use-chat'
+);
 const { act } = await import('react');
 
 function chat(id: string, ownerId: string): DrivePath {
@@ -78,6 +80,25 @@ describe('useChatSections', () => {
             ],
         );
         expect(result.teams.map((t) => t.id)).toEqual([A]);
+    });
+
+    test('a chat list that fails to load hands on why, also to the list the start page opens from', async () => {
+        const realFetch = globalThis.fetch;
+        globalThis.fetch = Object.assign(async () => Response.json({ message: 'Server busy' }, { status: 503 }), {
+            preconnect: realFetch.preconnect,
+        });
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
+        queryClient.setQueryData(homeKeys.myTeams(USER), []);
+        const seen: { sections?: Error | null; all?: Error | null } = {};
+        const { unmount } = await renderHook(() => {
+            seen.sections = useChatSections().error;
+            seen.all = useAllChats().error;
+        }, queryClient);
+        await waitUntil(() => !!seen.sections, 'the chat list to fail');
+        expect(seen.sections?.message).toBe('Server busy');
+        expect(seen.all?.message).toBe('Server busy');
+        await unmount();
+        globalThis.fetch = realFetch;
     });
 
     test('empty input yields empty sections', async () => {

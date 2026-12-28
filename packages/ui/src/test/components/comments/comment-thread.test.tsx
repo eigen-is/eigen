@@ -1,7 +1,8 @@
 // One comment thread stays mounted when its dialog moves to another card, and what waits to be sent belongs to the
 // thread it was typed in. Its messages sit under an Activity caption, a section of the card above them. Its reply box
 // takes the focus as it shows, unless its host says not to, as a column does for a thread a link opened. A visitor
-// without a login reads the card alone, with no loader and no reply box. Only a thread with replies shows a loader.
+// without a login reads the card alone, with no loader and no reply box. Only a thread with replies shows a loader,
+// and one whose messages failed to load says so under its card.
 import { afterAll, expect, mock, test } from 'bun:test';
 import type { ChatMessage } from '@workspace/lib/types/chat';
 import { messageBox, pressInBox, shownText, typeInBox } from '../../form-contract';
@@ -88,6 +89,36 @@ test('a draft stays behind when the thread moves to another card', async () => {
     await act(async () => root.render(thread('second')));
     expect(shownText(await messageBox())).toBe('');
     await act(async () => root.unmount());
+});
+
+test('a thread whose messages failed to load says so under its card', async () => {
+    room.messagesError = new Error('Server error (500)');
+    const { container, unmount } = await renderInDocument(
+        createElement(
+            QueryClientProvider,
+            { client },
+            createElement(
+                UploadProvider,
+                null,
+                createElement(
+                    PreviewProvider,
+                    null,
+                    createElement(CommentThread, {
+                        ownerId: 'u1',
+                        mountId: 'm1',
+                        pathId: 'doc',
+                        chatName: 'first',
+                        hasReplies: true,
+                        lead: createElement('p', null, 'The card'),
+                    }),
+                ),
+            ),
+        ),
+    );
+    expect(container.textContent).toContain('The card');
+    expect(container.textContent).toContain('Could not load messages. Server error (500)');
+    room.messagesError = null;
+    await unmount();
 });
 
 test('the messages sit under an Activity caption, a section under the card', async () => {

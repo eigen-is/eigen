@@ -6,7 +6,7 @@
 // Each author shows by reference, as the lookup answers for them, and only the viewer's own messages offer Edit and
 // Delete: an old message under the viewer's address is not theirs to change.
 // The newest message stays in view as the list changes size, such as beside a column that opens. A message the page asks
-// for, such as the one a file came with, scrolls to the middle and flashes.
+// for, such as the one a file came with, scrolls to the middle and flashes. Messages that failed to load say why.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { ChatMessage } from '@workspace/lib/types/chat';
@@ -113,6 +113,25 @@ test("a message's Edit and Delete show on hover only for a mouse, and Tab reache
     const actions = ['Edit', 'Delete'].map((name) => document.querySelector(`button[aria-label="${name}"]`));
     expect(actions.every(Boolean)).toBe(true);
     for (const button of actions) if (button) expectKeyboardReveal(button);
+});
+
+test('messages that failed to load say why, not that there are none', async () => {
+    const { container, unmount } = await renderInDocument(
+        createElement(
+            PreviewContext.Provider,
+            { value: NO_PREVIEW },
+            createElement(ChatMessageList, {
+                messages: [],
+                isLoading: false,
+                error: new Error('Server error (500)'),
+                viewer: ME,
+                roomMembers: [],
+            }),
+        ),
+    );
+    expect(container.textContent).toContain('Could not load messages. Server error (500)');
+    expect(container.textContent).not.toContain('No messages yet');
+    await unmount();
 });
 
 // On touch a long press leaves the focus in the composer, so the menu opens from there. Edit focuses its own box, and

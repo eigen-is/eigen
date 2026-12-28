@@ -1,6 +1,7 @@
 // Chat's list is its sidebar: personal chats first, team chats under their own heading, an unread chat
 // marked. The index opens the first chat, or offers to create one when there is none. A chat the viewer
-// can't read asks for access, and one they can shows its messages and sends what they type. What waits to be sent
+// can't read asks for access, and one they can shows its messages and sends what they type. What fails to load says so,
+// and never that there is nothing or that the viewer has no access. What waits to be sent
 // belongs to one room, so neither a draft nor an attachment follows the user to the next. A toggle in the room's bar
 // opens a column with the files posted in the room, which the URL names: beside the messages, or over them on a phone.
 // What waits to be sent stays, and the files never take the keyboard by themselves. A file there leads to its message.
@@ -39,13 +40,20 @@ const sections: {
     personal: DrivePath[];
     teams: { id: string; name: string; chats: DrivePath[] }[];
     isLoading: boolean;
-} = { personal: [], teams: [], isLoading: false };
-const allChats: { chats: DrivePath[]; isLoading: boolean } = { chats: [], isLoading: false };
-const unread = new Set<string>();
-const permissions: { data: { canRead: boolean; canWrite: boolean } | undefined; isLoading: boolean } = {
-    data: undefined,
+    error: Error | null;
+} = { personal: [], teams: [], isLoading: false, error: null };
+const allChats: { chats: DrivePath[]; isLoading: boolean; error: Error | null } = {
+    chats: [],
     isLoading: false,
+    error: null,
 };
+const unread = new Set<string>();
+const permissions: {
+    data: { canRead: boolean; canWrite: boolean } | undefined;
+    error: Error | null;
+    refetch: () => void;
+} = { data: undefined, error: null, refetch: mock(() => {}) };
+const broken = new Error('Server error (500)');
 // Whether the viewer may write in the folder the open room is in.
 const folder = { canWrite: true };
 const message = (id: string, content: string): ChatMessage => ({
@@ -62,6 +70,11 @@ const message = (id: string, content: string): ChatMessage => ({
 const sent: string[] = [];
 // The message each file came with, as the hook finds it, and null for a file no message has.
 const messageOf: Record<string, string | null> = { 'attic.png': 'm1', 'beach.png': null };
+const roomState: { messagesError: Error | null; filesError: Error | null; mediaFolderId: string | null } = {
+    messagesError: null,
+    filesError: null,
+    mediaFolderId: 'media',
+};
 const room = {
     messages: [message('m1', 'Morning all'), message('m2', 'Lunch at noon?')],
     isLoading: false,
@@ -71,7 +84,6 @@ const room = {
     readOnly: false,
     disabled: false,
     viewer: undefined,
-    mediaFolderId: 'media',
     handleSendMessage: async (content: string) => {
         sent.push(content);
         return true;
@@ -121,7 +133,7 @@ mock.module('@workspace/lib/chat', () => ({
     useChatRoom: () => {
         const [driveAttachments, setDriveAttachments] = useState<string[]>([]);
         roomAttachments.set = setDriveAttachments;
-        return { ...room, driveAttachments };
+        return { ...room, ...roomState, driveAttachments };
     },
 }));
 mock.module('@workspace/lib/drive', () => ({
@@ -159,11 +171,14 @@ beforeEach(() => {
     sections.personal = [general, random];
     sections.teams = [{ id: 'team-1', name: 'Design', chats: [design] }];
     sections.isLoading = false;
+    sections.error = null;
     allChats.chats = [general, random, design];
     allChats.isLoading = false;
+    allChats.error = null;
     unread.clear();
     permissions.data = { canRead: true, canWrite: true };
-    permissions.isLoading = false;
+    permissions.error = null;
+    Object.assign(roomState, { messagesError: null, filesError: null, mediaFolderId: 'media' });
     folder.canWrite = true;
     sent.length = 0;
     media.data = files;
@@ -276,6 +291,30 @@ test('while the chats load the index claims no empty list', async () => {
     allChats.isLoading = true;
     const page = await open('/');
     expect(page.text()).not.toContain('No chats yet');
+});
+
+test('chats that fail to load say so on the index and in the sidebar, not that there are none', async () => {
+    Object.assign(sections, { personal: [], teams: [], error: broken });
+    Object.assign(allChats, { chats: [], error: broken });
+    const page = await open('/');
+    expect(page.text()).toContain('Could not load your chats. Server error (500)');
+    expect(page.text()).toContain('Could not load chats.');
+    expect(page.text()).not.toContain('No chats yet');
+});
+
+test('a chat whose access could not be read says so with a retry, and asks for no access', async () => {
+    Object.assign(permissions, { data: undefined, error: broken });
+    const page = await open('/me@test.eigen.is/default/c1');
+    expect(page.text()).toContain('Could not load this chat. Server error (500)');
+    expect(page.text()).not.toContain('You need access');
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Try again')?.click());
+    expect(permissions.refetch).toHaveBeenCalledTimes(1);
+});
+
+test('messages that fail to load say so in place of the list', async () => {
+    roomState.messagesError = broken;
+    const page = await open('/me@test.eigen.is/default/c1');
+    expect(page.text()).toContain('Could not load messages. Server error (500)');
 });
 
 test("a chat the viewer can't read asks for access instead of showing it", async () => {
@@ -452,6 +491,13 @@ test('while the files load the room claims no empty list', async () => {
     media.data = [];
     media.isPending = false;
     expect((await open(`${ROOM}?view=attachments`)).text()).toContain(EMPTY);
+});
+
+test('files whose folder could not be read say so, and do not load on without end', async () => {
+    Object.assign(media, { data: undefined, isPending: true });
+    Object.assign(roomState, { mediaFolderId: null, filesError: broken });
+    const page = await open(`${ROOM}?view=attachments`);
+    expect(page.text()).toContain('Could not load files. Server error (500)');
 });
 
 test.each([{ way: 'a second click' }, { way: 'Enter', key: 'Enter' }, { way: 'Space', key: ' ' }])(

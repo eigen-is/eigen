@@ -21,7 +21,7 @@ import {
     Column,
     ColumnLayout,
     DetailColumn,
-    LoadingState,
+    EigenDocRouteStatus,
     PhoneDetail,
     RequestAccessView,
     useLayout,
@@ -58,7 +58,7 @@ function ChatRoomView() {
     const chat = useChatRoom(ownerId, mountId, chatId);
     const editing = useChatEditing(chat);
 
-    const { data: permissions, isLoading: permLoading } = useCheckPermissions(ownerId, mountId, chatId);
+    const { data: permissions, error, refetch } = useCheckPermissions(ownerId, mountId, chatId);
     // A rename writes in the folder the room is in, which write on the room alone doesn't give.
     const canRename = useCanWriteFolder(ownerId, mountId, chat.chatPath?.parentId ?? DRIVE_ROOT_ALIAS);
 
@@ -78,8 +78,8 @@ function ChatRoomView() {
         if (id) setMessageToShow({ id });
     };
 
-    if (permLoading) return <LoadingState />;
-    if (!permissions?.canRead) {
+    if (!permissions) return <EigenDocRouteStatus what="this chat" error={error} onRetry={refetch} />;
+    if (!permissions.canRead) {
         return <RequestAccessView ownerId={ownerId} mountId={mountId} pathId={chatId} />;
     }
 
@@ -132,6 +132,7 @@ function ChatRoomView() {
                 ownerId={ownerId}
                 mountId={mountId}
                 mediaFolderId={chat.mediaFolderId}
+                folderError={chat.filesError}
                 onShowInChat={showInChat}
             />
         </DetailColumn>
@@ -146,6 +147,7 @@ function ChatRoomView() {
                             <ChatMessageList
                                 messages={chat.messages}
                                 isLoading={chat.isLoading}
+                                error={chat.messagesError}
                                 viewer={chat.viewer}
                                 ownerId={ownerId}
                                 mountId={mountId}

@@ -21,10 +21,12 @@ type ChatAttachmentsProps = {
     mountId: string;
     // Null until the room's contents have loaded.
     mediaFolderId: string | null;
+    // Why they did not, so the files can't either.
+    folderError: Error | null;
     onShowInChat: (file: DrivePath) => void;
 };
 
-export function ChatAttachments({ ownerId, mountId, mediaFolderId, onShowInChat }: ChatAttachmentsProps) {
+export function ChatAttachments({ ownerId, mountId, mediaFolderId, folderError, onShowInChat }: ChatAttachmentsProps) {
     const { data: files, isPending, error } = useFolderContent(ownerId, mountId, mediaFolderId ?? '');
     const { isMobile } = useLayout();
     const { openPreview } = usePreview();
@@ -87,14 +89,14 @@ export function ChatAttachments({ ownerId, mountId, mediaFolderId, onShowInChat 
     };
 
     // A query still waiting for the folder's id is pending and not loading.
-    if (isPending) return <LoadingState />;
+    if (isPending && !folderError) return <LoadingState />;
     if (files?.length === 0) return <EmptyState message="No files yet" />;
 
     return (
         <>
             <DriveList
                 items={sortedFiles}
-                error={error}
+                error={folderError ?? error}
                 ownerId={ownerId}
                 mountId={mountId}
                 hideShared

@@ -105,6 +105,7 @@ function CommentThreadInner({
                 }
                 messages={chat.messages}
                 isLoading={chat.isLoading && hasReplies}
+                error={chat.messagesError}
                 viewer={chat.viewer}
                 ownerId={ownerId}
                 mountId={mountId}

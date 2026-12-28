@@ -24,6 +24,7 @@ import { ContextMenuAnchor, MenuSections } from '../context-menu';
 import { DropdownMenuItem } from '../dropdown-menu';
 import { FileActionMenuItems } from '../file-actions/file-action-menu-items';
 import { useFileActionRunner } from '../file-actions/use-file-action-runner';
+import { LoadErrorState } from '../layout/app/error-state';
 import { LoadingState } from '../layout/app/loading-state';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
 import { UserAvatar } from '../user/user-avatar';
@@ -34,6 +35,8 @@ import { RichContent } from './rich-content';
 type ChatMessageListProps = {
     messages: readonly ChatMessage[];
     isLoading: boolean;
+    // Why there are no messages to show.
+    error?: Error | null;
     viewer: Reference | undefined;
     ownerId?: string;
     mountId?: string;
@@ -82,6 +85,7 @@ function measurePlace(container: HTMLElement): Place {
 export function ChatMessageList({
     messages,
     isLoading,
+    error,
     viewer,
     ownerId,
     mountId,
@@ -191,7 +195,7 @@ export function ChatMessageList({
     };
 
     // The scroller is drawn while loading too, so the observer finds it on mount.
-    if (isLoading || messages.length === 0) {
+    if (isLoading || error || messages.length === 0) {
         return (
             <div
                 ref={scrollRef}
@@ -201,6 +205,8 @@ export function ChatMessageList({
                 {lead}
                 {isLoading ? (
                     <LoadingState />
+                ) : error ? (
+                    <LoadErrorState what="messages" error={error} />
                 ) : (
                     emptyMessage && (
                         <div className="flex flex-1 items-center justify-center">

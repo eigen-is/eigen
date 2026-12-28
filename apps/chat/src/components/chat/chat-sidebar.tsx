@@ -27,7 +27,7 @@ export function ChatSidebar({ condensed = false }: ChatSidebarProps) {
     const { user } = useAuth();
     const isGuest = useIsGuest();
     const unreadChatIds = useUnreadChatIds(user?.id ?? '');
-    const { personal, teams, isLoading } = useChatSections();
+    const { personal, teams, isLoading, error } = useChatSections();
     const [createChatOpen, setCreateChatOpen] = useState(false);
 
     const teamChats = teams.flatMap((team) => team.chats);
@@ -45,6 +45,8 @@ export function ChatSidebar({ condensed = false }: ChatSidebarProps) {
 
                 {isLoading ? (
                     <SidebarSection condensed={condensed} loading />
+                ) : error ? (
+                    <SidebarSection condensed={condensed} error="Could not load chats." />
                 ) : (
                     personal.length > 0 && (
                         <SidebarSection condensed={condensed}>

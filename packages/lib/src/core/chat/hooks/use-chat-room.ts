@@ -27,6 +27,9 @@ import { useResolveAttachments, withDrivePicks } from './use-resolve-attachments
 export type ChatRoomState = {
     messages: readonly ChatMessage[];
     isLoading: boolean;
+    // Why the messages, or the list of the chat's files, did not load. Null once there are some to show.
+    messagesError: Error | null;
+    filesError: Error | null;
     chatName: string;
     chatPath: DrivePath | null | undefined;
     roomMembers: readonly RoomMember[];
@@ -105,7 +108,7 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
     const editMessage = useEditMessage(ownerId, mountId, chatId);
     const { data: permissions } = useCheckPermissions(ownerId, mountId, chatId);
     const readOnly = permissions ? !permissions.canWrite : false;
-    const { data: chatContents = [] } = useFolderContent(ownerId, mountId, chatId);
+    const { data: chatContents, error: chatContentsError } = useFolderContent(ownerId, mountId, chatId);
 
     const [localMessages, setLocalMessages] = useState<ChatMessage[]>([]);
     const [pendingDriveAttachments, setPendingDriveAttachments] = useState<AttachmentDraft[]>([]);
@@ -149,7 +152,7 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
         [viewer],
     );
 
-    const mediaFolderId = chatContents.find((item) => item.name === CONTAINER_MEDIA_FOLDER)?.id ?? null;
+    const mediaFolderId = chatContents?.find((item) => item.name === CONTAINER_MEDIA_FOLDER)?.id ?? null;
     const resolveAttachments = useResolveAttachments(ownerId, mountId, mediaFolderId);
 
     const addDriveAttachments = useCallback(
@@ -269,6 +272,8 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
     return {
         messages: allMessages,
         isLoading: messagesQuery.isLoading,
+        messagesError: messagesQuery.data ? null : messagesQuery.error,
+        filesError: chatContents ? null : chatContentsError,
         chatName,
         chatPath,
         roomMembers,
