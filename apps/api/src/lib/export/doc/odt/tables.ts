@@ -1,15 +1,15 @@
-// The odt writer's tables: a doc's table in its grid, its columns as wide as the editor draws them, and each cell in
-// Eigen's border and padding. A table stands at the indent of the list item or quote that holds it, where the reader
-// finds its place again. A cell's own fill, borders and alignment are not written yet.
+// The odt writer's tables: a doc's table in its grid, its columns as wide as the editor draws them, and each cell with
+// its fill, its four sides and Eigen's padding. A table stands at the indent of the list item or quote that holds it,
+// where the reader finds its place again.
 
 import type { JSONContent } from '@tiptap/core';
-import { ptToPx, ptToTwips, pxToPt, twipsToPt } from '@workspace/lib/docs/eigendoc';
-import { CELL_BORDER, HEADER_CELL_LOOK, TABLE_CELL_PADDING, TABLE_MARGIN } from '../../../document/looks';
+import { CELL_BORDER_SIDES, ptToPx, ptToTwips, pxToPt, readBorder, twipsToPt } from '@workspace/lib/docs/eigendoc';
+import { CELL_BORDER, TABLE_CELL_PADDING, TABLE_MARGIN } from '../../../document/looks';
 import { pt } from '../../../odf/odf';
 import type { GridCell } from '../table-grid';
-import { laidOutColumns, placedCells } from '../table-grid';
+import { cellFill, laidOutColumns, placedCells } from '../table-grid';
 import type { Block, Context } from './paragraphs';
-import { flowXml } from './paragraphs';
+import { ALIGNMENTS, flowXml } from './paragraphs';
 import { borderValue, PARAGRAPH, paragraphStyle } from './styles';
 
 // The reader takes no table of more columns.
@@ -22,7 +22,8 @@ export function tableOf(node: JSONContent, context: Context): Block[] {
     if (cut) pkg.lost('tables-simplified');
     const room = column - indent;
     const columnPx = laidOutColumns(widths, ptToPx(twipsToPt(room)));
-    // A table that stores no width at all fills its room evenly, and says no width, so it reads back with none.
+    // A table that stores no width fills its room, and a column without one takes what the others leave, as LibreOffice
+    // gives them. Neither says a width, so both read back with none.
     const sized = widths.some((width) => width !== undefined);
     const total = columnPx.reduce((sum, width) => sum + width, 0);
     const left = pt(twipsToPt(indent));
@@ -35,8 +36,8 @@ export function tableOf(node: JSONContent, context: Context): Block[] {
         (name) =>
             `<style:style style:name="${name}" style:family="table"><style:table-properties ${place} ${margins} table:border-model="collapsing"/></style:style>`,
     );
-    const columns = columnPx.map((width) => {
-        if (!sized) return '<table:table-column/>';
+    const columns = columnPx.map((width, index) => {
+        if (widths[index] === undefined) return '<table:table-column/>';
         const style = pkg.automatic.use(
             'Column',
             (name) =>
@@ -82,7 +83,8 @@ export function tableOf(node: JSONContent, context: Context): Block[] {
     return [{ xml, outside: true }];
 }
 
-// A cell is a flow of its own, with no list or quote around it. Places no cell takes get an empty one that repeats.
+// A cell is a flow of its own, with no list or quote around it and its paragraphs aligned as it is. Places no cell
+// takes get an empty one that repeats.
 function cellXml(cell: GridCell | undefined, column: number, { pkg, numbered }: Context, repeat = ''): string {
     const header = cell?.node.type === 'tableHeader';
     const inner: Context = {
@@ -93,14 +95,16 @@ function cellXml(cell: GridCell | undefined, column: number, { pkg, numbered }: 
         numbered,
         closing: 0,
         cell: header ? 'Table Heading' : 'Table Contents',
+        align: ALIGNMENTS.get(cell?.node.attrs?.['align']),
     };
     const vertical = pt(twipsToPt(TABLE_CELL_PADDING.vertical));
     const horizontal = pt(twipsToPt(TABLE_CELL_PADDING.horizontal));
     const padding = `fo:padding-top="${vertical}" fo:padding-bottom="${vertical}" fo:padding-left="${horizontal}" fo:padding-right="${horizontal}"`;
+    const fill = cell && cellFill(cell.node);
     const style = pkg.automatic.use(
         'Cell',
         (name) =>
-            `<style:style style:name="${name}" style:family="table-cell"><style:table-cell-properties${header ? ` fo:background-color="#${HEADER_CELL_LOOK.fill}"` : ''} fo:border="${borderValue(CELL_BORDER)}" ${padding}/></style:style>`,
+            `<style:style style:name="${name}" style:family="table-cell"><style:table-cell-properties${fill ? ` fo:background-color="#${fill}"` : ''}${bordersXml(cell?.node)} ${padding}/></style:style>`,
     );
     const { colspan = 1, rowspan = 1 } = cell ?? {};
     const spans =
@@ -110,4 +114,16 @@ function cellXml(cell: GridCell | undefined, column: number, { pkg, numbered }: 
     const content =
         flowXml(cell?.content ?? [], inner) || `<text:p text:style-name="${paragraphStyle(inner, PARAGRAPH)}"/>`;
     return `<table:table-cell table:style-name="${style}"${spans}${repeat}>${content}</table:table-cell>`;
+}
+
+// A side the cell stores none of is Eigen's own.
+function bordersXml(cell: JSONContent | undefined): string {
+    const values = CELL_BORDER_SIDES.map(([name]) => {
+        const border = readBorder(cell?.attrs?.[name]);
+        if (!border) return borderValue(CELL_BORDER);
+        return border === 'none' ? border : `${pt(pxToPt(border.width))} ${border.style} ${border.color}`;
+    });
+    const [first] = values;
+    if (values.every((value) => value === first)) return ` fo:border="${first}"`;
+    return CELL_BORDER_SIDES.map(([, side], index) => ` fo:border-${side}="${values[index]}"`).join('');
 }

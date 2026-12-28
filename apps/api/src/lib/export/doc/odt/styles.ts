@@ -33,7 +33,7 @@ type ParagraphLook = {
     right?: number;
     firstLine?: number;
     line?: number;
-    align?: 'center' | 'end' | 'justify';
+    align?: 'start' | 'center' | 'end' | 'justify';
     bar?: true;
     keepNext?: true;
     unbroken?: true;
@@ -154,7 +154,7 @@ export function paragraphStyle(context: Context, kind: Kind, own: OwnFormat = {}
     const opens = plain ? after !== undefined : kind.type === 'heading' && context.first;
     const before = own.before ?? (opens ? 0 : named.look.before);
     const below = Math.max(own.after ?? (plain ? after : undefined) ?? named.look.after, closing);
-    const { left, right, firstLine, line, align } = own;
+    const { left, right, firstLine, line, align = context.align } = own;
     const indented = left !== undefined || right !== undefined || firstLine !== undefined;
     const look: ParagraphLook = {
         // LibreOffice takes the one a style leaves out for none, not for its parent's.

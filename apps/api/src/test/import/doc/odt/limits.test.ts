@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
+import type { JSONContent } from '@tiptap/core';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { ApiError } from '../../../../lib/core/errors';
 import { writeZip } from '../../../../lib/core/zip';
@@ -67,6 +68,17 @@ describe('a small file that asks for much is refused before it gets it', () => {
             `<text:list text:style-name="${'n'.repeat(100_000)}">${'<text:list-item><text:list/></text:list-item>'.repeat(500)}</text:list>`,
         ],
         [
+            'a long style that the cells of a row take from it',
+            table(row(`table:default-cell-style-name="${'n'.repeat(100_000)}"`, '<table:table-cell/>'.repeat(500))),
+        ],
+        [
+            'a long style that the rows of a column take from it',
+            table(
+                row('', '<table:table-cell/>').repeat(500),
+                `<table:table-column table:default-cell-style-name="${'n'.repeat(100_000)}"/>`,
+            ),
+        ],
+        [
             'a long link that every word spells out',
             `<text:p><text:a xlink:href="https://eigen.is/${'a'.repeat(200_000)}">${'a<text:line-break/>'.repeat(400)}</text:a></text:p>`,
         ],
@@ -79,6 +91,20 @@ describe('a small file that asks for much is refused before it gets it', () => {
         const automatic = `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-family="Courier New"/></style:style>`;
         const body = `<text:p><text:span text:style-name="${name}">${'a<text:line-break/>'.repeat(400)}</text:span></text:p>`;
         expect(refusalOf({ automatic, body })).toEqual(TOO_LARGE);
+    });
+
+    test('a long border that every cell of a style draws', () => {
+        const border = `fo:border="${' '.repeat(100_000)}1pt solid #000000"`;
+        const automatic = `<style:style style:name="C" style:family="table-cell"><style:table-cell-properties ${border}/></style:style>`;
+        const cells = '<table:table-cell table:style-name="C"/>'.repeat(200);
+        expect(refusalOf({ automatic, body: table(row('', cells)) })).toEqual(TOO_LARGE);
+    });
+
+    test('a share of two billion columns', () => {
+        const automatic = `<style:style style:name="C" style:family="table-column"><style:table-column-properties style:rel-column-width="${HUGE}*"/></style:style>`;
+        const column = '<table:table-column table:style-name="C" table:number-columns-repeated="2"/>';
+        const [read] = readParts({ automatic, body: table(row('', cell + cell), column) }).doc.toJSON().content;
+        expect(read.content[0].content.map((each: JSONContent) => each.attrs?.['colwidth'])).toEqual([[321], [321]]);
     });
 
     test('a span of two billion takes the columns there are', () => {

@@ -191,6 +191,41 @@ test.each<[string, JSONContent[]]>([
         'the widths of columns',
         [table([spanning({ colwidth: [80] }, td(p('a'))), spanning({ colwidth: [133] }, td(p('b')))])],
     ],
+    [
+        'a column of no width beside one of a width',
+        [table([spanning({ colwidth: [80] }, td(p('a'))), td(p('b')), spanning({ colwidth: [133] }, td(p('c')))])],
+    ],
+    [
+        'the fill of a cell, with light text and a table on it',
+        [
+            table(
+                [
+                    spanning({ backgroundColor: '#1f3864' }, th(p(styled('a', { color: '#ffffff' })))),
+                    spanning({ backgroundColor: '#ffe699', rowspan: 2 }, td(p('b'), TABLE)),
+                ],
+                [td(p('c'))],
+            ),
+        ],
+    ],
+    [
+        'the sides of a cell',
+        [
+            table([
+                spanning({ borderTop: '3px solid #c00000', borderLeft: 'none' }, td(p('a'))),
+                spanning({ borderRight: '0.67px dashed #00aa00', borderBottom: '2px dotted #000000' }, td(p('b'))),
+                spanning({ colspan: 2, borderTop: 'none', borderBottom: '4px double #0000ff' }, th(p('c'))),
+            ]),
+        ],
+    ],
+    [
+        'the alignment of a cell, with one paragraph and with more, and in a header',
+        [
+            table(
+                [spanning({ align: 'center' }, th(p('a'))), spanning({ align: 'justify' }, th(p('b')))],
+                [spanning({ align: 'right' }, td(p('c'), h(2, text('d')))), spanning({ align: 'center' }, td(p()))],
+            ),
+        ],
+    ],
     ['a table and a list in a cell', [table([td(p('a'), TABLE, ul(li(p('b')))), td(p('c'))])]],
     [
         'pictures at every side, with their alternative text',

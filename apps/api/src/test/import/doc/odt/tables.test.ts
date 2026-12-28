@@ -24,8 +24,8 @@ const spans = (columns: number, rows: number) =>
     `table:number-columns-spanned="${columns}" table:number-rows-spanned="${rows}"`;
 const shape = (body: string) => shapeOfParts({ body, automatic: AUTOMATIC, common: COMMON });
 
-function cellsOf(body: string): JSONContent[] {
-    const [first] = readParts({ body, automatic: AUTOMATIC }).doc.toJSON().content;
+function cellsOf(body: string, automatic = AUTOMATIC, common = COMMON): JSONContent[] {
+    const [first] = readParts({ body, automatic, common }).doc.toJSON().content;
     return first.content.flatMap((each: JSONContent) => each.content ?? []);
 }
 
@@ -116,7 +116,149 @@ describe('a table whose cells do not fit its grid opens with nothing to repair',
     });
 });
 
+const styled = (name: string, family: string, properties: string) =>
+    `<style:style style:name="${name}" style:family="${family}"><style:${family}-properties ${properties}/></style:style>`;
+const fill = (color: string) => `fo:background-color="${color}"`;
+
+describe('the fill of a cell', () => {
+    const GRAY = '#f9fafb';
+    const automatic = [
+        styled('Red', 'table-cell', fill('#FF0000')),
+        styled('Clear', 'table-cell', fill('transparent')),
+        styled('White', 'table-cell', fill('#ffffff')),
+        styled('Gray', 'table-cell', fill(GRAY)),
+        styled('Odd', 'table-cell', fill('red')),
+        styled('GreenRow', 'table-row', fill('#00ff00')),
+        styled('Blue', 'table', fill('#0000ff')),
+    ].join('');
+    const named = (style: string) => cell('a', `table:style-name="${style}"`);
+    const GREEN = 'table:style-name="GreenRow"';
+    const fills = (body: string) => cellsOf(body, automatic).map(({ attrs }) => attrs?.['backgroundColor']);
+
+    test.each<[string, string, (string | null)[]]>([
+        [
+            'is its own, where white and a word are none',
+            row(['Red', 'White', 'Odd'].map(named).join('')),
+            ['#ff0000', null, null],
+        ],
+        ["or its row's", row(named('Red') + named('Clear') + cell('a'), GREEN), ['#ff0000', '#00ff00', '#00ff00']],
+        ['is none in white over a row with one', row(named('White'), GREEN), [null]],
+        [
+            'is no gray of a header, which has it by itself',
+            `<table:table-header-rows>${row(named('Gray') + named('Red'))}</table:table-header-rows>${row(named('Gray'))}`,
+            [null, '#ff0000', GRAY, null],
+        ],
+        [
+            'is that of the style its row or its column has for cells that name none, the row first',
+            column('', 'table:number-columns-repeated="2" table:default-cell-style-name="Red"') +
+                column('', 'table:default-cell-style-name="Gray"') +
+                row(cell('a') + cell('b') + cell('c')) +
+                row(cell('a') + named('White'), 'table:default-cell-style-name="Gray"'),
+            ['#ff0000', '#ff0000', GRAY, GRAY, null, null],
+        ],
+    ])('%s', (_name, content, expected) => {
+        expect(fills(table(content))).toEqual(expected);
+    });
+
+    test("or else its table's", () => {
+        const blue = `<table:table table:style-name="Blue">${row(cell('a'))}${row(cell('b'), GREEN)}</table:table>`;
+        expect(fills(blue)).toEqual(['#0000ff', '#00ff00']);
+    });
+});
+
+describe('text on a filled cell keeps the color a person sees', () => {
+    const text = (name: string, color: string) =>
+        `<style:style style:name="${name}" style:family="paragraph" style:parent-style-name="Standard"><style:text-properties fo:color="${color}"/></style:style>`;
+    const automatic =
+        styled('Dark', 'table-cell', fill('#1f3864')) + text('White', '#ffffff') + text('Navy', '#000080');
+    const dark = (content: string) => `<table:table-cell table:style-name="Dark">${content}</table:table-cell>`;
+    const plain = '<text:p>a</text:p>';
+    const colorOf = (content: string) => {
+        const common = '<style:style style:name="Standard" style:family="paragraph"/>';
+        let color: string | undefined;
+        readParts({ body: table(row(content)), automatic, common }).doc.descendants((node) => {
+            color ??= node.marks.find(({ type }) => type.name === 'textStyle')?.attrs['color'];
+        });
+        return color;
+    };
+
+    test.each([
+        ['none, which every program draws white', dark(plain), '#ffffff'],
+        ['none in a table in it', dark(table(row(`<table:table-cell>${plain}</table:table-cell>`))), '#ffffff'],
+        ['a color of its own', dark('<text:p text:style-name="Navy">a</text:p>'), '#000080'],
+        ['white of its own', dark('<text:p text:style-name="White">a</text:p>'), '#ffffff'],
+        ['none beside it', cell('a'), undefined],
+    ])('%s', (_name, content, expected) => {
+        expect(colorOf(content)).toBe(expected);
+    });
+});
+
+describe('the sides of a cell', () => {
+    const sidesOf = (properties: string) => {
+        const [first] = cellsOf(table(row(cell('a', 'table:style-name="C"'))), styled('C', 'table-cell', properties));
+        return ['borderTop', 'borderRight', 'borderBottom', 'borderLeft'].map((name) => first?.attrs?.[name]);
+    };
+    const all = (value: unknown) => [value, value, value, value];
+
+    test.each<[string, string, unknown[]]>([
+        ['none where the file states none', '', all('none')],
+        ['all four in one', 'fo:border="1.5pt solid #FF0000"', all('2px solid #ff0000')],
+        [
+            'each on its own, over the one for all',
+            'fo:border="none" fo:border-top="1pt dotted #112233" fo:border-left="3pt double #000000"',
+            ['1.33px dotted #112233', 'none', 'none', '4px double #000000'],
+        ],
+        ["Word's order and its rounding", 'fo:border="#d0cece 0.018cm dash-dot"', all('0.67px dashed #d0cece')],
+        ['a line Eigen has none of is solid', 'fo:border="0.75pt outset #000000"', all('1px solid #000000')],
+        [
+            'a line thicker or thinner than Eigen draws',
+            'fo:border="0.05pt solid #000000" fo:border-top="2cm solid #000000"',
+            ['8px solid #000000', ...Array(3).fill('0.5px solid #000000')],
+        ],
+        ["Eigen's own, which a cell has by itself", 'fo:border="0.75pt solid #d1d5db"', all(null)],
+    ])('%s', (_name, properties, expected) => {
+        expect(sidesOf(properties)).toEqual(expected);
+    });
+});
+
+test("the alignment all paragraphs of a cell share is the cell's", () => {
+    const align = (name: string, value: string) =>
+        `<style:style style:name="${name}" style:family="paragraph"><style:paragraph-properties fo:text-align="${value}"/></style:style>`;
+    const lines = (...styles: string[]) =>
+        `<table:table-cell>${styles.map((name) => `<text:p text:style-name="${name}">a</text:p>`).join('')}</table:table-cell>`;
+    const cells = cellsOf(
+        table(row(lines('C', 'C') + lines('C', 'E') + lines('C', 'S') + lines('S', 'S') + lines('E'))),
+        align('C', 'center') + align('E', 'end') + align('S', 'start'),
+    );
+    const aligned = cells.map(({ attrs, content }) => [
+        attrs?.['align'],
+        content?.map((paragraph) => paragraph.attrs?.['textAlign']),
+    ]);
+    expect(aligned).toEqual([
+        ['center', [null, null]],
+        [null, ['center', 'right']],
+        [null, ['center', null]],
+        [null, [null, null]],
+        ['right', [null]],
+    ]);
+});
+
 describe('widths', () => {
+    // As LibreOffice writes a table that is as wide as its room, or a share of it.
+    test.each([
+        ['fill the room', 'table:align="margins"', [214, 428]],
+        ['but for the margins', 'table:align="margins" fo:margin-left="60pt" fo:margin-right="1.25in"', [147, 295]],
+        ['take a share of it', 'style:rel-width="50%"', [107, 214]],
+        ["take the table's own width", 'style:width="225pt"', [100, 200]],
+    ])('columns that state only their share %s', (_name, properties, expected) => {
+        const automatic =
+            styled('T', 'table', properties) +
+            styled('One', 'table-column', 'style:rel-column-width="1000*"') +
+            styled('Two', 'table-column', 'style:rel-column-width="2000*"');
+        const body = `<table:table table:style-name="T">${column('One') + column('Two')}${row(cell('a') + cell('b'))}</table:table>`;
+        expect(cellsOf(body, automatic).map(({ attrs }) => attrs?.['colwidth'][0])).toEqual(expected);
+    });
+
     test('a column keeps its width, and one the file gives none is even', () => {
         const [first, second] = cellsOf(table(column('Inch') + column('Odd') + row(cell('a') + cell('b'))));
         expect(first?.attrs?.['colwidth']).toEqual([96]);
