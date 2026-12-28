@@ -2,17 +2,17 @@
 // line breaks are elements, and a word's look is the span around it. readText gives a reader the paragraph as pieces
 // in order, each with the look its spans state and the link it is in. textXml and textPropertiesXml write the same.
 
-import { isHexColor } from '@workspace/lib/constants/colors';
 import type { EigenFont } from '@workspace/lib/constants/fonts';
 import { EIGEN_FONTS } from '@workspace/lib/constants/fonts';
 import { escapeXml, escapeXmlText } from '@workspace/lib/xml';
 import type { Budget } from '../core/budget';
 import type { XmlElement } from '../core/xml';
-import { odfAttr, odfLongAttr, odfName, pt, readCount } from './odf';
+import type { OdfName } from './odf';
+import { odfAttr, odfLongAttr, odfName, percentOf, pt, readColor, readCount, readLength, readShare } from './odf';
 import type { OdfStyles, StyleChain } from './styles';
 
 export type TextProperties = {
-    // The name of a font face the part declares.
+    // The name of a font face the part declares. Read from a file it may name a family.
     font?: string;
     sizePt?: number;
     color?: string;
@@ -20,13 +20,18 @@ export type TextProperties = {
     bold?: boolean;
     italic?: boolean;
     underline?: boolean;
+    strike?: boolean;
+    // From 0 to 1. No property of the standard, but LibreOffice's.
+    opacity?: number;
 };
 
-export type ReadProperties = Pick<TextProperties, 'bold' | 'italic'>;
+// The color of text a program draws in its own, black or white by what is behind it.
+export const AUTO_COLOR = 'auto';
+
 export type OdfLink = { href: string; title: string | undefined };
 
 export type TextPiece =
-    | { kind: 'text'; text: string; properties: ReadProperties; link?: OdfLink }
+    | { kind: 'text'; text: string; properties: TextProperties; link?: OdfLink }
     | { kind: 'break' }
     // A drawing or a note, which each format reads its own way.
     | { kind: 'object'; element: XmlElement };
@@ -34,15 +39,17 @@ export type TextPiece =
 // What a paragraph holds that is no part of its text: a comment, a note about how a word is said, and a script.
 const UNREAD = new Set(['office:annotation', 'text:ruby-text', 'text:script']);
 
-type Place = { properties: ReadProperties; link?: OdfLink };
+type Place = { properties: TextProperties; link?: OdfLink };
 
 // `spaces` is charged for every space a text:s asks for before the space is made. LibreOffice writes the white space of a
-// spreadsheet's cell as it is, against the standard, so a cell's text is `kept`.
+// spreadsheet's cell as it is, against the standard, so a cell's text is `kept`. `fields` is what a field shows in this
+// place by its name, such as text:page-number on a slide that draws its master's; any other shows the text it holds.
 export function readText(
     paragraph: XmlElement,
     styles: OdfStyles,
     spaces: Budget,
     whiteSpace: 'collapsed' | 'kept' = 'collapsed',
+    fields?: ReadonlyMap<string, string>,
 ): TextPiece[] {
     const pieces: TextPiece[] = [];
     // White space at the start or after other white space draws nothing.
@@ -70,6 +77,7 @@ export function readText(
                 spaces.charge(count);
                 push(' '.repeat(count), place);
             } else if (name === 'text:tab') push('\t', place);
+            else if (fields?.has(name)) push(fields.get(name) ?? '', place);
             else if (name === 'text:line-break') pieces.push({ kind: 'break' });
             else if (name.startsWith('draw:') || name === 'text:note') pieces.push({ kind: 'object', element: child });
             else {
@@ -95,21 +103,42 @@ export function readText(
 
 // What a chain's styles state of the look of text. A property none states is absent, so what is around the text
 // decides it.
-export function readTextProperties(chain: Pick<StyleChain, 'property'>): ReadProperties {
-    const weight = chain.property('style:text-properties', 'fo:font-weight');
-    const slant = chain.property('style:text-properties', 'fo:font-style');
+export function readTextProperties(chain: Pick<StyleChain, 'property'>): TextProperties {
+    const property = (...names: OdfName[]) => chain.property('style:text-properties', ...names);
+    const weight = property('fo:font-weight');
+    const slant = property('fo:font-style');
+    const underline = property('style:text-underline-style');
+    const strike = property('style:text-line-through-style', 'style:text-line-through-type');
+    const font = property('style:font-name', 'fo:font-family');
+    const sizePt = readLength(property('fo:font-size'));
+    const spacing = property('fo:letter-spacing');
+    const letterSpacingPt = spacing === 'normal' ? 0 : readLength(spacing);
+    const color = statedColor(chain);
+    const opacity = readShare(property('loext:opacity'));
     return {
+        ...(font !== undefined && { font }),
+        ...(sizePt !== undefined && sizePt > 0 && { sizePt }),
+        ...(color !== undefined && { color }),
+        ...(letterSpacingPt !== undefined && { letterSpacingPt }),
         ...(weight !== undefined && { bold: weight === 'bold' || Number(weight) >= 600 }),
         ...(slant !== undefined && { italic: slant === 'italic' || slant === 'oblique' }),
+        ...(underline !== undefined && { underline: underline !== 'none' }),
+        ...(strike !== undefined && { strike: strike !== 'none' }),
+        ...(opacity !== undefined && { opacity }),
     };
 }
 
 // The color of text as a hex, or none for what a program draws in its own text color.
 export function readTextColor(chain: Pick<StyleChain, 'property'>): string | undefined {
+    const color = statedColor(chain);
+    return color === AUTO_COLOR ? undefined : color?.toUpperCase();
+}
+
+function statedColor(chain: Pick<StyleChain, 'property'>): string | undefined {
     const properties = 'style:text-properties';
     const stated = chain.property(properties, 'style:use-window-font-color', 'fo:color');
-    const color = stated === 'false' ? chain.property(properties, 'fo:color') : stated;
-    return color && isHexColor(color, [6]) ? color.toUpperCase() : undefined;
+    if (stated === 'true') return AUTO_COLOR;
+    return readColor(stated === 'false' ? chain.property(properties, 'fo:color') : stated);
 }
 
 // Text with its line breaks, tabs and spaces as elements. `collapsing` says that nothing but white space or an element
@@ -126,7 +155,7 @@ export function textXml(text: string, collapsing: boolean): string {
 
 // Written for the three scripts OpenDocument tells apart, since Eigen has one look for all.
 export function textPropertiesXml(properties: TextProperties): string {
-    const { font, sizePt, color, letterSpacingPt, bold, italic, underline } = properties;
+    const { font, sizePt, color, letterSpacingPt, bold, italic, underline, strike, opacity } = properties;
     const scripts = (name: (script: string) => string, value: string) =>
         ['', '-asian', '-complex'].map((script) => ` ${name(script)}="${value}"`).join('');
     const attributes = [
@@ -142,6 +171,9 @@ export function textPropertiesXml(properties: TextProperties): string {
             (underline
                 ? ' style:text-underline-style="solid" style:text-underline-width="auto" style:text-underline-color="font-color"'
                 : ' style:text-underline-style="none"'),
+        strike !== undefined &&
+            ` style:text-line-through-style="${strike ? 'solid' : 'none'}"${strike ? ' style:text-line-through-type="single"' : ''}`,
+        opacity !== undefined && ` loext:opacity="${percentOf(opacity)}"`,
     ].filter(Boolean);
     return attributes.length === 0 ? '' : `<style:text-properties${attributes.join('')}/>`;
 }

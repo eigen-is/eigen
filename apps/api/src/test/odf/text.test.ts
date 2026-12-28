@@ -3,8 +3,15 @@ import { budget } from '../../lib/core/budget';
 import { parseXml } from '../../lib/core/xml';
 import { odfChild } from '../../lib/odf/odf';
 import { odfStyles } from '../../lib/odf/styles';
-import type { TextPiece } from '../../lib/odf/text';
-import { fontFacesXml, readText, readTextColor, textPropertiesXml, textXml } from '../../lib/odf/text';
+import type { TextPiece, TextProperties } from '../../lib/odf/text';
+import {
+    fontFacesXml,
+    readText,
+    readTextColor,
+    readTextProperties,
+    textPropertiesXml,
+    textXml,
+} from '../../lib/odf/text';
 import { contentPart } from '../fixtures/odf';
 
 const textStyle = (name: string, attributes: string) =>
@@ -18,14 +25,31 @@ const STYLES = [
     textStyle('Hidden', 'text:display="none"'),
 ].join('');
 
-function pieces(inline: string, spaces = 1000, whiteSpace?: 'kept'): TextPiece[] {
+function pieces(inline: string, spaces = 1000, whiteSpace?: 'kept', fields?: ReadonlyMap<string, string>): TextPiece[] {
     const root = parseXml(contentPart(`<text:p>${inline}</text:p>`, STYLES));
     const body = root && odfChild(root, 'office:body');
     const text = body && odfChild(body, 'office:text');
     const paragraph = text && odfChild(text, 'text:p');
     if (!root || !paragraph) throw new Error('no paragraph');
-    return readText(paragraph, odfStyles(root, undefined), budget(spaces, 'Too much text'), whiteSpace);
+    return readText(paragraph, odfStyles(root, undefined), budget(spaces, 'Too much text'), whiteSpace, fields);
 }
+
+test('every property of a look is read back as it was written', () => {
+    const look: TextProperties = {
+        font: 'Inter',
+        sizePt: 11.5,
+        color: '#1f4e79',
+        letterSpacingPt: -0.5,
+        bold: true,
+        italic: false,
+        underline: true,
+        strike: true,
+        opacity: 0.4,
+    };
+    const xml = textPropertiesXml(look);
+    const root = parseXml(contentPart('', `<style:style style:name="T" style:family="text">${xml}</style:style>`));
+    expect(root && readTextProperties(odfStyles(root, undefined).chain('text', 'T'))).toEqual(look);
+});
 
 test.each([
     ['fo:color="#1f4e79"', '#1F4E79'],
@@ -80,6 +104,14 @@ describe('reading text', () => {
             { text: ' ' },
             { text: ' c  ' },
         ]);
+    });
+
+    test('a field shows what this place says, and any other the text it holds', () => {
+        const fields = new Map([['text:page-number', '7']]);
+        const inline = '<text:page-number>&lt;number&gt;</text:page-number> of <text:page-count>9</text:page-count>';
+        const shown = (read: TextPiece[]) => read.map((piece) => (piece.kind === 'text' ? piece.text : '#')).join('');
+        expect(shown(pieces(inline, 1000, undefined, fields))).toBe('7 of 9');
+        expect(shown(pieces(inline))).toBe('<number> of 9');
     });
 
     test('a link reaches the text inside its spans', () => {

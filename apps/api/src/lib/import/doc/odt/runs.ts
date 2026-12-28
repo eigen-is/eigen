@@ -7,7 +7,7 @@ import type { JSONContent } from '@tiptap/core';
 import type { XmlElement } from '../../../core/xml';
 import { xmlElements } from '../../../core/xml';
 import { odfChild, odfName } from '../../../odf/odf';
-import type { OdfLink, ReadProperties } from '../../../odf/text';
+import type { OdfLink, TextProperties } from '../../../odf/text';
 import { readText } from '../../../odf/text';
 import type { Link } from '../links';
 import { linkTo } from '../links';
@@ -50,7 +50,7 @@ export function readInlines(
 }
 
 function marksOf(
-    properties: ReadProperties,
+    properties: TextProperties,
     target: Link | undefined,
     look: TextLook,
 ): NonNullable<JSONContent['marks']> {

@@ -1,7 +1,8 @@
-// The vocabulary every OpenDocument file shares: its namespaces, its lengths and the names of its styles. A reader asks
-// an element for its name or an attribute as the standard writes them, such as text:p, whatever prefixes the file
+// The vocabulary every OpenDocument file shares: its namespaces, lengths, colors and the names of its styles. A reader
+// asks an element for its name or an attribute as the standard writes them, such as text:p, whatever prefixes the file
 // itself declares. A writer declares those same prefixes on the root of each part it makes.
 
+import { hexChannels, isHexColor } from '@workspace/lib/constants/colors';
 import type { XmlElement } from '../core/xml';
 import { xmlAttr, xmlChild, xmlChildren } from '../core/xml';
 
@@ -11,7 +12,9 @@ const NAMESPACES = {
     calcext: 'urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0',
     config: `${OASIS}config:1.0`,
     dc: 'http://purl.org/dc/elements/1.1/',
+    dr3d: `${OASIS}dr3d:1.0`,
     draw: `${OASIS}drawing:1.0`,
+    drawooo: 'http://openoffice.org/2010/draw',
     fo: `${OASIS}xsl-fo-compatible:1.0`,
     loext: 'urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0',
     manifest: `${OASIS}manifest:1.0`,
@@ -21,6 +24,7 @@ const NAMESPACES = {
     of: `${OASIS}of:1.2`,
     office: `${OASIS}office:1.0`,
     ooo: 'http://openoffice.org/2004/office',
+    presentation: `${OASIS}presentation:1.0`,
     style: `${OASIS}style:1.0`,
     svg: `${OASIS}svg-compatible:1.0`,
     table: `${OASIS}table:1.0`,
@@ -95,6 +99,32 @@ export function readLength(value: string | undefined): number | undefined {
 // Points as a length, no finer than any reader draws.
 export function pt(points: number): string {
     return `${Math.round(points * 1000) / 1000}pt`;
+}
+
+// A share such as an opacity, from 0 to 1, written as a percentage or as the number it is.
+export function readShare(value: string | undefined): number | undefined {
+    const [, number, percent] = value?.slice(0, 64).match(/^\s*(\d+(?:\.\d*)?|\.\d+)(%?)\s*$/) ?? [];
+    return number === undefined ? undefined : Math.min(1, Number(number) / (percent ? 100 : 1));
+}
+
+export function percentOf(share: number): string {
+    return `${Math.round(share * 1000) / 10}%`;
+}
+
+// A color as Eigen stores one, #rrggbb, or #rrggbbaa where it lets something through.
+export function readColor(value: string | undefined, opacity = 1): string | undefined {
+    if (value === undefined || !isHexColor(value, [6])) return undefined;
+    const alpha = Math.round(opacity * 255);
+    return `${value.toLowerCase()}${alpha < 255 ? alpha.toString(16).padStart(2, '0') : ''}`;
+}
+
+// One of Eigen's colors as OpenDocument writes it, its opacity a property of its own. Undefined for one that paints
+// nothing.
+export function colorAndOpacity(color: string, opacity = 1): { color: string; opacity: number } | undefined {
+    const channels = hexChannels(color, [3, 6, 8]);
+    if (!channels || channels.alpha === 0) return undefined;
+    const digits = color.length === 4 ? color.replace(/[^#]/g, '$&$&') : color.slice(0, 7);
+    return { color: digits.toLowerCase(), opacity: channels.alpha * opacity };
 }
 
 // A count such as the spaces of a text:s or the columns a cell spans: one where the file says nothing it can mean.

@@ -1,0 +1,278 @@
+// What the drawings of every OpenDocument file share, both ways: where a frame or a shape lies, the side of a picture a
+// crop cuts off, and the fill, the line and the arrowheads a graphic style draws with. A length is in points and
+// everything else in Eigen's own terms. What a slide, a page or a sheet makes of a drawing is up to its format.
+
+import type { Arrowhead, Box, ImageCrop, StrokeStyle } from '@workspace/lib/vector';
+import { normalizeAngle } from '@workspace/lib/vector';
+import { escapeXml } from '@workspace/lib/xml';
+import type { XmlElement } from '../core/xml';
+import type { OdfName } from './odf';
+import { colorAndOpacity, odfAttr, percentOf, pt, readColor, readLength, readShare } from './odf';
+import type { OdfStyles, StyleChain } from './styles';
+
+type Point = { x: number; y: number };
+type Size = { width: number; height: number };
+
+// x' = a·x + c·y + e, y' = b·x + d·y + f, with y pointing down.
+type Matrix = [a: number, b: number, c: number, d: number, e: number, f: number];
+
+const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
+
+// The first applies first.
+function product([a, b, c, d, e, f]: Matrix, [a2, b2, c2, d2, e2, f2]: Matrix): Matrix {
+    return [
+        a2 * a + c2 * b,
+        b2 * a + d2 * b,
+        a2 * c + c2 * d,
+        b2 * c + d2 * d,
+        a2 * e + c2 * f + e2,
+        b2 * e + d2 * f + f2,
+    ];
+}
+
+function applied([a, b, c, d, e, f]: Matrix, { x, y }: Point): Point {
+    return { x: a * x + c * y + e, y: b * x + d * y + f };
+}
+
+// A draw:transform's steps in the order they are written, which is the order they apply in. Its angles are in radians
+// and turn against the clock.
+function readTransform(value: string | undefined): Matrix {
+    let matrix = IDENTITY;
+    for (const [, name, list] of value?.matchAll(/(matrix|rotate|scale|skewX|skewY|translate)\s*\(([^()]*)\)/g) ?? []) {
+        const values = list.split(/[\s,]+/).filter(Boolean);
+        const [p = 0, q, r = 0, s = 0] = values.map(Number);
+        const length = (at: number) => readLength(values[at]) ?? 0;
+        const step: Matrix =
+            name === 'matrix'
+                ? [p, q ?? 0, r, s, length(4), length(5)]
+                : name === 'rotate'
+                  ? [Math.cos(p), -Math.sin(p), Math.sin(p), Math.cos(p), 0, 0]
+                  : name === 'scale'
+                    ? [p, 0, 0, q ?? p, 0, 0]
+                    : name === 'skewX'
+                      ? [1, 0, Math.tan(-p), 1, 0, 0]
+                      : name === 'skewY'
+                        ? [1, Math.tan(-p), 0, 1, 0, 0]
+                        : [1, 0, 0, 1, length(0), length(1)];
+        matrix = product(matrix, step);
+    }
+    return matrix.every(Number.isFinite) ? matrix : IDENTITY;
+}
+
+// The angle between a drawing's sides may be this far off a right one, which is what rounding makes of one that is not
+// skewed.
+const MAX_SKEW = 0.01;
+
+// `mirrored` says that the drawing is flipped across its height before it turns, and `skewed` that its sides stand at an
+// angle no box has.
+export type Placed = { box: Box; mirrored: boolean; skewed: boolean };
+
+// `size` is what the drawing's content says of its own size, for a frame that leaves a side out. Undefined for one
+// without a size.
+export function placedBox(drawing: XmlElement, size: Partial<Size> = {}): Placed | undefined {
+    const width = readLength(odfAttr(drawing, 'svg:width')) ?? size.width;
+    const height = readLength(odfAttr(drawing, 'svg:height')) ?? size.height;
+    if (width === undefined || height === undefined || width < 0 || height < 0) return undefined;
+    const transform = readTransform(odfAttr(drawing, 'draw:transform'));
+    const [a, b, c, d] = transform;
+    const along = Math.hypot(a, b);
+    const area = a * d - b * c;
+    if (along === 0 || area === 0) return undefined;
+    const x = readLength(odfAttr(drawing, 'svg:x')) ?? 0;
+    const y = readLength(odfAttr(drawing, 'svg:y')) ?? 0;
+    const center = applied(transform, { x: x + width / 2, y: y + height / 2 });
+    const [w, h] = [width * along, (height * Math.abs(area)) / along];
+    const mirrored = area < 0;
+    const turn = (Math.atan2(b, a) * 180) / Math.PI + (mirrored ? 180 : 0);
+    return {
+        box: { x: center.x - w / 2, y: center.y - h / 2, width: w, height: h, angle: normalizeAngle(turn) },
+        mirrored,
+        skewed: Math.abs(a * c + b * d) > MAX_SKEW * along * Math.hypot(c, d),
+    };
+}
+
+// A point of the drawing, such as the end of a line, where its transform puts it.
+export function placedPoint(drawing: XmlElement, point: Point): Point {
+    return applied(readTransform(odfAttr(drawing, 'draw:transform')), point);
+}
+
+// A turned drawing states no place of its own: it turns about its corner, which then moves to where it lands.
+export function boxAttributes({ x, y, width, height, angle }: Box): string {
+    const size = ` svg:width="${pt(width)}" svg:height="${pt(height)}"`;
+    if (angle === 0) return `${size} svg:x="${pt(x)}" svg:y="${pt(y)}"`;
+    const turn = (-angle * Math.PI) / 180;
+    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+    const corner = {
+        x: x + width / 2 - (width / 2) * cos - (height / 2) * sin,
+        y: y + height / 2 + (width / 2) * sin - (height / 2) * cos,
+    };
+    return `${size} draw:transform="rotate (${Math.round(turn * 1e7) / 1e7}) translate (${pt(corner.x)} ${pt(corner.y)})"`;
+}
+
+// ── Pictures ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+// A fo:clip as shares of the picture, before a mirror as Eigen's own crop. `natural` is the picture's own size, which its
+// lengths are measured on.
+export function readClip(value: string | undefined, natural: Size): ImageCrop | undefined {
+    const [, list] = value?.slice(0, 256).match(/^\s*rect\s*\(([^)]*)\)/) ?? [];
+    if (list === undefined) return undefined;
+    // A side of `auto` is uncropped.
+    const [t = 0, r = 0, b = 0, l = 0] = list
+        .trim()
+        .split(/\s*,\s*|\s+/)
+        .map((side) => readLength(side) ?? 0);
+    const { width, height } = natural;
+    return { l: l / width, t: t / height, r: r / width, b: b / height };
+}
+
+export function clipAttribute(crop: ImageCrop | null, natural: Size): string {
+    if (!crop) return '';
+    const { width, height } = natural;
+    const sides = [crop.t * height, crop.r * width, crop.b * height, crop.l * width];
+    return ` fo:clip="rect(${sides.map(pt).join(', ')})"`;
+}
+
+// Each of a frame's pictures in the package's Pictures folder, best first, such as an SVG and the PNG for a reader that
+// draws none.
+export function imagesXml(names: (string | undefined)[]): string {
+    return names
+        .filter((name) => name !== undefined)
+        .map(
+            (name) =>
+                `<draw:image xlink:href="Pictures/${escapeXml(name)}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>`,
+        )
+        .join('');
+}
+
+// ── Fill, line and arrowheads ───────────────────────────────────────────────────────────────────────────────────
+
+type Lookup = Pick<StyleChain, 'property'>;
+type Resources = Pick<OdfStyles, 'drawing'>;
+
+const graphic = (chain: Lookup, ...names: OdfName[]) => chain.property('style:graphic-properties', ...names);
+
+// `kind` is undefined where no style says how the drawing fills. The color of a gradient is the one it starts in, and
+// that of a hatch the one behind its lines, or of its lines where nothing is behind them.
+export type ReadFill = { kind: string | undefined; color: string | undefined };
+
+// `property` asks the group a drawing's fill is in, which a page keeps with its own properties.
+export function readFill(property: (...names: OdfName[]) => string | undefined, styles: Resources): ReadFill {
+    const kind = property('draw:fill');
+    const opacity = readShare(property('draw:opacity'));
+    const solid = property('draw:fill-color');
+    const gradient = kind === 'gradient' && styles.drawing('draw:gradient', property('draw:fill-gradient-name'));
+    const hatch =
+        kind === 'hatch' &&
+        property('draw:fill-hatch-solid') !== 'true' &&
+        styles.drawing('draw:hatch', property('draw:fill-hatch-name'));
+    const color = gradient ? odfAttr(gradient, 'draw:start-color') : hatch ? odfAttr(hatch, 'draw:color') : solid;
+    return { kind: opacity === 0 ? 'none' : kind, color: readColor(color, opacity) };
+}
+
+export function fillAttributes(color: string, opacity = 1): string {
+    const paint = colorAndOpacity(color, opacity);
+    if (!paint) return ' draw:fill="none"';
+    const see = paint.opacity < 1 ? ` draw:opacity="${percentOf(paint.opacity)}"` : '';
+    return ` draw:fill="solid" draw:fill-color="${paint.color}"${see}`;
+}
+
+export type OdfStroke = { color: string; widthPt: number; style: StrokeStyle };
+
+// Undefined for no line. `fallback` is what the drawing has where no style says: a shape has a line, a frame none.
+export function readStroke(chain: Lookup, styles: Resources, fallback: 'solid' | 'none'): OdfStroke | undefined {
+    const kind = graphic(chain, 'draw:stroke') ?? fallback;
+    if (kind === 'none') return undefined;
+    const opacity = readShare(graphic(chain, 'svg:stroke-opacity'));
+    if (opacity === 0) return undefined;
+    const widthPt = Math.max(0, readLength(graphic(chain, 'svg:stroke-width')) ?? 0);
+    const dash = kind === 'dash' ? styles.drawing('draw:stroke-dash', graphic(chain, 'draw:stroke-dash')) : undefined;
+    return {
+        color: readColor(graphic(chain, 'svg:stroke-color') ?? '#000000', opacity) ?? '#000000',
+        widthPt,
+        style: kind !== 'dash' ? 'solid' : dash && isDotted(dash, widthPt) ? 'dotted' : 'dashed',
+    };
+}
+
+// Dots no longer than the line is wide, or of no length stated, and nothing longer between them.
+function isDotted(dash: XmlElement, widthPt: number): boolean {
+    const length = odfAttr(dash, 'draw:dots1-length');
+    const second = odfAttr(dash, 'draw:dots2-length');
+    const isDot = (value: string | undefined) => {
+        const percent = value?.match(/^(\d+(?:\.\d+)?)%$/)?.[1];
+        return percent !== undefined ? Number(percent) <= 100 : (readLength(value) ?? 0) <= widthPt * 1.05;
+    };
+    return isDot(length) && (odfAttr(dash, 'draw:dots2') === undefined || isDot(second));
+}
+
+// The name LibreOffice gives the head of an open arrow and a round one, in the files it makes from PowerPoint's. Any
+// other is filled and pointed, whatever language names it.
+const HEAD_BY_NAME: [RegExp, Arrowhead][] = [
+    [/open|line/i, 'arrow'],
+    [/oval|circle|diamond/i, 'circle'],
+];
+
+export function readArrowhead(chain: Lookup, styles: Resources, end: 'start' | 'end'): Arrowhead {
+    const name = graphic(chain, `draw:marker-${end}`);
+    if (!name || !styles.drawing('draw:marker', name)) return 'none';
+    return HEAD_BY_NAME.find(([pattern]) => pattern.test(name))?.[1] ?? 'triangle';
+}
+
+// The three heads and the two dashes a line of Eigen's has, as LibreOffice defines those of a PowerPoint file. A bar has
+// no marker: it is a line of its own.
+const MARKERS: Record<Exclude<Arrowhead, 'none' | 'bar'>, { name: string; size: number; path: string }> = {
+    arrow: {
+        name: 'msArrowOpenEnd_20_9',
+        size: 550,
+        path: 'M275 0l275 475-75 75-150-275v275h-100v-275l-150 275-75-75z',
+    },
+    triangle: { name: 'msArrowEnd_20_9', size: 500, path: 'M250 0l250 500h-500z' },
+    circle: {
+        name: 'msArrowOvalEnd_20_9',
+        size: 500,
+        path: 'M250 0l125 35 90 90 35 125-35 125-90 90-125 35-125-35-90-90-35-125 35-125 90-90z',
+    },
+};
+const DASHES: Record<Exclude<StrokeStyle, 'solid'>, { name: string; length: string }> = {
+    dashed: { name: 'Long_20_Dash_20__28_Rounded_29_', length: '301%' },
+    dotted: { name: 'Long_20_Dot_20__28_Rounded_29_', length: '1%' },
+};
+
+// The definitions strokeAttributes names, for the common styles of the file.
+export function strokeResourcesXml(): string {
+    const markers = Object.values(MARKERS).map(
+        ({ name, size, path }) =>
+            `<draw:marker draw:name="${name}" draw:display-name="${name.replace('_20_', ' ')}" svg:viewBox="0 0 ${size} ${size}" svg:d="${path}"/>`,
+    );
+    const dashes = Object.values(DASHES).map(
+        ({ name, length }) =>
+            `<draw:stroke-dash draw:name="${name}" draw:style="round" draw:dots1="1" draw:dots1-length="${length}" draw:distance="399%"/>`,
+    );
+    return [...markers, ...dashes].join('');
+}
+
+// A head on a thin line stays as large as one on a line of 2 points, as PowerPoint and LibreOffice draw it.
+const MIN_HEADED_WIDTH = 2;
+
+// Eigen draws every stroke with round caps and joins.
+export function strokeAttributes(
+    stroke: OdfStroke | undefined,
+    opacity = 1,
+    ends: [Arrowhead, Arrowhead] = ['none', 'none'],
+): string {
+    const paint = stroke && stroke.widthPt > 0 && colorAndOpacity(stroke.color, opacity);
+    if (!paint) return ' draw:stroke="none"';
+    const { widthPt, style } = stroke;
+    const heads = (['start', 'end'] as const).map((end, i) => {
+        const head = ends[i];
+        if (head === 'none' || head === 'bar') return '';
+        const width = ((MARKERS[head].size / 100) * Math.max(MIN_HEADED_WIDTH, widthPt)).toFixed(3);
+        return ` draw:marker-${end}="${MARKERS[head].name}" draw:marker-${end}-width="${width}pt" draw:marker-${end}-center="${head === 'circle'}"`;
+    });
+    return [
+        style === 'solid' ? ' draw:stroke="solid"' : ` draw:stroke="dash" draw:stroke-dash="${DASHES[style].name}"`,
+        ` svg:stroke-width="${pt(widthPt)}" svg:stroke-color="${paint.color}"`,
+        paint.opacity < 1 ? ` svg:stroke-opacity="${percentOf(paint.opacity)}"` : '',
+        ' draw:stroke-linejoin="round" svg:stroke-linecap="round"',
+        ...heads,
+    ].join('');
+}

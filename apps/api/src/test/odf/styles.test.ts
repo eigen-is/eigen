@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import type { XmlElement } from '../../lib/core/xml';
 import { parseXml, xmlElements } from '../../lib/core/xml';
+import { odfAttr } from '../../lib/odf/odf';
 import { stylePool } from '../../lib/odf/style-pool';
 import type { OdfStyles } from '../../lib/odf/styles';
 import { odfStyles } from '../../lib/odf/styles';
@@ -150,4 +151,35 @@ test('equal looks share one automatic style', () => {
     expect(pool.use('P', (name) => `<left name="${name}"/>`)).toBe('P1');
     expect(pool.use('T', bold)).toBe('T1');
     expect(pool.xml()).toBe('<bold name="T1"/><italic name="T2"/><left name="P1"/>');
+});
+
+describe('what a style names', () => {
+    test('a drawing keeps the levels of its list in its own style, or in a parent', () => {
+        const list = (bullet: string) =>
+            `<style:graphic-properties><text:list-style><text:list-level-style-bullet text:level="2" text:bullet-char="${bullet}"/></text:list-style></style:graphic-properties>`;
+        const outline = (name: string, parent: string, properties = '') =>
+            style(name, parent, properties).replace('paragraph', 'presentation');
+        const styles = stylesOf(
+            outline('Own', 'Top', list('-')) + outline('Bare', 'Top'),
+            outline('Top', '', list('*')),
+        );
+        const bulletOf = (name: string, level: number) => {
+            const found = styles.chain('presentation', name).listLevel(level);
+            return found && odfAttr(found, 'text:bullet-char');
+        };
+        expect([bulletOf('Own', 2), bulletOf('Bare', 2), bulletOf('Own', 1)]).toEqual(['-', '*', undefined]);
+    });
+
+    test('a marker is found by its kind and name', () => {
+        const styles = stylesOf('', '<draw:marker draw:name="A" svg:d="m0"/><draw:gradient draw:name="B"/>');
+        expect(odfAttr(present(styles.drawing('draw:marker', 'A'), 'the marker'), 'svg:d')).toBe('m0');
+        expect(styles.drawing('draw:marker', 'B')).toBeUndefined();
+    });
+
+    test('a font face is the families it declares, and any other name is a family', () => {
+        const face = `<office:font-face-decls><style:font-face style:name="Arial1" svg:font-family="Arial, 'Liberation Sans'"/></office:font-face-decls>`;
+        const styles = odfStyles(parsed(contentPart('').replace('<office:body>', `${face}<office:body>`)), undefined);
+        expect(styles.fontFamily('Arial1')).toBe("Arial, 'Liberation Sans'");
+        expect(styles.fontFamily('Georgia')).toBe('Georgia');
+    });
 });

@@ -16,7 +16,11 @@ export type OdfStyle = { name: string; element: XmlElement };
 
 // A style linked to the one it builds on, a common style or its family's defaults, with the answer to each question it
 // was asked. So a style is searched once a question, and its parents are walked once, however many styles build on it.
-type LinkedStyle = OdfStyle & { base: LinkedStyle | undefined; answers: Map<string, string | undefined> };
+type LinkedStyle = OdfStyle & {
+    base: LinkedStyle | undefined;
+    answers: Map<string, string | undefined>;
+    levels: Map<string, XmlElement> | undefined;
+};
 
 type Lookup = {
     // The first value a style states, nearest first, under any of the names, in a group such as style:text-properties.
@@ -29,6 +33,8 @@ export type StyleChain = Lookup & {
     styles: readonly OdfStyle[];
     // What the automatic style alone states: the look somebody gave this one place, past the style they chose by name.
     direct: Lookup;
+    // One level of the list style a drawing's style holds in itself, counted from 1, for a list that names none.
+    listLevel(level: number): XmlElement | undefined;
 };
 
 export type OdfStyles = {
@@ -37,6 +43,11 @@ export type OdfStyles = {
     listLevel(name: string | undefined, level: number): XmlElement | undefined;
     // A number format's style, which is found by its name alone.
     dataStyle(name: string | undefined): XmlElement | undefined;
+    // What a style names to draw with: a draw:marker, a draw:stroke-dash, a draw:gradient or a draw:hatch.
+    drawing(kind: OdfName, name: string | undefined): XmlElement | undefined;
+    // The families of a font face the file declares, best first with commas between, or the name itself, as a style may
+    // name a family.
+    fontFamily(name: string): string;
 };
 
 export function odfStyles(part: XmlElement, stylesPart: XmlElement | undefined): OdfStyles {
@@ -46,6 +57,7 @@ export function odfStyles(part: XmlElement, stylesPart: XmlElement | undefined):
     };
     const lists = new Map<string, Map<string, XmlElement>>();
     const dataStyles = new Map<string, XmlElement>();
+    const drawings = new Map<string, XmlElement>();
     const defaults = new Map<string, LinkedStyle>();
     const byName = (elements: XmlElement[]) => {
         const styles = new Map<string, LinkedStyle>();
@@ -53,6 +65,8 @@ export function odfStyles(part: XmlElement, stylesPart: XmlElement | undefined):
             const name = odfAttr(element, 'style:name') ?? '';
             if (odfName(element) === 'text:list-style' && !lists.has(name)) lists.set(name, levelsOf(element));
             if (odfName(element)?.startsWith('number:') && !dataStyles.has(name)) dataStyles.set(name, element);
+            if (odfName(element)?.startsWith('draw:'))
+                drawings.set(`${odfName(element)} ${odfAttr(element, 'draw:name')}`, element);
             const family = odfAttr(element, 'style:family') ?? '';
             const key = `${family} ${name}`;
             const style: LinkedStyle = {
@@ -60,6 +74,7 @@ export function odfStyles(part: XmlElement, stylesPart: XmlElement | undefined):
                 element,
                 base: undefined,
                 answers: new Map(),
+                levels: family === 'graphic' || family === 'presentation' ? ownList(element) : undefined,
             };
             if (odfName(element) === 'style:style' && !styles.has(key)) styles.set(key, style);
             if (odfName(element) === 'style:default-style' && !defaults.has(family)) defaults.set(family, style);
@@ -77,6 +92,14 @@ export function odfStyles(part: XmlElement, stylesPart: XmlElement | undefined):
         style.base = common.get(`${family} ${parent}`) ?? lastOf(family);
     }
 
+    const families = new Map<string, string>();
+    for (const root of [stylesPart, part])
+        for (const face of elementsOf(root, 'office:font-face-decls')) {
+            const family = odfAttr(face, 'svg:font-family');
+            const name = odfAttr(face, 'style:name');
+            if (name && family) families.set(name, family);
+        }
+
     const chains = new Map<string, StyleChain>();
     return {
         chain: (family, name) => {
@@ -86,16 +109,30 @@ export function odfStyles(part: XmlElement, stylesPart: XmlElement | undefined):
             const own = automatic.get(key);
             const last = lastOf(family);
             const nearest = own ?? common.get(key) ?? last;
-            const styles: OdfStyle[] = [];
+            const styles: LinkedStyle[] = [];
             for (let at = nearest; at && at !== last && styles.length < MAX_CHAIN; at = at.base) styles.push(at);
             const direct = own && { ...own, base: undefined, answers: new Map() };
-            const chain = { ...lookup(nearest), styles, direct: lookup(direct) };
+            const levels = styles.find((style) => style.levels)?.levels;
+            const chain = {
+                ...lookup(nearest),
+                styles,
+                direct: lookup(direct),
+                listLevel: (level: number) => levels?.get(String(level)),
+            };
             chains.set(key, chain);
             return chain;
         },
         listLevel: (name, level) => lists.get(name ?? '')?.get(String(level)),
         dataStyle: (name) => dataStyles.get(name ?? ''),
+        drawing: (kind, name) => drawings.get(`${kind} ${name}`),
+        fontFamily: (name) => families.get(name) ?? name,
     };
+}
+
+function ownList(style: XmlElement): Map<string, XmlElement> | undefined {
+    const properties = odfChild(style, 'style:graphic-properties');
+    const list = properties && odfChild(properties, 'text:list-style');
+    return list && levelsOf(list);
 }
 
 function levelsOf(listStyle: XmlElement): Map<string, XmlElement> {
