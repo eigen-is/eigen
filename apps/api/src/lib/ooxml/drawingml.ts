@@ -86,10 +86,10 @@ export function drawingAngle(value: number): number {
 // A theme part's a:clrScheme. A slot without a color is left out.
 export function readColorScheme(theme: XmlElement | undefined): ColorScheme {
     const elements = theme && hasXmlName(theme, A_NS, 'theme') ? xmlChild(theme, A_NS, 'themeElements') : undefined;
-    const scheme = elements && xmlChild(elements, A_NS, 'clrScheme');
+    const scheme = xmlChild(elements, A_NS, 'clrScheme');
     const colors = new Map<string, string>();
     for (const slot of SCHEME_SLOTS) {
-        const color = scheme && drawingColor(xmlChild(scheme, A_NS, slot), NO_DRAWING_THEME);
+        const color = drawingColor(xmlChild(scheme, A_NS, slot), NO_DRAWING_THEME);
         if (color) colors.set(slot, color);
     }
     return colors;
@@ -334,12 +334,11 @@ export function blipXml(rId: string, svgRId: string | undefined, effects = ''): 
 // The parts an a:blip names, best first: its svgBlip extension's SVG, which Office draws instead, then its own raster.
 // A reader falls back to the raster when it can't show the SVG's part.
 export function blipEmbeds(blip: XmlElement | undefined): [svg: string | undefined, raster: string | undefined] {
-    if (!blip) return [undefined, undefined];
     const extensions = xmlChild(blip, A_NS, 'extLst');
     const [svg] = extensions
         ? xmlChildren(extensions, A_NS, 'ext').flatMap((ext) => xmlChildren(ext, ASVG_NS, 'svgBlip'))
         : [];
-    return [svg && xmlAttr(svg, R_NS, 'embed'), xmlAttr(blip, R_NS, 'embed')];
+    return [xmlAttr(svg, R_NS, 'embed'), xmlAttr(blip, R_NS, 'embed')];
 }
 
 // A picture's a:srcRect as the text a picture stores: '' for none, null for one that leaves nothing to

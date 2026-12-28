@@ -38,7 +38,7 @@ const FILLS = new Set(['noFill', 'solidFill', 'gradFill', 'blipFill', 'pattFill'
 
 // The fill element of spPr, a:ln or bgPr; undefined when it states none, so the next in its chain answers.
 export function fillIn(parent: XmlElement | undefined): XmlElement | undefined {
-    return parent && firstChildOf(parent, isFill);
+    return firstChildOf(parent, isFill);
 }
 
 function isFill(child: XmlElement): boolean {
@@ -159,8 +159,8 @@ function gradientOf(fill: XmlElement, colors: DrawingTheme, options: PaintOption
     if (single) return { type: 'solid', color: from };
     const lin = childOf(fill, A_NS, 'lin');
     if (!lin && childOf(fill, A_NS, 'path')) options.lost('fills-simplified');
-    const ang = Number((lin && xmlAttr(lin, '', 'ang')) ?? 0) / DEGREE;
-    const scaled = (lin && isOn(xmlAttr(lin, '', 'scaled'))) ?? false;
+    const ang = Number(xmlAttr(lin, '', 'ang') ?? 0) / DEGREE;
+    const scaled = isOn(xmlAttr(lin, '', 'scaled')) ?? false;
     const angle = (options.angle ?? quarterTurn)(Number.isFinite(ang) ? ang : 0, scaled);
     return { type: 'gradient', from, to, angle: normalizeAngle(Math.round(angle * 1000) / 1000) };
 }
@@ -247,10 +247,10 @@ export function fillOf(
 ): string {
     const options = { group, angle: elementGradientAngle(box.width, box.height), lost };
     const fill = chain.find((link) => link.fill)?.fill;
-    const reference = style && childOf(style, A_NS, 'fillRef');
+    const reference = childOf(style, A_NS, 'fillRef');
     const paint = fill
         ? paintOf(fill, theme, options)
-        : reference && paintOf(styleFill(theme, xmlAttr(reference, '', 'idx')), theme, { ...options, reference });
+        : paintOf(styleFill(theme, xmlAttr(reference, '', 'idx')), theme, { ...options, reference });
     return paint ? serializeFill({ ...paint, style: 'solid' }) : NO_FILL;
 }
 
@@ -259,8 +259,8 @@ export function fillOf(
 type Lines = { lns: XmlElement[]; entry: XmlElement | undefined; reference: XmlElement | undefined };
 
 export function linesOf(chain: ShapeProperties[], theme: SlideTheme, style: XmlElement | undefined): Lines {
-    const reference = style && childOf(style, A_NS, 'lnRef');
-    const entry = reference && styleLine(theme, xmlAttr(reference, '', 'idx'));
+    const reference = childOf(style, A_NS, 'lnRef');
+    const entry = styleLine(theme, xmlAttr(reference, '', 'idx'));
     const lns = chain.flatMap((link) => link.ln ?? []);
     return { lns: entry ? [...lns, entry] : lns, entry, reference };
 }
@@ -278,31 +278,29 @@ export function strokeOf(lines: Lines, theme: SlideTheme, { scale }: Pick<DeckWa
         lines.lns.map((found) => lineWidthEmu(xmlAttr(found, '', 'w'))).find((found) => found !== undefined) ??
         DEFAULT_LINE_WIDTH_EMU;
     const preset = lines.lns.map((found) => childOf(found, A_NS, 'prstDash')).find((found) => found !== undefined);
-    const dash = preset && xmlAttr(preset, '', 'val');
     return {
         strokeColor: color,
         strokeWidth: width > 0 ? width * scale : HAIRLINE_PX,
-        strokeStyle: strokeStyleOf(dash),
+        strokeStyle: strokeStyleOf(xmlAttr(preset, '', 'val')),
     };
 }
 
 // An a:ln's headEnd or tailEnd, the nearest that states one, as the arrowhead that draws closest.
 export function arrowheadOf(lns: XmlElement[], local: 'headEnd' | 'tailEnd'): Arrowhead {
     const decoration = lns.map((ln) => childOf(ln, A_NS, local)).find((found) => found !== undefined);
-    return ARROWHEAD_BY_LINE_END.get((decoration && xmlAttr(decoration, '', 'type')) ?? 'none') ?? 'none';
+    return ARROWHEAD_BY_LINE_END.get(xmlAttr(decoration, '', 'type') ?? 'none') ?? 'none';
 }
 
 // The slide's p:bg, else its layout's, else its master's (88% of decks paint from the master).
 export function backgroundOf(inheritance: SlideInheritance, deck: DeckWalk): BackgroundFill | null {
     const { slide, layout, master, theme } = inheritance;
     for (const part of [slide, layout?.part, master?.part]) {
-        const cSld = part && childOf(part.root, P_NS, 'cSld');
-        const bg = cSld && childOf(cSld, P_NS, 'bg');
+        const bg = childOf(childOf(part?.root, P_NS, 'cSld'), P_NS, 'bg');
         if (!bg) continue;
         const lost: Lost = (code) => deck.lost(code, bg);
         const bgPr = childOf(bg, P_NS, 'bgPr');
         const reference = bgPr ? undefined : childOf(bg, P_NS, 'bgRef');
-        const fill = bgPr ? fillIn(bgPr) : styleFill(theme, reference && xmlAttr(reference, '', 'idx'));
+        const fill = bgPr ? fillIn(bgPr) : styleFill(theme, xmlAttr(reference, '', 'idx'));
         // A bgRef's picture is named by the theme's relationships.
         const owner = bgPr ? part : theme.part;
         if (fill?.local === 'blipFill') return owner ? pictureBackground(fill, owner, deck, lost) : null;

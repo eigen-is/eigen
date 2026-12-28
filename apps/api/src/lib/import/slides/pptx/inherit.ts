@@ -82,15 +82,15 @@ export function createInheritance(pkg: PptxPackage): (slide: Part) => SlideInher
         if (known) return known;
         const themePart = pkg.related(part, 'theme');
         const theme = themePart?.root;
-        const elements = theme && childOf(theme, A_NS, 'themeElements');
+        const elements = childOf(theme, A_NS, 'themeElements');
         const fontOf = (slot: string) => {
-            const font = elements && childOf(childOf(elements, A_NS, 'fontScheme') ?? elements, A_NS, slot);
-            return (font && xmlAttr(childOf(font, A_NS, 'latin') ?? font, '', 'typeface')) ?? '';
+            const font = childOf(childOf(elements, A_NS, 'fontScheme') ?? elements, A_NS, slot);
+            return xmlAttr(childOf(font, A_NS, 'latin') ?? font, '', 'typeface') ?? '';
         };
         const clrMap = childOf(part.root, P_NS, 'clrMap');
-        const formats = elements && childOf(elements, A_NS, 'fmtScheme');
+        const formats = childOf(elements, A_NS, 'fmtScheme');
         const list = (name: string) => {
-            const found = formats && childOf(formats, A_NS, name);
+            const found = childOf(formats, A_NS, name);
             return found ? xmlElements(found) : [];
         };
         const txStyles = childOf(part.root, P_NS, 'txStyles');
@@ -108,9 +108,9 @@ export function createInheritance(pkg: PptxPackage): (slide: Part) => SlideInher
             },
             placeholders: placeholdersOf(part.root),
             textStyles: {
-                title: txStyles && childOf(txStyles, P_NS, 'titleStyle'),
-                body: txStyles && childOf(txStyles, P_NS, 'bodyStyle'),
-                other: txStyles && childOf(txStyles, P_NS, 'otherStyle'),
+                title: childOf(txStyles, P_NS, 'titleStyle'),
+                body: childOf(txStyles, P_NS, 'bodyStyle'),
+                other: childOf(txStyles, P_NS, 'otherStyle'),
             },
         };
         masters.set(part.path, master);
@@ -154,8 +154,7 @@ function showsMasterShapes(root: XmlElement): boolean {
 }
 
 export function spTreeOf(root: XmlElement): XmlElement | undefined {
-    const cSld = childOf(root, P_NS, 'cSld');
-    return cSld && childOf(cSld, P_NS, 'spTree');
+    return childOf(childOf(root, P_NS, 'cSld'), P_NS, 'spTree');
 }
 
 // p:nvSpPr, p:nvPicPr, p:nvGrpSpPr, a SmartArt drawing's dsp:nvSpPr…: whichever non-visual properties the shape's kind
@@ -169,9 +168,7 @@ function isNonVisual(child: XmlElement): boolean {
 }
 
 export function placeholderOf(shape: XmlElement): PlaceholderKey | undefined {
-    const nv = nonVisualOf(shape);
-    const nvPr = nv && childOf(nv, P_NS, 'nvPr');
-    const ph = nvPr && childOf(nvPr, P_NS, 'ph');
+    const ph = childOf(childOf(nonVisualOf(shape), P_NS, 'nvPr'), P_NS, 'ph');
     return ph && { type: xmlAttr(ph, '', 'type'), idx: xmlAttr(ph, '', 'idx') };
 }
 
@@ -179,18 +176,18 @@ export function placeholderOf(shape: XmlElement): PlaceholderKey | undefined {
 export function propertiesOf(shape: XmlElement): ShapeProperties {
     const spPr = childOf(shape, shape.ns, 'spPr');
     const body = childOf(shape, shape.ns, 'txBody');
-    const preset = spPr && childOf(spPr, A_NS, 'prstGeom');
-    const custom = !preset && spPr ? childOf(spPr, A_NS, 'custGeom') : undefined;
+    const preset = childOf(spPr, A_NS, 'prstGeom');
+    const custom = preset ? undefined : childOf(spPr, A_NS, 'custGeom');
     return {
         // spPr's a:xfrm, or a graphic frame's own p:xfrm.
         xfrm: readXfrm(spPr ? childOf(spPr, A_NS, 'xfrm') : childOf(shape, shape.ns, 'xfrm')),
         geometry: preset ? xmlAttr(preset, '', 'prst') : custom && 'custGeom',
         geom: preset ?? custom,
         fill: fillIn(spPr),
-        ln: spPr && childOf(spPr, A_NS, 'ln'),
+        ln: childOf(spPr, A_NS, 'ln'),
         style: childOf(shape, shape.ns, 'style'),
-        bodyPr: body && childOf(body, A_NS, 'bodyPr'),
-        listStyle: body && childOf(body, A_NS, 'lstStyle'),
+        bodyPr: childOf(body, A_NS, 'bodyPr'),
+        listStyle: childOf(body, A_NS, 'lstStyle'),
     };
 }
 
@@ -206,13 +203,13 @@ export type Xfrm = {
 };
 
 function point(element: XmlElement | undefined, x: string, y: string) {
-    const [px, py] = [emu(element && xmlAttr(element, '', x)), emu(element && xmlAttr(element, '', y))];
+    const [px, py] = [emu(xmlAttr(element, '', x)), emu(xmlAttr(element, '', y))];
     return px === undefined || py === undefined ? undefined : { x: px, y: py };
 }
 
 export function readXfrm(xfrm: XmlElement | undefined): Xfrm | undefined {
-    const off = xfrm && point(childOf(xfrm, A_NS, 'off'), 'x', 'y');
-    const ext = xfrm && point(childOf(xfrm, A_NS, 'ext'), 'cx', 'cy');
+    const off = point(childOf(xfrm, A_NS, 'off'), 'x', 'y');
+    const ext = point(childOf(xfrm, A_NS, 'ext'), 'cx', 'cy');
     if (!xfrm || !off || !ext) return undefined;
     const chOff = point(childOf(xfrm, A_NS, 'chOff'), 'x', 'y');
     const chExt = point(childOf(xfrm, A_NS, 'chExt'), 'cx', 'cy');

@@ -16,9 +16,8 @@ export function readNotes(deck: DeckWalk, { slide, theme }: SlideInheritance): s
     if (!page) return '';
     // Many slides may name one notes page: it is read once, and weighs for each.
     const notes = pageNotes(page.root, null, () => {
-        const tree = spTreeOf(page.root);
-        const shape = tree && firstChildOf(tree, isNotesBody);
-        const body = shape && childOf(shape, P_NS, 'txBody');
+        const shape = firstChildOf(spTreeOf(page.root), isNotesBody);
+        const body = childOf(shape, P_NS, 'txBody');
         if (!body) return '';
         const source = { body, inherited: [], listStyle: undefined, style: undefined, rels: page.rels };
         return withoutEndLines(richTextOf(source, theme, deck, () => {}, true)?.html ?? '');

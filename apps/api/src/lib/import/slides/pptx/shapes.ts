@@ -117,7 +117,7 @@ export function readSlide(deck: DeckWalk, inheritance: SlideInheritance): ReadSl
     if (tree) readTree(walk, xmlElements(tree), root, 0, undefined);
     // A slide without a title keeps the name its cSld gives it, which the writer writes a frame's name to.
     const cSld = childOf(inheritance.slide.root, P_NS, 'cSld');
-    const name = truncateText((cSld && xmlAttr(cSld, '', 'name')?.trim()) ?? '', SLIDE_NAME_MAX_LENGTH);
+    const name = truncateText(xmlAttr(cSld, '', 'name')?.trim() ?? '', SLIDE_NAME_MAX_LENGTH);
     return {
         name: out.title || name,
         background: backgroundOf(inheritance, deck),
@@ -136,10 +136,10 @@ function readTree(walk: Walk, shapes: XmlElement[], placeIn: Place, depth: numbe
         }
         if (!DRAWN.get(shape.ns)?.has(shape.local)) continue;
         const cNvPr = childOf(nonVisualOf(shape) ?? shape, shape.ns, 'cNvPr');
-        if (cNvPr && isOn(xmlAttr(cNvPr, '', 'hidden'))) continue;
+        if (isOn(xmlAttr(cNvPr, '', 'hidden'))) continue;
         if (shape.local === 'grpSp') {
             const grpSpPr = childOf(shape, shape.ns, 'grpSpPr');
-            const xfrm = readXfrm(grpSpPr && childOf(grpSpPr, A_NS, 'xfrm'));
+            const xfrm = readXfrm(childOf(grpSpPr, A_NS, 'xfrm'));
             const fill = fillIn(grpSpPr);
             const size = fill && xfrm ? place(placeIn, xfrm).box : { width: 1, height: 1 };
             const angle = elementGradientAngle(size.width, size.height);
@@ -228,9 +228,9 @@ function readShape(walk: Walk, leaf: Leaf): void {
     // A straight rectangle is a text box where txBox marks it, and with text as a placeholder, such as a title, or where
     // its body grows it. Any other marked shape has its text in a box on top.
     const cNvSpPr = childOf(nonVisualOf(shape) ?? shape, shape.ns, 'cNvSpPr');
-    const marked = isOn(cNvSpPr && xmlAttr(cNvSpPr, '', 'txBox'));
-    const bodyPr = body && childOf(body, A_NS, 'bodyPr');
-    const grows = bodyPr !== undefined && childOf(bodyPr, A_NS, 'spAutoFit') !== undefined;
+    const marked = isOn(xmlAttr(cNvSpPr, '', 'txBox'));
+    const bodyPr = childOf(body, A_NS, 'bodyPr');
+    const grows = childOf(bodyPr, A_NS, 'spAutoFit') !== undefined;
     const fits = !textAt && (marked || (text !== undefined && (own !== undefined || grows)));
     const kind = 'kind' in figure ? figure.kind : undefined;
     const isTextBox = fits && kind?.type === 'rectangle' && kind.corners === 'straight';
@@ -256,17 +256,17 @@ function readPicture(
     const { theme } = walk.inheritance;
     const lines = linesOf(chain, theme, style);
     const blipFill = ooxmlChild(shape, shape.ns, 'blipFill', presentationAlternative);
-    const blip = blipFill && childOf(blipFill, A_NS, 'blip');
+    const blip = childOf(blipFill, A_NS, 'blip');
     const part = blipMedia(walk.deck.pkg, walk.part, blip);
     const mediaName = part && walk.deck.mediaName(part);
     if (!mediaName) {
         // A blip naming no picture is an empty placeholder's prompt, not a picture.
-        if (part || (blip && (prefixedAttrOf(blip, R_NS, 'embed') || prefixedAttrOf(blip, R_NS, 'link'))))
+        if (part || prefixedAttrOf(blip, R_NS, 'embed') || prefixedAttrOf(blip, R_NS, 'link'))
             dropped(walk, shape, 'picture', box);
         return;
     }
     const lost: Lost = (code) => walk.deck.lost(code, shape);
-    const crop = readCrop(blipFill && childOf(blipFill, A_NS, 'srcRect'));
+    const crop = readCrop(childOf(blipFill, A_NS, 'srcRect'));
     if (crop === null) lost('crops-dropped');
     push(walk, {
         type: 'image',
@@ -285,13 +285,13 @@ function readPicture(
 // Any other graphic, and one it can't draw, leaves a box saying what was there.
 function readGraphicFrame(walk: Walk, shape: XmlElement, { box, xfrm }: Placed, placeIn: Place, depth: number): void {
     const graphic = childOf(shape, A_NS, 'graphic');
-    const data = graphic && childOf(graphic, A_NS, 'graphicData');
-    const kind = GRAPHIC_KINDS.get((data && xmlAttr(data, '', 'uri')) ?? '') ?? 'object';
+    const data = childOf(graphic, A_NS, 'graphicData');
+    const kind = GRAPHIC_KINDS.get(xmlAttr(data, '', 'uri') ?? '') ?? 'object';
     if (kind === 'diagram') {
-        const relIds = data && childOf(data, DGM_NS, 'relIds');
+        const relIds = childOf(data, DGM_NS, 'relIds');
         const diagram = relIds && walk.deck.pkg.diagram(walk.part, relIds);
         const drawing = diagram?.drawing;
-        const tree = drawing && childOf(drawing.root, DSP_NS, 'spTree');
+        const tree = childOf(drawing?.root, DSP_NS, 'spTree');
         const before = walk.out.elements.length;
         if (drawing && tree) {
             const inDrawing: Walk = { ...walk, part: drawing };
@@ -379,7 +379,7 @@ function outlineOf(
 // A pie's adj1 and adj2 are angles on the ellipse as drawn in its own box, which a group's scale leaves alone.
 function pieOf(preset: XmlElement | undefined, { xfrm, mirrored }: Placed): NewVectorElement {
     const { cx: width, cy: height } = xfrm;
-    const list = preset && childOf(preset, A_NS, 'avLst');
+    const list = childOf(preset, A_NS, 'avLst');
     const guides =
         list && pieGuides(list, `${width} ${height}`, () => evaluateGuides(width, height, guideListOf(list)));
     const degrees = (name: string, fallback: number) => {
