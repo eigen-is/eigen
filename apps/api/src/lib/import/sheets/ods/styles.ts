@@ -8,7 +8,7 @@ import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import { MAX_LINE_SIZE, MAX_ROW_HEIGHT_PT } from '@workspace/lib/sheets/limits';
 import type { CellAttrs, LineAttrs } from '@workspace/lib/sheets/ops';
 import type { Lost } from '../../../document/transform/protocol';
-import { numberFormats } from '../../../odf/data-styles';
+import { numberFormat } from '../../../odf/data-styles';
 import { odfAttr, odfChildren, readLength } from '../../../odf/odf';
 import type { OdfStyle, OdfStyles, StyleChain } from '../../../odf/styles';
 import { readTextColor, readTextProperties } from '../../../odf/text';
@@ -46,11 +46,10 @@ const VERTICAL_ALIGN = new Map<string, 0 | 1 | 2>([
 export function odsLooks(styles: OdfStyles, lost: Lost): OdsLooks {
     // By data style, so one a file's looks share is counted once when Eigen can't show it.
     const formats = new Map<string, string | undefined>();
-    const codeOf = numberFormats(styles.dataStyle);
     const formatOf = (name: string) => {
         if (formats.has(name)) return formats.get(name);
         const style = styles.dataStyle(name);
-        const code = style && codeOf(style);
+        const code = style && numberFormat(style, styles.dataStyle);
         const isShown = code !== undefined && numberFormatError(0, code) === null;
         if (style && !isShown) lost('number-formats-dropped');
         const format = isShown && code !== 'General' ? code : undefined;

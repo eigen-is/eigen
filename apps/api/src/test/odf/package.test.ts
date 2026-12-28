@@ -1,8 +1,9 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { ApiError } from '../../lib/core/errors';
 import { openZip, writeZip } from '../../lib/core/zip';
 import { odfAttr, odfChild } from '../../lib/odf/odf';
-import { odfRoot, openPackage, packagePath, writePackage } from '../../lib/odf/package';
+import type { OdfPackageFile } from '../../lib/odf/package';
+import { addObject, odfRoot, openPackage, packagePath, writePackage } from '../../lib/odf/package';
 import { buildOdt, ODT_TYPE } from '../fixtures/odf';
 
 const MESSAGES = { passwordProtected: 'It has a password', tooLarge: 'It is too large' };
@@ -13,9 +14,11 @@ const typed = (type: string) => `<manifest:file-entry manifest:full-path="/" man
 const ENCRYPTED =
     '<manifest:file-entry manifest:full-path="content.xml"><manifest:encryption-data/></manifest:file-entry>';
 
+const open = (bytes: Uint8Array, work = 10_000) => openPackage(bytes, ODT_TYPE, MESSAGES, work);
+
 function refusal(bytes: Uint8Array): [number, string] | undefined {
     try {
-        openPackage(bytes, ODT_TYPE, MESSAGES);
+        open(bytes);
     } catch (error) {
         if (error instanceof ApiError) return [error.status, error.message];
         throw error;
@@ -62,13 +65,72 @@ describe('opening a file', () => {
     });
 });
 
-test('a part with an element of more attributes than any real one has is refused before anything looks into it', () => {
-    const marker = (count: number) =>
-        `<draw:marker ${Array.from({ length: count }, (_, i) => `draw:a${i}=""`).join(' ')}/>`;
-    const contentOf = (count: number) =>
-        openPackage(buildOdt({ body: marker(count) }), ODT_TYPE, MESSAGES).part('content.xml');
-    expect(contentOf(256)?.local).toBe('document-content');
-    expect(() => contentOf(257)).toThrow('Too many attributes');
+test('a read has the work it was opened with, its manifest counted', () => {
+    const manifest = '<manifest:file-entry manifest:full-path="a"/>'.repeat(1000);
+    expect(open(buildOdt({ manifest })).part('content.xml')?.local).toBe('document-content');
+    expect(() => open(buildOdt({ manifest }), 1000)).toThrow(MESSAGES.tooLarge);
+    // The next read starts anew.
+    const body = open(buildOdt({ body: '<text:p/>'.repeat(20) }), 50).part('content.xml');
+    expect(body && odfChild(body, 'office:body')?.local).toBe('body');
+    expect(() => {
+        for (let i = 0; i < 100; i++) body && odfChild(body, 'office:body');
+    }).toThrow(MESSAGES.tooLarge);
+});
+
+describe('an object in a file', () => {
+    const entry = (path: string, type: string) =>
+        `<manifest:file-entry manifest:full-path="${path}" manifest:media-type="${type}"/>`;
+    const fileOf = (manifest: string, content = '<a/>') =>
+        open(buildOdt({ manifest, files: [{ name: 'Object 1/content.xml', data: content }] }));
+
+    test.each(['./Object 1', 'Object 1', 'Object 1/'])('is known by the type its folder has: %p', (href) => {
+        const object = fileOf(entry('Object 1/', CHART)).object(href);
+        expect(object?.kind).toBe('chart');
+        expect(object?.content()?.local).toBe('a');
+        // One without the part, as an older program writes it.
+        expect(object?.styles()).toBeUndefined();
+    });
+
+    test('is parsed once however many frames show it, and a damaged one tried once', () => {
+        for (const content of ['<a/>', '<a']) {
+            const pkg = fileOf(entry('Object 1/', CHART), content);
+            const read = spyOn(pkg.zip, 'read');
+            const [first, second] = [1, 2].map(() => pkg.object('Object 1')?.content());
+            expect(first).toBe(second);
+            expect(read).toHaveBeenCalledTimes(1);
+        }
+    });
+
+    test.each([
+        '../Object 1',
+        '/Object 1',
+        'https://eigen.test/Object 1',
+        'file:///Object 1',
+        'Object 2',
+        '',
+        undefined,
+    ])('is none for a link that leaves the file or names no chart: %p', (href) => {
+        const outside = ['../Object 1/', '/Object 1/', 'https://eigen.test/Object 1/', 'file:///Object 1/'];
+        const manifest = outside.map((path) => entry(path, CHART)).join('') + entry('Object 2/', ODT_TYPE);
+        expect(fileOf(manifest).object(href)).toBeUndefined();
+    });
+
+    test('is written as a numbered folder with its entries, and opens again', () => {
+        const files: OdfPackageFile[] = [];
+        const shown = ['<a/>', '<b/>'].map((content) => addObject(files, 'chart', content));
+        const hrefs = shown.map((object) => object.match(/xlink:href="([^"]*)"/)?.[1]);
+        const bytes = writePackage({
+            mimetype: ODT_TYPE,
+            title: '',
+            content: odfRoot('document-content', ['office'], ''),
+            styles: odfRoot('document-styles', ['office'], ''),
+            settings: {},
+            files,
+        });
+        const objects = hrefs.map((href) => open(bytes).object(href));
+        expect(objects.map((object) => object?.content()?.local)).toEqual(['a', 'b']);
+        expect(objects.map((object) => object?.styles()?.local)).toEqual(['document-styles', 'document-styles']);
+    });
 });
 
 test.each([
@@ -111,7 +173,7 @@ test('a written file names its type first, lists its files and opens again', () 
     expect(text('settings.xml')).toContain(
         '<config:config-item config:name="AddParaTableSpacing" config:type="boolean">false</config:config-item><config:config-item config:name="PrinterIndependentLayout" config:type="string">high-resolution</config:config-item>',
     );
-    const root = openPackage(bytes, ODT_TYPE, MESSAGES).part('content.xml');
+    const root = open(bytes).part('content.xml');
     expect(root && odfAttr(root, 'office:version')).toBe('1.3');
     expect(root && odfChild(root, 'office:body')?.children).toEqual([]);
 });
@@ -126,5 +188,5 @@ test('a file that states no settings gets none', () => {
         settings: {},
         files: [],
     });
-    expect(openPackage(bytes, ODT_TYPE, MESSAGES).part('settings.xml')?.children).toEqual([]);
+    expect(open(bytes).part('settings.xml')?.children).toEqual([]);
 });

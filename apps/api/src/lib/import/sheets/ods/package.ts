@@ -5,8 +5,8 @@
 
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
-import { xmlElements } from '../../../core/xml';
-import { odfName, parseOdf } from '../../../odf/odf';
+import { parseXml } from '../../../core/xml';
+import { odfElements, odfName } from '../../../odf/odf';
 import { IMPORT_MESSAGES } from '../../messages';
 import type { ReadBudget } from '../batches';
 import { BATCH_BYTES, LESS_THAN, MAX_BATCH_BYTES, NAME_ENDS, rootStart, SLASH, skipPast, startTag } from '../batches';
@@ -25,21 +25,22 @@ export function readContent(part: Uint8Array, budget: ReadBudget): OdsContent {
     const cut = cutRows(text);
     const rest = cut && restOf(text, cut.runs);
     if (rest) budget.chargeWhole(rest);
-    const root = (rest && parseOdf(rest)) ?? undefined;
+    const root = (rest && parseXml(rest)) ?? undefined;
     if (!cut || !root || namesSpacesInside(root)) {
         budget.chargeWhole(text);
-        return { root: parseOdf(text) ?? undefined, rowsAt: (element) => (isRow(element) ? [element] : []) };
+        return { root: parseXml(text) ?? undefined, rowsAt: (element) => (isRow(element) ? [element] : []) };
     }
     budget.elements.charge(cut.elements);
     const batches = batchesOf(cut.runs, Math.max(BATCH_BYTES, cut.wrapper.length));
     let parsed: { batch: Batch; runs: XmlElement[] } | undefined;
     const runsOf = (batch: Batch) => {
         if (parsed?.batch !== batch) {
-            // The root's start tag and a mark per run are parsed with every batch, so they are charged with each.
-            budget.elements.charge(1 + batch.pieces.length);
+            // The root's start tag and a mark per run are parsed with every batch, so they are charged with each. The tag
+            // may be as long as the batch.
+            budget.elements.charge(cut.wrapper.length + batch.pieces.length);
             const pieces = batch.pieces.flatMap(({ start, end }) => [OPEN, text.subarray(start, end), CLOSE]);
-            const whole = parseOdf(Buffer.concat([cut.wrapper, ...pieces, cut.closing]));
-            parsed = { batch, runs: whole ? xmlElements(whole) : [] };
+            const whole = parseXml(Buffer.concat([cut.wrapper, ...pieces, cut.closing]));
+            parsed = { batch, runs: whole ? odfElements(whole) : [] };
         }
         return parsed.runs;
     };
@@ -50,7 +51,7 @@ export function readContent(part: Uint8Array, budget: ReadBudget): OdsContent {
         // A file can write marks of its own, but none that leads back to a batch.
         if (!(run > last)) return;
         last = run;
-        for (const { batch, piece } of batches[run] ?? []) yield* xmlElements(runsOf(batch)[piece]).filter(isRow);
+        for (const { batch, piece } of batches[run] ?? []) yield* odfElements(runsOf(batch)[piece]).filter(isRow);
     }
     return { root, rowsAt };
 }
@@ -87,7 +88,7 @@ const AROUND_ROWS = new Set(['office:body', 'office:spreadsheet', 'table:table',
 function namesSpacesInside(root: XmlElement): boolean {
     const around = [root];
     for (const element of around)
-        for (const child of xmlElements(element)) {
+        for (const child of odfElements(element)) {
             if (!AROUND_ROWS.has(odfName(child) ?? '')) continue;
             if (Object.keys(child.attributes).some((name) => /^xmlns(?::|$)/.test(name))) return true;
             around.push(child);

@@ -7,8 +7,9 @@ import { CHART_DEFAULT_SIZE, CHART_MAX_SIDE } from '@workspace/lib/charts';
 import { ptToPx, pxToPt } from '@workspace/lib/docs/eigendoc';
 import { CHART_NOT_IMPORTED, droppedChart } from '../../../charts/file-chart';
 import type { XmlElement } from '../../../core/xml';
-import { xmlElements, xmlTrimmedText } from '../../../core/xml';
-import { odfAttr, odfChild, odfChildren, odfName, readLength } from '../../../odf/odf';
+import { odfAttr, odfChild, odfChildren, odfElements, odfName, odfText, readLength } from '../../../odf/odf';
+import { readOdfChart } from '../../../odf/odf-chart';
+import type { OdfObject } from '../../../odf/package';
 import { packagePath } from '../../../odf/package';
 import { IMAGE_TYPES, PICTURE_NOT_IMPORTED } from '../../media';
 import { odfMediaPart } from '../../odf-media';
@@ -28,19 +29,16 @@ export function readDrawing(
     scope: Scope,
 ): void {
     const name = odfName(drawing);
-    const children = xmlElements(drawing);
+    const children = odfElements(drawing);
     if (name === 'draw:g' || name === 'draw:a') {
         for (const child of children) readDrawing(reader, child, into, after, scope);
         return;
     }
     const embedded = children.find((child) => EMBEDDED.has(odfName(child) ?? ''));
     if (embedded) {
-        const href = odfAttr(embedded, 'xlink:href');
-        if (reader.charts.isChart(href)) {
-            readChartFrame(reader, drawing, href, into, after);
-            return;
-        }
-        reader.lost('objects-dropped');
+        const object = reader.pkg.object(odfAttr(embedded, 'xlink:href'));
+        if (object?.kind === 'chart') readChartFrame(reader, drawing, object, into, after);
+        else reader.lost('objects-dropped');
         return;
     }
     const images = odfChildren(drawing, 'draw:image');
@@ -51,7 +49,7 @@ export function readDrawing(
     // A frame holds its paragraphs in a text box, a shape by itself.
     const box = odfChild(drawing, 'draw:text-box');
     const boxed: Block[] = [];
-    readBlocks(reader, box ? xmlElements(box) : children, boxed, scopeInside(scope));
+    readBlocks(reader, box ? odfElements(box) : children, boxed, scopeInside(scope));
     const filled = boxed.filter((block) => block.kind === 'list' || block.node.content);
     if (filled.length > 0) reader.lost('text-simplified');
     for (const block of filled) after.push(block);
@@ -61,7 +59,7 @@ export function readDrawing(
 function readChartFrame(
     reader: Reader,
     frame: XmlElement,
-    href: string | undefined,
+    object: OdfObject,
     into: JSONContent[],
     after: Block[],
 ): void {
@@ -73,7 +71,7 @@ function readChartFrame(
         width: Math.max(1, Math.round(drawn.width * scale)),
         height: Math.max(1, Math.round(drawn.height * scale)),
     };
-    const chart = reader.charts.read(href, pxToPt(drawn.width) / size.width);
+    const chart = readOdfChart(object, 'table', pxToPt(drawn.width) / size.width);
     if (chart && 'parts' in chart) {
         if (chart.simplified) reader.lost('charts-simplified');
         into.push({ type: 'chart', attrs: { ...chart.parts, ...chart.look, ...size } });
@@ -92,10 +90,11 @@ function readPicture(
     into: JSONContent[],
     after: Block[],
 ): void {
-    const alt = xmlTrimmedText(odfChild(frame, 'svg:desc')) || xmlTrimmedText(odfChild(frame, 'svg:title')) || null;
+    const textOf = (element: XmlElement | undefined) => element && odfText(element).trim();
+    const alt = textOf(odfChild(frame, 'svg:desc')) || textOf(odfChild(frame, 'svg:title')) || null;
     const hrefs = images.map((image) => odfAttr(image, 'xlink:href'));
     for (const href of hrefs) {
-        const part = odfMediaPart(reader.zip, href, IMAGE_TYPES);
+        const part = odfMediaPart(reader.pkg.zip, href, IMAGE_TYPES);
         const mediaName = part && reader.files.name(part);
         if (!mediaName) continue;
         const style = reader.styles.chain('graphic', odfAttr(frame, 'draw:style-name'));

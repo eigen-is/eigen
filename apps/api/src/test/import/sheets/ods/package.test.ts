@@ -127,8 +127,8 @@ describe('rows cut out of the bytes', () => {
             const { tables, rowsAt } = contentOf(xml, budget);
             return tables.flatMap((each) => xmlElements(each).flatMap((child) => [...rowsAt(child)]));
         };
-        // Each row's two elements and its mark, and one root for the batch.
-        const needed = 3 * count + 1;
+        // Each row's two elements and its mark, and one start tag for the batch.
+        const needed = 3 * count + xml.indexOf('<office:automatic-styles>');
         expect(rowsWithin(needed)).toHaveLength(count);
         expect(() => rowsWithin(needed - 1)).toThrow(TOO_LARGE);
     });
@@ -164,14 +164,19 @@ describe('rows cut out of the bytes', () => {
         expect(() => contentOf(contentXml(table(row(cell() + cell() + cell()))), budget)).toThrow(TOO_LARGE);
     });
 
-    test.each([
-        ['a column', (wide: string) => `<table:table-column ${wide}/>${row('')}`],
-        ['a row', (wide: string) => row('', wide)],
-    ])('%s of more attributes than any real one has is refused', (_name, rows) => {
-        const read = (count: number) =>
-            rowNames(contentXml(table(rows(Array.from({ length: count }, (_, i) => `table:a${i}=""`).join(' ')))));
-        expect(read(256)).toEqual([[undefined]]);
-        expect(() => read(257)).toThrow('Too many attributes');
+    test('the attributes the file starts with are charged for each batch, which parses them again', () => {
+        const start = Array.from({ length: 1000 }, (_, index) => ` xmlns:n${index}="urn:n"`).join('');
+        const rows = row(cell('', 'x'.repeat(BATCH_BYTES / 2))).repeat(16);
+        const xml = contentXml(table(rows)).replace('<office:document-content', `$&${start}`);
+        const spent = (content: string) => {
+            const budget = readBudget(TOO_LARGE);
+            const charge = spyOn(budget.elements, 'charge');
+            const { tables, rowsAt } = contentOf(content, budget);
+            for (const each of tables) for (const child of xmlElements(each)) for (const _ of rowsAt(child));
+            return charge.mock.calls.reduce((sum, [units]) => sum + units, 0);
+        };
+        // Sixteen rows of half a batch take at least eight batches.
+        expect(spent(xml) - spent(contentXml(table(rows)))).toBeGreaterThan(8 * start.length);
     });
 
     test('a row longer than a batch may be is refused', () => {

@@ -3,9 +3,8 @@
 // It writes no arc, so an arc reads as the line between its ends.
 
 import { round4 } from '@workspace/lib/vector';
-import type { Budget } from '../../../core/budget';
 import type { XmlElement } from '../../../core/xml';
-import { odfAttr, odfLongAttr } from '../../../odf/odf';
+import { odfAttr, odfWork } from '../../../odf/odf';
 import type { GeometryPath, Point, Subpath } from '../geometry';
 import { geometriesOf, inBox, subpathPen } from '../geometry';
 
@@ -62,10 +61,10 @@ export function svgSubpaths(path: string, boxed: (point: Point) => Point): Subpa
 
 // The geometry of a draw:path, a draw:polygon or a draw:polyline. One that is open anywhere only strokes, as LibreOffice
 // draws it. Undefined where geometriesOf finds none or the read's budget is passed.
-export function svgGeometry(shape: XmlElement, mirrored: boolean, work: Budget): GeometryPath[] | undefined {
-    const points = odfLongAttr(shape, 'draw:points');
+export function svgGeometry(shape: XmlElement, mirrored: boolean): GeometryPath[] | undefined {
+    const points = odfAttr(shape, 'draw:points');
     const closes = shape.local === 'polygon' ? 'Z' : '';
-    const path = points === undefined ? (odfLongAttr(shape, 'svg:d') ?? '') : `M${points}${closes}`;
+    const path = points === undefined ? (odfAttr(shape, 'svg:d') ?? '') : `M${points}${closes}`;
     const [left = 0, top = 0, width = 0, height = 0] = (odfAttr(shape, 'svg:viewBox') ?? '')
         .split(/[\s,]+/)
         .map(Number);
@@ -75,5 +74,5 @@ export function svgGeometry(shape: XmlElement, mirrored: boolean, work: Budget):
     };
     const subpaths = svgSubpaths(path, boxed);
     const filled = subpaths.every((subpath) => subpath.closed);
-    return geometriesOf([{ filled, stroked: true, subpaths }], work);
+    return geometriesOf([{ filled, stroked: true, subpaths }], odfWork);
 }

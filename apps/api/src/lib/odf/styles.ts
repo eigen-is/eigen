@@ -5,23 +5,14 @@
 
 import { bundledFontOfStack } from '@workspace/lib/constants/fonts';
 import type { XmlElement } from '../core/xml';
-import { xmlElements } from '../core/xml';
 import type { OdfName } from './odf';
-import { displayNameOf, odfAttr, odfChild, odfName } from './odf';
+import { displayNameOf, odfAttr, odfChild, odfElements, odfName, odfWork } from './odf';
 
-// Far deeper than any real parent chain. The list of a chain that loops goes round until here.
+// Far deeper than any real parent chain. One that loops goes round until here.
 const MAX_CHAIN = 32;
 
 // A style under the name people see, such as Heading 1.
 export type OdfStyle = { name: string; element: XmlElement };
-
-// A style linked to the one it builds on, a common style or its family's defaults, with the answer to each question it
-// was asked. So a style is searched once a question, and its parents are walked once, however many styles build on it.
-type LinkedStyle = OdfStyle & {
-    base: LinkedStyle | undefined;
-    answers: Map<string, string | undefined>;
-    levels: Map<string, XmlElement> | undefined;
-};
 
 type Lookup = {
     // The first value a style states, nearest first, under any of the names, in a group such as style:text-properties.
@@ -53,44 +44,31 @@ export type OdfStyles = {
 export function odfStyles(part: XmlElement, stylesPart: XmlElement | undefined): OdfStyles {
     const elementsOf = (root: XmlElement | undefined, group: OdfName) => {
         const found = root && odfChild(root, group);
-        return found ? xmlElements(found) : [];
+        return found ? odfElements(found) : [];
     };
-    const lists = new Map<string, Map<string, XmlElement>>();
+    const lists = new Map<string, XmlElement>();
     const dataStyles = new Map<string, XmlElement>();
     const drawings = new Map<string, XmlElement>();
-    const defaults = new Map<string, LinkedStyle>();
+    const defaults = new Map<string, XmlElement>();
     const byName = (elements: XmlElement[]) => {
-        const styles = new Map<string, LinkedStyle>();
+        const styles = new Map<string, OdfStyle>();
         for (const element of elements) {
+            const kind = odfName(element) ?? '';
             const name = odfAttr(element, 'style:name') ?? '';
-            if (odfName(element) === 'text:list-style' && !lists.has(name)) lists.set(name, levelsOf(element));
-            if (odfName(element)?.startsWith('number:') && !dataStyles.has(name)) dataStyles.set(name, element);
-            if (odfName(element)?.startsWith('draw:'))
-                drawings.set(`${odfName(element)} ${odfAttr(element, 'draw:name')}`, element);
             const family = odfAttr(element, 'style:family') ?? '';
             const key = `${family} ${name}`;
-            const style: LinkedStyle = {
-                name: odfAttr(element, 'style:display-name') ?? displayNameOf(name),
-                element,
-                base: undefined,
-                answers: new Map(),
-                levels: family === 'graphic' || family === 'presentation' ? ownList(element) : undefined,
-            };
-            if (odfName(element) === 'style:style' && !styles.has(key)) styles.set(key, style);
-            if (odfName(element) === 'style:default-style' && !defaults.has(family)) defaults.set(family, style);
+            if (kind === 'style:style' && !styles.has(key))
+                styles.set(key, { name: odfAttr(element, 'style:display-name') ?? displayNameOf(name), element });
+            else if (kind === 'style:default-style' && !defaults.has(family)) defaults.set(family, element);
+            else if (kind === 'text:list-style' && !lists.has(name)) lists.set(name, element);
+            else if (kind.startsWith('number:') && !dataStyles.has(name)) dataStyles.set(name, element);
+            else if (kind.startsWith('draw:')) drawings.set(`${kind} ${odfAttr(element, 'draw:name')}`, element);
         }
         return styles;
     };
     // The part's own automatic styles come first, as one may share its name with a common style.
     const automatic = byName(elementsOf(part, 'office:automatic-styles'));
     const common = byName(elementsOf(stylesPart, 'office:styles'));
-    // A span takes what it leaves unsaid from the text around it, never from defaults of its own.
-    const lastOf = (family: string) => (family === 'text' ? undefined : defaults.get(family));
-    for (const style of [...automatic.values(), ...common.values()]) {
-        const family = odfAttr(style.element, 'style:family') ?? '';
-        const parent = odfAttr(style.element, 'style:parent-style-name');
-        style.base = common.get(`${family} ${parent}`) ?? lastOf(family);
-    }
 
     const families = new Map<string, string>();
     for (const root of [stylesPart, part])
@@ -100,75 +78,85 @@ export function odfStyles(part: XmlElement, stylesPart: XmlElement | undefined):
             if (name && family) families.set(name, family);
         }
 
-    const fonts = new Map<string, string | undefined>();
-    const chains = new Map<string, StyleChain>();
+    const chainOf = (family: string, own: OdfStyle | undefined, named: OdfStyle | undefined): StyleChain => {
+        const styles: OdfStyle[] = [];
+        for (let at = own ?? named; at && styles.length < MAX_CHAIN; ) {
+            styles.push(at);
+            at = common.get(`${family} ${odfAttr(at.element, 'style:parent-style-name')}`);
+        }
+        const elements = styles.map(({ element }) => element);
+        // A span takes what it leaves unsaid from the text around it, never from defaults of its own.
+        const last = family === 'text' ? undefined : defaults.get(family);
+        return {
+            ...lookup(last ? [...elements, last] : elements),
+            styles,
+            direct: lookup(own ? [own.element] : []),
+            listLevel: (level) => {
+                const list = firstOf(elements, ownList);
+                return list && levelOf(list, level);
+            },
+        };
+    };
+    // By the nearest style, or by the family alone for the names no style has, which a file can hold any number of.
+    const chains = new Map<OdfStyle | string, StyleChain>();
     return {
         chain: (family, name) => {
             const key = `${family} ${name}`;
-            const known = chains.get(key);
-            if (known) return known;
-            const own = automatic.get(key);
-            const last = lastOf(family);
-            const nearest = own ?? common.get(key) ?? last;
-            const styles: LinkedStyle[] = [];
-            for (let at = nearest; at && at !== last && styles.length < MAX_CHAIN; at = at.base) styles.push(at);
-            const direct = own && { ...own, base: undefined, answers: new Map() };
-            const levels = styles.find((style) => style.levels)?.levels;
-            const chain = {
-                ...lookup(nearest),
-                styles,
-                direct: lookup(direct),
-                listLevel: (level: number) => levels?.get(String(level)),
-            };
-            chains.set(key, chain);
+            const [own, named] = [automatic.get(key), common.get(key)];
+            const nearest = own ?? named ?? family;
+            const chain = chains.get(nearest) ?? chainOf(family, own, named);
+            chains.set(nearest, chain);
+            // A reader goes through the names of the styles it is given.
+            odfWork.charge(chain.styles.reduce((sum, style) => sum + style.name.length, 1));
             return chain;
         },
-        listLevel: (name, level) => lists.get(name ?? '')?.get(String(level)),
+        listLevel: (name, level) => {
+            const list = lists.get(name ?? '');
+            return list && levelOf(list, level);
+        },
         dataStyle: (name) => dataStyles.get(name ?? ''),
         drawing: (kind, name) => drawings.get(`${kind} ${name}`),
         bundledFont: (name) => {
-            if (!fonts.has(name)) fonts.set(name, bundledFontOfStack(families.get(name) ?? name));
-            return fonts.get(name);
+            const stack = families.get(name) ?? name;
+            odfWork.charge(stack.length);
+            return bundledFontOfStack(stack);
         },
     };
 }
 
-function ownList(style: XmlElement): Map<string, XmlElement> | undefined {
+function ownList(style: XmlElement): XmlElement | undefined {
     const properties = odfChild(style, 'style:graphic-properties');
-    const list = properties && odfChild(properties, 'text:list-style');
-    return list && levelsOf(list);
+    return properties && odfChild(properties, 'text:list-style');
 }
 
-function levelsOf(listStyle: XmlElement): Map<string, XmlElement> {
-    return new Map(xmlElements(listStyle).map((level) => [odfAttr(level, 'text:level') ?? '', level]));
+function levelOf(listStyle: XmlElement, level: number): XmlElement | undefined {
+    return odfElements(listStyle).find((element) => odfAttr(element, 'text:level') === String(level));
 }
 
-function lookup(nearest: LinkedStyle | undefined): Lookup {
+function lookup(styles: readonly XmlElement[]): Lookup {
+    // Most paragraphs of a file ask the same of a few styles.
+    const answers = new Map<string, string | undefined>();
     return {
         property: (group, ...names) => {
             const question = `${group} ${names.join(' ')}`;
-            const asked: LinkedStyle[] = [];
-            let answer: string | undefined;
-            for (let style = nearest; style && answer === undefined; style = style.base) {
-                if (style.answers.has(question)) {
-                    answer = style.answers.get(question);
-                    break;
-                }
-                // Known as unanswered while its parents are asked, so a loop ends where it began.
-                style.answers.set(question, undefined);
-                asked.push(style);
-                const properties = odfChild(style.element, group);
-                answer = properties && firstOf(properties, names);
-            }
-            for (const { answers } of asked) answers.set(question, answer);
+            if (!answers.has(question))
+                answers.set(
+                    question,
+                    firstOf(styles, (style) => {
+                        const properties = odfChild(style, group);
+                        return properties && firstOf(names, (name) => odfAttr(properties, name));
+                    }),
+                );
+            const answer = answers.get(question);
+            odfWork.charge(1 + names.length + (answer?.length ?? 0));
             return answer;
         },
     };
 }
 
-function firstOf(properties: XmlElement, names: OdfName[]): string | undefined {
-    for (const name of names) {
-        const value = odfAttr(properties, name);
+function firstOf<T, V>(items: readonly T[], read: (item: T) => V | undefined): V | undefined {
+    for (const item of items) {
+        const value = read(item);
         if (value !== undefined) return value;
     }
     return undefined;

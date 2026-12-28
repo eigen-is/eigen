@@ -51,12 +51,3 @@ test('one object in many frames is a chart in each, and more copies than a deck 
     expect(warnings).toEqual([]);
     expect(() => readParts({ ...parts, shapes: frame.repeat(600) })).toThrow('too large');
 });
-
-test('a chart that costs more than the read has left leaves a box in each frame', () => {
-    const { slides, warnings } = readParts({
-        ...chartParts(chartContent({ title: '<text:s text:c="2000000000"/>' })),
-        shapes: frame.repeat(3),
-    });
-    expect(slides[0].elements.map(({ type }) => type)).toEqual(['rectangle', 'rectangle', 'rectangle']);
-    expect(warnings).toEqual([{ code: 'charts-dropped', count: 3 }]);
-});

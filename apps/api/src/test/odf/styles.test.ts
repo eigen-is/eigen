@@ -1,11 +1,13 @@
-import { describe, expect, spyOn, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
+import { countCalls } from '@workspace/lib/test/count-calls';
 import type { XmlElement } from '../../lib/core/xml';
-import { parseXml, xmlElements } from '../../lib/core/xml';
+import { parseXml } from '../../lib/core/xml';
 import { odfAttr } from '../../lib/odf/odf';
 import { stylePool } from '../../lib/odf/style-pool';
 import type { OdfStyles } from '../../lib/odf/styles';
 import { odfStyles } from '../../lib/odf/styles';
 import { contentPart, stylesPart } from '../fixtures/odf';
+import { countOdfWork } from '../fixtures/odf-work';
 import { present } from '../wait-test-helpers';
 
 function parsed(xml: string): XmlElement {
@@ -82,28 +84,6 @@ describe('a style and its parents', () => {
         expect(styles.chain('paragraph', 'A').property('style:text-properties', 'fo:color')).toBeUndefined();
     });
 
-    test('a parent many styles share is searched once for each property', () => {
-        const names = Array.from({ length: 1000 }, (_, index) => `P${index}`);
-        const content = parsed(contentPart('', names.map((name) => style(name, 'Top')).join('')));
-        const common = parsed(stylesPart(style('Top', undefined, weight('bold'))));
-        const top = present(xmlElements(present(xmlElements(common)[0], 'the styles'))[0], 'the parent');
-        const search = spyOn(top.children, 'find');
-        const styles = odfStyles(content, common);
-        expect(new Set(names.map((name) => weightOf(styles, name)))).toEqual(new Set(['bold']));
-        expect(search).toHaveBeenCalledTimes(1);
-    });
-
-    test('the parents of a parent many styles share are walked once', () => {
-        const deep = Array.from({ length: 50 }, (_, index) => style(`S${index}`, `S${index + 1}`)).join('');
-        const common = parsed(stylesPart(deep + style('S50', undefined, weight('bold'))));
-        const parents = xmlElements(present(xmlElements(common)[0], 'the styles'));
-        const searches = parents.map((parent) => spyOn(parent.children, 'find'));
-        const names = Array.from({ length: 1000 }, (_, index) => `P${index}`);
-        const styles = odfStyles(parsed(contentPart('', names.map((name) => style(name, 'S0')).join(''))), common);
-        expect(new Set(names.map((name) => weightOf(styles, name)))).toEqual(new Set(['bold']));
-        expect(searches.map((search) => search.mock.calls.length)).toEqual(parents.map(() => 1));
-    });
-
     test('a style in a loop answers the same whichever is asked first', () => {
         const loop = style('A', 'B') + style('B', 'C', weight('bold')) + style('C', 'A', weight('normal'));
         for (const order of ['ABC', 'BCA', 'CAB']) {
@@ -113,12 +93,35 @@ describe('a style and its parents', () => {
         }
     });
 
-    test('a value of megabytes is absent, so the parent decides', () => {
+    test.each<[string, string, (styles: OdfStyles) => unknown]>([
+        ['a long value', style('P', undefined, weight('1'.repeat(1000))), (styles) => weightOf(styles, 'P')],
+        [
+            'a style of a long name',
+            style('P', undefined, '', ` style:display-name="${'x'.repeat(1000)}"`),
+            (styles) => styles.chain('paragraph', 'P'),
+        ],
+        ['a long list of fonts', '', (styles) => styles.bundledFont('x,'.repeat(500))],
+    ])('%s is charged each time it is handed out', async (_name, automatic, ask) => {
+        const styles = stylesOf(automatic, '');
+        ask(styles);
+        expect(await countCalls(1100, countOdfWork, () => ask(styles))).toBeGreaterThanOrEqual(1000);
+    });
+
+    test('a style of many children is searched again for each that builds on it, at its full price', async () => {
+        const names = Array.from({ length: 100 }, (_, index) => `P${index}`);
         const styles = stylesOf(
-            style('P1', 'Top', weight('1'.repeat(1_000_000))),
-            style('Top', undefined, weight('700')),
+            names.map((name) => style(name, 'Top')).join(''),
+            style('Top', undefined, '<style:x/>'.repeat(1000)),
         );
-        expect(weightOf(styles, 'P1')).toBe('700');
+        const work = await countCalls(200_000, countOdfWork, () => {
+            for (const name of names) weightOf(styles, name);
+        });
+        expect(work).toBeGreaterThan(100 * 1000);
+        // Many paragraphs of one style search it once.
+        const again = await countCalls(2000, countOdfWork, () => {
+            for (let i = 0; i < 100; i++) weightOf(styles, 'P0');
+        });
+        expect(again).toBeLessThan(1000);
     });
 
     test('a chain of 20,000 parents is cut', () => {

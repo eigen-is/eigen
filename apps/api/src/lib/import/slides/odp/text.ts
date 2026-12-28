@@ -7,10 +7,9 @@ import { LIGHT_EDITOR_HREF } from '@workspace/lib/html';
 import type { TextAlign, Textual, VerticalAlign } from '@workspace/lib/vector';
 import { DEFAULT_TEXT_BOX_PROPS, SLIDES_STYLE_DEFAULTS } from '@workspace/lib/vector';
 import type { XmlElement } from '../../../core/xml';
-import { xmlElements } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
 import type { OdfName } from '../../../odf/odf';
-import { elementWork, odfAttr, odfName, readColor, readLength } from '../../../odf/odf';
+import { odfAttr, odfElements, odfName, readColor, readLength } from '../../../odf/odf';
 import type { OdfStyles, StyleChain } from '../../../odf/styles';
 import type { TextProperties } from '../../../odf/text';
 import { AUTO_COLOR, readText, readTextProperties } from '../../../odf/text';
@@ -57,7 +56,7 @@ type Lookup = Pick<StyleChain, 'property'>;
 // The element's text, and its words as one line, for a title. Undefined when it shows no text.
 export function textOf(
     source: TextSource,
-    deck: Pick<DeckWalk, 'scale' | 'slideWidth' | 'work'>,
+    deck: Pick<DeckWalk, 'scale' | 'slideWidth'>,
     lost: Lost,
 ): { text: Textual; line: string } | undefined {
     const { holder, styles, chain, fields } = source;
@@ -78,7 +77,7 @@ export function textOf(
         let base: TextProperties = {};
         for (const link of inherited) base = { ...readTextProperties(link), ...base };
         text.paragraph(list, level);
-        for (const piece of readText(paragraph, styles, deck.work, 'collapsed', fields)) {
+        for (const piece of readText(paragraph, styles, 'collapsed', fields)) {
             if (piece.kind === 'break') {
                 text.lineBreak();
                 line += ' ';
@@ -86,8 +85,6 @@ export function textOf(
             if (piece.kind !== 'text') continue;
             const value = piece.text.replace(/\t/g, ' ');
             const href = piece.link?.href;
-            // Every run in a link spells the link out.
-            deck.work.charge(href?.length ?? 0);
             const link = href && LIGHT_EDITOR_HREF.test(href) ? href : undefined;
             const style = runStyle({ ...base, ...piece.properties }, source, deck.scale);
             // The canvas underlines every link by itself.
@@ -105,21 +102,19 @@ export function textOf(
                 readParagraph(block, list, Math.max(0, depth - 1));
                 continue;
             }
-            deck.work.charge(elementWork(block));
             if (name !== 'text:list') continue;
             const level = Math.min(depth + 1, MAX_LEVELS);
             const style = odfAttr(block, 'text:style-name') ?? listStyle;
             const tag = listTag(styles.listLevel(style, level) ?? chain.listLevel(level));
-            for (const item of xmlElements(block)) {
-                deck.work.charge(elementWork(item));
+            for (const item of odfElements(block)) {
                 // The first paragraph of an item draws its marker, and a header has none.
-                const [first, ...rest] = xmlElements(item);
+                const [first, ...rest] = odfElements(item);
                 if (first) readBlocks([first], level, odfName(item) === 'text:list-item' ? tag : undefined, style);
                 readBlocks(rest, level, undefined, style);
             }
         }
     };
-    readBlocks(xmlElements(holder), 0, undefined);
+    readBlocks(odfElements(holder), 0, undefined);
     const read = text.read(deck.slideWidth);
     if (!read) return undefined;
     const { mixed, ...bodyText } = read;
@@ -200,5 +195,5 @@ function listTag(level: XmlElement | undefined): ListTag | undefined {
 const SLIDE_FIELDS = new Set(['text:page-number', 'presentation:footer', 'presentation:date-time']);
 
 export function hasSlideField(element: XmlElement): boolean {
-    return xmlElements(element).some((child) => SLIDE_FIELDS.has(odfName(child) ?? '') || hasSlideField(child));
+    return odfElements(element).some((child) => SLIDE_FIELDS.has(odfName(child) ?? '') || hasSlideField(child));
 }

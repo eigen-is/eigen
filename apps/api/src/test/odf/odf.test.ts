@@ -1,16 +1,22 @@
 import { describe, expect, test } from 'bun:test';
+import { countCalls } from '@workspace/lib/test/count-calls';
+import type { XmlElement } from '../../lib/core/xml';
 import { parseXml } from '../../lib/core/xml';
 import {
     displayNameOf,
     odfAttr,
     odfChild,
-    odfLongAttr,
+    odfChildren,
+    odfContent,
+    odfElements,
     odfName,
+    odfText,
     pt,
     readCount,
     readLength,
     styleNameOf,
 } from '../../lib/odf/odf';
+import { countOdfWork, withOdfWork } from '../fixtures/odf-work';
 
 describe('lengths', () => {
     test.each([
@@ -55,8 +61,10 @@ test.each([
     ['3.5', 1],
     ['x', 1],
     ['7', 7],
-])('a count of %p is %d', (value, count) => {
-    expect(readCount(value)).toBe(count);
+    ['8', 7],
+    ['9'.repeat(400), 7],
+])('a count of %p, of 7 at most, is %d', (value, count) => {
+    expect(readCount(value, 7)).toBe(count);
 });
 
 test('a style name keeps what an XML name cannot hold', () => {
@@ -78,15 +86,36 @@ test('names are the standard ones whatever prefixes the file declares', () => {
     expect(odfChild(root, 'text:span')?.name).toBe('a:span');
 });
 
-test('a value past 4,096 characters is read only by who asks for a long one', () => {
-    const element = (length: number) => {
-        const root = parseXml(
-            `<text:a xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" text:style-name="${'x'.repeat(length)}"/>`,
-        );
+describe('a look into an element is charged', () => {
+    const TEXT = 'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"';
+    const parsed = (xml: string): XmlElement => {
+        const root = parseXml(xml);
         if (!root) throw new Error('no root');
         return root;
     };
-    expect(odfAttr(element(1024), 'text:style-name')).toHaveLength(1024);
-    expect(odfAttr(element(1025), 'text:style-name')).toBeUndefined();
-    expect(odfLongAttr(element(1025), 'text:style-name')).toHaveLength(1025);
+    const many = parsed(`<text:p ${TEXT}>${'<text:s/>'.repeat(1000)}</text:p>`);
+    const long = parsed(`<text:p ${TEXT} text:style-name="${'x'.repeat(1000)}">${'y'.repeat(1000)}</text:p>`);
+    const crowded = parsed(
+        `<text:p ${TEXT} ${Array.from({ length: 1000 }, (_, index) => `text:a${index}=""`).join(' ')}/>`,
+    );
+
+    test.each<[string, () => unknown]>([
+        ['a child that is there', () => odfChild(many, 'text:s')],
+        ['a child that is not', () => odfChild(many, 'text:p')],
+        ['the children of a name', () => odfChildren(many, 'text:s')],
+        ['the elements', () => odfElements(many)],
+        ['the elements and the text between them', () => odfContent(many)],
+        ['the text in pieces', () => odfContent(long)],
+        ['the text', () => odfText(long)],
+        ['a long value', () => odfAttr(long, 'text:style-name')],
+        ['a value among many', () => odfAttr(crowded, 'text:style-name')],
+    ])('%s', async (_name, look) => {
+        const work = await countCalls(1100, countOdfWork, look);
+        expect(work).toBeGreaterThanOrEqual(1000);
+        expect(() => withOdfWork(999, look)).toThrow('Too much work');
+    });
+
+    test('and a name too long for the standard is none, whatever it costs to compare', () => {
+        expect(odfName(parsed(`<text:${'x'.repeat(65)} ${TEXT}/>`))).toBeUndefined();
+    });
 });

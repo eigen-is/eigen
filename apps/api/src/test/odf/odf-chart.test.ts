@@ -3,25 +3,21 @@ import { FLAT_CHART_LOOK, readChartSpec } from '@workspace/lib/charts';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import type { CellRangeRef, ChartLook, ChartPlacement, ChartSpec } from '@workspace/lib/types/chart';
 import { solidFill } from '@workspace/lib/vector';
-import { parseXml } from '../../lib/core/xml';
-import { odfCharts } from '../../lib/odf/odf-chart';
+import type { ChartSource } from '../../lib/odf/odf-chart';
 import * as odfText from '../../lib/odf/text';
-import { XMLNS } from '../fixtures/odf';
 import type { ChartParts } from '../fixtures/odf-charts';
 import {
     axis,
     cell,
     chartContent,
-    chartEntry,
-    chartPackage,
     chartStyle,
     chartTable,
-    manifestPart,
     NUMBERS,
     readObject,
     row,
     series,
 } from '../fixtures/odf-charts';
+import { countOdfWork, withOdfWork } from '../fixtures/odf-work';
 import { countXmlScans } from '../fixtures/xml-scans';
 import { present } from '../wait-test-helpers';
 
@@ -34,10 +30,9 @@ const C = values('local-table.$C$2:.$C$3');
 const plotStyle = (chart: string) => chartStyle('plot', chart);
 const sheets = { ranges: (name: string) => ({ Data: 's1', "Bob's": 's2' })[name] };
 
-type ChartData = Parameters<typeof odfCharts>[1]['data'];
-const read = (parts: ChartParts, data?: ChartData) => readObject(chartContent(parts), { data });
+const read = (parts: ChartParts, data?: ChartSource) => readObject(chartContent(parts), { data });
 
-function specOf(parts: ChartParts, data?: ChartData): ChartSpec {
+function specOf(parts: ChartParts, data?: ChartSource): ChartSpec {
     const found = read(parts, data);
     if (!('parts' in found)) throw new Error(`refused as ${found.unsupported.name}`);
     return present(readChartSpec(found.parts).spec, 'the spec');
@@ -520,67 +515,13 @@ describe('what a chart leaves unsaid is as LibreOffice draws it', () => {
     });
 });
 
-describe('the objects of a package', () => {
-    const packageOf = (entries: string, parts: Record<string, string>) => {
-        const asked: string[] = [];
-        const spent: number[] = [];
-        const all: Record<string, string> = { 'META-INF/manifest.xml': manifestPart(entries), ...parts };
-        const part = (path: string) => {
-            asked.push(path);
-            return parseXml(all[path] ?? '') ?? undefined;
-        };
-        const spend = (units: number) => {
-            spent.push(units);
-            return true;
-        };
-        return { charts: odfCharts({ part }, { data: 'table', work: { spend } }), asked, spent };
-    };
-
-    test('one that many frames show is read and paid for once, with the look at the size of each', () => {
-        const styles = chartStyle('chart', '', 'draw:stroke="solid" svg:stroke-width="3pt"');
-        const content = chartContent({ styles });
-        const { charts, asked, spent } = packageOf(chartEntry(), { 'Object 1/content.xml': content });
-        const frames: [string, number][] = [
-            ['./Object 1', 1],
-            ['Object 1', 0.5],
-            ['Object 1/', 2],
-        ];
-        const read = frames.map(([href, ptPerPx]) => present(charts.read(href, ptPerPx), 'the chart'));
-        expect(read.map((chart) => 'look' in chart && chart.look.strokeWidth)).toEqual([3, 6, 1.5]);
-        expect(new Set(read.map((chart) => 'parts' in chart && chart.parts)).size).toBe(1);
-        expect(asked.filter((path) => path === 'Object 1/content.xml')).toHaveLength(1);
-        expect(spent).toHaveLength(1);
+test('a width is as wide as the frame that shows it makes the chart', () => {
+    const styles = chartStyle('chart', '', 'draw:stroke="solid" svg:stroke-width="3pt"');
+    const widths = [1, 0.5, 2].map((ptPerPx) => {
+        const found = readObject(chartContent({ styles }), { ptPerPx });
+        return 'look' in found && found.look.strokeWidth;
     });
-
-    test('a damaged one is asked for once too', () => {
-        const { charts, asked } = packageOf(chartEntry(), {});
-        expect([charts.read('Object 1', 1), charts.read('Object 1', 1)]).toEqual([undefined, undefined]);
-        expect(asked.filter((path) => path === 'Object 1/content.xml')).toHaveLength(1);
-    });
-
-    test.each([
-        '../Object 1',
-        '/etc/Object 1',
-        'https://eigen.test/Object 1',
-        'file:///Object 1',
-        'Object 2',
-        '',
-        undefined,
-    ])('nothing outside it, or the manifest calls no chart, is opened: %p', (href) => {
-        const { charts, asked } = packageOf(chartEntry('../Object 1/') + chartEntry('/etc/Object 1/'), {});
-        expect(charts.isChart(href)).toBe(false);
-        expect(charts.read(href, 1)).toBeUndefined();
-        expect(asked).toEqual(['META-INF/manifest.xml']);
-    });
-
-    test('a chart inside a chart is never opened', () => {
-        const inside = '<draw:frame><draw:object xlink:href="./Object 1"/></draw:frame>';
-        const { charts, asked } = packageOf(chartEntry(), {
-            'Object 1/content.xml': chartContent().replace('<chart:plot-area', `${inside}<chart:plot-area`),
-        });
-        expect(charts.read('Object 1', 1)).toHaveProperty('parts');
-        expect(asked.filter((path) => path === 'Object 1/content.xml')).toHaveLength(1);
-    });
+    expect(widths).toEqual([3, 6, 1.5]);
 });
 
 describe('a small chart that asks for much', () => {
@@ -588,23 +529,13 @@ describe('a small chart that asks for much', () => {
     const rows = `table:number-rows-repeated="${HUGE}"`;
     const columns = `table:number-columns-repeated="${HUGE}"`;
     const wide = chartTable(row(cell(1, columns), rows));
-    const costOf = (content: string, styles?: string) => {
-        let cost = 0;
-        const spend = (units: number) => {
-            cost = units;
-            return false;
-        };
-        expect(chartPackage(content, { work: { spend }, styles }).read('Object 1', 1)).toBeUndefined();
-        return cost;
-    };
     const numberStyle = (inside: string) =>
         `<style:style style:name="y" style:family="chart" style:data-style-name="N"/><number:number-style style:name="N">${inside}<number:number number:decimal-places="2" number:min-integer-digits="1"/></number:number-style>`;
     const formatted = axis('y', '', 'chart:style-name="y"') + series(B);
     const maps = numberStyle(many(1000, '<style:map style:condition="value()&gt;0" style:apply-style-name="N"/>'));
 
-    // Its cost holds what it spreads, and the read stays within what was charged.
     test.each<[string, ChartParts, number]>([
-        ['one cell over the whole grid', { plot: series(), table: wide }, 2001 * 65],
+        ['one cell over the whole grid', { plot: series(), table: wide }, 2001 + 65],
         ['empty rows without end', { plot: series(), table: chartTable(row('', rows)) }, 2001],
         [
             'a point without end',
@@ -612,14 +543,9 @@ describe('a small chart that asks for much', () => {
             2000,
         ],
         [
-            'points without end, a run at a time',
-            { kind: 'chart:circle', plot: series(B, many(1000, `<chart:data-point chart:repeated="${HUGE}"/>`)) },
-            2_000_000,
-        ],
-        [
-            'every series over the whole table',
-            { plot: many(32, series(values('local-table.$A$1:.$BK$2000'))), table: wide },
-            32 * 2001,
+            'every series over the same rows',
+            { plot: many(32, series(values('local-table.$B$1:.$B$2000'))), table: wide },
+            32 * 2000,
         ],
         [
             'every series over all the columns of a few rows',
@@ -641,22 +567,15 @@ describe('a small chart that asks for much', () => {
         [
             'a number format of long words',
             { plot: formatted, styles: numberStyle(many(1000, '<number:text>"a" "a" </number:text>')) },
-            24_000,
+            1000,
         ],
         ['a number format of many conditions', { plot: formatted, styles: maps }, 20_000],
     ])('%s is charged for it', async (_, parts, least) => {
-        const content = chartContent(parts);
-        const cost = costOf(content);
-        expect(cost).toBeGreaterThanOrEqual(least);
-        const scans = await countCalls(60 * cost, countXmlScans, () => {
-            for (const data of ['table' as const, sheets]) read(parts, data);
-        });
-        expect(scans).toBeGreaterThan(0);
-    });
-
-    test('its styles.xml is charged too', () => {
-        const styles = `<office:document-styles${XMLNS}>${many(1000, '<style:style style:name="a"/>')}</office:document-styles>`;
-        expect(costOf(chartContent(), styles) - costOf(chartContent())).toBeGreaterThan(10_000);
+        const work = await countCalls(5_000_000, countOdfWork, () => read(parts));
+        expect(work).toBeGreaterThanOrEqual(least);
+        // Whatever it makes the reader look through is charged, and charged before it is made.
+        expect(await countCalls(work, countXmlScans, () => read(parts))).toBeLessThanOrEqual(work);
+        expect(() => withOdfWork(least - 1, () => read(parts))).toThrow('Too much work');
     });
 
     test('a chart past the points or the series one holds names no kind', () => {
@@ -666,22 +585,6 @@ describe('a small chart that asks for much', () => {
             expect(read({ plot: series(values(`local-table.${range}`)), table: wide })).toEqual(refused);
         const named = 'chart:label-cell-address="local-table.$B$1:.$C$1001"';
         expect(read({ plot: series(`${B} ${named}`), table: wide })).toEqual(refused);
-    });
-
-    test.each<[string, ChartParts]>([
-        [
-            'a table repeated to its end',
-            { plot: series(), table: chartTable(row(cell('')) + row(cell(1, columns), rows)) },
-        ],
-        ['a number format of many conditions', { plot: formatted, styles: maps }],
-        ['a hundred thousand axes', { plot: many(100_000, axis('x')) + series(B) }],
-    ])('the frames of %s read it once', async (_, parts) => {
-        const readBy = (frames: number) => () => {
-            const charts = chartPackage(chartContent(parts));
-            for (let i = 1; i <= frames; i++) charts.read('Object 1', i);
-        };
-        const once = await countCalls(10_000_000, countXmlScans, readBy(1));
-        expect(await countCalls(2 * once, countXmlScans, readBy(100))).toBeLessThan(1.1 * once);
     });
 
     test('a long text a cell repeats is read once', async () => {
@@ -699,11 +602,5 @@ describe('a small chart that asks for much', () => {
             },
         );
         expect(reads).toBe(2);
-    });
-
-    test('spaces by their count are charged, and past the budget the chart is left out', () => {
-        const content = chartContent({ title: `<text:s text:c="${HUGE}"/>` });
-        expect(costOf(content)).toBeGreaterThan(Number(HUGE));
-        expect(chartPackage(content).read('Object 1', 1)).toBeUndefined();
     });
 });

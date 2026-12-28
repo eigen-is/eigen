@@ -3,7 +3,7 @@ import { numberDisplay } from '@workspace/formula/format';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import * as xml from '../../lib/core/xml';
 import { parseXml, xmlElements } from '../../lib/core/xml';
-import { dataStyle, numberFormats } from '../../lib/odf/data-styles';
+import { dataStyle, numberFormat } from '../../lib/odf/data-styles';
 import { namespaceDeclarations, odfAttr } from '../../lib/odf/odf';
 import { present } from '../wait-test-helpers';
 
@@ -15,7 +15,7 @@ function codesOf(styles: string): (string | undefined)[] {
     );
     const elements = xmlElements(root);
     const byName = new Map(elements.map((element) => [odfAttr(element, 'style:name'), element]));
-    return elements.map(numberFormats((name) => byName.get(name)));
+    return elements.map((element) => numberFormat(element, (name) => byName.get(name)));
 }
 
 const codeOf = (styles: string) => codesOf(styles).at(-1);
@@ -207,7 +207,7 @@ describe('a style as other programs write it', () => {
         expect(present(codeOf(huge), 'a code').length).toBeLessThan(300);
     });
 
-    test('a style many others pick is read once, and no further than a code may go', async () => {
+    test('a style many others pick is read no further than a code may go', async () => {
         const texts = (name: string, count: number) =>
             `<number:number-style style:name="${name}">${'<number:text>a</number:text>'.repeat(count)}</number:number-style>`;
         const picking = (target: string) =>
@@ -216,13 +216,13 @@ describe('a style as other programs write it', () => {
         let codes: (string | undefined)[] = [];
         // The 50 texts of one and the 86 of three characters each that pass 255.
         const read = await countCalls(
-            200,
+            20_000,
             (count) => count(spyOn(xml, 'xmlText')),
             () => {
                 codes = codesOf(styles);
             },
         );
-        expect(read).toBe(50 + 86);
+        expect(read).toBe(50 + 86 + 100 * (50 + 86));
         expect(codes.slice(1, 3)).toEqual([undefined, `[>0]${'"a"'.repeat(50)};General`]);
         expect(codes.at(-1)).toBeUndefined();
     });

@@ -5,14 +5,13 @@
 import type { EigenFont } from '@workspace/lib/constants/fonts';
 import { EIGEN_FONTS } from '@workspace/lib/constants/fonts';
 import { escapeXml, escapeXmlText } from '@workspace/lib/xml';
-import type { Budget } from '../core/budget';
 import type { XmlElement } from '../core/xml';
 import type { OdfName } from './odf';
 import {
-    elementWork,
     odfAttr,
-    odfLongAttr,
+    odfContent,
     odfName,
+    odfWork,
     percentOf,
     pt,
     readColor,
@@ -52,14 +51,15 @@ const UNREAD = new Set(['office:annotation', 'text:ruby-text', 'text:script']);
 
 type Place = { properties: TextProperties; link?: OdfLink };
 
-// `work` is charged for each element and each character before it is read, a space a text:s asks for too. LibreOffice
-// writes the white space of a spreadsheet's cell as it is, against the standard, so a cell's text is `kept`. `fields` is
-// what a field shows in this place by its name, such as text:page-number on a slide that draws its master's; any other
-// shows the text it holds.
+// Far more than any real text:s asks for.
+const MAX_SPACES = 10_000;
+
+// LibreOffice writes the white space of a spreadsheet's cell as it is, against the standard, so a cell's text is `kept`.
+// `fields` is what a field shows in this place by its name, such as text:page-number on a slide that draws its master's;
+// any other shows the text it holds.
 export function readText(
     paragraph: XmlElement,
     styles: OdfStyles,
-    work: Budget,
     whiteSpace: 'collapsed' | 'kept' = 'collapsed',
     fields?: ReadonlyMap<string, string>,
 ): TextPiece[] {
@@ -67,12 +67,19 @@ export function readText(
     // White space at the start or after other white space draws nothing.
     let collapsing = true;
     const push = (text: string, { properties, link }: Place) => {
-        if (text) pieces.push({ kind: 'text', text, properties, link });
+        if (!text) return;
+        // Every piece in a link hands the link out again.
+        if (link) odfWork.charge(link.href.length + (link.title?.length ?? 0));
+        pieces.push({ kind: 'text', text, properties, link });
+    };
+    // Text no part of the paragraph's own holds.
+    const make = (text: string, place: Place) => {
+        odfWork.charge(text.length);
+        push(text, place);
     };
     const walk = (parent: XmlElement, place: Place) => {
-        for (const child of parent.children) {
+        for (const child of odfContent(parent)) {
             if (typeof child === 'string') {
-                work.charge(child.length);
                 if (whiteSpace === 'kept') {
                     push(child, place);
                     continue;
@@ -82,20 +89,13 @@ export function readText(
                 if (single) collapsing = single.endsWith(' ');
                 continue;
             }
-            if (!('name' in child)) continue;
-            work.charge(elementWork(child));
             const name = odfName(child) ?? '';
             if (UNREAD.has(name)) continue;
             const field = fields?.get(name);
-            if (name === 'text:s') {
-                const count = readCount(odfAttr(child, 'text:c'));
-                work.charge(count);
-                push(' '.repeat(count), place);
-            } else if (name === 'text:tab') push('\t', place);
-            else if (field !== undefined) {
-                work.charge(field.length);
-                push(field, place);
-            } else if (name === 'text:line-break') pieces.push({ kind: 'break' });
+            if (name === 'text:s') make(' '.repeat(readCount(odfAttr(child, 'text:c'), MAX_SPACES)), place);
+            else if (name === 'text:tab') push('\t', place);
+            else if (field !== undefined) make(field, place);
+            else if (name === 'text:line-break') pieces.push({ kind: 'break' });
             else if (name.startsWith('draw:') || name === 'text:note') pieces.push({ kind: 'object', element: child });
             else {
                 walkInside(child, name, place);
@@ -108,13 +108,12 @@ export function readText(
         if (name !== 'text:span' && name !== 'text:a') return walk(element, place);
         const chain = styles.chain('text', odfAttr(element, 'text:style-name'));
         if (chain.property('style:text-properties', 'text:display') === 'none') return;
-        const href = name === 'text:a' ? odfLongAttr(element, 'xlink:href') : undefined;
+        const href = name === 'text:a' ? odfAttr(element, 'xlink:href') : undefined;
         walk(element, {
             properties: { ...place.properties, ...readTextProperties(chain) },
             link: href === undefined ? place.link : { href, title: odfAttr(element, 'office:title') },
         });
     };
-    work.charge(elementWork(paragraph));
     walk(paragraph, { properties: {} });
     return pieces;
 }

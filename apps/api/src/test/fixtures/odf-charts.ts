@@ -1,10 +1,9 @@
 import { DEFAULT_CHART_SERIES_STYLE, parseChartSpec, sampleChartSpec } from '@workspace/lib/charts';
 import type { ChartPresetName, ChartSpec } from '@workspace/lib/types/chart';
-import { budget } from '../../lib/core/budget';
 import { parseXml } from '../../lib/core/xml';
 import type { ZipWriteEntry } from '../../lib/core/zip';
-import type { OdfCharts } from '../../lib/odf/odf-chart';
-import { CHART_MEDIA_TYPE, odfCharts } from '../../lib/odf/odf-chart';
+import type { ChartSource } from '../../lib/odf/odf-chart';
+import { readOdfChart } from '../../lib/odf/odf-chart';
 import { present } from '../wait-test-helpers';
 import { axesOf } from './chart-parts';
 import { XMLNS } from './odf';
@@ -14,7 +13,7 @@ import { XMLNS } from './odf';
 
 // The manifest entry that says a folder holds a chart.
 export const chartEntry = (folder = 'Object 1/') =>
-    `<manifest:file-entry manifest:full-path="${folder}" manifest:media-type="${CHART_MEDIA_TYPE}"/>`;
+    `<manifest:file-entry manifest:full-path="${folder}" manifest:media-type="application/vnd.oasis.opendocument.chart"/>`;
 
 export const manifestPart = (entries: string) => `<manifest:manifest${XMLNS}>${entries}</manifest:manifest>`;
 
@@ -23,24 +22,13 @@ export const chartFile = (content: string, folder = 'Object 1'): ZipWriteEntry =
     data: content,
 });
 
-type ReadOptions = Partial<Parameters<typeof odfCharts>[1]> & { styles?: string };
+type ReadOptions = { data?: ChartSource; styles?: string; ptPerPx?: number };
 
-// A package whose `Object 1` is a chart with this content.xml.
-export function chartPackage(
-    content: string,
-    { data = 'table', work = budget(10_000_000, 'too much work'), styles = '' }: ReadOptions = {},
-): OdfCharts {
-    const parts = new Map([
-        ['META-INF/manifest.xml', manifestPart(chartEntry())],
-        ['Object 1/content.xml', content],
-        ['Object 1/styles.xml', styles],
-    ]);
-    return odfCharts({ part: (path) => parseXml(parts.get(path) ?? '') ?? undefined }, { data, work });
-}
-
-// That chart as a box of so many points per px shows it.
-export function readObject(content: string, { ptPerPx = 0.75, ...options }: ReadOptions & { ptPerPx?: number } = {}) {
-    return present(chartPackage(content, options).read('./Object 1', ptPerPx), 'the chart');
+// The chart of an object with this content.xml, as a box of so many points per px shows it.
+export function readObject(content: string, { data = 'table', styles = '', ptPerPx = 0.75 }: ReadOptions = {}) {
+    const parsed = (xml: string) => () => parseXml(xml) ?? undefined;
+    const object = { kind: 'chart', content: parsed(content), styles: parsed(styles) } as const;
+    return present(readOdfChart(object, data, ptPerPx), 'the chart');
 }
 
 export type ChartParts = {

@@ -7,13 +7,11 @@ import { intersect, MAX_STORED_LENGTH, parseOpenFormula, storedKey } from '@work
 import { ODS_MIME } from '@workspace/lib/constants/mime';
 import type { SheetContent } from '@workspace/lib/sheets/ops';
 import { generateKeyBetween } from '@workspace/lib/vector';
-import { budget } from '../../../core/budget';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
 import { optional } from '../../../core/xml-package';
 import { lossCounter } from '../../../document/transform/protocol';
 import { odfAttr, odfChild, odfChildren } from '../../../odf/odf';
-import { odfCharts } from '../../../odf/odf-chart';
 import { openPackage } from '../../../odf/package';
 import type { OdfStyles } from '../../../odf/styles';
 import { odfStyles } from '../../../odf/styles';
@@ -22,7 +20,6 @@ import { cellsAndBands } from '../bands';
 import { readBudget } from '../batches';
 import type { ReadOptions, ReadSheets } from '../book';
 import { identifySheets, outputBudget, requireSheets } from '../book';
-import { MAX_TEXT } from '../limits';
 import { rowLines } from '../rows';
 import { readGrid } from './cells';
 import type { ObjectFrame, SheetObjects } from './drawing';
@@ -31,6 +28,9 @@ import { countCellParts, countSheetParts } from './left-out';
 import { readContent } from './package';
 import { odsLooks } from './styles';
 import { readColumns, readRowDefaults, rowsOf } from './worksheet';
+
+// The largest of 939 real files, whose content.xml is 167 MB, takes half of it. A crafted file spends it in 5 seconds.
+const MAX_ODS_WORK = 160_000_000;
 
 // OpenFormula spells a reference and a newer function's name longer than Excel does, so its text may pass Excel's limit
 // where the formula doesn't. Its key is weighed after.
@@ -42,7 +42,7 @@ const NORMAL_SIZE_PT = 10;
 export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
     try {
         const { tooLarge, invalid } = IMPORT_MESSAGES.ods;
-        const pkg = openPackage(bytes, ODS_MIME, IMPORT_MESSAGES.ods);
+        const pkg = openPackage(bytes, ODS_MIME, IMPORT_MESSAGES.ods, MAX_ODS_WORK);
         const part = pkg.zip.read('content.xml');
         if (!part) throw new ApiError(400, invalid);
         const reads = readBudget(tooLarge);
@@ -59,7 +59,6 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
         const losses = lossCounter();
         const looks = odsLooks(styles, losses.lost);
         const { charge, chargeValue } = outputBudget(tooLarge);
-        const spaces = budget(MAX_TEXT, tooLarge);
         const tables = odfChildren(spreadsheet, 'table:table').filter((table) => !isOtherFile(table));
         countSheetParts(spreadsheet, tables, losses.lost);
         const { ids, names, findSheet } = identifySheets(
@@ -85,7 +84,6 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
                 columns: columns.looks,
                 charge,
                 chargeValue,
-                spaces,
                 stored,
                 fixed,
                 onObject: (placed) => frames.push(placed),
@@ -112,8 +110,8 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
         }
         requireSheets(sheets, invalid);
         placeCharts(objects, {
-            charts: odfCharts(pkg, { data: { ranges: (name) => findSheet(name)?.id }, work: reads.elements }),
-            spend: reads.elements.spend,
+            object: pkg.object,
+            data: { ranges: (name) => findSheet(name)?.id },
             charge,
             lost: losses.lost,
         });

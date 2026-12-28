@@ -3,9 +3,8 @@
 // freeform of a PowerPoint file this way, and PowerPoint itself writes each shape as one.
 
 import { round4 } from '@workspace/lib/vector';
-import type { Budget } from '../../../core/budget';
 import type { XmlElement } from '../../../core/xml';
-import { elementWork, odfAttr, odfChildren, odfLongAttr } from '../../../odf/odf';
+import { odfAttr, odfChildren, odfWork } from '../../../odf/odf';
 import type { DrawnPath, GeometryPath, Pen, Point } from '../geometry';
 import { arcCurves, geometriesOf, inBox, subpathPen } from '../geometry';
 import { guideValues } from './guides';
@@ -46,14 +45,11 @@ export function customGeometry(
     geometry: XmlElement,
     { width, height }: Extents,
     mirrored: boolean,
-    work: Budget,
 ): GeometryPath[] | undefined {
     // LibreOffice states an arc as PowerPoint does in an attribute of its own, and the standard one leaves it out.
-    const path = odfLongAttr(geometry, 'drawooo:enhanced-path') ?? odfLongAttr(geometry, 'draw:enhanced-path') ?? '';
-    work.charge(elementWork(geometry));
+    const path = odfAttr(geometry, 'drawooo:enhanced-path') ?? odfAttr(geometry, 'draw:enhanced-path') ?? '';
     const formulas = new Map<string, string>();
     for (const equation of odfChildren(geometry, 'draw:equation')) {
-        work.charge(elementWork(equation));
         formulas.set(odfAttr(equation, 'draw:name') ?? '', odfAttr(equation, 'draw:formula') ?? '');
     }
     const own = { width: width * UNITS_PER_POINT, height: height * UNITS_PER_POINT };
@@ -61,7 +57,7 @@ export function customGeometry(
         odfAttr(geometry, 'svg:viewBox') ?? DEFAULT_VIEW_BOX,
     );
     // LibreOffice may state a size for each path, before the box's. With neither, a path draws in the shape's own.
-    const sizes = numbersOf(odfLongAttr(geometry, 'drawooo:sub-view-size'));
+    const sizes = numbersOf(odfAttr(geometry, 'drawooo:sub-view-size'));
     // A shape with a stretch point scales as its shorter side does, so its corners stay as they are and its box is
     // longer than the view box says. Only `right` and `bottom` follow, and a path's own value on that edge.
     const [stretchX, stretchY] = (['draw:path-stretchpoint-x', 'draw:path-stretchpoint-y'] as const).map((name) =>
@@ -113,7 +109,7 @@ export function customGeometry(
         const [edge, name] = edges[at % 2];
         return valueFor(token === edge ? name : token);
     };
-    return geometriesOf(pathsOf(path.match(PATH_TOKEN) ?? [], valueAt, boxedIn), work);
+    return geometriesOf(pathsOf(path.match(PATH_TOKEN) ?? [], valueAt, boxedIn), odfWork);
 }
 
 function* pathsOf(

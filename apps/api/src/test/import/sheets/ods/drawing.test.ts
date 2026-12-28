@@ -112,10 +112,4 @@ describe('a chart of an ods', () => {
         expect(charts[0]).toHaveLength(100);
         expect(losses).toEqual([]);
     });
-
-    test('that costs more than the read has left is left out, and the workbook comes in', () => {
-        const content = chartContent({ title: '<text:s text:c="2000000000"/>' });
-        const { charts, losses } = read(table(shapes(frame().repeat(3)) + row(float(1)), 'Data'), content);
-        expect([charts, losses]).toEqual([[[]], ['charts-dropped 3']]);
-    });
 });

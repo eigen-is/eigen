@@ -67,10 +67,7 @@ describe('a small file that asks for much is refused before it gets it', () => {
         expect(refusal(() => readParts({ body: table(rows) }))).toEqual(TOO_MANY);
     });
 
-    test.each([
-        ['a text repeated', row(words('x'.repeat(30_000), columnsRepeated(16_384)))],
-        ['spaces by their count', row(cell('', `<text:s text:c="${HUGE}"/>`))],
-    ])('%s', (_name, rows) => {
+    test.each([['a text repeated', row(words('x'.repeat(30_000), columnsRepeated(16_384)))]])('%s', (_name, rows) => {
         expect(refusal(() => readParts({ body: table(rows) }))[0]).toBe(413);
     });
 

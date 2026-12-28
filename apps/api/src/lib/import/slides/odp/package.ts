@@ -5,17 +5,13 @@
 import { ODP_MIME } from '@workspace/lib/constants/mime';
 import type { NewVectorElement } from '@workspace/lib/vector';
 import { MAX_SLIDE_WIDTH } from '@workspace/lib/vector';
-import type { Budget } from '../../../core/budget';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
-import { xmlTrimmedText } from '../../../core/xml';
-import type { XmlPackage } from '../../../core/xml-package';
 import { optional } from '../../../core/xml-package';
 import type { CountedWarningCode } from '../../../document/transform/protocol';
 import type { OdfName } from '../../../odf/odf';
-import { odfAttr, odfChild, odfChildren, odfName, readLength } from '../../../odf/odf';
-import type { OdfCharts } from '../../../odf/odf-chart';
-import { odfCharts } from '../../../odf/odf-chart';
+import { odfAttr, odfChild, odfChildren, odfName, odfText, readLength } from '../../../odf/odf';
+import type { OdfPackage } from '../../../odf/package';
 import { openPackage } from '../../../odf/package';
 import type { OdfStyles } from '../../../odf/styles';
 import { odfStyles } from '../../../odf/styles';
@@ -25,7 +21,7 @@ import type { SlideFit } from '../deck';
 import { MAX_SLIDES } from '../deck';
 import type { DeckSize } from '../elements';
 
-export type OdpPackage = Pick<XmlPackage, 'zip' | 'readMedia'> & {
+export type OdpPackage = Pick<OdfPackage, 'zip' | 'readMedia' | 'object'> & {
     pages: XmlElement[];
     // The styles of the pages, and those of the masters, whose automatic ones live beside them in styles.xml.
     styles: OdfStyles;
@@ -38,7 +34,6 @@ export type OdpPackage = Pick<XmlPackage, 'zip' | 'readMedia'> & {
     slide: { width: number; height: number };
     // The words of a presentation:footer-decl or a presentation:date-time-decl, by its name.
     declared(kind: OdfName, name: string | undefined): string | undefined;
-    charts: OdfCharts;
 };
 
 // What a master shows on a slide: an element read once, or a drawing whose text each slide fills in.
@@ -50,8 +45,6 @@ export type DeckWalk = Omit<SlideFit, 'page'> &
         pkg: OdpPackage;
         // The deck's width in pt, whose half points a text size snaps to.
         slideWidth: number;
-        // The read's work, as elementWork counts it for each element visited, and a unit for each character read.
-        work: Budget;
         // Each master's in order, copied onto every slide that shows it.
         decorations: Map<XmlElement, Decoration[]>;
         // A picture part as the deck keeps it, with the size it has by itself, in points; none when its bytes don't read.
@@ -61,15 +54,18 @@ export type DeckWalk = Omit<SlideFit, 'page'> &
         lost(code: CountedWarningCode, source: XmlElement): void;
     };
 
+// The largest of 326 real decks, of 180,000 drawings and formulas, takes a quarter of it.
+const MAX_ODP_WORK = 30_000_000;
+
 // LibreOffice's 4:3, 28 by 21 cm, where the file states none.
 const DEFAULT_SLIDE = { width: 793.7, height: 595.3 };
 
 // A slide's side is an inch at least, as in PowerPoint.
 const MIN_SIDE_PT = 72;
 
-export function readOdpPackage(bytes: Uint8Array, work: Budget): OdpPackage {
+export function readOdpPackage(bytes: Uint8Array): OdpPackage {
     const messages = IMPORT_MESSAGES.odp;
-    const pkg = openPackage(bytes, ODP_MIME, messages);
+    const pkg = openPackage(bytes, ODP_MIME, messages, MAX_ODP_WORK);
     const content = pkg.part('content.xml');
     const body = content && odfChild(content, 'office:body');
     const presentation = body && odfChild(body, 'office:presentation');
@@ -93,11 +89,12 @@ export function readOdpPackage(bytes: Uint8Array, work: Budget): OdpPackage {
         [
             ...odfChildren(presentation, 'presentation:footer-decl'),
             ...odfChildren(presentation, 'presentation:date-time-decl'),
-        ].map((element) => [`${odfName(element)} ${odfAttr(element, 'presentation:name')}`, xmlTrimmedText(element)]),
+        ].map((element) => [`${odfName(element)} ${odfAttr(element, 'presentation:name')}`, odfText(element).trim()]),
     );
     return {
         zip: pkg.zip,
         readMedia: pkg.readMedia,
+        object: pkg.object,
         pages,
         styles: odfStyles(content, common),
         masterStyles: common ? odfStyles(common, common) : odfStyles(content, undefined),
@@ -105,7 +102,6 @@ export function readOdpPackage(bytes: Uint8Array, work: Budget): OdpPackage {
         onHiddenLayer: (shape) => hidden.has(odfAttr(shape, 'draw:layer') ?? 'layout'),
         slide: slideSize(common, pages[0] && masterOf(pages[0])),
         declared: (kind, name) => declarations.get(`${kind} ${name}`),
-        charts: odfCharts(pkg, { data: 'table', work }),
     };
 }
 

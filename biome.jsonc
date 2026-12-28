@@ -176,6 +176,8 @@
       // OpenDocument and Office are two families of formats: what both need is neither's, so it sits in lib/core, lib/document, packages/lib or packages/formula.
       "includes": [
         "apps/api/src/lib/odf/**",
+        // The one file that calls the finders of core/xml, as it charges for them.
+        "!apps/api/src/lib/odf/odf.ts",
         "apps/api/src/lib/import/*/{odt,ods,odp}/**",
         "apps/api/src/lib/export/*/{odt,ods,odp}/**",
         "apps/api/src/lib/import/sheets/*.ts",
@@ -191,6 +193,11 @@
                   {
                     "group": ["**/ooxml/**"],
                     "message": "OpenDocument code and what the spreadsheet formats share import nothing from lib/ooxml (see ARCHITECTURE.md § Dependency direction)."
+                  },
+                  {
+                    "group": ["**/core/xml"],
+                    "importNamePattern": "xml.*",
+                    "message": "An OpenDocument reader looks into an element with the functions of lib/odf/odf.ts, which charge the read's work (see lib/odf/README.md § Safety model)."
                   },
                   // Overrides replace the root rule options wholesale — restate the suffix ban.
                   {

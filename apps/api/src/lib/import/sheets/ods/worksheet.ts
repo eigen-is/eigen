@@ -6,8 +6,7 @@ import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { LineAttrs, Span } from '@workspace/lib/sheets/ops';
 import type { XmlElement } from '../../../core/xml';
-import { xmlElements } from '../../../core/xml';
-import { odfAttr, odfName, readCount } from '../../../odf/odf';
+import { odfAttr, odfElements, odfName, readCount } from '../../../odf/odf';
 import type { GridFrame, Look, RowLine } from '../grid';
 import type { OdsContent } from './package';
 import { ROW_GROUPS } from './package';
@@ -32,7 +31,7 @@ export function readColumns(table: XmlElement, looks: OdsLooks): Columns {
     let next = 0;
     for (const column of columnsOf(table)) {
         if (next >= REFERENCE_COLUMN_COUNT) break;
-        const count = readCount(odfAttr(column, 'table:number-columns-repeated'));
+        const count = readCount(odfAttr(column, 'table:number-columns-repeated'), REFERENCE_COLUMN_COUNT);
         const span: Span = [next, Math.min(next + count, REFERENCE_COLUMN_COUNT) - 1];
         next = span[1] + 1;
         const { size } = looks.column(odfAttr(column, 'table:style-name'));
@@ -101,11 +100,11 @@ export function* rowsOf(table: XmlElement, content: OdsContent): Generator<XmlEl
 // A table's children in order, those of its groups in the group's place. One loop, since a generator inside a generator
 // costs each line the depth it stands at.
 function* ungrouped(table: XmlElement, groups: ReadonlySet<string>): Generator<XmlElement> {
-    const open = [xmlElements(table).values()];
+    const open = [odfElements(table).values()];
     for (let group = open.at(-1); group; group = open.at(-1)) {
         const { value, done } = group.next();
         if (done) open.pop();
-        else if (groups.has(odfName(value) ?? '')) open.push(xmlElements(value).values());
+        else if (groups.has(odfName(value) ?? '')) open.push(odfElements(value).values());
         else yield value;
     }
 }

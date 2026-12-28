@@ -1,6 +1,5 @@
 // What an odt paragraph is to the doc, off the styles it names: a heading and its level, how deep it is quoted, and
-// the look those roles draw by themselves, which no mark then carries. Many paragraphs name one style, so what a style
-// alone decides is worked out once.
+// the look those roles draw by themselves, which no mark then carries.
 
 import { MAX_HEADING_LEVEL } from '@workspace/lib/docs/eigendoc';
 import type { XmlElement } from '../../../core/xml';
@@ -8,7 +7,6 @@ import { nodeLook } from '../../../document/looks';
 import { odfAttr, odfName, readCount } from '../../../odf/odf';
 import type { OdfStyle, StyleChain } from '../../../odf/styles';
 import { readTextProperties } from '../../../odf/text';
-import type { Reader } from './paragraphs';
 
 // Each quote nests a node, and deep nesting overflows the transform process's stack.
 const MAX_QUOTE_DEPTH = 8;
@@ -27,20 +25,10 @@ const QUOTES = new Set([
     'intensives zitat',
 ]);
 
-// `read` with each answer kept, since every word of a small file can name one long style or link.
-export function oncePer<K, V>(read: (key: K) => V): (key: K) => V {
-    const answers = new Map<K, { value: V }>();
-    return (key) => {
-        const answer = answers.get(key) ?? { value: read(key) };
-        answers.set(key, answer);
-        return answer.value;
-    };
-}
-
 // How deep a style quotes its paragraphs and the heading it makes them, each undefined where its parent decides.
-export type StyleRole = { quote: number | undefined; level: number | 'none' | undefined };
+type StyleRole = { quote: number | undefined; level: number | 'none' | undefined };
 
-export function styleRole({ name, element }: OdfStyle): StyleRole {
+function styleRole({ name, element }: OdfStyle): StyleRole {
     const key = name.toLowerCase();
     const quotations = key.match(QUOTATIONS);
     const level = odfAttr(element, 'style:default-outline-level') ?? key.match(/^heading (\d+)$/)?.[1];
@@ -52,17 +40,16 @@ export function styleRole({ name, element }: OdfStyle): StyleRole {
 
 // An empty level says that the style is no heading, whatever its parent is.
 function heldLevel(level: string): number | 'none' {
-    return level === '' ? 'none' : Math.min(readCount(level), MAX_HEADING_LEVEL);
+    return level === '' ? 'none' : readCount(level, MAX_HEADING_LEVEL);
 }
 
 // How deep the paragraph is quoted, 0 for not at all, and the level of the heading it is. The nearest of its styles that
 // says so decides, but a heading element states its own level.
 export function paragraphRole(
-    { roleOf }: Reader,
     element: XmlElement,
     { styles }: StyleChain,
 ): { quote: number; level: number | undefined } {
-    const roles = styles.map(roleOf);
+    const roles = styles.map(styleRole);
     const level =
         odfName(element) === 'text:h'
             ? heldLevel(odfAttr(element, 'text:outline-level') ?? '1')

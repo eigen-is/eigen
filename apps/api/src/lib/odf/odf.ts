@@ -1,10 +1,13 @@
 // The vocabulary every OpenDocument file shares: its namespaces, lengths, colors and the names of its styles. A reader
 // asks an element for its name or an attribute as the standard writes them, such as text:p, whatever prefixes the file
-// itself declares. A writer declares those same prefixes on the root of each part it makes.
+// itself declares. Each answer is charged to one budget for the whole read, so no file can make a reader look without
+// end. A writer declares those same prefixes on the root of each part it makes.
 
 import { hexChannels, isHexColor } from '@workspace/lib/constants/colors';
+import type { Budget } from '../core/budget';
+import { budget } from '../core/budget';
 import type { XmlElement } from '../core/xml';
-import { parseXml, xmlAttr, xmlChild, xmlChildren } from '../core/xml';
+import { xmlChild, xmlChildren, xmlElements, xmlText } from '../core/xml';
 
 const OASIS = 'urn:oasis:names:tc:opendocument:xmlns:';
 
@@ -41,57 +44,97 @@ const PREFIX_BY_NAMESPACE: ReadonlyMap<string, string> = new Map(
     Object.entries(NAMESPACES).map(([prefix, ns]) => [ns, prefix]),
 );
 
-function resolved(name: OdfName): [ns: string, local: string] {
+// Each name the code asks for, taken apart once. None is ever a file's own.
+const resolvedNames = new Map<OdfName, { ns: string; local: string; suffix: string }>();
+
+function resolved(name: OdfName): { ns: string; local: string; suffix: string } {
+    const known = resolvedNames.get(name);
+    if (known) return known;
     const colon = name.indexOf(':');
-    return [NAMESPACE_BY_PREFIX.get(name.slice(0, colon)) ?? '', name.slice(colon + 1)];
+    const made = {
+        ns: NAMESPACE_BY_PREFIX.get(name.slice(0, colon)) ?? '',
+        local: name.slice(colon + 1),
+        suffix: name.slice(colon),
+    };
+    resolvedNames.set(name, made);
+    return made;
 }
+
+// What the read under way may still do. It is the module's, so that no reader can leave it out, and a read is
+// synchronous, so no other read charges it meanwhile.
+let left: Budget = budget(Number.POSITIVE_INFINITY, '');
+
+// For openPackage alone.
+export function startOdfWork(units: number, tooLarge: string): void {
+    left = budget(units, tooLarge);
+}
+
+// The functions below charge a unit for each child or attribute they look at and each character they hand out. A reader
+// charges by hand only what it makes more of than the file holds, such as a repeat.
+export const odfWork: Budget = {
+    charge: (units) => left.charge(units),
+    affords: (units) => left.affords(units),
+    spend: (units) => left.spend(units),
+};
+
+// No name of the standard is as long, so a file can't make one dear to look up.
+const MAX_NAME_LENGTH = 64;
 
 // The element's name as the standard writes it. One in any other namespace has none, so it matches no name.
-export function odfName(element: XmlElement): string | undefined {
-    const prefix = PREFIX_BY_NAMESPACE.get(element.ns);
-    return prefix && `${prefix}:${element.local}`;
+export function odfName({ ns, local }: XmlElement): string | undefined {
+    odfWork.charge(1);
+    const prefix = local.length <= MAX_NAME_LENGTH && PREFIX_BY_NAMESPACE.get(ns);
+    return prefix ? `${prefix}:${local}` : undefined;
 }
 
-// The most on one element of 2,559 real files is 54.
-const MAX_ATTRIBUTES = 256;
-
-// Parses a part of an OpenDocument file. A lookup goes through an element's attributes, and what a style names is looked
-// into again by all that wear it, so a part with an element of too many is refused as a damaged one is.
-export function parseOdf(data: Uint8Array): XmlElement | null {
-    return parseXml(data, { maxAttributes: MAX_ATTRIBUTES });
+export function odfAttr({ attributes, attributeNs }: XmlElement, name: OdfName): string | undefined {
+    const { ns, suffix } = resolved(name);
+    let looked = 1;
+    let value: string | undefined;
+    for (const written in attributeNs) {
+        looked++;
+        if (attributeNs[written] !== ns || !written.endsWith(suffix)) continue;
+        value = attributes[written];
+        break;
+    }
+    odfWork.charge(looked + (value?.length ?? 0));
+    return value;
 }
 
-// What an element costs a read's budget each time it is visited, where a character costs 1: the looking up of what it
-// names, and its own size.
-const VISIT = 16;
-export function elementWork({ attributes, children }: XmlElement): number {
-    let work = VISIT + children.length;
-    for (const name in attributes) work += attributes[name].length;
-    return work;
+// The text and the elements right inside, in order.
+export function odfContent(element: XmlElement): (XmlElement | string)[] {
+    const content = element.children.filter((child) => typeof child === 'string' || 'name' in child);
+    odfWork.charge(
+        content.reduce(
+            (sum, child) => sum + (typeof child === 'string' ? child.length : 0),
+            1 + element.children.length,
+        ),
+    );
+    return content;
 }
 
-// Twice the longest value in 2,591 real files but those of odfLongAttr.
-const MAX_VALUE_LENGTH = 1024;
-
-// A value past the bound reads as absent: a file of a few KB can hold one of megabytes, and a style's is read again for
-// every element that wears it.
-export function odfAttr(element: XmlElement, name: OdfName): string | undefined {
-    const value = odfLongAttr(element, name);
-    return value !== undefined && value.length <= MAX_VALUE_LENGTH ? value : undefined;
-}
-
-// For a value that is long by nature, such as a formula, a link, a text or a path. Its caller reads it once an element
-// and bounds what it does with it.
-export function odfLongAttr(element: XmlElement, name: OdfName): string | undefined {
-    return xmlAttr(element, ...resolved(name));
-}
-
-export function odfChild(element: XmlElement, name: OdfName): XmlElement | undefined {
-    return xmlChild(element, ...resolved(name));
+export function odfElements(element: XmlElement): XmlElement[] {
+    odfWork.charge(1 + element.children.length);
+    return xmlElements(element);
 }
 
 export function odfChildren(element: XmlElement, name: OdfName): XmlElement[] {
-    return xmlChildren(element, ...resolved(name));
+    const { ns, local } = resolved(name);
+    odfWork.charge(1 + element.children.length);
+    return xmlChildren(element, ns, local);
+}
+
+export function odfChild(element: XmlElement, name: OdfName): XmlElement | undefined {
+    const { ns, local } = resolved(name);
+    odfWork.charge(1 + element.children.length);
+    return xmlChild(element, ns, local);
+}
+
+// The text right inside, as written.
+export function odfText(element: XmlElement): string {
+    const text = xmlText(element);
+    odfWork.charge(1 + element.children.length + text.length);
+    return text;
 }
 
 // The xmlns declarations of a part's root, each with the space before it.
@@ -146,9 +189,10 @@ export function colorAndOpacity(color: string, opacity = 1): { color: string; op
     return { color: digits.toLowerCase(), opacity: channels.alpha * opacity };
 }
 
-// A count such as the spaces of a text:s or the columns a cell spans: one where the file says nothing it can mean.
-export function readCount(value: string | undefined): number {
-    return value !== undefined && /^\d+$/.test(value) ? Math.max(1, Number(value)) : 1;
+// A count such as the spaces of a text:s or the columns a cell spans: one where the file says nothing it can mean, and
+// `most` where it says more.
+export function readCount(value: string | undefined, most: number): number {
+    return Math.min(value !== undefined && /^\d+$/.test(value) ? Math.max(1, Number(value)) : 1, most);
 }
 
 // A style's name is an XML name, so a character of the name people see that has no place in one is written as its code

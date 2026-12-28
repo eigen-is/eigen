@@ -7,38 +7,30 @@ import { isFigureFrameNode } from '@workspace/lib/docs/eigendoc';
 import type { Budget } from '../../../core/budget';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
-import { xmlElements } from '../../../core/xml';
-import type { ZipReader } from '../../../core/zip';
 import type { LossCounter } from '../../../document/transform/protocol';
-import { odfAttr, odfName } from '../../../odf/odf';
-import type { OdfCharts } from '../../../odf/odf-chart';
-import type { OdfStyle, OdfStyles } from '../../../odf/styles';
+import { odfAttr, odfElements, odfName } from '../../../odf/odf';
+import type { OdfPackage } from '../../../odf/package';
+import type { OdfStyles } from '../../../odf/styles';
 import type { MediaFiles } from '../../media';
 import { IMPORT_MESSAGES } from '../../messages';
 import { MAX_INLINE_NODES } from '../blocks';
 import type { Block } from './assemble';
 import { assembleBlocks, placeTable, quoteBlock } from './assemble';
 import { readDrawing } from './drawings';
-import type { ListCounts, ListLevel } from './numbering';
-import { startOf } from './numbering';
+import type { ListCounts } from './numbering';
+import { readListLevel, startOf } from './numbering';
 import { readInlines } from './runs';
-import type { StyleRole } from './styles';
 import { paragraphRole, textLook } from './styles';
 import { marginOf, readTable } from './tables';
 
 export type Reader = {
-    zip: ZipReader;
+    pkg: OdfPackage;
     styles: OdfStyles;
     files: MediaFiles;
     counts: ListCounts;
-    roleOf: (style: OdfStyle) => StyleRole;
-    listLevel: (level: XmlElement | undefined) => ListLevel | undefined;
-    charts: OdfCharts;
     // The text column's width.
     columnPx: number;
-    // Charged for each element and character of the text before it is read, and for a repeated column, cell or row
-    // before it is made. A chart spends its cost, and one `spaces` can't cover is left out.
-    spaces: Budget;
+    // Charged for what a repeated column, cell or row adds to the doc, before it is made.
     repeats: Budget;
     publicOrigin: string | undefined;
     lost: LossCounter['lost'];
@@ -105,16 +97,16 @@ export function readBlocks(
         } else if (INDEXES.has(name)) {
             // Eigen reads no table of contents from an odt yet, so its entries stand as text.
             reader.lost('blocks-flattened');
-            readBlocks(reader, xmlElements(element), into, scope, around);
+            readBlocks(reader, odfElements(element), into, scope, around);
         } else if (WRAPPERS.has(name) && odfAttr(element, 'text:display') !== 'none')
-            readBlocks(reader, xmlElements(element), into, scope, around);
+            readBlocks(reader, odfElements(element), into, scope, around);
     }
 }
 
 function readParagraph(reader: Reader, element: XmlElement, into: Block[], scope: Scope): void {
     const chain = reader.styles.chain('paragraph', odfAttr(element, 'text:style-name'));
     if (chain.property('style:text-properties', 'text:display') === 'none') return;
-    const { level, quote } = paragraphRole(reader, element, chain);
+    const { level, quote } = paragraphRole(element, chain);
     const { inlines, after } = readInlines(reader, element, textLook(chain, level, quote), scope);
     if (inlines.length > MAX_INLINE_NODES) throw new ApiError(413, IMPORT_MESSAGES.odt.tooLarge);
     const shown = inlines.filter((node) => node.type !== 'text' || node.text?.trim());
@@ -155,17 +147,17 @@ function readList(reader: Reader, element: XmlElement, into: Block[], scope: Sco
         odfAttr(element, 'text:continue-list') !== undefined ||
         (around.continues && stated !== 'false');
     const opened = (style: string | undefined) => {
-        const drawn = level > MAX_LIST_LEVEL ? undefined : reader.listLevel(reader.styles.listLevel(style, level));
+        const drawn = level > MAX_LIST_LEVEL ? undefined : readListLevel(reader.styles.listLevel(style, level));
         const last = into.at(-1);
         const list = continues && last?.kind === 'list' && last.style === style && last.level === level;
         if (!list) reader.counts.open(style, level, drawn?.start ?? 1, continues);
         return { style, drawn, list: list ? last : undefined };
     };
     let { style, drawn, list } = opened(own);
-    for (const item of xmlElements(element)) {
+    for (const item of odfElements(element)) {
         const header = odfName(item) === 'text:list-header';
         if (!header && odfName(item) !== 'text:list-item') continue;
-        const children = xmlElements(item);
+        const children = odfElements(item);
         // LibreOffice writes one list for neighbours of two styles, and names the other style on its items.
         const itemStyle = odfAttr(item, 'text:style-override') ?? own;
         if (itemStyle !== style) ({ style, drawn, list } = opened(itemStyle));

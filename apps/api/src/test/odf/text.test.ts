@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import { budget } from '../../lib/core/budget';
 import { parseXml } from '../../lib/core/xml';
 import { odfChild } from '../../lib/odf/odf';
 import { odfStyles } from '../../lib/odf/styles';
@@ -13,6 +12,7 @@ import {
     textXml,
 } from '../../lib/odf/text';
 import { contentPart } from '../fixtures/odf';
+import { withOdfWork } from '../fixtures/odf-work';
 
 const textStyle = (name: string, attributes: string) =>
     `<style:style style:name="${name}" style:family="text"><style:text-properties ${attributes}/></style:style>`;
@@ -25,13 +25,13 @@ const STYLES = [
     textStyle('Hidden', 'text:display="none"'),
 ].join('');
 
-function pieces(inline: string, spaces = 1000, whiteSpace?: 'kept', fields?: ReadonlyMap<string, string>): TextPiece[] {
+function pieces(inline: string, whiteSpace?: 'kept', fields?: ReadonlyMap<string, string>): TextPiece[] {
     const root = parseXml(contentPart(`<text:p>${inline}</text:p>`, STYLES));
     const body = root && odfChild(root, 'office:body');
     const text = body && odfChild(body, 'office:text');
     const paragraph = text && odfChild(text, 'text:p');
     if (!root || !paragraph) throw new Error('no paragraph');
-    return readText(paragraph, odfStyles(root, undefined), budget(spaces, 'Too much text'), whiteSpace, fields);
+    return readText(paragraph, odfStyles(root, undefined), whiteSpace, fields);
 }
 
 test('every property of a look is read back as it was written', () => {
@@ -99,7 +99,7 @@ describe('reading text', () => {
     });
 
     test('white space a spreadsheet writes raw is kept where it is asked for', () => {
-        expect(pieces('  a \n b<text:s/> c  ', 1000, 'kept')).toMatchObject([
+        expect(pieces('  a \n b<text:s/> c  ', 'kept')).toMatchObject([
             { text: '  a \n b' },
             { text: ' ' },
             { text: ' c  ' },
@@ -110,7 +110,7 @@ describe('reading text', () => {
         const fields = new Map([['text:page-number', '7']]);
         const inline = '<text:page-number>&lt;number&gt;</text:page-number> of <text:page-count>9</text:page-count>';
         const shown = (read: TextPiece[]) => read.map((piece) => (piece.kind === 'text' ? piece.text : '#')).join('');
-        expect(shown(pieces(inline, 1000, undefined, fields))).toBe('7 of 9');
+        expect(shown(pieces(inline, undefined, fields))).toBe('7 of 9');
         expect(shown(pieces(inline))).toBe('<number> of 9');
     });
 
@@ -119,12 +119,20 @@ describe('reading text', () => {
         expect(read.map((piece) => piece.kind === 'text' && piece.link?.href)).toEqual(['https://eigen.is', undefined]);
     });
 
-    test.each(['1001', '4000000000', '9'.repeat(400)])(
-        '%s spaces past the limit are refused before they are made',
-        (count) => {
-            expect(() => pieces(`<text:s text:c="${count}"/>`)).toThrow('Too much text');
-        },
-    );
+    test.each(['20000', '4000000000', '9'.repeat(400)])('%s spaces are as many as any real text has', (count) => {
+        expect(plain(`<text:s text:c="${count}"/>`)).toBe(' '.repeat(10_000));
+    });
+
+    const link = `<text:a xlink:href="https://eigen.is/${'a'.repeat(1000)}">${'a<text:tab/>'.repeat(100)}</text:a>`;
+    const field = '<text:page-number/>'.repeat(100);
+    test.each<[string, string]>([
+        ['spaces, a few at a time', '<text:s text:c="1000"/>'.repeat(100)],
+        ['a link every word spells out', link],
+        ['a field that shows a long text', field],
+    ])('%s are charged each time they are made', (_name, inline) => {
+        const fields = new Map([['text:page-number', 'x'.repeat(1000)]]);
+        expect(() => withOdfWork(90_000, () => pieces(inline, undefined, fields))).toThrow('Too much work');
+    });
 });
 
 describe('writing text', () => {

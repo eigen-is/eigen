@@ -8,9 +8,8 @@ import { formatLanguage, formatLanguageNumbers, formatTokens, numberColor } from
 import { MAX_NUMBER_FORMAT_LENGTH } from '@workspace/lib/sheets/limits';
 import { escapeXml, escapeXmlText } from '@workspace/lib/xml';
 import type { XmlElement } from '../core/xml';
-import { xmlElements, xmlText } from '../core/xml';
 import type { OdfName } from './odf';
-import { odfAttr, odfChild, odfChildren, odfName } from './odf';
+import { odfAttr, odfChild, odfChildren, odfElements, odfName, odfText } from './odf';
 
 // The sections of numbers a code can have, by their count: what each applies to when it states no condition. The last
 // needs its condition only when a section for text follows it. One section for all numbers has LibreOffice's.
@@ -278,53 +277,40 @@ function digitsOf(shape: string, tokens: FormatToken[]): string | undefined {
     return `<number:number ${attributes.filter(Boolean).join(' ')}>${texts.join('')}</number:number>`;
 }
 
-// Gives the code of a data style, each read once. `named` finds the styles its conditions pick, which many styles may
-// share. None for a style with a part no code has, or longer than a code may be.
-export function numberFormats(
+// The code of a data style. `named` finds the styles its conditions pick. None for a style with a part no code has, or
+// longer than a code may be.
+export function numberFormat(
+    style: XmlElement,
     named: (name: string | undefined) => XmlElement | undefined,
-): (style: XmlElement) => string | undefined {
-    const sectionCodes = new Map<XmlElement, string | undefined>();
-    const codeOf = (section: XmlElement) => {
-        if (!sectionCodes.has(section)) sectionCodes.set(section, sectionCode(section));
-        return sectionCodes.get(section);
-    };
-    const styleCode = (style: XmlElement) => {
-        const picked = odfChildren(style, 'style:map').flatMap((map) => {
-            const test = odfAttr(map, 'style:condition');
-            const [, operator, value] = test?.match(MAP_CONDITION) ?? [];
-            const target = named(odfAttr(map, 'style:apply-style-name'));
-            return operator && target
-                ? [{ condition: `${operator.replace('!=', '<>')}${value}`, section: target }]
-                : [];
-        });
-        const isText = odfName(style) === 'number:text-style';
-        // A code has three sections for numbers.
-        const numbers = [...picked, ...(isText ? [] : [{ condition: '', section: style }])].slice(0, 3);
-        const defaults = CONDITIONS[numbers.length] ?? [];
-        const isDefault = numbers.every(({ condition }, index) => condition === '' || condition === defaults[index]);
-        const sections = numbers.map(({ condition, section }, index) => {
-            const read = codeOf(section);
-            // Excel writes the zero of its accounting formats, "-"??, as two digits that always show.
-            const code =
-                index === 2
-                    ? read?.replace(/-(00+)(?![.0#?])/, (_, zeros: string) => `-${'?'.repeat(zeros.length)}`)
-                    : read;
-            // The section that takes what the others leave states no condition. An empty one hides its numbers only once
-            // it is quoted.
-            const isStated = !isDefault && condition !== '' && condition !== ANY_NUMBER;
-            return isStated && code !== undefined ? `[${condition}]${code || '""'}` : code;
-        });
-        if (isText) sections.push(codeOf(style));
-        if (sections.includes(undefined)) return undefined;
-        // A style of one empty section hides the number, which an empty code would not.
-        const code = sections.join(';') || '""';
-        return code.length > MAX_NUMBER_FORMAT_LENGTH ? undefined : code;
-    };
-    const codes = new Map<XmlElement, string | undefined>();
-    return (style) => {
-        if (!codes.has(style)) codes.set(style, styleCode(style));
-        return codes.get(style);
-    };
+): string | undefined {
+    const picked = odfChildren(style, 'style:map').flatMap((map) => {
+        const test = odfAttr(map, 'style:condition');
+        const [, operator, value] = test?.match(MAP_CONDITION) ?? [];
+        const target = named(odfAttr(map, 'style:apply-style-name'));
+        return operator && target ? [{ condition: `${operator.replace('!=', '<>')}${value}`, section: target }] : [];
+    });
+    const isText = odfName(style) === 'number:text-style';
+    // A code has three sections for numbers.
+    const numbers = [...picked, ...(isText ? [] : [{ condition: '', section: style }])].slice(0, 3);
+    const defaults = CONDITIONS[numbers.length] ?? [];
+    const isDefault = numbers.every(({ condition }, index) => condition === '' || condition === defaults[index]);
+    const sections = numbers.map(({ condition, section }, index) => {
+        const read = sectionCode(section);
+        // Excel writes the zero of its accounting formats, "-"??, as two digits that always show.
+        const code =
+            index === 2
+                ? read?.replace(/-(00+)(?![.0#?])/, (_, zeros: string) => `-${'?'.repeat(zeros.length)}`)
+                : read;
+        // The section that takes what the others leave states no condition. An empty one hides its numbers only once
+        // it is quoted.
+        const isStated = !isDefault && condition !== '' && condition !== ANY_NUMBER;
+        return isStated && code !== undefined ? `[${condition}]${code || '""'}` : code;
+    });
+    if (isText) sections.push(sectionCode(style));
+    if (sections.includes(undefined)) return undefined;
+    // A style of one empty section hides the number, which an empty code would not.
+    const code = sections.join(';') || '""';
+    return code.length > MAX_NUMBER_FORMAT_LENGTH ? undefined : code;
 }
 
 const MAP_CONDITION = /^\s*value\(\)\s*(<=|>=|!=|<|>|=)\s*(-?[\d.]{1,20}(?:[eE][+-]?\d{1,3})?)\s*$/;
@@ -350,11 +336,11 @@ function sectionCode(style: XmlElement): string | undefined {
     const locale = localeOf(style);
     let code = '';
     let isElapsed = odfAttr(style, 'number:truncate-on-overflow') === 'false';
-    for (const part of xmlElements(style)) {
+    for (const part of odfElements(style)) {
         const name = odfName(part);
         if (name === 'style:text-properties' || name === 'style:map') continue;
         if (name === 'number:text') code += textCode(part, kind);
-        else if (name === 'number:fill-character') code += `*${xmlText(part).charAt(0) || ' '}`;
+        else if (name === 'number:fill-character') code += `*${odfText(part).charAt(0) || ' '}`;
         else if (name === 'number:text-content') code += '@';
         else if (name === 'number:currency-symbol') code += currencyCode(part);
         else {
@@ -419,7 +405,8 @@ function literalCode(text: string, isTime = false): string {
 }
 
 function textCode(part: XmlElement, kind: string | undefined): string {
-    const text = xmlText(part);
+    // A longer one makes no code, and quoting it costs more than reading it.
+    const text = odfText(part).slice(0, MAX_NUMBER_FORMAT_LENGTH + 1);
     const isTime = kind === 'number:date-style' || kind === 'number:time-style';
     const literal = (from: number, to: number) =>
         kind === 'number:percentage-style'
@@ -443,7 +430,7 @@ function textCode(part: XmlElement, kind: string | undefined): string {
 
 function currencyCode(part: XmlElement): string {
     // LibreOffice leaves out the symbol of the file's own language.
-    const symbol = xmlText(part).replace(/[-\]]/g, '') || '$';
+    const symbol = odfText(part).replace(/[-\]]/g, '') || '$';
     const locale = localeOf(part);
     if (!locale && /^[$€£¥]$/.test(symbol)) return symbol;
     return `[$${symbol}${locale ? `-${locale}` : ''}]`;
@@ -460,7 +447,7 @@ function digitsCode(part: XmlElement, name: string | undefined): string | undefi
     const texts = new Map<number, string>();
     for (const text of odfChildren(part, 'number:embedded-text')) {
         const position = digitCount(text, 'number:position') ?? 0;
-        texts.set(position, (texts.get(position) ?? '') + literalCode(xmlText(text)));
+        texts.set(position, (texts.get(position) ?? '') + literalCode(odfText(text)));
     }
     if (name === 'number:number' && places === undefined && least <= 1 && !isGrouped && texts.size === 0)
         return 'General';

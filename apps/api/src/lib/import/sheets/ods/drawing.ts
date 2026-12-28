@@ -6,8 +6,10 @@ import type { ChartRecord, SheetContent } from '@workspace/lib/sheets/ops';
 import { generateKeyBetween } from '@workspace/lib/vector';
 import type { XmlElement } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
-import { odfAttr, odfChild, readLength } from '../../../odf/odf';
-import type { OdfCharts } from '../../../odf/odf-chart';
+import { odfAttr, odfChild, odfWork, readLength } from '../../../odf/odf';
+import type { ChartSource } from '../../../odf/odf-chart';
+import { readOdfChart } from '../../../odf/odf-chart';
+import type { OdfPackage } from '../../../odf/package';
 import { floatingBox, linesLength } from '../floating';
 import type { GridFrame } from '../grid';
 
@@ -17,9 +19,8 @@ export type ObjectFrame = { frame: XmlElement; row: number; column: number };
 export type SheetObjects = { sheet: SheetContent; fields: GridFrame['fields']; frames: readonly ObjectFrame[] };
 
 type DrawingContext = {
-    charts: OdfCharts;
-    // The lines before a chart, charged only when the budget left covers them, else it is left out.
-    spend(count: number): boolean;
+    object: OdfPackage['object'];
+    data: ChartSource;
     // Throws past the output budget, which a chart's parts' text counts toward: enough charts refuse the workbook.
     charge(cells: number, text: number): void;
     lost: Lost;
@@ -33,16 +34,17 @@ export function placeCharts(sheets: readonly SheetObjects[], context: DrawingCon
     for (const { sheet, fields, frames } of sheets) {
         let index: string | null = null;
         for (const { frame, row, column } of frames.toSorted((a, b) => depthOf(a.frame) - depthOf(b.frame))) {
-            const object = odfChild(frame, 'draw:object');
-            const href = object && odfAttr(object, 'xlink:href');
-            if (!context.charts.isChart(href)) {
+            const link = odfChild(frame, 'draw:object');
+            const object = link && context.object(odfAttr(link, 'xlink:href'));
+            if (object?.kind !== 'chart') {
                 context.lost('objects-dropped');
                 continue;
             }
             const width = lengthOf(frame, 'svg:width');
             const height = lengthOf(frame, 'svg:height');
-            const isPlaced = width > 0 && height > 0 && context.spend(sheet.rows.length + sheet.columns.length);
-            const chart = isPlaced ? context.charts.read(href, PT_PER_PX) : undefined;
+            // The lines before each chart are gone through to place it.
+            odfWork.charge(sheet.rows.length + sheet.columns.length);
+            const chart = width > 0 && height > 0 ? readOdfChart(object, context.data, PT_PER_PX) : undefined;
             if (!chart || 'unsupported' in chart) {
                 context.lost('charts-dropped');
                 continue;

@@ -1,18 +1,19 @@
 // An OpenDocument file is a zip that names its own type, lists its files in a manifest and holds its text in
-// content.xml and its named styles in styles.xml. openPackage opens an uploaded one for a format's reader, refusing an
-// encrypted file and one of another type before it parses any content. writePackage writes the parts a format's writer
-// made, with the files every OpenDocument file carries.
+// content.xml and its named styles in styles.xml. An object in it, such as a chart, is a folder with parts of its own.
+// openPackage opens an uploaded one for a format's reader and starts the work the read may do. It refuses an encrypted
+// file and one of another type before it parses any content. writePackage writes the parts a format's writer made.
 
 import { escapeXml } from '@workspace/lib/xml';
 import { ApiError } from '../core/errors';
 import { IMAGE_MIME_BY_EXTENSION } from '../core/image-types';
 import type { XmlElement } from '../core/xml';
+import { parseXml } from '../core/xml';
 import type { XmlPackage } from '../core/xml-package';
 import { openXmlPackage, optional } from '../core/xml-package';
 import type { ZipWriteEntry } from '../core/zip';
 import { writeZip } from '../core/zip';
 import type { OdfPrefix } from './odf';
-import { namespaceDeclarations, odfAttr, odfChild, odfChildren, parseOdf } from './odf';
+import { namespaceDeclarations, odfAttr, odfChild, odfChildren, startOdfWork } from './odf';
 
 const XML_DECLARATION = '<?xml version="1.0" encoding="UTF-8"?>\n';
 
@@ -31,17 +32,34 @@ const DOCUMENT_KINDS: ReadonlyMap<string, string> = new Map([
 // Longer than any type's name.
 const MAX_MIMETYPE_BYTES = 256;
 
-// The objects a writer knows, by the type the manifest gives their folder.
+// The objects a reader or a writer knows, by the type the manifest gives their folder.
 const OBJECT_TYPES = { chart: 'application/vnd.oasis.opendocument.chart' } as const;
 
 export type ObjectKind = keyof typeof OBJECT_TYPES;
 
-// The format's words for an encrypted file, which name the application that removes the password, and for one past the
+const OBJECT_KINDS: ReadonlyMap<string | undefined, ObjectKind> = new Map([[OBJECT_TYPES.chart, 'chart']]);
+
+// An object's parts, each undefined where it is missing or damaged.
+export type OdfObject = {
+    kind: ObjectKind;
+    content(): XmlElement | undefined;
+    styles(): XmlElement | undefined;
+};
+
+export type OdfPackage = XmlPackage & {
+    // The object a draw:object links. None for one of a kind OBJECT_TYPES lacks, or outside the package. A link inside an
+    // object counts from that object, so none is followed deeper.
+    object(href: string | undefined): OdfObject | undefined;
+};
+
+// The format's words for an encrypted file, which name the application that removes the password, and for one past a
 // budget.
 type PackageMessages = { passwordProtected: string; tooLarge: string };
 
-export function openPackage(bytes: Uint8Array, mimetype: string, messages: PackageMessages): XmlPackage {
-    const pkg = openXmlPackage(bytes, parseOdf, messages.tooLarge);
+// `work` is the most the read may do, in the units odfWork counts.
+export function openPackage(bytes: Uint8Array, mimetype: string, messages: PackageMessages, work: number): OdfPackage {
+    startOdfWork(work, messages.tooLarge);
+    const pkg = openXmlPackage(bytes, parseXml, messages.tooLarge);
     const manifest = optional(() => pkg.part('META-INF/manifest.xml'));
     const entries = manifest ? odfChildren(manifest, 'manifest:file-entry') : [];
     if (
@@ -52,7 +70,20 @@ export function openPackage(bytes: Uint8Array, mimetype: string, messages: Packa
     const actual = DOCUMENT_KINDS.get(declaredType(pkg, entries)?.replace(/-template$/, '') ?? '');
     const expected = DOCUMENT_KINDS.get(mimetype);
     if (actual && actual !== expected) throw new ApiError(400, `This file is ${actual}, not ${expected}`);
-    return pkg;
+    const kinds = new Map(
+        entries.map((entry) => [
+            folderOf(odfAttr(entry, 'manifest:full-path')),
+            OBJECT_KINDS.get(odfAttr(entry, 'manifest:media-type')),
+        ]),
+    );
+    const object = (href: string | undefined): OdfObject | undefined => {
+        const folder = folderOf(href);
+        const kind = folder && kinds.get(folder);
+        if (!kind) return undefined;
+        const part = (name: string) => optional(() => pkg.part(`${folder}/${name}`));
+        return { kind, content: () => part('content.xml'), styles: () => part('styles.xml') };
+    };
+    return { ...pkg, object };
 }
 
 // The type its mimetype file gives, or the manifest where that file is missing.
@@ -68,6 +99,10 @@ function declaredType(pkg: XmlPackage, entries: XmlElement[]): string | undefine
 export function packagePath(href: string | undefined): string | undefined {
     const path = href?.replace(/^\.\//, '');
     return !path || path.startsWith('/') || path.includes(':') || path.split('/').includes('..') ? undefined : path;
+}
+
+function folderOf(href: string | undefined): string | undefined {
+    return packagePath(href)?.replace(/\/$/, '');
 }
 
 // A part's root element, such as document-content, with the prefixes its XML uses.

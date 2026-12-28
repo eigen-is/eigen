@@ -197,11 +197,4 @@ describe('charts', () => {
         expect(warnings).toEqual([]);
         expect(() => readParts({ body: p(frame(object)).repeat(600), ...parts })).toThrow('too large');
     });
-
-    test('one that costs more than the read has left leaves a line, and the doc comes in', () => {
-        const parts = chartParts(chartContent({ title: '<text:s text:c="2000000000"/>' }));
-        const { shape, warnings } = read(p(`a${frame(object)}`), parts);
-        expect(shape).toBe('p[a] p[Chart not imported]');
-        expect(warnings).toEqual([{ code: 'charts-dropped', count: 1 }]);
-    });
 });

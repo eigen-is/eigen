@@ -6,12 +6,10 @@ import { ERROR_LITERALS } from '@workspace/formula/text';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { CellContent, Rect, Scalar, Span } from '@workspace/lib/sheets/ops';
-import type { Budget } from '../../../core/budget';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
-import { xmlElements } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
-import { odfAttr, odfLongAttr, odfName, readCount } from '../../../odf/odf';
+import { odfAttr, odfElements, odfName, readCount } from '../../../odf/odf';
 import type { OdfStyles } from '../../../odf/styles';
 import { readText } from '../../../odf/text';
 import { TOO_MANY_CELLS } from '../../messages';
@@ -31,8 +29,6 @@ type GridContext = {
     // Called for each place the grid emits with the characters it writes, and with the characters of each value.
     charge(cells: number, text: number): void;
     chargeValue(text: number): void;
-    // Charged for each element and character of the text before it is read.
-    spaces: Budget;
     // The stored key of a file's formula at its cell, or none for one that can't be stored. A plain formula is no
     // array formula.
     stored(formula: string, row: number, column: number, plain: boolean): string | undefined;
@@ -55,16 +51,19 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
     let bottom = 0;
     for (const row of rows) {
         const top = bottom;
-        bottom = Math.min(top + readCount(odfAttr(row, 'table:number-rows-repeated')), REFERENCE_ROW_COUNT);
+        bottom = Math.min(
+            top + readCount(odfAttr(row, 'table:number-rows-repeated'), REFERENCE_ROW_COUNT),
+            REFERENCE_ROW_COUNT,
+        );
         if (bottom > top) addLine(lines, [top, bottom - 1], lineOf(row, looks), charge);
         empties.nextRow([top, bottom - 1]);
         const rowStyle = odfAttr(row, 'table:default-cell-style-name');
         let right = 0;
-        for (const element of xmlElements(row)) {
+        for (const element of odfElements(row)) {
             const name = odfName(element);
             if (name !== 'table:table-cell' && name !== 'table:covered-table-cell') continue;
             const left = right;
-            const repeated = readCount(odfAttr(element, 'table:number-columns-repeated'));
+            const repeated = readCount(odfAttr(element, 'table:number-columns-repeated'), REFERENCE_COLUMN_COUNT);
             right = Math.min(left + repeated, REFERENCE_COLUMN_COUNT);
             countCellParts(element, lost, (frame) => context.onObject({ frame, row: top, column: left }));
             const read = readCell(element, context);
@@ -75,8 +74,8 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
                 continue;
             }
             const spanned = {
-                rows: readCount(odfAttr(element, 'table:number-rows-spanned')),
-                columns: readCount(odfAttr(element, 'table:number-columns-spanned')),
+                rows: readCount(odfAttr(element, 'table:number-rows-spanned'), REFERENCE_ROW_COUNT),
+                columns: readCount(odfAttr(element, 'table:number-columns-spanned'), REFERENCE_COLUMN_COUNT),
             };
             if (spanned.rows > 1 || spanned.columns > 1)
                 for (let r = top; r < bottom; r += spanned.rows)
@@ -185,19 +184,19 @@ const ERRORS: ReadonlySet<string> = new Set(ERROR_LITERALS);
 // None when it holds no value, text or formula.
 function readCell(element: XmlElement, context: GridContext): ReadCell | undefined {
     if (element.children.length === 0 && Object.keys(element.attributes).length === 0) return undefined;
-    const written = odfLongAttr(element, 'table:formula');
+    const written = odfAttr(element, 'table:formula');
     const type = odfAttr(element, 'calcext:value-type') ?? odfAttr(element, 'office:value-type');
     if (written === undefined && type === undefined && element.children.length === 0) return undefined;
     // A constant error is written as a formula of nothing else, as the format has no type for one. Excel gives it 0.
     const constant = written?.slice(written.indexOf('=') + 1);
     if (constant !== undefined && ERRORS.has(constant)) return { cell: { v: constant, e: 1 } };
     if (type === 'error') {
-        const text = cellText(element, context) || odfLongAttr(element, 'office:string-value') || '';
+        const text = cellText(element, context) || odfAttr(element, 'office:string-value') || '';
         const cell: CellContent = { v: ERRORS.has(text) ? text : '#VALUE!', e: 1 };
         return { cell, ...(written !== undefined && formulaOf(element, written)) };
     }
     const { value, kind } = typedValue(element, type) ?? {
-        value: odfLongAttr(element, 'office:string-value') ?? cellText(element, context),
+        value: odfAttr(element, 'office:string-value') ?? cellText(element, context),
     };
     if (written !== undefined) return { cell: { v: value }, kind, ...formulaOf(element, written) };
     return value === '' ? undefined : { cell: { v: value }, kind };
@@ -210,8 +209,8 @@ function formulaOf(element: XmlElement, formula: string): Pick<ReadCell, 'formul
     return {
         formula,
         matrix: {
-            rows: readCount(rows),
-            columns: Math.min(readCount(columns), REFERENCE_COLUMN_COUNT),
+            rows: readCount(rows, REFERENCE_ROW_COUNT),
+            columns: readCount(columns, REFERENCE_COLUMN_COUNT),
         },
     };
 }
@@ -248,11 +247,11 @@ function durationDays(text: string): number | undefined {
 }
 
 // The paragraphs of a cell, a line each.
-function cellText(element: XmlElement, { styles, spaces }: GridContext): string {
-    const lines = xmlElements(element)
+function cellText(element: XmlElement, { styles }: GridContext): string {
+    const lines = odfElements(element)
         .filter((child) => odfName(child) === 'text:p')
         .map((paragraph) =>
-            readText(paragraph, styles, spaces, 'kept')
+            readText(paragraph, styles, 'kept')
                 .map((piece) => (piece.kind === 'text' ? piece.text : piece.kind === 'break' ? '\n' : ''))
                 .join(''),
         );

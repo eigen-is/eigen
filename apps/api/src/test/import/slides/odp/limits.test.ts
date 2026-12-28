@@ -1,13 +1,13 @@
 import { describe, expect, spyOn, test } from 'bun:test';
-import * as fonts from '@workspace/lib/constants/fonts';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import * as xml from '../../../../lib/core/xml';
+import { countOdfWork } from '../../../fixtures/odf-work';
 import type { OdpParts } from '../../../fixtures/odp';
 import { at, graphic, masterPage, p, page, readParts } from '../../../fixtures/odp';
 import { countXmlScans } from '../../../fixtures/xml-scans';
 
-// Small files that ask for much: what repeats or spreads is charged before it is done, and what many shapes share is
-// worked out once.
+// Small files that ask for much: what repeats or spreads is charged each time, and what many shapes share is worked out
+// once.
 
 const TOO_LARGE = 'This presentation is too large to import';
 const BOX = at(10, 10, 20, 20);
@@ -25,23 +25,16 @@ const pathOf = (path: string, formulas?: string[]) => {
 };
 
 describe('a file that asks for more than a deck holds is refused', () => {
-    const footers =
-        '<style:style style:name="S" style:family="drawing-page"><style:drawing-page-properties presentation:display-footer="true"/></style:style>';
-
     test.each<[string, OdpParts]>([
         ['more than 500 slides', { pages: page('').repeat(501) }],
         [
             'a master of many shapes on many slides',
             { masters: masterPage(`<draw:rect ${BOX}/>`.repeat(101)), pages: page('').repeat(200) },
         ],
-        ['many empty groups on many slides', { pages: page('<draw:g/>'.repeat(2600)).repeat(500) }],
         [
             'a number beside many empty spans, on many slides',
             numbered(words(p(`${NUMBER}${'<text:span/>'.repeat(3000)}`))),
         ],
-        ['a number beside many empty blocks', numbered(words(p(NUMBER) + '<text:x/>'.repeat(3000)))],
-        ['a number beside many comments', numbered(words(p(NUMBER) + '<!---->'.repeat(42_000)))],
-        ['a number in white space', numbered(words(p(NUMBER + ' '.repeat(42_000))))],
         [
             'a number on a long path',
             numbered(
@@ -55,42 +48,51 @@ describe('a file that asks for more than a deck holds is refused', () => {
             ),
         ],
         [
-            'a number on a shape of many modifiers',
-            numbered(custom('N', [], `draw:modifiers="${'1 '.repeat(21_000)}"`, p(NUMBER))),
-        ],
-        [
-            'a number on a shape of many formulas',
-            numbered(
-                custom(
-                    'N',
-                    Array.from({ length: 1500 }, () => '1+1+1+1+1+1'),
-                    '',
-                    p(NUMBER),
-                ),
-            ),
-        ],
-        [
-            'a long footer on many slides',
-            {
-                masters: masterPage(words(p('<presentation:footer/>'), 'presentation:class="footer"')),
-                automatic: footers,
-                pages: `<presentation:footer-decl presentation:name="f">${'a '.repeat(50_000)}</presentation:footer-decl>${page('', 'draw:style-name="S" presentation:use-footer-name="f"').repeat(201)}`,
-            },
-        ],
-        ['spaces', { shapes: words(p('<text:s text:c="2000000000"/>a')) }],
-        ['spaces, a few at a time', { shapes: words(p('<text:s text:c="1000000"/>a')).repeat(20) }],
-        [
             'a long link every word spells out',
             {
                 shapes: words(
                     p(
-                        `<text:a xlink:href="https://eigen.test/${'a'.repeat(100_000)}">${'a<text:line-break/>'.repeat(201)}</text:a>`,
+                        `<text:a xlink:href="https://eigen.test/${'a'.repeat(100_000)}">${'a<text:line-break/>'.repeat(301)}</text:a>`,
                     ),
                 ),
             },
         ],
     ])('%s', (_name, parts) => {
         expect(() => readParts(parts)).toThrow(TOO_LARGE);
+    });
+});
+
+describe('what each slide reads again is charged again', () => {
+    const master = (shapes: string) => (slides: number) => ({
+        masters: masterPage(shapes),
+        pages: page('').repeat(slides),
+    });
+    const footers =
+        '<style:style style:name="S" style:family="drawing-page"><style:drawing-page-properties presentation:display-footer="true"/></style:style>';
+    const formulas = Array.from({ length: 1500 }, () => '1+1+1+1+1+1');
+
+    test.each<[string, (slides: number) => OdpParts, number]>([
+        ['groups without a shape', (slides) => ({ pages: page('<draw:g/>'.repeat(1000)).repeat(slides) }), 1000],
+        ['the blocks beside a number', master(words(p(NUMBER) + '<text:x/>'.repeat(3000))), 3000],
+        ['the white space around a number', master(words(p(NUMBER + ' '.repeat(42_000)))), 42_000],
+        [
+            'the modifiers of a shape with a number',
+            master(custom('N', [], `draw:modifiers="${'1 '.repeat(21_000)}"`, p(NUMBER))),
+            42_000,
+        ],
+        ['the formulas of a shape with a number', master(custom('N', formulas, '', p(NUMBER))), 1500 * 11],
+        [
+            'a long footer',
+            (slides) => ({
+                masters: masterPage(words(p('<presentation:footer/>'), 'presentation:class="footer"')),
+                automatic: footers,
+                pages: `<presentation:footer-decl presentation:name="f">${'a '.repeat(20_000)}</presentation:footer-decl>${page('', 'draw:style-name="S" presentation:use-footer-name="f"').repeat(slides)}`,
+            }),
+            40_000,
+        ],
+    ])('%s', async (_name, partsOf, each) => {
+        const workOf = (slides: number) => countCalls(10_000_000, countOdfWork, () => readParts(partsOf(slides)));
+        expect((await workOf(11)) - (await workOf(1))).toBeGreaterThanOrEqual(10 * each);
     });
 });
 
@@ -172,21 +174,6 @@ describe('what many shapes share is looked up once', () => {
         };
         // Only the number is read again, however many shapes stand beside it.
         expect(await perSlide(100)).toBe(await perSlide(1));
-    });
-
-    test('a font of many families, by the text in it', async () => {
-        const automatic = `<style:style style:name="P" style:family="paragraph"><style:text-properties fo:font-family="${'a,'.repeat(500)}Inter"/></style:style>`;
-        const looked = await countCalls(
-            1,
-            (count) => {
-                count(spyOn(fonts, 'bundledFontOfStack'));
-            },
-            () => {
-                const { slides } = readParts({ automatic, shapes: words(p('a', 'text:style-name="P"').repeat(50)) });
-                expect(slides[0].elements).toMatchObject([{ fontFamily: 'Inter' }]);
-            },
-        );
-        expect(looked).toBe(1);
     });
 });
 

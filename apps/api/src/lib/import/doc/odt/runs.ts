@@ -5,8 +5,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { JSONContent } from '@tiptap/core';
 import type { XmlElement } from '../../../core/xml';
-import { xmlElements } from '../../../core/xml';
-import { odfChild, odfName } from '../../../odf/odf';
+import { odfChild, odfElements, odfName } from '../../../odf/odf';
 import type { OdfLink, TextProperties } from '../../../odf/text';
 import { readText } from '../../../odf/text';
 import type { Link } from '../links';
@@ -16,7 +15,6 @@ import { readDrawing } from './drawings';
 import type { Reader, Scope } from './paragraphs';
 import { readBlocks, scopeInside } from './paragraphs';
 import type { TextLook } from './styles';
-import { oncePer } from './styles';
 
 export function readInlines(
     reader: Reader,
@@ -27,17 +25,16 @@ export function readInlines(
     const inlines: JSONContent[] = [];
     const after: Block[] = [];
     // A link to a place in the document links nowhere, as Eigen holds no bookmarks.
-    const targetOf = oncePer(({ href, title }: OdfLink) =>
-        href.startsWith('#') ? undefined : linkTo(href, title, reader.publicOrigin),
-    );
-    for (const piece of readText(paragraph, reader.styles, reader.spaces)) {
+    const targetOf = ({ href, title }: OdfLink) =>
+        href.startsWith('#') ? undefined : linkTo(href, title, reader.publicOrigin);
+    for (const piece of readText(paragraph, reader.styles)) {
         if (piece.kind === 'break') inlines.push({ type: 'hardBreak' });
         else if (piece.kind === 'object') {
             if (odfName(piece.element) === 'text:note') {
                 // Eigen reads no footnotes from an odt yet, so a note's text stands after its paragraph.
                 reader.lost('blocks-flattened');
                 const body = odfChild(piece.element, 'text:note-body');
-                if (body) readBlocks(reader, xmlElements(body), after, scopeInside(scope));
+                if (body) readBlocks(reader, odfElements(body), after, scopeInside(scope));
             } else readDrawing(reader, piece.element, inlines, after, scope);
         } else {
             const marks = marksOf(piece.properties, piece.link && targetOf(piece.link), look);

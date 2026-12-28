@@ -6,11 +6,10 @@ import type { JSONContent } from '@tiptap/core';
 import { ptToPx, twipsToPt } from '@workspace/lib/docs/eigendoc';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
-import { xmlElements } from '../../../core/xml';
 import { TABLE_CELL_PADDING } from '../../../document/looks';
-import { odfAttr, odfName, readCount, readLength } from '../../../odf/odf';
+import { odfAttr, odfElements, odfName, readCount, readLength } from '../../../odf/odf';
 import { IMPORT_MESSAGES } from '../../messages';
-import { SLOTS_PER_UNIT, sizeOf } from '../blocks';
+import { MAX_DOC_WEIGHT, SLOTS_PER_UNIT, sizeOf } from '../blocks';
 import { columnWidths, fillerCell, fittedColumns, MAX_MERGED_ROWS } from '../table-grid';
 import type { Reader, Scope } from './paragraphs';
 import { readFlow, scopeInside } from './paragraphs';
@@ -33,7 +32,7 @@ export function readTable(reader: Reader, table: XmlElement, scope: Scope): JSON
     const { columns, rows } = partsOf(table);
     if (scope.tables >= MAX_TABLE_DEPTH)
         return rows.flatMap(({ row }) =>
-            xmlElements(row).flatMap((cell) => readFlow(reader, xmlElements(cell), scopeInside(scope))),
+            odfElements(row).flatMap((cell) => readFlow(reader, odfElements(cell), scopeInside(scope))),
         );
     const widths = columns.flatMap((column) => {
         const style = reader.styles.chain('table-column', odfAttr(column, 'table:style-name'));
@@ -62,7 +61,7 @@ function repeated<T>(
     value: T,
     held: number,
 ): T[] {
-    const count = readCount(odfAttr(element, name));
+    const count = readCount(odfAttr(element, name), MAX_DOC_WEIGHT);
     reader.repeats.charge((count - 1) * (1 + held));
     return Array<T>(count).fill(value);
 }
@@ -77,7 +76,7 @@ function partsOf(table: XmlElement): { columns: XmlElement[]; rows: { row: XmlEl
     const columns: XmlElement[] = [];
     const rows: { row: XmlElement; header: boolean }[] = [];
     const walk = (parent: XmlElement, header: boolean) => {
-        for (const child of xmlElements(parent)) {
+        for (const child of odfElements(parent)) {
             const name = odfName(child) ?? '';
             if (name === 'table:table-column') columns.push(child);
             else if (name === 'table:table-row') rows.push({ row: child, header });
@@ -91,15 +90,15 @@ function partsOf(table: XmlElement): { columns: XmlElement[]; rows: { row: XmlEl
 
 function readRow(reader: Reader, row: XmlElement, header: boolean, columnPx: number[], scope: Scope): Row {
     const cells: Row = [];
-    for (const element of xmlElements(row)) {
+    for (const element of odfElements(row)) {
         const covered = odfName(element) === 'table:covered-table-cell';
         if (!covered && odfName(element) !== 'table:table-cell') continue;
-        const colspan = readCount(odfAttr(element, 'table:number-columns-spanned'));
+        const colspan = readCount(odfAttr(element, 'table:number-columns-spanned'), MAX_COLUMNS);
         const widths = columnWidths(columnPx, cells.length, colspan);
         const room = widths && widths.reduce((sum, width) => sum + width, 0) - CELL_PADDING_PX;
         const content = covered
             ? []
-            : readFlow(reader, xmlElements(element), {
+            : readFlow(reader, odfElements(element), {
                   ...scopeInside(scope),
                   tables: scope.tables + 1,
                   room: room ?? scope.room,
@@ -109,7 +108,7 @@ function readRow(reader: Reader, row: XmlElement, header: boolean, columnPx: num
             : {
                   type: header || isMarkedHeader(reader, element) ? 'tableHeader' : 'tableCell',
                   colspan,
-                  rowspan: readCount(odfAttr(element, 'table:number-rows-spanned')),
+                  rowspan: readCount(odfAttr(element, 'table:number-rows-spanned'), MAX_DOC_WEIGHT),
                   content,
               };
         const name = 'table:number-columns-repeated';
@@ -122,7 +121,7 @@ const CELL_PADDING_PX = ptToPx(twipsToPt(2 * TABLE_CELL_PADDING.horizontal));
 
 // LibreOffice's style for a header cell, by which the writer marks one in a row that also holds a body cell.
 function isMarkedHeader(reader: Reader, cell: XmlElement): boolean {
-    return xmlElements(cell).some(
+    return odfElements(cell).some(
         (child) =>
             odfName(child) === 'text:p' &&
             reader.styles

@@ -1,16 +1,12 @@
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
-import { countCalls } from '@workspace/lib/test/count-calls';
 import { ApiError } from '../../../../lib/core/errors';
 import { writeZip } from '../../../../lib/core/zip';
 import * as blocks from '../../../../lib/import/doc/blocks';
-import * as links from '../../../../lib/import/doc/links';
 import { readOdt } from '../../../../lib/import/doc/odt/from-odt';
-import * as styles from '../../../../lib/import/doc/odt/styles';
 import * as tableGrid from '../../../../lib/import/doc/table-grid';
 import type { OdtParts } from '../../../fixtures/odf';
 import { buildOdt, contentPart, ODT_TYPE, readParts, shapeOfParts } from '../../../fixtures/odf';
-import { countXmlScans } from '../../../fixtures/xml-scans';
 
 const TOO_LARGE: [number, string] = [413, 'This document is too large to import'];
 const INVALID: [number, string] = [400, 'Not a valid odt file'];
@@ -43,14 +39,11 @@ describe('a small file that asks for much is refused before it gets it', () => {
         `<table:table-cell table:number-columns-repeated="${count}"><text:p>a</text:p></table:table-cell>`;
 
     test.each([
-        ['spaces', `<text:p><text:s text:c="${HUGE}"/></text:p>`],
-        ['spaces, a few at a time', `<text:p>${'<text:s text:c="1000000"/>'.repeat(20)}</text:p>`],
         ['columns', table(row(), columns(HUGE))],
         ['columns, a table at a time', table('', columns(1000)).repeat(151)],
         ['cells', table(row('', repeatedCell(HUGE)))],
         ['cells, a row at a time', table(row('', repeatedCell(1000)).repeat(60))],
         ['rows', table(repeatedRow(40_000))],
-        ['rows that hold no cell', table(repeatedRow(200_000, ''))],
         ['rows that hold no cell, a table at a time', table(repeatedRow(1000, '')).repeat(151)],
         ['wide rows of one cell each', table(repeatedRow(20_000), columns(1000))],
     ])('%s', (_name, body) => {
@@ -81,40 +74,6 @@ describe('a small file that asks for much is refused before it gets it', () => {
         const wide = `<table:table-cell table:number-columns-spanned="${HUGE}" table:number-rows-spanned="${HUGE}"><text:p>a</text:p></table:table-cell>`;
         const shape = shapeOfParts({ body: table(row('', wide) + row('', cell + cell)) });
         expect(shape).toBe('table[tr[td2x1[p[a] p[a] p[a]]]]');
-    });
-});
-
-// Each file names one costly thing from many places. Working it out at each of them would take minutes.
-describe('what many places name is worked out once', () => {
-    test('what a style makes of its paragraphs', () => {
-        const style = (name: string, parent: string) =>
-            `<style:style style:name="${name}" style:family="paragraph" style:parent-style-name="${parent}"/>`;
-        const parents = Array.from({ length: 20 }, (_, index) => style(`S${index}`, `S${index + 1}`));
-        const names = Array.from({ length: 100 }, (_, index) => `P${index}`);
-        const automatic = names.map((name) => style(name, 'S0')).join('');
-        const body = names.map((name) => `<text:p text:style-name="${name}">a</text:p>`).join('');
-        const asked = spyOn(styles, 'styleRole');
-        readParts({ automatic, common: parents.join(''), body });
-        expect(asked).toHaveBeenCalledTimes(parents.length + names.length);
-        asked.mockRestore();
-    });
-
-    test('a level of a list style', async () => {
-        const level = `<text:list-level-style-number text:level="1" style:num-format="1">${'<style:x/>'.repeat(2000)}</text:list-level-style-number>`;
-        const lists =
-            '<text:list text:style-name="L"><text:list-item><text:p>a</text:p></text:list-item></text:list>'.repeat(
-                500,
-            );
-        const file = buildOdt({ automatic: `<text:list-style style:name="L">${level}</text:list-style>`, body: lists });
-        expect(await countCalls(50_000, countXmlScans, () => readBytes(file))).toBeGreaterThan(2000);
-    });
-
-    test('the address of a link', () => {
-        const linked = spyOn(links, 'linkTo');
-        const body = `<text:p><text:a xlink:href="https://eigen.is">${'a<text:line-break/>'.repeat(50)}</text:a></text:p>`;
-        expect(shapeOfParts({ body })).toStartWith('p[a(https://eigen.is){a}/');
-        expect(linked).toHaveBeenCalledTimes(1);
-        linked.mockRestore();
     });
 });
 

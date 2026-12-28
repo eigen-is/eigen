@@ -2,7 +2,6 @@
 // the transform process, whose slides import step writes the result as a Yjs update. Speaker notes, tables, equations,
 // gradients and animations are not read yet.
 
-import { budget } from '../../../core/budget';
 import { naturalSize } from '../../../core/image-size';
 import { lossCounter } from '../../../document/transform/protocol';
 import { importMedia } from '../../media';
@@ -15,14 +14,10 @@ import type { DeckWalk } from './package';
 import { readOdpPackage } from './package';
 import { readSlide } from './shapes';
 
-// The largest real deck, of 180,000 drawings and formulas, takes two fifths of it.
-const MAX_ODP_WORK = 20_000_000;
-
 export function readOdp(bytes: Uint8Array, options: DeckOptions): ReadDeck {
     try {
         const messages = IMPORT_MESSAGES.odp;
-        const work = budget(MAX_ODP_WORK, messages.tooLarge);
-        const pkg = readOdpPackage(bytes, work);
+        const pkg = readOdpPackage(bytes);
         const { page, ...fit } = fitSlide(pkg.slide.width, pkg.slide.height, 1, options.deck);
         const files = importMedia('odp', pkg.readMedia, options.maxMediaBytes, LAST_MARK.quarterTurn);
         const losses = lossCounter();
@@ -32,7 +27,6 @@ export function readOdp(bytes: Uint8Array, options: DeckOptions): ReadDeck {
             ...fit,
             ...deckSize(messages.tooLarge),
             slideWidth: page.slideWidth,
-            work,
             decorations: new Map(),
             picture: (part) => {
                 const name = files.name(part);
