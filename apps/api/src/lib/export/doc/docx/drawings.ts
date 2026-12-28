@@ -24,7 +24,7 @@ import { blipXml, cropXml, xfrmAttributes } from '../../../ooxml/drawingml';
 import { EMU_PER_PX, PIC_NS, pxToEmu } from '../../../ooxml/ooxml';
 import { chartGraphicXml } from '../../../ooxml/ooxml-chart-writer';
 import { BORDER_SIDES, EMU_PER_TWIP, TWIPS_PER_PX } from '../../../ooxml/wordml';
-import type { OfficeImage } from '../../export-image';
+import type { PackageImage } from '../../export-image';
 import { addOfficeChart } from '../../office-chart';
 import { figureMediaKey } from '../pasted-media';
 import { useFace } from './fonts';
@@ -36,7 +36,7 @@ import { TABLE_BORDER_SIDES } from './tables';
 
 // One image file per media name, and one relationship per part that shows it; an SVG's PNG is its blip, the SVG its
 // extension.
-type Image = OfficeImage & { kind: 'picture'; width: number; height: number; rId: string; svgRId?: string };
+type Image = PackageImage & { kind: 'picture'; width: number; height: number; rId: string; svgRId?: string };
 
 // A chart part of its own per chart node, related from the part that shows it.
 type WordChart = { kind: 'chart'; width: number; height: number; rId: string; alt: string };

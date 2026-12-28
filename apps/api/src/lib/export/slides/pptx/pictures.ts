@@ -6,7 +6,7 @@ import type { BackgroundFill } from '@workspace/lib/types/background';
 import type { VectorFrame, VectorImageElement } from '@workspace/lib/vector';
 import { cropPlacement, fitCrop, isBordered, parseCrop } from '@workspace/lib/vector';
 import { blipXml, cropXml, drawingShare, insetAttributes } from '../../../ooxml/drawingml';
-import type { OfficeImage } from '../../export-image';
+import type { PackageImage } from '../../export-image';
 import { lineXml } from './lines';
 import type { Slide } from './package';
 import { boxGeometry, fillXml, spXml, xfrmXml } from './shapes';
@@ -41,7 +41,7 @@ export function backgroundXml(background: BackgroundFill | null, frame: VectorFr
     return `<p:bg><p:bgPr><a:blipFill dpi="0" rotWithShape="1">${slideBlipXml(image, slide, 1)}<a:stretch><a:fillRect${insets}/></a:stretch></a:blipFill><a:effectLst/></p:bgPr></p:bg>`;
 }
 
-function slideBlipXml(image: OfficeImage, slide: Slide, opacity: number): string {
+function slideBlipXml(image: PackageImage, slide: Slide, opacity: number): string {
     const rId = slide.part.relate('image', `../media/${image.part}`);
     const svgRId = image.svgPart && slide.part.relate('image', `../media/${image.svgPart}`);
     return blipXml(rId, svgRId, opacity < 1 ? `<a:alphaModFix amt="${drawingShare(opacity)}"/>` : '');

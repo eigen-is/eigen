@@ -5,14 +5,13 @@
 import { isDateFormat, numberFormatError } from '@workspace/formula/format';
 import { isHexColor } from '@workspace/lib/constants/colors';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
-import { MAX_LINE_SIZE } from '@workspace/lib/sheets/limits';
+import { MAX_LINE_SIZE, MAX_ROW_HEIGHT_PT } from '@workspace/lib/sheets/limits';
 import type { CellAttrs, LineAttrs } from '@workspace/lib/sheets/ops';
 import type { Lost } from '../../../document/transform/protocol';
 import { numberFormats } from '../../../odf/data-styles';
 import { odfAttr, odfChildren, readLength } from '../../../odf/odf';
 import type { OdfStyle, OdfStyles, StyleChain } from '../../../odf/styles';
 import { readTextColor, readTextProperties } from '../../../odf/text';
-import { MAX_ROW_HEIGHT_PT } from '../../../ooxml/spreadsheetml';
 import type { Look, RowLine } from '../grid';
 
 // The kinds of value that show as something other than a bare number.

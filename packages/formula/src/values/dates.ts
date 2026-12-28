@@ -1,7 +1,7 @@
 // Dates as numbers: a serial is the days since 30 December 1899 in the one real calendar, negative before it,
 // which is Google's count and from 1 March 1900 on Excel's too. The time of day is the part above the whole day,
 // so -0.25 is 18:00 on the day before. Which serials are dates, and which day a serial is, is said here once:
-// FIRST_SERIAL, LAST_SERIAL and isDate, dateSerial and serialDate. Whoever reads a date, such as a date function or
+// FIRST_SERIAL, LAST_SERIAL and isDate, dateSerial, serialAt and serialDate. Whoever reads a date, such as a date function or
 // the reading of a typed one, goes through those, without the host's Date.
 
 import type { FormulaError } from './errors';
@@ -12,6 +12,7 @@ export const FIRST_SERIAL = -693593;
 export const LAST_SERIAL = 2958465;
 
 export const SECONDS_IN_DAY = 86400;
+const MS_IN_DAY = SECONDS_IN_DAY * 1000;
 
 export type CalendarDay = { readonly year: number; readonly month: number; readonly day: number };
 
@@ -35,6 +36,11 @@ export function dateSerial(year: number, month: number, day: number): number {
     const inYear = year + Math.floor((month - 1) / 12);
     const leapDay = monthIndex > 1 && isLeapYear(inYear) ? 1 : 0;
     return firstSerial(inYear) + DAYS_BEFORE_MONTH[monthIndex] + leapDay + day - 1;
+}
+
+// The serial of a moment counted as a host's clock counts it, in milliseconds since 1 January 1970.
+export function serialAt(ms: number): number {
+    return (ms + dateSerial(1970, 1, 1) * MS_IN_DAY) / MS_IN_DAY;
 }
 
 // The day a serial is. The year is found by the mean length of one, which names the right year or the one before.

@@ -4,6 +4,7 @@
 // every reader refuses one edit.
 
 import { MOST_TEXT } from '@workspace/formula/text';
+import { ptToPx } from '../docs/eigendoc/page';
 import type { RefusalKey } from './refusal';
 
 // Slots count each column's length, never its capacity.
@@ -22,12 +23,15 @@ export const MAX_ORDER_KEY = 64;
 export const MAX_BATCH_JSON = 16 * 1024 * 1024;
 export const MAX_TEXT_LENGTH = 131_072;
 export const MAX_SHORT_TEXT = 256;
+// The longest number format a file brings in or takes, as Excel bounds it.
+export const MAX_NUMBER_FORMAT_LENGTH = 255;
 // The options of one drop-down list and the help text of a validation rule.
 export const MAX_LIST_OPTIONS = 1_000;
 export const MAX_HELP_TEXT = 1_000;
 
-// The tallest row and the widest column a person sets, in pixels, as Excel bounds them.
-export const MAX_LINE_SIZE = { row: 545, column: 2038 } as const;
+// The tallest row in points, and the tallest row and the widest column a person sets in pixels, as Excel bounds them.
+export const MAX_ROW_HEIGHT_PT = 409;
+export const MAX_LINE_SIZE = { row: Math.round(ptToPx(MAX_ROW_HEIGHT_PT)), column: 2038 } as const;
 // Records of one type on one sheet.
 export const MAX_RECORDS_PER_TYPE = 100_000;
 // Rich-text runs in one cell.

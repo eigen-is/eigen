@@ -20,8 +20,8 @@ import {
     SLIDE_MASTER_TYPE,
     SLIDE_TYPE,
 } from '../../../ooxml/presentationml';
-import type { OfficeMedia } from '../../export-image';
-import { OFFICE_IMAGE_CONTENT_TYPES, officeImages } from '../../export-image';
+import type { PackageMedia } from '../../export-image';
+import { OFFICE_IMAGE_CONTENT_TYPES, packageImages } from '../../export-image';
 import { officeChartContentTypes, officeCharts } from '../../office-chart';
 import type { Deck } from './package';
 import { LAYOUT_XML, MASTER_XML, NAMESPACES, slideXml } from './package';
@@ -31,7 +31,7 @@ import { LAYOUT_XML, MASTER_XML, NAMESPACES, slideXml } from './package';
 // its PNG).
 export function writePptx(
     scene: VectorScene,
-    { title, media, lost }: { title: string; media: OfficeMedia[]; lost: LossCounter['lost'] },
+    { title, media, lost }: { title: string; media: PackageMedia[]; lost: LossCounter['lost'] },
 ): Uint8Array {
     if (scene.frames.length === 0) throw new ApiError(400, 'The deck is empty');
     // The deck's own physical size: its width, and its slide size's height at the deck's pt per px.
@@ -42,7 +42,7 @@ export function writePptx(
     const deck: Deck = {
         scale: slidePxToPt(1, slideWidth) * EMU_PER_POINT,
         slideWidth,
-        images: officeImages(media, 'ppt/media'),
+        images: packageImages(media, 'ppt/media'),
         charts: officeCharts('ppt'),
         byId: new Map(scene.elements.map((el) => [el.id, el])),
         lost,

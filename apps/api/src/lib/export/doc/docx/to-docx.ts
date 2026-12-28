@@ -12,8 +12,8 @@ import type { LossCounter } from '../../../document/transform/protocol';
 import type { PackagePart } from '../../../ooxml/opc';
 import { partRelationships, relationshipsXml, relsPathOf, writePackage } from '../../../ooxml/opc';
 import { NOTE_SEPARATORS, WML } from '../../../ooxml/wordml';
-import type { OfficeMedia } from '../../export-image';
-import { OFFICE_IMAGE_CONTENT_TYPES, officeImages } from '../../export-image';
+import type { PackageMedia } from '../../export-image';
+import { OFFICE_IMAGE_CONTENT_TYPES, packageImages } from '../../export-image';
 import { officeChartContentTypes, officeCharts } from '../../office-chart';
 import type { FontSlot } from './fonts';
 import { embeddedFonts, fontTableXml } from './fonts';
@@ -37,7 +37,7 @@ export function writeDocx(
         media,
         publicOrigin,
         lost,
-    }: { title: string; media: OfficeMedia[]; publicOrigin?: string; lost: LossCounter['lost'] },
+    }: { title: string; media: PackageMedia[]; publicOrigin?: string; lost: LossCounter['lost'] },
 ): Uint8Array {
     const page = pageTwips(setup);
     const column = pageColumnWidth(page);
@@ -53,7 +53,7 @@ export function writeDocx(
         checkboxes: false,
         languages: new Set(),
         highlight: codeHighlighter(),
-        images: officeImages(media, 'word/media'),
+        images: packageImages(media, 'word/media'),
         charts: officeCharts('word'),
         lastDrawingId: 0,
         footnotes: [],

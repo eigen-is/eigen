@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { parseStored, printA1, storedText } from '@workspace/formula/text';
 import type { CellLink } from '@workspace/lib/sheets';
 import { REFERENCE_COLUMN_COUNT } from '@workspace/lib/sheets';
+import { MAX_ROW_HEIGHT_PT } from '@workspace/lib/sheets/limits';
 import type { Span } from '@workspace/lib/sheets/ops';
 import { readBudget } from '../../../../lib/import/sheets/batches';
 import { cellKey } from '../../../../lib/import/sheets/grid';
@@ -10,7 +11,6 @@ import { readInBatches } from '../../../../lib/import/sheets/xlsx/package';
 import { readSharedStrings } from '../../../../lib/import/sheets/xlsx/strings';
 import { readLooks } from '../../../../lib/import/sheets/xlsx/styles';
 import { parseOoxml } from '../../../../lib/ooxml/ooxml';
-import { MAX_ROW_HEIGHT_PT } from '../../../../lib/ooxml/spreadsheetml';
 import { SML, sheetXml } from '../../../fixtures/xlsx';
 
 // A worksheet's grid: each cell's value, formula and look, the row heights and hidden rows.

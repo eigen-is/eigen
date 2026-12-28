@@ -18,9 +18,9 @@ export function figureMediaKey({ mediaName, src }: FigureAttrs): string | null {
     return mediaName ?? (src && splitDataUri(src) ? src : null);
 }
 
-// Each pasted src decoded once, through the encode a media file takes for an Office file: a PNG or a JPEG at most
-// 2560 px, with no EXIF. An animated GIF draws its first frame. An SVG goes through the sanitizer the main thread's
-// media took. A src that no image decodes from is left out, so its figure draws nothing.
+// Each pasted src decoded once, through the encode a media file takes for an Office or OpenDocument file: a PNG or a
+// JPEG at most 2560 px, with no EXIF. An animated GIF draws its first frame. An SVG goes through the sanitizer the main
+// thread's media took. A src that no image decodes from is left out, so its figure draws nothing.
 export async function pastedFigureMedia(roots: JSONContent[]): Promise<ExportMedia[]> {
     const pasted = new Map<string, { mediaType: string | null; base64: string }>();
     const visit = (node: JSONContent) => {

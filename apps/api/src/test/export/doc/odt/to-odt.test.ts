@@ -10,7 +10,7 @@ import { docSchema } from '../../../../lib/document/doc-schema';
 import type { TransformWarning } from '../../../../lib/document/transform/protocol';
 import { lossCounter, toTransferableText } from '../../../../lib/document/transform/protocol';
 import { writeOdt } from '../../../../lib/export/doc/odt/to-odt';
-import type { OfficeMedia } from '../../../../lib/export/export-image';
+import type { PackageMedia } from '../../../../lib/export/export-image';
 import type { OdfName } from '../../../../lib/odf/odf';
 import { odfAttr, odfName } from '../../../../lib/odf/odf';
 import { buildAllFeaturesDocJson, buildAllFeaturesDocMedia } from '../../../fixtures/golden-documents';
@@ -27,7 +27,7 @@ type Written = {
 
 function write(
     content: JSONContent[],
-    { media = [], normal = DEFAULT_NORMAL_STYLE }: { media?: OfficeMedia[]; normal?: NormalStyle } = {},
+    { media = [], normal = DEFAULT_NORMAL_STYLE }: { media?: PackageMedia[]; normal?: NormalStyle } = {},
 ): Written {
     const { lost, warnings } = lossCounter();
     const file = writeOdt(
@@ -76,7 +76,7 @@ const figure = (attrs: JSONContent['attrs']): JSONContent => ({
     type: 'paragraph',
     content: [{ type: 'figure', attrs }],
 });
-const picture = (name: string, width = 400, height = 200): OfficeMedia => ({
+const picture = (name: string, width = 400, height = 200): PackageMedia => ({
     name,
     contentType: 'image/png',
     data: toTransferableText(name),

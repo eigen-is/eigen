@@ -30,5 +30,5 @@ export type { FormulaNode } from './text/tree';
 export { endsAt, NodeKind, RefFlag, RefKind, SheetKind } from './text/tree';
 export { storedText, typedText } from './text/typed';
 export { intersect, isLegacy, parseXlsx, xlsxTree } from './text/xlsx';
-export { dateSerial, daysInMonth, LAST_SERIAL, serialDate } from './values/dates';
+export { dateSerial, daysInMonth, LAST_SERIAL, serialAt, serialDate } from './values/dates';
 export { parseDateTime, parseNumber } from './values/parse-number';

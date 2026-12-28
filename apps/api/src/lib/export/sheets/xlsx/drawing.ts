@@ -17,7 +17,7 @@ import { chartGraphicXml } from '../../../ooxml/ooxml-chart-writer';
 import type { PackagePart } from '../../../ooxml/opc';
 import { partRelationships, relationshipsXml, relsPathOf } from '../../../ooxml/opc';
 import { DRAWING_CONTENT_TYPE } from '../../../ooxml/spreadsheetml';
-import type { OfficeImages } from '../../export-image';
+import type { PackageImages } from '../../export-image';
 import { addOfficeChart, officeCharts } from '../../office-chart';
 import { sheetAxis, trackAt } from '../cell-style';
 
@@ -30,7 +30,7 @@ type SheetDrawing = { path: string; parts: PackagePart[] };
 type DrawingContext = {
     book: Book;
     sheetName: (id: string) => string | undefined;
-    pictures: OfficeImages;
+    pictures: PackageImages;
     lost: Lost;
 };
 

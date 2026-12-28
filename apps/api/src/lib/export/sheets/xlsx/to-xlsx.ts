@@ -12,8 +12,8 @@ import { THEME_TYPE, themeXml } from '../../../ooxml/drawingml';
 import type { PackagePart } from '../../../ooxml/opc';
 import { partRelationships, relationshipsXml, relsPathOf, writePackage } from '../../../ooxml/opc';
 import { SPREADSHEETML } from '../../../ooxml/spreadsheetml';
-import type { OfficeMedia } from '../../export-image';
-import { OFFICE_IMAGE_CONTENT_TYPES, officeImages } from '../../export-image';
+import type { PackageMedia } from '../../export-image';
+import { OFFICE_IMAGE_CONTENT_TYPES, packageImages } from '../../export-image';
 import { activeTabOf, sheetNames } from '../book';
 import { CELL_METADATA_XML, holdsDynamic } from './cells';
 import { drawingOf } from './drawing';
@@ -24,7 +24,7 @@ import { worksheetPart } from './worksheet';
 
 export function writeXlsx(
     book: Book,
-    { title, media, lost }: { title: string; media: OfficeMedia[]; lost: LossCounter['lost'] },
+    { title, media, lost }: { title: string; media: PackageMedia[]; lost: LossCounter['lost'] },
 ): Uint8Array {
     const tabs = book.sheets();
     // Every text naming a sheet is written with the name the workbook writes it under: a repaired one's new name.
@@ -38,7 +38,7 @@ export function writeXlsx(
     const styles = styleRegistry(lost);
     const strings = sharedStringTable(lost);
     const parts: PackagePart[] = [];
-    const pictures = officeImages(media, 'xl/media');
+    const pictures = packageImages(media, 'xl/media');
     for (const [index, sheet] of tabs.entries()) {
         const path = `xl/worksheets/sheet${index + 1}.xml`;
         const drawing = drawingOf(sheet, index + 1, { book, sheetName, pictures, lost });

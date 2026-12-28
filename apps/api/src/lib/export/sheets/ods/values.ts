@@ -3,12 +3,19 @@
 
 import { FUNCTIONS } from '@workspace/formula';
 import { formatKind, isError } from '@workspace/formula/format';
-import { isLegacy, parseStored, printOpenFormula, xlsxTree } from '@workspace/formula/text';
+import {
+    dateSerial,
+    isLegacy,
+    LAST_SERIAL,
+    parseStored,
+    printOpenFormula,
+    serialDate,
+    xlsxTree,
+} from '@workspace/formula/text';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Sheet } from '@workspace/sheet/engine';
 import type { Lost } from '../../../document/transform/protocol';
 import { textXml } from '../../../odf/text';
-import { DAY_MS, EXCEL_EPOCH_MS } from '../../../ooxml/spreadsheetml';
 
 export type ValueContext = {
     lost: Lost;
@@ -79,14 +86,14 @@ function numberAttributes(value: number, format: string | undefined): string {
 }
 
 // LibreOffice counts in the Julian calendar before 1583, and a year past 9999 takes a fifth digit.
-const FIRST_DAY = (Date.UTC(1583, 0, 1) - EXCEL_EPOCH_MS) / DAY_MS;
-const PAST_LAST_DAY = (Date.UTC(10_000, 0, 1) - EXCEL_EPOCH_MS) / DAY_MS;
+const FIRST_DAY = dateSerial(1583, 1, 1);
 
 function isoDate(serial: number): string | undefined {
     // A time that rounds up to midnight is the next day's.
     const day = Math.floor(serial + 0.5 / MICROSECONDS);
-    if (day < FIRST_DAY || day >= PAST_LAST_DAY) return undefined;
-    const date = new Date(EXCEL_EPOCH_MS + day * DAY_MS).toISOString().slice(0, 10);
+    if (day < FIRST_DAY || day > LAST_SERIAL) return undefined;
+    const { year, month, day: dayOfMonth } = serialDate(day);
+    const date = `${year}-${twoDigits(month)}-${twoDigits(dayOfMonth)}`;
     const { hours, minutes, seconds } = clock(Math.max(serial - day, 0));
     return hours === '00' && minutes === '00' && seconds === '00' ? date : `${date}T${hours}:${minutes}:${seconds}`;
 }
@@ -96,14 +103,17 @@ const MICROSECONDS = 86_400_000_000;
 // A part of a day as digits, to the microsecond: a serial of today holds no more.
 function clock(days: number): { hours: string; minutes: string; seconds: string } {
     const count = Math.round(days * MICROSECONDS);
-    const two = (value: number) => String(value).padStart(2, '0');
     const fraction = String(count % 1_000_000)
         .padStart(6, '0')
         .replace(/0+$/, '');
     const whole = Math.floor(count / 1_000_000);
     return {
-        hours: two(Math.floor(whole / 3600)),
-        minutes: two(Math.floor(whole / 60) % 60),
-        seconds: `${two(whole % 60)}${fraction && `.${fraction}`}`,
+        hours: twoDigits(Math.floor(whole / 3600)),
+        minutes: twoDigits(Math.floor(whole / 60) % 60),
+        seconds: `${twoDigits(whole % 60)}${fraction && `.${fraction}`}`,
     };
+}
+
+function twoDigits(value: number): string {
+    return String(value).padStart(2, '0');
 }

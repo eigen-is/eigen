@@ -3,12 +3,11 @@ import { sheetFinder } from '@workspace/formula/text';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import type { CellLink } from '@workspace/lib/sheets';
 import { REFERENCE_COLUMN_COUNT } from '@workspace/lib/sheets';
-import { MAX_LINE_SIZE } from '@workspace/lib/sheets/limits';
+import { MAX_LINE_SIZE, MAX_ROW_HEIGHT_PT } from '@workspace/lib/sheets/limits';
 import type { CountedWarningCode } from '../../../../lib/document/transform/protocol';
 import { readWorksheet } from '../../../../lib/import/sheets/xlsx/worksheet';
 import { parseOoxml } from '../../../../lib/ooxml/ooxml';
 import type { Relationship } from '../../../../lib/ooxml/opc';
-import { MAX_ROW_HEIGHT_PT } from '../../../../lib/ooxml/spreadsheetml';
 import { cellAt, formulaAt, importedSheets, lineAt } from '../../../fixtures/imported-sheets';
 import { sheetXml, xlsxFixture } from '../../../fixtures/xlsx';
 

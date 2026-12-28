@@ -6,7 +6,7 @@ import type { XmlElement } from '../../../../lib/core/xml';
 import { parseXml, xmlElements } from '../../../../lib/core/xml';
 import { openZip } from '../../../../lib/core/zip';
 import { toTransferableBuffer } from '../../../../lib/document/transform/protocol';
-import type { OfficeMedia } from '../../../../lib/export/export-image';
+import type { PackageMedia } from '../../../../lib/export/export-image';
 import type { OdfName } from '../../../../lib/odf/odf';
 import { odfAttr, odfName } from '../../../../lib/odf/odf';
 import { fileSample } from '../../../fixtures/odf-charts';
@@ -22,7 +22,7 @@ const SVG = toTransferableBuffer(new TextEncoder().encode('<svg xmlns="http://ww
 
 const parsed = (part: Uint8Array | undefined) => present(parseXml(present(part, 'the part')), 'its root');
 
-function written(elements: NewVectorElement[], media: OfficeMedia[] = []) {
+function written(elements: NewVectorElement[], media: PackageMedia[] = []) {
     const { odp, lost } = writtenDeck([elements], media);
     const zip = openZip(Buffer.from(odp));
     const content = parsed(zip.read('content.xml'));
@@ -161,7 +161,7 @@ describe('text', () => {
 });
 
 describe('a picture', () => {
-    const svg: OfficeMedia = {
+    const svg: PackageMedia = {
         name: 'a.svg',
         contentType: 'image/svg+xml',
         data: SVG,
@@ -221,7 +221,7 @@ test('a chart stands upright and opaque in a frame that draws nothing itself, an
 
 test('what a drawing holds simpler or not at all is counted, once for each element', () => {
     const gradient = serializeFill({ type: 'gradient', from: '#112233', to: '#ffffff', angle: 0, style: 'solid' });
-    const media: OfficeMedia = { name: 'a.png', contentType: 'image/png', data: PIXEL, width: 1, height: 1 };
+    const media: PackageMedia = { name: 'a.png', contentType: 'image/png', data: PIXEL, width: 1, height: 1 };
     const { content, losses } = written(
         [
             { ...AT, type: 'ellipse', fill: gradient },

@@ -8,7 +8,7 @@ import type { LossCounter } from '../../../document/transform/protocol';
 import { A_NS, P_NS, R_NS } from '../../../ooxml/ooxml';
 import type { PartRelationships, Relationship } from '../../../ooxml/opc';
 import { partRelationships } from '../../../ooxml/opc';
-import type { OfficeImages } from '../../export-image';
+import type { PackageImages } from '../../export-image';
 import type { OfficeCharts } from '../../office-chart';
 import { shownElements } from '../elements';
 import { backgroundXml } from './pictures';
@@ -29,7 +29,7 @@ export type Deck = {
     // EMU per px, and the deck's width in pt, which its text sizes convert at.
     scale: number;
     slideWidth: number;
-    images: OfficeImages;
+    images: PackageImages;
     // The charts the slides wrote, each part under ppt/charts/ and its workbook under ppt/embeddings/.
     charts: OfficeCharts;
     // The elbow router reads the shapes an arrow is bound to.

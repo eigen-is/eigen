@@ -1,5 +1,5 @@
-// The pictures an export embeds: the JPEG or PNG made from a raster source for the PDF and the Office formats, and for
-// the docx, pptx and xlsx writers the PNG an SVG falls back to and the media parts of one package.
+// The pictures an export embeds: the JPEG or PNG made from a raster source for every format but HTML, and for the
+// Office and OpenDocument writers the PNG an SVG falls back to and the picture files of one package.
 
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import { svgRootAttribute } from '../core/image-size';
@@ -10,14 +10,14 @@ import { toTransferableBuffer } from '../document/transform/protocol';
 import { THUMBNAIL_TIMEOUT_SECONDS } from '../shared/thumbnail-timeout';
 import type { ImageResult, WorkerInput } from '../shared/thumbnail-worker';
 
-// An image in a docx, pptx or xlsx: the media item, and for an SVG the PNG a reader without SVG draws. The PNG is drawn and
-// read inside the transform process, so it never crosses the boundary on ExportMedia.
-export type OfficeMedia = ExportMedia & { png?: ArrayBuffer };
+// An image in an Office or OpenDocument package: the media item, and for an SVG the PNG a reader without SVG draws. The
+// PNG is drawn and read inside the transform process, so it never crosses the boundary on ExportMedia.
+export type PackageMedia = ExportMedia & { png?: ArrayBuffer };
 
 // An exported picture's largest side: the raster made from a source, and the PNG an SVG falls back to.
 export const EXPORT_IMAGE_MAX_SIZE = 2560;
 
-// The part extension of each type encodeExportImage writes, which an Office package embeds as is.
+// The part extension of each type encodeExportImage writes, which a package embeds as is.
 const RASTER_TYPES = new Set(['image/png', 'image/jpeg']);
 const RASTER_EXTENSIONS = new Map(
     [...IMAGE_EXTENSION_BY_MIME].filter(([contentType]) => RASTER_TYPES.has(contentType)),
@@ -83,10 +83,10 @@ function sentSize({ width, height }: ImageResult): { width: number; height: numb
 
 // The PNG a reader without SVG draws, from the sanitized XML the svgBlip carries, so both draw one picture. One at a
 // time, for one decode's memory; sharp loads only for an SVG.
-export async function withSvgFallbacks(media: ExportMedia[]): Promise<OfficeMedia[]> {
+export async function withSvgFallbacks(media: ExportMedia[]): Promise<PackageMedia[]> {
     if (!media.some((item) => item.contentType === 'image/svg+xml')) return media;
     const { default: sharp } = await import('sharp');
-    const prepared: OfficeMedia[] = [];
+    const prepared: PackageMedia[] = [];
     for (const item of media) {
         if (item.contentType !== 'image/svg+xml') {
             prepared.push(item);
@@ -122,21 +122,21 @@ function cssSize(svg: Buffer, width: number, height: number): { width: number; h
     return { width: width * (x ?? y ?? 1), height: height * (y ?? x ?? 1) };
 }
 
-// An Office image's parts, named by its place among the package's images: the raster every reader draws, and an SVG's
-// own file beside its PNG.
-export type OfficeImage = { part: string; svgPart?: string; media: OfficeMedia };
+// An image's files in a package, named by its place among the package's images: the raster every reader draws, and an
+// SVG's own file beside its PNG.
+export type PackageImage = { part: string; svgPart?: string; media: PackageMedia };
 
 // The images one package embeds, by media name. The first use of a name adds its files under `folder`, numbered in that
-// order; a type Office can't embed, or an SVG without its PNG, has none.
-export type OfficeImages = {
-    media: ReadonlyMap<string, OfficeMedia>;
-    image(name: string): OfficeImage | undefined;
+// order; a type no package embeds, or an SVG without its PNG, has none.
+export type PackageImages = {
+    media: ReadonlyMap<string, PackageMedia>;
+    image(name: string): PackageImage | undefined;
     files: ZipWriteEntry[];
 };
 
-export function officeImages(media: OfficeMedia[], folder: string): OfficeImages {
+export function packageImages(media: PackageMedia[], folder: string): PackageImages {
     const byName = new Map(media.map((item) => [item.name, item]));
-    const images = new Map<string, OfficeImage>();
+    const images = new Map<string, PackageImage>();
     const files: ZipWriteEntry[] = [];
     return {
         media: byName,
@@ -150,7 +150,7 @@ export function officeImages(media: OfficeMedia[], folder: string): OfficeImages
             const extension = svg ? 'png' : item && RASTER_EXTENSIONS.get(item.contentType);
             if (!item || !raster || !extension) return undefined;
             const n = images.size + 1;
-            const image: OfficeImage = {
+            const image: PackageImage = {
                 part: `image${n}.${extension}`,
                 ...(svg && { svgPart: `image${n}.svg` }),
                 media: item,

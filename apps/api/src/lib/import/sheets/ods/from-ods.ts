@@ -3,7 +3,7 @@
 
 import { FUNCTIONS, staysFixed } from '@workspace/formula';
 import type { SheetFinder } from '@workspace/formula/text';
-import { intersect, parseOpenFormula, storedKey } from '@workspace/formula/text';
+import { intersect, MAX_STORED_LENGTH, parseOpenFormula, storedKey } from '@workspace/formula/text';
 import { ODS_MIME } from '@workspace/lib/constants/mime';
 import type { SheetContent } from '@workspace/lib/sheets/ops';
 import { generateKeyBetween } from '@workspace/lib/vector';
@@ -17,7 +17,6 @@ import { odfCharts } from '../../../odf/odf-chart';
 import { openPackage } from '../../../odf/package';
 import type { OdfStyles } from '../../../odf/styles';
 import { odfStyles } from '../../../odf/styles';
-import { MAX_FORMULA_LENGTH } from '../../../ooxml/spreadsheetml';
 import { IMPORT_MESSAGES, importError } from '../../messages';
 import { cellsAndBands } from '../bands';
 import { readBudget } from '../batches';
@@ -35,7 +34,7 @@ import { readColumns, readRowDefaults, rowsOf } from './worksheet';
 
 // OpenFormula spells a reference and a newer function's name longer than Excel does, so its text may pass Excel's limit
 // where the formula doesn't. Its key is weighed after.
-const MAX_OPEN_FORMULA_LENGTH = 4 * MAX_FORMULA_LENGTH;
+const MAX_OPEN_FORMULA_LENGTH = 4 * MAX_STORED_LENGTH;
 
 // The size a cell without one of its own shows its text in.
 const NORMAL_SIZE_PT = 10;

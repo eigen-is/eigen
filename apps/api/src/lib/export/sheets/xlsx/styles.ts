@@ -11,6 +11,7 @@ import {
     SHEET_DEFAULT_FONT,
     SHEET_DEFAULT_FONT_SIZE,
 } from '@workspace/lib/sheets';
+import { MAX_NUMBER_FORMAT_LENGTH } from '@workspace/lib/sheets/limits';
 import type { CellAttrs, RunStyle } from '@workspace/lib/sheets/ops';
 import { escapeXml } from '@workspace/lib/xml';
 import { cssColorToHex } from '../../../document/colors';
@@ -20,7 +21,6 @@ import {
     BUILTIN_NUMBER_FORMATS,
     FONT_FAMILY_NUMBER,
     MAX_CELL_FORMATS,
-    MAX_NUMBER_FORMAT_LENGTH,
     NUMBER_FORMAT_LITERAL,
 } from '../../../ooxml/spreadsheetml';
 import { HORIZONTAL_ALIGN, isNumericRotation, VERTICAL_ALIGN } from '../cell-style';

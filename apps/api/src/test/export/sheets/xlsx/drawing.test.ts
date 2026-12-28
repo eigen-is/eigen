@@ -16,8 +16,8 @@ import { hasXmlName, xmlElements, xmlTrimmedText } from '../../../../lib/core/xm
 import { MAX_DECOMPRESSED_BYTES, openZip } from '../../../../lib/core/zip';
 import type { CountedWarningCode, TransformWarning } from '../../../../lib/document/transform/protocol';
 import { toTransferableBuffer, toTransferableText } from '../../../../lib/document/transform/protocol';
-import type { OfficeImages, OfficeMedia } from '../../../../lib/export/export-image';
-import { officeImages } from '../../../../lib/export/export-image';
+import type { PackageImages, PackageMedia } from '../../../../lib/export/export-image';
+import { packageImages } from '../../../../lib/export/export-image';
 import { drawingOf } from '../../../../lib/export/sheets/xlsx/drawing';
 import { readXlsx } from '../../../../lib/import/sheets/xlsx/from-xlsx';
 import { A_NS, EMU_PER_PX, parseOoxml, XDR_NS } from '../../../../lib/ooxml/ooxml';
@@ -101,7 +101,7 @@ const pictured = (images: SheetImage[]): SheetSpec => ({
 function drawingIn(
     specs: SheetSpec[],
     number: number,
-    pictures: OfficeImages,
+    pictures: PackageImages,
     lost: (code: CountedWarningCode) => void,
 ) {
     const book = bookOf(...specs);
@@ -161,18 +161,18 @@ const boxOf = ({ x, y, width, height }: { x: number; y: number; width: number; h
     height,
 });
 
-function noPictures(): OfficeImages {
-    return officeImages([], 'xl/media');
+function noPictures(): PackageImages {
+    return packageImages([], 'xl/media');
 }
 
-const PNG: OfficeMedia = {
+const PNG: PackageMedia = {
     name: 'photo.png',
     contentType: 'image/png',
     data: toTransferableBuffer(PIXEL_PNG),
     width: 1,
     height: 1,
 };
-const SVG: OfficeMedia = {
+const SVG: PackageMedia = {
     name: 'drawing.svg',
     contentType: 'image/svg+xml',
     data: toTransferableText('<svg xmlns="http://www.w3.org/2000/svg"/>'),
@@ -410,7 +410,7 @@ describe('a picture', () => {
     test('is an xdr:pic over its cells in paint order among the charts, turned as it turns, related once', () => {
         const lost: CountedWarningCode[] = [];
         const gone: SheetImage = { ...BELOW, id: 'gone', index: 'a3', mediaName: 'gone.png' };
-        const pictures = officeImages([PNG], 'xl/media');
+        const pictures = packageImages([PNG], 'xl/media');
         const sheet = summary({ images: [BELOW, ABOVE, gone] });
         const drawing = drawingIn([sheet, MY_DATA_SPEC], 1, pictures, (code) => lost.push(code));
         const root = drawing && parseOoxml(xml(drawing.parts[0]));
@@ -443,7 +443,7 @@ describe('a picture', () => {
             flipV: 1,
             angle: 30,
         };
-        const drawing = drawingIn([pictured([drawn])], 1, officeImages([SVG], 'xl/media'), () => {});
+        const drawing = drawingIn([pictured([drawn])], 1, packageImages([SVG], 'xl/media'), () => {});
         const part = drawing ? xml(drawing.parts[0]) : '';
         expect(part).toContain('</a:extLst></a:blip><a:srcRect l="21189" b="-50000"/><a:stretch>');
         expect(part).toContain('<a:xfrm rot="1800000" flipH="1" flipV="1">');
@@ -454,7 +454,7 @@ describe('a picture', () => {
         const drawing = drawingIn(
             [pictured([{ ...BELOW, angle: -0.000_001 }])],
             1,
-            officeImages([PNG], 'xl/media'),
+            packageImages([PNG], 'xl/media'),
             () => {},
         );
         const root = drawing && parseOoxml(xml(drawing.parts[0]));
@@ -466,7 +466,7 @@ describe('a picture', () => {
         const lost: CountedWarningCode[] = [];
         const drawn: SheetImage = { ...BELOW, mediaName: 'drawing.svg' };
         const webp: SheetImage = { ...BELOW, id: 'webp', index: 'a1', mediaName: 'still.webp' };
-        const pictures = officeImages([SVG, { ...PNG, name: 'still.webp', contentType: 'image/webp' }], 'xl/media');
+        const pictures = packageImages([SVG, { ...PNG, name: 'still.webp', contentType: 'image/webp' }], 'xl/media');
         const drawing = drawingIn([pictured([drawn, webp])], 2, pictures, (code) => lost.push(code));
         expect(lost).toEqual(['images-dropped']);
         expect(pictures.files.map(({ name }) => name)).toEqual(['xl/media/image1.png', 'xl/media/image1.svg']);
@@ -481,7 +481,7 @@ describe('a picture', () => {
             const drawing = drawingIn(
                 [pictured([{ ...upright, angle }])],
                 1,
-                officeImages([PNG], 'xl/media'),
+                packageImages([PNG], 'xl/media'),
                 () => {},
             );
             const root = drawing && parseOoxml(xml(drawing.parts[0]));
@@ -534,7 +534,7 @@ describe('a picture', () => {
 
     test('a sheet of pictures only has a drawing, and one whose media is all missing none', () => {
         const sheet = pictured([BELOW]);
-        expect(drawingIn([sheet], 1, officeImages([PNG], 'xl/media'), () => {})?.parts).toHaveLength(2);
+        expect(drawingIn([sheet], 1, packageImages([PNG], 'xl/media'), () => {})?.parts).toHaveLength(2);
         expect(drawingIn([sheet], 1, noPictures(), () => {})).toBeUndefined();
     });
 });

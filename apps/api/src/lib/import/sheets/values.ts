@@ -1,8 +1,8 @@
 // What a cell of a spreadsheet file holds, read the one way every format's reader reads it: a number, an ISO date as a
 // serial, the characters its value counts and whether it holds a result someone would take for an answer.
 
+import { serialAt } from '@workspace/formula/text';
 import type { CellContent } from '@workspace/lib/sheets/ops';
-import { DAY_MS, EXCEL_EPOCH_MS } from '../../ooxml/spreadsheetml';
 
 const DECIMAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 
@@ -22,7 +22,7 @@ export function isoSerial(text: string): number | undefined {
     const ms = Date.parse(`${date}T${time}Z`) + Number(second) * 1000;
     // Bun reads 30 February as 1 March.
     const exists = Number.isFinite(ms) && new Date(midnight).toISOString().startsWith(date) && Number(second) < 60;
-    return exists ? (ms - EXCEL_EPOCH_MS) / DAY_MS : undefined;
+    return exists ? serialAt(ms) : undefined;
 }
 
 // Whether a cell shows a value a reader would take for an answer: an error or an empty text already looks wrong.

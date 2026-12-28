@@ -5,10 +5,10 @@
 
 import type { FormatToken } from '@workspace/formula/format';
 import { formatLanguage, formatLanguageNumbers, formatTokens, numberColor } from '@workspace/formula/format';
+import { MAX_NUMBER_FORMAT_LENGTH } from '@workspace/lib/sheets/limits';
 import { escapeXml, escapeXmlText } from '@workspace/lib/xml';
 import type { XmlElement } from '../core/xml';
 import { xmlElements, xmlText } from '../core/xml';
-import { MAX_NUMBER_FORMAT_LENGTH } from '../ooxml/spreadsheetml';
 import type { OdfName } from './odf';
 import { odfAttr, odfChild, odfChildren, odfName } from './odf';
 
