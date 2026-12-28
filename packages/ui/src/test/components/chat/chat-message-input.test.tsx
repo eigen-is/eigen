@@ -152,6 +152,9 @@ async function mountRerenderable(props: InputProps) {
 
 const photo = new File(['pixels'], 'photo.png', { type: 'image/png' });
 const stagedText = () => document.body.textContent ?? '';
+const removeAttachment = () =>
+    act(async () => document.querySelector<HTMLButtonElement>('button[aria-label^="Remove"]')?.click());
+const refusal = () => document.querySelector('[role="alert"]')?.textContent;
 const sentTexts = (sends: { content: string }[]) => sends.map((s) => s.content);
 
 test('Escape with the @-mention list open closes the list and keeps the text, not the dialog (23)', async () => {
@@ -745,14 +748,51 @@ test('the host hears a key the lists left, with the text, before Enter sends (1,
 test('a staged file can be removed from its chip before the send (37)', async () => {
     const { sends, box, stage, cleanup } = await mountSending();
     await stage(photo);
-    const remove = [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
-        b.getAttribute('aria-label')?.startsWith('Remove'),
-    );
-    await act(async () => remove?.click());
+    await removeAttachment();
     expect(stagedText()).not.toContain('photo.png');
     await typeInBox(box, 'no file');
     await pressInBox(box, 'Enter');
     expect(sends[0].files).toBeUndefined();
+    await cleanup();
+});
+
+test.each([
+    ['/whisper ada@example.com hi', `/whisper ${ada} hi`],
+    ['/TELL ada@example.com hi', `/TELL ${ada} hi`],
+    ['/reply hi', '/reply hi'],
+])('%s with a staged file is not sent and says why, until the file is removed', async (typed, sent) => {
+    const { sends, box, stage, cleanup } = await mountSending();
+    await stage(photo);
+    await typeInBox(box, typed);
+    const shown = shownText(box);
+    expect(refusal()).toBe("A whisper can't carry files. Remove them to send it.");
+    expect(button('Send')?.disabled).toBe(true);
+    await pressInBox(box, 'Enter');
+    expect(sends).toHaveLength(0);
+    expect(shownText(box)).toBe(shown);
+    expect(stagedText()).toContain('photo.png');
+
+    await removeAttachment();
+    expect(refusal()).toBeUndefined();
+    await pressInBox(box, 'Enter');
+    expect(sends.map(({ content, files }) => ({ content, files }))).toEqual([{ content: sent, files: undefined }]);
+    await cleanup();
+});
+
+test('a whisper beside a file attached from Drive is not sent, and as a plain message it is', async () => {
+    const { sends, box, cleanup } = await mountSending({ driveAttachments: ['report.pdf'] });
+    await typeInBox(box, '/reply hi');
+    expect(refusal()).toContain("can't carry files");
+    await pressInBox(box, 'Enter');
+    expect(sends).toHaveLength(0);
+
+    await act(async () => {
+        box.commands.setContent(emptyBox);
+    });
+    await typeInBox(box, 'hi');
+    expect(refusal()).toBeUndefined();
+    await pressInBox(box, 'Enter');
+    expect(sentTexts(sends)).toEqual(['hi']);
     await cleanup();
 });
 

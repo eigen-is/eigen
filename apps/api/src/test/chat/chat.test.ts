@@ -6,6 +6,7 @@ import { chatActivityTag, chatMentionTag } from '@workspace/lib/notification/tag
 import type { ChatMessage, DrivePath } from '@workspace/lib/types';
 import { DRIVE_MIME_CHAT } from '@workspace/lib/types';
 import type { Notification } from '@workspace/lib/types/notification';
+import { SSEventType } from '@workspace/lib/types/sse';
 import { formatMention } from '@workspace/lib/validation';
 import { sql } from 'drizzle-orm';
 import { CHAT_ROOM_DB_CONFIG } from '../../lib/chat/db-config';
@@ -15,7 +16,7 @@ import { getHome } from '../../lib/home';
 import * as homeRelay from '../../lib/home/home-relay';
 import * as references from '../../lib/user/references';
 import { testRef } from '../reference-test-helpers';
-import type { TestContext, TestUser } from '../setup';
+import type { SSECollector, TestContext, TestUser } from '../setup';
 import {
     assertJson,
     authedRequest,
@@ -23,8 +24,10 @@ import {
     call,
     chatGet,
     chatPost,
+    collectSSE,
     createTestGuest,
     driveGet,
+    driveGetList,
     drivePost,
     drivePut,
     driveTrash,
@@ -111,6 +114,11 @@ describe('Chat', () => {
     function uploadTo(folderId: string, name: string, text: string): Promise<DrivePath> {
         const file = new File([text], name, { type: 'text/plain' });
         return driveUpload(alice().sessionToken, alice().id, aliceMountId, folderId, file);
+    }
+
+    async function dataDbOf(chatId: string) {
+        const { mount, path } = await (await getHome(alice().id)).drive.resolveFile(aliceMountId, chatId);
+        return { mount, dataDb: present(await mount.getChildByName(path.id, 'data.db'), "the chat's data.db") };
     }
 
     describe('Chat Creation', () => {
@@ -228,22 +236,32 @@ describe('Chat', () => {
             expect(messages.find((m) => m.id === message.id)?.content).toBe('Hello, world!');
         });
 
-        test('delete message (soft delete)', async () => {
+        async function storedIds(chatId: string): Promise<string[]> {
+            const { mount, dataDb } = await dataDbOf(chatId);
+            return mount.withDatabase(CHAT_ROOM_DB_CONFIG, dataDb.id, async ({ db }) =>
+                db
+                    .select({ id: messages.id })
+                    .from(messages)
+                    .all()
+                    .map((row) => row.id),
+            );
+        }
+
+        test('a deleted message leaves the chat and its database', async () => {
             const { chatId, message } = await chatWithMessage();
             const res = await call(alice(), 'DELETE', messageUrl(chatId, message.id));
             expect(await assertJson<{ success: boolean }>(res)).toEqual({ success: true });
-            const deleted = findOrFail(await messagesFor(alice(), chatId), (m: ChatMessage) => m.id === message.id);
-            expect(deleted.deletedAt).toBeInstanceOf(Date);
-            expect(deleted.content).toBe('');
+            expect(await messagesFor(alice(), chatId)).toEqual([]);
+            expect(await storedIds(chatId)).toEqual([]);
         });
 
-        test('an edit of a deleted message is refused and brings no text back', async () => {
+        test('an edit of a deleted message is refused and brings nothing back', async () => {
             const { chatId, message } = await chatWithMessage();
             await assertJson(await call(alice(), 'DELETE', messageUrl(chatId, message.id)));
             const res = await call(alice(), 'PATCH', messageUrl(chatId, message.id), { content: 'Back from the dead' });
             expect(res.status).toBe(404);
-            const messages = await messagesFor(alice(), chatId);
-            expect(messages.find((m) => m.id === message.id)?.content).toBe('');
+            expect(await messagesFor(alice(), chatId)).toEqual([]);
+            expect(await storedIds(chatId)).toEqual([]);
         });
 
         test('reply to message', async () => {
@@ -314,6 +332,70 @@ describe('Chat', () => {
         expect(seen).toEqual(sent);
     });
 
+    test('a page is full past the deleted messages', async () => {
+        const chatId = await newChat();
+        const sent: string[] = [];
+        for (const content of ['one', 'two', 'three', 'four', 'five', 'six']) {
+            sent.push((await postOk(alice(), chatId, { content })).id);
+        }
+        for (const i of [1, 2, 4, 5]) {
+            await assertJson(await call(alice(), 'DELETE', messageUrl(chatId, sent[i])));
+        }
+        const page = async (query: string) => {
+            const url = `${chatId}/messages?limit=2${query}`;
+            const rows = await chatGet<ChatMessage[]>(alice().sessionToken, alice().id, aliceMountId, url);
+            return rows.map((m) => m.content);
+        };
+        expect(await page('')).toEqual(['one', 'four']);
+        expect(await page(`&before=${sent[3]}`)).toEqual(['one']);
+        expect(await page(`&after=${sent[0]}`)).toEqual(['four']);
+    });
+
+    // SQLite gives the next message the rowid of a deleted newest one.
+    test('a message posted after the newest was deleted comes last, once', async () => {
+        const chatId = await newChat();
+        const first = await postOk(alice(), chatId, { content: 'first' });
+        const gone = await postOk(alice(), chatId, { content: 'gone' });
+        await assertJson(await call(alice(), 'DELETE', messageUrl(chatId, gone.id)));
+        const next = await postOk(alice(), chatId, { content: 'next' });
+        expect((await messagesFor(alice(), chatId)).map((m) => m.id)).toEqual([first.id, next.id]);
+    });
+
+    // A tab can still ask from a message someone just deleted. An empty answer would read as nothing newer, or as the
+    // start of the chat.
+    test('a page asked from a message that is gone answers 404, either way', async () => {
+        const chatId = await newChat();
+        await postOk(alice(), chatId, { content: 'one' });
+        const gone = await postOk(alice(), chatId, { content: 'two' });
+        await postOk(alice(), chatId, { content: 'three' });
+        await assertJson(await call(alice(), 'DELETE', messageUrl(chatId, gone.id)));
+        for (const id of [gone.id, 'no-such-message']) {
+            for (const side of ['before', 'after']) {
+                const url = `/chat/${alice().id}/${aliceMountId}/${chatId}/messages?${side}=${id}`;
+                expect((await call(alice(), 'GET', url)).status).toBe(404);
+            }
+        }
+    });
+
+    // Someone who only reads can be the first to open a chat after an update.
+    test('a chat from before v4 opens for a reader without its deleted messages', async () => {
+        const chatId = await newChat([{ id: ctx.bob.user.email, read: true, write: false }]);
+        const { mount, dataDb } = await dataDbOf(chatId);
+        await mount.withDatabase(CHAT_ROOM_DB_CONFIG, dataDb.id, async ({ db }) => {
+            db.run(sql`DROP TABLE messages`);
+            db.run(sql`UPDATE __schema_version SET version = 0`);
+        });
+        await mount.closeDatabase(dataDb.id, { skipFinalSnapshot: true });
+        await mount.withDatabase(V3_CONFIG, dataDb.id, async ({ db }) => {
+            db.run(sql.raw(insertV3([V3_LIVE, V3_DELETED, V3_WHISPER, V3_TIED])));
+        });
+        await mount.closeDatabase(dataDb.id, { skipFinalSnapshot: true });
+
+        const seen = await messagesFor(ctx.bob.user, chatId);
+        expect(seen.map((m) => m.id)).toEqual([V3_LIVE.id, V3_WHISPER.id, V3_TIED.id]);
+        expect(seen[0]).toMatchObject({ content: V3_LIVE.content, attachments: ['plan.pdf'] });
+    });
+
     // A message event makes an open room read only what came after its newest message, so that read masks and orders
     // exactly as the page read does, and it is no new open on the Recent page.
     describe('Reading only what came after a message', () => {
@@ -380,17 +462,29 @@ describe('Chat', () => {
             }
         });
 
-        // An empty answer would read as nothing new, so a room whose anchor is gone hears so and reloads instead.
-        test('an unknown message answers 404', async () => {
-            expect((await read(ctx.alice.user, '?after=no-such-message')).status).toBe(404);
-        });
-
         test('takes no empty id, and not both cursors at once', async () => {
             expect((await read(ctx.alice.user, '?after=')).status).toBe(422);
             expect((await read(ctx.alice.user, '?before=')).status).toBe(422);
             expect((await read(ctx.alice.user, `?after=${sent[0].id}&before=${sent[3].id}`)).status).toBe(400);
         });
     });
+
+    // The ids of the files an open tab heard were deleted from the chat, once it heard of `count` deleted messages.
+    // A message's own event comes after those of its files.
+    async function filesDeletedWith(count: number, sse: SSECollector, chatId: string, mediaFolderId: string) {
+        await eventually(
+            () =>
+                sse.events.filter(
+                    (event) => event.type === SSEventType.CHAT_MESSAGE_DELETED && event.chat.chatId === chatId,
+                ).length >= count,
+            `${count} deleted messages to be told`,
+        );
+        return sse.events.flatMap((event) =>
+            event.type === SSEventType.DRIVE_FILE_DELETED && event.path.parentId === mediaFolderId
+                ? [event.path.id]
+                : [],
+        );
+    }
 
     describe('Attachments', () => {
         const ref = () => ({
@@ -426,14 +520,17 @@ describe('Chat', () => {
 
         // Attachments are stored by file name (matching the client), so the message references
         // the media file by name — deleting the message must clean that file up.
-        test('deleting message also deletes attachment file', async () => {
-            const chatId = await newChat();
+        test('deleting message also deletes attachment file, and tells the members', async () => {
+            const chatId = await newChat([canWrite(ctx.bob.user)]);
             const mediaFolderId = await mediaFolderOf(chatId);
             const uploaded = await uploadTo(mediaFolderId, 'delete-me.txt', 'delete-me');
             const msg = await postOk(alice(), chatId, { content: 'Will be deleted', attachments: [uploaded.name] });
 
+            const sse = await collectSSE(ctx.bob.user.id);
             const deleteRes = await call(alice(), 'DELETE', messageUrl(chatId, msg.id));
             expect(await assertJson<{ success: boolean }>(deleteRes)).toEqual({ success: true });
+            expect(await filesDeletedWith(1, sse, chatId, mediaFolderId)).toEqual([uploaded.id]);
+            sse.stop();
 
             const mediaContents = await driveGet<DrivePath[]>(
                 ctx.alice.user.sessionToken,
@@ -468,8 +565,9 @@ describe('Chat', () => {
                 const res = await call(user, 'DELETE', messageUrl(chatId, messageId));
                 expect(await assertJson<{ success: boolean }>(res)).toEqual({ success: true });
             };
-            await uploadTo(mediaFolderId, 'contract.txt', 'contract');
-            await uploadTo(mediaFolderId, 'own.txt', 'own');
+            const contract = await uploadTo(mediaFolderId, 'contract.txt', 'contract');
+            const own = await uploadTo(mediaFolderId, 'own.txt', 'own');
+            const sse = await collectSSE(ctx.bob.user.id);
             const original = await postOk(alice(), chatId, { content: 'mine', attachments: ['contract.txt', ref()] });
 
             // A lookup by name ignores case, so another spelling finds the same file.
@@ -482,8 +580,74 @@ describe('Chat', () => {
             const last = await postOk(ctx.bob.user, chatId, { content: 'y', attachments: ['contract.txt', 'own.txt'] });
             await remove(alice(), original.id);
             expect((await names()).sort()).toEqual(['contract.txt', 'own.txt']);
+            expect(await filesDeletedWith(3, sse, chatId, mediaFolderId)).toEqual([]);
             await remove(ctx.bob.user, last.id);
             expect(await names()).toEqual([]);
+            expect((await filesDeletedWith(4, sse, chatId, mediaFolderId)).sort()).toEqual(
+                [contract.id, own.id].sort(),
+            );
+            sse.stop();
+        });
+
+        // The browser takes back the files of a send that failed, through the same delete as any other path.
+        describe('a file in media/ that a person deletes', () => {
+            const INSIDE = 'Cannot change the inside of a document';
+            const trash = async (user: TestUser, ids: string[]) =>
+                bulkFailures(await driveTrash(user.sessionToken, alice().id, aliceMountId, ids));
+            const idsIn = async (list: string) =>
+                (await driveGetList(alice().sessionToken, alice().id, aliceMountId, list)).map((item) => item.id);
+
+            test('goes for good, by any writer, when no message names it', async () => {
+                const chatId = await newChat([canWrite(ctx.bob.user)]);
+                const mediaFolderId = await mediaFolderOf(chatId);
+                const unsent = await uploadTo(mediaFolderId, 'unsent.txt', 'unsent');
+                const respelled = await uploadTo(mediaFolderId, 'respelled.txt', 'respelled');
+                const kept = await uploadTo(mediaFolderId, 'kept.txt', 'kept');
+                await postOk(alice(), chatId, { content: 'x', attachments: ['kept.txt', 'RESPELLED.TXT'] });
+
+                const sse = await collectSSE(alice().id);
+                expect(await trash(ctx.bob.user, [unsent.id, respelled.id, kept.id])).toEqual([INSIDE]);
+                expect(await idsIn(`folder/${mediaFolderId}`)).toEqual([kept.id]);
+                expect(await idsIn('trash')).not.toContain(unsent.id);
+                for (const { id } of [unsent, respelled]) {
+                    await sse.next((event) => event.type === SSEventType.DRIVE_FILE_DELETED && event.path.id === id);
+                }
+                sse.stop();
+            });
+
+            test('stays while a message names it, and may go once that message is deleted', async () => {
+                const chatId = await newChat();
+                const mediaFolderId = await mediaFolderOf(chatId);
+                const file = await uploadTo(mediaFolderId, 'named.txt', 'named');
+                const msg = await postOk(alice(), chatId, { content: 'x', attachments: ['named.txt'] });
+                expect(await trash(alice(), [file.id])).toEqual([INSIDE]);
+                expect(await idsIn(`folder/${mediaFolderId}`)).toEqual([file.id]);
+
+                await call(alice(), 'DELETE', messageUrl(chatId, msg.id));
+                // Deleting the message took the file along, so this is another file, under the name it had.
+                const again = await uploadTo(mediaFolderId, 'named.txt', 'again');
+                expect(again.name).toBe('named.txt');
+                expect(await trash(alice(), [again.id])).toEqual([]);
+                expect(await idsIn(`folder/${mediaFolderId}`)).toEqual([]);
+            });
+
+            test('stays when a reader or a stranger asks', async () => {
+                const chatId = await newChat([{ id: ctx.bob.user.email, read: true, write: false }]);
+                const mediaFolderId = await mediaFolderOf(chatId);
+                const file = await uploadTo(mediaFolderId, 'unsent.txt', 'unsent');
+                for (const user of [ctx.bob.user, await createTestGuest('Unsent Stranger')]) {
+                    expect(await trash(user, [file.id])).toEqual(['No write permission']);
+                }
+                expect(await idsIn(`folder/${mediaFolderId}`)).toEqual([file.id]);
+            });
+
+            test('is the only part of the chat that goes', async () => {
+                const chatId = await newChat();
+                const before = await idsIn(`folder/${chatId}`);
+                expect(before).toHaveLength(2);
+                expect(await trash(alice(), before)).toEqual([INSIDE, INSIDE]);
+                expect(await idsIn(`folder/${chatId}`)).toEqual(before);
+            });
         });
 
         test('post message with reference attachment', async () => {
@@ -1022,6 +1186,34 @@ const V1_SQL = `
                 CREATE INDEX IF NOT EXISTS idx_messages_authorId ON messages(authorId);
             `;
 
+// A chat's database as v0.5.0 to v0.5.2 made it. A message that ties with another in its second is ordered by rowid, so
+// the ids run against the order.
+const V3_CONFIG = {
+    ...CHAT_ROOM_DB_CONFIG,
+    currentVersion: 3,
+    migrations: CHAT_ROOM_DB_CONFIG.migrations.filter(({ version }) => version <= 3),
+};
+type V3Row = { id: string; type: string; content: string; attachments: string | null; deletedAt: number | null };
+const V3_LIVE: V3Row = {
+    id: 'z-live',
+    type: 'message',
+    content: 'Hello',
+    attachments: '["plan.pdf"]',
+    deletedAt: null,
+};
+const V3_DELETED: V3Row = { id: 'y-deleted', type: 'message', content: '', attachments: '["gone.pdf"]', deletedAt: 9 };
+const V3_WHISPER: V3Row = { id: 'x-whisper', type: 'whisper', content: 'Psst', attachments: null, deletedAt: null };
+const V3_TIED: V3Row = { id: 'a-tied', type: 'message', content: 'Same second', attachments: null, deletedAt: null };
+
+function insertV3(rows: readonly V3Row[]): string {
+    const text = (value: string | null) => (value === null ? 'NULL' : `'${value}'`);
+    const values = rows.map(
+        (row) =>
+            `(${text(row.id)}, 'anna@acme.com', ${text(row.type)}, ${text(row.content)}, ${text(row.attachments)}, ${row.deletedAt ?? 'NULL'}, 1790000000)`,
+    );
+    return `INSERT INTO messages (id, author, type, content, attachments, deletedAt, createdAt) VALUES ${values.join(', ')}`;
+}
+
 describe('Chat room-db schema migrations', () => {
     const TEST_DIR = join(TEST_DATA_DIR, 'chat-mig');
     let counter = 0;
@@ -1039,14 +1231,13 @@ describe('Chat room-db schema migrations', () => {
     const columnsOf = (mdb: ManagedDatabase<typeof CHAT_ROOM_DB_CONFIG.schema>) =>
         mdb.db.all<{ name: string }>(sql`PRAGMA table_info(messages)`).map((c) => c.name);
 
-    test('a fresh chat db reaches v3 with an author column, no authorId and no read_state table', async () => {
+    test('a fresh chat db reaches v4 with an author column, no authorId, no deletedAt and no read_state table', async () => {
         const mdb = new ManagedDatabase(CHAT_ROOM_DB_CONFIG, nextDbPath());
         await mdb.open(0);
 
-        expect(versionOf(mdb)).toBe(3);
+        expect(versionOf(mdb)).toBe(4);
         expect(columnsOf(mdb)).toContain('author');
-        expect(columnsOf(mdb)).not.toContain('authorEmail');
-        expect(columnsOf(mdb)).not.toContain('authorId');
+        for (const gone of ['authorEmail', 'authorId', 'deletedAt']) expect(columnsOf(mdb)).not.toContain(gone);
 
         const tables = mdb.db
             .all<{ name: string }>(sql`SELECT name FROM sqlite_master WHERE type='table'`)
@@ -1061,12 +1252,14 @@ describe('Chat room-db schema migrations', () => {
         await mdb.close();
     });
 
-    test('a v1 chat db reaches v3: authorId and read_state go, and the row keeps its address as its author', async () => {
+    test('a v1 chat db reaches v4: authorId, read_state and a deleted row go, and a live row keeps its address as its author', async () => {
         const dbPath = nextDbPath();
         const raw = new BunDatabase(dbPath, { create: true });
         raw.exec(V1_SQL);
         raw.exec(`INSERT INTO messages (id, authorId, authorEmail, type, content)
                   VALUES ('m1', 'user-alice', 'alice@eigen.is', 'message', 'Hello');
+                  INSERT INTO messages (id, authorId, authorEmail, type, content, deletedAt)
+                  VALUES ('m2', 'user-alice', 'alice@eigen.is', 'message', '', 1780000000);
                   INSERT INTO read_state (userId, lastReadMessageId) VALUES ('user-alice', 'm1');
                   CREATE TABLE __schema_version (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL DEFAULT 0);
                   INSERT INTO __schema_version (id, version) VALUES (1, 1);`);
@@ -1075,7 +1268,7 @@ describe('Chat room-db schema migrations', () => {
         const mdb = new ManagedDatabase(CHAT_ROOM_DB_CONFIG, dbPath, {}, true);
         await mdb.open(0);
 
-        expect(versionOf(mdb)).toBe(3);
+        expect(versionOf(mdb)).toBe(4);
         expect(columnsOf(mdb)).not.toContain('authorId');
 
         const tables = mdb.db
@@ -1091,7 +1284,7 @@ describe('Chat room-db schema migrations', () => {
     });
 
     // A chat written before 0.5.0 opens with no accounts at hand, as every chat does, and keeps its addresses.
-    test('a v2 chat db reaches v3 and keeps the addresses of its authors and whisper readers', async () => {
+    test('a v2 chat db reaches v4 and keeps the addresses of its authors and whisper readers', async () => {
         const dbPath = nextDbPath();
         const raw = new BunDatabase(dbPath, { create: true });
         raw.exec(V1_SQL);
@@ -1108,13 +1301,41 @@ describe('Chat room-db schema migrations', () => {
         const mdb = new ManagedDatabase(CHAT_ROOM_DB_CONFIG, dbPath, {}, true);
         await mdb.open(0);
 
-        expect(versionOf(mdb)).toBe(3);
+        expect(versionOf(mdb)).toBe(4);
         expect(columnsOf(mdb)).not.toContain('authorEmail');
         expect(mdb.db.all(sql`SELECT id, author, whisperTo FROM messages ORDER BY id`)).toEqual([
             { id: 'm1', author: 'anna@acme.com', whisperTo: null },
             { id: 'm2', author: 'anna@acme.com', whisperTo: 'jan@other.org' },
         ]);
 
+        await mdb.close();
+    });
+
+    // Every column of every live row, in the order a page reads them.
+    const liveRowsOf = (db: ManagedDatabase<typeof CHAT_ROOM_DB_CONFIG.schema>['db']) =>
+        db.all(sql`SELECT rowid, id, author, type, content, attachments, whisperTo, replyTo, editedAt, createdAt
+                   FROM messages ORDER BY createdAt, rowid`);
+
+    test.each([
+        ['live and deleted messages', [V3_LIVE, V3_DELETED, V3_WHISPER, V3_TIED], [1, 3, 4]],
+        ['no deleted message', [V3_LIVE, V3_WHISPER, V3_TIED], [1, 2, 3]],
+        ['only a deleted message', [V3_DELETED], []],
+    ])('a v3 chat db with %s keeps every live row as it was, in order', async (_, rows, rowids) => {
+        const dbPath = nextDbPath();
+        const v3 = new ManagedDatabase(V3_CONFIG, dbPath);
+        await v3.open(0);
+        v3.db.run(sql.raw(insertV3(rows)));
+        const live =
+            v3.db.all(sql`SELECT rowid, id, author, type, content, attachments, whisperTo, replyTo, editedAt, createdAt
+                                   FROM messages WHERE deletedAt IS NULL ORDER BY createdAt, rowid`);
+        await v3.close();
+
+        const mdb = new ManagedDatabase(CHAT_ROOM_DB_CONFIG, dbPath, {}, true);
+        await mdb.open(0);
+        expect(versionOf(mdb)).toBe(4);
+        expect(columnsOf(mdb)).not.toContain('deletedAt');
+        expect(liveRowsOf(mdb.db)).toEqual(live);
+        expect(mdb.db.all<{ rowid: number }>(sql`SELECT rowid FROM messages`).map((row) => row.rowid)).toEqual(rowids);
         await mdb.close();
     });
 });

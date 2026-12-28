@@ -66,6 +66,7 @@ export type UserSettings = {
     // Who got the away reply since it last started over, by their address. Only the server reads it.
     awayTold?: Record<string, true>;
     driveView?: Partial<DriveViewPreferences>;
+    chatFilesView?: Partial<DriveViewPreferences>;
     // A finished checklist now and then gets a small burst of confetti. Read it through celebrationsOn.
     celebrations?: boolean;
     docsView?: DocsViewPreferences;

@@ -16,7 +16,7 @@ const TILE_MIN_WIDTH = 160;
 const TILE_ROW_HEIGHT = 168;
 
 export function DriveGrid({
-    items = [],
+    items,
     activeItemId,
     onItemClick,
     isItemDisabled,
@@ -27,13 +27,14 @@ export function DriveGrid({
     onSelectionChange,
     ownActions,
     unreadPathIds,
+    reclaimFocus,
 }: DriveViewProps) {
     const containerRef = useRef<HTMLDivElement>(null);
     const [setContainer, { width }] = useElementSize(containerRef);
     // Zero until the grid is measured. The initial scroll and scrollToIndex wait for a real column count.
     const columns = width === 0 ? 0 : Math.max(1, Math.floor(width / TILE_MIN_WIDTH));
-
-    const rowCount = Math.ceil(items.length / Math.max(columns, 1));
+    const drawnColumns = Math.max(columns, 1);
+    const rowCount = Math.ceil(items.length / drawnColumns);
 
     const virtualizer = useVirtualizer({
         count: rowCount,
@@ -46,7 +47,7 @@ export function DriveGrid({
     const controller = useDriveItemController({
         items,
         activeItemId,
-        columns: Math.max(columns, 1),
+        columns: drawnColumns,
         scrollToIndex: columns ? (i, opts) => virtualizer.scrollToIndex(Math.floor(i / columns), opts) : undefined,
         containerRef,
         selection,
@@ -54,6 +55,7 @@ export function DriveGrid({
         onQuickLook,
         onSelectionChange,
         actions,
+        reclaimFocus,
     });
 
     // One long-press for the whole grid: each tile binds it to its item, and a disabled tile doesn't.
@@ -70,9 +72,8 @@ export function DriveGrid({
         >
             <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
                 {virtualizer.getVirtualItems().map((vrow) => {
-                    const cols = Math.max(columns, 1);
-                    const start = vrow.index * cols;
-                    const rowItems = items.slice(start, start + cols);
+                    const start = vrow.index * drawnColumns;
+                    const rowItems = items.slice(start, start + drawnColumns);
                     return (
                         <div
                             key={vrow.key}
@@ -81,7 +82,7 @@ export function DriveGrid({
                             className="absolute inset-x-0 top-0 grid gap-3 pb-3"
                             style={{
                                 transform: `translateY(${vrow.start}px)`,
-                                gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+                                gridTemplateColumns: `repeat(${drawnColumns}, minmax(0, 1fr))`,
                             }}
                         >
                             {rowItems.map((item, i) => {

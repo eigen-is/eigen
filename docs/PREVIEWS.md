@@ -207,7 +207,7 @@ Two flags come from the surface that holds the file:
 
 ## A file-action row never asks which surface draws it
 
-`FILE_ACTIONS` (`packages/lib/src/core/file-actions.ts`) lists what can be done with a file: Quick preview, Download, Save to Drive, the two converts and the three imports. Each row's `applies` reads the derived facts, and for a few rows the identity behind them. `fileActionsFor(subject, exclude?)` derives the facts once for the whole list. A new row shows up in every menu and in the overlay footer without editing one.
+`FILE_ACTIONS` (`packages/lib/src/core/file-actions.ts`) lists what can be done with a file: Quick preview, Download, Save to Drive, the two converts and the three imports. Each row's `applies` reads the derived facts, and for a few rows the identity behind them. `fileActionsFor(subject, exclude?)` derives the facts once for the whole list. A new row shows up in every menu and in the overlay footer without editing one. The exception is a chat's list of attachments (`ChatAttachments`), which writes out its few rows, because they act on several files at once and a file action acts on one.
 
 Save to Drive declines a Drive file that isn't an attachment, because Drive's own "Copy to…" does that. An import row declines a file over its import ceiling, because the route would answer 413.
 

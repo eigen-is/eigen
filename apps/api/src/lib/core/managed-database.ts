@@ -221,7 +221,8 @@ export class ManagedDatabase<S extends SchemaType> {
                 db.run('UPDATE __schema_version SET version = ? WHERE id = 1', [migration.version]);
                 db.run('COMMIT');
             } catch (e) {
-                db.run('ROLLBACK');
+                // On some errors, such as a full disk, SQLite has rolled back already.
+                if (db.inTransaction) db.run('ROLLBACK');
                 throw e;
             }
             currentVersion = migration.version;

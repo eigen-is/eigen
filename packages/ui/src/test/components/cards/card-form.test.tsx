@@ -1,9 +1,13 @@
 // The card form tells its host whether it changed, so the host's Esc knows when to ask, and a value typed back to what
 // it was counts as no change. It compares with what it opened with, so a value the host learns late, such as the
 // card's assignee, is no change and Save leaves it alone. Its Description is a named field that shows its placeholder,
-// a missing title's message describes the Title field, and a password manager leaves the Title alone.
+// a missing title's message describes the Title field, and a password manager leaves the Title alone. A Drive pick made
+// twice is one chip, and a document's chip is the link it will be saved as.
 import { afterAll, expect, mock, test } from 'bun:test';
+import type { DrivePath } from '@workspace/lib/types/drive';
+import { DRIVE_MIME_DOC } from '@workspace/lib/types/drive';
 import type { Reference } from '@workspace/lib/types/owner';
+import { drivePath } from '../../drive-path';
 import { type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
 import { testRef } from '../../reference';
@@ -14,8 +18,18 @@ installHappyDom();
 // Signed out, so the form shows no assignee row of its own.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => ({ user: null }), useIsGuest: () => false }));
+// The picker browses Drive, so the test picks for it.
+const realPicker = { ...(await import('../../../components/drive/drive-picker-with-upload')) };
+let pick = (_paths: DrivePath[]) => {};
+mock.module('../../../components/drive/drive-picker-with-upload', () => ({
+    DrivePickerWithUpload: ({ onPickFromDrive }: { onPickFromDrive: typeof pick }) => {
+        pick = onPickFromDrive;
+        return null;
+    },
+}));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
+    mock.module('../../../components/drive/drive-picker-with-upload', () => realPicker);
 });
 
 const { act, createElement, useState } = await import('react');
@@ -100,6 +114,26 @@ test('an assignee the host learns after the edit opened is no change, and Save l
     await act(async () => save?.click());
     expect(onSave).toHaveBeenCalledTimes(1);
     expect(onSave.mock.calls[0]?.[2]).toBeUndefined();
+});
+
+test('a Drive pick made twice is one chip, a document under the name of its link', async () => {
+    const { container } = await renderInDocument(
+        createElement(CardForm, {
+            onSave: () => {},
+            pending: false,
+            onCancel: () => {},
+            onChangedChange: () => {},
+            allowAttachments: true,
+        }),
+    );
+    const report = drivePath({ id: 'file-1', name: 'report.pdf', mimeType: 'application/pdf' });
+    const plan = drivePath({ id: 'doc-1', name: 'Plan.eigendoc', type: 'doc', mimeType: DRIVE_MIME_DOC });
+    await act(async () => pick([report, plan]));
+    await act(async () => pick([plan, report]));
+    expect([...container.querySelectorAll('span.truncate')].map((chip) => chip.textContent)).toEqual([
+        'report.pdf',
+        'Plan',
+    ]);
 });
 
 test('Save with no title says so under the field, and the message describes it', async () => {
