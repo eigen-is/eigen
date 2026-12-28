@@ -1,13 +1,13 @@
 // The one reader of a canvas document, such as a drawing or a deck, from its Y.Doc into a plain VectorScene.
 // readVectorFromDoc reads all of it and repairs what a concurrent merge can leave, and readVectorChange and
-// readFramesChange bring a scene up to date after an edit. It has no React, so the API's transform process runs it too. Each element kind validates its
-// own fields, and this module what elements and frames say of each other.
+// readFramesChange bring a scene up to date after an edit. It has no React, so the API's transform process runs it too.
+// Each element kind validates its own fields, and this module what elements and frames say of each other.
 
 import type * as Y from 'yjs';
 import { parseBackgroundFill, serializeBackgroundFill } from './fill';
 import { orderByFractionalIndex, syncInvalidIndices } from './fractional-index';
 import type { VectorFrame } from './frames';
-import { MAX_SLIDE_WIDTH, MIN_SLIDE_WIDTH, SLIDE_SIZE_KEYS, SLIDE_SIZES } from './frames';
+import { MAX_SLIDE_SIDE, MIN_SLIDE_SIDE, slideExtent, slidePxToPt } from './frames';
 import { ELEMENT_KINDS, isBindable, isVectorElementType } from './kinds';
 import type { YMapLike } from './kinds/read-fields';
 import {
@@ -42,8 +42,8 @@ export function readVectorFromDoc(doc: Y.Doc): VectorScene {
     const framesMap = doc.getMap('frames');
     const metaMap = doc.getMap('meta');
 
-    const { slideSize, slideWidth } = readSlidePage(doc);
-    const frames = readFrames(framesMap, SLIDE_SIZES[slideSize]);
+    const page = readSlidePage(doc);
+    const frames = readFrames(framesMap, slideExtent(page));
     const elements: VectorElement[] = [];
     for (const value of elementsMap.values()) {
         const el = readElementFromFields(value);
@@ -58,7 +58,7 @@ export function readVectorFromDoc(doc: Y.Doc): VectorScene {
     const ordered = syncInvalidIndices(orderByFractionalIndex(elements));
 
     const background = color(metaMap.get('background'), DEFAULT_SCENE_META.background);
-    return { elements: ordered, frames, meta: { background, slideSize, slideWidth } };
+    return { elements: ordered, frames, meta: { background, ...page } };
 }
 
 // What the passes over the whole scene read of an element, besides its id and whether an arrow may bind to it.
@@ -103,19 +103,20 @@ export function readFramesChange(
     // elements too.
     if (events.some(({ path, keys }) => path.length !== 1 || keys.has('id') || keys.has('index')))
         return readVectorFromDoc(doc);
-    return { ...scene, frames: readFrames(doc.getMap('frames'), SLIDE_SIZES[scene.meta.slideSize]) };
+    return { ...scene, frames: readFrames(doc.getMap('frames'), slideExtent(scene.meta)) };
 }
 
-// The deck's slide size and physical width alone, for a writer that fits what it adds to the deck's frames.
+// The deck's page alone, for a writer that fits what it adds to the deck's frames.
 export function readSlidePage(doc: Y.Doc): SlidePage {
     const meta = doc.getMap('meta');
-    return {
-        slideSize: oneOf(meta.get('slideSize'), SLIDE_SIZE_KEYS, DEFAULT_SCENE_META.slideSize),
-        slideWidth: clampNum(meta.get('slideWidth'), MIN_SLIDE_WIDTH, MAX_SLIDE_WIDTH, DEFAULT_SCENE_META.slideWidth),
-    };
+    const side = (key: string, fallback: number) => clampNum(meta.get(key), MIN_SLIDE_SIDE, MAX_SLIDE_SIDE, fallback);
+    const slideWidth = side('slideWidth', DEFAULT_SCENE_META.slideWidth);
+    // A deck from before the page had a height says '4:3', or else is 16:9.
+    const shapeHeight = slidePxToPt(meta.get('slideSize') === '4:3' ? 1440 : 1080, slideWidth);
+    return { slideWidth, slideHeight: side('slideHeight', shapeHeight) };
 }
 
-// Every frame takes the deck's slide size, never a stored field of its own.
+// Every frame takes the size of the deck's page, never a stored field of its own.
 function readFrames(framesMap: Y.Map<unknown>, size: Extent): VectorFrame[] {
     const frames: VectorFrame[] = [];
     for (const value of framesMap.values()) {

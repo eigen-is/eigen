@@ -7,10 +7,9 @@ import { CHART_SPEC_PART_KEYS } from '../../types/chart';
 import { isValidFractionalIndex } from '../../vector/fractional-index';
 import {
     MAX_FONT_SIZE_PX,
-    MAX_SLIDE_WIDTH,
+    MAX_SLIDE_SIDE,
     MIN_FONT_SIZE_PX,
-    MIN_SLIDE_WIDTH,
-    SLIDE_SIZES,
+    MIN_SLIDE_SIDE,
     slideFontSize,
     TEN_INCH_SLIDE_WIDTH,
 } from '../../vector/frames';
@@ -62,7 +61,7 @@ describe('readVectorFromDoc', () => {
         });
         const scene = readVectorFromDoc(doc);
         expect(scene.elements.map((e) => e.id)).toEqual(['first', 'second']);
-        expect(scene.meta).toEqual({ background: '#ffffff', slideSize: '16:9', slideWidth: 960 });
+        expect(scene.meta).toEqual({ background: '#ffffff', slideWidth: 960, slideHeight: 540 });
     });
 
     test('applies defaults for missing fields and ignores foreign keys', () => {
@@ -525,7 +524,7 @@ describe('readVectorFromDoc', () => {
 
     // fonts.ts' 1 to 400 pt on every deck 10 in or wider, which every deck Eigen makes is; a drawing tops out near it.
     test('the fontSize range reaches 1 pt on the widest deck and 400 pt on a 10 in one, and no further', () => {
-        expect(slideFontSize(MIN_FONT_SIZE_PX, MAX_SLIDE_WIDTH)).toBe(1);
+        expect(slideFontSize(MIN_FONT_SIZE_PX, MAX_SLIDE_SIDE)).toBe(1);
         expect(slideFontSize(MAX_FONT_SIZE_PX, TEN_INCH_SLIDE_WIDTH)).toBe(400);
         expect(slideFontSize(MAX_FONT_SIZE_PX, DEFAULT_SCENE_META.slideWidth)).toBe(400);
         expect(MAX_FONT_SIZE_PX).toBeCloseTo(1066.67, 2);
@@ -1210,60 +1209,63 @@ describe('readVectorFromDoc — the canvas model', () => {
     });
 });
 
-describe('readVectorFromDoc — the slide size', () => {
-    function deckSized(slideSize?: unknown): Y.Doc {
+describe('readVectorFromDoc — the page of a deck', () => {
+    function deckWith(meta: Record<string, unknown>): Y.Doc {
         const doc = new Y.Doc();
         writeFrame(doc, 'f1', 'a0');
         writeFrame(doc, 'f2', 'a1');
-        if (slideSize !== undefined) doc.getMap('meta').set('slideSize', slideSize);
+        for (const [key, value] of Object.entries(meta)) doc.getMap('meta').set(key, value);
         return doc;
     }
 
-    const sizes = (doc: Y.Doc) => readVectorFromDoc(doc).frames.map(({ width, height }) => ({ width, height }));
+    const pageOf = (doc: Y.Doc) => {
+        const { meta, frames } = readVectorFromDoc(doc);
+        return [meta.slideWidth, meta.slideHeight, ...frames.map(({ width, height }) => `${width}x${height}`)];
+    };
 
-    test('a deck without one is 16:9, and every frame is 1920x1080', () => {
-        const doc = deckSized();
-        expect(readVectorFromDoc(doc).meta.slideSize).toBe('16:9');
-        expect(sizes(doc)).toEqual([SLIDE_SIZES['16:9'], SLIDE_SIZES['16:9']]);
+    // Before a deck stored its height it named its shape, '16:9' or '4:3', beside its width or alone.
+    test.each([
+        [{}, 960, 540, 1080],
+        [{ slideSize: '16:9' }, 960, 540, 1080],
+        [{ slideSize: '16:9', slideWidth: 720 }, 720, 405, 1080],
+        [{ slideWidth: 793.75 }, 793.75, 446.484375, 1080],
+        [{ slideWidth: 128 }, 128, 72, 1080],
+        [{ slideSize: '4:3' }, 960, 720, 1440],
+        [{ slideSize: '4:3', slideWidth: 720 }, 720, 540, 1440],
+        [{ slideSize: '4:3', slideWidth: 4032 }, 4032, 3024, 1440],
+        ...['5:4', '16:10', 1440, '__proto__', 'toString', null].map(
+            (slideSize) => [{ slideSize, slideWidth: 720 }, 720, 405, 1080] as const,
+        ),
+    ])('a deck stored as %j before it had a height keeps its page', (meta, width, height, px) => {
+        const doc = deckWith(meta);
+        expect(pageOf(doc)).toEqual([width, height, `1920x${px}`, `1920x${px}`]);
+        expect(doc.getMap('meta').toJSON()).toEqual(meta);
     });
 
-    test('a 4:3 deck stamps 1920x1440 on every frame', () => {
-        const doc = deckSized('4:3');
-        expect(readVectorFromDoc(doc).meta.slideSize).toBe('4:3');
-        expect(sizes(doc)).toEqual([
-            { width: 1920, height: 1440 },
-            { width: 1920, height: 1440 },
-        ]);
+    test('a stored height decides the shape, whatever slide size stands beside it', () => {
+        const portrait = { slideSize: '4:3', slideWidth: 595.28, slideHeight: 841.89 };
+        expect(pageOf(deckWith(portrait))).toEqual([595.28, 841.89, '1920x2715.41', '1920x2715.41']);
     });
 
-    test('an unknown or forged size reads as 16:9', () => {
-        for (const forged of ['5:4', '16:10', 1440, '__proto__', 'toString', null]) {
-            const doc = deckSized(forged);
-            expect(readVectorFromDoc(doc).meta.slideSize).toBe('16:9');
-            expect(sizes(doc)).toEqual([SLIDE_SIZES['16:9'], SLIDE_SIZES['16:9']]);
+    test("each side is held to PowerPoint's 1 to 56 in, and a forged one reads as if it were missing", () => {
+        const sides = (slideWidth: unknown, slideHeight: unknown) =>
+            pageOf(deckWith({ slideWidth, slideHeight })).slice(0, 2);
+        expect(sides(1e9, -5)).toEqual([MAX_SLIDE_SIDE, MIN_SLIDE_SIDE]);
+        expect(sides(-5, 1e9)).toEqual([MIN_SLIDE_SIDE, MAX_SLIDE_SIDE]);
+        for (const forged of ['720', Number.NaN, null, {}]) {
+            expect(sides(forged, 720)).toEqual([960, 720]);
+            expect(sides(720, forged)).toEqual([720, 405]);
         }
     });
 
-    test("a deck without a width is the default; a stored one reads as it is, in PowerPoint's range", () => {
-        const widthOf = (width?: unknown) => {
-            const doc = deckSized();
-            if (width !== undefined) doc.getMap('meta').set('slideWidth', width);
-            return readVectorFromDoc(doc).meta.slideWidth;
-        };
-        expect(widthOf()).toBe(960);
-        expect(widthOf(720)).toBe(720);
-        expect(widthOf(1e9)).toBe(MAX_SLIDE_WIDTH);
-        expect(widthOf(-5)).toBe(MIN_SLIDE_WIDTH);
-        for (const forged of ['720', Number.NaN, null, {}]) expect(widthOf(forged)).toBe(960);
-    });
-
-    test("a peer's size change reaches every frame on the next read", () => {
-        const local = deckSized();
+    test("a peer's page change reaches every frame on the next read", () => {
+        const local = deckWith({});
         const peer = new Y.Doc();
         Y.applyUpdate(peer, Y.encodeStateAsUpdate(local));
-        peer.getMap('meta').set('slideSize', '4:3');
+        peer.getMap('meta').set('slideWidth', 540);
+        peer.getMap('meta').set('slideHeight', 960);
         Y.applyUpdate(local, Y.encodeStateAsUpdate(peer, Y.encodeStateVector(local)));
-        expect(sizes(local)).toEqual([SLIDE_SIZES['4:3'], SLIDE_SIZES['4:3']]);
+        expect(pageOf(local)).toEqual([540, 960, '1920x3413.33', '1920x3413.33']);
     });
 });
 

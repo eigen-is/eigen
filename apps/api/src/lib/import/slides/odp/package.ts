@@ -4,7 +4,7 @@
 
 import { ODP_MIME } from '@workspace/lib/constants/mime';
 import type { NewVectorElement } from '@workspace/lib/vector';
-import { MAX_SLIDE_WIDTH } from '@workspace/lib/vector';
+import { MAX_SLIDE_SIDE, MIN_SLIDE_SIDE } from '@workspace/lib/vector';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
 import { optional } from '../../../core/xml-package';
@@ -49,10 +49,7 @@ export type DeckWalk = DeckWalkBase & {
 const MAX_ODP_WORK = 30_000_000;
 
 // LibreOffice's 4:3, 28 by 21 cm, where the file states none.
-const DEFAULT_SLIDE = { width: 793.7, height: 595.3 };
-
-// A slide's side is an inch at least, as in PowerPoint.
-const MIN_SIDE_PT = 72;
+const DEFAULT_SLIDE = { width: 793.7, height: 595.275 };
 
 export function readOdpPackage(bytes: Uint8Array): OdpPackage {
     const messages = IMPORT_MESSAGES.odp;
@@ -107,7 +104,7 @@ function slideSize(common: XmlElement | undefined, master: XmlElement | undefine
     const width = readLength(properties && odfAttr(properties, 'fo:page-width')) ?? 0;
     const height = readLength(properties && odfAttr(properties, 'fo:page-height')) ?? 0;
     if (width <= 0 || height <= 0) return DEFAULT_SLIDE;
-    const held = (side: number) => Math.min(MAX_SLIDE_WIDTH, Math.max(MIN_SIDE_PT, side));
+    const held = (side: number) => Math.min(MAX_SLIDE_SIDE, Math.max(MIN_SLIDE_SIDE, side));
     return { width: held(width), height: held(height) };
 }
 

@@ -61,7 +61,7 @@ const PPTX = toTransferableBuffer(
 
 const EMPTY_PPTX = toTransferableBuffer(buildPptx({ slides: [] }));
 
-// One slide covered by one box, 4:3 or 16:9.
+// One slide covered by one box.
 const filled = (cx: number, cy: number) =>
     toTransferableBuffer(
         buildPptx({
@@ -71,6 +71,7 @@ const filled = (cx: number, cy: number) =>
     );
 const STANDARD_PPTX = filled(9144000, 6858000);
 const WIDE_PPTX = filled(12192000, 6858000);
+const PORTRAIT_PPTX = filled(6858000, 12192000);
 
 // No pictures, so no media write of its own stands between a revoked writer and the deck.
 const TEXT_PPTX = toTransferableBuffer(
@@ -196,7 +197,7 @@ describe('an .odp', () => {
         const { path, summary } = await assertJson<ConvertResult>(await convertRequest(uploaded.id));
         expect([path.type, path.name, summary]).toEqual(['slides', 'talk.eigenslides', null]);
         const deck = await readDeck(path.id);
-        expect(deck.meta.slideSize).toBe('4:3');
+        expect(deck.meta).toMatchObject({ slideWidth: 720, slideHeight: 540 });
         expect(deck.frames.map((frame) => frame.name)).toEqual(['Welcome']);
         expect(typesIn(deck, deck.frames[0]?.id)).toEqual(SHOWN);
         expect((await mediaNames(path.id)).length).toBe(1);
@@ -210,7 +211,7 @@ describe('an .odp', () => {
         });
         const scene = await readDeck(deck.id);
         expect(scene.frames.map((frame) => frame.name)).toEqual(['Own slide', 'Welcome']);
-        expect(scene.meta.slideSize).toBe('16:9');
+        expect(scene.meta).toMatchObject({ slideWidth: 960, slideHeight: 540 });
         expect(typesIn(scene, scene.frames[1]?.id)).toEqual(SHOWN);
     });
 
@@ -219,7 +220,7 @@ describe('an .odp', () => {
         await assertJson<ImportResult>(await importRequest(deck.id, ODP, 'mode=replace', 'odp'));
         const scene = await readDeck(deck.id);
         expect(scene.frames.map((frame) => frame.name)).toEqual(['Welcome']);
-        expect(scene.meta.slideSize).toBe('4:3');
+        expect(scene.meta).toMatchObject({ slideWidth: 720, slideHeight: 540 });
         expect((await versionNames(deck.id)).length).toBe(1);
     });
 
@@ -281,7 +282,7 @@ describe('Convert to Slides', () => {
         const uploaded = await upload(STANDARD_PPTX, 'standard.pptx');
         const { path } = await assertJson<ConvertResult>(await convertRequest(uploaded.id));
         const deck = await readDeck(path.id);
-        expect(deck.meta.slideSize).toBe('4:3');
+        expect(deck.meta).toMatchObject({ slideWidth: 720, slideHeight: 540 });
         expect(deck.frames.map((frame) => [frame.width, frame.height])).toEqual([[1920, 1440]]);
         expect(deck.elements[0]).toMatchObject({ x: 0, y: 0, width: 1920, height: 1440 });
     });
@@ -425,7 +426,7 @@ describe('Import… into a deck', () => {
         const deck = await seededDeck('import-standard');
         await assertJson<ImportResult>(await importRequest(deck.id, STANDARD_PPTX));
         const scene = await readDeck(deck.id);
-        expect(scene.meta.slideSize).toBe('16:9');
+        expect(scene.meta).toMatchObject({ slideWidth: 960, slideHeight: 540 });
         expect(scene.elements.find((el) => el.frameId === scene.frames[1]?.id)).toMatchObject({
             x: 240,
             y: 0,
@@ -441,7 +442,7 @@ describe('Import… into a deck', () => {
         const deck = await seededDeck('import-into-standard', { slideSize: '4:3' });
         await assertJson<ImportResult>(await importRequest(deck.id, WIDE_PPTX));
         const scene = await readDeck(deck.id);
-        expect(scene.meta.slideSize).toBe('4:3');
+        expect(scene.meta).toMatchObject({ slideWidth: 960, slideHeight: 720 });
         expect(scene.elements.find((el) => el.frameId === scene.frames[1]?.id)).toMatchObject({
             x: 0,
             y: 180,
@@ -495,17 +496,19 @@ describe('Import… into a deck', () => {
         expect(scene.frames.map((frame) => frame.name)).toEqual(['Own slide', 'Welcome', '', 'Last slide']);
     });
 
-    test("a replace swaps the deck's slides and size for the file's, after saving a version that restores them", async () => {
-        const deck = await seededDeck('import-replace', { slideSize: '16:9' });
-        const result = await assertJson<ImportResult>(await importRequest(deck.id, STANDARD_PPTX, 'mode=replace'));
+    test("a replace swaps the deck's slides and page for the file's, after saving a version that restores them", async () => {
+        // A deck of a build that stored no height.
+        const deck = await seededDeck('import-replace', { slideSize: '4:3' });
+        const result = await assertJson<ImportResult>(await importRequest(deck.id, PORTRAIT_PPTX, 'mode=replace'));
         expect(result).toEqual({ success: true, summary: null });
 
         const scene = await readDeck(deck.id);
-        expect(scene.meta.slideSize).toBe('4:3');
+        expect(scene.meta).toMatchObject({ slideWidth: 540, slideHeight: 960 });
         expect(scene.frames).toHaveLength(1);
         expect(scene.frames[0]?.id).not.toBe('fr-own');
         expect(scene.elements).toHaveLength(1);
-        expect(scene.elements[0]).toMatchObject({ x: 0, y: 0, width: 1920, height: 1440 });
+        expect(scene.elements[0]).toMatchObject({ x: 0, y: 0, width: 1920 });
+        expect(scene.elements[0]?.height).toBeCloseTo((1920 * 16) / 9, 6);
 
         const versions = await versionNames(deck.id);
         expect(versions).toHaveLength(1);
@@ -513,7 +516,7 @@ describe('Import… into a deck', () => {
         const restored = await readDeck(deck.id);
         expect(restored.frames.map((frame) => frame.id)).toEqual(['fr-own']);
         expect(restored.elements.map((el) => el.id)).toEqual(['el-own']);
-        expect(restored.meta.slideSize).toBe('16:9');
+        expect(restored.meta).toMatchObject({ slideWidth: 960, slideHeight: 720 });
     });
 
     test('what a colleague adds while the pictures are saved is in the version a replace keeps', async () => {

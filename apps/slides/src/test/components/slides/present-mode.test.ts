@@ -1,6 +1,6 @@
 import { afterAll, afterEach, describe, expect, jest, mock, test } from 'bun:test';
 import type { VectorFrame, VectorImageElement } from '@workspace/lib/vector';
-import { DEFAULT_ELEMENT_PROPS, SLIDE_SIZES, serializeBackgroundFill } from '@workspace/lib/vector';
+import { DEFAULT_ELEMENT_PROPS, DEFAULT_SCENE_META, serializeBackgroundFill, slideExtent } from '@workspace/lib/vector';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -76,7 +76,7 @@ const frame = (id: string, background = ''): VectorFrame => ({
     id,
     index: id,
     name: '',
-    ...SLIDE_SIZES['16:9'],
+    ...slideExtent(DEFAULT_SCENE_META),
     background,
     notes: '',
 });

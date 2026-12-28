@@ -44,8 +44,8 @@ const MAX_GROUP_DEPTH = 32;
 
 const OPTIONS = { maxMediaBytes: 35 * 1024 * 1024 };
 // The page of a 16:9 and a 4:3 deck a file is imported into.
-const WIDE: SlidePage = { slideSize: '16:9', slideWidth: 720 };
-const STANDARD: SlidePage = { slideSize: '4:3', slideWidth: 720 };
+const WIDE: SlidePage = { slideWidth: 720, slideHeight: 405 };
+const STANDARD: SlidePage = { slideWidth: 720, slideHeight: 540 };
 
 const deckOf = (fixture: PptxFixture) => readPptx(buildPptx(fixture), OPTIONS);
 const elementsOf = (shapes: string, fixture: Partial<PptxFixture> = {}): NewVectorElement[] =>

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { VectorFrame } from '@workspace/lib/vector';
-import { SLIDE_SIZES, serializeBackgroundFill } from '@workspace/lib/vector';
+import { DEFAULT_SCENE_META, serializeBackgroundFill, slideExtent } from '@workspace/lib/vector';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { canvasSurfaceClass, FramePage } from '../../../components/vector/paper';
 
@@ -8,7 +8,7 @@ const frame = (over: Partial<VectorFrame> = {}): VectorFrame => ({
     id: 'f1',
     index: 'a0',
     name: 'Slide 1',
-    ...SLIDE_SIZES['16:9'],
+    ...slideExtent(DEFAULT_SCENE_META),
     background: serializeBackgroundFill({ type: 'solid', color: '#ffffff' }),
     notes: '',
     ...over,

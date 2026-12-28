@@ -5,7 +5,7 @@
 import { ODP_MIME } from '@workspace/lib/constants/mime';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
 import type { VectorScene } from '@workspace/lib/vector';
-import { elementsInFrame, SLIDE_SIZES, slidePxToPt } from '@workspace/lib/vector';
+import { elementsInFrame, slidePxToPt } from '@workspace/lib/vector';
 import { ApiError } from '../../../core/errors';
 import { strokeResourcesXml } from '../../../odf/drawing';
 import type { OdfPrefix } from '../../../odf/odf';
@@ -23,7 +23,7 @@ const PREFIXES: OdfPrefix[] = ['draw', 'fo', 'loext', 'office', 'presentation', 
 // beside its PNG).
 export function writeOdp(scene: VectorScene, { title, media, lost }: WriteOptions): Uint8Array {
     if (scene.frames.length === 0) throw new ApiError(400, 'The deck is empty');
-    const { slideSize, slideWidth } = scene.meta;
+    const { slideWidth, slideHeight } = scene.meta;
     const deck: Deck = {
         scale: slidePxToPt(1, slideWidth),
         slideWidth,
@@ -50,7 +50,7 @@ export function writeOdp(scene: VectorScene, { title, media, lost }: WriteOption
         styles: odfRoot(
             'document-styles',
             PREFIXES,
-            `<office:styles>${strokeResourcesXml()}${deck.common.xml()}</office:styles>${mastersXml(slideWidth, SLIDE_SIZES[slideSize].height * deck.scale, deck.masters)}`,
+            `<office:styles>${strokeResourcesXml()}${deck.common.xml()}</office:styles>${mastersXml(slideWidth, slideHeight, deck.masters)}`,
         ),
         settings: {},
         files: [...deck.images.files, ...deck.charts],

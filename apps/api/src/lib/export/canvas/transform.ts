@@ -19,7 +19,6 @@ import type {
 import { htmlExportMode, toTransferableText } from '../../document/transform/protocol';
 import { exportHtmlDocument } from '../html-document';
 import { sanitizeSceneHtml } from '../sanitize';
-import { MAX_PDF_PAGE_PX } from '../weasyprint';
 import type { CanvasPage } from './render';
 import { framePages, renderFittedPage, renderPrintPage } from './render';
 
@@ -40,7 +39,7 @@ export function canvasHtmlDocument(options: CanvasDocumentOptions): string {
     const rendered = pages.map((page) =>
         pdf ? renderPrintPage(page, resolveMedia) : renderFittedPage(page, scale, resolveMedia),
     );
-    // Every page in a document is the same size, since a deck has one slide size and a drawing one page. It is
+    // Every page in a document is the same size, since a deck has one page size and a drawing one page. It is
     // rounded exactly as the page box is, because WeasyPrint adds a blank page for a sheet a fraction narrower than
     // its content. Callers pass at least one page.
     const width = round(pages[0].width * scale);
@@ -160,7 +159,7 @@ ${fallbackLadder(width)}
 
 function pdfCss(width: number, height: number): string {
     return `
-@page { size: ${Math.min(width, MAX_PDF_PAGE_PX)}px ${Math.min(height, MAX_PDF_PAGE_PX)}px; margin: 0; }
+@page { size: ${width}px ${height}px; margin: 0; }
 body { font-family: ${FONT_STACK_SANS}; }
 .canvas-page { break-after: page; }
 .canvas-page:last-child { break-after: auto; }

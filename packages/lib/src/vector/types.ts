@@ -4,7 +4,7 @@
 // strings.
 
 import type { ChartSpecPartKey } from '../types/chart';
-import type { SlideSize, VectorFrame } from './frames';
+import type { VectorFrame } from './frames';
 
 export type VectorElementType =
     | 'rectangle'
@@ -272,10 +272,9 @@ export type FixedSegment = { index: number; start: [number, number]; end: [numbe
 // A pinned elbow arrow's whole pin state, decoded from its fixedSegments string: the pins and the two flags.
 type ParsedFixedSegments = { segments: FixedSegment[]; startIsSpecial: boolean; endIsSpecial: boolean };
 
-// `slideWidth` is the deck's physical width in pt (frames.ts).
-export type VectorMeta = { background: string; slideSize: SlideSize; slideWidth: number };
-// A deck's page: its shape and its physical width.
-export type SlidePage = Pick<VectorMeta, 'slideSize' | 'slideWidth'>;
+// `slideWidth` and `slideHeight` are the sides of a deck's page in pt. A drawing has no page and ignores them.
+export type VectorMeta = { background: string; slideWidth: number; slideHeight: number };
+export type SlidePage = Pick<VectorMeta, 'slideWidth' | 'slideHeight'>;
 
 export type VectorScene = { elements: VectorElement[]; frames: VectorFrame[]; meta: VectorMeta };
 
@@ -314,9 +313,9 @@ export const DEFAULT_LINE_ROUNDNESS: Roundness = 'round';
 // A new arrow curves, as in Excalidraw. The reader's fallback stays sharp, so a stored arrow keeps its meaning.
 const DEFAULT_ARROW_ROUNDNESS: Roundness = 'round';
 
-// Canvas-level defaults (the `meta` root). A deck is PowerPoint's widescreen, 16:9 and 13.33 in wide, so a pt is 2 px
-// of the frame.
-export const DEFAULT_SCENE_META: VectorMeta = { background: 'transparent', slideSize: '16:9', slideWidth: 960 };
+// Canvas-level defaults (the `meta` root). A deck is PowerPoint's widescreen, 13.33 by 7.5 in, so a pt is 2 px of the
+// frame.
+export const DEFAULT_SCENE_META: VectorMeta = { background: 'transparent', slideWidth: 960, slideHeight: 540 };
 
 // Shared element defaults, adopted from Excalidraw's DEFAULT_ELEMENT_PROPS.
 export const DEFAULT_ELEMENT_PROPS = {

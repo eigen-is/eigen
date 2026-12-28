@@ -4,7 +4,7 @@
 
 import type { BackgroundFill } from '@workspace/lib/types/background';
 import type { Box, NewVectorElement, SlidePage } from '@workspace/lib/vector';
-import { MAX_SLIDE_WIDTH, MIN_SLIDE_WIDTH, nearestSlideSize, normalizeAngle, SLIDE_SIZES } from '@workspace/lib/vector';
+import { FRAME_WIDTH, normalizeAngle, slideExtent } from '@workspace/lib/vector';
 import type { CountedWarningCode, TransformWarning } from '../../document/transform/protocol';
 import type { ImportedMedia } from '../media';
 import type { DeckSize } from './elements';
@@ -27,8 +27,7 @@ export type ReadDeck = {
     slides: ReadSlide[];
     media: ImportedMedia[];
     warnings: TransformWarning[];
-    // The page a Convert's new deck takes: the slide size nearest the file's own, and the width that keeps the file's pt
-    // per px. An Import's is the open deck's.
+    // The page a Convert's new deck takes, the file's own. An inserting Import…'s is the open deck's.
     page: SlidePage;
 };
 
@@ -54,29 +53,28 @@ export type DeckWalkBase = Omit<SlideFit, 'page'> &
         lost(code: CountedWarningCode, source: object): void;
     };
 
-// `width` and `height` are the file's slide in its own unit, as many of them to a point as `unitsPerPoint`.
+// `width` and `height` are the file's slide in its own unit, as many of them to a point as `unitsPerPoint`, held to the
+// range a page may take.
 export function fitSlide(
     width: number,
     height: number,
     unitsPerPoint: number,
     openDeck: SlidePage | undefined,
 ): SlideFit {
-    const slideSize = openDeck?.slideSize ?? nearestSlideSize(width, height);
-    const frame = SLIDE_SIZES[slideSize];
-    // A Convert's frame is as wide as the file's slide, or wider where the file's is taller than the frame's shape,
-    // held to PowerPoint's range.
-    const fitted = Math.max(width, (height * frame.width) / frame.height) / unitsPerPoint;
-    const page = openDeck ?? {
-        slideSize,
-        slideWidth: Math.min(MAX_SLIDE_WIDTH, Math.max(MIN_SLIDE_WIDTH, fitted)),
-    };
-    // Centered. An Import letterboxes the whole slide into the open deck's frame; a Convert's shapes take its deck's pt
-    // per px, so a pt stays a pt, and a slide the range held overhangs its frame or sits inside it.
-    const scale = openDeck
-        ? Math.min(frame.width / width, frame.height / height)
-        : frame.width / (page.slideWidth * unitsPerPoint);
+    if (!openDeck) {
+        const scale = FRAME_WIDTH / width;
+        return {
+            page: { slideWidth: width / unitsPerPoint, slideHeight: height / unitsPerPoint },
+            scale,
+            offset: { x: 0, y: 0 },
+            slide: { width: FRAME_WIDTH, height: height * scale },
+        };
+    }
+    // Letterboxed, centered.
+    const frame = slideExtent(openDeck);
+    const scale = Math.min(frame.width / width, frame.height / height);
     return {
-        page,
+        page: openDeck,
         scale,
         offset: { x: (frame.width - width * scale) / 2, y: (frame.height - height * scale) / 2 },
         slide: { width: width * scale, height: height * scale },

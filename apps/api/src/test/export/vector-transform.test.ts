@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { VECTOR_STYLE_DEFAULTS, writeElementInDoc } from '@workspace/lib/vector';
 import * as Y from 'yjs';
 import { renderEigenvectorExport } from '../../lib/export/vector/transform';
 import { buildGoldenVectorScene, seedVectorDoc } from '../fixtures/golden-documents';
@@ -36,6 +37,19 @@ describe('renderEigenvectorExport', () => {
         expect(html).toContain('<p>a</p><p></p><p>b</p>');
         expect(html).toContain('.eigen-canvas-text p:empty');
         expect(html).toContain('.eigen-canvas-text p + p');
+    });
+
+    test('a page sized from far-out artwork is capped at the PDF page limit', async () => {
+        const doc = new Y.Doc();
+        for (const [i, at] of [0, 900_000].entries())
+            writeElementInDoc(
+                doc,
+                { type: 'rectangle', x: at, y: at, width: 100, height: 100 },
+                `a${i}`,
+                VECTOR_STYLE_DEFAULTS,
+            );
+        const { data } = await renderEigenvectorExport(doc, 'Drawing', async () => []);
+        expect(new TextDecoder().decode(data)).toContain('@page { size: 19200px 19200px; margin: 0; }');
     });
 
     // The golden drawing's text box and labels draw in Excalifont, so its PDF embeds that beside the page's Inter.

@@ -4,9 +4,9 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import type { VectorRectangleElement } from '@workspace/lib/vector';
 import {
     DEFAULT_SCENE_META,
-    SLIDE_SIZES,
     SLIDES_STYLE_DEFAULTS,
     serializeBackgroundFill,
+    slideExtent,
     solidFill,
     textBoxDefaults,
     writeElementInDoc,
@@ -131,7 +131,7 @@ describe('deck export — assembled HTML surface', () => {
                     id: 'f1',
                     index: 'a0',
                     name: '',
-                    ...SLIDE_SIZES['16:9'],
+                    ...slideExtent(DEFAULT_SCENE_META),
                     background: serializeBackgroundFill({ type: 'solid', color: '#ffffff' }),
                     notes: '',
                 },

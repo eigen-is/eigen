@@ -9,7 +9,7 @@ import {
     sampleChartSpec,
 } from '@workspace/lib/charts';
 import type { ChartPresetName, ChartType } from '@workspace/lib/types/chart';
-import type { StyleDefaults, VectorChartElement, VectorElement } from '@workspace/lib/vector';
+import type { Extent, StyleDefaults, VectorChartElement, VectorElement } from '@workspace/lib/vector';
 import {
     DEFAULT_ELEMENT_PROPS,
     prop,
@@ -131,17 +131,17 @@ const focusAndType = async (input: HTMLInputElement | null, value: string) => {
 
 describe('newChartElement', () => {
     // The canvas' insertChart: one sealed addElement of this partial at the viewport center.
-    const insert = (preset: ChartPresetName, viewport: 'infinite' | 'frame', style: StyleDefaults) => {
+    const insert = (preset: ChartPresetName, page: Extent | undefined, style: StyleDefaults) => {
         const doc = new Y.Doc();
         const undoManager = new Y.UndoManager(doc.getMap('elements'));
         sealed(undoManager, () =>
-            writeElementInDoc(doc, newChartElement(preset, { x: 960, y: 540 }, viewport, style), 'a0', style),
+            writeElementInDoc(doc, newChartElement(preset, { x: 960, y: 540 }, page, style), 'a0', style),
         );
         return { doc, undoManager, inserted: readVectorFromDoc(doc).elements };
     };
 
     test("a drawing's chart is 640 × 400 on the viewport center, rough and in Excalifont, one undo step", () => {
-        const { undoManager, inserted, doc } = insert('bar', 'infinite', VECTOR_STYLE_DEFAULTS);
+        const { undoManager, inserted, doc } = insert('bar', undefined, VECTOR_STYLE_DEFAULTS);
         expect(inserted).toHaveLength(1);
         const [el] = inserted;
         expect(el).toMatchObject({ type: 'chart', x: 640, y: 340, width: 640, height: 400 });
@@ -153,11 +153,16 @@ describe('newChartElement', () => {
     });
 
     test("a slide's chart is 1200 × 675, flat and in Inter", () => {
-        const { inserted } = insert('pie', 'frame', SLIDES_STYLE_DEFAULTS);
+        const { inserted } = insert('pie', { width: 1920, height: 1080 }, SLIDES_STYLE_DEFAULTS);
         const [el] = inserted;
         expect(el).toMatchObject({ type: 'chart', x: 360, y: 202.5, width: 1200, height: 675 });
         expect(readChartSpec(el).spec).toEqual(sampleChartSpec('pie', 'Inter'));
         expect(el.roughness).toBe(SLIDES_STYLE_DEFAULTS.roughness);
+    });
+
+    test('a page too small for it holds the whole chart, in its own shape', () => {
+        const { inserted } = insert('bar', { width: 1920, height: 337.5 }, SLIDES_STYLE_DEFAULTS);
+        expect(inserted[0]).toMatchObject({ x: 660, y: 371.25, width: 600, height: 337.5 });
     });
 });
 

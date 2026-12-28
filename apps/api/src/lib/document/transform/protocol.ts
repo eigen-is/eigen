@@ -125,7 +125,7 @@ export type SlidesImportJob = {
     sourceFormat: ImportFormat<'eigenslides'>;
     targetType: 'eigenslides';
     // The open deck's page, which an inserting Import… fits a file of another size into, letterboxed. A Convert and a
-    // replace pass none: the deck takes the slide size nearest the file's, and the file's width.
+    // replace pass none: the deck takes the file's own page.
     deck?: SlidePage;
     maxMediaBytes: number;
 };

@@ -60,8 +60,8 @@ const DECK_UPDATE = updateOf((doc) => {
     );
     writeElementInDoc(doc, { type: 'ellipse', frameId: 'u2', ...BOX }, 'a2', SLIDES_STYLE_DEFAULTS, 'e');
     doc.getMap('meta').set('background', '#123456');
-    doc.getMap('meta').set('slideSize', '4:3');
-    doc.getMap('meta').set('slideWidth', 960);
+    doc.getMap('meta').set('slideWidth', 595);
+    doc.getMap('meta').set('slideHeight', 842);
 });
 
 // A deck someone already works in: two slides with one element each, and its own background.
@@ -177,7 +177,7 @@ describe('document/slides', () => {
     test('Convert carries the update meta; Import leaves the target meta alone', () => {
         const converted = new Y.Doc();
         replaceSlidesInYjs(converted, readSlidesUpdate(DECK_UPDATE));
-        expect(converted.getMap('meta').toJSON()).toEqual({ background: '#123456', slideSize: '4:3', slideWidth: 960 });
+        expect(converted.getMap('meta').toJSON()).toEqual({ background: '#123456', slideWidth: 595, slideHeight: 842 });
 
         const imported = existingDeck();
         insertSlidesIntoYjs(imported, readSlidesUpdate(DECK_UPDATE), undefined);
@@ -270,7 +270,7 @@ describe('document/slides', () => {
         const scene = readVectorFromDoc(target);
         expect(scene.frames.map((f) => f.name)).toEqual(['One', 'Two']);
         expect(scene.elements.map((el) => el.type)).toEqual(['rectangle', 'arrow', 'ellipse']);
-        expect(target.getMap('meta').toJSON()).toEqual({ background: '#123456', slideSize: '4:3', slideWidth: 960 });
+        expect(target.getMap('meta').toJSON()).toEqual({ background: '#123456', slideWidth: 595, slideHeight: 842 });
     });
 
     test('an update with elements but no slides adds nothing', () => {

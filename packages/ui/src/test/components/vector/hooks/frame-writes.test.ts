@@ -188,15 +188,15 @@ describe('frame writes', () => {
         expect(readVectorFromDoc(doc).frames[0].width).toBe(1920);
     });
 
-    test('a slide size change is one undo step, and undo gives every frame its old size back', () => {
+    test('a page change is one undo step, and undo gives every frame its old size back', () => {
         const { doc } = docWithFrames(2);
         const undoManager = new Y.UndoManager(doc.getMap('meta'));
-        sealed(undoManager, () => updateMetaInDoc(doc, { slideSize: '4:3' }));
+        sealed(undoManager, () => updateMetaInDoc(doc, { slideWidth: 960, slideHeight: 720 }));
         expect(readVectorFromDoc(doc).frames.map((f) => f.height)).toEqual([1440, 1440]);
         expect(undoManager.undoStack).toHaveLength(1);
 
         undoManager.undo();
-        expect(readVectorFromDoc(doc).meta.slideSize).toBe('16:9');
+        expect(doc.getMap('meta').toJSON()).toEqual({});
         expect(readVectorFromDoc(doc).frames.map((f) => f.height)).toEqual([1080, 1080]);
     });
 });

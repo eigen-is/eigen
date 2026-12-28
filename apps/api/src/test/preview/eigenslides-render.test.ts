@@ -99,7 +99,7 @@ describe('renderEigenslidesPreviewBody', () => {
     });
 
     test("a 4:3 deck previews 4:3 pages, and an empty one previews a blank page of the deck's size", () => {
-        const fourThree: VectorMeta = { ...DEFAULT_SCENE_META, slideSize: '4:3' };
+        const fourThree: VectorMeta = { ...DEFAULT_SCENE_META, slideHeight: 720 };
         const fitBox = `<div class="page-fit" style="--page-w:${CANVAS_PREVIEW_WIDTH}px;--page-ar:960/720">`;
         expect(previewOfScene({ ...buildGoldenDeckScene(), meta: fourThree })).toContain(fitBox);
         expect(previewOfScene({ elements: [], frames: [], meta: fourThree })).toContain(fitBox);

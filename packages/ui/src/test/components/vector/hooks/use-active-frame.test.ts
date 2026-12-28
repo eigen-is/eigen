@@ -2,8 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import type { VectorElement, VectorFrame } from '@workspace/lib/vector';
 import {
     DEFAULT_ELEMENT_PROPS,
+    DEFAULT_SCENE_META,
     DEFAULT_SHAPE_TEXT_PROPS,
-    SLIDE_SIZES,
+    slideExtent,
     solidFill,
     textualDefaults,
     VECTOR_STYLE_DEFAULTS,
@@ -24,7 +25,7 @@ const frame = (id: string, index: string): VectorFrame => ({
     id,
     index,
     name: id,
-    ...SLIDE_SIZES['16:9'],
+    ...slideExtent(DEFAULT_SCENE_META),
     background: '',
     notes: '',
 });

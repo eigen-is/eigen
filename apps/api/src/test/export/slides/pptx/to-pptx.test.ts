@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { gradientStops } from '@workspace/lib/background';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import type { BackgroundFill } from '@workspace/lib/types/background';
-import type { SlideSize, VectorElementType, VectorScene } from '@workspace/lib/vector';
+import type { VectorElementType, VectorScene } from '@workspace/lib/vector';
 import {
     baseDefaultsFor,
     ELEMENT_KINDS,
@@ -37,11 +37,12 @@ const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const CONTENT_TYPES = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const ASVG = 'http://schemas.microsoft.com/office/drawing/2016/SVG/main';
 
-// PowerPoint's widescreen, the fixtures' deck: 13.33 in, 12,192,000 EMU over 1920 px, and a point is 2 px.
-const WIDESCREEN = 960;
+// The fixtures' deck is PowerPoint's widescreen: 13.33 in, 12,192,000 EMU over 1920 px, and a point is 2 px.
 const EMU = 6350;
 
 type Fields = Record<string, unknown>;
+// As the deck stores it: with its height, or with the shape a deck had before it stored one.
+type DeckPage = { slideWidth: number } & ({ slideHeight: number } | { slideSize: '16:9' | '4:3' });
 type FrameSpec = { id: string; index: string; name?: string; background?: BackgroundFill | null; notes?: string };
 
 // An element as a new one on a slide is created, then the test's fields: the stored shape a peer writes.
@@ -67,11 +68,10 @@ function textBox(over: Fields): Fields {
     return element('rectangle', { ...textBoxDefaults(SLIDES_STYLE_DEFAULTS), ...over });
 }
 
-function deckDoc(frames: FrameSpec[], elements: Fields[], slideSize: SlideSize | undefined, slideWidth: number): Y.Doc {
+function deckDoc(frames: FrameSpec[], elements: Fields[], page: DeckPage): Y.Doc {
     const doc = new Y.Doc();
     doc.transact(() => {
-        if (slideSize) doc.getMap('meta').set('slideSize', slideSize);
-        doc.getMap('meta').set('slideWidth', slideWidth);
+        for (const [key, value] of Object.entries(page)) doc.getMap('meta').set(key, value);
         for (const spec of frames) {
             const frame = new Y.Map<unknown>();
             const values: Fields = {
@@ -99,10 +99,9 @@ function deckDoc(frames: FrameSpec[], elements: Fields[], slideSize: SlideSize |
 function sceneOf(
     elements: Fields[],
     frames: FrameSpec[] = [{ id: 'f1', index: 'a0' }],
-    slideSize?: SlideSize,
-    slideWidth = WIDESCREEN,
+    page: DeckPage = { slideWidth: 960, slideHeight: 540 },
 ): VectorScene {
-    return sanitizeSceneHtml(readVectorFromDoc(deckDoc(frames, elements, slideSize, slideWidth)));
+    return sanitizeSceneHtml(readVectorFromDoc(deckDoc(frames, elements, page)));
 }
 
 function pptx(scene: VectorScene, media: PackageMedia[] = []): ZipReader {
@@ -326,6 +325,21 @@ describe('pptx package', () => {
         expect(typeOf('/ppt/theme/theme2.xml')).toBe(typeOf('/ppt/theme/theme1.xml'));
     });
 
+    // The notes page is 6,858,000 EMU wide, and its text 5,486,400.
+    test.each([
+        ['16:9', 720, 405, [685_800, 1_143_000, 5_486_400, 3_086_100]],
+        ['4:3', 720, 540, [1_371_600, 1_143_000, 4_114_800, 3_086_100]],
+        ['1 by 4', 288, 1152, [3_043_238, 1_143_000, 771_525, 3_086_100]],
+        ['4 by 1', 1152, 288, [685_800, 1_143_000, 5_486_400, 1_371_600]],
+    ])("the slide's picture on the notes page keeps a %s shape and stays on the page", (_shape, w, h, box) => {
+        const zip = pptx(
+            sceneOf([], [{ id: 'f1', index: 'a0', notes: '<p>Say</p>' }], { slideWidth: w, slideHeight: h }),
+        );
+        const picture = first(first(part(zip, 'ppt/notesMasters/notesMaster1.xml'), P, 'sp'), A, 'xfrm');
+        const [off, ext] = [first(picture, A, 'off'), first(picture, A, 'ext')];
+        expect([attr(off, 'x'), attr(off, 'y'), attr(ext, 'cx'), attr(ext, 'cy')].map(Number)).toEqual(box);
+    });
+
     test('a deck without notes has no notes part, master or second theme', () => {
         const zip = pptx(sceneOf([element('rectangle', {})]));
         expect(zip.names().filter((name) => /notes|theme2/.test(name))).toEqual([]);
@@ -359,7 +373,7 @@ describe('pptx package', () => {
         ]);
         expect(xfrm(only(wide))).toEqual({ x: 100 * EMU, y: 50 * EMU, cx: 200 * EMU, cy: 100 * EMU, rot: 0 });
         // The size is the deck's meta, not its frames' shape: 10 in wide is an on-screen show.
-        const relabeled = pptx({ ...wideScene, meta: { ...wideScene.meta, slideSize: '4:3', slideWidth: 720 } });
+        const relabeled = pptx({ ...wideScene, meta: { ...wideScene.meta, slideWidth: 720, slideHeight: 540 } });
         const relabeledSize = first(part(relabeled, 'ppt/presentation.xml'), P, 'sldSz');
         expect([attr(relabeledSize, 'cx'), attr(relabeledSize, 'cy'), attr(relabeledSize, 'type')]).toEqual([
             '9144000',
@@ -374,8 +388,7 @@ describe('pptx package', () => {
                     textBox({ index: 'a1', html: '<p>small</p>', fontSize: 48 }),
                 ],
                 undefined,
-                '4:3',
-                720,
+                { slideWidth: 720, slideHeight: 540 },
             ),
         );
         const squareSize = first(part(square, 'ppt/presentation.xml'), P, 'sldSz');
@@ -389,11 +402,18 @@ describe('pptx package', () => {
 
     // Google's 44 pt title imports at 8/3 px a pt on a 10 in deck and at 2 on PowerPoint's 13.33 in one.
     test.each([
-        [720, '9144000', '5143500', 'screen16x9'],
-        [960, '12192000', '6858000', undefined],
-    ] as const)('a %s pt wide deck writes its own width, and a 44 pt title as 44 pt', (width, cx, cy, type) => {
-        const title = textBox({ html: '<p>Title</p>', fontSize: slidePtToPx(44, width) });
-        const zip = pptx(sceneOf([title], undefined, '16:9', width));
+        [{ slideWidth: 720, slideHeight: 405 }, '9144000', '5143500', 'screen16x9'],
+        [{ slideWidth: 720, slideHeight: 540 }, '9144000', '6858000', 'screen4x3'],
+        [{ slideWidth: 960, slideHeight: 540 }, '12192000', '6858000', undefined],
+        [{ slideWidth: 720, slideHeight: 450 }, '9144000', '5715000', undefined],
+        [{ slideWidth: 595.28, slideHeight: 841.89 }, '7560056', '10692003', undefined],
+        // Stored before a deck had a height.
+        [{ slideWidth: 720, slideSize: '16:9' }, '9144000', '5143500', 'screen16x9'],
+        [{ slideWidth: 720, slideSize: '4:3' }, '9144000', '6858000', 'screen4x3'],
+        [{ slideWidth: 960, slideSize: '4:3' }, '12192000', '9144000', undefined],
+    ] as const)('a deck stored as %j writes its own page, and a 44 pt title as 44 pt', (page, cx, cy, type) => {
+        const title = textBox({ html: '<p>Title</p>', fontSize: slidePtToPx(44, page.slideWidth) });
+        const zip = pptx(sceneOf([title], undefined, page));
         const size = first(part(zip, 'ppt/presentation.xml'), P, 'sldSz');
         expect([attr(size, 'cx'), attr(size, 'cy'), attr(size, 'type')]).toEqual([cx, cy, type]);
         expect(attr(runProps(only(zip), 'Title'), 'sz')).toBe('4400');
@@ -401,7 +421,12 @@ describe('pptx package', () => {
 
     test("a size the canvas holds unsnapped writes the deck's whole points, not 58.67", () => {
         const title = textBox({ html: '<p>Title</p>', fontSize: 117.33333333333334 });
-        expect(attr(runProps(only(pptx(sceneOf([title], undefined, '16:9', 720))), 'Title'), 'sz')).toBe('4400');
+        expect(
+            attr(
+                runProps(only(pptx(sceneOf([title], undefined, { slideWidth: 720, slideHeight: 405 }))), 'Title'),
+                'sz',
+            ),
+        ).toBe('4400');
     });
 
     test('an element wholly outside its frame is not written, one the canvas draws any of is', () => {
@@ -1420,7 +1445,7 @@ describe('pptx images and backgrounds', () => {
 describe('pptx losses', () => {
     // What the pptx leaves out or draws simpler, as the export returns it: each kind counted once per element.
     async function lossesOf(elements: Fields[], frames: FrameSpec[] = [{ id: 'f1', index: 'a0' }]) {
-        const doc = deckDoc(frames, elements, undefined, WIDESCREEN);
+        const doc = deckDoc(frames, elements, { slideWidth: 960, slideHeight: 540 });
         const { warnings } = await renderEigenslidesExport(doc, 'pptx', 'Deck', async () => [PNG_MEDIA]);
         return warnings;
     }

@@ -1,6 +1,6 @@
 // Builds the sponsor deck straight into a slides container's Y.Doc from the typed SPONSOR_DECK spec, as the site-plan
 // drawing is built, because frozen bytes could not survive a change to the stored shape. One frame per slide, each
-// element relative to its frame, and no meta.slideSize, so the deck is 16:9. Every record goes through the editor's
+// element relative to its frame, and no page in its meta, so the deck is 16:9. Every record goes through the editor's
 // own writer, writeElementInDoc, so the doc reads back unchanged, and fixed ids and indices make a reseed identical.
 
 import { basename } from 'node:path';

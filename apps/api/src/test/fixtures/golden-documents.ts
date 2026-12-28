@@ -15,9 +15,9 @@ import {
     DEFAULT_TEXT_BOX_PROPS,
     FRAME_FIELDS,
     generateNKeysBetween,
-    SLIDE_SIZES,
     serializeBackgroundFill,
     serializeFill,
+    slideExtent,
     solidFill,
     TRANSPARENT_FILL,
     textualDefaults,
@@ -675,7 +675,7 @@ function deckFrame(id: string, index: string, background: BackgroundFill | null)
         id,
         index,
         name: '',
-        ...SLIDE_SIZES['16:9'],
+        ...slideExtent(DEFAULT_SCENE_META),
         background: serializeBackgroundFill(background),
         notes: '',
     };
@@ -1042,7 +1042,7 @@ export function seedVectorDoc(doc: Y.Doc, scene: VectorScene): void {
         }
         for (const frame of scene.frames) {
             const yFrame = new Y.Map<unknown>();
-            // width/height come from meta.slideSize, never a frame's own keys — FRAME_FIELDS is the allow-list.
+            // width/height come from the deck's page in meta, never a frame's own keys — FRAME_FIELDS is the allow-list.
             for (const field of FRAME_FIELDS) yFrame.set(field, frameField(frame, field));
             framesMap.set(frame.id, yFrame);
         }
