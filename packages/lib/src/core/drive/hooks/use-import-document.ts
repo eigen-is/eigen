@@ -11,9 +11,7 @@ import { appErrorFrom, onMutationError } from '../../api-error';
 import { invalidateVersions } from '../../versioning/hooks/keys';
 import { invalidatePath } from './keys';
 
-// The import route answers with what did not come over or was accepted, such as the tables of a pptx or a docx's tracked
-// changes. For a deck with no slides it says that nothing came over. The open document shows none of it. A plain
-// fetch has no Eden type, so the shape is checked here.
+// A plain fetch has no Eden type, so the shape is checked here.
 async function importResultOf(response: Response): Promise<ImportResult> {
     if (!response.ok) throw await appErrorFrom(response);
     const body: unknown = await response.json();
@@ -22,6 +20,7 @@ async function importResultOf(response: Response): Promise<ImportResult> {
     return { success: true, summary };
 }
 
+// The open document shows nothing of what did not come over, so the summary is a toast.
 function toastSummary({ summary }: ImportResult): void {
     if (summary) toast.info(summary, { duration: LOSS_TOAST_MS });
 }
