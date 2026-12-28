@@ -45,7 +45,7 @@ const PAPER = '#ffffff';
 export function mastersXml(width: number, height: number, masters: Deck['masters']): string {
     const orientation = width >= height ? 'landscape' : 'portrait';
     const layout = `<style:page-layout style:name="PM1"><style:page-layout-properties fo:margin="0pt" fo:page-width="${pt(width)}" fo:page-height="${pt(height)}" style:print-orientation="${orientation}"/></style:page-layout>`;
-    const styles = [...masters].map(([fill, name]) => pageStyle(`${name}Page`, fill));
+    const styles = [...masters].map(([fill, name]) => pageStyleXml(`${name}Page`, fill));
     const pages = [...masters.values()].map(
         (name) =>
             `<style:master-page style:name="${name}" style:page-layout-name="PM1" draw:style-name="${name}Page"/>`,
@@ -53,15 +53,15 @@ export function mastersXml(width: number, height: number, masters: Deck['masters
     return `<office:automatic-styles>${layout}${styles.join('')}</office:automatic-styles><office:master-styles>${pages.join('')}</office:master-styles>`;
 }
 
-function pageStyle(name: string, fill: string): string {
+function pageStyleXml(name: string, fill: string): string {
     return `<style:style style:name="${name}" style:family="drawing-page"><style:drawing-page-properties${fill} draw:background-size="border" presentation:background-visible="true" presentation:background-objects-visible="true"/></style:style>`;
 }
 
-export function pageXml(frame: VectorFrame, elements: VectorElement[], deck: Deck): string {
+export function slideXml(frame: VectorFrame, elements: VectorElement[], deck: Deck): string {
     const { automatic, masters } = deck;
     const ground = groundOf(parseBackgroundFill(frame.background), frame, deck);
     const shapes = shownElements(frame, elements, deck.byId).map((el) => elementXml(el, { deck, ground }));
-    const style = automatic.use('dp', (name) => pageStyle(name, ''));
+    const style = automatic.use('dp', (name) => pageStyleXml(name, ''));
     const fill = fillAttributes(ground ?? PAPER);
     const master = masters.get(fill) ?? `Master${masters.size + 1}`;
     masters.set(fill, master);

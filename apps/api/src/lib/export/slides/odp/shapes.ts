@@ -72,13 +72,13 @@ export function elementXml(el: VectorElement, slide: Slide): string {
                 return shapeXml(el, radius > 0 ? roundRectangleXml(el, radius) : RECTANGLE, look, deck);
             }
             const outline = roundedOutline(el);
-            return outline ? shapeXml(el, outlineGeometry(outline, el), look, deck) : textBoxXml(el, look, deck);
+            return outline ? shapeXml(el, outlineGeometryXml(outline, el), look, deck) : textBoxXml(el, look, deck);
         }
         case 'ellipse':
             return shapeXml(el, ELLIPSE, look, deck);
         case 'diamond': {
             const outline = roundedOutline(el);
-            return shapeXml(el, outline ? outlineGeometry(outline, el) : DIAMOND, look, deck);
+            return shapeXml(el, outline ? outlineGeometryXml(outline, el) : DIAMOND, look, deck);
         }
         case 'pie': {
             const start = pieAngle(drawnAngle(el, el.startAngle));
@@ -87,12 +87,12 @@ export function elementXml(el: VectorElement, slide: Slide): string {
             const meets = start === end;
             if (meets && el.sweepAngle < 180)
                 return look.text ? shapeXml(el, ELLIPSE, { ...look, fill: NO_FILL, stroke: NO_STROKE }, deck) : '';
-            return shapeXml(el, meets || el.sweepAngle >= 360 ? ELLIPSE : pie(el, start, end), look, deck);
+            return shapeXml(el, meets || el.sweepAngle >= 360 ? ELLIPSE : pieXml(el, start, end), look, deck);
         }
         case 'path': {
             // An open path only strokes, as on the canvas.
             const commands = scaledPathCommands(el.path, SPAN, SPAN);
-            return shapeXml(el, freeform(commands, el.closed), el.closed ? look : { ...look, fill: NO_FILL }, deck);
+            return shapeXml(el, freeformXml(commands, el.closed), el.closed ? look : { ...look, fill: NO_FILL }, deck);
         }
     }
 }
@@ -178,7 +178,7 @@ function pieAngle(degrees: number): number {
 
 // The name LibreOffice gives PowerPoint's own pie, whose two angles are its modifiers. A program that knows no such
 // name draws the path.
-function pie({ width, height }: Box, start: number, end: number): string {
+function pieXml({ width, height }: Box, start: number, end: number): string {
     const on = (angle: number) => {
         const visual = ((angle / PIE_DEGREE) * Math.PI) / 180;
         const t = Math.atan2(width * Math.sin(visual), height * Math.cos(visual));
@@ -204,7 +204,7 @@ export function inUnits(commands: PathCommand[], { width, height }: Box): PathCo
     }));
 }
 
-export function freeform(commands: PathCommand[], filled: boolean): string {
+export function freeformXml(commands: PathCommand[], filled: boolean): string {
     return `<draw:enhanced-geometry svg:viewBox="${VIEW_BOX}" draw:type="non-primitive" draw:enhanced-path="${filled ? '' : 'F '}${pathData(commands)} N"/>`;
 }
 
@@ -216,7 +216,7 @@ const FULL_TURN = 2 * Math.PI;
 
 // A rounded outline is its core's edges pushed out by the radius, joined by arcs about the core's corners. The arcs are
 // curves, since Google Slides draws nothing of a path with arc commands in it.
-function outlineGeometry({ core, radius }: { core: Point[]; radius: number }, box: Box): string {
+function outlineGeometryXml({ core, radius }: { core: Point[]; radius: number }, box: Box): string {
     const next = (i: number) => (i + 1) % core.length;
     // The core winds clockwise with y pointing down, so an edge's outward normal is a quarter turn back from it.
     const normals = core.map(({ x, y }, i) => Math.atan2(x - core[next(i)].x, core[next(i)].y - y));
@@ -228,7 +228,7 @@ function outlineGeometry({ core, radius }: { core: Point[]; radius: number }, bo
         return [...(core.length > 1 ? [edge] : []), ...cornerCurves(corner, radius, normals[i], sweep)];
     });
     const start: PathCommand = { op: 'M', points: [onCircle(core[0], radius, normals[0])] };
-    return freeform(inUnits([start, ...sides, { op: 'Z', points: [] }], box), true);
+    return freeformXml(inUnits([start, ...sides, { op: 'Z', points: [] }], box), true);
 }
 
 // The point at an angle, or `along` radii from it on the tangent there.

@@ -50,7 +50,7 @@ const VERTICAL_ALIGNS: ReadonlyMap<string, VerticalAlign> = new Map([
 type Lookup = Pick<StyleChain, 'property'>;
 
 // The element's text, and its words as one line, for a title. Undefined when it shows no text.
-export function textOf(
+export function richTextOf(
     source: TextSource,
     deck: Pick<DeckWalk, 'scale' | 'slideWidth'>,
     lost: Lost,

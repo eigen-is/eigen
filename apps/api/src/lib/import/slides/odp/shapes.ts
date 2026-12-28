@@ -27,7 +27,7 @@ import type { DeckWalk, Decoration } from './package';
 import { isUndisplayed } from './package';
 import { backgroundOf, fillColor, fillOf, pageLook, strokeOf } from './paint';
 import { svgGeometry, svgSubpaths } from './svg-path';
-import { automaticColor, hasSlideField, textOf } from './text';
+import { automaticColor, hasSlideField, richTextOf } from './text';
 
 // The name LibreOffice and PowerPoint give a page nobody named.
 const DEFAULT_NAME = /^(page|slide)\d+$/i;
@@ -308,7 +308,7 @@ function readShape(walk: Walk, shape: XmlElement, { box, skewed }: OnSlide, figu
     const lostIf = (drawn: boolean): Lost => (drawn ? lost : () => {});
     const color = fillColor(chain, styles, lostIf('kind' in figure || !!outline?.some((g) => g.filled)));
     const paint = { fill: fillOf(color), ...strokeOf(chain, styles, deck, holder === shape ? 'solid' : 'none') };
-    const read = textOf(
+    const read = richTextOf(
         {
             holder,
             styles,

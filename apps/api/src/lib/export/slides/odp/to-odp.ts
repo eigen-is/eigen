@@ -16,7 +16,7 @@ import { fontFacesXml } from '../../../odf/text';
 import type { PackageMedia } from '../../export-image';
 import { packageImages } from '../../export-image';
 import type { Deck } from './package';
-import { mastersXml, pageXml } from './package';
+import { mastersXml, slideXml } from './package';
 
 const PREFIXES: OdfPrefix[] = ['draw', 'fo', 'loext', 'office', 'presentation', 'style', 'svg', 'text', 'xlink'];
 
@@ -39,7 +39,7 @@ export function writeOdp(
         byId: new Map(scene.elements.map((el) => [el.id, el])),
         lost,
     };
-    const pages = scene.frames.map((frame) => pageXml(frame, elementsInFrame(scene.elements, frame.id), deck));
+    const pages = scene.frames.map((frame) => slideXml(frame, elementsInFrame(scene.elements, frame.id), deck));
     return writePackage({
         mimetype: ODP_MIME,
         title: stripEigenExtension(title),

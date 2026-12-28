@@ -11,7 +11,7 @@ import { arrowLabel, barHeads, freedrawPaths, linearPath } from '../lines';
 import type { Deck, Slide } from './package';
 import {
     fillOf,
-    freeform,
+    freeformXml,
     graphicStyle,
     inPoints,
     inUnits,
@@ -42,7 +42,7 @@ export function linearXml(
     const path = linearPath(el, points);
     if (path.fill) {
         const fill = fillOf(path.fill, opacity, () => deck.lost('fills-simplified', el));
-        return shapeXml(path.box, freeform(inUnits(path.commands, path.box), true), { fill, stroke }, deck);
+        return shapeXml(path.box, freeformXml(inUnits(path.commands, path.box), true), { fill, stroke }, deck);
     }
     const style = graphicStyle({ fill: NO_FILL, stroke }, deck);
     return `<draw:path draw:style-name="${style}"${boxAttributes(inPoints(path.box, deck))} svg:viewBox="${VIEW_BOX}" svg:d="${pathData(inUnits(path.commands, path.box))}"/>`;
@@ -58,7 +58,7 @@ export function freedrawXml(el: VectorLinearElement, deck: Deck, opacity: number
     if (!paths) return '';
     const filled = ({ box, commands }: BoxedPath, paint: FillPaint) => {
         const fill = fillOf(paint, opacity, () => deck.lost('fills-simplified', el));
-        return shapeXml(box, freeform(inUnits(commands, box), true), { fill, stroke: NO_STROKE }, deck);
+        return shapeXml(box, freeformXml(inUnits(commands, box), true), { fill, stroke: NO_STROKE }, deck);
     };
     const fill = paths.fill ? filled(paths.fill, parseFill(el.fill)) : '';
     return fill + filled(paths.ink, { type: 'solid', color: el.strokeColor });
