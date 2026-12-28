@@ -130,7 +130,7 @@ for (const paragraph of flow ? odfChildren(flow, 'text:p') : [])
 - `addObject(files, kind, content): string`: adds an object's folder, content and styles to the package's objects, and returns the `draw:object` that shows it.
 - `packagePath(href): string | undefined`: the file inside the package a link names.
 - `odfRoot(local, prefixes, xml): string`: a part's root element. `odfRootStart(local, prefixes)` is its start tag alone, for a part written in pieces. A sheet with formulas declares `of` too, the prefix of their text.
-- `writePackage({ mimetype, title, content, styles, settings, files }): Uint8Array`: `content` is whole or a function that gives it in pieces. A file that is no picture states its own `type` for the manifest, as does the folder of an object, an entry without data. `settings` are LibreOffice's own compatibility settings. Once a file states one, LibreOffice reads each it leaves out as its first versions behaved, so a writer states all it relies on.
+- `writePackage({ mimetype, title, content, styles, settings, view, files }): Uint8Array`: `content` is whole or a function that gives it in pieces. A file that is no picture states its own `type` for the manifest, as does the folder of an object, an entry without data. `settings` are LibreOffice's own compatibility settings. Once a file states one, LibreOffice reads each it leaves out as its first versions behaved, so a writer states all it relies on. `view` is how a program shows the file as it opens it, such as the frozen rows of a sheet; a setting may hold others, in a list or in a `Map` by names of the file's own.
 
 ### styles.ts
 

@@ -187,6 +187,21 @@ test('a written file names its type first, lists its files and opens again', () 
     expect(root && odfChild(root, 'office:body')?.children).toEqual([]);
 });
 
+test('the settings of a view hold others, in a list or by a name of the file’s own', () => {
+    const bytes = writePackage({
+        mimetype: ODT_TYPE,
+        title: '',
+        content: () => [odfRoot('document-content', ['office'], '')],
+        styles: odfRoot('document-styles', ['office'], ''),
+        settings: {},
+        view: { Views: [{ Tables: new Map([['Q&A', { HorizontalSplitMode: 2, VerticalSplitPosition: 40_000 }]]) }] },
+        files: [],
+    });
+    expect(new TextDecoder().decode(openZip(bytes).read('settings.xml'))).toContain(
+        '<office:settings><config:config-item-set config:name="ooo:view-settings"><config:config-item-map-indexed config:name="Views"><config:config-item-map-entry><config:config-item-map-named config:name="Tables"><config:config-item-map-entry config:name="Q&amp;A"><config:config-item config:name="HorizontalSplitMode" config:type="short">2</config:config-item><config:config-item config:name="VerticalSplitPosition" config:type="int">40000</config:config-item></config:config-item-map-entry></config:config-item-map-named></config:config-item-map-entry></config:config-item-map-indexed></config:config-item-set></office:settings>',
+    );
+});
+
 // The schema allows no empty set of settings.
 test('a file that states no settings gets none', () => {
     const bytes = writePackage({
