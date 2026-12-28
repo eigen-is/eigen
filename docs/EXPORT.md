@@ -195,7 +195,7 @@ A table of contents is a template per level and the entries the file saved (`tab
 
 An equation is an object with its MathML, as a chart is an object, in a frame that states no size. LibreOffice calls nearly every formula displayed, also one in a line of text, so to the reader one is displayed only where it is alone in its paragraph. The writer gives a displayed one a paragraph of its own, as in a docx. An object takes three entries of the zip, and Eigen opens no file of more than 10,000 (`MAX_ZIP_ENTRIES`), so past half of that the writer writes an equation as its text and counts it. Accepted: a formula of OpenOffice's first versions opens with a DOCTYPE, which the XML parser refuses, so it is left out and counted (`objects-dropped`). Reopen when a user has such files.
 
-LibreOffice draws an equation without its accents, such as a hat or a vector arrow, and nothing counts it. The file holds them, so Eigen reads them back.
+LibreOffice drops an accent that its MathML element names (`accent="true"`) and draws one whose character does, so `drawnAccents` (`export/doc/odt/drawings.ts`) writes it that way, in the odt alone, and `readMathml` reads both. LibreOffice stretches no accent, line or brace over several letters, and draws a dotted circle under an accent without a character of its own, such as three dots.
 
 ## A quote, a header cell and a table in a list come back from an odt by style and margin
 

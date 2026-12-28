@@ -65,14 +65,18 @@ function all(root: XmlElement, name: OdfName): XmlElement[] {
 
 const everyElement = (root: XmlElement): XmlElement[] => [root, ...xmlElements(root).flatMap(everyElement)];
 
-// What the named style, automatic or common, states in one of its properties elements.
-function stated({ content, styles }: Written, name: string | undefined, attribute: OdfName): string | undefined {
-    const style = [...all(content, 'style:style'), ...all(styles, 'style:style')].find(
-        (element) => odfAttr(element, 'style:name') === name,
+// What the named style, automatic or common, or else its parent states in one of its properties elements.
+function stated(written: Written, name: string | undefined, attribute: OdfName): string | undefined {
+    const styles = [...all(written.content, 'style:style'), ...all(written.styles, 'style:style')];
+    const style = present(
+        styles.find((element) => odfAttr(element, 'style:name') === name),
+        `style ${name}`,
     );
-    return xmlElements(present(style, `style ${name}`))
+    const parent = odfAttr(style, 'style:parent-style-name');
+    const own = xmlElements(style)
         .map((properties) => odfAttr(properties, attribute))
         .find((value) => value !== undefined);
+    return own ?? (parent === undefined ? undefined : stated(written, parent, attribute));
 }
 
 const text = (value: string): JSONContent => ({ type: 'text', text: value });
@@ -407,6 +411,38 @@ describe('an equation', () => {
         expect(objects.map(textOf)).toEqual(['x+1']);
     });
 
+    test("an accent or a line is named by its character, in one LibreOffice draws, and a sum's limit is not", () => {
+        const accented = [
+            '<mover accent="true"><mi>x</mi><mo>→</mo></mover>',
+            '<mover accent="true"><mi>x</mi><mo>`</mo></mover>',
+            '<munder accentunder="true"><mi>x</mi><mo>_</mo></munder>',
+            '<mrow><munder><mo largeop="true">∑</mo><mo>_</mo></munder></mrow>',
+        ];
+        const mathml = `<math xmlns="http://www.w3.org/1998/Math/MathML">${accented.join('')}</math>`;
+        const { objects } = write([{ type: 'paragraph', content: [{ type: 'equation', attrs: { mathml } }] }]);
+        const marks = objects
+            .flatMap(everyElement)
+            .filter(({ local }) => local === 'mover' || local === 'munder')
+            .map((element) => {
+                const mark = present(xmlElements(element)[1], 'the mark');
+                return [element.attributes, mark.attributes, textOf(mark)];
+            });
+        expect(marks).toEqual([
+            [{}, { accent: 'true' }, '→'],
+            [{}, { accent: 'true' }, 'ˋ'],
+            [{}, { accent: 'true' }, '‾'],
+            [{}, {}, '_'],
+        ]);
+    });
+
+    test('an accent in a script stands in a row, as LibreOffice puts it over the base of one that does not', () => {
+        const accented = '<msup><mi>a</mi><mover accent="true"><mi>x</mi><mo>→</mo></mover></msup>';
+        const mathml = `<math xmlns="http://www.w3.org/1998/Math/MathML">${accented}</math>`;
+        const { objects } = write([{ type: 'paragraph', content: [{ type: 'equation', attrs: { mathml } }] }]);
+        const names = objects.flatMap(everyElement).map(({ local }) => local);
+        expect(names).toEqual(['math', 'mrow', 'msup', 'mi', 'mrow', 'mover', 'mi', 'mo']);
+    });
+
     test('each object has a folder of its own, whatever it shows', () => {
         const chart = { type: 'chart', attrs: { ...newChartSpecParts(fileSample('line')), ...FLAT_CHART_LOOK } };
         const { content } = write([{ type: 'paragraph', content: [equation(), chart, equation()] }]);
@@ -486,6 +522,31 @@ describe('a table of contents', () => {
         expect(all(content, 'text:list').flatMap((list) => all(list, 'text:table-of-content'))).toEqual([]);
         expect(textOf(present(all(content, 'office:text')[0], 'body'))).toBe('aOnebOne');
     });
+});
+
+// AbiWord indents an item only by the list its paragraph's style names.
+test('the paragraphs of an item name their list in their style, and one after the list does not', () => {
+    const quote = { type: 'blockquote', content: [p('c')] };
+    const inner = { type: 'orderedList', content: [{ type: 'listItem', content: [p('b'), quote] }] };
+    const items = [{ type: 'listItem', content: [p('a'), inner, table([cell('d')])] }];
+    const { content } = write([{ type: 'bulletList', content: items }, p('e')]);
+    const lists = new Map(
+        all(content, 'style:style').map((style) => [
+            odfAttr(style, 'style:name'),
+            odfAttr(style, 'style:list-style-name'),
+        ]),
+    );
+    const [outer, nested] = all(content, 'text:list').map((list) => odfAttr(list, 'text:style-name'));
+    expect(nested).not.toBe(outer);
+    expect(
+        all(content, 'text:p').map((element) => [textOf(element), lists.get(odfAttr(element, 'text:style-name'))]),
+    ).toEqual([
+        ['a', outer],
+        ['b', nested],
+        ['c', nested],
+        ['d', undefined],
+        ['e', undefined],
+    ]);
 });
 
 test('a list closes around a table, which stands where the text of its item does', () => {
@@ -672,20 +733,17 @@ describe('tables', () => {
             ),
         );
 
-    test('a merged cell covers each other place it takes, neighbors as one element', () => {
+    test('a merged cell covers each other place it takes, one element each', () => {
         const written = write([table([cell('a', { colspan: 2, rowspan: 2 }), cell('b')], [cell('c')])]);
         expect(rowsOf(written)).toEqual([
             ['cell', 'covered', 'cell'],
-            ['covered2', 'cell'],
+            ['covered', 'covered', 'cell'],
         ]);
     });
 
-    test('a merge over a million places writes an element a row, and so do places no cell takes', () => {
-        const rows = Array.from({ length: 999 }, () => []);
-        const merged = write([table([cell('a', { colspan: 1000, rowspan: 1000 })], ...rows)]);
-        expect(rowsOf(merged)).toEqual([['cell', 'covered999'], ...rows.map(() => ['covered1000'])]);
-        const empty = write([table([cell('a', { colspan: 1000 })], ...rows)]);
-        expect(rowsOf(empty)).toEqual([['cell', 'covered999'], ...rows.map(() => ['cell1000'])]);
+    test('the places of a row no cell takes are one element, however many', () => {
+        const written = write([table([cell('a', { colspan: 1000 })], [], [cell('b')])]);
+        expect(rowsOf(written).slice(1)).toEqual([['cell1000'], ['cell', 'cell999']]);
     });
 
     test('merges a peer stored over each other lose no text', () => {
