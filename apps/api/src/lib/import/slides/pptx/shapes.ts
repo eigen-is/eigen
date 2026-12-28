@@ -5,7 +5,7 @@
 
 import { truncateText } from '@workspace/lib/validation';
 import type { Arrowhead, Box, NewVectorElement } from '@workspace/lib/vector';
-import { isBordered, normalizeAngle, serializeFill, TRANSPARENT_COLOR } from '@workspace/lib/vector';
+import { isBordered, serializeFill, TRANSPARENT_COLOR } from '@workspace/lib/vector';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
 import { xmlAttr, xmlElements } from '../../../core/xml';
@@ -40,7 +40,7 @@ import { IMPORT_MESSAGES } from '../../messages';
 import { connectorArrow, freeformArrow } from '../connector';
 import { onSlide, turned } from '../deck';
 import type { Stroke } from '../elements';
-import { addElement, droppedBox, HAIRLINE_PX, lineBetween, NO_FILL, NO_STROKE, pathsOf } from '../elements';
+import { addElement, droppedBox, HAIRLINE_PX, lineBetween, NO_FILL, NO_STROKE, pathsOf, pieBetween } from '../elements';
 import type { GeometryPath } from '../geometry';
 import { frameChart } from './chart';
 import { customGeometry } from './custom-geometry';
@@ -282,7 +282,7 @@ function readShape(walk: Walk, leaf: Leaf): void {
     if (textBoxed && !textAt && kind?.type === 'rectangle' && kind.corners === 'straight')
         push(walk, { type: 'rectangle', autoFit: true, ...textBox, ...framed, ...paint, corners: 'straight' });
     else if (kind) shapeAndText(kind);
-    else if (geometry === 'pie') shapeAndText({ type: 'pie', ...pieAngles(shaped?.geom, placed) });
+    else if (geometry === 'pie') shapeAndText(pieOf(shaped?.geom, placed));
     else if (linear) {
         if (paint.strokeColor !== TRANSPARENT_COLOR)
             push(walk, { ...lineBetween(placed.start, placed.end, stroke, ends), fill });
@@ -502,10 +502,9 @@ function outlineOf(
     );
 }
 
-// A pie's adj1 and adj2 are angles on the ellipse as drawn in its own box; the kind's are its box-normalized circle's,
-// which a group's scale leaves alone.
-function pieAngles(preset: XmlElement | undefined, placed: Placed): { startAngle: number; sweepAngle: number } {
-    const { cx: width, cy: height } = placed.xfrm;
+// A pie's adj1 and adj2 are angles on the ellipse as drawn in its own box, which a group's scale leaves alone.
+function pieOf(preset: XmlElement | undefined, { xfrm, mirrored }: Placed): NewVectorElement {
+    const { cx: width, cy: height } = xfrm;
     const list = preset && childOf(preset, A_NS, 'avLst');
     const guides =
         list && pieGuides(list, `${width} ${height}`, () => evaluateGuides(width, height, guideListOf(list)));
@@ -513,15 +512,7 @@ function pieAngles(preset: XmlElement | undefined, placed: Placed): { startAngle
         const value = guides?.get(name);
         return value === undefined ? fallback : value / DEGREE;
     };
-    const parametric = (visual: number) => {
-        const r = (visual * Math.PI) / 180;
-        return normalizeAngle((Math.atan2(width * Math.sin(r), height * Math.cos(r)) * 180) / Math.PI);
-    };
-    const start = parametric(degrees('adj1', 0));
-    const end = parametric(degrees('adj2', 270));
-    const sweep = normalizeAngle(end - start) || 360;
-    // A mirrored slice runs the other way round its box.
-    return { startAngle: placed.mirrored ? normalizeAngle(180 - start - sweep) : start, sweepAngle: sweep };
+    return pieBetween(degrees('adj1', 0), degrees('adj2', 270), { width, height }, mirrored);
 }
 
 // A pie's avLst evaluated once for its extents, however many shapes its placeholder places.

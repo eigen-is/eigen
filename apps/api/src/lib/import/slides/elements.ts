@@ -7,6 +7,7 @@ import { escapeHtml } from '@workspace/lib/html';
 import type { Arrowhead, Box, NewVectorElement, Point, StrokeStyle, StyleDefaults } from '@workspace/lib/vector';
 import {
     isTransparentColor,
+    normalizeAngle,
     parseFill,
     SLIDES_STYLE_DEFAULTS,
     serializeFill,
@@ -103,6 +104,23 @@ export function lineBetween(start: Point, end: Point, stroke: Stroke, ends: Arro
     return startArrowhead === 'none' && endArrowhead === 'none'
         ? { type: 'line', ...line }
         : { type: 'arrow', ...line, startArrowhead, endArrowhead, elbow: false };
+}
+
+// A slice between two angles as they are drawn on the ellipse, clockwise in degrees, as the pie kind stores it: on the
+// circle that fills the unit box. A mirrored slice runs the other way round its box.
+export function pieBetween(
+    start: number,
+    end: number,
+    { width, height }: { width: number; height: number },
+    mirrored: boolean,
+): NewVectorElement {
+    const parametric = (visual: number) => {
+        const r = (visual * Math.PI) / 180;
+        return normalizeAngle((Math.atan2(width * Math.sin(r), height * Math.cos(r)) * 180) / Math.PI);
+    };
+    const from = parametric(start);
+    const sweep = normalizeAngle(parametric(end) - from) || 360;
+    return { type: 'pie', startAngle: mirrored ? normalizeAngle(180 - from - sweep) : from, sweepAngle: sweep };
 }
 
 // Each geometry a path at the shape's box: a filled one in the shape's fill, shaded where it says, a stroked one in its
