@@ -1729,6 +1729,24 @@ describe('the swap decides which pending uploads of an s3 mount are replayed', (
         }
     });
 
+    test('a pending row whose staged name is a path deletes nothing outside staging/', async () => {
+        const dir = scratch('restore-staged-path-');
+        cpSync(staged, dir, { recursive: true });
+        const stagedMount = mountIn(homeDirUnder(join(dir, 'data/.restoring/data'), s3User.id));
+        const db = new Database(join(stagedMount, PATHS.DRIVE.METADATA_DB));
+        try {
+            db.run('UPDATE pending_uploads SET stagingPath = ?', [`../${PATHS.DRIVE.METADATA_DB}`]);
+        } finally {
+            db.close();
+        }
+        liveS3Mount(dir, {});
+
+        const swapped = await swap(dir);
+        expect(swapped.code).toBe(0);
+        expect(swapped.stdout).not.toContain('pending upload');
+        expect(existsSync(join(mountIn(homeDirOf(dir, s3User.id)), PATHS.DRIVE.METADATA_DB))).toBe(true);
+    });
+
     test('an ack that a killed API left in the -wal alone counts as uploaded, and the swap leaves the live files as they were', async () => {
         const dir = install();
         expect((await stage(dir, basename(fullArchive))).code).toBe(0);
