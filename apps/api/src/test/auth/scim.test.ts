@@ -9,6 +9,7 @@ import { addTeamAlias, setTeamAddress } from '../../lib/team/set-team-address';
 import type { User } from '../../lib/user';
 import { getOrgRole, getUserByEmail, getUserById } from '../../lib/user';
 import { createMember } from '../../lib/user/member';
+import { scimRouter } from '../../routes/scim';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { statusOf } from '../rejection-test-helpers';
 import { securityLogLines, securityLogLinesSince } from '../security-log-test-helpers';
@@ -148,22 +149,31 @@ describe('SCIM', () => {
             expect(res.headers.get('content-type')).not.toStartWith(SCIM);
         });
 
-        test('a wrong or missing key gets a 401 in SCIM shape naming the Bearer scheme', async () => {
-            for (const [method, authorization] of [
-                ['GET', `Bearer ${TOKEN}x`],
-                ['POST', ''],
-            ]) {
-                const res = await scim(method, '/Users', person(freshAddress('nobody')), authorization);
-                expect({
-                    method,
-                    body: await scimJson(res, 401),
-                    scheme: res.headers.get('www-authenticate'),
-                }).toEqual({
-                    method,
-                    body: { schemas: [ERROR_SCHEMA], status: '401', detail: 'Unauthorized' },
-                    scheme: 'Bearer',
-                });
+        test('on every route a wrong or missing key gets a 401 in SCIM shape naming the Bearer scheme, and nothing changes', async () => {
+            const { id, email } = await member('keyless');
+            expect(scimRouter.routes.map(({ method, path }) => `${method} ${path}`)).toContain(
+                'DELETE /scim/v2/Users/:id',
+            );
+            for (const { method, path } of scimRouter.routes) {
+                const url = path.slice('/scim/v2'.length).replace(/:id|\*/, id);
+                const verb = method === 'ALL' ? 'PUT' : method;
+                const body = verb === 'GET' ? undefined : person(email, { active: false });
+                for (const authorization of ['', `Bearer ${TOKEN}x`]) {
+                    const res = await scim(verb, url, body, authorization);
+                    expect({
+                        route: `${method} ${path}`,
+                        authorization,
+                        body: await scimJson(res, 401),
+                        scheme: res.headers.get('www-authenticate'),
+                    }).toEqual({
+                        route: `${method} ${path}`,
+                        authorization,
+                        body: { schemas: [ERROR_SCHEMA], status: '401', detail: 'Unauthorized' },
+                        scheme: 'Bearer',
+                    });
+                }
             }
+            expect((await getUserById(id))?.deactivatedAt).toBeNull();
         });
     });
 

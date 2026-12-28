@@ -25,7 +25,16 @@ import {
 import { sheetsDocOf } from '../fixtures/sheets-book';
 import { warmWeasyPrint, weasyPrintPython } from '../pdf-test-helpers';
 import type { TestContext } from '../setup';
-import { driveGet, drivePost, driveUpload, exportRequest, getTestContext, TEST_PNG_BYTES } from '../setup';
+import {
+    call,
+    driveGet,
+    drivePost,
+    drivePut,
+    driveUpload,
+    exportRequest,
+    getTestContext,
+    TEST_PNG_BYTES,
+} from '../setup';
 
 // Response contract of GET /drive/:ownerId/:mountId/file/:pathId/export/:format for
 // eigendoc and eigenslides: content types, filenames, Content-Disposition, and error
@@ -126,6 +135,28 @@ describe('Eigendoc export route — response contract', () => {
         const res = await exportRequest(ctx.alice.user, mountId, docPath.id, format);
         expect(res.status).toBe(400);
         expect(await res.text()).toContain('not supported');
+    });
+
+    test('someone the document is not shared with is refused before it is rendered, and once they may read it they get it', async () => {
+        const { user } = ctx.alice;
+        const root = await driveGet<DrivePath>(user.sessionToken, user.id, mountId, 'root');
+        const doc = await drivePost<DrivePath>(user.sessionToken, user.id, mountId, `folder/${root.id}/create/doc`, {
+            fileName: `Not shared ${crypto.randomUUID()}`,
+        });
+        const exportAsBob = () => call(ctx.bob.user, 'GET', `/drive/${user.id}/${mountId}/file/${doc.id}/export/html`);
+        const run = spyOn(documentTransformRunner, 'run');
+        try {
+            const refused = await exportAsBob();
+            expect([refused.status, await refused.text()]).toEqual([403, 'No read permission']);
+            expect(run.mock.calls.filter(([request]) => request.kind === 'export')).toEqual([]);
+
+            await drivePut(user.sessionToken, user.id, mountId, `path/${doc.id}/acl`, {
+                add: [{ id: ctx.bob.user.id, read: true, write: false }],
+            });
+            expect((await exportAsBob()).status).toBe(200);
+        } finally {
+            run.mockRestore();
+        }
     });
 
     // The client leaves once the runner has the job. The runner also takes background reindexes, so only exports count.
