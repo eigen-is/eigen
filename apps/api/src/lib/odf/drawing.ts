@@ -2,6 +2,8 @@
 // crop cuts off, and the fill, the line and the arrowheads a graphic style draws with. A length is in points and
 // everything else in Eigen's own terms. What a slide, a page or a sheet makes of a drawing is up to its format.
 
+import { gradientStops } from '@workspace/lib/background';
+import type { FillPaint } from '@workspace/lib/types/background';
 import type { Arrowhead, Box, ImageCrop, Point, StrokeStyle } from '@workspace/lib/vector';
 import { normalizeAngle, serializeCrop } from '@workspace/lib/vector';
 import { escapeXml } from '@workspace/lib/xml';
@@ -221,22 +223,51 @@ export function imagesXml(names: (string | undefined)[]): string {
 
 // ── Fill, line and arrowheads ───────────────────────────────────────────────────────────────────────────────────
 
+// Its angle is a true one in CSS's terms, up at 0 and with the clock.
+export type Gradient = Omit<Extract<FillPaint, { type: 'gradient' }>, 'type'>;
+
 // `kind` is undefined where no style says how the drawing fills. The color of a gradient is the one it starts in, and
-// that of a hatch the one behind its lines, or of its lines where nothing is behind them.
-export type ReadFill = { kind: string | undefined; color: string | undefined };
+// that of a hatch the one behind its lines, or of its lines where nothing is behind them. `shape` is how a gradient
+// spreads, such as linear or radial.
+export type ReadFill = {
+    kind: string | undefined;
+    color: string | undefined;
+    gradient?: Gradient & { shape: string | undefined };
+};
 
 // `property` asks the group a drawing's fill is in, which a page keeps with its own properties.
 export function readFill(property: (...names: OdfName[]) => string | undefined, styles: Resources): ReadFill {
     const kind = property('draw:fill');
     const opacity = readShare(property('draw:opacity'));
     const solid = property('draw:fill-color');
-    const gradient = kind === 'gradient' && styles.drawing('draw:gradient', property('draw:fill-gradient-name'));
+    const ramp = kind === 'gradient' && styles.drawing('draw:gradient', property('draw:fill-gradient-name'));
     const hatch =
         kind === 'hatch' &&
         property('draw:fill-hatch-solid') !== 'true' &&
         styles.drawing('draw:hatch', property('draw:fill-hatch-name'));
-    const color = gradient ? odfAttr(gradient, 'draw:start-color') : hatch ? odfAttr(hatch, 'draw:color') : solid;
-    return { kind: opacity === 0 ? 'none' : kind, color: readColor(color, opacity) };
+    const color = ramp ? odfAttr(ramp, 'draw:start-color') : hatch ? odfAttr(hatch, 'draw:color') : solid;
+    // A gradient of the opacity stands in for the plain one.
+    const fade = ramp && styles.drawing('draw:opacity', property('draw:opacity-name'));
+    return {
+        kind: opacity === 0 && !fade ? 'none' : kind,
+        color: readColor(color, opacity),
+        gradient: ramp ? readGradient(ramp, fade || undefined, opacity) : undefined,
+    };
+}
+
+function readGradient(ramp: XmlElement, fade: XmlElement | undefined, opacity: number | undefined) {
+    const end = (color: OdfName, share: OdfName) =>
+        readColor(odfAttr(ramp, color), fade ? readShare(odfAttr(fade, share)) : opacity);
+    const [from, to] = [end('draw:start-color', 'draw:start'), end('draw:end-color', 'draw:end')];
+    if (!from || !to) return undefined;
+    const angle = normalizeAngle(180 - readAngle(odfAttr(ramp, 'draw:angle')));
+    return { shape: odfAttr(ramp, 'draw:style'), from, to, angle };
+}
+
+// In degrees against the clock. PowerPoint and Google Slides write a bare number, which counts tenths.
+function readAngle(value: string | undefined): number {
+    const angle = Number.parseFloat(value ?? '') || 0;
+    return value?.trim().endsWith('deg') ? angle : angle / 10;
 }
 
 export function fillAttributes(color: string, opacity = 1): string {
@@ -244,6 +275,31 @@ export function fillAttributes(color: string, opacity = 1): string {
     if (!paint) return ' draw:fill="none"';
     const see = paint.opacity < 1 ? ` draw:opacity="${percentOf(paint.opacity)}"` : '';
     return ` draw:fill="solid" draw:fill-color="${paint.color}"${see}`;
+}
+
+// A gradient's definition stands in `common`, the pool of the file's common styles. LibreOffice draws its nine stops,
+// and a program that knows two colors its ends. One that fades as it goes needs a second gradient, of its opacity.
+export function gradientAttributes(common: StylePool, { from, to, angle }: Gradient, opacity = 1): string {
+    const stops = gradientStops(from, to);
+    const [first, last] = [stops[0], stops[stops.length - 1]];
+    const along = `draw:style="linear" draw:angle="${Math.round(normalizeAngle(180 - angle) * 100) / 100}deg" draw:border="0%"`;
+    const colors = stops.map(
+        (stop) =>
+            `<loext:gradient-stop svg:offset="${stop.offset}" loext:color-type="rgb" loext:color-value="${stop.color}"/>`,
+    );
+    const gradient = common.use(
+        'Gradient',
+        (name) =>
+            `<draw:gradient draw:name="${name}" ${along} draw:start-color="${first.color}" draw:end-color="${last.color}" draw:start-intensity="100%" draw:end-intensity="100%">${colors.join('')}</draw:gradient>`,
+    );
+    const [start, end] = [first, last].map((stop) => percentOf(stop.opacity * opacity));
+    const fade = () =>
+        common.use(
+            'Fade',
+            (name) => `<draw:opacity draw:name="${name}" ${along} draw:start="${start}" draw:end="${end}"/>`,
+        );
+    const see = start !== end ? ` draw:opacity-name="${fade()}"` : start !== '100%' ? ` draw:opacity="${start}"` : '';
+    return ` draw:fill="gradient" draw:fill-gradient-name="${gradient}"${see}`;
 }
 
 export type OdfStroke = { color: string; widthPt: number; style: StrokeStyle };
