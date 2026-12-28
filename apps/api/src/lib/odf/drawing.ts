@@ -169,12 +169,14 @@ const RECTANGLES: ReadonlyMap<string, 'straight' | 'curved'> = new Map([
 export function rectangleCorners(geometry: XmlElement): 'straight' | 'curved' | undefined {
     const named = RECTANGLES.get(odfAttr(geometry, 'draw:type') ?? '');
     if (named) return named;
-    const [, size] = odfAttr(geometry, 'svg:viewBox')?.match(/^0 0 (\d+ \d+)$/) ?? [];
-    const [width, height] = size?.split(' ') ?? [];
-    const around = `M 0 0 ${width} 0 ${width} ${height} 0 ${height} Z N`;
+    const [, width, height] = odfAttr(geometry, 'svg:viewBox')?.match(/^0 0 (\S+) (\S+)$/) ?? [];
     // The L of a line may be repeated for each point.
     const path = odfAttr(geometry, 'draw:enhanced-path')?.replaceAll('L ', '');
-    return size && path === around ? 'straight' : undefined;
+    const [, right, bottom] = path?.match(/^M 0 0 (\S+) 0 \1 (\S+) 0 \2 Z N$/) ?? [];
+    // Office rounds the path and the view box each on its own.
+    const near = (drawn: string | undefined, side: string | undefined) =>
+        Math.abs(Number(drawn) - Number(side)) < Number(side) / 1000;
+    return near(right, width) && near(bottom, height) ? 'straight' : undefined;
 }
 
 // The geometry of a rectangle with round corners. The radius, in the unit of the sides, counts in 21600ths of the shorter.
