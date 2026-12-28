@@ -41,8 +41,8 @@ export type GeometryPath = { path: string; closed: boolean; filled: boolean; str
 
 export type Point = { x: number; y: number };
 export type Segment = { op: 'L' | 'C' | 'Q'; points: Point[] };
-// In the shape's unit box, with a segment at least. A reader takes every coordinate through inBox, so it is finite, in
-// the range the canvas keeps and at 4 decimals: the canvas refuses a path with a NaN, and longer numbers fill its cap.
+// In the shape's unit box, with a segment at least. A reader takes every point through unitBox, so it is finite, in the
+// range the canvas keeps and at 4 decimals: the canvas refuses a path with a NaN, and longer numbers fill its cap.
 export type Subpath = { start: Point; segments: Segment[]; closed: boolean };
 
 // How a path paints: its fill, its line or both.
@@ -113,6 +113,17 @@ export function closedPath(path: string): string {
 export function inBox(value: number, extent: number): number {
     const unit = extent > 0 ? value / extent : 0;
     return Number.isNaN(unit) ? 0 : round4(clamp(unit, PATH_COORD_MIN, PATH_COORD_MAX));
+}
+
+// Puts a point of a path's own space in the unit box of the shape the path spans, flipped across it where the shape is.
+export function unitBox(
+    { x, y, width, height }: { x: number; y: number; width: number; height: number },
+    mirrored = false,
+): (point: Point) => Point {
+    return (point) => {
+        const across = inBox(point.x - x, width);
+        return { x: mirrored ? round4(1 - across) : across, y: inBox(point.y - y, height) };
+    };
 }
 
 // Draws a path's subpaths command by command, in the path's own space. `boxed` puts a point of it in the shape's unit box.

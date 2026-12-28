@@ -276,7 +276,7 @@ export const PPTX_LISTED: Listed<RoundtripDifference, PptxRoundtripContext>[] = 
     },
     {
         kind: "an arrow's points as its freeform's path keeps them",
-        why: "The writer writes an arrow of more than two points as a freeform, whose path the reader keeps to a ten-thousandth of its box (customGeometry's inBox), so each point, and the box they span, comes back within that and the hundredth of a pixel a point is stored to",
+        why: 'The writer writes an arrow of more than two points as a freeform, whose path the reader keeps to a ten-thousandth of its box (unitBox), so each point, and the box they span, comes back within that and the hundredth of a pixel a point is stored to',
         matches: ({ feature, at, a, b }, context) => {
             const element = elementAt(context.a, at);
             if (element?.type !== 'arrow' || !/^arrow (?:x|y|width|height|points)$/.test(feature)) return false;
