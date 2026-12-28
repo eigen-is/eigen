@@ -38,6 +38,7 @@ describe('the size a picture has by itself, in points', () => {
         ['an svg in centimeters', svg('width="2.54cm" height="1in"'), 72, 72],
         ['an svg in px', svg('width="96" height="48px"'), 72, 36],
         ['an svg with a view box alone', svg('viewBox="0 0 96 48"'), 72, 36],
+        ['an svg with spaces around its sides', svg('width=" 1 in " height=" 48 "'), 72, 36],
         ['an svg as wide as its place', svg('width="100%" height="48" viewBox="0 0 96 48"'), 72, 36],
     ])('%s', (_name, bytes, width, height) => {
         const size = naturalSize(bytes);
@@ -55,6 +56,8 @@ describe('the size a picture has by itself, in points', () => {
             Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0xff, 0xff, 0, 0, 0, 0, 0, 0]),
         ],
         ['an svg of no size', svg('width="0" height="0"')],
+        ['an svg without end', svg('viewBox="0 0 Infinity 5"')],
+        ['an svg wider than a number holds', svg(`width="${'9'.repeat(400)}" height="5"`)],
     ])('%s has none', (_name, bytes) => {
         expect(naturalSize(bytes)).toBeUndefined();
     });

@@ -2,6 +2,7 @@
 // the docx, pptx and xlsx writers the PNG an SVG falls back to and the media parts of one package.
 
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
+import { svgRootAttribute } from '../core/image-size';
 import { IMAGE_EXTENSION_BY_MIME } from '../core/image-types';
 import type { ZipWriteEntry } from '../core/zip';
 import type { ExportMedia } from '../document/transform/protocol';
@@ -114,11 +115,10 @@ const PHYSICAL_LENGTH = /^\s*[\d.e+-]+\s*(in|cm|mm|pt|pc)\s*$/i;
 // export. Scaled per side, read off the root's start tag; a side the root leaves out follows the other, as sharp
 // derives it from the viewBox.
 function cssSize(svg: Buffer, width: number, height: number): { width: number; height: number } {
-    const root = svg.toString('utf8', 0, svg.indexOf('>') + 1);
     const scale = (value: string | undefined) =>
         value === undefined ? undefined : PHYSICAL_LENGTH.test(value) ? ptToPx(1) : 1;
-    const x = scale(root.match(/\swidth="([^"]*)"/)?.[1]);
-    const y = scale(root.match(/\sheight="([^"]*)"/)?.[1]);
+    const x = scale(svgRootAttribute(svg, 'width'));
+    const y = scale(svgRootAttribute(svg, 'height'));
     return { width: width * (x ?? y ?? 1), height: height * (y ?? x ?? 1) };
 }
 
