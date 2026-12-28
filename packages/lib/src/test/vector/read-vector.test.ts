@@ -522,7 +522,7 @@ describe('readVectorFromDoc', () => {
         expect(txt).toMatchObject({ fontSize: MIN_FONT_SIZE_PX });
     });
 
-    // fonts.ts' 1 to 400 pt on every deck 10 in or wider, which every deck Eigen makes is; a drawing tops out near it.
+    // fonts.ts' 1 to 400 pt on every deck 10 in or wider; a narrower one stops short, and a drawing tops out near it.
     test('the fontSize range reaches 1 pt on the widest deck and 400 pt on a 10 in one, and no further', () => {
         expect(slideFontSize(MIN_FONT_SIZE_PX, MAX_SLIDE_SIDE)).toBe(1);
         expect(slideFontSize(MAX_FONT_SIZE_PX, TEN_INCH_SLIDE_WIDTH)).toBe(400);
