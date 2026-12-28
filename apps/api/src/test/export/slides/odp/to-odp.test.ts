@@ -242,6 +242,13 @@ describe('text', () => {
         expect(all(content, 'text:a').every((link) => all(link, 'text:span').length === 0)).toBe(true);
     });
 
+    test('a line break in a link stands beside it, since LibreOffice loses one inside', () => {
+        const html = '<p><a href="https://eigen.test/">one<br>two</a></p>';
+        const { content } = written([{ ...AT, type: 'rectangle', html }]);
+        expect(all(content, 'text:a').map((link) => all(link, 'text:line-break').length)).toEqual([0, 0]);
+        expect(all(content, 'text:line-break').length).toBe(1);
+    });
+
     test('a list that goes on past another is one list, each level inside an item of the last', () => {
         const html = '<ul><li><p>a</p><ul><li><p>b</p></li></ul></li><li><p>c</p></li></ul><p>d</p>';
         const { content } = written([{ ...AT, type: 'rectangle', html }]);
