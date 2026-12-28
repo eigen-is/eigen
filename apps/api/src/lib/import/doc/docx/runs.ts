@@ -4,24 +4,24 @@
 
 import type { JSONContent } from '@tiptap/core';
 import { readFontSize } from '@workspace/lib/constants/fonts';
-import type { Caps, PageNumberKind } from '@workspace/lib/docs/eigendoc';
+import type { PageNumberKind } from '@workspace/lib/docs/eigendoc';
 import { newStoryId, PAGE_NUMBER_KINDS } from '@workspace/lib/docs/eigendoc';
 import { MathError, readOmml, readOmmlText, writeMathml } from '@workspace/math';
 import type { XmlElement } from '../../../core/xml';
 import { trimXmlSpace, XML_NAMESPACE, xmlAttr, xmlChild, xmlChildren, xmlElements, xmlText } from '../../../core/xml';
-import { LINK_LOOK } from '../../../document/looks';
 import { isAlternateContent, isOn, M_NS, R_NS, W_NS, W14_NS } from '../../../ooxml/ooxml';
 import {
-    DEFAULT_HIGHLIGHT,
     DEFAULT_RUN_SIZE,
     isTocField,
     PAGE_NUMBER_FIELDS,
     tocFieldLevels,
     tocFieldPageNumbers,
 } from '../../../ooxml/wordml';
-import { isDark, isFill, isLight, isLightNeutral, markColor } from '../colors';
+import { isFill, isLightNeutral } from '../colors';
 import type { Link } from '../links';
 import { linkTo } from '../links';
+import type { Marks } from '../marks';
+import { LINK_LOOKS, LINK_STYLE_COLORS, lookMarks, textColor } from '../marks';
 import type { Item, ParagraphItem } from './assemble';
 import { readDrawing, readVml } from './drawings';
 import { byFace, fontMark, isMonospaceFont, symbolOf } from './fonts';
@@ -381,24 +381,9 @@ export function pushText(
     }
 }
 
-type Marks = NonNullable<JSONContent['marks']>;
-
 // Small print is at most this share of the body size, so the writer's 9 pt in 11 is small and a body style a point
 // smaller is still body text: a line of it may be a figure's caption.
 const SMALL_PRINT = 0.85;
-
-// Link looks a re-save writes as direct formatting, color to whether it underlines: the editor's, Google Docs' and
-// Word's Hyperlink style; any color from the theme's link colors underlines too. The editor draws its own, so on a link
-// they are no mark.
-const LINK_LOOKS = new Map([
-    [LINK_LOOK.color, LINK_LOOK.underline],
-    ['1155CC', true],
-    ['0563C1', true],
-]);
-
-// A link style's colors that are the link look: those, and the defaults of Word's Hyperlink style before themes and of
-// LibreOffice's Internet Link. A link style in any other color is a look of its own, which Word draws.
-const LINK_STYLE_COLORS = new Set([...LINK_LOOKS.keys(), '0000FF', '000080']);
 
 // Word resolves a run's look from the defaults, the table style, the paragraph style, the character style and the
 // run itself, the toggles of the two styles flipping each other. A look the paragraph's node already draws is no mark.
@@ -463,57 +448,40 @@ function marksOf(
     const faces = byFace(text, full.fonts, full, complexLook, () => reader.pkg.pieces.charge(1));
 
     const shade = props.highlight || props.shading || '';
-    const marks: Marks = [];
-    if (link?.href) marks.push({ type: 'link', attrs: { href: link.href, title: link.title } });
+    // An underline or a color of the link look is none: the editor draws its own.
     const linkLook = asLink ? props.color?.link || LINK_LOOKS.get(props.color?.hex ?? '') : undefined;
-    if (props.underline && !linkLook) marks.push({ type: 'underline' });
-    if (props.strike) marks.push({ type: 'strike' });
-    if (props.vertAlign === 'superscript') marks.push({ type: 'superscript' });
-    if (props.vertAlign === 'subscript') marks.push({ type: 'subscript' });
-    // Explicit black is Word's and Google Docs' default, a mark lost in dark mode; auto on a dark highlight or cell is white.
     const hex = props.color?.hex;
-    const behind = isFill(shade) ? shade : scope.fill;
+    const automatic = !hex && !full.color?.hex && !asLink;
     const color =
-        hex &&
-        hex !== reader.baseColor &&
-        hex !== '000000' &&
-        linkLook === undefined &&
-        !(scope.onFill && !isFill(shade) && isLight(hex))
-            ? hex
-            : !full.color?.hex && !asLink && behind && isDark(behind)
-              ? 'FFFFFF'
-              : undefined;
-    // Word draws capitals over small caps.
-    const caps: Caps | null = props.caps ? 'all' : props.smallCaps ? 'small' : null;
-    const highlight: Marks = isFill(shade)
-        ? [{ type: 'highlight', attrs: { color: shade === DEFAULT_HIGHLIGHT ? null : markColor(shade) } }]
-        : [];
+        linkLook === undefined && (hex || automatic)
+            ? textColor(hex, {
+                  base: reader.baseColor,
+                  behind: isFill(shade) ? shade : scope.fill,
+                  onDroppedFill: scope.onFill && !isFill(shade),
+              })
+            : undefined;
+    const position = props.vertAlign === 'superscript' || props.vertAlign === 'subscript' ? props.vertAlign : undefined;
     return faces.map(({ text: part, font, complex }) => {
         const small = isSmall(complex);
-        const shape: Marks = [];
-        if (complex ? props.boldCs : props.bold) shape.push({ type: 'bold' });
         const italic = !!(complex ? props.italicCs : props.italic);
         // Code is a monospace run in a code style or on a light grey, the editor's look of any shade; a foreign
         // monospace run alone is a font.
         const code =
             isMonospaceFont(font, reader.fontTable) && (styles.isCodeCharacter(direct.style) || isLightNeutral(shade));
         if (code && !link?.href) return { text: part, marks: [{ type: 'code' }], small: false, font };
-        const fontFamily = fontMark(font, reader.fontTable, reader.normal.font);
-        const fontSize = fontSizeOf(complex);
-        const textStyle: Marks =
-            color || fontFamily || caps || fontSize
-                ? [
-                      {
-                          type: 'textStyle',
-                          attrs: {
-                              color: color ? markColor(color) : null,
-                              fontFamily: fontFamily ?? null,
-                              fontSize: fontSize ?? null,
-                              caps,
-                          },
-                      },
-                  ]
-                : [];
-        return { text: part, marks: [...marks, ...shape, ...textStyle, ...highlight], small, font, italic };
+        const marks = lookMarks({
+            link,
+            underline: props.underline && !linkLook,
+            strike: props.strike,
+            position,
+            bold: complex ? props.boldCs : props.bold,
+            color,
+            fontFamily: fontMark(font, reader.fontTable, reader.normal.font),
+            fontSize: fontSizeOf(complex),
+            // Word draws capitals over small caps.
+            caps: props.caps ? 'all' : props.smallCaps ? 'small' : null,
+            highlight: shade,
+        });
+        return { text: part, marks, small, font, italic };
     });
 }

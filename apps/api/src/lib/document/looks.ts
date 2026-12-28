@@ -144,6 +144,9 @@ function smallLook() {
 
 export const SMALL_LOOK = smallLook();
 
+// The color of a highlight that names none: the browser's yellow <mark>, which is also Word's yellow highlight.
+export const DEFAULT_HIGHLIGHT = 'FFFF00';
+
 export const CAPTION_LOOK = {
     sizePt: cssPt(proseValue('.eigen-prose figcaption', 'font-size'), BODY.sizePt),
     color: proseColor('.eigen-prose figcaption', 'color'),

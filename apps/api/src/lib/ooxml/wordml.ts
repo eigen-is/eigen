@@ -155,9 +155,6 @@ export const CHECKBOX_GLYPHS = { checked: '☒', unchecked: '☐' } as const;
 
 // ── Formatting ─────────────────────────────────────────────────────────────────────────────────────────────────
 
-// The color of a highlight that names none: the browser's yellow <mark>, which is also Word's yellow highlight.
-export const DEFAULT_HIGHLIGHT = 'FFFF00';
-
 // A paragraph's w:jc for each of the editor's text alignments.
 export const JUSTIFICATION = new Map([
     ['left', 'left'],

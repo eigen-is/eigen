@@ -52,6 +52,7 @@ import type { MediaFiles } from '../../media';
 import { IMPORT_MESSAGES } from '../../messages';
 import { MAX_INLINE_NODES } from '../blocks';
 import { isFill, isLightNeutral, markColor } from '../colors';
+import { isBodySizedRun } from '../marks';
 import type { Item, ParagraphItem } from './assemble';
 import { buildBlocks, isFigureOnly, isWhitespace, paraOf, placeAnchors } from './assemble';
 import type { DocxChart } from './drawings';
@@ -722,12 +723,6 @@ function textFaces(reader: Reader, p: XmlElement, paraRun: DocxRunProps) {
             .filter((face) => face.text.trim())
             .map((face) => ({ ...face, direct }));
     });
-}
-
-// A run holding text set by hand below its heading's size and at most the body's, in half points. The audit reads it
-// as the reader does.
-export function isBodySizedRun(size: number | undefined, heading: number, body: number): boolean {
-    return size !== undefined && size < heading && size <= body;
 }
 
 // Every run holding text body sized, which Word draws as body text, complex script at its szCs; the style's bold and
