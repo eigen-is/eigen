@@ -171,6 +171,37 @@ describe('ManagedDatabase migration rollback', () => {
         expect(reopened.db.select().from(items).all()).toEqual([{ id: 1, v: 'v1-data' }]);
         await reopened.close({ skipFinalSnapshot: true });
     });
+
+    // On a full disk SQLite rolls the transaction back itself, and a second rollback would throw over the reason.
+    test('a migration that finds the disk full says so, and changes nothing', async () => {
+        const dbPath = nextDbPath();
+        const v1 = new ManagedDatabase(makeConfig(1000), dbPath, {});
+        await v1.open(0);
+        v1.db.insert(items).values({ v: 'v1-data' }).run();
+        await v1.close({ skipFinalSnapshot: true });
+
+        const filling: DatabaseConfig<Schema> = {
+            ...makeConfig(1000),
+            currentVersion: 2,
+            migrations: [
+                ...makeConfig(1000).migrations,
+                {
+                    version: 2,
+                    up: (db) => {
+                        db.run('PRAGMA max_page_count = 1');
+                        db.run('INSERT INTO items (v) VALUES (hex(zeroblob(100000)))');
+                    },
+                },
+            ],
+        };
+        const v2 = new ManagedDatabase(filling, dbPath, {}, true);
+        expect((await rejectionOf(v2.open(0))).message).toBe('database or disk is full');
+
+        const reopened = new ManagedDatabase(makeConfig(1000), dbPath, {}, true);
+        await reopened.open(0);
+        expect(reopened.db.select().from(items).all()).toEqual([{ id: 1, v: 'v1-data' }]);
+        await reopened.close({ skipFinalSnapshot: true });
+    });
 });
 
 describe('ManagedDatabase future-version guard', () => {
