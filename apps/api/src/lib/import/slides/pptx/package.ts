@@ -1,5 +1,5 @@
-// A pptx as the deck reader opens it: the presentation, its slides in order and the layouts, masters, themes, charts,
-// SmartArt drawings and pictures they name, each read only through its relationships; and what one walk over the deck
+// A pptx as the deck reader opens it: the presentation, its slides in order and the parts they name, such as layouts,
+// themes, notes pages, charts and pictures, each read only through its relationships; and what one walk over the deck
 // shares.
 
 import type { NewVectorElement } from '@workspace/lib/vector';
@@ -12,6 +12,7 @@ import { chartPart } from '../../../ooxml/ooxml-chart';
 import type { OoxmlPackage, Part } from '../../../ooxml/opc';
 import { openPackage, relOfType, relTarget } from '../../../ooxml/opc';
 import {
+    NOTES_SLIDE_TYPE,
     PML,
     PRESENTATION_TYPE,
     SLIDE_LAYOUT_TYPE,
@@ -41,6 +42,7 @@ const PART_TYPES = {
     slideLayout: SLIDE_LAYOUT_TYPE.toLowerCase(),
     slideMaster: SLIDE_MASTER_TYPE.toLowerCase(),
     theme: THEME_TYPE,
+    notesSlide: NOTES_SLIDE_TYPE.toLowerCase(),
     diagramData: DIAGRAM_DATA_TYPE.toLowerCase(),
     diagramDrawing: DIAGRAM_DRAWING_TYPE.toLowerCase(),
 };
@@ -50,8 +52,9 @@ export type PptxPackage = {
     presentation: Part;
     // In p:sldIdLst order, each once; a slide whose relationship names no slide part is left out.
     slides: string[];
-    // The part a relationship of this kind names, parsed once; a damaged layout, master or theme is none.
-    related(from: Part, kind: 'slideLayout' | 'slideMaster' | 'theme'): Part | undefined;
+    // The part a relationship of this kind names, parsed once; a damaged layout, master, theme or notes page is
+    // none.
+    related(from: Part, kind: 'slideLayout' | 'slideMaster' | 'theme' | 'notesSlide'): Part | undefined;
     slide(path: string): Part | undefined;
     // The SmartArt graphic a dgm:relIds names: its data model, and the drawing Office cached of it, which a relationship
     // of the showing part names. A missing or damaged one is none.

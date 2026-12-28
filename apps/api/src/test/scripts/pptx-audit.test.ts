@@ -70,7 +70,7 @@ const ELEMENTS: NewVectorElement[] = [
 // A deck of one slide named Agenda, as the editor stores one, written by our writer.
 function deck(): Uint8Array {
     const doc = new Y.Doc();
-    writeFrameInDoc(doc, { id: 'f1', index: 'a0', name: 'Agenda', width: 1920, height: 1080, background: '' });
+    writeFrameInDoc(doc, { id: 'f1', index: 'a0', name: 'Agenda', background: '', notes: '<p>Say hello</p>' });
     const keys = generateNKeysBetween(null, null, ELEMENTS.length);
     for (const [i, element] of ELEMENTS.entries())
         writeElementInDoc(doc, { ...element, frameId: 'f1' }, keys[i], SLIDES_STYLE_DEFAULTS, `el-${i}`);
@@ -120,7 +120,7 @@ describe('round trip', () => {
         ).toContain(`${dump} is not empty`);
     });
 
-    test('a writer that moves a box, changes a run and drops a picture fails the gate', async () => {
+    test('a writer that moves a box, changes a run and drops a picture and the notes fails the gate', async () => {
         const dir = await corpus('mutated', { 'deck.pptx': deck() });
         const planted = await writer(
             'planted',
@@ -135,14 +135,15 @@ describe('round trip', () => {
                               ? { ...element, html: element.html.replace('Plain', 'Changed') }
                               : { ...element, x: element.x + 1 },
                     );
-                return write({ ...scene, elements }, options);
+                const frames = scene.frames.map((frame) => ({ ...frame, notes: '' }));
+                return write({ ...scene, frames, elements }, options);
             }`,
         );
         const out = path.join(scratch, 'out-mutated');
         const run = Bun.spawnSync([process.execPath, SCRIPT, 'roundtrip', dir, '--out', out, '--writer', planted]);
         expect(run.exitCode).toBe(1);
         expect(run.stdout.toString()).toContain(
-            '\nRound trip FAIL: 1 files, 1 imported and written back, 0 skipped, 0 crashes, 0 cut; 2 unlisted differences in 1 files',
+            '\nRound trip FAIL: 1 files, 1 imported and written back, 0 skipped, 0 crashes, 0 cut; 3 unlisted differences in 1 files',
         );
         // The changed text and the dropped picture are one stretch of elements: text pairs an element with its copy.
         const summary = fs.readFileSync(path.join(out, 'summary.md'), 'utf8');
@@ -150,6 +151,7 @@ describe('round trip', () => {
             '| mutated/deck.pptx | rectangle x | **unlisted** | 1 | slide 1 #0: 635000 → 641350 |',
         );
         expect(summary).toContain('| elements | **unlisted** | 1 | 1 |');
+        expect(summary).toContain('| slide notes | **unlisted** | 1 | 1 |');
     });
 
     test('a writer that throws is a crash, at its stage', async () => {

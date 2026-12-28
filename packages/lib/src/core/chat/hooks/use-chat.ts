@@ -67,13 +67,18 @@ export function useAllChats(): { chats: DrivePath[]; isLoading: boolean } {
     );
 }
 
-export function useMessages(ownerId: string, mountId: string, chatId: string | undefined) {
+export function useMessages(
+    ownerId: string,
+    mountId: string,
+    chatId: string | undefined,
+    pageSize: number = MESSAGE_PAGE_SIZE,
+) {
     return useInfiniteQuery({
         queryKey: chatKeys.messages(ownerId, mountId, chatId || ''),
         queryFn:
             chatId && ownerId && mountId
                 ? async ({ pageParam }: { pageParam: string | undefined }): Promise<ChatMessage[]> => {
-                      const query: { before?: string; limit?: number } = { limit: MESSAGE_PAGE_SIZE };
+                      const query: { before?: string; limit?: number } = { limit: pageSize };
                       if (pageParam) query.before = pageParam;
                       const response = await chatApi({ ownerId })({ mountId })({ chatId }).messages.get({ query });
                       if (response.error) throw new AppError(response);
@@ -82,7 +87,7 @@ export function useMessages(ownerId: string, mountId: string, chatId: string | u
                 : skipToken,
         initialPageParam: undefined,
         getNextPageParam: (lastPage: ChatMessage[]): string | undefined => {
-            if (lastPage.length < MESSAGE_PAGE_SIZE) return undefined;
+            if (lastPage.length < pageSize) return undefined;
             return lastPage[0]?.id;
         },
         staleTime: STALE_TIME.ONE_MINUTE,

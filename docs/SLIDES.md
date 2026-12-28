@@ -1,6 +1,6 @@
 # Slides
 
-> **TLDR:** A deck is a set of slides that people edit together and then present. Underneath, it is a canvas document whose pages are frames of one size per deck, 16:9 or 4:3 at a physical width of its own, drawn by the canvas engine ([CANVAS.md](CANVAS.md)). `apps/slides/src/components/slides/` is a thin shell over the engine's `CanvasEditor`: it adds the slide rail and its phone strip, present mode, the slide background panel and the slide counter.
+> **TLDR:** A deck is a set of slides that people edit together and then present. Underneath, it is a canvas document whose pages are frames of one size per deck, 16:9 or 4:3 at a physical width of its own, drawn by the canvas engine ([CANVAS.md](CANVAS.md)). `apps/slides/src/components/slides/` is a thin shell over the engine's `CanvasEditor`: it adds the slide rail and its phone strip, present mode, the slide background panel, the speaker notes and the slide counter.
 
 A deck is a `.eigenslides` file. Each slide is a frame: one page of the canvas, stored in the `frames` map of the deck's Yjs document ([COLLAB.md](COLLAB.md)). Every element on the deck sits on one frame and stores its position relative to it. The shell mounts the canvas in frame mode, which shows only the active slide, fitted to the screen. Everything else (elements, tools, keymap, clipboard, rich text, comments, ⌘F, previews, export) is the engine's.
 
@@ -15,7 +15,7 @@ So the shell adds only what the engine has no word for: a deck as an ordered lis
 
 ## A slide is a frame, and the shell adds only the deck's words
 
-A slide is a `VectorFrame` (`packages/lib/src/vector/frames.ts`): an id, a fractional `index`, a name and a serialized `BackgroundFill`. Its size is the deck's slide size, and its elements carry its `frameId` ([CANVAS.md](CANVAS.md#every-stored-field-is-a-scalar)). Every element kind works on a slide. `SLIDES_STYLE_DEFAULTS` (flat, solid, Inter) decides only how a new element looks.
+A slide is a `VectorFrame` (`packages/lib/src/vector/frames.ts`): an id, a fractional `index`, a name, a serialized `BackgroundFill` and its speaker notes. Its size is the deck's slide size, and its elements carry its `frameId` ([CANVAS.md](CANVAS.md#every-stored-field-is-a-scalar)). Every element kind works on a slide. `SLIDES_STYLE_DEFAULTS` (flat, solid, Inter) decides only how a new element looks.
 
 The shell mounts `CanvasEditor` with `viewport="frame"`, so the slide always fits its space, with no zoom and no free pan ([CANVAS.md](CANVAS.md#frame-mode-always-shows-the-whole-page)). It fills the shared `CanvasToolbar`'s three host slots: `fileItems` with Page setup, `insertItems` with New slide and `centerItems` with Present. The engine has no notion of slides, so the slide menu (New slide above or below, Duplicate, Delete) lives in the shell. It opens from a rail thumbnail and from a right-click on empty canvas, where `CanvasEditor`'s `backgroundMenu` puts the slide rows below the canvas' own Paste. The last slide can't be deleted. A phone gets the deck view-only. In place of the rail, `SlideStrip` puts the same thumbnails in one row under the slide, so a tap jumps to any slide of a long deck ([MOBILE.md](MOBILE.md)).
 
@@ -73,6 +73,14 @@ The background panel (`slide-background-panel.tsx`) mounts in the engine panel's
 
 A background is a `BackgroundFill` (`packages/lib/src/types/background.ts`): solid, a two-stop linear gradient, or an image sized `cover` or `contain`. `getBackgroundStyle` renders it on the canvas, the rail and in present mode, and `backgroundCss` renders it on the server, so a gradient prints the way it looks. An image is copied into the container's `media/` folder and stored by name ([MEDIA-REFERENCES.md](MEDIA-REFERENCES.md)).
 
+## Speaker notes are one field of the slide
+
+A slide's notes are one frame key, `notes`: LightEditor HTML, as a text box's `html`, read through the same `htmlField` with its 64 KB cap. A deck from before the key reads as having none. With nothing selected, the panel shows them under the background in a `LightEditor` (`slide-notes-panel.tsx`), which writes every keystroke straight through, and one visit to the field is one undo step. The whole string is one value, so when two people type in one slide's notes at once, the last writer wins, as in a text box.
+
+`LightEditor` reads its content only when it mounts. So stored notes that change while the field has no focus, by a peer, an undo or a version restore, mount a new one, and while it has the focus they wait, so nothing moves the caret. The editor undoes its own typing, and the field keeps ⌘Z from the canvas, which would undo a second thing.
+
+A duplicated slide takes its notes along, and a pptx carries them in and out ([EXPORT.md](EXPORT.md#a-decks-pptx-is-written-from-the-scene-one-drawingml-shape-per-element)). Present mode, the previews, search and the PDF and web page exports leave them out. They are not private: a deck's document goes whole to everyone who can open it, so a viewer's browser receives the notes, though only an editor sees the field.
+
 ## The deck writer inserts under fresh ids, and only a replace clears the deck
 
 The server has a deck writer for the pptx and odp imports, `apps/api/src/lib/document/slides.ts`: Convert to Slides on a `.pptx` or `.odp` in Drive, and File › Import… in an open deck ([EXPORT.md](EXPORT.md#a-pptx-import-adds-slides-and-leaves-a-box-where-it-cant-draw)). The update is untrusted, so `readSlidesUpdate` first reads it back through the reader in a scratch doc: a record the reader would heal or drop for a hostile peer is healed or dropped here, and only the clean scene is written ([CANVAS.md](CANVAS.md#the-reader-is-the-trust-boundary)). The caller bounds the update's size and record count, and hands it media names that are already free in the deck's `media/` folder, since the writer stores them as given.
@@ -90,7 +98,7 @@ The server compositor (`apps/api/src/lib/export/canvas/`) turns each frame into 
 ## What we could add next
 
 - A page of any size, portrait included, so a deck can be a poster, a flyer or an A4 handout ([CANVAS-TODO.md](CANVAS-TODO.md#features)).
-- Speaker notes with a presenter view, and video on a slide ([CANVAS-TODO.md](CANVAS-TODO.md#features)).
+- A presenter view that shows the speaker notes, and video on a slide ([CANVAS-TODO.md](CANVAS-TODO.md#features)).
 - Selecting, copying and pasting whole slides in the rail ([CANVAS-TODO.md](CANVAS-TODO.md#features)).
 
 ## See also

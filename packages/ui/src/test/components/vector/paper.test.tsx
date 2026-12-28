@@ -10,6 +10,7 @@ const frame = (over: Partial<VectorFrame> = {}): VectorFrame => ({
     name: 'Slide 1',
     ...SLIDE_SIZES['16:9'],
     background: serializeBackgroundFill({ type: 'solid', color: '#ffffff' }),
+    notes: '',
     ...over,
 });
 

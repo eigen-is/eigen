@@ -6,7 +6,7 @@ category: Basics
 tags: [slides, presentation, editing, text, images]
 related: [slides/get-started, slides/add-slides, slides/insert-content]
 order: 20
-updated: 2026-12-13
+updated: 2026-12-28
 ---
 
 Create a presentation in Slides, place text and images on its slides, and adjust everything from the properties panel on the right.
@@ -35,6 +35,15 @@ Click an object to select it. Drag it to move it, drag a corner or edge handle t
 To delete an object, select it and press **Delete** or **Backspace**. Press **Cmd+Z** (Mac) or **Ctrl+Z** (Windows) to undo.
 
 For selecting several objects, stacking, and lining them up, see [Select, arrange, and align objects](/support/slides/arrange-and-align).
+
+## Add speaker notes
+
+Speaker notes hold what you want to say with a slide.
+
+1. Click an empty part of the slide, so nothing is selected.
+2. In the properties panel on the right, type under **Speaker notes**. Select text to make it bold or italic, or to turn it into a list or a link.
+
+The notes don't show while you present. They do go along in a [PowerPoint file](/support/slides/export-slides). Anyone who can open the presentation can get to its notes, so keep private remarks out of them.
 
 ## Change the slide size
 

@@ -11,6 +11,8 @@ export const PRESENTATION_TYPE = `${PML}.presentation.main+xml`;
 export const SLIDE_TYPE = `${PML}.slide+xml`;
 export const SLIDE_LAYOUT_TYPE = `${PML}.slideLayout+xml`;
 export const SLIDE_MASTER_TYPE = `${PML}.slideMaster+xml`;
+export const NOTES_SLIDE_TYPE = `${PML}.notesSlide+xml`;
+export const NOTES_MASTER_TYPE = `${PML}.notesMaster+xml`;
 
 // ST_SlideSizeCoordinate's range in EMU, 1 to 56 inches. ST_TextMargin stops at the same 56 inches.
 export const MIN_SLIDE_EMU = 914_400;

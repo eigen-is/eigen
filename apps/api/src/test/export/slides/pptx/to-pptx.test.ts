@@ -42,7 +42,7 @@ const WIDESCREEN = 960;
 const EMU = 6350;
 
 type Fields = Record<string, unknown>;
-type FrameSpec = { id: string; index: string; name?: string; background?: BackgroundFill | null };
+type FrameSpec = { id: string; index: string; name?: string; background?: BackgroundFill | null; notes?: string };
 
 // An element as a new one on a slide is created, then the test's fields: the stored shape a peer writes.
 function element(type: VectorElementType, over: Fields): Fields {
@@ -81,6 +81,7 @@ function deckDoc(frames: FrameSpec[], elements: Fields[], slideSize: SlideSize |
                 background: serializeBackgroundFill(
                     spec.background === undefined ? { type: 'solid', color: '#ffffff' } : spec.background,
                 ),
+                notes: spec.notes ?? '',
             };
             for (const field of FRAME_FIELDS) frame.set(field, values[field]);
             doc.getMap('frames').set(spec.id, frame);
@@ -263,6 +264,72 @@ describe('pptx package', () => {
         }
         expect(relationships(zip, 'ppt/slides/slide1.xml').size).toBe(2);
         expect(zip.names().filter((n) => n.startsWith('ppt/media/'))).toEqual(['ppt/media/image1.png']);
+    });
+
+    test('a slide with notes gets a notes page under one notes master, with a theme of its own', () => {
+        const zip = pptx(
+            sceneOf(
+                [],
+                [
+                    {
+                        id: 'f1',
+                        index: 'a0',
+                        notes: '<p>Say &lt;hello&gt; &amp; "hi" 👋</p><p></p><p>Then <strong>go</strong> <a href="https://example.com">on</a></p><ul><li><p>one</p></li></ul>',
+                    },
+                    { id: 'f2', index: 'a1' },
+                    { id: 'f3', index: 'a2', notes: '<p>Close</p>' },
+                ],
+            ),
+        );
+        // The schema's order: PowerPoint repairs a presentation whose lists stand in another.
+        expect(xmlElements(part(zip, 'ppt/presentation.xml')).map((child) => child.local)).toEqual([
+            'sldMasterIdLst',
+            'notesMasterIdLst',
+            'sldIdLst',
+            'sldSz',
+            'notesSz',
+        ]);
+        const targets = (path: string) =>
+            [...relationships(zip, path).values()].map(({ type, target }) => [type.slice(R.length + 1), target]);
+        const masterId = first(part(zip, 'ppt/presentation.xml'), P, 'notesMasterId');
+        expect(relationships(zip, 'ppt/presentation.xml').get(String(xmlAttr(masterId, R, 'id')))?.target).toBe(
+            'notesMasters/notesMaster1.xml',
+        );
+        expect(targets('ppt/notesMasters/notesMaster1.xml')).toEqual([['theme', '../theme/theme2.xml']]);
+        expect(targets('ppt/slides/slide3.xml')).toContainEqual(['notesSlide', '../notesSlides/notesSlide3.xml']);
+        expect(targets('ppt/notesSlides/notesSlide3.xml')).toEqual([
+            ['notesMaster', '../notesMasters/notesMaster1.xml'],
+            ['slide', '../slides/slide3.xml'],
+        ]);
+        expect(targets('ppt/slides/slide2.xml').map(([type]) => type)).not.toContain('notesSlide');
+        expect(zip.names().filter((name) => name.includes('notesSlides/notes'))).toEqual([
+            'ppt/notesSlides/notesSlide1.xml',
+            'ppt/notesSlides/notesSlide3.xml',
+        ]);
+        const page = part(zip, 'ppt/notesSlides/notesSlide1.xml');
+        expect(descendants(page, P, 'ph').map((ph) => attr(ph, 'type'))).toEqual(['sldImg', 'body']);
+        expect(paragraphs(page)).toEqual(['Say <hello> & "hi" 👋', '', 'Then go on', 'one']);
+        expect(targets('ppt/notesSlides/notesSlide1.xml')).toContainEqual(['hyperlink', 'https://example.com']);
+        const runs = descendants(page, A, 'rPr');
+        expect(new Set(runs.map((run) => attr(run, 'sz')))).toEqual(new Set(['1200']));
+        expect(runs.filter((run) => attr(run, 'b') === '1')).toHaveLength(1);
+        expect(descendants(page, A, 'buChar')).toHaveLength(1);
+        const types = descendants(part(zip, '[Content_Types].xml'), CONTENT_TYPES, 'Override');
+        const typeOf = (name: string) =>
+            attr(
+                types.find((type) => attr(type, 'PartName') === name),
+                'ContentType',
+            );
+        const PML = 'application/vnd.openxmlformats-officedocument.presentationml';
+        expect(typeOf('/ppt/notesSlides/notesSlide1.xml')).toBe(`${PML}.notesSlide+xml`);
+        expect(typeOf('/ppt/notesMasters/notesMaster1.xml')).toBe(`${PML}.notesMaster+xml`);
+        expect(typeOf('/ppt/theme/theme2.xml')).toBe(typeOf('/ppt/theme/theme1.xml'));
+    });
+
+    test('a deck without notes has no notes part, master or second theme', () => {
+        const zip = pptx(sceneOf([element('rectangle', {})]));
+        expect(zip.names().filter((name) => /notes|theme2/.test(name))).toEqual([]);
+        expect(descendants(part(zip, 'ppt/presentation.xml'), P, 'notesMasterIdLst')).toHaveLength(0);
     });
 
     test('the same deck writes the same bytes', () => {

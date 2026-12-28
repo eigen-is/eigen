@@ -6,7 +6,7 @@
 // composer can't send until the room's media folder is known, so no staged file is ever skipped. A whisper or an emote
 // goes out as the text the box wrote, its person a mention token, for the server to parse. The message a file came with
 // is looked for page by page, and a search nobody waits for any more stops and stays silent. A deleted message leaves
-// the room by a reload, so a scroll up never cancels one.
+// the room by a reload, so a scroll up never cancels one. A comment thread loads its older replies by itself.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import type { ChatMessage } from '../../../../types/chat';
@@ -447,8 +447,12 @@ const page = (name: string, ...last: ChatMessage[]): ChatMessage[] => [
 const NOT_FOUND = 'No message in this chat has this file.';
 
 // A room whose newest page is loaded, or still being read when none is given. Each page is answered, or refused with a status, as the test says.
-async function renderPagedRoom(newest?: ChatMessage[]) {
-    const asked: { before: string | null; answer: (body: ChatMessage[], status?: number) => Promise<void> }[] = [];
+async function renderPagedRoom(newest?: ChatMessage[], containerPathId?: string, updatedAt?: number) {
+    const asked: {
+        before: string | null;
+        limit: number;
+        answer: (body: ChatMessage[], status?: number) => Promise<void>;
+    }[] = [];
     globalThis.fetch = Object.assign(
         (input: RequestInfo | URL) => {
             const url = new URL(input instanceof Request ? input.url : String(input));
@@ -456,21 +460,29 @@ async function renderPagedRoom(newest?: ChatMessage[]) {
             const { promise, resolve } = Promise.withResolvers<Response>();
             const answer = (body: ChatMessage[], status = 200) =>
                 act(async () => resolve(Response.json(body, { status })));
-            asked.push({ before: url.searchParams.get('before'), answer });
+            asked.push({
+                before: url.searchParams.get('before'),
+                limit: Number(url.searchParams.get('limit')),
+                answer,
+            });
             return promise;
         },
         { preconnect: realFetch.preconnect },
     );
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     if (newest) {
-        queryClient.setQueryData(chatKeys.messages('owner-1', 'm1', 'chat-1'), {
-            pages: [newest],
-            pageParams: [undefined],
-        });
+        queryClient.setQueryData(
+            chatKeys.messages('owner-1', 'm1', 'chat-1'),
+            {
+                pages: [newest],
+                pageParams: [undefined],
+            },
+            { updatedAt },
+        );
     }
     const seen: { room?: ReturnType<typeof useChatRoom> } = {};
     const { unmount } = await renderHook(() => {
-        seen.room = useChatRoom('owner-1', 'm1', 'chat-1');
+        seen.room = useChatRoom('owner-1', 'm1', 'chat-1', containerPathId);
         return null;
     }, queryClient);
     const find = async (fileName: string) => {
@@ -488,6 +500,51 @@ async function renderPagedRoom(newest?: ChatMessage[]) {
     };
     return { asked, find, room, queryClient, unmount };
 }
+
+// A thread opens on its card, right above its oldest reply, so a gap there would be in view before any scroll.
+const threadPage = (name: string) => Array.from({ length: 200 }, (_, i) => posted(`${name}-${i}`));
+
+test('a comment thread reads 200 replies at once, and the older ones by itself', async () => {
+    const { asked, room, unmount } = await renderPagedRoom(undefined, 'doc-1');
+    await asked[0].answer(threadPage('new'));
+    await waitUntil(() => asked.length === 2, 'the read of the older replies');
+    await asked[1].answer([posted('first'), posted('second')]);
+    await waitUntil(() => room().messages[0]?.id === 'first', 'the older replies');
+    expect(asked.map(({ before, limit }) => ({ before, limit }))).toEqual([
+        { before: null, limit: 200 },
+        { before: 'new-0', limit: 200 },
+    ]);
+    expect(
+        room()
+            .messages.map(({ id }) => id)
+            .slice(0, 3),
+    ).toEqual(['first', 'second', 'new-0']);
+    expect(room().messages).toHaveLength(202);
+    await unmount();
+});
+
+test('a thread opened again reloads first, and then asks for its older replies', async () => {
+    const { asked, unmount } = await renderPagedRoom(threadPage('stale'), 'doc-1', 1);
+    await waitUntil(() => asked.length > 0, 'the reload');
+    await asked[0].answer(threadPage('fresh'));
+    await waitUntil(() => asked.length > 1, 'the read of the older replies');
+    expect(asked.map(({ before }) => before)).toEqual([null, 'fresh-0']);
+    await unmount();
+});
+
+test('older replies that fail to load wait for the next read, and are not asked for again and again', async () => {
+    const { asked, queryClient, unmount } = await renderPagedRoom(undefined, 'doc-1');
+    await asked[0].answer(threadPage('new'));
+    await waitUntil(() => asked.length === 2, 'the read of the older replies');
+    await asked[1].answer([], 500);
+    await act(async () => void queryClient.invalidateQueries());
+    await waitUntil(() => asked.some(({ before }, i) => i > 0 && before === null), 'the reload');
+    expect(asked.map(({ before }) => before)).toEqual([null, 'new-0', null]);
+    await asked[2].answer(threadPage('fresh'));
+    await waitUntil(() => asked.length === 4, 'the older replies asked for after the reload');
+    expect(asked[3].before).toBe('fresh-0');
+    await unmount();
+});
 
 // A deleted message leaves the room by a reload. A scroll up that canceled it kept the message on screen, and asked for
 // the page before one that may be gone.

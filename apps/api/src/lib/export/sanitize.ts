@@ -1,7 +1,7 @@
 // The one sanitizer every export and preview body passes, DOMPurify plus a rule of our own: nothing in the result may
 // fetch, as a browser opening a download and the drive hero fetch whatever a body references. Resources are data: URIs,
-// or the exact preview URLs the caller allows. Beside it are the passes for SVG media, for the text a canvas scene's
-// elements hold, such as a text box's or a shape's, and for a card's description.
+// or the exact preview URLs the caller allows. Beside it are the passes for SVG media, for the text a canvas scene
+// holds, such as a text box's or a slide's notes, and for a card's description.
 
 import { isElement, LIGHT_EDITOR_ATTRS, LIGHT_EDITOR_HREF, LIGHT_EDITOR_TAGS } from '@workspace/lib/html';
 import { CSS_FETCH_FUNCTIONS, cssStatements, sheetText } from '@workspace/lib/mail/remote-content';
@@ -246,15 +246,17 @@ export function sanitizeCardHtml(html: string): string {
     }
 }
 
-// A canvas scene with each element's `html` body filtered to the LightEditor's tags and to data: refs, so nothing
-// a collaborator wrote in it can fetch anything. Every renderer of an untrusted scene, such as a preview or an
-// export, reads the scene through here first and then sanitizes its own assembled output.
+// A canvas scene with each element's `html` body and each slide's notes filtered to the LightEditor's tags and to data:
+// refs, so nothing a collaborator wrote in them can fetch anything. Every renderer of an untrusted scene, such as a
+// preview or an export, reads the scene through here first and then sanitizes its own assembled output.
 export function sanitizeSceneHtml(scene: VectorScene): VectorScene {
+    const filtered = (html: string) => sanitizeExportHtml(html, LIGHT_EDITOR_ONLY);
     return {
         ...scene,
+        // Most shapes and slides hold no text, and DOMPurify parses even an empty body.
         elements: scene.elements.map((el) =>
-            // Most shapes hold no text, and DOMPurify parses even an empty body.
-            'html' in el && el.html !== '' ? { ...el, html: sanitizeExportHtml(el.html, LIGHT_EDITOR_ONLY) } : el,
+            'html' in el && el.html !== '' ? { ...el, html: filtered(el.html) } : el,
         ),
+        frames: scene.frames.map((frame) => (frame.notes ? { ...frame, notes: filtered(frame.notes) } : frame)),
     };
 }

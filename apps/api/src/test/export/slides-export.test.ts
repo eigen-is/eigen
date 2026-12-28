@@ -133,6 +133,7 @@ describe('deck export — assembled HTML surface', () => {
                     name: '',
                     ...SLIDE_SIZES['16:9'],
                     background: serializeBackgroundFill({ type: 'solid', color: '#ffffff' }),
+                    notes: '',
                 },
             ],
             meta: DEFAULT_SCENE_META,

@@ -95,6 +95,7 @@ export function readSlide(deck: DeckWalk, page: XmlElement, number: number): Rea
     return {
         name: truncateText(walk.title || (DEFAULT_NAME.test(name) ? '' : name), SLIDE_NAME_MAX_LENGTH),
         background,
+        notes: '',
         elements: walk.elements,
     };
 }
