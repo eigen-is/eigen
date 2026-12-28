@@ -6,10 +6,6 @@ No new features until 0.6.0 ships: we make what is there solid, consistent and s
 
 **How sure a row is** stands in it. *Run* means it was reproduced against the real code, *read* means nobody ran it, so reproduce it first. A fix named here is a hint, not a spec. Line counts are estimates. Effort is XS / S / M / L.
 
-## Right away
-
-- [ ] **A second `/reply` in Chat can go to the wrong person** (XS, run in a hook test, in 0.5.2 too): Bob whispers and you `/reply`; then Jan whispers and you `/reply` again, and Bob gets it. `findLastWhisperFrom` in `use-chat-room.ts` puts the person you last answered before the newest whisper, while the help article and CHAT.md promise the last whisper you received. Drop `lastWhisperFromRef`, 4 lines less, and test who gets the reply.
-
 ## Round 1: Sheets, what you type lands where you type it
 
 About twenty fixes since 0.5.2 are about the open cell. Its address is kept twice: the text is drawn at the selection and saved to another field, and every menu row must remember to save it first (`saveEditThen`, 12 places).
