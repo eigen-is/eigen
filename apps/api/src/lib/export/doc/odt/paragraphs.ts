@@ -11,7 +11,7 @@ import {
     readParagraphFormat,
 } from '@workspace/lib/docs/eigendoc';
 import { readIntIn } from '@workspace/lib/guards';
-import { codeTokens } from '../../../document/code-block';
+import { codeTokens, readCodeBlock } from '../../../document/code-block';
 import { docSchema } from '../../../document/doc-schema';
 import {
     autoLine,
@@ -23,7 +23,6 @@ import {
     SINGLE_LINE,
     twips,
 } from '../../../document/looks';
-import { lowlight } from '../../../document/lowlight';
 import { textXml } from '../../../odf/text';
 import { isInFlow } from './drawings';
 import { checkboxXml, listOf } from './numbering';
@@ -95,9 +94,7 @@ const touches = ({ previous }: Context) => BOXED.has(previous ?? '');
 // One paragraph, so its box is one however many lines it has.
 function codeXml(node: JSONContent, context: Context): string {
     const { pkg, list } = context;
-    const stored = node.attrs?.['language'];
-    // Only a name lowlight knows is written, as a style's name carries it.
-    const language = typeof stored === 'string' && lowlight.registered(stored) ? stored : undefined;
+    const { language, code } = readCodeBlock(node);
     const { indent } = CODE_BLOCK_LOOK;
     const kind: Kind = { type: 'codeBlock', level: 0, language };
     const face = faceOf(context, kind);
@@ -106,15 +103,13 @@ function codeXml(node: JSONContent, context: Context): string {
         ...(touches(context) && { before: 0 }),
     });
     let collapsing = true;
-    const spans = codeTokens(pkg.highlight(language ?? '', textOf(node))).map(({ text, look }) => {
+    const spans = codeTokens(pkg.highlight(language ?? '', code)).map(({ text, look }) => {
         const xml = textXml(text, collapsing);
         if (text) collapsing = /\s$/.test(text);
         return spanXml(xml, { ...look, color: look.color && `#${look.color}` }, pkg, face);
     });
     return paragraphXml(style, spans.join(''));
 }
-
-const textOf = (node: JSONContent): string => node.text ?? (node.content ?? []).map(textOf).join('');
 
 // Never fails on structure, which no schema checked: inline content where a block belongs gets a paragraph.
 export function blocksOf(nodes: JSONContent[], context: Context): Block[] {

@@ -1,6 +1,6 @@
 // What a reader of a document file does with the blocks it made, before they become a doc: it weighs them against what
-// a doc may hold, flattens the ones the schema refuses, makes the headers and footers, and keeps only the pictures a
-// figure still names. Blocks are ProseMirror JSON, so the readers share this whatever their format.
+// a doc may hold, flattens the ones the schema refuses, numbers the lists of a table that stands in one, makes the
+// headers and footers, and keeps only the pictures a figure still names. Blocks are ProseMirror JSON, so the readers share this whatever their format.
 
 import type { JSONContent } from '@tiptap/core';
 import type { Node } from '@tiptap/pm/model';
@@ -10,6 +10,7 @@ import { CHARS_PER_UNIT } from '../../core/budget';
 import { ApiError, isOutOfMemory } from '../../core/errors';
 import { docSchema } from '../../document/doc-schema';
 import { readStoredEquation } from '../../document/equation';
+import { untypedListType } from '../../document/looks';
 import type { Lost, TransformWarning } from '../../document/transform/protocol';
 import type { ImportedMedia } from '../media';
 import { UNSHOWN_IMAGE_TYPES } from '../media';
@@ -117,6 +118,20 @@ function asParagraphs(block: JSONContent): JSONContent[] {
     };
     walk(block, []);
     return lines.filter((line) => (line.content ?? []).length > 0);
+}
+
+// A table and a quote are read as flows of their own, so a list in one took its type by its depth there, and `numbered`
+// numbered lists more surround it. A copy, as repeated cells share what they hold.
+export function numberedWithin(node: JSONContent, numbered: number, depth = 0): JSONContent {
+    if (numbered === 0) return node;
+    const ordered = node.type === 'orderedList';
+    const type = ordered && (node.attrs?.['type'] ?? untypedListType(depth));
+    const within = ordered ? depth + 1 : depth;
+    return {
+        ...node,
+        ...(ordered && { attrs: { ...node.attrs, type: type === untypedListType(depth + numbered) ? null : type } }),
+        ...(node.content && { content: node.content.map((child) => numberedWithin(child, numbered, within)) }),
+    };
 }
 
 // The blocks a header or footer may hold, whose schema has none of BAND_EXCLUDED_NODES: each of those keeps its text.

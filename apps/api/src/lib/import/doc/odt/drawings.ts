@@ -3,7 +3,7 @@
 // picture outside the file is never fetched. What else a frame holds, such as a sheet, is left out and counted.
 
 import type { JSONContent } from '@tiptap/core';
-import { CHART_DEFAULT_SIZE, CHART_MAX_SIDE } from '@workspace/lib/charts';
+import { CHART_DEFAULT_SIZE } from '@workspace/lib/charts';
 import type { FigureAttrs, FigureFrameAttrs } from '@workspace/lib/docs/eigendoc';
 import { pagePx, ptToPx, pxToPt, readFigureAttrs } from '@workspace/lib/docs/eigendoc';
 import { parseCrop, serializeCrop } from '@workspace/lib/vector';
@@ -28,7 +28,7 @@ import type { OdfObject } from '../../../odf/package';
 import { packagePath } from '../../../odf/package';
 import type { StyleChain } from '../../../odf/styles';
 import { PICTURE_NOT_IMPORTED } from '../../media';
-import { alignedIn, floatSide, isInFlowFigure, pictureSize, UNSIZED } from '../figures';
+import { alignedIn, chartSize, floatSide, isInFlowFigure, pictureSize, UNSIZED } from '../figures';
 import type { Block } from './assemble';
 import { captionOf } from './assemble';
 import type { Reader, Scope } from './package';
@@ -219,11 +219,7 @@ function readChartFrame(
     const width = sideOf(frame, 'svg:width');
     const height = sideOf(frame, 'svg:height');
     const drawn = width && height ? { width, height } : CHART_DEFAULT_SIZE;
-    const scale = Math.min(1, room / drawn.width, CHART_MAX_SIDE / drawn.height);
-    const size = {
-        width: Math.max(1, Math.round(drawn.width * scale)),
-        height: Math.max(1, Math.round(drawn.height * scale)),
-    };
+    const size = chartSize(drawn, room);
     const chart = readOdfChart(object, 'table', pxToPt(drawn.width) / size.width);
     if (chart && 'parts' in chart) {
         if (chart.simplified) reader.lost('charts-simplified');
