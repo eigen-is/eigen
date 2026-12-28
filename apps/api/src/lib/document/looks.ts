@@ -331,6 +331,18 @@ export const INNER_MARGINS = {
     blockquote: twips(cssPt(boxSide(proseValue('.eigen-prose blockquote p', 'margin'), 'bottom'), BODY.sizePt)),
 };
 
+const TOC_ENTRY = '.eigen-prose nav[data-type="table-of-contents"]';
+const TOC_ENTRY_PADDING = boxSide(proseValue(`${TOC_ENTRY} > [data-level]`, 'padding'), 'top');
+
+// In twips: the space below a table of contents' entry and its indent, by level - 1.
+export const TOC_ENTRY_LOOKS = HEADING_LOOKS.map((_look, index) => {
+    const indent = proseValueIfSet(`${TOC_ENTRY} > [data-level="${index + 1}"]`, 'padding-left');
+    return {
+        after: twips(2 * cssPt(TOC_ENTRY_PADDING, BODY.sizePt)),
+        left: indent && twips(cssPt(indent, BODY.sizePt)),
+    };
+});
+
 // In twips: the indent a list level adds to the text of its items.
 export const LIST_LEVEL = proseTwips('.eigen-prose ul', 'padding-left');
 

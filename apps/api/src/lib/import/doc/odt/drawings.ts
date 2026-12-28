@@ -1,16 +1,28 @@
-// The odt reader's drawings: a picture becomes a figure, a chart a chart and a frame or a shape with text a text box,
-// each in the line, beside the text, or in front of or behind it, where the file puts it. A picture outside the file is
-// never fetched. What else a frame holds, such as a formula, is left out and counted.
+// The odt reader's drawings: a picture becomes a figure, a chart a chart, a formula an equation and a frame or a shape
+// with text a text box, each in the line, beside the text, or in front of or behind it, where the file puts it. A
+// picture outside the file is never fetched. What else a frame holds, such as a sheet, is left out and counted.
 
 import type { JSONContent } from '@tiptap/core';
 import { CHART_DEFAULT_SIZE, CHART_MAX_SIDE } from '@workspace/lib/charts';
 import type { FigureAttrs, FigureFrameAttrs } from '@workspace/lib/docs/eigendoc';
 import { pagePx, ptToPx, pxToPt, readFigureAttrs } from '@workspace/lib/docs/eigendoc';
 import { parseCrop, serializeCrop } from '@workspace/lib/vector';
+import { MathError, readMathml, writeMathml } from '@workspace/math';
 import { CHART_NOT_IMPORTED, droppedChart } from '../../../charts/file-chart';
 import type { XmlElement } from '../../../core/xml';
 import { graphic, mirroredCrop, placedBox, readPictureLook } from '../../../odf/drawing';
-import { odfAttr, odfChild, odfChildren, odfElements, odfName, odfText, readCount, readLength } from '../../../odf/odf';
+import {
+    odfAttr,
+    odfChild,
+    odfChildren,
+    odfContent,
+    odfElements,
+    odfName,
+    odfText,
+    odfWork,
+    readCount,
+    readLength,
+} from '../../../odf/odf';
 import { readOdfChart } from '../../../odf/odf-chart';
 import type { OdfObject } from '../../../odf/package';
 import { packagePath } from '../../../odf/package';
@@ -56,7 +68,7 @@ export function readDrawing(
         floats &&
         graphic(chain, 'style:wrap') === 'run-through' &&
         alone &&
-        !inBand &&
+        scope.story === 'body' &&
         scope.tables === 0 &&
         !scope.box &&
         (anchor !== 'page' || readCount(odfAttr(drawing, 'text:anchor-page-number'), 2) === 1);
@@ -175,8 +187,14 @@ function readPart(
     const embedded = odfElements(drawing).find((child) => EMBEDDED.has(odfName(child) ?? ''));
     if (embedded) {
         const object = reader.pkg.object(odfAttr(embedded, 'xlink:href'));
-        if (object?.kind === 'chart') readChartFrame(reader, drawing, object, spot, into, after);
-        else reader.lost('objects-dropped');
+        if (object?.kind === 'formula') {
+            readEquationFrame(reader, object, into);
+            return;
+        }
+        const isChart = object?.kind === 'chart';
+        // The editor puts no chart in a note.
+        if (isChart && scope.story !== 'note') readChartFrame(reader, drawing, object, spot, into, after);
+        else reader.lost(isChart ? 'charts-dropped' : 'objects-dropped');
         return;
     }
     const images = odfChildren(drawing, 'draw:image');
@@ -214,6 +232,39 @@ function readChartFrame(
     }
     reader.lost('charts-dropped');
     leaveLine(chart ? droppedChart(chart.unsupported) : [CHART_NOT_IMPORTED], after);
+}
+
+// An equation stands in its line wherever the file puts it, and one past a bound of the package is its text. How large
+// it draws is the text's to say.
+function readEquationFrame(reader: Reader, object: OdfObject, into: JSONContent[]): void {
+    const math = object.content();
+    // Read first, as it charges what the package walks: many frames may show one object.
+    const text = math && mathmlText(math).trim().replace(/\s+/g, ' ');
+    if (math?.local !== 'math') {
+        reader.lost('objects-dropped');
+        return;
+    }
+    try {
+        into.push({
+            type: 'equation',
+            attrs: { mathml: writeMathml(readMathml(math)), display: math.attributes['display'] === 'block' },
+        });
+    } catch (error) {
+        if (!(error instanceof MathError)) throw error;
+        if (text) into.push({ type: 'text', text, marks: [] });
+        else reader.lost('objects-dropped');
+    }
+}
+
+// What the package takes to read an element, beside the look at it that odfContent charges.
+const MATHML_WORK = 30;
+
+// All but the notes a program keeps for itself.
+function mathmlText(element: XmlElement): string {
+    odfWork.charge(MATHML_WORK);
+    for (const value of Object.values(element.attributes)) odfWork.charge(value.length);
+    const text = odfContent(element).map((child) => (typeof child === 'string' ? child : mathmlText(child)));
+    return element.local.startsWith('annotation') ? '' : text.join('');
 }
 
 // One left out leaves a line that says so, and its alt text where the picture lives outside the file.

@@ -1,6 +1,6 @@
 // The odt writer's blocks: each eigendoc block as OpenDocument text, with the spacing between them that Eigen draws.
-// Whatever holds blocks writes them through blocksOf, such as the document, a list item or a table cell. A block the
-// writer has no form for yet, such as a table of contents, keeps its text as paragraphs and is counted.
+// Whatever holds blocks writes them through blocksOf, such as the document, a list item or a table cell. A part of a
+// list or a table that stands loose keeps its text as paragraphs and is counted, and a block of no known kind throws.
 
 import type { JSONContent } from '@tiptap/core';
 import {
@@ -31,10 +31,11 @@ import type { Context } from './package';
 import { runsXml, spanXml } from './runs';
 import type { Kind, OwnFormat } from './styles';
 import { faceOf, HORIZONTAL_RULE, PARAGRAPH, paragraphStyle, SPACER, spacingOf } from './styles';
+import { tableOfContentsBlocks, withBookmark } from './table-of-contents';
 import { tableOf } from './tables';
 import { isHanging } from './text-boxes';
 
-// `outside` is a table, which can't stand in a list.
+// `outside` is a table or a table of contents, which can't stand in a list.
 export type Block = { xml: string; outside?: true };
 
 const BLOCKS = new Map<string, (node: JSONContent, context: Context) => Block[]>([
@@ -46,6 +47,7 @@ const BLOCKS = new Map<string, (node: JSONContent, context: Context) => Block[]>
     ['orderedList', listOf],
     ['taskList', listOf],
     ['table', tableOf],
+    ['tableOfContents', tableOfContentsBlocks],
     [
         'blockquote',
         (node, context) =>
@@ -60,6 +62,11 @@ const BLOCKS = new Map<string, (node: JSONContent, context: Context) => Block[]>
     ['horizontalRule', (_node, context) => [{ xml: paragraphXml(paragraphStyle(context, HORIZONTAL_RULE)) }]],
     ['pageBreak', pageBreakOf],
     ['codeBlock', (node, context) => [{ xml: codeXml(node, context) }]],
+    ['listItem', flattened],
+    ['taskItem', flattened],
+    ['tableRow', flattened],
+    ['tableCell', flattened],
+    ['tableHeader', flattened],
 ]);
 
 const paragraphXml = (style: string, content = '') => `<text:p text:style-name="${style}">${content}</text:p>`;
@@ -125,10 +132,12 @@ export function blocksOf(nodes: JSONContent[], context: Context): Block[] {
         }
         flush(0);
         const last = index === nodes.length - 1;
-        const write = BLOCKS.get(node.type ?? '') ?? flattened;
+        const write = BLOCKS.get(node.type ?? '');
+        if (!write) throw new Error(`no odt mapping for ${node.type}`);
         const place: Context = {
             ...context,
             first: index === 0,
+            opensItem: index === 0 && context.opensItem,
             previous: nodes[index - 1]?.type,
             next: nodes[index + 1]?.type,
             closing: last ? context.closing : 0,
@@ -156,49 +165,53 @@ function textblockOf(node: JSONContent, context: Context): Block[] {
     const { type, level } = kind;
     const sizePt = type === 'paragraph' ? undefined : ownTextLook(type, level, context.pkg.normal, false)?.sizePt;
     const look = { node, italic: !!nodeLook(type, level).italic, sizePt, face: faceOf(context, kind) };
-    const checkbox = context.first && context.checkbox !== undefined ? checkboxXml(context.checkbox, context) : '';
+    const checkbox = context.opensItem && context.checkbox !== undefined ? checkboxXml(context.checkbox, context) : '';
     const format = formatOf(node, context);
     const { before, after: below } = spacingOf(context, kind, format);
     const pieces = piecesOf(content, context);
     // A heading that a figure splits is one in the navigator.
-    const headed = type === 'heading' ? pieces.findIndex((piece) => !frameInFlow(piece, context)) : -1;
-    return pieces.flatMap((piece, index) => {
+    const headed = type === 'heading' ? pieces.findIndex((piece) => !aloneIn(piece, context)) : -1;
+    const number = context.pkg.outline.numbers.get(node);
+    return pieces.map((piece, index) => {
         const [first, last] = [index === 0, index === pieces.length - 1];
-        const figure = frameInFlow(piece, context);
+        const alone = aloneIn(piece, context);
         // The pieces share the space around the textblock, with none between them, and its first line its indent. The
         // style comes before what the piece holds, whose blocks have styles too.
         const style = paragraphStyle(
             { ...context, closing: last ? context.closing : 0, ends: last && context.ends },
-            figure ? (isHanging(figure) ? SPACER : PARAGRAPH) : kind,
+            alone ? (isHanging(alone) ? SPACER : PARAGRAPH) : kind,
             {
                 ...format,
                 ...(!first && { firstLine: undefined }),
-                ...(figure && figureLook(figure)),
+                ...(alone && aloneLook(alone)),
                 before: first ? before : 0,
                 after: last ? below : 0,
             },
         );
-        const { xml, after } = runsXml(piece, context, look);
+        const xml = runsXml(piece, context, look);
         const block =
             index === headed
-                ? `<text:h text:style-name="${style}" text:outline-level="${level}">${xml}</text:h>`
+                ? `<text:h text:style-name="${style}" text:outline-level="${level}">${number === undefined ? xml : withBookmark(xml, number)}</text:h>`
                 : paragraphXml(style, (first ? checkbox : '') + xml);
-        return [{ xml: block }, ...after];
+        return { xml: block };
     });
 }
 
-const isFrameInFlow = ({ type, attrs }: JSONContent, context: Context) =>
-    isFigureFrameNode(type) && isInFlow(readFigureFrameAttrs(attrs ?? {}), context);
+// A figure in the flow or a displayed equation, which the editor gives a line of its own.
+const isAlone = ({ type, attrs }: JSONContent, context: Context) =>
+    isFigureFrameNode(type) ? isInFlow(readFigureFrameAttrs(attrs ?? {}), context) : isDisplayed({ type, attrs });
 
-const frameInFlow = (piece: JSONContent[], context: Context) => piece.find((node) => isFrameInFlow(node, context));
+const isDisplayed = ({ type, attrs }: JSONContent) => type === 'equation' && attrs?.['display'] === true;
 
-// The paragraphs that write a textblock: a figure in the flow has one of its own, as the editor gives it a line. What
-// floats beside or over the text stays with the text, or goes with the figure where there is none.
+const aloneIn = (piece: JSONContent[], context: Context) => piece.find((node) => isAlone(node, context));
+
+// The paragraphs that write a textblock: what has a line of its own has one. What floats beside or over the text stays
+// with the text, or goes with the figure where there is none.
 function piecesOf(content: JSONContent[], context: Context): JSONContent[][] {
     const pieces: JSONContent[][] = [];
     const piece: JSONContent[] = [];
     for (const node of content) {
-        if (isFrameInFlow(node, context)) {
+        if (isAlone(node, context)) {
             if (!piece.every(({ type }) => isFigureFrameNode(type))) pieces.push(piece.splice(0));
             pieces.push([...piece.splice(0), node]);
         } else piece.push(node);
@@ -224,7 +237,7 @@ export const ALIGNMENTS: ReadonlyMap<unknown, OwnFormat['align']> = new Map([
 
 // What the textblock stores of its own. An item, a quote and a cell own the spacing of what they hold, and an item's
 // first line its indent, as the editor draws it.
-function formatOf(node: JSONContent, { quotes, after, cell, list, first }: Context): OwnFormat {
+function formatOf(node: JSONContent, { quotes, after, cell, opensItem }: Context): OwnFormat {
     const format = readParagraphFormat(node.attrs ?? {});
     const { lineSpacing, spaceBefore, spaceAfter, indentLeft, indentRight, indentFirstLine } = format;
     const twipsOf = (value: number | undefined) => (value === undefined ? undefined : twips(value));
@@ -234,7 +247,7 @@ function formatOf(node: JSONContent, { quotes, after, cell, list, first }: Conte
         ...(quotes === 0 &&
             after === undefined &&
             !cell && { before: twipsOf(spaceBefore), after: twipsOf(spaceAfter) }),
-        ...(!(list && first) && {
+        ...(!opensItem && {
             left: twipsOf(indentLeft),
             right: twipsOf(indentRight),
             firstLine: twipsOf(indentFirstLine),
@@ -242,8 +255,9 @@ function formatOf(node: JSONContent, { quotes, after, cell, list, first }: Conte
     };
 }
 
-// A figure's line is no taller than it is, and starts where the paragraph does.
-function figureLook({ attrs }: JSONContent): OwnFormat {
-    const { alignment } = figurePlacement(readFigureFrameAttrs(attrs ?? {}));
+// A figure's line is no taller than it is, and starts where the paragraph does. An equation's is the same, with the
+// equation in the middle.
+function aloneLook(node: JSONContent): OwnFormat {
+    const alignment = isDisplayed(node) ? 'center' : figurePlacement(readFigureFrameAttrs(node.attrs ?? {})).alignment;
     return { line: SINGLE_LINE, align: ALIGNMENTS.get(alignment), firstLine: undefined };
 }

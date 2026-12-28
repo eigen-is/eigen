@@ -52,6 +52,12 @@ describe('the text', () => {
         expect(band.content?.map(({ attrs }) => attrs?.['spaceAfter'] ?? null)).toEqual([30, null]);
     });
 
+    test('holds no note, whose text goes and is counted', () => {
+        const note = `<text:note><text:note-body>${p('b')}</text:note-body></text:note>`;
+        const { shape, warnings } = readHeader(p(`a${note}`));
+        expect([shape, warnings]).toEqual(['p[a]', [{ code: 'band-content-dropped', count: 1 }]]);
+    });
+
     test('that shows nothing makes no header', () => {
         expect(readHeader(p('') + p(' ')).bands).toEqual({});
     });

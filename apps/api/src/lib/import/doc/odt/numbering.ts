@@ -143,7 +143,10 @@ export const LIST_LEVELS = 10;
 
 export type ListCounts = (style: string | undefined) => StyleCounts;
 
-export function listCounts(): ListCounts {
+// For a flow whose lists and headings count on their own.
+export const freshCounts = () => ({ counts: listCounts(), outline: listCounts()(undefined) });
+
+function listCounts(): ListCounts {
     const styles = new Map<string | undefined, StyleCounts>();
     // Of every style, by level.
     const items: number[] = [];

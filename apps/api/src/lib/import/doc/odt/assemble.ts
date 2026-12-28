@@ -34,11 +34,12 @@ export function assembleBlocks(blocks: Block[]): JSONContent[] {
 
 // `numbered` counts the numbered lists around the block, which decide the numbers a list of no type draws in.
 function built(block: Block, numbered: number): Quoted {
+    if (block.kind === 'block' && block.node.type === 'table' && numbered > 0)
+        return { ...block, node: numberedWithin(block.node, numbered) };
     if (block.kind !== 'list') return block;
     const { type, start, done } = block;
-    const items = block.items.map((item) =>
-        item.map((inner) => built(inner, type === undefined ? numbered : numbered + 1)),
-    );
+    const within = done || type === undefined ? numbered : numbered + 1;
+    const items = block.items.map((item) => item.map((inner) => built(inner, within)));
     const depths = items.flatMap((item) => item.map(({ quote }) => quote));
     const quote = depths.reduce((least, depth) => Math.min(least, depth), depths[0] ?? 0);
     const content = items.map((item, index) => {
@@ -53,6 +54,19 @@ function built(block: Block, numbered: number): Quoted {
     if (type === undefined) return { node: { type: 'bulletList', content }, quote };
     const attrs = { start, type: type === untypedListType(numbered) ? null : type };
     return { node: { type: 'orderedList', attrs, content }, quote };
+}
+
+// A cell is a flow of its own, so a list in one took its type by its depth there, and `numbered` more surround it here. A
+// copy, as repeated cells share what they hold.
+function numberedWithin(node: JSONContent, numbered: number, depth = 0): JSONContent {
+    const ordered = node.type === 'orderedList';
+    const type = ordered && (node.attrs?.['type'] ?? untypedListType(depth));
+    const within = ordered ? depth + 1 : depth;
+    return {
+        ...node,
+        ...(ordered && { attrs: { ...node.attrs, type: type === untypedListType(depth + numbered) ? null : type } }),
+        ...(node.content && { content: node.content.map((child) => numberedWithin(child, numbered, within)) }),
+    };
 }
 
 // The nodes of one flow, those quoted deeper than `depth` in blockquotes.
@@ -83,7 +97,8 @@ export function quoteBlock(block: Block, depth: number): void {
 
 const QUOTE_INDENT_PT = twipsToPt(QUOTE_LOOK.indent);
 
-// Puts a table, with a page break before or after it, on the flow, or in the last list item and the quote its margin lines up with, to a point.
+// Puts a table, with a page break before or after it, on the flow, or in the last list item and the quote its margin
+// lines up with, to a point.
 export function placeTable(nodes: JSONContent[], marginPt: number, into: Block[]): void {
     let flow = into;
     let text = 0;

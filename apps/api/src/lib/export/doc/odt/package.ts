@@ -1,5 +1,6 @@
 // The odt writer's document frame: the state one write carries, the page's layout, which gives its paper and margins,
-// and its master page, which prints the headers and footers. The writer's entry walks what those hold and packages the frame in styles.xml.
+// and its master page, which prints the headers and footers. The writer's entry walks what those hold and packages the
+// frame in styles.xml.
 
 import type { NormalStyle, PageSetup } from '@workspace/lib/docs/eigendoc';
 import { mmToPt } from '@workspace/lib/docs/eigendoc';
@@ -10,6 +11,7 @@ import type { OdfPackageFile } from '../../../odf/package';
 import type { StylePool } from '../../../odf/style-pool';
 import type { PackageImages } from '../../export-image';
 import type { Faces } from '../font-files';
+import type { BodyOutline } from '../outline';
 import type { OwnFormat } from './styles';
 
 type Package = {
@@ -17,14 +19,22 @@ type Package = {
     automatic: StylePool;
     // The faces its text draws in, whose files it carries.
     faces: Faces;
-    // The named styles only some docs need, a deeper quote's, a quoted block's and a code language's.
+    // The named styles only some docs need, a deeper quote's, a quoted block's, a code language's and an entry's of a
+    // table of contents.
     ownStyles: Map<string, string>;
     // Whether a page break waits for the block after it.
     pageBreak: boolean;
     // The export's one highlighter, so its code blocks share one budget.
     highlight: CodeHighlighter;
     images: PackageImages;
-    charts: OdfPackageFile[];
+    // The objects its frames show, its charts and its equations.
+    objects: OdfPackageFile[];
+    // What its tables of contents list.
+    outline: BodyOutline;
+    // How many notes it wrote.
+    notes: number;
+    // The width of the body, in twips, which a note has wherever its reference stands.
+    column: number;
     publicOrigin: string | undefined;
     pageless: boolean;
     lost: Lost;
@@ -47,6 +57,8 @@ export type Context = {
     after?: number;
     // Whether it opens its flow, where a heading has no space above.
     first?: boolean;
+    // Whether it opens its list item, whose first line has the number or the checkbox.
+    opensItem?: boolean;
     // The types of the blocks around it.
     previous?: string;
     next?: string;
@@ -57,10 +69,12 @@ export type Context = {
     // The paper's width in px, which a figure in front of or behind the text may take, and a column of a page-less doc's
     // table. None where neither reaches past the text, such as in a header, a cell or a text box.
     positions?: number;
+    // Whether a note holds it, whose paragraphs have a style of their own.
+    note?: true;
     // The alignment that cell gives a paragraph that states none.
     align?: OwnFormat['align'];
     done?: boolean;
-    // Whether the task that holds it is done, for its first block, which draws the checkbox.
+    // Whether the task that holds it is done, for the block that opens it.
     checkbox?: boolean;
 };
 

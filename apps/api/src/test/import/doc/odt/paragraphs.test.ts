@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { readParts, shapeOfParts } from '../../../fixtures/odf';
+import { readParts, shapeOf, shapeOfParts } from '../../../fixtures/odf';
+import { chartContent, chartEntry, chartFile } from '../../../fixtures/odf-charts';
 
 const style = (name: string, attributes: string, properties = '') =>
     `<style:style style:name="${name}" style:family="paragraph" ${attributes}>${properties}</style:style>`;
@@ -45,6 +46,11 @@ describe('paragraphs and headings', () => {
         ['a break and a tab stay', '<text:p>a<text:line-break/>b<text:tab/>c</text:p>', 'p[a/b\tc]'],
         ['a section is its blocks', `<text:section>${h(1, 'a')}<text:p>b</text:p></text:section>`, 'h1[a] p[b]'],
         ['a hidden section is left out', '<text:section text:display="none"><text:p>a</text:p></text:section>', 'p[]'],
+        [
+            'a tracked insertion is its text, and a comment is none',
+            '<text:p>a<text:change-start text:change-id="c"/>b<text:change-end text:change-id="c"/><office:annotation office:name="n"><text:p>note</text:p></office:annotation>c<office:annotation-end office:name="n"/></text:p>',
+            'p[abc]',
+        ],
         [
             'a tracked deletion is left out',
             '<text:tracked-changes><text:changed-region><text:deletion><text:p>gone</text:p></text:deletion></text:changed-region></text:tracked-changes><text:p>a</text:p>',
@@ -107,13 +113,15 @@ describe('quotes', () => {
 
 describe('what a quoted paragraph anchors stands in its quote', () => {
     const LINES = '<text:list><text:list-item><text:p>n</text:p></text:list-item></text:list>';
-    const note = (body: string) => `<text:note><text:note-body>${body}</text:note-body></text:note>`;
     const frame = (body: string) => `<draw:frame>${body}</draw:frame>`;
     const item = (content: string) => `<text:list-item>${content}</text:list-item>`;
 
     test.each([
-        ['a note', note('<text:p>n</text:p>'), 'p[n]'],
-        ['a list in a note', note(LINES), 'ul[li[p[n]]]'],
+        [
+            'a list in a grouped box',
+            `<draw:g>${frame(`<draw:text-box>${LINES}</draw:text-box>`)}<draw:line/></draw:g>`,
+            'ul[li[p[n]]]',
+        ],
         [
             'the text of a grouped box',
             `<draw:g>${frame('<draw:text-box><text:p>n</text:p></draw:text-box>')}<draw:line/></draw:g>`,
@@ -128,22 +136,61 @@ describe('what a quoted paragraph anchors stands in its quote', () => {
     });
 });
 
-describe('what Eigen reads in part keeps its text and is counted', () => {
+describe('notes', () => {
+    const note = (body: string, kind = 'footnote') =>
+        `<text:note text:note-class="${kind}"><text:note-citation>1</text:note-citation><text:note-body>${body}</text:note-body></text:note>`;
+    const COMMON_NOTE = `${COMMON}<style:style style:name="Footnote" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-bottom="2pt" fo:line-height="100%"/><style:text-properties fo:font-size="10pt"/></style:style>`;
+    const lines = '<text:list><text:list-item><text:p>n</text:p></text:list-item></text:list>';
+
     test.each([
+        ['a footnote stands where its reference does', `a${note('<text:p>b</text:p>')}c`, 'p[a(p[b])c]'],
+        ['an endnote is a footnote', `a${note('<text:p>b</text:p>', 'endnote')}`, 'p[a(p[b])]'],
+        ['it holds each of its paragraphs', note('<text:p> b</text:p><text:p>c</text:p>'), 'p[(p[b] p[c])]'],
+        ['one without text is an empty one', `a${note('')}`, 'p[a(p[])]'],
+        ['a heading and a list in it are paragraphs', note(`<text:h>h</text:h>${lines}`), 'p[(p[h] p[n])]'],
         [
-            'a footnote',
-            '<text:p>a<text:note><text:note-citation>1</text:note-citation><text:note-body><text:p>b</text:p></text:note-body></text:note>c</text:p>',
-            'p[ac] p[b]',
-            'blocks-flattened',
+            'a note in it is a paragraph more',
+            note(`<text:p>b${note('<text:p>c</text:p>')}d</text:p>`),
+            'p[(p[bd] p[c])]',
         ],
         [
-            'a table of contents',
-            '<text:table-of-content><text:table-of-content-source/><text:index-body><text:index-title><text:p>Contents</text:p></text:index-title><text:p>One</text:p></text:index-body></text:table-of-content>',
-            'p[Contents] p[One]',
-            'blocks-flattened',
+            'so is a text box in it',
+            note('<text:p>b<draw:frame><draw:text-box><text:p>c</text:p></draw:text-box></draw:frame></text:p>'),
+            'p[(p[b] p[c])]',
         ],
-    ] as const)('%s', (_name, body, shape, code) => {
-        expect(shapeOfParts({ body })).toBe(shape);
-        expect(readParts({ body }).warnings).toEqual([{ code, count: 1 }]);
+    ])('%s', (_name, content, shape) => {
+        expect(shapeOfParts({ body: `<text:p>${content}</text:p>` })).toBe(shape);
+    });
+
+    test('its paragraphs are set apart from the style of a note, not from the text', () => {
+        const styled = note('<text:p text:style-name="Footnote">a</text:p><text:p text:style-name="Far">b</text:p>');
+        const far =
+            '<style:style style:name="Far" style:family="paragraph" style:parent-style-name="Footnote"><style:paragraph-properties fo:margin-bottom="9pt"/><style:text-properties fo:font-size="14pt"/></style:style>';
+        const { doc } = readParts({ body: `<text:p>${styled}</text:p>`, common: COMMON_NOTE, automatic: far });
+        const [near, apart] = doc.toJSON().content[0].content[0].content;
+        expect(near.attrs).toMatchObject({ spaceAfter: null, lineSpacing: null });
+        expect(near.content).toEqual([{ type: 'text', text: 'a' }]);
+        expect(apart.attrs).toMatchObject({ spaceAfter: 9 });
+        expect(apart.content[0].marks).toMatchObject([{ type: 'textStyle', attrs: { fontSize: 14 } }]);
+    });
+
+    test('a list in a note counts on its own', () => {
+        const list = (text: string, attributes = '') =>
+            `<text:list text:style-name="Numbers"${attributes}><text:list-item><text:p>${text}</text:p></text:list-item></text:list>`;
+        const automatic =
+            '<text:list-style style:name="Numbers"><text:list-level-style-number text:level="1" style:num-format="1"/></text:list-style>';
+        const body = `${list('a')}<text:p>b${note(list('c'))}</text:p>${list('d', ' text:continue-numbering="true"')}`;
+        expect(shapeOfParts({ body, automatic })).toBe('ol[li[p[a]]] p[b(p[c])] ol2[li[p[d]]]');
+    });
+
+    test('a chart in one is left out and counted, as a note takes none', () => {
+        const chart = '<draw:frame><draw:object xlink:href="./Object 1"/></draw:frame>';
+        const { doc, warnings } = readParts({
+            body: `<text:p>a${note(`<text:p>b${chart}</text:p>`)}</text:p>`,
+            manifest: chartEntry(),
+            files: [chartFile(chartContent())],
+        });
+        expect(shapeOf(doc.toJSON())).toBe('p[a(p[b])]');
+        expect(warnings).toEqual([{ code: 'charts-dropped', count: 1 }]);
     });
 });
