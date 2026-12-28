@@ -113,6 +113,47 @@ export function inBox(value: number, extent: number): number {
     return Number.isNaN(unit) ? 0 : round4(clamp(unit, PATH_COORD_MIN, PATH_COORD_MAX));
 }
 
+// Draws a path's subpaths command by command, in the path's own space. `boxed` puts a point of it in the shape's unit box.
+export type Pen = {
+    // Where the last command ended.
+    readonly at: Point;
+    move(to: Point): void;
+    // The segment's points after the one the pen is at. One after a close begins where that subpath began.
+    draw(op: Segment['op'], points: Point[]): void;
+    close(): void;
+    // Those that draw something.
+    subpaths(): Subpath[];
+};
+
+export function subpathPen(boxed: (point: Point) => Point): Pen {
+    const subpaths: Subpath[] = [];
+    let open: Subpath | undefined;
+    let at: Point = { x: 0, y: 0 };
+    let start = at;
+    const move = (to: Point) => {
+        open = { start: boxed(to), segments: [], closed: false };
+        subpaths.push(open);
+        [at, start] = [to, to];
+    };
+    return {
+        get at() {
+            return at;
+        },
+        move,
+        draw: (op, points) => {
+            if (!open || open.closed) move(at);
+            open?.segments.push({ op, points: points.map(boxed) });
+            at = points[points.length - 1];
+        },
+        close: () => {
+            if (!open || open.closed || open.segments.length === 0) return;
+            open.closed = true;
+            at = start;
+        },
+        subpaths: () => subpaths.filter((subpath) => subpath.segments.length > 0),
+    };
+}
+
 // An arc from a point, as cubics: four at most. Its angles, in radians and clockwise, are on the ellipse as drawn, so
 // each maps to the parametric angle that reaches it, keeping its turns. A sweep past a full turn retraces it, so a
 // caller stops it at one. A negative radius turns the mapping half a turn, so its ends can land a turn further apart:

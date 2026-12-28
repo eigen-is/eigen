@@ -7,8 +7,8 @@ import type { XmlElement } from '../../../core/xml';
 import { xmlAttr, xmlElements } from '../../../core/xml';
 import { DEGREE } from '../../../ooxml/drawingml';
 import { A_NS, emu, isOn } from '../../../ooxml/ooxml';
-import type { DrawnPath, GeometryPath, Point, Segment, Subpath } from '../geometry';
-import { arcCurves, geometriesOf, inBox } from '../geometry';
+import type { DrawnPath, GeometryPath, Point, Subpath } from '../geometry';
+import { arcCurves, geometriesOf, inBox, subpathPen } from '../geometry';
 import type { GuideList, Guides } from './guides';
 import { evaluateGuides, guideListOf, guideValue, RADIANS_PER_UNIT } from './guides';
 import { affords, charge, childOf, spend } from './lookup';
@@ -88,21 +88,7 @@ function subpathsOf(path: XmlElement, guides: Guides, { width, height, mirrored 
         return { x: mirrored ? round4(1 - x) : x, y: inBox(p.y, h) };
     };
     const value = (command: XmlElement, local: string) => guideValue(guides, xmlAttr(command, '', local));
-    const subpaths: Subpath[] = [];
-    let open: Subpath | undefined;
-    // Where the pen is, and where its subpath began, in the path's own space.
-    let pen: Point = { x: 0, y: 0 };
-    let start = pen;
-    const begin = (at: Point) => {
-        open = { start: boxed(at), segments: [], closed: false };
-        subpaths.push(open);
-        [pen, start] = [at, at];
-    };
-    const draw = (op: Segment['op'], points: Point[]) => {
-        if (!open || open.closed) begin(pen);
-        open?.segments.push({ op, points: points.map(boxed) });
-        pen = points[points.length - 1];
-    };
+    const pen = subpathPen(boxed);
     const commands = xmlElements(path);
     // One node, but up to four curves each pass scans.
     if (!spend(4 * commands.filter((command) => command.local === 'arcTo').length)) return undefined;
@@ -111,19 +97,16 @@ function subpathsOf(path: XmlElement, guides: Guides, { width, height, mirrored 
         const points = xmlElements(command)
             .filter((pt) => pt.ns === A_NS && pt.local === 'pt')
             .map((pt) => ({ x: value(pt, 'x'), y: value(pt, 'y') }));
-        if (command.local === 'moveTo' && points.length >= 1) begin(points[0]);
-        else if (command.local === 'lnTo' && points.length >= 1) draw('L', points.slice(0, 1));
-        else if (command.local === 'cubicBezTo' && points.length >= 3) draw('C', points.slice(0, 3));
-        else if (command.local === 'quadBezTo' && points.length >= 2) draw('Q', points.slice(0, 2));
+        if (command.local === 'moveTo' && points.length >= 1) pen.move(points[0]);
+        else if (command.local === 'lnTo' && points.length >= 1) pen.draw('L', points.slice(0, 1));
+        else if (command.local === 'cubicBezTo' && points.length >= 3) pen.draw('C', points.slice(0, 3));
+        else if (command.local === 'quadBezTo' && points.length >= 2) pen.draw('Q', points.slice(0, 2));
         else if (command.local === 'arcTo') {
             const radii = { x: value(command, 'wR'), y: value(command, 'hR') };
             const start = (value(command, 'stAng') % FULL_TURN) * RADIANS_PER_UNIT;
             const sweep = clamp(value(command, 'swAng'), -FULL_TURN, FULL_TURN) * RADIANS_PER_UNIT;
-            for (const curve of arcCurves(pen, radii, start, sweep)) draw('C', curve);
-        } else if (command.local === 'close' && open && !open.closed && open.segments.length > 0) {
-            open.closed = true;
-            pen = start;
-        }
+            for (const curve of arcCurves(pen.at, radii, start, sweep)) pen.draw('C', curve);
+        } else if (command.local === 'close') pen.close();
     }
-    return subpaths.filter((subpath) => subpath.segments.length > 0);
+    return pen.subpaths();
 }
