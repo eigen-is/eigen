@@ -37,10 +37,11 @@ import { rowLines } from '../rows';
 import { FORMULA_CHAR_WORK, readGrid } from './cells';
 import type { ObjectFrame, SheetObjects } from './drawing';
 import { placeDrawings } from './drawing';
-import { countCellParts, countSheetParts } from './left-out';
+import { countCellParts } from './left-out';
 import { definedNames } from './names';
 import { readContent } from './package';
-import { odsLooks } from './styles';
+import { formatLists, namedValidations, readRules } from './rules';
+import { odsLooks, PLAIN } from './styles';
 import { sheetViews } from './views';
 import { readColumns, readFilters, readRowDefaults, readTab, rowsOf } from './worksheet';
 
@@ -50,9 +51,6 @@ const MAX_ODS_WORK = 160_000_000;
 // OpenFormula spells a reference and a newer function's name longer than Excel does, so its text may pass Excel's limit
 // where the formula doesn't. Its key is weighed after.
 const MAX_OPEN_FORMULA_LENGTH = 4 * MAX_STORED_LENGTH;
-
-// The style every cell style without a parent builds on, as the ones Excel names do.
-const PLAIN = 'Default';
 
 // The size a cell without one of its own shows its text in.
 const NORMAL_SIZE_PT = 10;
@@ -79,7 +77,6 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
         const looks = odsLooks(styles, losses.lost);
         const { charge, chargeValue } = outputBudget(tooLarge);
         const tables = odfChildren(spreadsheet, 'table:table').filter((table) => !isOtherFile(table));
-        countSheetParts(spreadsheet, tables, losses.lost);
         const written = tables.map((table) => odfAttr(table, 'table:name') ?? '');
         const { ids, names, findSheet } = identifySheets(written, options, tooLarge);
         const inlined = budget(MAX_INLINED_TEXT, tooLarge);
@@ -87,6 +84,7 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
         // A damaged settings part costs the frozen panes and the grid's flag alone.
         const views = sheetViews(optional(() => pkg.part('settings.xml')));
         const filters = readFilters(spreadsheet, findSheet);
+        const validations = namedValidations(spreadsheet);
         // Every sheet's formulas name their texts in this one list.
         const texts = new Map<string, number>();
         let order: string | null = null;
@@ -98,13 +96,17 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
             const frames: ObjectFrame[] = [];
             const shapes = odfChild(table, 'table:shapes');
             if (shapes) countCellParts(shapes, losses.lost, (frame) => frames.push({ frame, row: 0, column: 0 }));
+            const { formula, key, ...keys } = formulaKeys(findSheet, inlineOn(written[index]));
+            const isListed = formatLists(table).length > 0;
             const grid = readGrid(rowsOf(table, content), {
                 styles,
                 looks,
                 columns: columns.looks,
                 charge,
                 chargeValue,
-                ...formulaKeys(findSheet, inlineOn(written[index])),
+                ...keys,
+                maps: isListed ? new Map() : looks.maps,
+                isValidated: validations.size > 0,
                 place: (location) => placeLink(location, parseOpenRange(location, findSheet), { id, findSheet }),
                 onObject: (placed) => frames.push(placed),
                 lost: losses.lost,
@@ -133,6 +135,17 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
                 records: {
                     ...(grid.merges.length > 0 && { merge }),
                     ...(filter && { filter: { [id]: { rect: filter } } }),
+                    ...readRules(table, grid.rules, {
+                        id,
+                        styles,
+                        maps: looks.maps,
+                        validations,
+                        charge,
+                        lost: losses.lost,
+                        findSheet,
+                        formula,
+                        key,
+                    }),
                 },
             };
             sheets.push(sheet);
@@ -163,21 +176,31 @@ function isOtherFile(table: XmlElement): boolean {
 function formulaKeys(findSheet: SheetFinder, inline: (formula: string) => string) {
     // The stored keys whose cells keep the value they came with.
     const fixedKeys = new Set<string>();
+    const textOf = (formula: string): string | undefined => {
+        if (formula.length > MAX_OPEN_FORMULA_LENGTH) return undefined;
+        const a1 = openFormulaText(formula);
+        if (a1 === null) return undefined;
+        const text = inline(a1);
+        odfWork.charge(Math.max(0, text.length - a1.length) * FORMULA_CHAR_WORK);
+        return text;
+    };
+    const keyOf = (text: string, row: number, column: number, plain: boolean): string | undefined => {
+        const parsed = parseXlsx(text, row, column, findSheet);
+        if ('reason' in parsed) return undefined;
+        const intersected = plain ? intersect(parsed, FUNCTIONS) : parsed;
+        const tree = 'reason' in intersected ? parsed : intersected;
+        const key = storedKey(tree);
+        if (typeof key !== 'string') return undefined;
+        if (staysFixed(tree, FUNCTIONS)) fixedKeys.add(key);
+        return key;
+    };
     return {
+        formula: textOf,
+        // A rule's formula is no cell's, so it is read as an array's is.
+        key: (text: string, row: number, column: number) => keyOf(text, row, column, false),
         stored: (formula: string, row: number, column: number, plain: boolean): string | undefined => {
-            if (formula.length > MAX_OPEN_FORMULA_LENGTH) return undefined;
-            const a1 = openFormulaText(formula);
-            if (a1 === null) return undefined;
-            const text = inline(a1);
-            odfWork.charge(Math.max(0, text.length - a1.length) * FORMULA_CHAR_WORK);
-            const parsed = parseXlsx(text, row, column, findSheet);
-            if ('reason' in parsed) return undefined;
-            const intersected = plain ? intersect(parsed, FUNCTIONS) : parsed;
-            const tree = 'reason' in intersected ? parsed : intersected;
-            const key = storedKey(tree);
-            if (typeof key !== 'string') return undefined;
-            if (staysFixed(tree, FUNCTIONS)) fixedKeys.add(key);
-            return key;
+            const text = textOf(formula);
+            return text === undefined ? undefined : keyOf(text, row, column, plain);
         },
         fixed: (key: string) => fixedKeys.has(key),
     };

@@ -17,6 +17,7 @@ import { packageImages } from '../../export-image';
 import { activeTabOf, sheetNames } from '../book';
 import { anchorLooks, textCells } from './cells';
 import { framesOf } from './drawing';
+import { sheetRules, validationsXml } from './rules';
 import { commonStylesXml, odsStyles } from './styles';
 import type { WorksheetContext } from './worksheet';
 import { collectStyles, filtersXml, linkTargets, viewSettings, worksheetXml } from './worksheet';
@@ -41,11 +42,6 @@ const PREFIXES: OdfPrefix[] = [
 const CALCULATION =
     '<table:calculation-settings table:case-sensitive="false" table:automatic-find-labels="false" table:use-regular-expressions="false" table:use-wildcards="true"/>';
 
-const NOT_WRITTEN = [
-    ['conditionalFormat', 'conditional-formats-dropped'],
-    ['validation', 'validations-dropped'],
-] as const;
-
 export function writeOds(
     book: Book,
     { title, media, lost }: { title: string; media: PackageMedia[]; lost: LossCounter['lost'] },
@@ -61,8 +57,10 @@ export function writeOds(
     const sheetName = (id: string) => written.get(id);
     const charts: OdfPackageFile[] = [];
     const pictures = packageImages(media, 'Pictures');
-    const contexts = tabs.map(
-        (sheet, index): WorksheetContext => ({
+    const validations: string[] = [];
+    const contexts = tabs.map((sheet, index): WorksheetContext => {
+        const { formats, rows } = sheetRules(sheet, { name: names[index], sheetName, styles, validations, lost });
+        return {
             name: names[index],
             isShown: sheet.fields.hide !== 1 || index === active,
             sheetName,
@@ -70,17 +68,16 @@ export function writeOds(
             links: linkTargets(sheet, { sheetName, lost }),
             ...textCells(sheet),
             anchors: anchorLooks(sheet),
+            formats,
+            rules: rows,
             styles,
             lost,
-        }),
-    );
-    for (const [index, sheet] of tabs.entries()) {
-        collectStyles(sheet, contexts[index]);
-        for (const [type, code] of NOT_WRITTEN) for (const _ of sheet.records(type).keys()) lost(code);
-    }
+        };
+    });
+    for (const [index, sheet] of tabs.entries()) collectStyles(sheet, contexts[index]);
     const fonts = fontFacesXml(styles.fonts());
     function* content(): Generator<string> {
-        yield `${odfRootStart('document-content', PREFIXES)}${fonts}<office:automatic-styles>${styles.xml()}</office:automatic-styles><office:body><office:spreadsheet>${CALCULATION}`;
+        yield `${odfRootStart('document-content', PREFIXES)}${fonts}<office:automatic-styles>${styles.xml()}</office:automatic-styles><office:body><office:spreadsheet>${CALCULATION}${validationsXml(validations)}`;
         for (const [index, sheet] of tabs.entries()) yield* worksheetXml(sheet, contexts[index]);
         yield `${filtersXml(tabs, names)}</office:spreadsheet></office:body></office:document-content>`;
     }
@@ -88,7 +85,7 @@ export function writeOds(
         mimetype: ODS_MIME,
         title: stripEigenExtension(title),
         content,
-        styles: odfRoot('document-styles', PREFIXES, `${fonts}${commonStylesXml()}`),
+        styles: odfRoot('document-styles', PREFIXES, `${fonts}${commonStylesXml(styles)}`),
         settings: {},
         view: {
             Views: [

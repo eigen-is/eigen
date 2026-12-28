@@ -75,6 +75,7 @@ describe('the rows of a sheet', () => {
             multiline: new Set<number>(),
             rich: new Set<number>(),
             anchors: new Map(),
+            rules: [],
             lost: () => {},
             sheetName: () => undefined,
         };

@@ -29,7 +29,7 @@ const PREFIXES: OdfPrefix[] = [
 ];
 const XMLNS = namespaceDeclarations(PREFIXES);
 
-type OdsParts = {
+export type OdsParts = {
     // What office:spreadsheet holds.
     body?: string;
     // The automatic styles of content.xml.

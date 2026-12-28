@@ -273,7 +273,7 @@ test('what the file leaves out is counted', () => {
                     },
                 },
                 validation: {
-                    v: { ranges: [[0, 0, 0, 0]], order: 'a0', rule: { type: 'list', options: [{ text: 'a' }] } },
+                    v: { ranges: [[0, 0, 0, 0]], order: 'a0', rule: { type: 'tickBox', checked: 'a', unchecked: 'b' } },
                 },
             },
         }),

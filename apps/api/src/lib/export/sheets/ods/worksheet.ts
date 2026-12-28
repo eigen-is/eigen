@@ -19,17 +19,18 @@ import { trackLength } from '../cell-style';
 import type { LookLayout } from '../looks';
 import { lookLayout } from '../looks';
 import type { GridContext } from './cells';
-import { lineAttributes, repeated, rowsXml, spanWalk } from './cells';
+import { lineAttributes, repeated, rowsXml, rulesOver, spanWalk } from './cells';
 import { PLAIN } from './styles';
 
-export type WorksheetContext = GridContext & { name: string; isShown: boolean };
+// `formats` is the list of the sheet's conditional formats.
+export type WorksheetContext = GridContext & { name: string; isShown: boolean; formats: string };
 
 export function* worksheetXml(sheet: Sheet, context: WorksheetContext): Generator<string> {
     const layout = lookLayout(sheet);
     const style = context.styles.table(context.isShown, sheet.fields.color);
     yield `<table:table table:name="${escapeXml(context.name)}" table:style-name="${style}">${columnsXml(sheet, layout, context)}`;
     yield* rowsXml(sheet, layout, context);
-    yield '</table:table>';
+    yield `${context.formats}</table:table>`;
 }
 
 // How LibreOffice shows a sheet as it opens the file: without its grid, and with the rows and columns that stay in place.
@@ -84,9 +85,14 @@ function locationOf(
 }
 
 // Every style the sheet will name, asked for before the first sheet is written.
-export function collectStyles(sheet: Sheet, { styles, isShown, multiline, rich, anchors }: WorksheetContext): void {
+export function collectStyles(sheet: Sheet, context: WorksheetContext): void {
+    const { styles, isShown, multiline, rich, anchors, rules } = context;
     styles.table(isShown, sheet.fields.color);
     for (const { look } of sheet.lookSpans(WHOLE_GRID)) styles.cell(look);
+    for (const [[top, bottom], columns] of rules)
+        for (const [[left, right], { maps }] of columns)
+            if (maps)
+                for (const { look } of sheet.lookSpans([top, left, bottom, right])) styles.cell(look, false, maps);
     const widths = sheet.lines('columns').map(([, { size }]) => trackLength(size));
     const defaultWidth = sheetDefaultColWidth(sheet.fields);
     for (const width of [undefined, ...widths]) styles.column(width ?? defaultWidth);
@@ -94,11 +100,9 @@ export function collectStyles(sheet: Sheet, { styles, isShown, multiline, rich, 
     const rows = sheet.lines('rows').map(([, line]) => line);
     for (const line of [{}, ...rows]) lineAttributes(line, defaultHeight, false, styles);
     if (multiline.size > 0) styles.row(defaultHeight, true);
-    for (const [key, look] of anchors) styles.cell(look, multiline.has(key));
-    for (const key of multiline) {
-        if (anchors.has(key)) continue;
-        styles.cell(sheet.look(...placeOf(key)), true);
-    }
+    const own = [...new Set([...anchors.keys(), ...multiline])].sort((a, b) => a - b);
+    for (const [key, held] of rulesOver(rules, own))
+        styles.cell(anchors.get(key) ?? sheet.look(...placeOf(key)), multiline.has(key), held?.maps);
     for (const key of rich) {
         const [row, column] = placeOf(key);
         const look = sheet.look(row, column);

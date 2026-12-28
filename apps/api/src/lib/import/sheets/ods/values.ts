@@ -62,7 +62,7 @@ function readContent(
     const constant = written?.slice(written.indexOf('=') + 1);
     if (constant !== undefined && ERRORS.has(constant)) return { cell: { v: constant, e: 1 } };
     if (type === 'error') {
-        const text = textOf(textParts(paragraphs, styles)) || odfAttr(element, 'office:string-value') || '';
+        const text = linesOf(paragraphs, styles) || odfAttr(element, 'office:string-value') || '';
         const cell: CellContent = { v: ERRORS.has(text) ? text : '#VALUE!', e: 1 };
         return { cell, ...(written !== undefined && formulaOf(element, written)) };
     }
@@ -141,6 +141,11 @@ function textParts(paragraphs: readonly XmlElement[], styles: OdfStyles): TextPa
         }
     }
     return parts;
+}
+
+// The text of paragraphs, a line each.
+export function linesOf(paragraphs: readonly XmlElement[], styles: OdfStyles): string {
+    return textOf(textParts(paragraphs, styles));
 }
 
 function textOf(parts: readonly TextPart[]): string {

@@ -64,7 +64,7 @@ type TextRun = { text: string; style?: string };
 
 // A line of a cell is a paragraph. Every run holds the cell's link itself, inside its span, since LibreOffice loses the
 // text of a span in a link. A linked cell without a text holds an empty one.
-function paragraphs(runs: readonly TextRun[], href: string | undefined): string {
+export function paragraphs(runs: readonly TextRun[], href: string | undefined): string {
     if (runs.length === 0 && href === undefined) return '';
     const lines = [''];
     const linked = (xml: string) =>
@@ -86,12 +86,23 @@ function paragraphs(runs: readonly TextRun[], href: string | undefined): string 
     return lines.map((line) => `<text:p>${line}</text:p>`).join('');
 }
 
+// A stored key as the file writes it at a cell, none where the format can't hold it, and whether it is no array formula.
+export function openFormula(
+    stored: string,
+    row: number,
+    column: number,
+    sheetName: ValueContext['sheetName'],
+): { text: string | undefined; legacy: boolean } {
+    const tree = parseStored(stored);
+    if ('reason' in tree) return { text: undefined, legacy: true };
+    const legacy = isLegacy(tree, FUNCTIONS);
+    return { text: printOpenFormula(xlsxTree(tree, FUNCTIONS, legacy), row, column, sheetName) ?? undefined, legacy };
+}
+
 // Nothing for a formula the format can't hold, which leaves the cell its value.
 function formulaAttributes(stored: string, row: number, column: number, { lost, sheetName }: ValueContext): string {
-    const tree = parseStored(stored);
-    const legacy = 'reason' in tree || isLegacy(tree, FUNCTIONS);
-    const text = 'reason' in tree ? null : printOpenFormula(xlsxTree(tree, FUNCTIONS, legacy), row, column, sheetName);
-    if (text === null) {
+    const { text, legacy } = openFormula(stored, row, column, sheetName);
+    if (text === undefined) {
         lost('formulas-dropped');
         return '';
     }

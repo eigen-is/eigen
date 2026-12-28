@@ -19,6 +19,9 @@ import type { TextProperties } from '../../../odf/text';
 import { AUTO_COLOR, readTextProperties } from '../../../odf/text';
 import type { Look, RowLine } from '../grid';
 
+// The style every cell style without a parent builds on, as the ones Excel names do.
+export const PLAIN = 'Default';
+
 // The kinds of value that show as something other than a bare number.
 export type ShownAs = 'date' | 'time' | 'percentage';
 
@@ -31,6 +34,8 @@ export type OdsLooks = {
     wrapped(look: Look): Look;
     column(name: string | undefined): LineAttrs;
     row(name: string | undefined): RowLine;
+    // The looks asked for whose style holds conditional formats, with those.
+    maps: ReadonlyMap<Look, readonly XmlElement[]>;
 };
 
 const FORMATS: Record<ShownAs, string> = { date: 'M/d/yyyy', time: '[h]:mm:ss', percentage: '0.00%' };
@@ -58,31 +63,26 @@ export function odsLooks(styles: OdfStyles, lost: Lost): OdsLooks {
         if (!isShown) lost('number-formats-dropped');
         return isShown && code !== 'General' ? { code } : {};
     });
-    // Each style is asked once, however many build on it. A conditional format is on the style of each cell it covers,
-    // which names the style it applies.
-    const applied = new Set<string | undefined>();
-    const formatNameOf = memo(({ element }: OdfStyle): { name?: string } => {
-        for (const rule of odfChildren(element, 'style:map')) {
-            const target = odfAttr(rule, 'style:apply-style-name');
-            if (!applied.has(target)) lost('conditional-formats-dropped');
-            applied.add(target);
-        }
-        return { name: odfAttr(element, 'style:data-style-name') };
-    });
+    // Each style is asked once, however many build on it.
+    const formatNameOf = memo(({ element }: OdfStyle) => ({ name: odfAttr(element, 'style:data-style-name') }));
+    const maps = new Map<Look, readonly XmlElement[]>();
     const lookOf = (name: string): Look => {
         const chain = styles.chain('table-cell', name);
         const format = chain.styles.map(formatNameOf).find((dataStyle) => dataStyle.name !== undefined)?.name;
         const dataStyle = format === undefined ? undefined : styles.dataStyle(format);
         const fa = dataStyle && formatOf(dataStyle).code;
-        return {
+        const look = {
             attrs: { ...cellAttrs(chain, styles), ...(fa && { fa }) },
             isDate: fa !== undefined && isDateFormat(fa),
         };
+        const rules = chain.styles.flatMap(({ element }) => odfChildren(element, 'style:map'));
+        if (rules.length > 0) maps.set(look, rules);
+        return look;
     };
     const looks = memo(lookOf);
     const shown = { date: memoLook('date'), time: memoLook('time'), percentage: memoLook('percentage') };
     return {
-        cell: (name = 'Default') => looks(name),
+        cell: (name = PLAIN) => looks(name),
         showing: (look, kind) => {
             const isShown = kind === 'percentage' ? look.attrs.fa !== undefined : look.isDate;
             return isShown ? look : shown[kind](look);
@@ -102,6 +102,7 @@ export function odsLooks(styles: OdfStyles, lost: Lost): OdsLooks {
             const fits = chain.property('style:table-row-properties', 'style:use-optimal-row-height') === 'true';
             return { height: Math.min(height, MAX_ROW_HEIGHT_PT), ...(!fits && { custom: true }) };
         }),
+        maps,
     };
 }
 

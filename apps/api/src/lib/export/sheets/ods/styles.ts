@@ -3,7 +3,7 @@
 // sheets in the file, so to-ods.ts asks for every one before the first row is written.
 
 import { pxToPt } from '@workspace/lib/docs/eigendoc';
-import type { BorderSide, CellBorderSides } from '@workspace/lib/sheets';
+import type { BorderSide, CellBorderSides, RuleLook } from '@workspace/lib/sheets';
 import {
     cellFontName,
     cellFontSize,
@@ -40,8 +40,11 @@ const PLAIN_TEXT = {
 const TEXT_ALIGN = { left: 'start', center: 'center', right: 'end' };
 
 export type OdsStyles = {
-    // One that `wraps` shows a line break in its text, which Excel leaves out of any other.
-    cell(look: Readonly<CellAttrs>, wraps?: boolean): string;
+    // One that `wraps` shows a line break in its text, which Excel leaves out of any other. `maps` are the conditional
+    // formats it holds.
+    cell(look: Readonly<CellAttrs>, wraps?: boolean, maps?: string): string;
+    // The look a conditional format gives its cells, which names no parent, as Excel's don't.
+    conditional(look: RuleLook): string;
     column(px: number): string;
     // One that `fits` its text is measured again by a program that opens the file.
     row(px: number, fits: boolean): string;
@@ -54,12 +57,15 @@ export type OdsStyles = {
     // The fonts the styles name, which the file must declare.
     fonts(): string[];
     xml(): string;
+    // The styles a conditional format names, which are no automatic ones.
+    commonXml(): string;
 };
 
 export function odsStyles(lost: Lost): OdsStyles {
     const pool = stylePool();
-    const looks = new Map<Readonly<CellAttrs>, string>();
-    const wrapped = new Map<Readonly<CellAttrs>, string>();
+    const common = stylePool();
+    // By what each holds beside its look.
+    const cells = new Map<string, Map<Readonly<CellAttrs>, string>>();
     const formats = new Map<string, string | undefined>();
     const fonts = new Set([SHEET_DEFAULT_FONT.name]);
 
@@ -86,7 +92,7 @@ export function odsStyles(lost: Lost): OdsStyles {
             strike: look.cl === 1 || undefined,
         };
     };
-    const cellOf = (look: Readonly<CellAttrs>, wraps: boolean): string => {
+    const cellOf = (look: Readonly<CellAttrs>, wraps: boolean, maps: string): string => {
         const format = look.fa === undefined ? undefined : formatOf(look.fa);
         const bg = look.bg ? cssColorToHex(look.bg) : undefined;
         const horizontal = look.ht === undefined ? undefined : HORIZONTAL_ALIGN[look.ht];
@@ -112,9 +118,12 @@ export function odsStyles(lost: Lost): OdsStyles {
         ]
             .filter(Boolean)
             .join('');
-        if (!properties && !format) return PLAIN;
+        if (!properties && !format && !maps) return PLAIN;
         const attributes = `style:family="table-cell" style:parent-style-name="${PLAIN}"${format ? ` style:data-style-name="${format}"` : ''}`;
-        return pool.use('ce', (name) => `<style:style style:name="${name}" ${attributes}>${properties}</style:style>`);
+        return pool.use(
+            'ce',
+            (name) => `<style:style style:name="${name}" ${attributes}>${properties}${maps}</style:style>`,
+        );
     };
     const lineStyle = (prefix: string, family: string, properties: string) =>
         pool.use(
@@ -124,11 +133,22 @@ export function odsStyles(lost: Lost): OdsStyles {
         );
 
     return {
-        cell: (look, wraps = false) => {
-            const names = wraps ? wrapped : looks;
-            const name = names.get(look) ?? cellOf(look, wraps);
+        cell: (look, wraps = false, maps = '') => {
+            const beside = `${wraps}${maps}`;
+            const names = cells.get(beside) ?? new Map<Readonly<CellAttrs>, string>();
+            cells.set(beside, names);
+            const name = names.get(look) ?? cellOf(look, wraps, maps);
             names.set(look, name);
             return name;
+        },
+        conditional: (look) => {
+            const bg = look.bg ? cssColorToHex(look.bg) : undefined;
+            const box = bg ? `<style:table-cell-properties fo:background-color="#${bg}"/>` : '';
+            const properties = `${box}${textPropertiesXml(textOf(look))}`;
+            return common.use(
+                'cf',
+                (name) => `<style:style style:name="${name}" style:family="table-cell">${properties}</style:style>`,
+            );
         },
         column: (px) => lineStyle('co', 'table-column', `style:column-width="${pt(pxToPt(px))}"`),
         row: (px, fits) =>
@@ -163,6 +183,7 @@ export function odsStyles(lost: Lost): OdsStyles {
         frame: (properties) => plainFrameStyle(pool, properties),
         fonts: () => [...fonts],
         xml: pool.xml,
+        commonXml: common.xml,
     };
 }
 
@@ -204,10 +225,10 @@ function bordersXml({ t, b, l, r, s }: CellBorderSides): string {
 
 // The style every other one builds on, in the workbook's own font, and a page without the name and number LibreOffice
 // prints around a sheet that states none.
-export function commonStylesXml(): string {
+export function commonStylesXml(styles: OdsStyles): string {
     const text = textPropertiesXml({ font: SHEET_DEFAULT_FONT.name, sizePt: SHEET_DEFAULT_FONT_SIZE });
     return [
-        `<office:styles><style:style style:name="${PLAIN}" style:family="table-cell">${text}</style:style></office:styles>`,
+        `<office:styles><style:style style:name="${PLAIN}" style:family="table-cell">${text}</style:style>${styles.commonXml()}</office:styles>`,
         `<office:automatic-styles><style:page-layout style:name="Page"/></office:automatic-styles>`,
         `<office:master-styles><style:master-page style:name="${PLAIN}" style:page-layout-name="Page"/></office:master-styles>`,
     ].join('');
