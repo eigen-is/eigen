@@ -1,19 +1,17 @@
-// The OpenFormula dialect of an OpenDocument sheet, such as of:=SUM([.A1:.B2];[$Data.C3]), beside the xlsx one.
-// Reading rewrites the text to the A1 text of the same formula and leaves the rest to parseXlsx, since every suite
-// mixes Excel's spellings in. Writing prints a tree as xlsxTree spelled it, or answers null for a formula LibreOffice
-// would show as #NAME?, which a file then holds as its value alone. One name can mean two functions: FDIST here is
-// Excel's F.DIST, and CEILING its CEILING.MATH.
+// The OpenFormula dialect of an OpenDocument sheet, such as of:=SUM([.A1:.B2];[$Data.C3]), beside the xlsx one. Reading
+// rewrites the text to the A1 text of the same formula, as every suite mixes Excel's spellings in, and the reader then
+// puts in the ranges of its names and hands it to parseXlsx. Writing prints a tree as xlsxTree spelled it, or answers
+// null for a formula LibreOffice would show as #NAME?, which a file then holds as its value alone. One name can mean
+// two functions: FDIST here is Excel's F.DIST, and CEILING its CEILING.MATH.
 
 import { EXCEL_FUTURE_FUNCTIONS, isExcelName } from '../functions/excel-names';
 import { NA } from '../values/errors';
 import { ERROR_LITERALS, SYMBOLS, Token } from './lexer';
-import type { ParseFailure, SheetFinder } from './parser';
 import type { SheetNames } from './printer';
 import { cornersAt, numberText } from './printer';
 import { inQuotes } from './sheet-name';
 import type { FormulaNode } from './tree';
 import { NodeKind, RefKind, SheetKind } from './tree';
-import { parseXlsx } from './xlsx';
 
 const EXCEL_PREFIX = 'COM.MICROSOFT.';
 // The marks on a function that has Excel's name: the prefix every suite writes, and the xlsx ones Google leaves on.
@@ -101,25 +99,21 @@ const PARAMETER = /^_xlpm\./i;
 
 const FORMULA = /^(?:(\w+):)?=?=?(.*)$/s;
 const EXCEL_GRAMMAR = 'msoxl';
-// A boolean, a function's name and a reference in brackets are told apart by their group. A doubled quote ends one quoted
-// part and opens the next: a second way to read it would double the time of a bracket that never ends with every pair.
+// A boolean, a function's name, a reference in brackets and the sheet before a name are told apart by their group. A
+// doubled quote ends one quoted part and opens the next: a second way to read it would double the time of a bracket that
+// never ends with every pair.
 const PIECE =
-    /"(?:[^"]|"")*"|(TRUE|FALSE)\(\)|([\p{L}_][\p{L}\p{N}_.]*)(?=\s*\()|\[((?:'[^']*'|[^[\]'])*)\]|#[\w/]+[!?]?|[\p{L}_][\p{L}\p{N}_.]*|\s+|./gisu;
+    /"(?:[^"]|"")*"|(TRUE|FALSE)\(\)|([\p{L}_][\p{L}\p{N}_.]*)(?=\s*\()|\[((?:'[^']*'|[^[\]'])*)\]|\$?('(?:[^']|'')*')|\$\$|#[\w/]+[!?]?|[\p{L}_][\p{L}\p{N}_.]*|\s+|./gisu;
 // One side of a reference in brackets: its sheet, bare or in quotes, a dot, and what it names there.
 const SIDE = "(?:\\$?('(?:[^']|'')*'|[^'.:#$]+)?\\.)?([^.:'#]+)";
 const REFERENCE = new RegExp(`^${SIDE}(?::${SIDE})?$`, 'u');
 const QUOTED = /'(?:[^']|'')*'/g;
 
-// The text of a table:formula at its cell, row and column from 0, as a tree in the engine's own spellings.
-export function parseOpenFormula(
-    text: string,
-    hostRow: number,
-    hostColumn: number,
-    findSheet: SheetFinder,
-): FormulaNode | ParseFailure {
+// The formula of a table:formula as an xlsx writes it, or null when it names a cell in a way no A1 text does, such as in
+// another file.
+export function openFormulaText(text: string): string | null {
     const [, prefix, body] = FORMULA.exec(text) ?? ['', '', text];
-    const a1 = prefix === EXCEL_GRAMMAR ? body : a1Text(body);
-    return a1 === null ? { reason: 'syntax', at: 0 } : parseXlsx(a1, hostRow, hostColumn, findSheet);
+    return prefix === EXCEL_GRAMMAR ? body : a1Text(body);
 }
 
 // The table:formula of a tree in the spellings of an xlsx, or null when it holds what LibreOffice does not read: a
@@ -138,7 +132,6 @@ export function printOpenFormula(
 // part needs brackets of its own, as SUM((A1,B1)) does, and whether they hold an array.
 type Frame = { from: number; readonly fence: boolean; readonly array: boolean; union: boolean };
 
-// The A1 text of the same formula, or null when it names a cell in a way no A1 text does, such as in another file.
 function a1Text(text: string): string | null {
     const pieces: string[] = [];
     const frames: Frame[] = [];
@@ -152,7 +145,7 @@ function a1Text(text: string): string | null {
     };
     // Whether a ( after the piece before it calls something.
     let calls = false;
-    for (const [piece, boolean, name, reference] of text.matchAll(PIECE)) {
+    for (const [piece, boolean, name, reference, sheet] of text.matchAll(PIECE)) {
         const called: boolean = calls;
         calls = name !== undefined || piece === ')' || (called && piece.trim() === '');
         if (boolean !== undefined) pieces.push(boolean);
@@ -161,7 +154,11 @@ function a1Text(text: string): string | null {
             const label = a1Reference(reference);
             if (label === null) return null;
             pieces.push(label);
-        } else if (piece === '(' || piece === '{') {
+        } else if (sheet !== undefined) pieces.push(sheet);
+        // A sheet's own name is 'Sheet'.name in LibreOffice's files and 'Sheet'.$$name in Excel's, which marks each name.
+        else if (piece === '.' && pieces.at(-1)?.endsWith("'")) pieces.push('!');
+        else if (piece === '$$') continue;
+        else if (piece === '(' || piece === '{') {
             pieces.push(piece);
             frames.push(frame);
             frame = { from: pieces.length, fence: called, array: piece === '{', union: false };

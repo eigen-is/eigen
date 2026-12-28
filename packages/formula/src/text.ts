@@ -9,7 +9,7 @@ export { hostClasses, sheetEdit, transformLines } from './edit/transform';
 export { MOST_TEXT } from './store/workbook';
 export { columnIndex, columnLabel, GRID_COLUMNS, GRID_ROWS, isLine, rangeToA1, toA1 } from './text/a1';
 export { ERROR_LITERALS, Token } from './text/lexer';
-export { parseOpenFormula, printOpenFormula } from './text/openformula';
+export { openFormulaText, printOpenFormula } from './text/openformula';
 export type { RangeText, SheetFinder } from './text/parser';
 export {
     MAX_ARGUMENTS,

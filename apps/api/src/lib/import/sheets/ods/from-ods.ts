@@ -3,7 +3,7 @@
 
 import { FUNCTIONS, staysFixed } from '@workspace/formula';
 import type { SheetFinder } from '@workspace/formula/text';
-import { intersect, MAX_STORED_LENGTH, parseOpenFormula, storedKey } from '@workspace/formula/text';
+import { intersect, MAX_STORED_LENGTH, openFormulaText, parseXlsx, storedKey } from '@workspace/formula/text';
 import { ODS_MIME } from '@workspace/lib/constants/mime';
 import type { SheetContent } from '@workspace/lib/sheets/ops';
 import { generateKeyBetween } from '@workspace/lib/vector';
@@ -141,7 +141,9 @@ function formulaKeys(findSheet: SheetFinder) {
     return {
         stored: (formula: string, row: number, column: number, plain: boolean): string | undefined => {
             if (formula.length > MAX_OPEN_FORMULA_LENGTH) return undefined;
-            const parsed = parseOpenFormula(formula, row, column, findSheet);
+            const text = openFormulaText(formula);
+            if (text === null) return undefined;
+            const parsed = parseXlsx(text, row, column, findSheet);
             if ('reason' in parsed) return undefined;
             const intersected = plain ? intersect(parsed, FUNCTIONS) : parsed;
             const tree = 'reason' in intersected ? parsed : intersected;

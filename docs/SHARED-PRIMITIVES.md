@@ -1424,11 +1424,11 @@ rather than inlining `queryClient.invalidateQueries`.
 | `MAX_STORED_LENGTH` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `MOST_TEXT` | `@workspace/formula/text` | packages/formula/src/store/workbook.ts |
 | `NodeKind` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
+| `openFormulaText` | `@workspace/formula/text` | packages/formula/src/text/openformula.ts |
 | `parseA1` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseA1Range` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseDateTime` | `@workspace/formula/text` | packages/formula/src/values/parse-number.ts |
 | `parseNumber` | `@workspace/formula/text` | packages/formula/src/values/parse-number.ts |
-| `parseOpenFormula` | `@workspace/formula/text` | packages/formula/src/text/openformula.ts |
 | `parseRangeText` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseStored` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseXlsx` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |
