@@ -14,7 +14,7 @@ import { apartValidations } from '../validations';
 import type { RuleRow } from './rule-rows';
 import { ruleRows } from './rule-rows';
 import type { ValueContext } from './values';
-import { openFormula, paragraphs } from './values';
+import { openFormula, paragraphsXml } from './values';
 
 type RulesContext = ValueContext & {
     // The sheet as the file writes its name.
@@ -23,7 +23,7 @@ type RulesContext = ValueContext & {
     validations: string[];
 };
 
-export type SheetRules = {
+type SheetRules = {
     // The list of the formats, nothing for a sheet without any.
     formats: string;
     // The cells that name a validation or whose style holds a format.
@@ -40,7 +40,7 @@ export function sheetRules(sheet: Sheet, context: RulesContext): SheetRules {
             context.lost('conditional-formats-dropped');
             continue;
         }
-        const ranges = record.ranges.map((rect) => addressOf(context.name, rect)).join(' ');
+        const ranges = record.ranges.map((rect) => rangeAddress(context.name, rect)).join(' ');
         formats.push(
             `<calcext:conditional-format calcext:target-range-address="${escapeXml(ranges)}">${written.rule}</calcext:conditional-format>`,
         );
@@ -53,7 +53,8 @@ export function sheetRules(sheet: Sheet, context: RulesContext): SheetRules {
             return [];
         }
         const name = `val${context.validations.length + 1}`;
-        context.validations.push(validationXml(name, condition, rule, cellAddress(context.name, ranges[0])));
+        const base = cellAddress(context.name, ranges[0].row[0], ranges[0].column[0]);
+        context.validations.push(validationXml(name, condition, rule, base));
         return [{ ranges: ranges.map(({ row, column }): Rect => [row[0], column[0], row[1], column[1]]), name }];
     });
     return {
@@ -70,13 +71,12 @@ export function validationsXml(validations: readonly string[]): string {
 }
 
 // A place with the sheet at both its ends, as LibreOffice writes one.
-function addressOf(sheet: string, [top, left, bottom, right]: Rect): string {
-    const name = inQuotes(sheet);
-    return `${name}.${toA1(top, left)}:${name}.${toA1(bottom, right)}`;
+export function rangeAddress(sheet: string, [top, left, bottom, right]: Rect): string {
+    return `${cellAddress(sheet, top, left)}:${cellAddress(sheet, bottom, right)}`;
 }
 
-function cellAddress(sheet: string, { row, column }: SingleRange): string {
-    return `${inQuotes(sheet)}.${toA1(row[0], column[0])}`;
+function cellAddress(sheet: string, row: number, column: number): string {
+    return `${inQuotes(sheet)}.${toA1(row, column)}`;
 }
 
 // The rule of a format, and the map that holds it on a style where one can.
@@ -102,7 +102,7 @@ function formatXml(
     if (!condition) return undefined;
     const style = context.styles.conditional(record.look);
     const [[row, column]] = record.ranges;
-    const base = escapeXml(`${inQuotes(context.name)}.${toA1(row, column)}`);
+    const base = escapeXml(cellAddress(context.name, row, column));
     const { listed, mapped } = condition;
     return {
         rule: `<calcext:condition calcext:apply-style-name="${style}" calcext:value="${escapeXml(listed)}" calcext:base-cell-address="${base}"/>`,
@@ -132,13 +132,6 @@ function stopAttributes(at: ScaleStop['at'], context: RulesContext): string | un
     return formula && place('formula', `=${formula}`);
 }
 
-const RANKS = new Map<string, string>([
-    ['top10', 'top-elements'],
-    ['top10_percent', 'top-percent'],
-    ['last10', 'bottom-elements'],
-    ['last10_percent', 'bottom-percent'],
-]);
-
 // A condition as the list words it, and as a style's map does where it can.
 function conditionOf(
     { conditionName: name, conditionValue: values, ranges }: Readonly<DefaultRuleRecord>,
@@ -151,23 +144,36 @@ function conditionOf(
         const listed = comparison(name, texts, { subject: '', between: '' });
         return { listed, mapped: `of:${cellComparison(name, texts)}` };
     }
-    if (name === 'formula') {
-        const text = formulaOf(String(values[0]), ranges[0], context);
-        return text === undefined ? undefined : formula(text);
+    switch (name) {
+        case 'formula': {
+            const text = formulaOf(String(values[0]), ranges[0], context);
+            return text === undefined ? undefined : formula(text);
+        }
+        case 'textContains': {
+            const text = quoted(String(values[0]));
+            const { mapped } = formula(`NOT(ISERROR(SEARCH(${text};[.${toA1(ranges[0][0], ranges[0][1])}])))`);
+            return { listed: `contains-text(${text})`, mapped };
+        }
+        case 'top10':
+            return { listed: `top-elements(${values[0]})` };
+        case 'top10_percent':
+            return { listed: `top-percent(${values[0]})` };
+        case 'last10':
+            return { listed: `bottom-elements(${values[0]})` };
+        case 'last10_percent':
+            return { listed: `bottom-percent(${values[0]})` };
+        case 'duplicateValue':
+            return { listed: String(values[0]) === '1' ? 'unique' : 'duplicate' };
+        case 'aboveAverage':
+            return { listed: 'above-average' };
+        case 'belowAverage':
+            return { listed: 'below-average' };
+        case 'occurrenceDate':
+            // The editor's own, with no rule in a file.
+            return undefined;
+        default:
+            return name satisfies never;
     }
-    const first = `[.${toA1(ranges[0][0], ranges[0][1])}]`;
-    if (name === 'textContains') {
-        const text = quoted(String(values[0]));
-        const { mapped } = formula(`NOT(ISERROR(SEARCH(${text};${first})))`);
-        return { listed: `contains-text(${text})`, mapped };
-    }
-    const rank = RANKS.get(name);
-    if (rank) return { listed: `${rank}(${values[0]})` };
-    if (name === 'duplicateValue') return { listed: String(values[0]) === '1' ? 'unique' : 'duplicate' };
-    if (name === 'aboveAverage') return { listed: 'above-average' };
-    if (name === 'belowAverage') return { listed: 'below-average' };
-    // occurrenceDate: the editor's own, with no rule in a file.
-    return undefined;
 }
 
 const OPERATORS: Record<Exclude<ValueCondition, 'between' | 'notBetween'>, string> = {
@@ -238,8 +244,10 @@ function validationCondition(
         }
         case 'date':
             return `cell-content-is-date() and ${cellComparison(rule.condition, rule.values)}`;
-        default:
+        case 'tickBox':
             return undefined;
+        default:
+            return rule satisfies never;
     }
 }
 
@@ -255,7 +263,7 @@ function sourceText(source: SheetRef | null, sheetName: ValueContext['sheetName'
 function validationXml(name: string, condition: string, rule: DataValidationRule, base: string): string {
     const attributes = `table:name="${name}" table:condition="${escapeXml(`of:${condition}`)}" table:allow-empty-cell="true"${rule.type === 'list' ? ' table:display-list="unsorted"' : ''} table:base-cell-address="${escapeXml(base)}"`;
     const help = rule.help
-        ? `<table:help-message table:display="true">${paragraphs([{ text: rule.help }], undefined)}</table:help-message>`
+        ? `<table:help-message table:display="true">${paragraphsXml([{ text: rule.help }], undefined)}</table:help-message>`
         : '';
     const error = rule.reject ? '<table:error-message table:message-type="stop" table:display="true"/>' : '';
     return `<table:content-validation ${attributes}>${help}${error}</table:content-validation>`;

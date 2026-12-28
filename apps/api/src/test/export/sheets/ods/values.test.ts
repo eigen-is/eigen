@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { odsStyles } from '../../../../lib/export/sheets/ods/styles';
+import { styleRegistry } from '../../../../lib/export/sheets/ods/styles';
 import { cellValue } from '../../../../lib/export/sheets/ods/values';
 import type { SheetSpec } from '../../../fixtures/sheets-book';
 import { bookOf } from '../../../fixtures/sheets-book';
@@ -11,7 +11,7 @@ function written(...specs: SheetSpec[]) {
     const names: Record<string, string> = { s1: 'Sheet1', s2: 'Q1 data' };
     const count = (code: string) => lost.push(code);
     const { attributes, text } = cellValue(sheet, 0, 0, {
-        styles: odsStyles(count),
+        styles: styleRegistry(count),
         lost: count,
         sheetName: (id) => names[id],
     });

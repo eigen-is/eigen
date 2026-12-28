@@ -354,3 +354,46 @@ describe('a picture of an ods', () => {
         ]);
     });
 });
+
+describe('what a sheet of Eigen has none of', () => {
+    const graphic = (name: string, properties: string) =>
+        `<style:style style:name="${name}" style:family="graphic"><style:graphic-properties ${properties}/></style:style>`;
+    const LOOKS = graphic('bare', 'draw:fill="none" draw:stroke="none"') + graphic('blue', 'draw:fill="solid"');
+    const box = (inside: string, style = '') =>
+        `<draw:frame ${style}><draw:text-box>${inside}</draw:text-box></draw:frame>`;
+    const lossesOf = (body: string) =>
+        readParts({ body, automatic: LOOKS }).warnings.map((loss) =>
+            'count' in loss ? [loss.code, loss.count] : loss,
+        );
+
+    test.each([
+        ['another program’s object', '<draw:frame><draw:object-ole/></draw:frame>', 'objects-dropped', 1],
+        [
+            'a text box, and one with a fill alone',
+            box('<text:p>a</text:p>') + box('', 'draw:style-name="blue"'),
+            'shapes-dropped',
+            2,
+        ],
+        [
+            'a shape, a line and a form’s button, in a group too',
+            '<draw:custom-shape/><draw:g><draw:line/><draw:control/></draw:g>',
+            'shapes-dropped',
+            3,
+        ],
+        [
+            'a text without paint',
+            '<draw:rect draw:style-name="bare"><text:p>a</text:p></draw:rect>',
+            'shapes-dropped',
+            1,
+        ],
+    ])('%s is counted, over the rows and in a cell', (_name, drawn, code, count) => {
+        expect<unknown>(lossesOf(table(shapes(drawn) + row(float(1))))).toEqual([[code, count]]);
+        expect<unknown>(lossesOf(table(row(inCell(drawn))))).toEqual([[code, count]]);
+    });
+
+    test('a shape that shows nothing and a comment are not counted', () => {
+        const comment = '<office:annotation><text:p>Why?</text:p></office:annotation>';
+        const empty = `<draw:rect draw:style-name="bare"/>${box('<text:p/>')}`;
+        expect<unknown>(lossesOf(table(row(inCell(empty + comment))))).toEqual([]);
+    });
+});

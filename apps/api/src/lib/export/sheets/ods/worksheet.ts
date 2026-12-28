@@ -1,7 +1,7 @@
 // A sheet of an ods around its rows: its tab, its view, its filter, its links and its columns, each run of them with its
 // width, its hidden flag and the look its cells wear unless they name their own.
 
-import { inQuotes, rangeToA1, toA1 } from '@workspace/formula/text';
+import { inQuotes, rangeToA1 } from '@workspace/formula/text';
 import type { CellLink } from '@workspace/lib/sheets';
 import {
     REFERENCE_COLUMN_COUNT,
@@ -20,6 +20,7 @@ import type { LookLayout } from '../looks';
 import { lookLayout } from '../looks';
 import type { GridContext } from './cells';
 import { lineAttributes, repeated, rowsXml, rulesOver, spanWalk } from './cells';
+import { rangeAddress } from './rules';
 import { PLAIN } from './styles';
 
 // `formats` is the list of the sheet's conditional formats.
@@ -54,10 +55,8 @@ export function filtersXml(sheets: readonly Sheet[], names: readonly string[]): 
     const ranges = sheets.flatMap((sheet, index) => {
         const area = filterArea(sheet);
         if (!area) return [];
-        const [top, left, bottom, right] = area;
-        const name = inQuotes(names[index]);
-        const address = `${name}.${toA1(top, left)}:${name}.${toA1(bottom, right)}`;
-        return `<table:database-range table:name="__Anonymous_Sheet_DB__${index}" table:target-range-address="${escapeXml(address)}" table:display-filter-buttons="true"/>`;
+        const address = escapeXml(rangeAddress(names[index], area));
+        return `<table:database-range table:name="__Anonymous_Sheet_DB__${index}" table:target-range-address="${address}" table:display-filter-buttons="true"/>`;
     });
     return ranges.length > 0 ? `<table:database-ranges>${ranges.join('')}</table:database-ranges>` : '';
 }

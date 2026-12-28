@@ -163,7 +163,16 @@ describe('a style as other programs write it', () => {
         const map = (condition: string, name: string) =>
             `<style:map style:condition="value()${condition}" style:apply-style-name="${name}"/>`;
         const styles = part('A', '<number:number number:decimal-places="0"/>') + part('B', dash);
+        const codeWith = (zero: string) =>
+            codeOf(
+                `${styles}${part('Z', zero)}${part('N', dash + map('&gt;0', 'A') + map('&lt;0', 'B') + map('=0', 'Z'))}`,
+            );
         expect(codeOf(`${styles}${part('N', dash + map('&gt;0', 'A') + map('&lt;0', 'B'))}`)).toBe('#;-00;-??');
+        // As Excel writes it, and with a decimal, which shows digits of the number.
+        const zero = (places: number) =>
+            `<number:text> -</number:text><number:number number:decimal-places="${places}" number:min-integer-digits="2"><number:embedded-text number:position="0"> </number:embedded-text></number:number>`;
+        expect(codeWith(zero(0))).toBe('#;-00; -?? ');
+        expect(codeWith(zero(1))).toBe('#;-00; -00 .0');
     });
 
     test('Excel’s third section without a digit is a style for text, whose conditions all count', () => {

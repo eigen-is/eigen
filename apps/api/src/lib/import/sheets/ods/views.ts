@@ -8,7 +8,7 @@ import type { XmlElement } from '../../../core/xml';
 import type { OdfName } from '../../../odf/odf';
 import { odfAttr, odfChild, odfChildren, odfText, readCount } from '../../../odf/odf';
 
-export type SheetView = Pick<SheetFields, 'grid' | 'frozenRows' | 'frozenColumns'>;
+type SheetView = Pick<SheetFields, 'grid' | 'frozenRows' | 'frozenColumns'>;
 
 // LibreOffice's mode of a frozen pane; 1 is one that scrolls on both sides.
 const FROZEN = '2';

@@ -16,9 +16,9 @@ import type { PackageMedia } from '../../export-image';
 import { packageImages } from '../../export-image';
 import { activeTabOf, sheetNames } from '../book';
 import { anchorLooks, textCells } from './cells';
-import { framesOf } from './drawing';
+import { framesXml } from './drawing';
 import { sheetRules, validationsXml } from './rules';
-import { commonStylesXml, odsStyles } from './styles';
+import { commonStylesXml, styleRegistry } from './styles';
 import type { WorksheetContext } from './worksheet';
 import { collectStyles, filtersXml, linkTargets, viewSettings, worksheetXml } from './worksheet';
 
@@ -53,7 +53,7 @@ export function writeOds(
     );
     const written = new Map(tabs.map(({ id }, index) => [id, names[index]]));
     const active = activeTabOf(tabs);
-    const styles = odsStyles(lost);
+    const styles = styleRegistry(lost);
     const sheetName = (id: string) => written.get(id);
     const charts: OdfPackageFile[] = [];
     const pictures = packageImages(media, 'Pictures');
@@ -64,7 +64,7 @@ export function writeOds(
             name: names[index],
             isShown: sheet.fields.hide !== 1 || index === active,
             sheetName,
-            frames: framesOf(sheet, { book, sheetName, frameStyle: styles.frame, charts, pictures, lost }),
+            frames: framesXml(sheet, { book, sheetName, frameStyle: styles.frame, charts, pictures, lost }),
             links: linkTargets(sheet, { sheetName, lost }),
             ...textCells(sheet),
             anchors: anchorLooks(sheet),
