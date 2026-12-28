@@ -5,7 +5,8 @@
 // file picked from Drive is copied into the room only by the send, so one removed again never gets there. The
 // composer can't send until the room's media folder is known, so no staged file is ever skipped. A whisper or an emote
 // goes out as the text the box wrote, its person a mention token, for the server to parse. The message a file came with
-// is looked for page by page, and a search nobody waits for any more stops and stays silent.
+// is looked for page by page, and a search nobody waits for any more stops and stays silent. A scroll up never cancels a
+// reload of the room, which is how a deleted message leaves it.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import type { ChatMessage } from '../../../../types/chat';
@@ -16,6 +17,7 @@ import { toAttachmentReference } from '../../../../types/drive-reference';
 import type { Reference } from '../../../../types/owner';
 import { parseReference } from '../../../../types/owner';
 import type { Person } from '../../../../types/public';
+import { SSEventType } from '../../../../types/sse';
 import { formatMention } from '../../../../validation';
 import { installHappyDom } from '../../../happy-dom';
 import { renderHook } from '../../../render-hook';
@@ -40,6 +42,7 @@ const { act } = await import('react');
 const { chatKeys, MESSAGE_PAGE_SIZE } = await import('../../../../core/chat/hooks/keys');
 const { driveKeys } = await import('../../../../core/drive/hooks/keys');
 const { publicUserKeys } = await import('../../../../core/public/hooks/keys');
+const { handleChatSSEvent } = await import('../../../../core/chat/sse-handlers');
 const { useChatRoom } = await import('../../../../core/chat/hooks/use-chat-room');
 
 const realFetch = globalThis.fetch;
@@ -479,8 +482,36 @@ async function renderPagedRoom(newest?: ChatMessage[]) {
         });
         return found;
     };
-    return { asked, find, unmount };
+    const room = () => {
+        if (!seen.room) throw new Error('the room never rendered');
+        return seen.room;
+    };
+    return { asked, find, room, queryClient, unmount };
 }
+
+// A deleted message leaves the room by a reload. A scroll up that canceled it kept the message on screen, and asked for
+// the page before one that may be gone.
+test('a scroll up while the room reloads keeps the reload', async () => {
+    const { asked, room, queryClient, unmount } = await renderPagedRoom(page('new', posted('deleted')));
+    await act(async () => {
+        handleChatSSEvent(
+            {
+                type: SSEventType.CHAT_MESSAGE_DELETED,
+                chat: { ownerId: 'owner-1', mountId: 'm1', chatId: 'chat-1' },
+            },
+            queryClient,
+        );
+        room().fetchOlderMessages();
+    });
+    expect(asked.map(({ before }) => before)).toEqual([null]);
+    await asked[0].answer(page('fresh'));
+    await waitUntil(() => room().messages[0]?.id === 'fresh-0', 'the reloaded room');
+    expect(room().messages.map(({ id }) => id)).not.toContain('deleted');
+
+    await act(async () => room().fetchOlderMessages());
+    expect(asked.map(({ before }) => before)).toEqual([null, 'fresh-0']);
+    await unmount();
+});
 
 test('the message of a file is the newest that names it, without a read when it is at hand', async () => {
     const { asked, find, unmount } = await renderPagedRoom(
