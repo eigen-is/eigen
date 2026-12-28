@@ -4,7 +4,7 @@
 import { useSpaceSettings, useUpdateSpaceSettings } from '@workspace/lib/space';
 import type { EmailSettings } from '@workspace/lib/types/settings';
 import {
-    ErrorState,
+    LoadErrorState,
     LoadingState,
     SettingsRows,
     SettingsSection,
@@ -19,10 +19,10 @@ const AUTO_ADVANCE_OPTIONS = [
 ] as const satisfies readonly { value: NonNullable<EmailSettings['autoAdvance']>; label: string }[];
 
 export function MailPrefsSection() {
-    const { data, isError } = useSpaceSettings();
+    const { data, error } = useSpaceSettings();
     const update = useUpdateSpaceSettings();
 
-    if (!data) return isError ? <ErrorState message="Failed to load your mail preferences." /> : <LoadingState />;
+    if (!data) return error ? <LoadErrorState what="your mail preferences" error={error} /> : <LoadingState />;
 
     return (
         <SettingsSection title="Keyboard and navigation">

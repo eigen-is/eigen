@@ -13,7 +13,7 @@ import { LightEditor } from '@workspace/ui/components/editor';
 import { Field, FieldError, FieldLabel } from '@workspace/ui/components/field';
 import { useFormSubmitted } from '@workspace/ui/components/form-shell';
 import {
-    ErrorState,
+    LoadErrorState,
     LoadingState,
     PageForm,
     SettingsRows,
@@ -27,9 +27,9 @@ import { useEffect, useId, useRef, useState } from 'react';
 type Fields = { firstDay: string; lastDay: string; html: string };
 
 export function AwayReplySection() {
-    const { data, isError } = useSpaceSettings();
+    const { data, error } = useSpaceSettings();
     if (data) return <AwayReplySettings reply={data.email?.awayReply} />;
-    return isError ? <ErrorState message="Failed to load your away reply." /> : <LoadingState />;
+    return error ? <LoadErrorState what="your away reply" error={error} /> : <LoadingState />;
 }
 
 function AwayReplySettings({ reply }: { reply: AwayReply | undefined }) {

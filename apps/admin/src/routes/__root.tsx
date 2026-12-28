@@ -8,7 +8,7 @@ import { SETUP_LINK_PARAM } from '@workspace/lib/constants/setup';
 import { usePublicConfig } from '@workspace/lib/public';
 import type { RouterAppContext } from '@workspace/lib/types/auth';
 import { Button } from '@workspace/ui/components/button';
-import { AppShell, ErrorState, LoadingState } from '@workspace/ui/components/layout/app';
+import { AppShell, LoadErrorState, LoadingState } from '@workspace/ui/components/layout/app';
 import { AdminSidebar } from '../components/admin/admin-sidebar';
 import { SetupWizard } from '../components/admin/setup-wizard';
 
@@ -21,20 +21,20 @@ if (setupToken) {
 }
 
 function AdminRoot() {
-    const { data: setupStatus, isLoading, error, refetch } = useSetupStatus();
+    const { data: setupStatus, error, refetch } = useSetupStatus();
 
-    if (isLoading) return <LoadingState />;
-    if (error) {
-        return (
-            <ErrorState
-                message="Could not check setup status."
-                detail={error.message}
+    // Missing data never means the server is configured, so only a resolved status decides.
+    if (!setupStatus) {
+        return error ? (
+            <LoadErrorState
+                what="the setup status"
+                error={error}
                 action={<Button onClick={() => refetch()}>Try again</Button>}
             />
+        ) : (
+            <LoadingState />
         );
     }
-    // Missing data never means the server is configured, so only a resolved status decides.
-    if (!setupStatus) return <LoadingState />;
     if (setupStatus.setupRequired) return <SetupWizard status={setupStatus} setupToken={setupToken} />;
 
     return <AdminApp />;

@@ -24,8 +24,8 @@ import {
     DetailMeta,
     DetailSection,
     EmptyState,
-    ErrorState,
     ListDetailLayout,
+    LoadErrorState,
     LoadingState,
     useLayout,
 } from '@workspace/ui/components/layout/app';
@@ -78,7 +78,7 @@ function SecurityLogRoute() {
     const { isMobile } = useLayout();
     const today = utcDay(Date.now());
     const day = dayParam ?? today;
-    const { data, isLoading, isError } = useSecurityLogDay(day, kind);
+    const { data, error } = useSecurityLogDay(day, kind);
     const logDays = useServerSettings().data?.security.logDays;
 
     const lines = data?.lines ?? [];
@@ -176,18 +176,20 @@ function SecurityLogRoute() {
                 line !== undefined &&
                 (selected ? (
                     <SecurityLogDetail line={selected} nameOf={nameOf} />
-                ) : isLoading ? (
-                    <LoadingState />
-                ) : (
+                ) : data ? (
                     <EmptyState message="Line not found" />
+                ) : (
+                    !error && <LoadingState />
                 ))
             }
             onClose={detail.close}
         >
-            {isLoading ? (
-                <LoadingState />
-            ) : isError || !data ? (
-                <ErrorState />
+            {!data ? (
+                error ? (
+                    <LoadErrorState what="the security log" error={error} />
+                ) : (
+                    <LoadingState />
+                )
             ) : (
                 <>
                     <SecurityLogNotes day={data} kind={kind} />

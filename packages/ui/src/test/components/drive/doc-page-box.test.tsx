@@ -25,12 +25,12 @@ const session = { user: { id: 'owner-1' } };
 const realAuth = await import('@workspace/lib/auth');
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session, useIsGuest: () => false }));
 
-let isLoading = false;
+let previewError: Error | null = null;
 let textPreview: TextPreviewResult | undefined = { mode: 'eigendoc', body: '<p>Quarterly report</p>' };
 const realDrive = await import('@workspace/lib/drive');
 mock.module('@workspace/lib/drive', () => ({
     ...realDrive,
-    useTextPreview: () => ({ data: textPreview, isLoading }),
+    useTextPreview: () => ({ data: textPreview, error: previewError }),
 }));
 
 const { act, createElement } = await import('react');
@@ -104,17 +104,20 @@ test('quick look draws an eigendoc on the docs page', async () => {
 
 // The pane the body later fills, so it never pops in on the dark backdrop.
 test.each([
-    ['while its body loads', true, '[aria-label="Loading"]'],
-    ['when it has no body', false, 'p'],
-])('quick look draws the pane of a doc %s', async (_, loading, content) => {
-    textPreview = undefined;
-    isLoading = loading;
+    ['while its body loads', undefined, null, ''],
+    ['when it has no body', '', null, 'No preview available'],
+    ['when its body fails to load', undefined, new Error('Busy'), 'Could not load the preview. Busy'],
+])('quick look draws the pane of a doc %s', async (_, body, error, says) => {
+    textPreview = body === undefined ? undefined : { mode: 'eigendoc', body };
+    previewError = error;
     try {
         const { container, unmount } = await renderQuickLook();
-        expect(container.querySelectorAll(`.overflow-auto.bg-background ${content}`)).toHaveLength(1);
+        const pane = container.querySelector('.overflow-auto.bg-background');
+        expect(pane?.textContent).toEndWith(says);
+        expect(pane?.querySelectorAll('[aria-label="Loading"]')).toHaveLength(says ? 0 : 1);
         await unmount();
     } finally {
-        isLoading = false;
+        previewError = null;
         textPreview = { mode: 'eigendoc', body: '<p>Quarterly report</p>' };
     }
 });

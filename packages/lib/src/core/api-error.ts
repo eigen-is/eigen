@@ -71,17 +71,18 @@ export async function appErrorFrom(response: Response): Promise<AppError> {
     return appErrorFromBody(response.status, response.headers.get('content-type'), await response.text());
 }
 
-// better-auth's client answers a refusal with a plain object, never an Error. `fallback` is the words when it gave none.
+// better-auth's client answers a refusal with a plain object, never an Error. `fallback` is the words when it gave none, as what a
+// mutation's toast says; a query's error state already says what failed to load.
 export function authFailure(
     { status, message, code }: { status: number; message?: string; code?: string },
-    fallback: string,
+    fallback?: string,
 ): AppError {
     return new AppError({ status, error: { status, value: { message: message ?? fallback, code } } });
 }
 
 // The retry every preview that runs a transform shares: the runner's queue is bounded, so its "busy"
 // (503) is worth another go, while a file the parser refuses fails the same way every time.
-export function retryWhenTransformBusy(failureCount: number, error: unknown): boolean {
+export function retryWhenTransformBusy(failureCount: number, error: Error): boolean {
     return failureCount < 3 && error instanceof AppError && error.status === 503;
 }
 

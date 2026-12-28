@@ -20,7 +20,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@workspace/ui/components/dropdown-menu';
-import { EmptyState, ErrorState, LoadingState } from '@workspace/ui/components/layout/app';
+import { EmptyState, LoadErrorState, LoadingState } from '@workspace/ui/components/layout/app';
 import { KebabTrigger, Toolbar } from '@workspace/ui/components/layout/toolbar';
 import { SearchBar } from '@workspace/ui/components/search-bar/search-bar';
 import { PersonList, UserItem } from '@workspace/ui/components/user';
@@ -127,8 +127,9 @@ export function ContactsList({
         return contacts;
     }, [contacts, filterType, filterId]);
 
-    if (error) {
-        return <ErrorState message="An error occurred while loading contacts." detail={error.message} />;
+    // A failed refetch leaves the rows it has on screen.
+    if (error && contacts.length === 0) {
+        return <LoadErrorState what="contacts" error={error} />;
     }
 
     return (

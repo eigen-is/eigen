@@ -13,7 +13,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { Button } from '@workspace/ui/components/button';
 import { useMountLabel } from '@workspace/ui/components/drive';
 import { DriveBreadcrumb } from '@workspace/ui/components/drive/drive-breadcrumb';
-import { Column, ColumnLayout, ErrorState, LoadingState } from '@workspace/ui/components/layout/app';
+import { Column, ColumnLayout, ErrorState, LoadErrorState, LoadingState } from '@workspace/ui/components/layout/app';
 import { Toolbar } from '@workspace/ui/components/layout/toolbar';
 import { lazy, Suspense, useState } from 'react';
 
@@ -28,11 +28,11 @@ export function TextFilePage({ path, onClose }: TextFilePageProps) {
     const [editing, setEditing] = useState(false);
     const navigate = useNavigate();
     const queryClient = useQueryClient();
-    const { data, isLoading, error } = useFileContent(path.ownerId, path.mountId, path.id);
+    const { data, isLoading } = useFileContent(path.ownerId, path.mountId, path.id);
     const { data: permissions } = useCheckPermissions(path.ownerId, path.mountId, path.id);
     const { data: breadcrumbPaths = [] } = useBreadcrumb(path.ownerId, path.mountId, path.id);
     const mountLabel = useMountLabel(path.ownerId, path.mountId);
-    const { data: preview, isError: previewFailed } = useTextPreview(
+    const { data: preview, error: previewError } = useTextPreview(
         path.ownerId,
         path.mountId,
         path.id,
@@ -95,15 +95,10 @@ export function TextFilePage({ path, onClose }: TextFilePageProps) {
                                 className="eigen-prose [&_pre]:whitespace-pre-wrap [&_pre]:break-words"
                                 dangerouslySetInnerHTML={{ __html: preview.body }}
                             />
-                        ) : previewFailed ? (
-                            <ErrorState
-                                message={
-                                    path.size > TEXT_PREVIEW_MAX_BYTES
-                                        ? 'This file is too large to preview.'
-                                        : undefined
-                                }
-                                detail={error?.message}
-                            />
+                        ) : path.size > TEXT_PREVIEW_MAX_BYTES ? (
+                            <ErrorState message="This file is too large to preview." />
+                        ) : previewError ? (
+                            <LoadErrorState what="the preview" error={previewError} />
                         ) : (
                             <LoadingState />
                         )}

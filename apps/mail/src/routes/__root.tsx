@@ -10,7 +10,7 @@ import { MailAccountProvider, useMailAccounts } from '@workspace/lib/mail';
 import { useMailEnabled } from '@workspace/lib/public';
 import type { RouterAppContext } from '@workspace/lib/types/auth';
 import { Button } from '@workspace/ui/components/button';
-import { AppShell, EmptyState, ErrorState, LoadingState } from '@workspace/ui/components/layout/app';
+import { AppShell, EmptyState, LoadErrorState, LoadingState } from '@workspace/ui/components/layout/app';
 import { MailOffState } from '@workspace/ui/components/mail';
 import { EmailSidebar } from '../components/mail/email-sidebar';
 
@@ -56,9 +56,9 @@ function NoAccount() {
     if (!user && mailEnabled) return <Outlet />;
     if (error) {
         return (
-            <ErrorState
-                message="Couldn't load your mailboxes."
-                detail={error.message}
+            <LoadErrorState
+                what="your mailboxes"
+                error={error}
                 action={<Button onClick={() => refetch()}>Try again</Button>}
             />
         );

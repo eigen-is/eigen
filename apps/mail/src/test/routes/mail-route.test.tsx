@@ -345,7 +345,7 @@ test.each([
     publicConfig.data = { ...CONFIG, mailDomain };
     myTeams.answer = { isLoading: false, error: new Error('Boom'), refetch };
     await open(url);
-    expect(document.body.textContent).toContain("Couldn't load your mailboxes.");
+    expect(document.body.textContent).toContain('Could not load your mailboxes. Boom');
     expect(document.body.textContent).not.toContain('keeps no mailbox');
     expect(document.body.textContent).not.toContain('could not be found');
     await settle(() => button('Try again')?.click());

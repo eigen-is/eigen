@@ -20,8 +20,8 @@ const SAVED: EmailSignature = { id: 'sig-1', name: 'Default', html: '<p>Ada</p>'
 const saveSignature = { mutateAsync: mock(async (_signature: EmailSignature) => ({})) };
 
 // The settings query as the section reads it, swapped by a test to play a failed load and its refetch.
-type Settings = { data?: { email: { signatures: EmailSignature[] } }; isLoading: boolean; isError: boolean };
-const LOADED: Settings = { data: { email: { signatures: [SAVED] } }, isLoading: false, isError: false };
+type Settings = { data?: { email: { signatures: EmailSignature[] } }; isLoading: boolean; error: Error | null };
+const LOADED: Settings = { data: { email: { signatures: [SAVED] } }, isLoading: false, error: null };
 let settings = LOADED;
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
@@ -75,10 +75,10 @@ test('opens on the saved signature, a clean Save sends nothing, and it saves und
 });
 
 test('a failed load shows an error, and the refetch opens the saved signature unchanged', async () => {
-    settings = { isLoading: false, isError: true };
+    settings = { isLoading: false, error: new Error('Server error (500)') };
     await renderPage();
     expect(document.querySelector('.ProseMirror')).toBeNull();
-    expect(document.body.textContent).toContain('Failed to load your signature.');
+    expect(document.body.textContent).toContain('Could not load your signature. Server error (500)');
 
     await act(async () => {
         settings = LOADED;
@@ -88,7 +88,7 @@ test('a failed load shows an error, and the refetch opens the saved signature un
 });
 
 test('a first signature keeps what was typed while it saved', async () => {
-    settings = { data: { email: { signatures: [] } }, isLoading: false, isError: false };
+    settings = { data: { email: { signatures: [] } }, isLoading: false, error: null };
     const { promise: saved, resolve } = Promise.withResolvers<object>();
     saveSignature.mutateAsync.mockImplementationOnce(() => saved);
     await renderPage();
@@ -99,7 +99,7 @@ test('a first signature keeps what was typed while it saved', async () => {
     const [[first]] = saveSignature.mutateAsync.mock.calls;
     await act(async () => {
         resolve({});
-        settings = { data: { email: { signatures: [first] } }, isLoading: false, isError: false };
+        settings = { data: { email: { signatures: [first] } }, isLoading: false, error: null };
         for (const listener of listeners) listener();
     });
     expect(editor().getHTML()).toBe('<p>Ada Lovelace</p>');

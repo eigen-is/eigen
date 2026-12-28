@@ -29,7 +29,7 @@ import { awayReplyState } from '@workspace/lib/types/settings';
 import { cleanAddress } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
-import { EmptyState, ErrorState, ListDetailLayout, LoadingState } from '@workspace/ui/components/layout/app';
+import { EmptyState, ListDetailLayout, LoadErrorState, LoadingState } from '@workspace/ui/components/layout/app';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { AwayReplyNotice } from '../components/mail/away-reply-notice';
@@ -436,9 +436,9 @@ function MailRoute() {
 function UnopenedEmail({ error, onRetry }: { error: Error | null; onRetry: () => void }) {
     if (!error || (error instanceof AppError && error.status === 404)) return <EmptyState message="Email not found" />;
     return (
-        <ErrorState
-            message="Could not open this email."
-            detail={error.message}
+        <LoadErrorState
+            what="this email"
+            error={error}
             action={!isRefusal(error) && <Button onClick={onRetry}>Try again</Button>}
         />
     );

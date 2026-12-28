@@ -27,7 +27,7 @@ export const GENERAL_ACCESS: Record<DriveVisibility, { label: string; descriptio
     link: { label: GENERAL_ACCESS_LABELS.link, description: 'No sign-in needed', icon: Globe },
 };
 
-export const FOLDERS_FAILED_NOTE = "Couldn't load what the folders above give";
+export const FOLDERS_FAILED_NOTE = 'Could not load what the folders above give';
 
 export type DriveAccessListProps = {
     path: DrivePath;

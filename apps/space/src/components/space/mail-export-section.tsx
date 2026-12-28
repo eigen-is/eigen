@@ -7,7 +7,7 @@ import { submitDownload } from '@workspace/lib/download';
 import { useMailAccounts } from '@workspace/lib/mail';
 import { Button } from '@workspace/ui/components/button';
 import {
-    ErrorState,
+    LoadErrorState,
     LoadingState,
     SettingRow,
     SettingsRows,
@@ -39,9 +39,9 @@ export function MailExportSection() {
                 ))}
             </SettingsRows>
             {error && (
-                <ErrorState
-                    message="Couldn't load your team mailboxes."
-                    detail={error.message}
+                <LoadErrorState
+                    what="your team mailboxes"
+                    error={error}
                     action={<Button onClick={() => refetch()}>Try again</Button>}
                 />
             )}

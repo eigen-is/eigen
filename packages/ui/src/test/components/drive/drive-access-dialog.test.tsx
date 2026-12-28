@@ -1657,7 +1657,7 @@ async function openWithoutFolders() {
     ({ unmount } = await renderInDocument(createElement(QueryClientProvider, { client }, createElement(Harness))));
     await settle();
 }
-const FOLDERS_FAILED = "Couldn't load what the folders above give";
+const FOLDERS_FAILED = 'Could not load what the folders above give';
 
 test('a private item whose folders fail to load says so, and can still be opened to anyone', async () => {
     sharedPath = inFolder;

@@ -31,7 +31,7 @@ export function useMembers() {
                           const { data, error } = await authClient.organization.listMembers({
                               query: { organizationId, limit: MEMBERS_PAGE_SIZE, offset },
                           });
-                          if (error) throw authFailure(error, 'Failed to load the members');
+                          if (error) throw authFailure(error);
                           if (!data.members.length) break;
                           for (const m of data.members) {
                               members.push({

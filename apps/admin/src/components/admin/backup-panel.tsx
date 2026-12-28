@@ -3,7 +3,7 @@
 // each fill it with their own rows and jobs, so the two read as one.
 
 import type { BackupJob } from '@workspace/lib/types/backup';
-import { ErrorState, LoadingState, SettingsRows, SettingsSection } from '@workspace/ui/components/layout/app';
+import { LoadErrorState, LoadingState, SettingsRows, SettingsSection } from '@workspace/ui/components/layout/app';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { BackupJobStatus } from './backup-job-status';
@@ -17,7 +17,8 @@ type BackupPanelProps = {
     jobs: BackupJob[];
     jobsFailed: boolean;
     isLoading: boolean;
-    isError: boolean;
+    // Only while there are no backups to show.
+    error: Error | null;
     isEmpty: boolean;
     // DetailLists, newest backup first.
     children: ReactNode;
@@ -30,7 +31,7 @@ export function BackupPanel({
     jobs,
     jobsFailed,
     isLoading,
-    isError,
+    error,
     isEmpty,
     children,
 }: BackupPanelProps) {
@@ -38,7 +39,7 @@ export function BackupPanel({
 
     let list = children;
     if (isLoading) list = <LoadingState />;
-    else if (isError) list = <ErrorState message="Could not load the backups." />;
+    else if (error) list = <LoadErrorState what="the backups" error={error} />;
     else if (isEmpty) list = <p className="text-sm text-muted-foreground">No backups yet.</p>;
 
     return (

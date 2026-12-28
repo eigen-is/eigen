@@ -177,7 +177,7 @@ test('a failed role read says so with a way to try again, not that the page need
     roleRead = 'failed';
     await open('/waitlist');
     expect(entryRow()).toBeUndefined();
-    expect(document.body.textContent).toContain("Couldn't check your role.");
+    expect(document.body.textContent).toContain('Could not load your role. Network error');
     expect(document.body.textContent).not.toContain('You need admin access');
     await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'Try again'));
     expect(refetchRole).toHaveBeenCalledTimes(1);
@@ -187,5 +187,5 @@ test('a failed background read keeps the page of an admin whose role is already 
     roleRead = 'refetchFailed';
     await open('/waitlist');
     expect(entryRow()).toBeDefined();
-    expect(document.body.textContent).not.toContain("Couldn't check your role.");
+    expect(document.body.textContent).not.toContain('Could not load your role.');
 });

@@ -22,7 +22,7 @@ export function useAppPasswords() {
         queryFn: user
             ? async () => {
                   const result = await authClient.apiKey.list();
-                  if (result.error) throw authFailure(result.error, 'Failed to load app passwords');
+                  if (result.error) throw authFailure(result.error);
                   return result.data?.apiKeys ?? [];
               }
             : skipToken,

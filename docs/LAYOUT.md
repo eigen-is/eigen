@@ -328,9 +328,20 @@ An opened item's body is built from the parts in `packages/ui/src/components/lay
 
 Only `apps/drive` mounts `DriveLayout` directly. Docs, Stickies, Slides and Sheets go through `EigenDocListView` and `EigenDocSharedView`, configured by `buildConfig` in `eigendoc-config.ts` from the EigenDocType registry, so an app gets its sidebar, list and shared views without Drive code of its own. Each list route is its `createFileRoute` line, `validateDriveSearch` and `<EigenDocListView config={…} route={Route} />`: the view reads the params, the selection and the viewer from the route it is handed, typed by shape (`EigenDocListRoute`) since every app has its own route tree, and that type fails to compile for a route whose search skips `validateDriveSearch`.
 
-## Every Drive list has one empty text and one error text
+## A failed load has one look in every app
 
-`DriveList` draws both, so no page passes copy of its own. An empty list shows `EmptyState`'s default sentence in place of the table or grid, so it centers in the whole list area, with a hint only where you can drop or create (the button's own label when the list creates one kind). Drawn below the table, the two `flex-1` children split the column and the sentence sat in its lower half. A failed load shows `ErrorState`'s default sentence alone, with no error detail; the error boundary shows the same one. A page that needs other words is a different screen, such as `RequestAccessView` for a folder you can't read, or "No files yet", which a chat's attachments column shows in place of the list.
+A page, list or panel that fails to load shows `LoadErrorState`: `ErrorState`'s default sentence in red, and under it, muted, what failed and why, such as "Could not load emails. Server error (500)". The caller passes `what` and the `error`, never a sentence. So a query's error carries only the reason: `authFailure` gets no fallback in a query, or the line would say twice that it failed. A retry button is for a page that has nothing else to do, such as a document's.
+
+- It shows only when there is no data. A failed refetch keeps the rows on screen.
+- A list beside a detail says it once: the detail column closes when the list failed, so it never says "not found" about something nobody could look up.
+- A small spot, such as a sidebar section or a line in a form, keeps one short line, "Could not load labels."
+- A screen that is no failed load, such as an invite link that expired or the error boundary, keeps `ErrorState` or `EmptyState` with its own words.
+
+`check-standards.ts` fails the older wordings, such as "Failed to load".
+
+## Every Drive list has one empty text
+
+`DriveList` draws it, so no page passes copy of its own. An empty list shows `EmptyState`'s default sentence in place of the table or grid, so it centers in the whole list area, with a hint only where you can drop or create (the button's own label when the list creates one kind). Drawn below the table, the two `flex-1` children split the column and the sentence sat in its lower half. A page that needs other words is a different screen, such as `RequestAccessView` for a folder you can't read, or "No files yet", which a chat's attachments column shows in place of the list.
 
 ## A loader waits 300 ms before it shows
 

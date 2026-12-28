@@ -1,6 +1,6 @@
-// The centered message a page or panel shows in place of what failed to load, such as a Drive list or
-// the error boundary's fallback, with an optional detail line and action under it. Its default
-// sentence is the one every Drive list shows on a failed load, as EmptyState's is for an empty one.
+// The centered message a page or panel shows in place of what it can't show, such as the error boundary's fallback,
+// with an optional detail line and action under it. LoadErrorState is the one for a failed load, such as a list of
+// emails or a settings page: the default sentence, and under it what failed and why.
 
 import type { ReactNode } from 'react';
 
@@ -22,4 +22,15 @@ export function ErrorState({
             {action}
         </div>
     );
+}
+
+type LoadErrorStateProps = {
+    // Reads after "Could not load", such as "emails".
+    what: string;
+    error: Error;
+    action?: ReactNode;
+};
+
+export function LoadErrorState({ what, error, action }: LoadErrorStateProps) {
+    return <ErrorState detail={`Could not load ${what}. ${error.message}`} action={action} />;
 }

@@ -101,7 +101,7 @@ export function ContactEdit({ contact, isNew, onSave, onCancel }: ContactEditPro
                             }))}
                         />
                     </div>
-                    {labelsError && <FieldError>Labels could not be loaded</FieldError>}
+                    {labelsError && <FieldError>Could not load labels</FieldError>}
                 </Field>
             </PersonSection>
 

@@ -23,7 +23,7 @@ import { Button } from '../button';
 import { Field, FieldError, FieldLabel } from '../field';
 import { FormDialog, FormDialogForm } from '../form-dialog';
 import { useFormSubmitted } from '../form-shell';
-import { ErrorState } from '../layout/app/error-state';
+import { LoadErrorState } from '../layout/app/error-state';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '../select';
 import { TextField } from '../text-field';
 
@@ -58,7 +58,7 @@ export function ImportToCalendarPicker({ subject, open, onClose }: ImportToCalen
 function ImportToCalendarForm({ source, fileName }: { source: FileImportSource; fileName: string }) {
     const { user } = useAuth();
     const ownerId = user?.id ?? '';
-    const { data: calendars, isError, refetch } = useCalendars(ownerId);
+    const { data: calendars, error, refetch } = useCalendars(ownerId);
     const { data: sharedCalendars } = useSharedCalendars(ownerId);
     const { importToCalendar } = useImportToCalendar(ownerId);
 
@@ -102,12 +102,13 @@ function ImportToCalendarForm({ source, fileName }: { source: FileImportSource; 
         <FormDialogForm
             onSubmit={handleSubmit}
             changed={isNew && name !== defaultName}
-            readOnly={isError || !calendars}
+            readOnly={!calendars}
             submitLabel="Import"
         >
-            {isError ? (
-                <ErrorState
-                    message="Could not load your calendars"
+            {error && !calendars ? (
+                <LoadErrorState
+                    what="your calendars"
+                    error={error}
                     action={
                         <Button variant="outline" onClick={() => refetch()}>
                             Try again

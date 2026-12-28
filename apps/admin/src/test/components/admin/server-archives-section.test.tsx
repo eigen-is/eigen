@@ -13,7 +13,7 @@ const mutation = { isPending: false, mutate: () => {}, mutateAsync: async () => 
 const realAdmin = { ...(await import('@workspace/lib/admin')) };
 mock.module('@workspace/lib/admin', () => ({
     ...realAdmin,
-    useServerArchives: () => ({ data: { archives, hasS3Mounts: false }, isLoading: false, isError: false }),
+    useServerArchives: () => ({ data: { archives, hasS3Mounts: false }, isLoading: false, error: null }),
     useServerBackupJobs: () => ({ data: [], isError: false }),
     useStartServerBackup: () => mutation,
     useUploadServerArchive: () => mutation,

@@ -17,7 +17,7 @@ import { Badge } from '@workspace/ui/components/badge';
 import { Button } from '@workspace/ui/components/button';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import {
-    ErrorState,
+    LoadErrorState,
     LoadingState,
     SettingRow,
     SettingsRows,
@@ -29,7 +29,7 @@ import { LogOut } from 'lucide-react';
 import { useState } from 'react';
 
 export function SignedInBrowsers() {
-    const { data, isError } = useSignedInBrowsers();
+    const { data, error } = useSignedInBrowsers();
     const { data: hasPassword } = useHasPassword();
     const signOut = useSignOutBrowser();
     const signOutOthers = useSignOutOtherBrowsers();
@@ -48,7 +48,7 @@ export function SignedInBrowsers() {
         });
     };
 
-    if (!data) return isError ? <ErrorState message="Failed to load your signed-in browsers." /> : <LoadingState />;
+    if (!data) return error ? <LoadErrorState what="your signed-in browsers" error={error} /> : <LoadingState />;
 
     return (
         <SettingsSection

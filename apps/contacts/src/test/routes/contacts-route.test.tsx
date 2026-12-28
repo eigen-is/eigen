@@ -187,10 +187,17 @@ test('an empty book says so', async () => {
 });
 
 test('a book that fails to load says so with the reason', async () => {
+    contacts.data = [];
     contacts.error = new Error('Service unavailable');
     const page = await open('/book/all');
-    expect(page.text()).toContain('An error occurred while loading contacts.');
-    expect(page.text()).toContain('Service unavailable');
+    expect(page.text()).toContain('Could not load contacts. Service unavailable');
+});
+
+test('a book whose refetch failed keeps the rows it has', async () => {
+    contacts.error = new Error('Service unavailable');
+    const page = await open('/book/all');
+    expect(rows()).toEqual(['Ada Lovelace', 'Grace Hopper', 'Me Myself']);
+    expect(page.text()).not.toContain('Could not load contacts.');
 });
 
 test('a contact the URL names opens beside the list', async () => {

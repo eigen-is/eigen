@@ -4,7 +4,7 @@
 
 import { useServerSettings } from '@workspace/lib/settings';
 import type { ServerSettingsView } from '@workspace/lib/types/settings';
-import { ErrorState, LoadingState } from '@workspace/ui/components/layout/app';
+import { LoadErrorState, LoadingState } from '@workspace/ui/components/layout/app';
 import type { ReactNode } from 'react';
 
 type ServerSettingsLoadedProps = {
@@ -12,7 +12,7 @@ type ServerSettingsLoadedProps = {
 };
 
 export function ServerSettingsLoaded({ children }: ServerSettingsLoadedProps) {
-    const { data, isError } = useServerSettings();
+    const { data, error } = useServerSettings();
     if (data) return children(data);
-    return isError ? <ErrorState message="Could not load the server settings." /> : <LoadingState />;
+    return error ? <LoadErrorState what="the server settings" error={error} /> : <LoadingState />;
 }

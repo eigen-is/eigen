@@ -16,7 +16,7 @@ const realAdmin = { ...(await import('@workspace/lib/admin')) };
 mock.module('@workspace/lib/admin', () => ({
     ...realAdmin,
     useIsOrgOwner: () => isOwner,
-    useBackupArtifacts: () => ({ data: backups, isLoading: false, isError: false }),
+    useBackupArtifacts: () => ({ data: backups, isLoading: false, error: null }),
     useBackupJobs: () => ({ data: [], isError: false }),
     useStartBackup: () => mutation,
     useUploadBackup: () => mutation,

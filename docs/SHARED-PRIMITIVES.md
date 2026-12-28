@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2943 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2944 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (360)
+## Components (361)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -221,6 +221,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ErrorState` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/error-state.tsx |
 | `LeaveGuard` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/leave-guard.tsx |
 | `ListDetailLayout` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/list-detail-layout.tsx |
+| `LoadErrorState` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/error-state.tsx |
 | `LoadingState` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/loading-state.tsx |
 | `PageFooter` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/page-footer.tsx |
 | `PageForm` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/page-form.tsx |
