@@ -90,6 +90,23 @@ describe('rows cut out of the bytes', () => {
         expect(rowNames(contentXml(table(mark + row('', named('a')) + mark))).flat()).toHaveLength(1);
     });
 
+    test('marks a file writes itself have no batch parsed twice', async () => {
+        const count = 40;
+        // Half of the runs fill the first batch, and the marks before them go from one batch to the other and back.
+        const run = row(cell('', 'x'.repeat((2 * BATCH_BYTES) / count)));
+        const marks = Array.from({ length: count }, (_, index) => {
+            const other = index % 2 === 0 ? index / 2 : count - (index + 1) / 2;
+            return `<rows xmlns="urn:eigen:cut-rows" run="${other}"/>`;
+        });
+        const forged = contentXml(table(marks.join('')) + table(`${run}<table:x/>`.repeat(count)));
+        const parsed = await countCalls(
+            100 * forged.length,
+            (counter) => counter(spyOn(xml, 'parseXml'), ([input]) => input.length),
+            () => rowNames(forged),
+        );
+        expect(parsed).toBeLessThan(1.5 * forged.length);
+    });
+
     test('rows of several tables and batches stay in their table and in order', () => {
         const wide = 'x'.repeat(BATCH_BYTES / 40);
         const rows = (prefix: string, count: number) =>

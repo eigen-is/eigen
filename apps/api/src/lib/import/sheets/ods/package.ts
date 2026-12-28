@@ -14,7 +14,7 @@ import { BATCH_BYTES, LESS_THAN, MAX_BATCH_BYTES, NAME_ENDS, rootStart, SLASH, s
 export type OdsContent = {
     root: XmlElement | undefined;
     // The rows an element of a sheet stands for: itself when it is one, and those cut out at its place when it is a
-    // mark. Asked in the file's order, no batch is parsed twice.
+    // mark. A run is read once and only after those before it, so no batch is parsed twice.
     rowsAt(element: XmlElement): Iterable<XmlElement>;
 };
 
@@ -43,14 +43,14 @@ export function readContent(part: Uint8Array, budget: ReadBudget): OdsContent {
         }
         return parsed.runs;
     };
+    let last = -1;
     function* rowsAt(element: XmlElement): Generator<XmlElement> {
         if (isRow(element)) yield element;
-        if (element.ns !== MARK_NS) return;
-        const run = Number(element.attributes['run']);
-        const pieces = batches.get(run) ?? [];
-        // A file that wrote marks of its own would have one run read over and over.
-        batches.delete(run);
-        for (const { batch, piece } of pieces) yield* xmlElements(runsOf(batch)[piece]).filter(isRow);
+        const run = element.ns === MARK_NS ? Number(element.attributes['run']) : -1;
+        // A file can write marks of its own, but none that leads back to a batch.
+        if (!(run > last)) return;
+        last = run;
+        for (const { batch, piece } of batches[run] ?? []) yield* xmlElements(runsOf(batch)[piece]).filter(isRow);
     }
     return { root, rowsAt };
 }
@@ -100,19 +100,16 @@ type Batch = { pieces: Piece[]; size: number };
 
 // The pieces of each run, and the batch each is parsed in: neighbours together until a batch is `length` long, no
 // shorter than the start tag that is parsed again with each.
-function batchesOf(runs: Run[], length: number): Map<number, { batch: Batch; piece: number }[]> {
+function batchesOf(runs: Run[], length: number): { batch: Batch; piece: number }[][] {
     let batch: Batch = { pieces: [], size: 0 };
-    return new Map(
-        runs.map(({ start, end, cuts }, index) => [
-            index,
-            [...cuts, end].map((to, at) => {
-                const from = at === 0 ? start : cuts[at - 1];
-                if (batch.size + to - from > length && batch.size > 0) batch = { pieces: [], size: 0 };
-                batch.size += to - from;
-                if (batch.size > MAX_BATCH_BYTES) throw new ApiError(413, tooLarge);
-                return { batch, piece: batch.pieces.push({ start: from, end: to }) - 1 };
-            }),
-        ]),
+    return runs.map(({ start, end, cuts }) =>
+        [...cuts, end].map((to, at) => {
+            const from = at === 0 ? start : cuts[at - 1];
+            if (batch.size + to - from > length && batch.size > 0) batch = { pieces: [], size: 0 };
+            batch.size += to - from;
+            if (batch.size > MAX_BATCH_BYTES) throw new ApiError(413, tooLarge);
+            return { batch, piece: batch.pieces.push({ start: from, end: to }) - 1 };
+        }),
     );
 }
 
