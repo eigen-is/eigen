@@ -1,5 +1,5 @@
-// The CSS colors the Office writers share, such as the docx and xlsx styles: a stored or stylesheet color as Office's
-// RRGGBB, and whether a color shows nothing.
+// The CSS colors the Office and OpenDocument writers share, such as the docx and ods styles: a stored or stylesheet
+// color as RRGGBB, and whether a color shows nothing.
 
 import { isHexColor, parseRgb } from '@workspace/lib/constants/colors';
 

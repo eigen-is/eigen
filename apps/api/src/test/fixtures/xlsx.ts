@@ -3,7 +3,7 @@ import type { Book } from '@workspace/sheet/engine';
 import { openZip, writeZip } from '../../lib/core/zip';
 import type { Lost, TransformWarning } from '../../lib/document/transform/protocol';
 import { lossCounter } from '../../lib/document/transform/protocol';
-import type { OfficeMedia } from '../../lib/export/export-image';
+import type { PackageMedia } from '../../lib/export/export-image';
 import { sheetNames } from '../../lib/export/sheets/book';
 import type { GridContext } from '../../lib/export/sheets/xlsx/cells';
 import { sharedStringTable } from '../../lib/export/sheets/xlsx/strings';
@@ -240,7 +240,7 @@ export function exportXlsx(
         title = '',
         media = [],
         warnings = [],
-    }: { title?: string; media?: OfficeMedia[]; warnings?: TransformWarning[] } = {},
+    }: { title?: string; media?: PackageMedia[]; warnings?: TransformWarning[] } = {},
 ): Uint8Array {
     const losses = lossCounter();
     const bytes = writeXlsx(book, { title, media, lost: losses.lost });

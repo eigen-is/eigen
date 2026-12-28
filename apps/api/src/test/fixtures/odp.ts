@@ -12,7 +12,7 @@ import type { ZipWriteEntry } from '../../lib/core/zip';
 import { MAX_DECOMPRESSED_BYTES, writeZip } from '../../lib/core/zip';
 import type { TransformWarning } from '../../lib/document/transform/protocol';
 import { lossCounter } from '../../lib/document/transform/protocol';
-import type { OfficeMedia } from '../../lib/export/export-image';
+import type { PackageMedia } from '../../lib/export/export-image';
 import { writeOdp } from '../../lib/export/slides/odp/to-odp';
 import type { DeckOptions, ReadDeck } from '../../lib/import/slides/deck';
 import { readOdp } from '../../lib/import/slides/odp/from-odp';
@@ -87,7 +87,7 @@ export const p = (text: string, attributes = '') => `<text:p ${attributes}>${tex
 // A deck of one white slide for each list of elements, as the writer turns it into a file.
 export function writtenDeck(
     slides: NewVectorElement[][],
-    media: OfficeMedia[] = [],
+    media: PackageMedia[] = [],
     slideWidth?: number,
 ): { odp: Uint8Array; lost: TransformWarning[]; stored: VectorElement[][] } {
     const doc = new Y.Doc();

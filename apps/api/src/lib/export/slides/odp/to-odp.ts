@@ -13,8 +13,8 @@ import type { OdfPrefix } from '../../../odf/odf';
 import { odfRoot, writePackage } from '../../../odf/package';
 import { stylePool } from '../../../odf/style-pool';
 import { fontFacesXml } from '../../../odf/text';
-import type { OfficeMedia } from '../../export-image';
-import { officeImages } from '../../export-image';
+import type { PackageMedia } from '../../export-image';
+import { packageImages } from '../../export-image';
 import type { Deck } from './package';
 import { masterXml, pageXml } from './package';
 
@@ -24,7 +24,7 @@ const PREFIXES: OdfPrefix[] = ['draw', 'fo', 'loext', 'office', 'presentation', 
 // beside its PNG).
 export function writeOdp(
     scene: VectorScene,
-    { title, media, lost }: { title: string; media: OfficeMedia[]; lost: LossCounter['lost'] },
+    { title, media, lost }: { title: string; media: PackageMedia[]; lost: LossCounter['lost'] },
 ): Uint8Array {
     if (scene.frames.length === 0) throw new ApiError(400, 'The deck is empty');
     const { slideSize, slideWidth } = scene.meta;
@@ -32,7 +32,7 @@ export function writeOdp(
         scale: slidePxToPt(1, slideWidth),
         automatic: stylePool(),
         fonts: new Set(),
-        images: officeImages(media, 'Pictures'),
+        images: packageImages(media, 'Pictures'),
         charts: [],
         byId: new Map(scene.elements.map((el) => [el.id, el])),
         lost,

@@ -5,14 +5,14 @@ import { boxCenter, parseCrop, solidFill } from '@workspace/lib/vector';
 import sharp from 'sharp';
 import { MAX_DECOMPRESSED_BYTES } from '../../../../lib/core/zip';
 import { toTransferableBuffer } from '../../../../lib/document/transform/protocol';
-import type { OfficeMedia } from '../../../../lib/export/export-image';
+import type { PackageMedia } from '../../../../lib/export/export-image';
 import { readOdp } from '../../../../lib/import/slides/odp/from-odp';
 import { fileSample } from '../../../fixtures/odf-charts';
 import { writtenDeck } from '../../../fixtures/odp';
 
 // A deck written as .odp and read back: what the writer states, the reader reads the same.
 
-const media = async (name: string, width: number, height: number, density?: number): Promise<OfficeMedia> => {
+const media = async (name: string, width: number, height: number, density?: number): Promise<PackageMedia> => {
     const blank = sharp({ create: { width, height, channels: 3, background: '#ff0000' } }).png();
     const png = await (density === undefined ? blank : blank.withMetadata({ density })).toBuffer();
     return { name, contentType: 'image/png', data: toTransferableBuffer(png), width, height };

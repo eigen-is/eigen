@@ -13,8 +13,8 @@ import type { OdfPrefix } from '../../../odf/odf';
 import { odfRoot, writePackage } from '../../../odf/package';
 import { stylePool } from '../../../odf/style-pool';
 import { fontFacesXml } from '../../../odf/text';
-import type { OfficeMedia } from '../../export-image';
-import { officeImages } from '../../export-image';
+import type { PackageMedia } from '../../export-image';
+import { packageImages } from '../../export-image';
 import type { Context } from './paragraphs';
 import { flowXml } from './paragraphs';
 import { commonStylesXml, pageLayoutXml } from './styles';
@@ -59,9 +59,9 @@ export function writeOdt(
         media,
         publicOrigin,
         lost,
-    }: { title: string; media: OfficeMedia[]; publicOrigin?: string; lost: LossCounter['lost'] },
+    }: { title: string; media: PackageMedia[]; publicOrigin?: string; lost: LossCounter['lost'] },
 ): Uint8Array {
-    const images = officeImages(media, 'Pictures');
+    const images = packageImages(media, 'Pictures');
     const automatic = stylePool();
     const flow: Context = {
         pkg: { normal, automatic, quoteStyles: new Map(), images, charts: [], publicOrigin, lost },

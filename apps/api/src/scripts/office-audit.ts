@@ -13,7 +13,7 @@ import { peakRss } from '../lib/document/transform/peak-rss';
 import type { ExportMedia, TransformWarning } from '../lib/document/transform/protocol';
 import { toTransferableBuffer } from '../lib/document/transform/protocol';
 import { TRANSFORM_LIMITS } from '../lib/document/transform/runner';
-import type { OfficeMedia } from '../lib/export/export-image';
+import type { PackageMedia } from '../lib/export/export-image';
 import type { ImportedMedia } from '../lib/import/media';
 
 export const MB = 1024 * 1024;
@@ -315,7 +315,7 @@ export async function roundtripChild(
 
 // An import's pictures as the export's media prep makes them (export/media.ts): a raster re-encoded as PNG or JPEG, an
 // SVG as it is, and any the writer draws itself, each SVG with its PNG beside it.
-export async function officeMedia(media: ImportedMedia[], drawn: ExportMedia[] = []): Promise<OfficeMedia[]> {
+export async function officeMedia(media: ImportedMedia[], drawn: ExportMedia[] = []): Promise<PackageMedia[]> {
     const { encodeExportImage, WEBP_SCAN_BYTES, withSvgFallbacks } = await import('../lib/export/export-image');
     const { sharpResize } = await import('../lib/shared/sharp-resize');
     const prepared: ExportMedia[] = [];

@@ -10,7 +10,7 @@ import { A_NS, M_NS, MC_NS, PIC_NS, R_NS, W_NS, W14_NS, WP_NS, WPS_NS } from '..
 import type { PartRelationships } from '../../../ooxml/opc';
 import type { NOTE_SEPARATORS, StyleId } from '../../../ooxml/wordml';
 import { WEB_VIEW, WORD_SETTINGS_URI } from '../../../ooxml/wordml';
-import type { OfficeImages } from '../../export-image';
+import type { PackageImages } from '../../export-image';
 import type { OfficeCharts } from '../../office-chart';
 import type { FontSlot } from './fonts';
 import type { List } from './numbering';
@@ -46,7 +46,7 @@ export type Package = {
     languages: Set<string>;
     // The export's one highlighter, so its code blocks share one budget.
     highlight: CodeHighlighter;
-    images: OfficeImages;
+    images: PackageImages;
     // The charts the walk wrote, each part under word/charts/ and its workbook under word/embeddings/.
     charts: OfficeCharts;
     lastDrawingId: number;

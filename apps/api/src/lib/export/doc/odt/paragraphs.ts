@@ -16,7 +16,7 @@ import { BLOCK_MARGINS, nodeLook, QUOTE_LOOK, SINGLE_LINE } from '../../../docum
 import type { LossCounter } from '../../../document/transform/protocol';
 import type { OdfPackageFile } from '../../../odf/package';
 import type { StylePool } from '../../../odf/style-pool';
-import type { OfficeImages } from '../../export-image';
+import type { PackageImages } from '../../export-image';
 import { listOf } from './numbering';
 import { inlinesXml } from './runs';
 import { paragraphStyle } from './styles';
@@ -27,7 +27,7 @@ type Package = {
     automatic: StylePool;
     // The styles of the deeper quotes and the quoted headings the doc holds, by name.
     quoteStyles: Map<string, string>;
-    images: OfficeImages;
+    images: PackageImages;
     charts: OdfPackageFile[];
     publicOrigin: string | undefined;
     lost: LossCounter['lost'];

@@ -10,7 +10,7 @@ import { fillAttributes } from '../../../odf/drawing';
 import { pt } from '../../../odf/odf';
 import type { OdfPackageFile } from '../../../odf/package';
 import type { StylePool } from '../../../odf/style-pool';
-import type { OfficeImages } from '../../export-image';
+import type { PackageImages } from '../../export-image';
 import { shownElements } from '../elements';
 import { elementXml } from './shapes';
 
@@ -20,7 +20,7 @@ export type Deck = {
     automatic: StylePool;
     // The fonts the runs name, each a face the part declares.
     fonts: Set<string>;
-    images: OfficeImages;
+    images: PackageImages;
     charts: OdfPackageFile[];
     // The elbow router reads the shapes an arrow is bound to.
     byId: Map<string, VectorElement>;
