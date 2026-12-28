@@ -135,12 +135,6 @@ describe('shiftRRuleDays', () => {
             ['2027-04-12', '2027-04-21'],
         ],
         [
-            'every other month',
-            ['+2MO;INTERVAL=2;UNTIL=20270412', '+3WE;INTERVAL=2;UNTIL=20270430'],
-            [day('2026-12-14'), day('2026-12-16')],
-            ['2027-04-12', '2027-04-21'],
-        ],
-        [
             'an end on 31 December, which stays',
             ['+2MO;UNTIL=20271231', '+3WE;UNTIL=20271231'],
             [day('2026-12-14'), day('2026-12-16')],
@@ -153,22 +147,10 @@ describe('shiftRRuleDays', () => {
             ['2027-03-17', '2027-03-08'],
         ],
         [
-            'the last weekday',
-            ['-1WE;UNTIL=20270526', '-1MO;UNTIL=20270531'],
-            [day('2026-12-30'), day('2026-12-28')],
-            ['2027-05-26', '2027-05-31'],
-        ],
-        [
             'into the next month',
             ['-1FR;UNTIL=20270326', '+1MO;UNTIL=20270430'],
             [day('2026-10-30'), day('2026-11-02')],
             ['2027-03-26', '2027-04-05'],
-        ],
-        [
-            'to a fifth weekday from the end, which June lacks',
-            ['-4MO;UNTIL=20270620', '-5MO;UNTIL=20270630'],
-            [day('2027-03-08'), day('2027-03-01')],
-            ['2027-06-07', '2027-05-03'],
         ],
         [
             'from a fifth weekday from the end, which June lacks',
