@@ -1,9 +1,11 @@
+import type { BackgroundFill } from '@workspace/lib/types/background';
 import type { NewVectorElement, VectorElement } from '@workspace/lib/vector';
 import {
     elementsInFrame,
     generateNKeysBetween,
     readVectorFromDoc,
     SLIDES_STYLE_DEFAULTS,
+    serializeBackgroundFill,
     writeElementInDoc,
     writeFrameInDoc,
 } from '@workspace/lib/vector';
@@ -84,18 +86,21 @@ export const at = (x: number, y: number, width: number, height: number) =>
 
 export const p = (text: string, attributes = '') => `<text:p ${attributes}>${text}</text:p>`;
 
-// A deck of one white slide for each list of elements, as the writer turns it into a file.
+// A deck of one slide for each list of elements, white unless it has a background, as the writer turns it into a file.
 export function writtenDeck(
     slides: NewVectorElement[][],
     media: PackageMedia[] = [],
     slideWidth?: number,
+    backgrounds: (BackgroundFill | undefined)[] = [],
 ): { odp: Uint8Array; lost: TransformWarning[]; stored: VectorElement[][] } {
     const doc = new Y.Doc();
     if (slideWidth !== undefined) doc.getMap('meta').set('slideWidth', slideWidth);
     const frames = generateNKeysBetween(null, null, slides.length);
     slides.forEach((elements, slide) => {
         const frameId = `f${slide}`;
-        writeFrameInDoc(doc, { id: frameId, index: frames[slide], name: '', background: '' });
+        const fill = backgrounds[slide];
+        const background = fill ? serializeBackgroundFill(fill) : '';
+        writeFrameInDoc(doc, { id: frameId, index: frames[slide], name: '', background });
         const keys = generateNKeysBetween(null, null, elements.length);
         elements.forEach((element, i) => {
             writeElementInDoc(doc, { ...element, frameId }, keys[i], SLIDES_STYLE_DEFAULTS, `e${slide}-${i}`);

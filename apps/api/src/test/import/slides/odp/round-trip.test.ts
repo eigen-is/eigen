@@ -227,9 +227,25 @@ describe('a picture shows the same part the same way up', () => {
     });
 });
 
-test('the slides keep their order, their names and their backgrounds, and the deck its size', () => {
-    const { odp } = writtenDeck([[{ ...SHAPE, type: 'ellipse' }], [], [{ ...SHAPE, type: 'rectangle' }]], [], 720);
-    const { slides, page } = read(odp);
-    expect(slides.map(({ elements }) => elements.map(({ type }) => type))).toEqual([['ellipse'], [], ['rectangle']]);
-    expect(page).toEqual({ slideSize: '16:9', slideWidth: 720 });
+test('the slides keep their order and their backgrounds, and the deck its size', () => {
+    const [blue, red] = ['#224466', '#cc0000'].map((color) => ({ type: 'solid', color }) as const);
+    const slides = [[{ ...SHAPE, type: 'ellipse' }], [], [{ ...SHAPE, type: 'rectangle' }], []] as const;
+    const deck = read(
+        writtenDeck(
+            slides.map((elements) => [...elements]),
+            [],
+            720,
+            [blue, undefined, blue, red],
+        ).odp,
+    );
+    expect(deck.slides.map(({ elements }) => elements.map(({ type }) => type))).toEqual([
+        ['ellipse'],
+        [],
+        ['rectangle'],
+        [],
+    ]);
+    // A white page is what no background prints on.
+    const white = { type: 'solid', color: '#ffffff' } as const;
+    expect(deck.slides.map(({ background }) => background)).toEqual([blue, white, blue, red]);
+    expect(deck.page).toEqual({ slideSize: '16:9', slideWidth: 720 });
 });

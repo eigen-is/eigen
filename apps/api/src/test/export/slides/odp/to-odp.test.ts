@@ -65,6 +65,33 @@ test('two decks of the same slides are the same file', () => {
     expect(Buffer.from(deck()).equals(Buffer.from(deck()))).toBe(true);
 });
 
+// PowerPoint draws no background a slide states itself.
+test('a slide has its background from its master page, one for each background of the deck', () => {
+    const [blue, shout] = ['#224466', '#224466'.toUpperCase()].map((color) => ({ type: 'solid', color }) as const);
+    const zip = openZip(Buffer.from(writtenDeck([[], [], [], []], [], undefined, [blue, undefined, shout]).odp));
+    const [content, styles] = ['content.xml', 'styles.xml'].map((part) => parsed(zip.read(part)));
+    const fillOf = (root: XmlElement, page: XmlElement) => {
+        const name = odfAttr(page, 'draw:style-name');
+        const style = present(
+            all(root, 'style:style').find((style) => odfAttr(style, 'style:name') === name),
+            'the style',
+        );
+        return odfAttr(only(style, 'style:drawing-page-properties'), 'draw:fill-color');
+    };
+    const pages = all(content, 'draw:page');
+    expect(pages.map((page) => fillOf(content, page))).toEqual([undefined, undefined, undefined, undefined]);
+    const masters = new Map(
+        all(styles, 'style:master-page').map((master) => [odfAttr(master, 'style:name'), fillOf(styles, master)]),
+    );
+    expect(masters.size).toBe(2);
+    expect(pages.map((page) => masters.get(odfAttr(page, 'draw:master-page-name')))).toEqual([
+        '#224466',
+        '#ffffff',
+        '#224466',
+        '#ffffff',
+    ]);
+});
+
 describe('a shape', () => {
     test.each<[NewVectorElement, string]>([
         [{ type: 'rectangle', corners: 'straight' }, 'rectangle'],
