@@ -45,6 +45,7 @@ import {
     getTestContext,
     TEST_PNG_BYTES,
 } from '../setup';
+import { testUnlessRoot, whileUnreadable } from '../unreadable-test-helpers';
 import { eventually, findOrFail, present } from '../wait-test-helpers';
 import { webdavRequest } from '../webdav/setup';
 
@@ -239,6 +240,21 @@ describe('Drive', () => {
             const buffer = await res.arrayBuffer();
             const text = new TextDecoder().decode(buffer);
             expect(text).toBe(testFileContent);
+        });
+
+        testUnlessRoot('a file the disk refuses is an outage to a reader, not a missing file', async () => {
+            const { id } = (await uploadTestFile()).uploaded;
+            const { drive } = await getHome(ctx.alice.user.id);
+            const file = present(await drive.downloadFile(aliceMountId, id), 'the stored file');
+            const download = () =>
+                authedRequest(
+                    ctx.alice.user.sessionToken,
+                    `/drive/${ctx.alice.user.id}/${aliceMountId}/file/${id}/download`,
+                );
+            await whileUnreadable(present(file.name, 'its path'), 'folder', async () => {
+                expect((await download()).status).toBe(503);
+            });
+            expect(await (await download()).text()).toBe(testFileContent);
         });
 
         test('download has content-disposition and cache headers', async () => {

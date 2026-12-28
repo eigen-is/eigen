@@ -31,29 +31,35 @@ export async function checkS3Connection(
     { refusePublic = false }: { refusePublic?: boolean } = {},
 ): Promise<S3CheckResult> {
     try {
-        const client = new S3Client({
-            endpoint: config.endpoint,
-            bucket: config.bucket,
-            accessKeyId: config.accessKeyId,
-            secretAccessKey: config.secretAccessKey,
-            region: config.region,
-        });
-        const testKey = config.prefix ? `${config.prefix}/.eigen-connection-test` : '.eigen-connection-test';
-        const testFile = client.file(testKey);
-        // Started first so the requests overlap. The bucket-config GETs answer 'unknown' on an error, so this never
-        // rejects, and a failing probe below can throw straight past it.
-        const bucketConfig = Promise.all([checkS3Versioning(config), checkS3Lifecycle(config)]);
-        await testFile.write('ok');
-        const exists = await testFile.exists();
-        const readable = refusePublic && exists && (await isPubliclyReadable(config, testKey));
-        await testFile.delete();
-        if (!exists) throw new Error('Write verification failed');
-        if (readable) throw new Error('Anyone can read this bucket without its keys. Make it private first.');
-        const [versioning, lifecycle] = await bucketConfig;
-        return { ok: true, message: 'Connection successful', versioning, lifecycle };
+        return await withStorageDeadline(() => probeS3Bucket(config, refusePublic));
     } catch (err) {
+        // The probe throws no ApiError of its own, so this is the deadline.
+        if (err instanceof ApiError) return { ok: false, message: 'The storage did not answer in time' };
         return { ok: false, message: err instanceof Error ? err.message : 'Connection failed' };
     }
+}
+
+async function probeS3Bucket(config: S3Config, refusePublic: boolean): Promise<S3CheckResult> {
+    const client = new S3Client({
+        endpoint: config.endpoint,
+        bucket: config.bucket,
+        accessKeyId: config.accessKeyId,
+        secretAccessKey: config.secretAccessKey,
+        region: config.region,
+    });
+    const testKey = config.prefix ? `${config.prefix}/.eigen-connection-test` : '.eigen-connection-test';
+    const testFile = client.file(testKey);
+    // Started first so the requests overlap. The bucket-config GETs answer 'unknown' on an error, so this never
+    // rejects, and a failing probe below can throw straight past it.
+    const bucketConfig = Promise.all([checkS3Versioning(config), checkS3Lifecycle(config)]);
+    await testFile.write('ok');
+    const exists = await testFile.exists();
+    const readable = refusePublic && exists && (await isPubliclyReadable(config, testKey));
+    await testFile.delete();
+    if (!exists) throw new Error('Write verification failed');
+    if (readable) throw new Error('Anyone can read this bucket without its keys. Make it private first.');
+    const [versioning, lifecycle] = await bucketConfig;
+    return { ok: true, message: 'Connection successful', versioning, lifecycle };
 }
 
 // Versioning goes first, as some backends refuse a noncurrent-version rule on an unversioned bucket. Each half is read
@@ -429,7 +435,7 @@ export class S3Storage implements StorageBackend {
 
     public async delete(key: string): Promise<boolean> {
         try {
-            await withStorageDeadline(() => this.read(key).delete());
+            await storageRequest('delete', key, () => this.read(key).delete());
             return true;
         } catch (error) {
             if (errnoOf(error) === 'NoSuchBucket') return true;
@@ -490,14 +496,7 @@ export class S3Storage implements StorageBackend {
     }
 
     public async exists(key: string): Promise<boolean> {
-        // A missing object resolves false; a throw is the provider failing. 503 is the shape the
-        // create (rollback) and open (1013 close) paths speak, so the outage reads as one and not as a 500.
-        try {
-            return await storageRequest('exists', key, () => this.read(key).exists());
-        } catch (error) {
-            console.error(`S3 exists probe failed for ${key}:`, error);
-            throw storageUnavailable(error);
-        }
+        return (await this.size(key)) !== null;
     }
 
     // Every key under the prefix, relative to it.
@@ -516,11 +515,13 @@ export class S3Storage implements StorageBackend {
     }
 
     public async size(key: string): Promise<number | null> {
-        // A missing object is null, like LocalStorage; any other failure is the provider failing, as in exists().
+        // A missing object is null; any other failure is the provider failing. 503 is the shape the create (rollback)
+        // and open (1013 close) paths speak, so the outage reads as one and not as a 500.
         try {
             return (await storageRequest('size', key, () => this.read(key).stat())).size;
         } catch (error) {
             if (errnoOf(error) === 'NoSuchKey') return null;
+            console.error(`S3 size probe failed for ${key}:`, error);
             throw storageUnavailable(error);
         }
     }

@@ -14,6 +14,7 @@ import { errnoOf, isMissingObjectCause } from '../storage';
 import { stageManagedDbCopy } from '../versioning/snapshot';
 import { archivePaths, managedDbContainer, readMountPathRows, unreachableRows } from './archive-layout';
 import { captureFile, captureUnlessGone, captureWrittenFile } from './capture';
+import { describeError } from './errors';
 
 // One mount's data tree in an archive: the entries written, how many of them are Eigen's own
 // databases (a user's `notes.db` upload is a file), the ids the thumbnails are keyed by, and what it lacks.
@@ -113,7 +114,7 @@ export async function snapshotMountData(
                     // A permanent delete from the trash locks the item it deletes, which can be a folder around this
                     // container, so a row can still go between the check and the read.
                     const storageKey = await mount.findStorageKey(row.id);
-                    if (storageKey !== null) rethrowStorageFailure(mount.id, storageKey, error);
+                    if (storageKey !== null) rethrowStorageFailure(mount, relPath, storageKey, error);
                     fs.rmSync(destPath, { force: true });
                     return null;
                 });
@@ -137,7 +138,7 @@ export async function snapshotMountData(
                 const live = await mount.getPath(row.id);
                 const storageKey = await mount.findStorageKey(row.id);
                 if (!live || storageKey === null) return null;
-                const fail = (error: unknown) => rethrowStorageFailure(mount.id, storageKey, error);
+                const fail = (error: unknown) => rethrowStorageFailure(mount, relPath, storageKey, error);
                 // Freshest first: the pending staged copy, then the stored object.
                 const fromStorage = !mount.pendingStagedCopy(storageKey);
                 const file = await mount.readKey(storageKey).catch(fail);
@@ -162,8 +163,8 @@ export async function snapshotMountData(
         }
         onProgress?.('mount files', index + 1, fileRows.length);
     }
-    // A store that answered no read is an outage that looks like missing objects (an unmounted disk says
-    // exists() false, a wrong bucket a HEAD 404). Copies from an open handle, a crash temp or staging/ never asked.
+    // A store that answered no read is an outage that looks like missing objects (an unmounted disk holds
+    // no file, a wrong bucket answers a HEAD 404). Copies from an open handle, a crash temp or staging/ never asked.
     if (lost.length > 0 && stored === 0) {
         throw new Error(`mount ${mount.id}: storage unreachable, no file with bytes on record was read from it`);
     }
@@ -296,14 +297,17 @@ function normalizeArchiveDatabase(destPath: string): void {
 const LOCAL_FAILURE_CODE = /^(SQLITE_[A-Z]+|ENOSPC|EACCES|EDQUOT|EROFS|EIO|ENOENT)$/;
 
 // A storage failure fails the whole backup: an archive missing a mount's objects is worse than none. Bun's S3Error
-// hides the actionable part in `code`, so a 503 or a coded error becomes one line naming the code and the object.
-function rethrowStorageFailure(mountId: string, storageKey: string, error: unknown): never {
+// hides the actionable part in `code`, so an outage becomes one line that names it.
+function rethrowStorageFailure(mount: Mount, relPath: string, storageKey: string, error: unknown): never {
     const unavailable = error instanceof ApiError && error.status === 503;
-    const failure = unavailable ? error.cause : error;
+    const failure = unavailable && error.cause !== undefined ? error.cause : error;
     const code = errnoOf(failure);
-    if (code && LOCAL_FAILURE_CODE.test(code)) throw failure;
     if (!code && !unavailable) throw error;
-    throw new Error(`mount ${mountId}: storage unreachable${code ? ` (${code})` : ''} reading ${storageKey}`);
+    if (!mount.isRemote || (code && LOCAL_FAILURE_CODE.test(code))) {
+        throw new Error(`mount ${mount.id}: ${relPath}: ${describeError(failure)}`);
+    }
+    const outage = `storage unreachable${code ? ` (${code})` : ''}`;
+    throw new Error(`mount ${mount.id}: ${outage} reading ${storageKey} (${relPath})`);
 }
 
 function readArchivedRows(metadataPath: string) {

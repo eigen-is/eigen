@@ -12,6 +12,8 @@ import type { ServerArchiveManifest } from '@workspace/lib/types/backup';
 import { BACKUP_OWNER_ID, buildBackupStamp, isSafeFileName } from '@workspace/lib/validation';
 import { HOMES_DIRS, homeDirUnder, ORG_HOMES_DIR, PATHS, SERVER_DIR, SERVER_RUNTIME_FILES } from '../config/paths';
 import { ApiError } from '../core/errors';
+import { isGone } from '../core/local-filesystem';
+import { openToCheck } from '../core/managed-database';
 import { errnoOf } from '../storage/deadline';
 import type { HashedArchiveMember } from './archive';
 import {
@@ -24,7 +26,7 @@ import {
 } from './archive';
 import { archivePaths, readMountPathRows } from './archive-layout';
 import { describeError } from './errors';
-import { materializeMount, mountIdsIn, movePath, openToCheck, redateTrash } from './materialize-mount';
+import { materializeMount, mountIdsIn, movePath, redateTrash } from './materialize-mount';
 import { ARCHIVE_HOME_DIR, buildServerFolderName, INSTALL_FOLDERS, SERVER_ARCHIVE_SERVER_MEMBER } from './paths';
 import { requireVerified, verifyFolder } from './verify';
 
@@ -196,7 +198,7 @@ function stagePendingUploads(mountDir: string, fromFiles: boolean): number {
             const staged = path.join(stagingDir, stagingPath);
             const row = byKey.get(storageKey);
             const source = fromFiles ? row && path.join(dataDir, archivePath(row)) : staged;
-            if (!source || !fs.existsSync(source)) {
+            if (!source || isGone(source)) {
                 missing++;
                 continue;
             }

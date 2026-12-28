@@ -11,6 +11,7 @@ import { setShutdownDrainDeadline } from '../../lib/mount/upload-limits';
 import { extractText } from '../../lib/search/extract-text';
 import { writeTempWithHash } from '../../lib/storage/deadline';
 import { LocalStorage } from '../../lib/storage/local-storage';
+import { checkS3Connection } from '../../lib/storage/s3-storage';
 import { DEFAULT_RETENTION, HOUR_MS } from '../../lib/versioning/retention';
 import { snapshotContainerDataDb } from '../../lib/versioning/snapshot';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
@@ -216,6 +217,16 @@ describe('Whole-body reads', () => {
         await mount.reindexQueue?.drain();
         expect(getContentDirtyPaths(mount, CONTENT_REINDEX_CAP_SECONDS, 100)).toHaveLength(20);
     });
+});
+
+test('a connection check the storage never answers fails and says so', async () => {
+    fake.faults.set('.eigen-connection-test', 'stall');
+    const { started: check } = await passStorageDeadline(
+        () => checkS3Connection(s3Config),
+        () => fake.heldCount > 0,
+    );
+    expect(await settlesWithin([check], STALL_BOUND_MS)).toBe(true);
+    expect(await check).toEqual({ ok: false, message: 'The storage did not answer in time' });
 });
 
 describe('A stalled DELETE', () => {
