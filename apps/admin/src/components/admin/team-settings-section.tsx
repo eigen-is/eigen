@@ -213,7 +213,7 @@ function TeamSettingsForm({
         }
         if (Object.values(problems).some(Boolean)) return false;
         const existingShares = (defaultCalendar?.shares ?? []).filter((s) => s.targetId !== ownerId);
-        // Members read their team's calendar without a share row, so Can view drops the team's row.
+        // Members read their team's calendar without a share row, so Viewer drops the team's row.
         const shares =
             draft.calendarPermission === 'read'
                 ? existingShares.length > 0
