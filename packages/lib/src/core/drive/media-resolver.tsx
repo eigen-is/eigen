@@ -12,6 +12,8 @@ import { getDrivePreviewUrl, getDriveThumbnailUrl } from '../api';
 import { useFolderLookup } from './hooks/reads';
 import { useUploadFile } from './hooks/writes';
 
+const LISTING_RETRY_MS = 5_000;
+
 // For a file a copy or an upload just returned: a lookup by name reads the media folder's listing, which doesn't hold
 // that file yet.
 export function resolveMediaUrlByPath(path: DrivePath): string {
@@ -88,11 +90,16 @@ export function MediaResolverProvider({
     }, []);
 
     // The connection can drop after the server stored the file, and others may have the picture in their copies by then.
-    // So it goes only when the listing says the file is not there, and stays when the listing can't be read.
+    // So it goes only when the listing says the file is not there. A server that restarts can't list it yet, so the tab
+    // asks until it does.
     const { refetch } = media;
     const removeUnlessStored = useCallback(
         async (mediaName: string, remove: (mediaName: string) => void): Promise<DrivePath | undefined> => {
-            const listing = await refetch();
+            let listing = await refetch();
+            while (!listing.isSuccess && mayStillUpload(mediaName)) {
+                await new Promise((resolve) => setTimeout(resolve, LISTING_RETRY_MS));
+                listing = await refetch();
+            }
             if (!listing.isSuccess) return undefined;
             const path = listing.data.find((file) => file.name === mediaName);
             if (!path) remove(mediaName);

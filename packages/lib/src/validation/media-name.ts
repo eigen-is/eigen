@@ -26,7 +26,8 @@ export function originalMediaName(name: string): string {
     return name.replace(MARK, '');
 }
 
-export function mayStillUpload(name: string): boolean {
+// Also whether it began less than `within` ago.
+export function mayStillUpload(name: string, within = UPLOAD_WAIT_MS): boolean {
     const madeAt = MARK.exec(name)?.[1];
-    return madeAt !== undefined && Date.now() - Number.parseInt(madeAt, 36) < UPLOAD_WAIT_MS;
+    return madeAt !== undefined && Date.now() - Number.parseInt(madeAt, 36) < within;
 }

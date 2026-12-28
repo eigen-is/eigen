@@ -69,7 +69,10 @@ export function useFolderContent(ownerId: string, mountId: string, pathId: strin
     return useQuery(folderContentQueryConfig(ownerId, mountId, pathId));
 }
 
+// Most pictures land within seconds, so the first minute asks often.
 const UPLOAD_REFRESH_MS = 30_000;
+const NEW_UPLOAD_REFRESH_MS = 3_000;
+const NEW_UPLOAD_MS = 60_000;
 
 // A collaborator's edit can name a file before this cache holds it, so a name that misses refetches the folder. It is
 // missing when that refetch settled without it, and while it may still be uploading, the folder is asked again.
@@ -88,8 +91,9 @@ export function useFolderLookup(
         // An event tells most tabs that an upload landed. A visitor's gets none, so it asks while it waits for one, also
         // when its first look failed, which leaves the name out of `missing`.
         refetchInterval: ({ state }) => {
-            const waits = (name: string) => mayStillUpload(name) && !state.data?.some((f) => f.name === name);
-            return [...attemptedRef.current].some(waits) && UPLOAD_REFRESH_MS;
+            const awaited = [...attemptedRef.current].filter((name) => !state.data?.some((f) => f.name === name));
+            if (awaited.some((name) => mayStillUpload(name, NEW_UPLOAD_MS))) return NEW_UPLOAD_REFRESH_MS;
+            return awaited.some((name) => mayStillUpload(name)) && UPLOAD_REFRESH_MS;
         },
     });
     const refetchQueuedRef = useRef(false);

@@ -140,26 +140,32 @@ async function pass(ms: number) {
 }
 
 // As a visitor's, which has no event stream. The other picture on the page never comes, and nobody waits for it.
-test('a tab that hears of no upload asks every half minute until the picture is there, and then no more', async () => {
-    jest.useFakeTimers();
-    const { mine, theirs } = linkedDocs();
-    const uploader = await openTab(mine);
-    const visitor = await openTab(theirs);
-    await act(async () => {
-        void uploader.media.uploadImage(() => uploader.editor, picture);
-        uploader.editor.commands.insertContentAt(0, GONE);
-    });
-    await pass(0);
-    await act(async () => uploads.land());
-    await pass(0);
-    expect(visitor.drawn()).toEqual(['missing', 'loader']);
+test.each([
+    ['at once is there within seconds', 0, 3_000],
+    ['after minutes is there within half a minute', 2 * 60_000, 30_000],
+])(
+    'in a tab that hears of no upload, a picture that lands %s, and then the tab asks no more',
+    async (_, takes, wait) => {
+        jest.useFakeTimers();
+        const { mine, theirs } = linkedDocs();
+        const uploader = await openTab(mine);
+        const visitor = await openTab(theirs);
+        await act(async () => {
+            uploader.media.uploadImage(() => uploader.editor, picture);
+            uploader.editor.commands.insertContentAt(0, GONE);
+        });
+        await pass(takes);
+        await act(async () => uploads.land());
+        await pass(0);
+        expect(visitor.drawn()).toEqual(['missing', 'loader']);
 
-    await pass(30_000);
-    expect(visitor.drawn()).toEqual(['missing', expect.stringContaining('/preview')]);
-    const { asked } = uploads.listing;
-    await pass(5 * 60_000);
-    expect(uploads.listing.asked).toBe(asked);
-});
+        await pass(wait);
+        expect(visitor.drawn()).toEqual(['missing', expect.stringContaining('/preview')]);
+        const { asked } = uploads.listing;
+        await pass(5 * 60_000);
+        expect(uploads.listing.asked).toBe(asked);
+    },
+);
 
 test('a picture that landed before the doc told of it takes one look, and no more', async () => {
     jest.useFakeTimers();
@@ -275,25 +281,29 @@ test.each(PUTS)(
     },
 );
 
-test('a picture whose answer is lost stays while nobody can tell whether its file is stored, and shows once a listing says so', async () => {
-    jest.useFakeTimers();
-    const { mine } = linkedDocs();
-    const uploader = await openTab(mine);
-    await pass(0);
-    await act(async () => void uploader.media.uploadImage(() => uploader.editor, picture));
-    const names = figureNames(uploader.editor.state.doc);
-    uploads.listing.fails = true;
-    const { asked } = uploads.listing;
-    await act(async () => uploads.lose());
-    // The rule's look and the page's own each ask twice, a second apart.
-    await pass(1_000);
-    await pass(1_000);
-    expect(uploads.listing.asked).toBeGreaterThanOrEqual(asked + 2);
-    // The tab has let go of its own file.
-    expect(uploader.drawn()).toEqual(['loader']);
-    expect(figureNames(uploader.editor.state.doc)).toEqual(names);
+test.each<[string, 'lose' | 'fail', string[]]>([
+    ['is stored shows', 'lose', [expect.stringContaining('/preview')]],
+    ['is not stored goes', 'fail', []],
+])(
+    'a picture whose upload failed stays while no listing can be read, and one that %s once a listing says so',
+    async (_, answer, after) => {
+        jest.useFakeTimers();
+        const { mine, theirs } = linkedDocs();
+        const tabs = [await openTab(mine), await openTab(theirs)];
+        await pass(0);
+        uploads.listing.fails = true;
+        await act(async () => tabs[0].media.uploadImage(() => tabs[0].editor, picture));
+        const names = figureNames(tabs[0].editor.state.doc);
+        const { asked } = uploads.listing;
+        await act(async () => uploads[answer]());
+        // Two looks five seconds apart, and each asks twice, a second apart.
+        for (const wait of [1_000, 1_000, 5_000, 1_000]) await pass(wait);
+        expect(uploads.listing.asked).toBeGreaterThanOrEqual(asked + 4);
+        expect(tabs.map((tab) => tab.drawn())).toEqual([[expect.stringMatching(/^blob:/)], ['loader']]);
+        for (const { editor } of tabs) expect(figureNames(editor.state.doc)).toEqual(names);
 
-    uploads.listing.fails = false;
-    await pass(30_000);
-    expect(uploader.drawn()).toEqual([expect.stringContaining('/preview')]);
-});
+        uploads.listing.fails = false;
+        await pass(5_000);
+        expect(tabs.map((tab) => tab.drawn())).toEqual([after, after]);
+    },
+);
