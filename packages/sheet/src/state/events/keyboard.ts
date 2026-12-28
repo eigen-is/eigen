@@ -203,7 +203,7 @@ function handlePage(ctx: Context, e: KeyboardEvent) {
 
 function handleWithCtrlOrMetaKey(ctx: Context, apply: Apply, e: KeyboardEvent) {
     if (ARROW_KEYS.has(e.key)) {
-        // In an open cell the key moves the caret.
+        // In an open cell the key is the text's.
         if (ctx.editingCellPosition.length > 0) return;
         handleControlPlusArrowKey(ctx, e);
     } else if (e.key === ';' || e.key === ':') {

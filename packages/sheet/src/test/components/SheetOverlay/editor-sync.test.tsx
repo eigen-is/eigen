@@ -406,11 +406,14 @@ test('a cell whose row is gone closes once its text is cleared, and types nothin
 });
 
 // F9 stands under the 8 a sum would read.
-test('a sum takes no place of a text whose row is gone', async () => {
+test.each<[string, Op]>([
+    ['whose row is gone', lines(true, false, 8)],
+    ['under a merge', { kind: 'record', sheet: 's1', type: 'merge', id: 'm', set: { rect: [7, 4, 8, 5] }, whole: 1 }],
+])('a sum takes no place of a text %s', async (_, op) => {
     const grid = await mount();
     await grid.pressCell(8, 5);
     await grid.type(CELL_EDITOR, 'mine');
-    await grid.peers(lines(true, false, 8));
+    await grid.peers(op);
     await grid.step((ctx, apply) => autosum(ctx, apply, 'sum'));
     await grid.enter(CELL_EDITOR);
     expect([grid.text(CELL_EDITOR), grid.batches]).toEqual(['mine', []]);

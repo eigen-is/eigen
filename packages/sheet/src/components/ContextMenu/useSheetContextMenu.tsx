@@ -80,6 +80,8 @@ export function useSheetContextMenu(area: SheetMenuArea): {
 
     const onContextMenu = useCallback(
         (e: React.MouseEvent) => {
+            // React passes on a press on the popups of a formula, which are drawn outside the grid.
+            if (e.target instanceof Node && !e.currentTarget.contains(e.target)) return;
             if (select(e.nativeEvent)) openMenu(e, true);
             else e.preventDefault();
         },

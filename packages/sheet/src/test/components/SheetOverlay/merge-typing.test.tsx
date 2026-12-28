@@ -129,6 +129,14 @@ test('a selected cell someone else merged over is the merge, for Auto SUM and fo
     expect([grid.context().editingCellPosition, grid.find(CELL_EDITOR).textContent]).toEqual([[1, 0], '=SUM(A1)']);
 });
 
+test('two selected cells someone else merged are the merge once', async () => {
+    const grid = await mount({ A1: 5 });
+    await grid.pressCell(0, 0);
+    await grid.pressCell(1, 1, { ctrlKey: true, metaKey: true });
+    await grid.peers(A1_B2);
+    expect(grid.context().selections).toMatchObject([{ row: [0, 1], column: [0, 1] }]);
+});
+
 test('a text typed while someone else merged over its cell lands once the merge is gone', async () => {
     const grid = await mount();
     await grid.pressCell(1, 1);
@@ -181,6 +189,15 @@ test('Enter types nothing where someone else merged over the open cell, and Esca
     await grid.type(CELL_EDITOR, 'next');
     await grid.enter(CELL_EDITOR);
     expect(grid.content(0, 0)).toEqual({ v: 'next' });
+});
+
+test('no edit of your own changes the merge someone else laid over the open cell', async () => {
+    const grid = await mount({ A1: 'theirs' });
+    await grid.pressCell(1, 1);
+    await grid.type(CELL_EDITOR, 'mine');
+    await grid.peers(A1_B2);
+    await grid.step((ctx, apply) => mergeCells(ctx, apply, 'merge-cancel'));
+    expect([grid.batches, toastError.mock.calls]).toEqual([[], [[CELL_GONE]]]);
 });
 
 test("someone else's merge that starts at the open cell keeps the text open for it", async () => {

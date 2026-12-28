@@ -112,12 +112,14 @@ export function settleSelection(ctx: Context): void {
     if (row === undefined) {
         // A field that picks a range would take the grown one for a pick.
         if (ctx.pickingRange) return;
-        const grown = ctx.selections?.map((held) => {
+        const ranges = ctx.selections;
+        const grown = ranges?.map((held) => {
             if (held.row_select || held.column_select) return held;
             const over = grownOverMerges(ctx, held);
             return sameRect(rectOf(held), rectOf(over)) ? held : { ...held, ...over };
         });
-        ctx.selections = normalizeSelection(ctx, grown);
+        if (grown?.some((range, at) => range !== ranges?.[at]))
+            ctx.selections = normalizeSelection(ctx, distinct(grown));
         return;
     }
     const drawn = activeCell(ctx);
@@ -181,7 +183,12 @@ function takenAfter(follow: (sheet: string) => Follow, held: TakenCells | undefi
 function selectionsAfter(follow: Follow, held: Selection[] | undefined): Selection[] | undefined {
     const after = held?.flatMap((selection) => selectionAfter(follow, selection) ?? []);
     if (!after?.length) return held;
-    return uniqBy(after.reverse(), ({ row, column }) => `${row}-${column}`).reverse();
+    return distinct(after);
+}
+
+// Two ranges that came on the same cells are one, or a sum counts them twice. The last keeps its focus.
+function distinct(ranges: Selection[]): Selection[] {
+    return uniqBy(ranges.toReversed(), (range) => rectOf(range).join()).reverse();
 }
 
 function selectionAfter(follow: Follow, held: Selection): Selection | null {

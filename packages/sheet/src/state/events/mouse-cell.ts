@@ -204,7 +204,7 @@ export function handleContextMenu(
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet) return false;
     // A menu opened from the cell editor, by a key or on an open text, is for the selected cell, whatever cell lies there.
-    if (point.target instanceof Element && point.target.closest('.sheet-input-box')) return true;
+    if (point.target instanceof Element && point.target.closest('.sheet-input-box')) return !ctx.pickingRange;
 
     // Read before the text is saved, as a row that grows with it moves the cells under the pointer.
     const { x, y } = sheetPoint(ctx, point, cellArea);

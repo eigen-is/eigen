@@ -9,7 +9,7 @@ import { listRule } from '../../state/factories/validations';
 stubMeasuringCanvas(installHappyDom());
 
 const { act } = await import('react');
-const { CELL_EDITOR, FORMULA_BAR, mountWorkbook } = await import('../mounted-workbook');
+const { CELL_EDITOR, EDITORS, mountWorkbook } = await import('../mounted-workbook');
 const { selectionTextOffsets } = await import('../../../state/modules/cursor');
 
 let unmount = async () => {};
@@ -105,14 +105,22 @@ test.each<[string, (grid: Grid) => Promise<void>]>([
 });
 
 // WebKit takes the caret out of the formula on the way to the contextmenu event.
-test('a right press that takes the caret out of a waiting formula leaves it open, with the caret back', async () => {
-    const grid = await mount('=SUM(');
-    const field = grid.find(CELL_EDITOR);
+test.each(EDITORS)('a right press that takes the caret out of a formula in the %s puts it back', async (_, editor) => {
+    const grid = await mount('=SUM(', { editor });
+    const field = grid.find(editor);
     await grid.send(CELLS, 'mousedown', { ...grid.at(4, 2), button: 2 });
     document.getSelection()?.removeAllRanges();
     await grid.send(CELLS, 'contextmenu', { ...grid.at(4, 2), button: 2 });
     expect([grid.text(), grid.open(), grid.batches, menuRows()]).toEqual(['=SUM(', [0, 0], [], []]);
-    expect(selectionTextOffsets(field)).toEqual({ start: 5, end: 5 });
+    expect([document.activeElement === field, selectionTextOffsets(field)]).toEqual([true, { start: 5, end: 5 }]);
+});
+
+test('a right press on the list of functions opens no menu and leaves the formula open', async () => {
+    const grid = await mount('=SU');
+    const row = document.querySelector('[data-radix-popper-content-wrapper] li');
+    if (!row) throw new Error('no list of functions');
+    await grid.send(row, 'contextmenu', { button: 2 });
+    expect([grid.text(), grid.open(), grid.batches, menuRows()]).toEqual(['=SU', [0, 0], [], []]);
 });
 
 test('a right press beside a text its cell refuses opens no menu', async () => {
@@ -123,18 +131,6 @@ test('a right press beside a text its cell refuses opens no menu', async () => {
     });
     await grid.rightPress(CELLS, grid.at(4, 2));
     expect([grid.text(), grid.open(), grid.selected(), menuRows()]).toEqual(['mine', [0, 0], [[0, 0]], []]);
-});
-
-test('a right press beside a formula typed in the formula bar leaves the focus and the caret in the bar', async () => {
-    const grid = await mount('=SUM(', { editor: FORMULA_BAR });
-    const bar = grid.find(FORMULA_BAR);
-    await grid.rightPress(CELLS, grid.at(4, 2));
-    expect([document.activeElement === bar, selectionTextOffsets(bar), grid.batches, menuRows()]).toEqual([
-        true,
-        { start: 5, end: 5 },
-        [],
-        [],
-    ]);
 });
 
 // The row of the text grows as it is stored, which moves the rows under the pointer.
