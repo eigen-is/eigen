@@ -635,6 +635,19 @@ test("a row menu's Edit comment leaves the focus to the edit form over the threa
     expect(thread).toEqual({ chatName: 'thread-1.eigenchat', autoFocus: false });
 });
 
+test('an edit ends as its comment is deleted, so the form stays away when the comment comes back', async () => {
+    await openCanvas(['/?panel=comments']);
+    await click(listRow());
+    await click(button('Edit'));
+    expect(!!editDialog()).toBe(true);
+    await deleteCard();
+    expect(!!editDialog()).toBe(false);
+    await act(async () => anchorCard());
+    await settle();
+    expect(column()?.textContent).toContain('thread-1.eigenchat');
+    expect(!!editDialog()).toBe(false);
+});
+
 test('the editor stays mounted through the list, a thread, back and close', async () => {
     await openCanvas(['/']);
     await act(async () => toggleComments());

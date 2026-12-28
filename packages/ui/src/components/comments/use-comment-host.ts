@@ -114,8 +114,8 @@ export function useCommentHost({ listPanel, ...lifecycleArgs }: CommentHostArgs)
         if (card && lifecycleArgs.ready) resolveCard(card);
     }, [card, lifecycleArgs.ready]);
 
-    // The edit ends with its card, such as on back or another card's link, so the card opens again in its view.
-    const openCardId = openCard?.id ?? null;
+    // The edit ends with its card, such as on back, another card's link or a delete, so the card opens again in its view.
+    const openCardId = openCardDeleted ? null : (openCard?.id ?? null);
     useEffect(() => setEditCardId((id) => (id === openCardId ? id : null)), [openCardId]);
 
     return {
