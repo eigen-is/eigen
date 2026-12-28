@@ -78,7 +78,7 @@ export function SlideEditor({
         index: frameIndex,
         step: stepFrame,
     } = useActiveFrame(doc.frames, doc.elements, setSelectedIds);
-    const { dragActiveId, handleDragStart, handleDragEnd } = useSlideDnd({
+    const { dragActiveId, handleDragStart, handleDragEnd, handleDragCancel } = useSlideDnd({
         frames: doc.frames,
         moveFrame: doc.moveFrame,
     });
@@ -429,6 +429,7 @@ export function SlideEditor({
                     onSelectFrame={setFrameId}
                     onDragStart={handleDragStart}
                     onDragEnd={handleDragEnd}
+                    onDragCancel={handleDragCancel}
                     dragActiveId={dragActiveId}
                     slideMenu={canEdit ? slideMenu : undefined}
                     matchedFrameIds={matchedFrameIds}

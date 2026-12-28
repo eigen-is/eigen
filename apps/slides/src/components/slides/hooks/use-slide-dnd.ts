@@ -1,7 +1,7 @@
-// Slide reorder: dnd-kit gives us "the dragged slide landed where this one is", and the frame writer
-// takes "put it after that one" — so the hook resolves the destination against the deck WITHOUT the
-// dragged slide, which is the same order the fractional-index writer computes against. One key is
-// written, so a peer's concurrent rename of either slide survives the move.
+// Reorders slides by a drag in the slide rail, for the slides editor. dnd-kit says the dragged slide landed where
+// another one is, and the frame writer wants the slide to put it after. So the hook looks up the destination in the deck
+// without the dragged slide, the order the writer computes its fractional index against. One key is written, so a
+// peer's concurrent rename of either slide survives the move.
 
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core';
 import type { VectorFrame } from '@workspace/lib/vector';
@@ -13,7 +13,14 @@ type UseSlideDndProps = {
     moveFrame: (id: string, afterId: string | null) => void;
 };
 
-export const useSlideDnd = ({ frames, moveFrame }: UseSlideDndProps) => {
+type UseSlideDndReturn = {
+    dragActiveId: string | null;
+    handleDragStart: (event: DragStartEvent) => void;
+    handleDragEnd: (event: DragEndEvent) => void;
+    handleDragCancel: () => void;
+};
+
+export const useSlideDnd = ({ frames, moveFrame }: UseSlideDndProps): UseSlideDndReturn => {
     const [dragActiveId, setDragActiveId] = useState<string | null>(null);
 
     // dnd-kit ids are string | number; ours are always the frame ids we handed it.
@@ -33,5 +40,8 @@ export const useSlideDnd = ({ frames, moveFrame }: UseSlideDndProps) => {
         moveFrame(String(active.id), next[to - 1] ?? null);
     };
 
-    return { dragActiveId, handleDragStart, handleDragEnd };
+    // The browser can take a drag away, as when the window resizes, and then no drag end comes.
+    const handleDragCancel = () => setDragActiveId(null);
+
+    return { dragActiveId, handleDragStart, handleDragEnd, handleDragCancel };
 };

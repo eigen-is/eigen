@@ -1,24 +1,25 @@
 // The slide rail: one FrameThumbnail per frame, in stored order, which someone who may edit reorders by a drag that
-// rewrites a single fractional index. A phone gets SlideStrip instead: the same thumbnails in one row under the deck,
-// which only jumps to a slide, since a phone never edits a deck.
+// rewrites a single fractional index. A finger drags after a hold, so a swipe scrolls the rail. A phone gets SlideStrip
+// instead: the same thumbnails in one row under the deck, which only jumps to a slide, since a phone never edits a deck.
 
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core';
-import { closestCenter, DndContext, DragOverlay, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
+import { closestCenter, DndContext, DragOverlay, MouseSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
+import { CSS, getEventCoordinates } from '@dnd-kit/utilities';
 import { getBackgroundStyle } from '@workspace/lib/background';
-import { DRAG_THRESHOLD_PX } from '@workspace/lib/constants/drag';
+import { DRAG_THRESHOLD_PX, TOUCH_DRAG_DELAY_MS } from '@workspace/lib/constants/drag';
 import { useMediaResolver } from '@workspace/lib/drive';
 import type { VectorElement, VectorFrame } from '@workspace/lib/vector';
 import { parseBackgroundFill } from '@workspace/lib/vector';
 import type { useContextMenu } from '@workspace/ui/components/context-menu';
 import { FrameThumbnail } from '@workspace/ui/components/vector';
-import { useLongPress } from '@workspace/ui/hooks/use-long-press';
 import { useMemo } from 'react';
 
 // A stable empty list, so a slide with no elements does not hand the thumbnail's memo a fresh array.
 const EMPTY_ELEMENTS: VectorElement[] = [];
-const noop = () => {};
+// dnd-kit draws every slide again when it gets new sensors, so what they are made of stays the same.
+const MOUSE_DRAG = { activationConstraint: { distance: DRAG_THRESHOLD_PX } };
+const TOUCH_DRAG = { activationConstraint: { delay: TOUCH_DRAG_DELAY_MS, tolerance: DRAG_THRESHOLD_PX } };
 
 // A swipe on the deck can page past the strip's visible part. A ref only the current slide's row holds
 // runs each time another row becomes current, so the strip follows the deck.
@@ -34,6 +35,7 @@ type SlidePanelProps = {
     onSelectFrame: (frameId: string) => void;
     onDragStart: (event: DragStartEvent) => void;
     onDragEnd: (event: DragEndEvent) => void;
+    onDragCancel: () => void;
     dragActiveId: string | null;
     // The editor's slide menu, absent for a reader, who neither opens it nor drags a slide.
     slideMenu?: ReturnType<typeof useContextMenu<string>>;
@@ -47,17 +49,33 @@ export function SlidePanel({
     onSelectFrame,
     onDragStart,
     onDragEnd,
+    onDragCancel,
     dragActiveId,
     slideMenu,
     matchedFrameIds,
 }: SlidePanelProps) {
-    const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: DRAG_THRESHOLD_PX } }));
+    const sensors = useSensors(useSensor(MouseSensor, MOUSE_DRAG), useSensor(TouchSensor, TOUCH_DRAG));
     const { resolveMediaUrl } = useMediaResolver();
-    // dragActiveId cancels an armed press the moment a drag starts.
-    const slideLongPress = useLongPress(slideMenu?.openAt ?? noop, { disabled: !!dragActiveId || !slideMenu });
 
     const dragged = frames.find((frame) => frame.id === dragActiveId);
     const elementsByFrame = useElementsByFrame(frames, elements);
+
+    // A finger's hold is the drag's, so the menu opens on a lifted slide let go in place. The delta counts what the rail
+    // scrolled too, so a finger that came back over a scrolled rail let the slide go somewhere else.
+    const handleDragEnd = (event: DragEndEvent) => {
+        onDragEnd(event);
+        const { active, activatorEvent, delta } = event;
+        const press = getEventCoordinates(activatorEvent);
+        if (activatorEvent.type !== 'touchstart' || !press) return;
+        if (Math.hypot(delta.x, delta.y) > DRAG_THRESHOLD_PX) return;
+        slideMenu?.openAt(String(active.id), press.x, press.y);
+    };
+
+    // Android sends its own contextmenu after a longer still press, while the slide is already lifted.
+    const handleContextMenu = (e: React.MouseEvent, frameId: string) => {
+        if (dragActiveId) e.preventDefault();
+        else slideMenu?.handleContextMenu(e, frameId);
+    };
 
     // Thumbnails read no better wider, so the rail leaves the slide the room until 1920 wide.
     return (
@@ -67,7 +85,8 @@ export function SlidePanel({
                     sensors={sensors}
                     collisionDetection={closestCenter}
                     onDragStart={onDragStart}
-                    onDragEnd={onDragEnd}
+                    onDragEnd={handleDragEnd}
+                    onDragCancel={onDragCancel}
                 >
                     <SortableContext
                         items={frames.map((frame) => frame.id)}
@@ -75,12 +94,8 @@ export function SlidePanel({
                         disabled={!slideMenu}
                     >
                         {frames.map((frame, index) => (
-                            <SortableSlide key={frame.id} frameId={frame.id} longPressBind={slideLongPress.bind}>
-                                <div
-                                    onContextMenu={
-                                        slideMenu ? (e) => slideMenu.handleContextMenu(e, frame.id) : undefined
-                                    }
-                                >
+                            <SortableSlide key={frame.id} frameId={frame.id}>
+                                <div onContextMenu={slideMenu ? (e) => handleContextMenu(e, frame.id) : undefined}>
                                     <FrameThumbnail
                                         frame={frame}
                                         elements={elementsByFrame.get(frame.id) ?? EMPTY_ELEMENTS}
@@ -155,34 +170,16 @@ function useElementsByFrame(frames: readonly VectorFrame[], elements: readonly V
     }, [frames, elements]);
 }
 
-function SortableSlide({
-    frameId,
-    children,
-    longPressBind,
-}: {
-    frameId: string;
-    children: React.ReactNode;
-    longPressBind: ReturnType<typeof useLongPress<string>>['bind'];
-}) {
+function SortableSlide({ frameId, children }: { frameId: string; children: React.ReactNode }) {
     const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: frameId });
-
-    // Both dnd-kit and the long press listen to the same pointerdown; the long press arms only for touch.
-    const bound = longPressBind(frameId);
-    const handlePointerDown = (e: React.PointerEvent) => {
-        listeners?.onPointerDown?.(e);
-        bound.onPointerDown(e);
-    };
 
     return (
         <div
             ref={setNodeRef}
+            className="touch-manipulation"
             style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.3 : 1 }}
             {...attributes}
-            onPointerDown={handlePointerDown}
-            onPointerMove={bound.onPointerMove}
-            onPointerUp={bound.onPointerUp}
-            onPointerCancel={bound.onPointerCancel}
-            onClickCapture={bound.onClickCapture}
+            {...listeners}
         >
             {children}
         </div>
