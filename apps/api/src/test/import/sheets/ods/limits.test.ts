@@ -72,6 +72,13 @@ describe('a small file that asks for much is refused before it gets it', () => {
         expect(refusal(() => readParts({ body: table(rows) }))[0]).toBe(413);
     });
 
+    test('a formula repeated, which each copy parses at its own cell', () => {
+        const formula = `table:formula="of:=${'-'.repeat(55)}1"`;
+        const repeated = (columns: number) => row(cell(`${formula} ${columnsRepeated(columns)}`), rowsRepeated(25));
+        expect(readParts({ body: table(repeated(2)) }).sheets[0].cells).toHaveLength(50);
+        expect(refusal(() => readParts({ body: table(repeated(16_384)) }))).toEqual(TOO_LARGE);
+    });
+
     test('a number format of a long name, which every look that takes it asks for', () => {
         const names = Array.from({ length: 200 }, (_, index) => `s${index}`);
         const parts = (length: number) => ({

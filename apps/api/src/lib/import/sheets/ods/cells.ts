@@ -9,7 +9,7 @@ import type { CellContent, Rect, Scalar, Span } from '@workspace/lib/sheets/ops'
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
-import { odfAttr, odfElements, odfName, readCount } from '../../../odf/odf';
+import { odfAttr, odfElements, odfName, odfWork, readCount } from '../../../odf/odf';
 import type { OdfStyles } from '../../../odf/styles';
 import { readText } from '../../../odf/text';
 import { TOO_MANY_CELLS } from '../../messages';
@@ -20,6 +20,9 @@ import type { ObjectFrame } from './drawing';
 import { countCellParts } from './left-out';
 import type { OdsLooks, ShownAs } from './styles';
 import { isHidden } from './worksheet';
+
+// What parsing a character of a formula takes. Its references count from its cell, so each copy parses it again.
+const FORMULA_CHAR_WORK = 8;
 
 type GridContext = {
     styles: OdfStyles;
@@ -94,6 +97,7 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
             const { formula, matrix, kind } = read;
             charge(copies * (1 + (matrix?.columns ?? 0)), copies * (textLength(read.cell.v) + (formula?.length ?? 0)));
             context.chargeValue(copies * valueLength(read.cell));
+            odfWork.charge((copies - 1) * (formula?.length ?? 0) * FORMULA_CHAR_WORK);
             for (let r = top; r < bottom; r++)
                 for (let c = left; c < right; c++) {
                     for (let at = c; at < c + (matrix?.columns ?? 0); at++) filled.set(at, r + (matrix?.rows ?? 1) - 1);
