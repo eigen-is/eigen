@@ -36,8 +36,8 @@ function pointer(type: string, target: EventTarget, clientY: number) {
     act(() => void target.dispatchEvent(event));
 }
 
-// The overlay a drag picks up, shaped like the slide it carries.
-function dragOverlayRatio(height: number, canEdit = true): string {
+// The overlay a drag picks up, shaped like the slide it carries, and its share of the card's column.
+function dragOverlay(height: number, canEdit = true): { ratio: string; width: string } {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
@@ -47,19 +47,25 @@ function dragOverlayRatio(height: number, canEdit = true): string {
     pointer('pointerdown', slide, 10);
     pointer('pointermove', document, 40);
     const overlay = container.querySelector<HTMLElement>('.border-primary');
-    const ratio = overlay?.style.aspectRatio ?? '';
+    const ratio = (overlay?.style.aspectRatio ?? '').replaceAll(' ', '');
+    const width = overlay?.style.width ?? '';
     pointer('pointerup', document, 40);
     act(() => root.unmount());
     container.remove();
-    return ratio.replaceAll(' ', '');
+    return { ratio, width };
 }
 
 describe('SlidePanel drag overlay', () => {
     test.each([1080, 1440, 2715.42])('a 1920 by %s slide drags as a card of that shape', (height) => {
-        expect(dragOverlayRatio(height)).toBe(`1920/${height}`);
+        expect(dragOverlay(height).ratio).toBe(`1920/${height}`);
+    });
+
+    test('a tall slide drags as a card no taller than a square one', () => {
+        expect(dragOverlay(1080).width).toBe('100%');
+        expect(dragOverlay(7680).width).toBe('25%');
     });
 });
 
 test("a reader's rail picks up no slide, so their deck keeps its order", () => {
-    expect(dragOverlayRatio(1080, false)).toBe('');
+    expect(dragOverlay(1080, false).ratio).toBe('');
 });
