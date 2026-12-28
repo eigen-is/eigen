@@ -30,7 +30,7 @@ export type ChartPanelState = {
 export type Hooks = {
     afterSelectionChange?: (sheetId: string, selection: Selection) => void;
     onAddComment?: (row: number, column: number) => void;
-    onDeleteComment?: (cardId: string) => void;
+    onDeleteComment?: (card: CommentCard) => void;
     commentLifecycle?: CommentLifecycleBundle;
     getCommentInfo?: (row: number, column: number) => CommentInfo | null;
     onCommentHover?: (target: CommentHoverTarget | null) => void;

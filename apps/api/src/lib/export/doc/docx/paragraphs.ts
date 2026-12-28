@@ -43,9 +43,9 @@ import {
 import { anchoredFigure, figureOf } from './drawings';
 import { useFace } from './fonts';
 import { CLEAR_FLOATS, checkboxXml, itemOf, listOf } from './numbering';
-import type { Context, Package } from './package';
+import type { Context } from './package';
 import type { RunProps } from './runs';
-import { INLINES, LINE_BREAK, rPrXml, runsXml, textXml } from './runs';
+import { INLINES, LINE_BREAK, rPrXml, runsXml, textXml, withQuoteLook } from './runs';
 import type { Styles } from './styles';
 import { HAIRLINE_TWIPS } from './styles';
 import { tableOfContentsBlocks, withBookmark } from './table-of-contents';
@@ -216,7 +216,7 @@ const BLOCKS = new Map<string, (node: JSONContent, context: Context) => Block[]>
             useFace(context.pkg, {}, 'CodeBlock');
             const { indent } = CODE_BLOCK_LOOK;
             const ind = context.indent === 0 ? undefined : { left: context.indent + indent, right: indent };
-            return codeLines(tree, context.pkg).map((runs) => ({ props: { style: 'CodeBlock', language, ind }, runs }));
+            return codeLines(tree, context).map((runs) => ({ props: { style: 'CodeBlock', language, ind }, runs }));
         },
     ],
     ['bulletList', (node, context) => listOf(node, context, 'ul', { format: 'bullet', start: 1 })],
@@ -578,7 +578,7 @@ function textOf(node: JSONContent): string {
 }
 
 // A token that spans lines is split at each break and keeps its color and italic on every line.
-function codeLines(tree: HastNode, pkg: Package): string[] {
+function codeLines(tree: HastNode, context: Context): string[] {
     const lines = [''];
     const walk = (node: HastNode, props: RunProps) => {
         if (node.type === 'text') {
@@ -586,7 +586,7 @@ function codeLines(tree: HastNode, pkg: Package): string[] {
                 if (index > 0) lines.push('');
                 const content = textXml(segment);
                 if (!content) continue;
-                useFace(pkg, props, 'CodeBlock');
+                useFace(context.pkg, props, 'CodeBlock');
                 const rPr = rPrXml(props);
                 lines[lines.length - 1] += `<w:r>${rPr && `<w:rPr>${rPr}</w:rPr>`}${content}</w:r>`;
             }
@@ -597,7 +597,7 @@ function codeLines(tree: HastNode, pkg: Package): string[] {
             Object.assign(token, proseTextLook(`.eigen-prose pre .${name}`));
         for (const child of node.children ?? []) walk(child, token);
     };
-    walk(tree, {});
+    walk(tree, withQuoteLook({}, context, 'CodeBlock'));
     return lines;
 }
 

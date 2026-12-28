@@ -370,7 +370,7 @@ test('Share keeps the dialog contract', async () => {
 
 test('Share lists who has access, and Save with nothing changed closes and sends nothing', async () => {
     await open();
-    expect(dialog()?.querySelector('h2')?.textContent).toBe("Share 'Notes'");
+    expect(dialog()?.querySelector('h2')?.textContent).toBe('Share Notes');
     expect(people()).toEqual([
         'Olivia Owner: Owner',
         'ada@example.com: Editor',
@@ -1038,7 +1038,7 @@ test('another item opens with its own list, and a refetch of the same item keeps
     expect(people()).toContain('dan@example.com: Editor');
 
     await act(async () => showPath(plans));
-    expect(dialog()?.querySelector('h2')?.textContent).toBe("Share 'Plans'");
+    expect(dialog()?.querySelector('h2')?.textContent).toBe('Share Plans');
     expect(people()).toEqual(['Olivia Owner: Owner', 'erin@example.com: Viewer', 'carol@example.com: Viewer']);
 });
 
@@ -1360,7 +1360,7 @@ test('Esc closes the calendar and not the dialog', async () => {
     await settle();
     expect(popover()).toBeNull();
     const titles = [...document.querySelectorAll('[role="dialog"] h2')].map((h) => h.textContent);
-    expect(titles).toEqual(["Share 'Notes'"]);
+    expect(titles).toEqual(['Share Notes']);
     expect(lastDay()).toBe('Access expires 22 Jan 2027');
 });
 

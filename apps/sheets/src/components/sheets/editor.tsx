@@ -13,7 +13,7 @@ import type { FloatingRecordItem } from '@workspace/lib/sheets';
 import { columnIndexToLabel, isMediaName } from '@workspace/lib/sheets';
 import type { AttachmentDraft } from '@workspace/lib/types/chat';
 import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
-import type { CardFormPatch } from '@workspace/lib/types/comments';
+import type { CardFormPatch, CommentCard } from '@workspace/lib/types/comments';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isImageMime } from '@workspace/lib/types/file-kinds';
 import type { Reference } from '@workspace/lib/types/owner';
@@ -450,7 +450,13 @@ export function SheetEditor({
                                                     : {}),
                                                 commentLifecycle: lifecycle,
                                                 ...(canWrite
-                                                    ? { onDeleteComment: deleteCard, onOpenRules: openRules }
+                                                    ? {
+                                                          onDeleteComment: (card: CommentCard) => {
+                                                              deleteCard(card.id);
+                                                              lifecycle.closeDeleted(card.chatName);
+                                                          },
+                                                          onOpenRules: openRules,
+                                                      }
                                                     : {}),
                                                 getCommentInfo: (r: number, c: number) => {
                                                     const sheet = workbookRef.current?.book().sheet(currentSheetId);

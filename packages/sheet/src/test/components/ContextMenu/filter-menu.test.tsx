@@ -24,6 +24,13 @@ const FRUIT: SheetSpec = {
     records: { filter: { f: { rect: [0, 0, 3, 0] } } },
 };
 
+// A text and 15 March 2023 under a filter on A1:A3.
+const DAYS: SheetSpec = {
+    cells: { A1: 'Day', A2: 'pear', A3: 45_000 },
+    looks: [['A3', { fa: 'yyyy-mm-dd' }]],
+    records: { filter: { f: { rect: [0, 0, 2, 0] } } },
+};
+
 const openFilterMenu = async (spec: SheetSpec = FRUIT) => {
     const workbook = workbookOf(spec);
     const { book, currentSheetId, visibledatarow, visibledatacolumn } = bookContext(workbook);
@@ -106,11 +113,7 @@ test('Apply of a color hides its rows where they stand then, after a peer insert
 });
 
 test('Apply of an unticked date hides its row where it stands then, after a peer inserts a row above it', async () => {
-    const menu = await openFilterMenu({
-        cells: { A1: 'Day', A2: 'pear', A3: 45_000 },
-        looks: [['A3', { fa: 'yyyy-mm-dd' }]],
-        records: { filter: { f: { rect: [0, 0, 2, 0] } } },
-    });
+    const menu = await openFilterMenu(DAYS);
     await act(async () => field('2023').click());
     menu.peerInsertsRow(1);
     await act(async () => button('Apply')?.click());
@@ -170,4 +173,30 @@ test.each([
         box instanceof HTMLInputElement ? [box.getAttribute('aria-label'), box.value] : [],
     );
     expect(Object.fromEntries(shown)).toEqual(boxes);
+});
+
+test('a year folds from its row and from its toggle button, which says whether it is open', async () => {
+    await openFilterMenu(DAYS);
+    const toggle = () => field('Toggle 2023');
+    const shown = () => ({
+        open: toggle().getAttribute('aria-expanded'),
+        march: document.querySelectorAll('[aria-label="March"]').length,
+    });
+    expect(shown()).toEqual({ open: 'true', march: 1 });
+    await act(async () => toggle().parentElement?.click());
+    expect(shown()).toEqual({ open: 'false', march: 0 });
+    await act(async () => toggle().click());
+    expect(shown()).toEqual({ open: 'true', march: 1 });
+});
+
+test('Tab stops at the arrow and the tick box of a year and a month, and only at the tick box of a day', async () => {
+    await openFilterMenu(DAYS);
+    const row = (name: string) => field(name).parentElement;
+    const stops = (name: string) =>
+        [row(name), ...(row(name)?.querySelectorAll('*') ?? [])].flatMap((element) =>
+            element instanceof HTMLElement && element.tabIndex >= 0 ? [element.getAttribute('aria-label')] : [],
+        );
+    expect(stops('2023')).toEqual(['Toggle 2023', '2023']);
+    expect(stops('March')).toEqual(['Toggle March', 'March']);
+    expect(stops('15')).toEqual(['15']);
 });
