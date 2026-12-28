@@ -36,7 +36,10 @@ export function useDocMedia(path: DrivePath): DocMedia {
     const { mediaFolderId, startUpload, resolveMediaPath } = useMediaResolver();
 
     const uploadWith =
-        (place: (chain: ChainedCommands, mediaName: string) => ChainedCommands): DocMedia['uploadImage'] =>
+        (
+            place: (chain: ChainedCommands, mediaName: string) => ChainedCommands,
+            swapInHistory: boolean,
+        ): DocMedia['uploadImage'] =>
         async (editor, file, settle = editor) => {
             const target = editor();
             if (!mediaFolderId || !file.type.startsWith('image/') || !target) return;
@@ -44,9 +47,11 @@ export function useDocMedia(path: DrivePath): DocMedia {
             place(target.chain().focus(), pendingName).run();
             const result = await promise;
             const settled = settle();
-            if (settled && !settled.isDestroyed) swapFigureMediaName(settled, pendingName, result?.name ?? null);
+            if (!settled || settled.isDestroyed) return;
+            swapFigureMediaName(settled, pendingName, result?.name ?? null, swapInHistory);
         };
-    const uploadImage = uploadWith((chain, mediaName) => chain.setFigure({ mediaName }));
+    // Out of the history, or undo after a slow upload would bring the pending name back.
+    const uploadImage = uploadWith((chain, mediaName) => chain.setFigure({ mediaName }), false);
 
     return {
         mediaFolderId,
@@ -68,7 +73,8 @@ export function useDocMedia(path: DrivePath): DocMedia {
                 settled.chain().focus().setFigure({ mediaName: result.name }).run();
             }
         },
-        replaceImage: uploadWith((chain, mediaName) => chain.updateFigure({ mediaName, ...NEW_PICTURE })),
+        // In the history, as undo puts the old name back only over a write it tracked.
+        replaceImage: uploadWith((chain, mediaName) => chain.updateFigure({ mediaName, ...NEW_PICTURE }), true),
         replaceFromDrive: async (editor, paths) => {
             const target = editor();
             if (!mediaFolderId || !target || paths.length === 0) return;
@@ -102,7 +108,12 @@ export function useDocMedia(path: DrivePath): DocMedia {
 }
 
 // Gives the figures that wait on an upload their stored name, or takes them out when it failed: `newName` null.
-export function swapFigureMediaName(editor: Editor, pendingName: string, newName: string | null) {
+export function swapFigureMediaName(
+    editor: Editor,
+    pendingName: string,
+    newName: string | null,
+    addToHistory: boolean,
+) {
     const positions: number[] = [];
     editor.state.doc.descendants((node, pos) => {
         if (node.type.name === 'figure' && node.attrs.mediaName === pendingName) {
@@ -124,7 +135,7 @@ export function swapFigureMediaName(editor: Editor, pendingName: string, newName
             }
         }
         // A story's image takes its name too, a change to a story the body otherwise never makes.
-        if (dispatch) dispatch(tr.setMeta(STORY_EDIT, true));
+        if (dispatch) dispatch(tr.setMeta(STORY_EDIT, true).setMeta('addToHistory', addToHistory));
         return true;
     });
 }

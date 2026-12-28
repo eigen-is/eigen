@@ -794,6 +794,34 @@ function render(child: ReturnType<typeof createElement>) {
 
 const logo = new File(['png'], 'logo.png', { type: 'image/png' });
 
+function figureNames(editor: InstanceType<typeof Editor>): unknown[] {
+    const names: unknown[] = [];
+    editor.state.doc.descendants((node) => {
+        if (node.type.name === 'figure') names.push(node.attrs.mediaName);
+    });
+    return names;
+}
+
+// The body's editor as the page mounts it, with the media paths it uploads through.
+async function renderBody() {
+    const doc = new Y.Doc();
+    const undoManager = createDocUndoManager(doc);
+    const rendered: { editor: InstanceType<typeof Editor> | null; media: Media | null } = { editor: null, media: null };
+    function Body() {
+        const media = useDocMedia(path);
+        const target = { undoManager, cardIds: () => new Set<string>() };
+        rendered.editor = useDocEditor({ media, yDoc: doc, provider: null, editable: true, target });
+        rendered.media = media;
+        return null;
+    }
+    ({ unmount } = await render(createElement(Body)));
+    const { editor, media } = rendered;
+    if (!editor || !media) throw new Error('no editor');
+    return { editor, media, undoManager };
+}
+
+const old = { mediaName: 'old.png', width: 200, height: 100, crop: '0.5 0 0 0', flipH: true };
+
 // Google Slides keeps a flip on Replace image too. The new picture has its own size, so the old crop means nothing on it.
 test.each([
     [
@@ -823,20 +851,7 @@ test.each([
         },
     ],
 ])('Replace image with %s drops the size and the crop and keeps the flips', async (_from, replace) => {
-    const doc = new Y.Doc();
-    const undoManager = createDocUndoManager(doc);
-    const rendered: { editor: InstanceType<typeof Editor> | null; media: Media | null } = { editor: null, media: null };
-    function Body() {
-        const media = useDocMedia(path);
-        const target = { undoManager, cardIds: () => new Set<string>() };
-        rendered.editor = useDocEditor({ media, yDoc: doc, provider: null, editable: true, target });
-        rendered.media = media;
-        return null;
-    }
-    ({ unmount } = await render(createElement(Body)));
-    const { editor, media } = rendered;
-    if (!editor || !media) throw new Error('no editor');
-    const old = { mediaName: 'old.png', width: 200, height: 100, crop: '0.5 0 0 0', flipH: true };
+    const { editor, media } = await renderBody();
     await act(async () => {
         editor.commands.setContent({
             type: 'doc',
@@ -854,20 +869,52 @@ test.each([
     });
 });
 
+// A slow upload lands after the undo step of the insert has closed.
+test('undo of an image whose upload took a while takes it out, and redo brings it back under its stored name', async () => {
+    const { editor, media, undoManager } = await renderBody();
+    let upload: Promise<void> | undefined;
+    await act(async () => {
+        upload = media.uploadImage(() => editor, logo);
+    });
+    undoManager.stopCapturing();
+    await act(async () => {
+        finishUpload('logo-5.png');
+        await upload;
+    });
+    await act(async () => editor.commands.undo());
+    expect(figureNames(editor)).toEqual([]);
+    await act(async () => editor.commands.redo());
+    expect(figureNames(editor)).toEqual(['logo-5.png']);
+});
+
+test('one undo of Replace image brings the old picture back with its size and crop, and redo the new one', async () => {
+    const { editor, media, undoManager } = await renderBody();
+    // One step for the replace and its upload, however slow the machine.
+    undoManager.captureTimeout = Number.POSITIVE_INFINITY;
+    await act(async () => {
+        editor.commands.setContent({
+            type: 'doc',
+            content: [{ type: 'paragraph', content: [{ type: 'figure', attrs: old }] }],
+        });
+        editor.commands.setNodeSelection(1);
+    });
+    undoManager.stopCapturing();
+    let replaced: Promise<void> | undefined;
+    await act(async () => {
+        replaced = media.replaceImage(() => editor, logo);
+    });
+    await act(async () => {
+        finishUpload('logo-6.png');
+        await replaced;
+    });
+    await act(async () => editor.commands.undo());
+    expect(editor.state.doc.nodeAt(1)?.attrs).toMatchObject(old);
+    await act(async () => editor.commands.redo());
+    expect(editor.state.doc.nodeAt(1)?.attrs).toMatchObject({ mediaName: 'logo-6.png', width: null, crop: null });
+});
+
 test('an image cropped while it uploads stays in crop mode as the upload lands', async () => {
-    const doc = new Y.Doc();
-    const undoManager = createDocUndoManager(doc);
-    const rendered: { editor: InstanceType<typeof Editor> | null; media: Media | null } = { editor: null, media: null };
-    function Body() {
-        const media = useDocMedia(path);
-        const target = { undoManager, cardIds: () => new Set<string>() };
-        rendered.editor = useDocEditor({ media, yDoc: doc, provider: null, editable: true, target });
-        rendered.media = media;
-        return null;
-    }
-    ({ unmount } = await render(createElement(Body)));
-    const { editor, media } = rendered;
-    if (!editor || !media) throw new Error('no editor');
+    const { editor, media } = await renderBody();
     let upload: Promise<void> | undefined;
     await act(async () => {
         upload = media.uploadImage(() => editor, logo);
@@ -992,11 +1039,7 @@ test('an image pasted into the open note settles in the note', async () => {
         () => doc.getXmlFragment('default').toString().includes('mediaName="logo-2.png"'),
         'the uploaded name',
     );
-    const names: unknown[] = [];
-    note.state.doc.descendants((node) => {
-        if (node.type.name === 'figure') names.push(node.attrs.mediaName);
-    });
-    expect(names).toEqual(['logo-2.png']);
+    expect(figureNames(note)).toEqual(['logo-2.png']);
     expect(shown.session?.anchor).not.toBeNull();
 });
 

@@ -411,7 +411,7 @@ export function useDocEditor({ media, provider, editing = true, ...options }: Us
             return names;
         },
         remove: (names) => {
-            for (const name of names) swapFigureMediaName(editor, name, null);
+            for (const name of names) swapFigureMediaName(editor, name, null, true);
         },
     });
 
