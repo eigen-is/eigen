@@ -101,7 +101,7 @@ describe('readMathml', () => {
         expect(readMathml(math('<mstyle><!--c--><mi>x<?pi y?></mi></mstyle>'))).toEqual(x);
     });
 
-    test('a colour is #RRGGBB, #RGB, a CSS name or nothing; an unknown variant is none', () => {
+    test('a color is #RRGGBB, #RGB, a CSS name or nothing; an unknown variant is none', () => {
         for (const [value, color] of [
             ['#00b050', '#00B050'],
             ['#f0A', '#FF00AA'],

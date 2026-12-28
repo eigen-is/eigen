@@ -142,7 +142,7 @@ Everything `src/index.ts` exports.
 
 ### The tree
 
-- `type MathRow = MathNode[]`: a row of nodes, the unit every reader returns and every writer takes.
+- `type MathRow = readonly MathNode[]`: a row of nodes, the unit every reader returns and every writer takes.
 - `type MathNode`: the closed union of node kinds, shown under [The tree model](#the-tree-model).
 - `type MathVariant`: a token's style, one of `normal`, `bold`, `italic`, `bold-italic`, `double-struck`, `bold-fraktur`, `script`, `bold-script`, `fraktur`, `sans-serif`, `bold-sans-serif`, `sans-serif-italic`, `sans-serif-bold-italic` and `monospace`.
 - `mathText(raw: string): string`: normalises a text node's text as the readers do, a tab or line break as a space, for a caller that builds a text node itself.
@@ -206,26 +206,26 @@ type MathNode =
 
 A node is a plain object, so a tree is plain JSON. Every slot that holds math is a row. The tree follows OMML's objects, because OMML is the most structured of the formats: an n-ary owns its body, and a function owns its name and its argument. Each writer is a `switch` over this union, so the type checker proves it handles every kind.
 
-A picture can be written as more than one tree: `12` as one number or two, `sin` as one word or three letters. The readers always produce one canonical tree for it. Tokens are cut by style, not by how the input split its runs or elements: a number is a run of digits, an upright run of letters is one word, an italic letter is one identifier and an operator is one character. A `variant` is left out when it is the default, the minus sign is U+2212, and a colour is `#RRGGBB`. Because every reader produces the canonical form, `readMathml(writeMathml(tree))` returns the same tree, and so do OMML and LaTeX, apart from the losses below. [MATH.md](../../docs/MATH.md#tokens-are-cut-by-style-not-by-runs-or-elements) lists every rule.
+A picture can be written as more than one tree: `12` as one number or two, `sin` as one word or three letters. The readers always produce one canonical tree for it. Tokens are cut by style, not by how the input split its runs or elements: a number is a run of digits, an upright run of letters is one word, an italic letter is one identifier and an operator is one character. A `variant` is left out when it is the default, the minus sign is U+2212, and a color is `#RRGGBB`. Because every reader produces the canonical form, `readMathml(writeMathml(tree))` returns the same tree, and so do OMML and LaTeX, apart from the losses below. [MATH.md](../../docs/MATH.md#tokens-are-cut-by-style-not-by-runs-or-elements) lists every rule.
 
 ## What is supported
 
 | Format | Read | Write | Scope |
 |---|---|---|---|
-| LaTeX | `readLatex` | `writeLatex` | A TeX subset: the 388 commands in `LATEX_COMMANDS`, and the environments `matrix`, `pmatrix`, `bmatrix`, `Bmatrix`, `vmatrix`, `Vmatrix`, `cases` and `aligned` |
+| LaTeX | `readLatex` | `writeLatex` | A TeX subset: the commands in `LATEX_COMMANDS`, and the environments `matrix`, `pmatrix`, `bmatrix`, `Bmatrix`, `vmatrix`, `Vmatrix`, `cases` and `aligned` |
 | MathML | `readMathml` | `writeMathml` | Eigen's own output, plus the MathML that KaTeX, Temml, MathJax, Word for the web, Microsoft's OMML2MML and Wikipedia write, read as the picture it draws |
 | OMML | `readOmml` | `writeOmml` | Word's equation objects, read as Word shows them, tracked changes included |
 | StarMath | none | `writeStarMath` | LibreOffice's notation, in words ONLYOFFICE reads too |
 | Text | none | `writeText` | A one-line subset of UnicodeMath |
 
-LaTeX follows TeX where a user would notice: `%` starts a comment, `~` is a space, `\frac12` is ½, and `\left`, `\middle`, `\right`, `\big` and its family, `\not`, `\operatorname`, `\limits`, `\text`, `\color` and `\textcolor` all work. A colour is a hex value, `#RRGGBB`, or one of 22 names that CSS and LaTeX share.
+LaTeX follows TeX where a user would notice: `%` starts a comment, `~` is a space, `\frac12` is ½, and `\left`, `\middle`, `\right`, `\big` and its family, `\not`, `\operatorname`, `\limits`, `\text`, `\color` and `\textcolor` all work. A color is a hex value, `#RRGGBB`, or one of 22 names that CSS and LaTeX share.
 
 What is not supported:
 
 - LaTeX macros: `\newcommand`, `\over` and catcodes are unknown commands and throw a `MathError`, as does any environment outside the eight above, such as `align`.
 - Negative space: `\!` reads as nothing, since the tree has no negative width. `\displaystyle` and `\textstyle` read as nothing too: whether an equation is displayed belongs to the document that holds it.
 - `\sin(x)` is not a function of x: it reads as the name sin, then `(x)`, as in TeX. `\sin x` and `\sin{(x)}` are functions. [Why](../../docs/MATH.md#a-function-name-takes-the-next-atom-as-its-body).
-- Content MathML: an element the reader doesn't know reads as its child elements, so an `apply` of `ci` elements reads as an empty row. A colour in a CSS `style` attribute is not read, and `displaystyle` and `scriptlevel` are ignored. The MathML writer never writes `display`.
+- Content MathML: an element the reader doesn't know reads as its child elements, so an `apply` of `ci` elements reads as an empty row. A color in a CSS `style` attribute is not read, and `displaystyle` and `scriptlevel` are ignored. The MathML writer never writes `display`.
 - What OMML drops: Word's equation number, per-run font size, `w:b` and `w:i`, `m:lit`, `m:grow`, `m:mathPr` and matrix column settings. `m:box` and `m:phant` read as their content, a linear fraction reads as the row `a / b`, and a `w:sym` outside the Symbol font's math characters is dropped. [The full list](../../docs/MATH.md#a-word-equation-comes-back-as-drawn-not-as-built).
 - What `writeLatex` loses: a skewed fraction is written upright, a fence character no command draws, such as ⟦, is written as a plain character, and a few accents and braces without a command are written as `\overset` or `\underset`. Typed LaTeX loses nothing, since the annotation keeps it. [The full list](../../docs/MATH.md#what-latex-loses).
 - Nothing reads the text form back.

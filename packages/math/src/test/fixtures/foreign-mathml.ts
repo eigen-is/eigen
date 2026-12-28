@@ -210,7 +210,7 @@ export const FOREIGN_MATHML: ForeignMathml[] = [
         latex: '\\textcolor{red}{x}+\\text{if } y',
         expected: '\\textcolor{red}{x}+\\text{if } y',
     },
-    // Temml colours through CSS, which the reader doesn't read.
+    // Temml colors through CSS, which the reader doesn't read.
     {
         source: 'Temml 0.14.0',
         mathml: '<math display="block" class="tml-display" style="display:block math;"><semantics><mrow><mi style="color:#ff0000;">x</mi><mo>+</mo><mtext>if\u00A0</mtext><mi>y</mi></mrow><annotation encoding="application/x-tex">\\textcolor{red}{x}+\\text{if } y</annotation></semantics></math>',

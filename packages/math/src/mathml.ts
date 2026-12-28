@@ -108,7 +108,7 @@ const isClassed = (element: MathXmlElement | undefined, texClass: string) =>
 const isApplication = (element: MathXmlElement | undefined) =>
     is(element, 'mo') && trimXmlSpace(textOf(element)) === FUNCTION_APPLICATION;
 
-// A colour is #RRGGBB, #RGB or a CSS name; anything else is none, so a forged one reaches no writer.
+// A color is #RRGGBB, #RGB or a CSS name; anything else is none, so a forged one reaches no writer.
 function colorOf(value: string | undefined): string | undefined {
     if (value === undefined) return undefined;
     const hex = /^#[0-9A-Fa-f]{3}$/.test(value) ? value.replace(/[0-9A-Fa-f]/g, '$&$&') : value;

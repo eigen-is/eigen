@@ -336,8 +336,8 @@ describe('every reader ends in a tree or a MathError, within its time budget', (
     });
 
     // Each writer's costliest unit, as many as the size bound admits: an enclose drawing every line around an empty row
-    // (MathML's and LaTeX's), a coloured operator in the longest font command with the longest symbol command, and
-    // coloured text of backslashes.
+    // (MathML's and LaTeX's), a colored operator in the longest font command with the longest symbol command, and
+    // colored text of backslashes.
     test('the largest admitted trees go through every writer and back; one unit more is an error', () => {
         const units = Math.floor((MATH_LIMITS.size - 1) / 2);
         const enclosures = (count: number) =>
@@ -403,7 +403,7 @@ const HOSTILE: MathRow[] = [
     ...HOSTILE_CHARS.map(marks),
     HOSTILE_TEXTS.map((text): MathNode => ({ kind: 'text', text })),
 ];
-// A colour a tree was handed that is no #RRGGBB.
+// A color a tree was handed that is no #RRGGBB.
 const FORGED_COLORS = ['red', '#F00', '#GG0000', '#FF00001', ' #FF0000', 'javascript:alert(1)', '" onclick="alert(1)'];
 const FORGED: MathRow[] = FORGED_COLORS.map((color) => [
     { kind: 'identifier', text: 'x', color },
@@ -454,7 +454,7 @@ describe('a writer’s output holds only its own vocabulary', () => {
         }
     });
 
-    test('a colour that is no #RRGGBB reaches no output', () => {
+    test('a color that is no #RRGGBB reaches no output', () => {
         for (const tree of FORGED) {
             expect(writeMathml(tree)).not.toContain('mathcolor');
             expect(writeOmml(tree)).not.toContain('w:color');

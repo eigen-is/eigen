@@ -240,7 +240,7 @@ describe('readOmml', () => {
         }
     });
 
-    test('a colour is six hex digits or nothing', () => {
+    test('a color is six hex digits or nothing', () => {
         const colored = (value: string) => read(run('x', `<w:rPr><w:color w:val="${value}"/></w:rPr>`))[0];
         expect(colored('00b050')).toEqual({ kind: 'identifier', text: 'x', color: '#00B050' });
         expect(colored('000000')).toEqual({ kind: 'identifier', text: 'x', color: '#000000' });

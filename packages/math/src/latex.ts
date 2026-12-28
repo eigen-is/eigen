@@ -162,7 +162,7 @@ class LatexReader {
     #pos = 0;
     // A window: an argument, a fenced part or a cell is read up to here.
     #end: number;
-    // Groups, fonts and colours read into the row around them: levels the parser walks that the tree doesn't have.
+    // Groups, fonts and colors read into the row around them: levels the parser walks that the tree doesn't have.
     #wrappers = 0;
 
     public constructor(latex: string) {
@@ -393,7 +393,7 @@ class LatexReader {
         return token.text;
     }
 
-    // A braced argument as written: a colour, an enclosure's notation, a fraction's line, an environment's name.
+    // A braced argument as written: a color, an enclosure's notation, a fraction's line, an environment's name.
     #raw(): string {
         const open = this.#pos;
         if (open >= this.#end) throw new MathError('An argument is missing', this.#offset(open));
@@ -407,7 +407,7 @@ class LatexReader {
         const at = this.#offset(this.#pos) + 1;
         const name = this.#raw();
         const color = hexColor(name) ?? COLOR_NAMES.get(name);
-        if (!color) throw new MathError(`Unknown colour ${name}`, at);
+        if (!color) throw new MathError(`Unknown color ${name}`, at);
         return color;
     }
 
