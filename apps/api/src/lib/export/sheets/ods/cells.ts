@@ -3,7 +3,13 @@
 // column's look reaches only the cells that are there. Rows without a value that are written alike are one element
 // that repeats, and so are the empty cells of a row, so a look over the whole grid is a few lines of XML.
 
-import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT, sheetDefaultRowHeight } from '@workspace/lib/sheets';
+import {
+    cellFontSize,
+    fittedRowHeight,
+    REFERENCE_COLUMN_COUNT,
+    REFERENCE_ROW_COUNT,
+    sheetDefaultRowHeight,
+} from '@workspace/lib/sheets';
 import type { CellAttrs, LineAttrs, Rect, Span } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '@workspace/sheet/engine';
 import { BATCH_CHARS, valueKeys } from '../book';
@@ -21,6 +27,8 @@ export type GridContext = ValueContext & {
     links: ReadonlyMap<number, string>;
     // The cells whose text holds a line break, under the same keys.
     multiline: ReadonlySet<number>;
+    // The height in px that fits the line breaks in a row, by the row.
+    fitted: ReadonlyMap<number, number>;
     // The cells whose text is in runs, under the same keys.
     rich: ReadonlySet<number>;
     // The looks of the merges' first cells that differ from the cell's own, under the same keys.
@@ -74,8 +82,7 @@ export function* rowsXml(sheet: Sheet, layout: LookLayout, context: GridContext)
             lastStyled,
             context,
         });
-        const isMultiline = values.subarray(start, next).some((key) => context.multiline.has(key));
-        const attributes = `${lineAttributes(line.held ?? {}, defaultHeight, isMultiline, context.styles)}${repeated('rows', last - row + 1)}`;
+        const attributes = `${lineAttributes(line.held ?? {}, defaultHeight, context.fitted.get(row), context.styles)}${repeated('rows', last - row + 1)}`;
         batch += `<table:table-row${attributes}>${cells}</table:table-row>`;
         if (batch.length >= BATCH_CHARS) {
             yield batch;
@@ -86,18 +93,27 @@ export function* rowsXml(sheet: Sheet, layout: LookLayout, context: GridContext)
     yield batch;
 }
 
-// The cells of a sheet whose text holds a line break, and those whose text is in runs.
-export function textCells(sheet: Sheet): Pick<GridContext, 'multiline' | 'rich'> {
+// The cells of a sheet whose text holds a line break, the heights that fit them, and the cells whose text is in runs.
+export function textCells(sheet: Sheet): Pick<GridContext, 'multiline' | 'fitted' | 'rich'> {
     const multiline = new Set<number>();
+    const fitted = new Map<number, number>();
     const rich = new Set<number>();
+    const defaultHeight = sheetDefaultRowHeight(sheet.fields);
     for (const { r, c } of sheet.values()) {
         const value = sheet.value(r, c);
         if (typeof value !== 'string') continue;
         const key = r * REFERENCE_COLUMN_COUNT + c;
-        if (value.includes('\n')) multiline.add(key);
-        if (sheet.content(r, c)?.s) rich.add(key);
+        const runs = sheet.content(r, c)?.s;
+        if (runs) rich.add(key);
+        if (!value.includes('\n')) continue;
+        multiline.add(key);
+        const [top, , bottom] = sheet.merge(r, c) ?? [r, c, r, c];
+        const size = Math.max(...(runs ?? [sheet.look(r, c)]).map(({ fs }) => cellFontSize(fs)));
+        // No row grows for a cell over several.
+        const height = top === bottom ? fittedRowHeight(value.split('\n').length, size) : 0;
+        fitted.set(r, Math.max(height, fitted.get(r) ?? defaultHeight));
     }
-    return { multiline, rich };
+    return { multiline, fitted, rich };
 }
 
 // A program draws the border round a merge as its first cell states it, where Eigen draws each side from the cells along
@@ -131,15 +147,16 @@ export function repeated(lines: 'rows' | 'columns', count: number): string {
 }
 
 // A row of the default height is fixed, as the editor draws it, unless a line break makes it higher. One that grew to
-// fit its text fits it again.
+// fit its text fits it again in LibreOffice, while Gnumeric and ONLYOFFICE keep the height it states.
 export function lineAttributes(
     { size, custom, hidden }: LineAttrs,
     defaultHeight: number,
-    isMultiline: boolean,
+    fitted: number | undefined,
     styles: StyleRegistry,
 ): string {
-    const px = trackLength(size) ?? defaultHeight;
-    const name = styles.row(px, (px !== defaultHeight || isMultiline) && custom !== 1);
+    const isFixed = custom === 1;
+    const px = trackLength(size) ?? (isFixed ? defaultHeight : (fitted ?? defaultHeight));
+    const name = styles.row(px, !isFixed && (px !== defaultHeight || fitted !== undefined));
     return ` table:style-name="${name}"${hidden ? ' table:visibility="collapse"' : ''}`;
 }
 
