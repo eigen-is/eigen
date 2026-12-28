@@ -68,9 +68,52 @@ describe('the rows of a sheet', () => {
         const text = 'x'.repeat(BATCH_CHARS / 100);
         const cells = Object.fromEntries(Array.from({ length: 250 }, (_, row) => [`A${row + 1}`, text]));
         const [sheet] = bookOf({ cells }).sheets();
-        const context = { styles: odsStyles(() => {}), frames: new Map(), lost: () => {}, sheetName: () => undefined };
+        const context = {
+            styles: odsStyles(() => {}),
+            frames: new Map(),
+            broken: new Set<number>(),
+            lost: () => {},
+            sheetName: () => undefined,
+        };
         const batches = [...rowsXml(sheet, lookLayout(sheet), context)];
         expect(batches.length).toBeGreaterThan(2);
         for (const batch of batches) expect(batch.length).toBeLessThan(1.1 * BATCH_CHARS);
     });
+});
+
+// Excel shows a line break in a cell that wraps alone, and hides a row that fits its text but states no height.
+test('a text with a line break wraps, in its own look, and its row fits it from the height it has', () => {
+    const content = writtenContent(
+        bookOf({
+            cells: { A1: 'one\ntwo', B1: 'plain', A2: 'three\nfour', B2: 'bold', A3: 'plain', A4: 'five\nsix' },
+            looks: [['A2:B2', { bl: 1 }]],
+            rows: [[[3, 3], { size: 50, custom: 1 }]],
+        }),
+    );
+    const styleOf = (element: string) => {
+        const name = element.match(/ table:style-name="([^"]*)"/)?.[1];
+        return content.match(new RegExp(`<style:style style:name="${name}".*?</style:style>`))?.[0] ?? '';
+    };
+    const cells = [...content.matchAll(/<table:table-cell[^>]*office:value-type[^>]*>/g)].map(([cell]) =>
+        styleOf(cell),
+    );
+    expect(cells.map((style) => style.includes('fo:wrap-option="wrap"'))).toEqual([
+        ...[true, false],
+        ...[true, false],
+        false,
+        true,
+    ]);
+    expect(cells.map((style) => style.includes('fo:font-weight="bold"'))).toEqual([
+        ...[false, false],
+        ...[true, true],
+        false,
+        false,
+    ]);
+    const rows = [...content.matchAll(/<table:table-row[^>]*>/g)].map(([row]) => styleOf(row));
+    expect(rows.slice(0, 4).map((style) => style.match(/<style:table-row-properties ([^/]*)\/>/)?.[1])).toEqual([
+        'style:row-height="15pt" style:use-optimal-row-height="true"',
+        'style:row-height="15pt" style:use-optimal-row-height="true"',
+        'style:row-height="15pt" style:use-optimal-row-height="false"',
+        'style:row-height="37.5pt" style:use-optimal-row-height="false"',
+    ]);
 });

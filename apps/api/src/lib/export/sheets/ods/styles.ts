@@ -21,7 +21,8 @@ export const PLAIN = 'Default';
 const TEXT_ALIGN = { left: 'start', center: 'center', right: 'end' };
 
 export type OdsStyles = {
-    cell(look: Readonly<CellAttrs>): string;
+    // One that `wraps` shows a line break in its text, which Excel leaves out of any other.
+    cell(look: Readonly<CellAttrs>, wraps?: boolean): string;
     column(px: number): string;
     // One that `fits` its text is measured again by a program that opens the file.
     row(px: number, fits: boolean): string;
@@ -34,6 +35,7 @@ export type OdsStyles = {
 export function odsStyles(lost: Lost): OdsStyles {
     const pool = stylePool();
     const looks = new Map<Readonly<CellAttrs>, string>();
+    const wrapped = new Map<Readonly<CellAttrs>, string>();
     const formats = new Map<string, string | undefined>();
 
     const formatOf = (code: string): string | undefined => {
@@ -45,7 +47,7 @@ export function odsStyles(lost: Lost): OdsStyles {
         formats.set(code, name);
         return name;
     };
-    const cellOf = (look: Readonly<CellAttrs>): string => {
+    const cellOf = (look: Readonly<CellAttrs>, wraps: boolean): string => {
         const format = look.fa === undefined ? undefined : formatOf(look.fa);
         const [bg, fc] = [look.bg, look.fc].map((color) => (color ? cssColorToHex(color) : undefined));
         const horizontal = look.ht === undefined ? undefined : HORIZONTAL_ALIGN[look.ht];
@@ -54,6 +56,7 @@ export function odsStyles(lost: Lost): OdsStyles {
             bg && ` fo:background-color="#${bg}"`,
             horizontal && ' style:text-align-source="fix"',
             vertical && ` style:vertical-align="${vertical}"`,
+            wraps && ' fo:wrap-option="wrap"',
         ]
             .filter(Boolean)
             .join('');
@@ -81,9 +84,10 @@ export function odsStyles(lost: Lost): OdsStyles {
         );
 
     return {
-        cell: (look) => {
-            const name = looks.get(look) ?? cellOf(look);
-            looks.set(look, name);
+        cell: (look, wraps = false) => {
+            const names = wraps ? wrapped : looks;
+            const name = names.get(look) ?? cellOf(look, wraps);
+            names.set(look, name);
             return name;
         },
         column: (px) => lineStyle('co', 'table-column', `style:column-width="${pt(pxToPt(px))}"`),
