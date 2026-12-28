@@ -7,7 +7,6 @@ import { formatDateTime } from '@workspace/lib/date';
 import { formatFileSize } from '@workspace/lib/format';
 import { DRIVE_MIME_DOC } from '@workspace/lib/types/drive';
 import type { Snapshot } from '@workspace/lib/types/versioning';
-import { closingDialog, holdClosingDialogs } from '../../../closing-dialog';
 import { drivePath } from '../../../drive-path';
 import { installHappyDom } from '../../../happy-dom';
 import { clickRow, openSubmenu, renderOpenMenu } from '../../../menu-rows';
@@ -144,21 +143,13 @@ test('the submenu says there are no versions only once the list has arrived', as
     expect(empty?.querySelectorAll('.eigen-late')).toHaveLength(0);
 });
 
-test('the restore dialog on the gone screen keeps naming the version while it closes', async () => {
-    const release = holdClosingDialogs();
-    try {
-        const [version] = versions;
-        ({ unmount } = await renderInDocument(createElement(StorageGoneVersions, { path })));
-        const click = (button: Element | null | undefined) =>
-            act(async () => button?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-        await click(document.querySelector('button'));
-        await click([...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent === 'Cancel'));
-        expect(closingDialog()?.querySelector('p')?.textContent).toContain(
-            `the ${formatDateTime(version.createdAt)} version`,
-        );
-    } finally {
-        release();
-    }
+test('the restore dialog on the gone screen names the version', async () => {
+    const [version] = versions;
+    ({ unmount } = await renderInDocument(createElement(StorageGoneVersions, { path })));
+    await act(async () => document.querySelector('button')?.click());
+    expect(document.querySelector('[role="dialog"] p')?.textContent).toContain(
+        `the ${formatDateTime(version.createdAt)} version`,
+    );
 });
 
 test('the restore dialog says comments go back with their text and replies stay', async () => {

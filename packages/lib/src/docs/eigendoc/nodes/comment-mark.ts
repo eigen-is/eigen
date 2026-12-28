@@ -25,6 +25,8 @@ export const CommentMarkSchema = Mark.create({
     clearable: false,
     // Comments overlap, and a mark excludes its own type unless told otherwise.
     excludes: '',
+    // An Enter behind commented text starts a line without its comment.
+    keepOnSplit: false,
 
     addAttributes() {
         return {

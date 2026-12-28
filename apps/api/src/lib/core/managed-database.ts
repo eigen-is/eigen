@@ -43,7 +43,7 @@ export type SyncCallbacks = {
     onSync?: () => Promise<void>;
     // syncFailed: the final sync threw, so the working copy holds bytes storage lacks.
     onClose?: (syncFailed: boolean) => Promise<void>;
-    // 'skipped': the container lock was busy, so the snapshot stays due and the next tick tries again.
+    // 'skipped': the container was busy or has a recent version, so the snapshot stays due and the next tick tries again.
     onSnapshot?: () => Promise<'taken' | 'skipped'>;
 };
 
@@ -95,8 +95,8 @@ export class ManagedDatabase<S extends SchemaType> {
         return time(`ManagedDatabase.open ${this.config.name}`, () => this.openFile(autoSyncMs));
     }
 
-    // skipFinalSnapshot is for a caller about to discard the file, such as a restore, whose final snapshot could
-    // prune the version that restore is about to read.
+    // skipFinalSnapshot is for a caller that needs no version of the last state, such as a delete, or a restore, which
+    // has saved what there was.
     public async close(opts: { skipFinalSnapshot?: boolean } = {}): Promise<void> {
         // Before the wait, so no tick queues behind this close.
         if (this.syncTimer) {

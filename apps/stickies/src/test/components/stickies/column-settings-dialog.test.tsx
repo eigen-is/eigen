@@ -1,9 +1,9 @@
 // Column settings keeps the dialog contract, saves the trimmed title into the board's document, and deletes the column
 // with its cards after a confirmation. A blank title says "Add a title" under the field. The board keeps the dialog
-// mounted between openings, so each opening starts from the column's title, and the confirmation still names the
-// column while it fades out after the delete. The save is one write to the document, so nothing is pending.
+// mounted between openings, so each opening starts from the column's title, and the confirmation keeps naming the
+// column as it was asked about when someone else renames or deletes it. The save is one write to the document, so
+// nothing is pending.
 import { afterEach, expect, mock, test } from 'bun:test';
-import { closingDialog, holdClosingDialogs } from '@workspace/ui/test/closing-dialog';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -130,19 +130,19 @@ test("Column settings starts from the column's title again after a Cancel", asyn
     expect(field('Title')).toHaveProperty('value', 'To do');
 });
 
-test('the delete confirmation still names the column and its card while it fades out', async () => {
-    const release = holdClosingDialogs();
-    try {
-        const doc = boardDoc();
-        ({ unmount } = await renderInDocument(createElement(Board, { doc })));
-        await act(async () => button('Delete column')?.click());
-        await act(async () => button('Delete')?.click());
-        expect(doc.getMap('columns').has('c1')).toBe(false);
-        expect(
-            [...document.querySelectorAll('[role="dialog"][data-state="closed"] p')].map((p) => p.textContent),
-        ).toContain(DELETE_SENTENCE);
-        expect(closingDialog()).not.toBeNull();
-    } finally {
-        release();
-    }
+test.each([
+    [
+        'renames',
+        (doc: Y.Doc) => {
+            const column = doc.getMap<unknown>('columns').get('c1');
+            if (column instanceof Y.Map) column.set('title', 'Doing');
+        },
+    ],
+    ['deletes', (doc: Y.Doc) => doc.getMap('columns').delete('c1')],
+])('the delete confirmation keeps its sentence when someone else %s the column', async (_change, change) => {
+    const doc = boardDoc();
+    ({ unmount } = await renderInDocument(createElement(Board, { doc })));
+    await act(async () => button('Delete column')?.click());
+    await act(async () => change(doc));
+    expect([...document.querySelectorAll('[role="dialog"] p')].map((p) => p.textContent)).toContain(DELETE_SENTENCE);
 });
