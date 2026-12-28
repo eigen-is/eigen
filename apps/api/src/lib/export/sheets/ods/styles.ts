@@ -49,8 +49,8 @@ export type OdsStyles = {
     table(isShown: boolean, color: string | undefined): string;
     // What a run of a cell's text wears otherwise than the cell, empty for nothing.
     run(run: Readonly<RunStyle>, look: Readonly<CellAttrs>): string;
-    // The frame of a chart.
-    frame(): string;
+    // The frame of a chart or a picture, with what the picture's look adds.
+    frame(properties?: string): string;
     // The fonts the styles name, which the file must declare.
     fonts(): string[];
     xml(): string;
@@ -160,7 +160,7 @@ export function odsStyles(lost: Lost): OdsStyles {
                 pool.use('T', (name) => `<style:style style:name="${name}" style:family="text">${text}</style:style>`)
             );
         },
-        frame: () => plainFrameStyle(pool),
+        frame: (properties) => plainFrameStyle(pool, properties),
         fonts: () => [...fonts],
         xml: pool.xml,
     };

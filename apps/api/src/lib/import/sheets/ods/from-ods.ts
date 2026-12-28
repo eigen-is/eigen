@@ -22,7 +22,10 @@ import { lossCounter } from '../../../document/transform/protocol';
 import { odfAttr, odfChild, odfChildren, odfWork } from '../../../odf/odf';
 import { openPackage } from '../../../odf/package';
 import { odfStyles } from '../../../odf/styles';
+import { importMedia } from '../../media';
 import { IMPORT_MESSAGES, importError } from '../../messages';
+import { odfPictures } from '../../odf-media';
+import { LAST_MARK } from '../../upright-jpeg';
 import { cellsAndBands } from '../bands';
 import { readBudget } from '../batches';
 import type { ReadOptions, ReadSheets } from '../book';
@@ -33,7 +36,7 @@ import { nameInliner } from '../names';
 import { rowLines } from '../rows';
 import { FORMULA_CHAR_WORK, readGrid } from './cells';
 import type { ObjectFrame, SheetObjects } from './drawing';
-import { placeCharts } from './drawing';
+import { placeDrawings } from './drawing';
 import { countCellParts, countSheetParts } from './left-out';
 import { definedNames } from './names';
 import { readContent } from './package';
@@ -136,13 +139,16 @@ export function readOds(bytes: Uint8Array, options: ReadOptions): ReadSheets {
             objects.push({ sheet, fields, frames });
         }
         requireSheets(sheets, invalid);
-        placeCharts(objects, {
+        const files = importMedia('ods', pkg.readMedia, options.maxMediaBytes, LAST_MARK.quarterTurn);
+        placeDrawings(objects, {
+            styles,
             object: pkg.object,
+            picture: odfPictures(pkg.zip, files),
             data: { ranges: (name) => findSheet(name)?.id },
             charge,
             lost: losses.lost,
         });
-        return { sheets, formulas: [...texts.keys()], media: [], warnings: losses.warnings() };
+        return { sheets, formulas: [...texts.keys()], media: files.media, warnings: losses.warnings() };
     } catch (error) {
         throw importError(error, 'ods');
     }
