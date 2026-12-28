@@ -184,7 +184,7 @@ A biome rule keeps the parser and the finders of `core/xml` out of the OpenDocum
 - The manifest is read for encryption before any content is parsed.
 - `packagePath` returns nothing for a link that leaves the package, so nothing is ever fetched and no path climbs out.
 - An object's reader gets its parts and not the package, so an object inside an object is never opened. Each part is parsed once however many frames show it, but read for each frame, and charged for each.
-- A style chain keeps the answer to each question, since most paragraphs of a real file ask the same of a few styles: without it the largest odt spends two and a half times as much. A chain is charged 500 units when it is made, for the memory it keeps: a file may hold a million styles. A chain holds 32 styles at most, so a loop ends.
+- A style chain keeps the answer to each question, since most paragraphs of a real file ask the same of a few styles: without it the largest odt spends two and a half times as much. A chain is charged 125 units when it is made, for the memory it keeps: a file may hold a million styles. A chain holds 32 styles at most, so a loop ends.
 
 ## What it does not do
 

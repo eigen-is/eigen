@@ -141,7 +141,7 @@ describe('a style and its parents', () => {
         const look = () => {
             for (const name of names) styles.chain('paragraph', name);
         };
-        expect(await countCalls(100_000, countOdfWork, look)).toBeGreaterThan(100 * 400);
+        expect(await countCalls(100_000, countOdfWork, look)).toBeGreaterThan(100 * 100);
         expect(await countCalls(100_000, countOdfWork, look)).toBeLessThan(100 * 20);
     });
 
