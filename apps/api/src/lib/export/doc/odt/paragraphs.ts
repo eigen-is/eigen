@@ -80,6 +80,8 @@ export type Context = {
     list?: { level: number; text: number };
     // The style a table cell gives its paragraphs, unless they are in a done task.
     cell?: 'Table Contents' | 'Table Heading';
+    // The alignment that cell gives a paragraph that states none.
+    align?: OwnFormat['align'];
     done?: boolean;
     // Whether the task that holds it is done, for its first block, which draws the checkbox.
     checkbox?: boolean;
@@ -221,8 +223,9 @@ function kindOf({ type, attrs }: JSONContent): Kind {
     return type === 'title' || type === 'subtitle' ? { type, level: 0 } : PARAGRAPH;
 }
 
-// Text starts at the left by itself.
-const ALIGNMENTS = new Map<unknown, OwnFormat['align']>([
+// A stored left holds in a cell aligned another way.
+export const ALIGNMENTS: ReadonlyMap<unknown, OwnFormat['align']> = new Map([
+    ['left', 'start'],
     ['center', 'center'],
     ['right', 'end'],
     ['justify', 'justify'],

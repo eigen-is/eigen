@@ -7,7 +7,7 @@ import type { EigenFont } from '@workspace/lib/constants/fonts';
 import { bundledFontOfCategory, bundledFontOfStack } from '@workspace/lib/constants/fonts';
 import type { XmlElement } from '../core/xml';
 import type { OdfName } from './odf';
-import { displayNameOf, odfAttr, odfChild, odfElements, odfName, odfWork } from './odf';
+import { displayNameOf, firstOf, odfAttr, odfChild, odfElements, odfName, odfWork } from './odf';
 
 // Far deeper than any real parent chain. One that loops goes round until here.
 const MAX_CHAIN = 32;
@@ -24,7 +24,7 @@ export const GENERIC_FAMILIES: Record<EigenFont['category'], string> = {
 };
 
 // What a chain and the answers it keeps take, which is mostly memory.
-const CHAIN_WORK = 500;
+const CHAIN_WORK = 125;
 
 type Lookup = {
     // The first value a style states, nearest first, under any of the names, in a group such as style:text-properties.
@@ -183,30 +183,20 @@ function levelOf(listStyle: XmlElement, level: number): XmlElement | undefined {
 }
 
 function lookup(styles: readonly XmlElement[]): Lookup {
-    // Most paragraphs of a file ask the same of a few styles.
-    const answers = new Map<string, string | undefined>();
+    // Most paragraphs of a file ask the same of a few styles. The questions are the code's own and come in one order, so
+    // the engine keeps an object of them in a tenth of the memory of a Map.
+    const answers: Record<string, string | undefined> = {};
     return {
         property: (group, ...names) => {
             const question = `${group} ${names.join(' ')}`;
-            if (!answers.has(question))
-                answers.set(
-                    question,
-                    firstOf(styles, (style) => {
-                        const properties = odfChild(style, group);
-                        return properties && firstOf(names, (name) => odfAttr(properties, name));
-                    }),
-                );
-            const answer = answers.get(question);
+            if (!(question in answers))
+                answers[question] = firstOf(styles, (style) => {
+                    const properties = odfChild(style, group);
+                    return properties && firstOf(names, (name) => odfAttr(properties, name));
+                });
+            const answer = answers[question];
             odfWork.charge(1 + names.length + (answer?.length ?? 0));
             return answer;
         },
     };
-}
-
-function firstOf<T, V>(items: readonly T[], read: (item: T) => V | undefined): V | undefined {
-    for (const item of items) {
-        const value = read(item);
-        if (value !== undefined) return value;
-    }
-    return undefined;
 }

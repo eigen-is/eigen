@@ -402,6 +402,54 @@ describe('tables', () => {
         expect(warnings).toEqual([{ code: 'tables-simplified', count: 1 }]);
     });
 
+    // What the style of the first cell states in each of its properties that `names` lists.
+    const lookOf = (first: JSONContent, ...names: OdfName[]) => {
+        const written = write([table([first])]);
+        const [element] = all(written.content, 'table:table-cell');
+        return names.map((name) => stated(written, element && odfAttr(element, 'table:style-name'), name));
+    };
+
+    test.each<[string, JSONContent, string | undefined]>([
+        ['its own', cell('a', { backgroundColor: '#ffe699' }), '#FFE699'],
+        ['none', cell('a'), undefined],
+        ["a header's gray", { ...cell('a'), type: 'tableHeader' }, '#F9FAFB'],
+        ['its own in a header', { ...cell('a', { backgroundColor: '#112233' }), type: 'tableHeader' }, '#112233'],
+        ['none where a peer wrote no color', cell('a', { backgroundColor: 'red"/>' }), undefined],
+    ])('a cell has the fill %s', (_name, content, expected) => {
+        expect(lookOf(content, 'fo:background-color')).toEqual([expected]);
+    });
+
+    test('a cell states each side, one it stores none of as the editor draws it', () => {
+        const sides = ['fo:border', 'fo:border-top', 'fo:border-right', 'fo:border-bottom', 'fo:border-left'] as const;
+        const gray = '0.75pt solid #D1D5DB';
+        const none = [undefined, undefined, undefined, undefined];
+        expect(lookOf(cell('a'), ...sides)).toEqual([gray, ...none]);
+        const attrs = { borderTop: 'none', borderBottom: '2px double #0000ff', borderLeft: '1px"/> solid' };
+        expect(lookOf(cell('a', attrs), ...sides)).toEqual([undefined, 'none', gray, '1.5pt double #0000ff', gray]);
+    });
+
+    test('a paragraph takes the alignment of its cell and no other, but for one of its own', () => {
+        const left = { ...p('b'), attrs: { textAlign: 'left' } };
+        const inner = { type: 'tableCell', content: [p('c')] };
+        const outer = {
+            type: 'tableCell',
+            attrs: { align: 'right' },
+            content: [p('a'), left, table([inner]), { type: 'paragraph' }],
+        };
+        const empty = { type: 'tableCell', attrs: { align: 'center' } };
+        const written = write([table([outer, empty])]);
+        const aligns = all(written.content, 'text:p').map((element) =>
+            stated(written, odfAttr(element, 'text:style-name'), 'fo:text-align'),
+        );
+        expect(aligns).toEqual(['end', 'start', undefined, 'end', 'center']);
+    });
+
+    test('a column without a width says none, beside one with one', () => {
+        const { content } = write([table([cell('a', { colwidth: [80] }), cell('b')])]);
+        const styles = all(content, 'table:table-column').map((column) => odfAttr(column, 'table:style-name'));
+        expect(styles).toEqual(['Column1', undefined]);
+    });
+
     // Each row's elements, one that repeats with its count.
     const rowsOf = ({ content }: Written) =>
         all(content, 'table:table-row').map((row) =>

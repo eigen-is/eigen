@@ -1,9 +1,12 @@
-// A doc's table laid out for an exported document file: each cell at its place in the grid, whatever a peer stored, and
-// each column's width in the text column. The document writers' tables start from these and write their own XML.
+// A doc's table laid out for an exported document file: each cell at its place in the grid, whatever a peer stored, the
+// fill it draws, and each column's width in the text column. The document writers' tables start from these and write
+// their own XML.
 
 import type { JSONContent } from '@tiptap/core';
+import { readHexColor } from '@workspace/lib/constants/colors';
 import { columnFit, isWidth, MIN_TABLE_COLUMN_PX } from '@workspace/lib/docs/eigendoc';
 import { readIntIn } from '@workspace/lib/guards';
+import { HEADER_CELL_LOOK } from '../../document/looks';
 
 const CELL_TYPES = new Set(['tableCell', 'tableHeader']);
 
@@ -69,4 +72,10 @@ export function laidOutColumns(widths: (number | undefined)[], columnPx: number,
     const fitted = paperPx === undefined ? Math.min(sum, columnPx) : sum;
     const share = unknown > 0 ? Math.max(MIN_TABLE_COLUMN_PX, Math.floor((columnPx - fitted) / unknown)) : 0;
     return widths.map((width) => (width === undefined ? share : fit(width)));
+}
+
+// The fill a cell draws as RRGGBB: its own, or else a header's gray.
+export function cellFill({ type, attrs }: JSONContent): string | undefined {
+    const own = readHexColor(attrs?.['backgroundColor'])?.slice(1).toUpperCase();
+    return own ?? (type === 'tableHeader' ? HEADER_CELL_LOOK.fill : undefined);
 }
