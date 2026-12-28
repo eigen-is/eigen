@@ -62,7 +62,20 @@ function pageStyleXml(name: string, fill: string): string {
     return `<style:style style:name="${name}" style:family="drawing-page"><style:drawing-page-properties${fill} draw:background-size="border" presentation:background-visible="true" presentation:background-objects-visible="true"/></style:style>`;
 }
 
-// `number` is the slide's, counted from 1.
+// What the slides are called: one without a name as LibreOffice calls it, and a name another slide has numbered, since
+// PowerPoint refuses a file with two slides of one name or of none.
+export function slideNames(frames: readonly VectorFrame[]): string[] {
+    const taken = new Set<string>();
+    return frames.map((frame, index) => {
+        const base = frame.name || `page${index + 1}`;
+        let name = base;
+        for (let copy = 2; taken.has(name); copy += 1) name = `${base} (${copy})`;
+        taken.add(name);
+        return name;
+    });
+}
+
+// `number` is the slide's, counted from 1, and its name one no other slide of the file has.
 export function slideXml(frame: VectorFrame, elements: VectorElement[], number: number, deck: Deck): string {
     const { automatic, masters } = deck;
     const background = parseBackgroundFill(frame.background);
@@ -77,9 +90,7 @@ export function slideXml(frame: VectorFrame, elements: VectorElement[], number: 
     const fill = picture ?? paintAttributes(under, deck);
     const master = masters.get(fill) ?? `Master${masters.size + 1}`;
     masters.set(fill, master);
-    // LibreOffice's own name for a slide without one, as PowerPoint refuses a file with two such slides.
-    const name = escapeXml(frame.name || `page${number}`);
-    return `<draw:page draw:name="${name}" draw:style-name="${style}" draw:master-page-name="${master}">${shapes.join('')}${notesXml(frame, number, deck)}</draw:page>`;
+    return `<draw:page draw:name="${escapeXml(frame.name)}" draw:style-name="${style}" draw:master-page-name="${master}">${shapes.join('')}${notesXml(frame, number, deck)}</draw:page>`;
 }
 
 // LibreOffice draws a page's background without its opacity, so a color goes out as it shows over the paper.

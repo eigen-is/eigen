@@ -336,20 +336,37 @@ test('the slides keep their order and their backgrounds, and the deck its size',
     expect(deck.page).toEqual({ slideSize: '16:9', slideWidth: 720 });
 });
 
-// PowerPoint refuses a file in which two slides have no name.
+// PowerPoint refuses a file in which two slides have one name, or none.
 test('a slide without a name has a number for one in the file, and none after it', () => {
     const names = ['', 'A & "B"', '', ''];
-    const frames = names.map((name) => ({ name }));
-    const { odp } = writtenDeck([[], [], [], []], [], undefined, frames);
-    const content = openZip(Buffer.from(odp)).read('content.xml')?.toString() ?? '';
-    expect([...content.matchAll(/<draw:page draw:name="([^"]*)"/g)].map(([, name]) => name)).toEqual([
-        'page1',
-        'A &amp; &quot;B&quot;',
-        'page3',
-        'page4',
-    ]);
+    const { odp } = named(names);
+    expect(slideNamesOf(odp)).toEqual(['page1', 'A &amp; &quot;B&quot;', 'page3', 'page4']);
     expect(read(odp).slides.map(({ name }) => name)).toEqual(names);
 });
+
+test('a name another slide has is numbered in the file', () => {
+    expect(slideNamesOf(named(['Plan', 'Plan', 'page4', '', 'Plan']).odp)).toEqual([
+        'Plan',
+        'Plan (2)',
+        'page4',
+        'page4 (2)',
+        'Plan (3)',
+    ]);
+});
+
+const named = (names: string[]) =>
+    writtenDeck(
+        names.map(() => []),
+        [],
+        undefined,
+        names.map((name) => ({ name })),
+    );
+const slideNamesOf = (odp: Uint8Array) =>
+    [
+        ...(openZip(Buffer.from(odp)).read('content.xml')?.toString() ?? '').matchAll(
+            /<draw:page draw:name="([^"]*)"/g,
+        ),
+    ].map(([, name]) => name);
 
 test('a picture behind a slide fills it or fits in it as before, and one that is gone is counted', () => {
     const picture = (fit: 'cover' | 'contain', mediaName = 'plain.png') => ({
