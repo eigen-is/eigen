@@ -234,7 +234,7 @@ export function EquationPropertiesPanel({ editor, fieldRef }: EquationProperties
     return (
         <PropertiesPanel title="Equation">
             <PropertySection>
-                <div className="rounded border min-h-12 flex items-center justify-center overflow-x-auto p-2">
+                <div className="rounded border min-h-12 flex items-center justify-center-safe overflow-x-auto p-2">
                     {preview ? (
                         <MathMount math={preview} />
                     ) : (
