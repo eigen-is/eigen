@@ -17,7 +17,7 @@ const THEME: SettingWithCopy<UserTheme> = {
     serialize: (theme) => theme,
 };
 
-export function useTheme(): { theme: UserTheme; setTheme: (theme: UserTheme) => void } {
+export function useTheme(): { theme: UserTheme; setTheme: (theme: UserTheme) => void; toggleTheme: () => void } {
     const { value, save } = useSettingWithCopy(THEME);
     const theme = value ?? themeOf(undefined);
     return {
@@ -25,6 +25,8 @@ export function useTheme(): { theme: UserTheme; setTheme: (theme: UserTheme) => 
         setTheme: (next) => {
             if (next !== theme) save(next);
         },
+        // From what is on the screen, so a first toggle from System shows.
+        toggleTheme: () => save(isDarkTheme(theme) ? 'light' : 'dark'),
     };
 }
 

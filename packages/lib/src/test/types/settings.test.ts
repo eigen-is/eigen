@@ -7,9 +7,9 @@ describe('themeOf', () => {
         expect(themeOf({ theme: 'system' })).toBe('system');
     });
 
-    test('is Light for a user who never picked one, or before the settings load', () => {
-        expect(themeOf({})).toBe('light');
-        expect(themeOf(undefined)).toBe('light');
+    test('follows the computer for a user who never picked one, or before the settings load', () => {
+        expect(themeOf({})).toBe('system');
+        expect(themeOf(undefined)).toBe('system');
     });
 });
 

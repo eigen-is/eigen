@@ -57,7 +57,7 @@ afterAll(() => {
     mock.module('sonner', () => realSonner);
 });
 
-const { isDarkTheme, useTheme } = await import('../../../../core/space/hooks/use-theme');
+const { useTheme } = await import('../../../../core/space/hooks/use-theme');
 const { act } = await import('react');
 
 function client(settings?: UserSettings): QueryClient {
@@ -95,13 +95,17 @@ test('a user who never picked one follows the computer, whatever theme this brow
 });
 
 test.each([
-    ['system', true, true],
-    ['system', false, false],
-    ['dark', false, true],
-    ['light', true, false],
-] as const)('%s on a computer whose dark setting is %p draws dark: %p', (theme, matches, isDark) => {
+    ['system', true, 'light'],
+    ['system', false, 'dark'],
+    ['dark', false, 'light'],
+    ['light', true, 'dark'],
+] as const)('a toggle from %s on a computer whose dark setting is %p picks %s', async (theme, matches, picked) => {
     const matchMedia = spyOn(window, 'matchMedia').mockReturnValue({ ...window.matchMedia(''), matches });
-    expect(isDarkTheme(theme)).toBe(isDark);
+    const { latest, unmount } = await renderHook(() => useTheme(), client({ theme }));
+    await act(async () => latest.toggleTheme());
+    expect(saved).toEqual([{ theme: picked }]);
+    await act(async () => land());
+    await unmount();
     matchMedia.mockRestore();
 });
 
@@ -130,8 +134,8 @@ test('picking the theme already drawn saves nothing', async () => {
 });
 
 test("before the settings load, this browser's copy draws the theme", async () => {
-    window.localStorage.setItem(THEME_COPY_KEY, 'system');
+    window.localStorage.setItem(THEME_COPY_KEY, 'dark');
     const { latest, unmount } = await renderHook(() => useTheme(), client());
-    expect(latest.theme).toBe('system');
+    expect(latest.theme).toBe('dark');
     await unmount();
 });
