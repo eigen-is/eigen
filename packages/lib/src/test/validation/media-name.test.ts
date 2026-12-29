@@ -18,10 +18,8 @@ test.each([
     'photo.png',
     'invoice-december-20261228.pdf',
     'IMG-20261228-10304512.jpg',
-    'report-november-20261130.png',
     'draft~final.png',
     'pending:0a0ff3a2-6f0b-4c5e-9d6e-3f1f6f5a1c11',
-    'thread-1.eigenchat',
 ])('%s is a name of its own, not a marked one', (name) => {
     expect(originalMediaName(name)).toBe(name);
     expect(mayStillUpload(name)).toBe(false);

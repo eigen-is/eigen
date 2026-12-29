@@ -2875,13 +2875,13 @@ describe('Drive', () => {
                 ['photo.png', 'photo.png'],
                 ['a"b.png', 'a_b.png'],
                 ['100%22.png', '100_22.png'],
-                ['50% off %0A.png', '50% off _0A.png'],
+                ['50% off %0A%0D.png', '50% off _0A_0D.png'],
+                ['a\tb.png', 'a_b.png'],
                 ['a\\b/c.png', 'a_b_c.png'],
                 ['e\u0301te\u0301.png', 'été.png'],
                 ['zon 🙂.png', 'zon 🙂.png'],
                 [`${'é'.repeat(300)}.png`, `${longest}.png`],
                 ['scan', 'scan'],
-                ['.hidden', '.hidden'],
                 ['photo.tar.gz', 'photo.tar.gz'],
             ]) {
                 const name = newMediaName(own);

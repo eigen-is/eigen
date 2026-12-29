@@ -6,6 +6,7 @@
 import { afterAll, afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
 import { answerUploads } from '@workspace/lib/test/answered-upload';
+import { linkedDocs } from '@workspace/lib/test/linked-docs';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { clickLink } from '@workspace/ui/test/click-link';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -23,7 +24,7 @@ const { writeEigenClipboard } = await import('@workspace/lib/clipboard');
 const { linkDialogTarget } = await import('../../../components/docs/hooks/use-link-dialog');
 const { createDocUndoManager } = await import('../../../components/docs/page-setup');
 const { sampleChartParts } = await import('../../fixtures/chart-parts');
-const { destroyDocEditors, figureNames, linkedDocs, mountDocEditor } = await import('../../fixtures/doc-editor');
+const { destroyDocEditors, figureNames, mountDocEditor } = await import('../../fixtures/doc-editor');
 
 type Target = Parameters<typeof mountDocEditor>[1];
 
@@ -864,6 +865,27 @@ test.each([
         crop: null,
         flipH: true,
     });
+});
+
+test('Replace image from Drive replaces nothing when another image is selected before the copy is there', async () => {
+    const copied = Promise.withResolvers<void>();
+    uploads.answerFetch(async () => {
+        await copied.promise;
+        return Response.json({ copies: [{ ...path, name: 'logo-9.png' }], failed: [] });
+    });
+    const { editor, media } = await renderBody();
+    const figures = [old, { mediaName: 'other.png' }].map((attrs) => ({ type: 'figure', attrs }));
+    await act(async () => {
+        editor.commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content: figures }] });
+        editor.commands.setNodeSelection(1);
+    });
+    const replaced = media.replaceFromDrive(() => editor, [drivePath({ name: 'logo.png', mimeType: 'image/png' })]);
+    await act(async () => {
+        editor.commands.setNodeSelection(2);
+        copied.resolve();
+        await replaced;
+    });
+    expect(figureNames(editor.state.doc)).toEqual(['old.png', 'other.png']);
 });
 
 // A paragraph of "ab", the old picture and "cd", with the picture selected or the caret right before it.

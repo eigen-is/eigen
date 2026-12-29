@@ -4,6 +4,7 @@
 // once, and not again while nobody does anything. Two editors on two Y.Docs stand in for two tabs.
 import { afterEach, expect, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
+import { linkedDocs } from '@workspace/lib/test/linked-docs';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
 installHappyDom();
@@ -11,7 +12,7 @@ installHappyDom();
 const { TextSelection } = await import('@tiptap/pm/state');
 const { ySyncPluginKey, yUndoPluginKey } = await import('@tiptap/y-tiptap');
 const { createDocUndoManager } = await import('../../../components/docs/page-setup');
-const { destroyDocEditors, linkedDocs, mountDocEditor } = await import('../../fixtures/doc-editor');
+const { destroyDocEditors, mountDocEditor } = await import('../../fixtures/doc-editor');
 
 type TestEditor = ReturnType<typeof mountDocEditor>;
 

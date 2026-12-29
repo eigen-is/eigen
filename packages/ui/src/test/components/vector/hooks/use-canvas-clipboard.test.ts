@@ -15,6 +15,7 @@ stubCanvasMeasure(() => 40);
 const { createElement } = await import('react');
 const { newChartSpecParts, sampleChartSpec } = await import('@workspace/lib/charts');
 const { writeEigenClipboard } = await import('@workspace/lib/clipboard');
+const { MediaResolverProvider } = await import('@workspace/lib/drive');
 const {
     buildElementsClipboardItem,
     DEFAULT_ELEMENT_PROPS,
@@ -93,11 +94,13 @@ let unmount: (() => Promise<void>) | undefined;
 afterEach(async () => {
     await unmount?.();
     unmount = undefined;
+    mock.restore();
 });
 
 // The canvas's clipboard on an empty scene, and the elements it adds. A deck at DEFAULT_SCENE_META's 960 pt unless a
-// drawing is asked for, with no media folder unless the test names one.
-async function renderClipboard(overrides: Partial<CanvasClipboardParams> = {}) {
+// drawing is asked for, with no media folder unless the test names one, which is empty.
+async function renderClipboard(overrides: Partial<CanvasClipboardParams> = {}, mediaFolderId: string | null = null) {
+    spyOn(globalThis, 'fetch').mockResolvedValue(Response.json([]));
     const added: NewVectorElement[] = [];
     const noop = () => {};
     const params: CanvasClipboardParams = {
@@ -122,18 +125,21 @@ async function renderClipboard(overrides: Partial<CanvasClipboardParams> = {}) {
         undoManager: null,
         viewportCenterScene: () => ({ x: 960, y: 540 }),
         insertImageFiles: async () => {},
-        mediaFolderId: null,
-        resolveMediaPath: () => undefined,
-        resolveMediaUrl: () => null,
-        uploadFile: async () => null,
-        removeUnlessStored: async () => undefined,
         ...overrides,
     };
     function Host() {
         const { onMenuPaste } = useCanvasClipboard(params);
         return createElement('button', { type: 'button', onClick: onMenuPaste });
     }
-    const rendered = await renderInDocument(createElement(Host));
+    const rendered = await renderInDocument(
+        createElement(MediaResolverProvider, {
+            ownerId: 'owner',
+            mountId: 'mount',
+            mediaFolderId,
+            chatFolderId: null,
+            children: createElement(Host),
+        }),
+    );
     unmount = rendered.unmount;
     return { added, menuPaste: () => rendered.container.querySelector('button')?.click() };
 }
@@ -255,7 +261,7 @@ describe("⌘V of another app's items", () => {
 
 test("⌘V claims the text it places and leaves a file to the container's paste target", async () => {
     const insertImageFiles = mock(async (_files: File[], _anchor: Point) => {});
-    const { added } = await renderClipboard({ mediaFolderId: 'media', insertImageFiles });
+    const { added } = await renderClipboard({ insertImageFiles }, 'media');
     const pasted = (fill: (data: DataTransfer) => void) => {
         const clipboardData = new DataTransfer();
         fill(clipboardData);
@@ -278,7 +284,6 @@ describe('Paste from a canvas menu', () => {
     });
     afterEach(() => {
         globalThis.File = bunFile;
-        mock.restore();
     });
 
     const holds = (type: string, content: string): ClipboardItem => ({
@@ -300,7 +305,7 @@ describe('Paste from a canvas menu', () => {
     test('a copied picture goes through the image insert, at the center of the view', async () => {
         spyOn(navigator.clipboard, 'read').mockResolvedValue([holds('image/png', 'pixels')]);
         const insertImageFiles = mock(async (_files: File[], _anchor: Point) => {});
-        const { menuPaste } = await renderClipboard({ mediaFolderId: 'media', insertImageFiles });
+        const { menuPaste } = await renderClipboard({ insertImageFiles }, 'media');
         menuPaste();
         await waitUntil(() => insertImageFiles.mock.calls.length > 0, 'the image insert');
         const [files, anchor] = insertImageFiles.mock.calls[0];

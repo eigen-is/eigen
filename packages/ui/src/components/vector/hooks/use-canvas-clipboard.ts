@@ -9,17 +9,15 @@ import {
     extractClipboardSvgMetadata,
     inlineClipboardSvgMedia,
     pasteFromClipboard,
-    reUploadImage,
     svgToImageDataUri,
     svgToImageFile,
     writeEigenClipboard,
     writeEigenClipboardAsync,
 } from '@workspace/lib/clipboard';
-import type { useMediaResolver } from '@workspace/lib/drive';
+import { useMediaResolver } from '@workspace/lib/drive';
 import { textToParagraphHtml } from '@workspace/lib/html';
 import { htmlToPlainText, readDominantTextAlign } from '@workspace/lib/html-dom';
 import type { EigenClipboardImageItem, EigenClipboardItem } from '@workspace/lib/types/clipboard';
-import type { DrivePath } from '@workspace/lib/types/drive';
 import type {
     NewVectorElement,
     Point,
@@ -79,19 +77,13 @@ type CanvasClipboardParams = {
     viewportCenterScene: () => Point;
     // OS files on the clipboard go through the canvas's own image insert.
     insertImageFiles: (files: File[], anchor: Point) => Promise<void>;
-    mediaFolderId: string | null;
-    resolveMediaPath: (name: string) => DrivePath | undefined;
-    resolveMediaUrl: (name: string) => string | null;
-    uploadFile: (args: { parentId: string; file: File }) => Promise<DrivePath | null>;
-    removeUnlessStored: ReturnType<typeof useMediaResolver>['removeUnlessStored'];
 };
 
 export function useCanvasClipboard(params: CanvasClipboardParams) {
     const { canEdit, keysEnabled, containerRef, viewport, frameId, styleDefaults, ordered, meta } = params;
     const { selectedIds, setSelectedIds, addElements, updateElements, updateElementsUntracked } = params;
-    const { deleteElements, deleteImagesUntracked, undoManager, viewportCenterScene } = params;
-    const { insertImageFiles, mediaFolderId, resolveMediaPath, resolveMediaUrl, uploadFile, removeUnlessStored } =
-        params;
+    const { deleteElements, deleteImagesUntracked, undoManager, viewportCenterScene, insertImageFiles } = params;
+    const { mediaFolderId, resolveMediaPath, resolveMediaUrl, uploadPasted } = useMediaResolver();
 
     // The latest rendered scene, for a paste's text boxes measured again after the render that added them.
     const orderedRef = useRef(ordered);
@@ -174,9 +166,8 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
             const waiting = [...plan.crossMount];
             const drain = async (): Promise<void> => {
                 const next = waiting.shift();
-                if (!next || !mediaFolderId) return;
-                const stored = await reUploadImage(next.item, mediaFolderId, uploadFile, next.mediaName);
-                if (!stored) await removeUnlessStored(next.mediaName, deleteImagesUntracked);
+                if (!next) return;
+                await uploadPasted(next.item, next.mediaName, deleteImagesUntracked);
                 return drain();
             };
             for (let i = 0; i < Math.min(REUPLOAD_CONCURRENCY, plan.crossMount.length); i += 1) void drain();
@@ -187,11 +178,9 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
             updateElements,
             setSelectedIds,
             undoManager,
-            mediaFolderId,
-            uploadFile,
             updateElementsUntracked,
             deleteImagesUntracked,
-            removeUnlessStored,
+            uploadPasted,
         ],
     );
 
