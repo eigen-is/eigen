@@ -1,7 +1,7 @@
 // The locks of one mount folder: a lock per path, which queues the writes to one row, and a tree lock, which on
 // `local` keeps a rename or move from changing name paths under a write. Every Mount of one folder, such as a
 // backup's or a rebuilt one, waits on the same locks, so they are kept by folder for the life of the process. Mount
-// takes them through its withPathLock and withTree methods.
+// takes them through its own methods, such as withPathLock.
 
 import { RWLock } from '../../utils/rw-lock';
 import { foldName } from './names';
@@ -19,8 +19,8 @@ export function folderLocks(folder: string): FolderLocks {
 
 export class FolderLocks {
     public readonly tree = new RWLock();
-    // One map holds two kinds of lock key: a path id, and a folder id with a folded name for a create. Ids are UUIDs,
-    // so the kinds never collide.
+    // One map holds three kinds of lock key: a path id, a path id behind `acl:` for its sharing, and a folder id with a
+    // folded name for a create. Ids are UUIDs, so the kinds never collide.
     private readonly paths = new Map<string, Promise<void>>();
 
     public async withPath<T>(key: string, fn: () => Promise<T>): Promise<T> {
