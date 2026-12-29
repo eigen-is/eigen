@@ -18,6 +18,7 @@ const { act, createElement, useEffect, useRef, useState } = await import('react'
 const realCollab = { ...(await import('@workspace/lib/collab')) };
 const { writeEigenClipboard } = await import('@workspace/lib/clipboard');
 const { MediaResolverProvider } = await import('@workspace/lib/drive');
+const { newMediaName } = await import('@workspace/lib/validation');
 const { readVectorFromDoc, VECTOR_STYLE_DEFAULTS, writeElementInDoc } = await import('@workspace/lib/vector');
 type UseCollabDocOptions = Parameters<typeof realCollab.useCollabDoc>[0];
 type YDoc = InstanceType<typeof Y.Doc>;
@@ -131,6 +132,26 @@ test('a picture that uploads for over an hour stays in every tab, and only its o
         ).toEqual([1, 1, 1]);
         expect([uploaderWrote(), othersWrote()]).toEqual([0, 0]);
     }
+});
+
+test('a picture without its file shows whether it is on its way or gone', async () => {
+    const { mine } = linkedDrawings();
+    for (const [id, mediaName] of [
+        ['coming', newMediaName('photo.png')],
+        ['gone', 'gone.png'],
+        ['unnamed', ''],
+    ]) {
+        const box = { width: 200, height: 100, corners: 'round' as const, strokeColor: '#000000' };
+        writeElementInDoc(mine, { type: 'image', mediaName, ...box }, 'a0', VECTOR_STYLE_DEFAULTS, id);
+    }
+    const { container } = await openTab('mine');
+    const shown = (id: string) =>
+        container.querySelector(`[data-element-id="${id}"] [role="img"]`)?.getAttribute('aria-label');
+    await waitUntil(() => shown('gone') === 'Image not found', 'the missing look');
+    expect([shown('coming'), shown('unnamed')]).toEqual(['Loading', undefined]);
+    // It fills the picture's own shape, here a pill.
+    const box = container.querySelector<HTMLElement>('[data-element-id="coming"] > div');
+    expect(box?.style.borderRadius).toBe('50px');
 });
 
 const insertFile = ({ canvasRef }: Awaited<ReturnType<typeof openTab>>) => canvasRef.current?.insertFiles([picture]);
