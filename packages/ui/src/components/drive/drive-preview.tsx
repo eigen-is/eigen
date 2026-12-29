@@ -333,7 +333,7 @@ function HtmlPreview({ path, tintColor }: { path: DrivePath; tintColor: string }
                 }}
                 dangerouslySetInnerHTML={{ __html: data.body }}
             />
-            {/* Code keeps the colors of the quick look. */}
+            {/* Code keeps the colors Quick preview gives it. */}
             {data.mode !== 'code' && (
                 <div
                     className="absolute inset-0 pointer-events-none"
