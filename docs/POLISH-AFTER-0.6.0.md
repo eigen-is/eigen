@@ -42,6 +42,8 @@ Looks double and should stay two: the row and the column header; the upload and 
 
 **Pass though they should fail** (S together, mostly proven by breaking the code): `import/sheets/xlsx/import-law` with every insert refused; `collab/collab-restore-race` with every restore failing; `collab/collab-state-route`, which never makes the snapshot it promises; two in `import/doc/docx/limits` that can't tell which guard refused, delete them; "copies are charged" in the same file; the random law of `import/doc/docx/round-trip`, which never counts what it skips; `calendar/calendar-inbound-request`, "another organizer", which passes because the mail is old; `webdav/locks`, "LOCK refresh"; `drive/drive-is-inside-container`, which tests a function written in the test.
 
+**Leans on another test** (S): Mail's "another account's count that fails to load shows no dot and no error" fails when the whole suite runs with `--randomize`, and passes alone and in order.
+
 **Rules without a test**: a mail folder's rename and delete reach the disk (`mail/mail-durability`, 25 lines); an upload that timed out and then fails or never answers (`storage/upload-queue-failure-injection`, 50 lines); the owner check of "Shared by me" and "Shared with me" (`acl/foreign-routes`, 2 lines, no leak); pictures in the element budget of an Excel import (`import/sheets/xlsx/drawing`, 10 lines); two tests that only run as root, which no workflow does (`cli/configure`, `cli/restore`).
 
 **Slow, or by the clock**
