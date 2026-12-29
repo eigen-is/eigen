@@ -25,15 +25,14 @@ export function saveLink(
 ): boolean {
     if (!ctx.allowEdit) return false;
     const { linkTarget } = ctx;
-    const sheet = linkTarget && ctx.book.sheet(linkTarget.sheetId);
-    if (!sheet || isCovered(sheet, linkTarget.range.row[0], linkTarget.range.column[0])) {
+    const sheet = linkTarget && ctx.book.sheet(linkTarget.sheet);
+    if (!sheet || isCovered(sheet, linkTarget.row, linkTarget.column)) {
         ctx.warning = LINK_CELL_GONE;
         return false;
     }
     const typed = cardLink(ctx.book, opened, type, address, sheet.id);
     if (!typed) return false;
-    const [r] = linkTarget.range.row;
-    const [c] = linkTarget.range.column;
+    const { row: r, column: c } = linkTarget;
     // cardLink hands back the opened link itself for fields left as they were.
     const link = typed === opened.originLink ? (sheet.content(r, c)?.link ?? typed) : typed;
     const shown = text || address.trim();

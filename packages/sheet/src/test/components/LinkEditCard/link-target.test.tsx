@@ -135,6 +135,18 @@ test('a pick a peer inserts a row during comes back to the cell where it stands,
     expect([grid.content(2, 1), grid.content(3, 1)]).toEqual([{ v: 'two' }, { v: 'three', link }]);
 });
 
+test('a pick for a link on merged cells comes back to the first of them, and Apply lands there', async () => {
+    const grid = await mount(TO_C1);
+    await grid.peers({ kind: 'record', sheet: 's1', type: 'merge', id: 'm', set: { rect: [2, 1, 3, 2] }, whole: 1 });
+    await grid.openDialog();
+    await grid.click('Select cell range');
+    await grid.pressCell(5, 3);
+    await grid.click('Select');
+    expect(grid.selected()).toEqual([[2, 1]]);
+    await grid.click('Apply');
+    expect(grid.content(2, 1)?.link).toEqual({ type: 'range', ref: { sheet: 's1', rect: [5, 3, 5, 3] } });
+});
+
 test.each<[string, Op, selected: [row: number, column: number]]>([
     ['cell', lines(true, false, 2), [5, 3]],
     ['sheet', { kind: 'sheet', delete: ['s1'] }, [0, 0]],

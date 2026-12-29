@@ -16,7 +16,7 @@ const SHEETS = [
     { id: 'id_2', name: 'Sheet2', order: 1, config: {}, data: [[null, null]] },
 ];
 
-const WORKBOOK = { sheets: SHEETS, linkTarget: { sheetId: 'id_1', range: { row: [0, 0], column: [0, 0] } } };
+const WORKBOOK = { sheets: SHEETS, linkTarget: { sheet: 'id_1', row: 0, column: 0 } };
 
 // A link of this type on A1, a new one without an address.
 const openLink =

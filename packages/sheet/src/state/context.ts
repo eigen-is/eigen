@@ -20,6 +20,7 @@ import { RangePicker } from './modules/range-picker';
 import { RuleAnswers } from './rule-answers';
 import type { Hooks } from './settings';
 import type {
+    CellAddress,
     FilterOptions,
     GlobalCache,
     LinkCardProps,
@@ -65,7 +66,7 @@ export type Context = {
     linkCard?: LinkCardProps;
     // The cell the link dialog last opened on, which moves with its row and column, or none once it is deleted. It
     // outlasts the dialog, which a range pick closes for a while.
-    linkTarget?: TakenCells;
+    linkTarget?: CellAddress;
     // A notice for the overlay to toast, such as why an edit was refused. The overlay clears it once shown.
     warning?: string;
     validationListOpen?: boolean;

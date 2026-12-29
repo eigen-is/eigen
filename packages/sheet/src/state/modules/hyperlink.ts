@@ -46,7 +46,7 @@ export function showLinkCard(ctx: Context, r: number, c: number, isEditing = fal
         position: cellRectAt(ctx, r, c),
         isEditing,
     };
-    if (isEditing) ctx.linkTarget = { sheetId: sheet.id, range: { row: [r, r], column: [c, c] } };
+    if (isEditing) ctx.linkTarget = { sheet: sheet.id, row: r, column: c };
 }
 
 export function goToLink(ctx: Context, apply: Apply, r: number, c: number) {
