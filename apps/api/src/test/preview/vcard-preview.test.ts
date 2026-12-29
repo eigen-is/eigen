@@ -3,7 +3,7 @@ import { ApiError } from '../../lib/core/errors';
 import { VCARD_IMPORT_MAX_CARDS } from '../../lib/core/transfer';
 import { toTransferableBuffer, toTransferableText } from '../../lib/document/transform/protocol';
 import { buildVCardPreviewPayload, VCARD_PREVIEW_MAX_CARDS } from '../../lib/preview/vcard-preview';
-import { toBase64, vcard } from '../contacts-test-helpers';
+import { toBase64, vcard } from '../ics-test-helpers';
 
 // The payload the quick look and the drive hero both read. Every value in it came from an untrusted
 // file, so the only reference that survives is an inline PHOTO turned into a data: URI — a

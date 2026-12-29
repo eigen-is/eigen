@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { ParamFilter, PropFilter, QueryFilter, TextMatch } from '../../lib/carddav/query-filter';
 import { matchCard } from '../../lib/carddav/query-filter';
 import { parseVCardLines } from '../../lib/vcard';
-import { vcard } from '../contacts-test-helpers';
+import { vcard } from '../ics-test-helpers';
 
 describe('addressbook-query matcher', () => {
     // The matcher runs over the content-line AST, so tests parse a card to VCardLine[] and build QueryFilter

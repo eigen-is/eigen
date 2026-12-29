@@ -23,11 +23,6 @@ export async function cardTextOf(contacts: Contacts, uri: string): Promise<strin
     return new TextDecoder().decode(card.bytes);
 }
 
-// A card's lines as they stand in a `.vcf`, each closed by CRLF.
-export const vcard = (lines: string[]): string => `${lines.join('\r\n')}\r\n`;
-
-export const toBase64 = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes));
-
 export const validContact = (over: Partial<CreateContactInput>): CreateContactInput => ({
     firstName: 'Ada',
     lastName: 'Lovelace',

@@ -1,5 +1,6 @@
 // Calendar files as another client writes them, for the tests that hand Eigen an `.ics` through CalDAV, an import or
 // an invitation by mail: the file around the blocks, one event, and the time zone most of those tests travel through.
+// The lines of a `.vcf`, the same format for a card, and a picture inside one stand here too. It loads no app.
 
 // One `.ics` the way a client writes one to disk: CRLF, one VCALENDAR, a PRODID, and whatever blocks the
 // test hands over in the order it hands them over (VTIMEZONEs first, then the VEVENTs that name them).
@@ -34,3 +35,8 @@ export const VTIMEZONE_NEW_YORK = [
     'END:STANDARD',
     'END:VTIMEZONE',
 ];
+
+// A card's lines as they stand in a `.vcf`, each closed by CRLF.
+export const vcard = (lines: string[]): string => `${lines.join('\r\n')}\r\n`;
+
+export const toBase64 = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes));

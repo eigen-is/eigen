@@ -10,7 +10,7 @@ import {
     unescapeText,
     VCardError,
 } from '../../lib/vcard';
-import { toBase64, vcard } from '../contacts-test-helpers';
+import { toBase64, vcard } from '../ics-test-helpers';
 
 // Wrap a single content line in a minimal valid vCard so it can go through the public parser.
 const parseCard = (line: string) => parseVCardLines(`BEGIN:VCARD\r\nVERSION:3.0\r\n${line}\r\nEND:VCARD\r\n`);

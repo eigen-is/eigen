@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { projectAddressData } from '../../lib/carddav/address-data';
 import { parseVCardLines } from '../../lib/vcard';
-import { vcard } from '../contacts-test-helpers';
+import { vcard } from '../ics-test-helpers';
 
 // Apple-Contacts-shaped vCard 3.0: UID, N/FN, ORG, two folded properties (TITLE, NOTE), a grouped
 // item1.EMAIL + item1.X-ABLabel pair, two TEL and two ADR lines, an X-SOCIALPROFILE, BDAY, CATEGORIES,

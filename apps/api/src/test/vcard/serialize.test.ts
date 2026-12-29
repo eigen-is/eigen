@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { createVCard, mergeVCard, parseVCard, parseVCardLines } from '../../lib/vcard';
-import { vcard } from '../contacts-test-helpers';
+import { vcard } from '../ics-test-helpers';
 
 // True if any C0 control byte other than the three XML-legal ones (TAB/CR/LF) survives in the text — the
 // bytes that make an address-data REPORT invalid XML client-side.

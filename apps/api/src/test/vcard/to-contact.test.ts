@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { parseVCard } from '../../lib/vcard';
 import { parsedCardToContact } from '../../lib/vcard/to-contact';
-import { toBase64, vcard } from '../contacts-test-helpers';
+import { toBase64, vcard } from '../ics-test-helpers';
 
 const PNG = toBase64(new Uint8Array([137, 80, 78, 71]));
 
