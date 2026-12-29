@@ -82,8 +82,6 @@ afterAll(() => {
 });
 
 const { CollaborativeEditor } = await import('../../../components/docs/editor');
-// happy-dom has no pointer capture.
-Object.defineProperty(window.HTMLElement.prototype, 'setPointerCapture', { configurable: true, value: () => {} });
 const { MediaResolverProvider } = await import('@workspace/lib/drive');
 
 const path = drivePath({ name: 'Letter', mimeType: DRIVE_MIME_DOC });
@@ -1119,7 +1117,9 @@ const cropImage = (view: TiptapEditorHTMLElement) =>
 async function dropWest(dx: number) {
     const send = (type: string, target: EventTarget | undefined, clientX: number) =>
         act(async () => {
-            target?.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, button: 0, clientX }));
+            target?.dispatchEvent(
+                new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX }),
+            );
         });
     await send('pointerdown', document.querySelectorAll('.eigen-crop-handle')[6], 0);
     await send('pointermove', document, dx);

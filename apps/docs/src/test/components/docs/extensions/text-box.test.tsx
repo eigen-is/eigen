@@ -213,7 +213,14 @@ test('a drag inside a selected box moves it, and a click inside it opens it', as
     if (!chrome) throw new Error('no chrome');
     const pointer = (type: string, x: number, y: number) =>
         act(async () => {
-            const event = new PointerEvent(type, { pointerId: 1, clientX: x, clientY: y, button: 0, bubbles: true });
+            const event = new PointerEvent(type, {
+                pointerId: 1,
+                clientX: x,
+                clientY: y,
+                button: 0,
+                bubbles: true,
+                cancelable: true,
+            });
             (type === 'pointerdown' ? chrome : document).dispatchEvent(event);
         });
     await pointer('pointerdown', 150, 150);
@@ -618,8 +625,8 @@ function drawnAsLaidOut(editor: TestEditor): { inset: number } {
     return laidOut;
 }
 
-// ObjectTransform's grips listen on the document once pressed; happy-dom has no pointer capture. `during` runs between
-// the move and the release, and `end` ends the gesture, a release by default.
+// ObjectTransform's grips listen on the document once pressed. `during` runs between the move and the release, and `end`
+// ends the gesture, a release by default.
 async function dragGrip(
     editor: TestEditor,
     position: string,
@@ -631,9 +638,10 @@ async function dragGrip(
         position.split(' ').every((name) => element.classList.contains(name)),
     );
     if (!grip) throw new Error(`no ${position} grip`);
-    grip.setPointerCapture = () => {};
     const at = (type: string, x: number, y: number, target: EventTarget) =>
-        target.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId: 1 }));
+        target.dispatchEvent(
+            new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1 }),
+        );
     await act(async () => {
         at('pointerdown', 0, 0, grip);
     });
@@ -670,6 +678,20 @@ test("the bottom grip writes the box's height, and a narrower width keeps an aut
     await resized();
     await dragGrip(a, BOTTOM, 0, 50, { during: () => resized() });
     expect(a.state.doc.nodeAt(BOX)?.attrs).toMatchObject({ width: 180, height: 190 });
+});
+
+// The grips of a box in the flow lie inside it, where a press on its text would open it.
+test('a press on a grip of a selected box in the flow resizes it and opens nothing', async () => {
+    const { a, session } = await selectedBox(200);
+    laidOutBox(a);
+    const grip = a.view.dom.querySelectorAll('.eigen-selection-handle')[3];
+    await pressAt(grip, 150, 150);
+    expect(session.current?.anchor).toBeNull();
+    await act(async () => {
+        document.dispatchEvent(new PointerEvent('pointermove', { clientX: 190, clientY: 150 }));
+        document.dispatchEvent(new PointerEvent('pointerup', { clientX: 190, clientY: 150 }));
+    });
+    expect(a.state.doc.nodeAt(BOX)?.attrs['width']).toBe(240);
 });
 
 test('Esc on a grip drag lets the drawn height follow the box again', async () => {

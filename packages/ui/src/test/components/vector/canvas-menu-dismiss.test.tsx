@@ -144,12 +144,31 @@ async function openFile() {
     expect(document.querySelectorAll('[role="menu"]').length).toBe(1);
 }
 
+const surface = () => {
+    const canvas = container.querySelector('.origin-top-left')?.parentElement;
+    if (!canvas) throw new Error('no canvas');
+    return canvas;
+};
+
+const touch = (type: string, pointerId: number, clientX: number, clientY: number, target: Element | null = surface()) =>
+    act(async () => {
+        target?.dispatchEvent(
+            new PointerEvent(type, {
+                bubbles: true,
+                cancelable: true,
+                button: 0,
+                pointerId,
+                pointerType: 'touch',
+                clientX,
+                clientY,
+            }),
+        );
+    });
+
 // A click on the canvas at 50, 50, inside the box.
 async function clickCanvas() {
-    const surface = container.querySelector('.origin-top-left')?.parentElement;
-    if (!surface) throw new Error('no canvas');
     for (const type of ['pointerdown', 'pointerup']) {
-        await act(async () => surface.dispatchEvent(pointer(type, 50, 50)));
+        await act(async () => surface().dispatchEvent(pointer(type, 50, 50)));
     }
 }
 
@@ -184,30 +203,37 @@ test('a press with the text tool that closes File places no text box', async () 
 test('a finger that closes File still counts toward a pinch', async () => {
     await render('text');
     await openFile();
-    const surface = container.querySelector('.origin-top-left')?.parentElement;
-    if (!surface) throw new Error('no canvas');
-    surface.setPointerCapture = () => {};
-    surface.releasePointerCapture = () => {};
-    const touch = (type: string, pointerId: number) =>
-        act(async () => {
-            surface.dispatchEvent(
-                new PointerEvent(type, {
-                    bubbles: true,
-                    cancelable: true,
-                    button: 0,
-                    pointerId,
-                    pointerType: 'touch',
-                    clientX: 40 + pointerId * 10,
-                    clientY: 50,
-                }),
-            );
-        });
-    await touch('pointerdown', 1);
-    await touch('pointerdown', 2);
-    await touch('pointerup', 2);
-    await touch('pointerup', 1);
+    await touch('pointerdown', 1, 50, 50);
+    await touch('pointerdown', 2, 60, 50);
+    await touch('pointerup', 2, 60, 50);
+    await touch('pointerup', 1, 50, 50);
     expect(document.querySelectorAll('[role="menu"]').length).toBe(0);
     expect(elementIds()).toEqual(['box']);
+});
+
+test.each([
+    ['a grip', 'box', '.eigen-selection-handle'],
+    ['a dot', 'line', '.eigen-vertex-handle'],
+])('a finger that drags %s is no first finger of a pinch, and keeps the selection', async (_, selected, handle) => {
+    const [key] = generateNKeysBetween(null, null, 1);
+    writeElementInDoc(
+        doc,
+        { type: 'line', x: 200, y: 0, width: 100, height: 100, points: '[[0,0],[100,100]]' },
+        key,
+        VECTOR_STYLE_DEFAULTS,
+        'line',
+    );
+    await render('select', [selected]);
+    const target = container.querySelector(handle);
+    const view = () => container.querySelector<HTMLElement>('.origin-top-left')?.style.transform;
+    const before = view();
+    await touch('pointerdown', 1, 300, 300, target);
+    await touch('pointerdown', 2, 100, 100);
+    await touch('pointermove', 2, 0, 0);
+    expect(view()).toBe(before);
+    await touch('pointerup', 2, 0, 0);
+    await touch('pointerup', 1, 300, 300, target);
+    expect(selection).toEqual([selected]);
 });
 
 // Keys pressed in an open menu belong to the menu. They must not nudge, delete or deselect the shape behind it,

@@ -136,7 +136,9 @@ async function mount({
 
 const fire = (target: EventTarget, type: string, init: PointerEventInit = {}) =>
     act(async () => {
-        target.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, ...init }));
+        target.dispatchEvent(
+            new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId: 1, ...init }),
+        );
     });
 
 const key = (target: EventTarget, init: KeyboardEventInit) =>
@@ -148,6 +150,12 @@ async function click(el: HTMLElement, pointerType = 'mouse') {
     await fire(el, 'pointerdown', { pointerType });
     await fire(el, 'pointerup', { pointerType });
     await act(async () => el.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+}
+
+async function longPress(el: Element) {
+    await fire(el, 'pointerdown', { pointerType: 'touch', clientX: 5, clientY: 5 });
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 600)));
+    await fire(el, 'pointerup', { pointerType: 'touch' });
 }
 
 async function openSub(label: string) {
@@ -257,7 +265,6 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
         expect(record(id)).toMatchObject({ x: object.x + 50, y: 200 });
         const grip = container.querySelector('.cursor-grab');
         if (!grip) throw new Error('no rotate grip');
-        Object.defineProperty(grip, 'setPointerCapture', { value: () => {} });
         await fire(grip, 'pointerdown', { clientX: 0, clientY: -10 });
         await fire(document, 'pointermove', { clientX: 10, clientY: 0 });
         await peer({ kind: 'record', sheet: 's1', type: kind, id, set: { x: 300, width: 250 } });
@@ -309,7 +316,6 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
             await click(content(id));
             const corner = container.querySelectorAll('.eigen-selection-handle')[3];
             if (!corner) throw new Error('no grip');
-            Object.defineProperty(corner, 'setPointerCapture', { value: () => {} });
             await fire(corner, 'pointerdown', { clientX: 0, clientY: 0 });
             await fire(document, 'pointermove', { clientX: 100, clientY: 0, shiftKey });
             await fire(document, 'pointerup', { clientX: 100, clientY: 0, shiftKey });
@@ -332,7 +338,6 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
         await click(content(id));
         const grip = container.querySelector('.cursor-grab');
         if (!grip) throw new Error('no rotate grip');
-        Object.defineProperty(grip, 'setPointerCapture', { value: () => {} });
         // happy-dom lays nothing out, so the pivot is (0, 0): from straight above to the right is 90°.
         await fire(grip, 'pointerdown', { clientX: 0, clientY: -10 });
         await fire(document, 'pointermove', { clientX: 10, clientY: 0 });
@@ -450,11 +455,18 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
 
     test('a long press on it opens its own menu alone, not the cell’s', async () => {
         const { content } = await mount();
-        await fire(content(id), 'pointerdown', { pointerType: 'touch', clientX: 5, clientY: 5 });
-        await act(async () => new Promise((resolve) => setTimeout(resolve, 600)));
-        await fire(content(id), 'pointerup', { pointerType: 'touch' });
+        await longPress(content(id));
         expect(document.querySelectorAll('[role="menu"]').length).toBe(1);
         expect(menuRows()).toEqual(rows);
+    });
+
+    test('a long press on a grip opens no menu, though the grip lies over a cell', async () => {
+        const { container, content } = await mount();
+        await click(content(id));
+        const grip = container.querySelector('.eigen-selection-handle');
+        if (!grip) throw new Error('no grip');
+        await longPress(grip);
+        expect(document.querySelectorAll('[role="menu"]').length).toBe(0);
     });
 
     test('Edit › Copy copies it, not the cells behind it', async () => {

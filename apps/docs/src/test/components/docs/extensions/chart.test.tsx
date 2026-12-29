@@ -73,15 +73,16 @@ test('a chart whose data does not parse draws the placeholder', async () => {
     expect(box.querySelector('svg text')?.textContent).toBe("This chart can't be shown");
 });
 
-// ObjectTransform's grips listen on the document once pressed; happy-dom has no pointer capture.
+// ObjectTransform's grips listen on the document once pressed.
 async function drag(box: HTMLElement, corner: string, dx: number, dy: number) {
     const grip = [...box.querySelectorAll<HTMLElement>('.eigen-selection-handle')].find((el) =>
         corner.split(' ').every((c) => el.classList.contains(c)),
     );
     if (!grip) throw new Error(`no ${corner} grip`);
-    grip.setPointerCapture = () => {};
     const at = (type: string, x: number, y: number, target: EventTarget) =>
-        target.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId: 1 }));
+        target.dispatchEvent(
+            new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1 }),
+        );
     await act(async () => {
         at('pointerdown', 0, 0, grip);
     });
@@ -115,9 +116,10 @@ test('a grip held on a selected chart shows its size in cm, as the image grips d
     });
     const grip = box.querySelector<HTMLElement>('.eigen-selection-handle');
     if (!grip) throw new Error('no grip');
-    grip.setPointerCapture = () => {};
     await act(async () => {
-        grip.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, button: 0 }));
+        grip.dispatchEvent(
+            new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1, button: 0 }),
+        );
     });
     expect(box.querySelector('.top-full')?.textContent).toBe('10.6 × 6.6 cm');
     await act(async () => {

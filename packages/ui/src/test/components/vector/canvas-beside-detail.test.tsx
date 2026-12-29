@@ -203,7 +203,9 @@ async function renderLineWithPointSelected() {
     await render(['line']);
     const middle = document.querySelectorAll<HTMLElement>('.eigen-vertex-handle')[1];
     await act(async () => {
-        middle.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, button: 0 }));
+        middle.dispatchEvent(
+            new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1, button: 0 }),
+        );
         document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, button: 0 }));
     });
     expect(middle.classList.contains('eigen-vertex-handle-selected')).toBe(true);

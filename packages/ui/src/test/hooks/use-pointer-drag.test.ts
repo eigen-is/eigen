@@ -30,10 +30,10 @@ async function press(threshold?: number) {
     ({ unmount } = await renderInDocument(createElement(Harness)));
     const target = document.getElementById('target');
     if (!target) throw new Error('no target');
-    // happy-dom has no pointer capture.
-    Object.defineProperty(target, 'setPointerCapture', { value: () => {} });
     await act(async () => {
-        target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, clientX: 0, clientY: 0 }));
+        target.dispatchEvent(
+            new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1, clientX: 0, clientY: 0 }),
+        );
     });
     return heard;
 }
