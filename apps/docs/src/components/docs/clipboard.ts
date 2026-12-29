@@ -234,7 +234,7 @@ function eigenTextItemContent({ text, typography }: EigenClipboardTextItem): JSO
 
 // Pastes the eigen items at the caret, each image under the name `pastedMediaName` gives it, asked once per image. A
 // docs copy pastes through its own HTML, which keeps the headings, lists and marks that text items flatten. A picture
-// that brought no item, such as one still uploading at the copy or one in a note, keeps its name.
+// that brought no item, such as one still uploading at the copy or one in a note, stays only within its document.
 export function insertEigenItems(
     editor: Editor,
     items: EigenClipboardItem[],
@@ -247,11 +247,15 @@ export function insertEigenItems(
         if (item.type === 'image' && !names.has(item.mediaName)) names.set(item.mediaName, pastedMediaName(item));
     }
 
+    // Only an image from another document takes a new name, and there an old name can be another picture's.
+    const fromElsewhere = [...names].some(([copied, pasted]) => copied !== pasted);
+
     const docsCopy = new DOMParser().parseFromString(html, 'text/html');
     if (docsCopy.querySelector('[data-pm-slice]')) {
         for (const img of docsCopy.querySelectorAll('img[data-media-name]')) {
             const mediaName = names.get(img.getAttribute('data-media-name') ?? '');
             if (mediaName) img.setAttribute('data-media-name', mediaName);
+            else if (fromElsewhere) (img.closest('.figure') ?? img).remove();
         }
         editor.view.pasteHTML(docsCopy.body.innerHTML);
         return;
