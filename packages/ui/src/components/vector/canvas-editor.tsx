@@ -309,6 +309,7 @@ export function CanvasEditor({
         sceneRef,
         overlayRef,
         chromeRef,
+        zoomTextRef,
         viewportRef,
         clientToScene,
         screenDeltaToScene,
@@ -1694,10 +1695,11 @@ export function CanvasEditor({
                 </HintPill>
             )}
             {/* Bottom right, because the router devtools badge owns the bottom left in dev. A framed page always shows
-                the whole page, so it has no zoom and no readout. */}
+                the whole page, so it has no zoom and no readout. The viewport writes the percentage itself, as it does
+                the transforms above. */}
             {viewport === 'infinite' && (
                 <HintPill className={cn(CANVAS_PAPER_CLASS, 'bottom-3 right-3')} title="Reset zoom" onClick={resetZoom}>
-                    {Math.round(zoom * 100)}%
+                    <span ref={zoomTextRef} />
                 </HintPill>
             )}
             <ObjectContextMenu
