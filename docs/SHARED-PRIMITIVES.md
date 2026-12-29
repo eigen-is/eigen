@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2985 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2988 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1375,7 +1375,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1646)
+## Utilities & constants (1649)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2991,6 +2991,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `expectFormProbe` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `field` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `messageBox` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
+| `messageUnder` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `pressInBox` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `shownText` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `type` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
@@ -3005,9 +3006,11 @@ rather than inlining `queryClient.invalidateQueries`.
 | `openSubmenu` | `@workspace/ui/test/menu-rows` | packages/ui/src/test/menu-rows.ts |
 | `renderOpenMenu` | `@workspace/ui/test/menu-rows` | packages/ui/src/test/menu-rows.ts |
 | `rowLabel` | `@workspace/ui/test/menu-rows` | packages/ui/src/test/menu-rows.ts |
+| `click` | `@workspace/ui/test/pointer-press` | packages/ui/src/test/pointer-press.ts |
 | `nextTask` | `@workspace/ui/test/pointer-press` | packages/ui/src/test/pointer-press.ts |
 | `option` | `@workspace/ui/test/pointer-press` | packages/ui/src/test/pointer-press.ts |
 | `pickOption` | `@workspace/ui/test/pointer-press` | packages/ui/src/test/pointer-press.ts |
+| `pointerClick` | `@workspace/ui/test/pointer-press` | packages/ui/src/test/pointer-press.ts |
 | `pressKeyAtFocus` | `@workspace/ui/test/pointer-press` | packages/ui/src/test/pointer-press.ts |
 | `pressTrigger` | `@workspace/ui/test/pointer-press` | packages/ui/src/test/pointer-press.ts |
 | `selectTrigger` | `@workspace/ui/test/pointer-press` | packages/ui/src/test/pointer-press.ts |
