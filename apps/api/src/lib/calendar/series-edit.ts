@@ -219,7 +219,7 @@ function seriesEdits(
         day = occurrenceDateToString(kept.along(move.from));
         // Only a date with an edit of its own can leave the days its rule keeps.
         if (typedDays && !editedKey && day !== occurrenceDateToString(move.to)) {
-            throw new ApiError(400, 'This event repeats on fixed days. To move them, change the days under Repeat.');
+            throw new ApiError(400, 'This event repeats on fixed days. To move them, change how it repeats.');
         }
         const goesAlong = day !== opened;
         const rrule = picked || (goesAlong || isRetimed ? kept.rrule : master.rrule);

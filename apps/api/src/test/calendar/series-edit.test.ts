@@ -568,7 +568,7 @@ describe('A rule kept on a series that moves to another day', () => {
         const save = update(o, id, { scope, occurrence: `2027-${occurrence}`, ...typed, rrule: picked });
         expect(await refusal(save)).toEqual({
             status: 400,
-            message: 'This event repeats on fixed days. To move them, change the days under Repeat.',
+            message: 'This event repeats on fixed days. To move them, change how it repeats.',
         });
         expect(storedEvents(o.calendar, o.calendarId).map((row) => row.etag)).toEqual([etag]);
     });
