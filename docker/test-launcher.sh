@@ -1835,7 +1835,8 @@ $(image_key "$name")=ghcr.io/eigen-is/eigen/$name@sha256:bbb"
     fi
 done
 
-# The installer under this host's /bin/sh; the launcher it hands over to runs under all three above.
+# The installer under this host's /bin/sh, and once under Debian's; the launcher it hands over to runs under all three
+# above.
 header "The installer"
 INSTALLER="$REPO_ROOT/apps/index/public/install"
 mkdir "$FIX/fresh" "$FIX/piped" "$FIX/taken" "$FIX/configured" "$FIX/mirror" "$FIX/empty" "$FIX/nodocker" "$FIX/page" \

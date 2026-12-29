@@ -69,7 +69,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Team calendars** — a change shows for members who have Calendar open, without a reload. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **A full or failing disk** — a file, mail attachment or copy that doesn't fit on the server's disk fails with an error instead of being cut short. The server's owner hears which drive can't open. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Backups that miss a file** — a backup that can't read a file on the server fails and names the file, where it ended as a success without it
-- **Installing with one line** — `curl -fsSL https://eigen.is/install | sh` runs to its end on Debian and Ubuntu, where it stopped with "Cannot set tty process group"
+- **Installing with one line** — `curl -fsSL https://eigen.is/install | sh` runs to its end on Debian and Ubuntu, where it stopped with "Cannot set tty process group". Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Restoring a server with S3 drives** — `./eigen restore` no longer puts an older version over a file that finished uploading while it prepared
 - **Version history** — every version of the last 24 hours stays, where one you saved could be gone within the hour. Eigen makes one by itself at most every ten minutes
 - **Slow and lost connections** — a large document opens on a slow connection instead of loading forever, and closing a tab that is still reconnecting warns about unsaved edits

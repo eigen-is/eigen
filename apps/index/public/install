@@ -51,9 +51,8 @@ fi
 chmod 755 eigen.tmp
 mv eigen.tmp eigen
 
-# Under curl | sh, stdin is the script; the questions need the terminal. No exec: this shell keeps the pipe's process
-# group alive, as dash can't hand the terminal back to a group that is gone after a step of the launcher. The trap makes
-# it wait through a Ctrl-C until the launcher has cleaned up.
+# Under curl | sh, stdin is the script; the questions need the terminal. No exec: curl is gone, and dash ends the
+# launcher unless this shell stays in the pipe's process group. The trap has it wait for the launcher after a Ctrl-C.
 if [ -c /dev/tty ] && (exec </dev/tty) 2>/dev/null; then
     trap : INT
     ./eigen "$command" "$@" </dev/tty
