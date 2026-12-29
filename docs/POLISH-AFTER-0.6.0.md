@@ -37,6 +37,7 @@ Seen in the pictures for the About pages, each XS or S, and none new in 0.6.0 as
 - [ ] **Calendar**: close to the hour, the current time covers the hour beside it, such as 11:11 over 11:00.
 - [ ] **Sheets**: in the demo budget, "Amount (EUR)" stands lower in its row than "Item" and "Status".
 - [ ] **Docs**: the preview of a long equation is cut off on both sides.
+- [ ] **Docs**: Find gives a match inside commented text no color, since the comment's own color covers it.
 - [ ] **Admin**: "Backup created" stays above "No backups yet" after that backup is deleted.
 - [ ] **Drive, Recent activity**: a quoted comment stops in the middle of a word, without dots.
 - [ ] **Drive, sharing**: a file of a team says "1 person with access", though the whole team has it.
