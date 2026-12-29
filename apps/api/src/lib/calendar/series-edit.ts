@@ -91,7 +91,7 @@ export function editSeries(
     });
     const rest = {
         master: { ...master, ...computeOccurrenceTimes(master, at), rrule: left },
-        dates: series.dates.filter((date) => later.includes(date.recurrenceDate ?? '')),
+        dates: series.dates.filter((date) => (date.recurrenceDate ?? '') >= at),
     };
     const earlier = keys.filter((date) => date < at);
     // An RDATE's date stays with the earlier half alone, or a client would show it twice.
