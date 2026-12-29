@@ -42,6 +42,7 @@ import {
     importDocxBody,
     marksOfType,
     nodesOfType,
+    paragraph,
     unprefixed,
 } from '../../../fixtures/golden-docx';
 import { build, deflated, stored } from '../../../fixtures/raw-zip';
@@ -55,7 +56,6 @@ import { runSlow } from '../../../test-env';
 const COLUMN_PX = 601;
 
 const run = (text: string, rPr = '') => `<w:r>${rPr && `<w:rPr>${rPr}</w:rPr>`}<w:t>${text}</w:t></w:r>`;
-const paragraph = (inner: string, pPr = '') => `<w:p>${pPr && `<w:pPr>${pPr}</w:pPr>`}${inner}</w:p>`;
 const cell = (text: string, tcPr = '') => `<w:tc>${tcPr && `<w:tcPr>${tcPr}</w:tcPr>`}${paragraph(run(text))}</w:tc>`;
 const table = (grid: number[], rows: string[][]) =>
     `<w:tbl><w:tblGrid>${grid.map((width) => `<w:gridCol w:w="${width}"/>`).join('')}</w:tblGrid>${rows

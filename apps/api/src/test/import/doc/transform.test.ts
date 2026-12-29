@@ -11,7 +11,7 @@ import { ApiError } from '../../../lib/core/errors';
 import { MAX_DECOMPRESSED_BYTES } from '../../../lib/core/zip';
 import { docExtensions, docSchema } from '../../../lib/document/doc-schema';
 import { asOpened, importToEigendocUpdate, MAX_TABLE_REPAIRS } from '../../../lib/import/doc/transform';
-import { buildDocxWithBands, buildDocxWithBody, nodesOfType } from '../../fixtures/golden-docx';
+import { buildDocxWithBands, buildDocxWithBody, nodesOfType, paragraph, run } from '../../fixtures/golden-docx';
 import { refusal } from '../../fixtures/refusal';
 import { rejectionOf } from '../../rejection-test-helpers';
 
@@ -40,8 +40,6 @@ function opened(json: JSONContent): JSONContent {
     return empty.applyTransaction(empty.tr.replaceWith(0, empty.doc.content.size, content)).state.doc.toJSON();
 }
 
-const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
-const paragraph = (inner: string, pPr = '') => `<w:p>${pPr && `<w:pPr>${pPr}</w:pPr>`}${inner}</w:p>`;
 const cell = (text: string) => `<w:tc>${paragraph(run(text))}</w:tc>`;
 const grid = '<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>';
 const table = (rows: string[]) => `<w:tbl>${grid}${rows.map((cells) => `<w:tr>${cells}</w:tr>`).join('')}</w:tbl>`;

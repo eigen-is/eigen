@@ -8,13 +8,17 @@ import {
     readPageSetup,
 } from '@workspace/lib/docs/eigendoc';
 import { CODE_BLOCK_LOOK, QUOTE_LOOK } from '../../../../lib/document/looks';
-import { GOLDEN_DOCX_IMAGE_RUN, importDocxBody, marksOfType, nodesOfType } from '../../../fixtures/golden-docx';
+import {
+    GOLDEN_DOCX_IMAGE_RUN,
+    importDocxBody,
+    marksOfType,
+    nodesOfType,
+    paragraph,
+    run,
+} from '../../../fixtures/golden-docx';
 
 // A paragraph's rules: blank lines, breaks, alignment, comments.
 
-const run = (text: string, rPr = '') =>
-    `<w:r>${rPr && `<w:rPr>${rPr}</w:rPr>`}<w:t xml:space="preserve">${text}</w:t></w:r>`;
-const paragraph = (inner: string, pPr = '') => `<w:p>${pPr && `<w:pPr>${pPr}</w:pPr>`}${inner}</w:p>`;
 const EMPTY = '<w:p/>';
 // A prose textblock as the schema writes it: every format attribute, unset.
 const UNFORMATTED = Object.fromEntries(PARAGRAPH_FORMAT_KEYS.map((key) => [key, null]));
