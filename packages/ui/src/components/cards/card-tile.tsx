@@ -5,6 +5,7 @@
 // dialog.
 
 import { useMyReference } from '@workspace/lib/auth';
+import { CARD_DESCRIPTION_CLASS } from '@workspace/lib/constants/card';
 import { countTaskItems } from '@workspace/lib/html';
 import type { Reference } from '@workspace/lib/types/owner';
 import { colorSurface } from '@workspace/ui/lib/color-surface';
@@ -82,10 +83,7 @@ export function CardTile({
                     )}
                     <span className="line-clamp-2">{title}</span>
                     {description && (
-                        <div
-                            className="text-xs mt-1 max-h-24 overflow-hidden opacity-70 pointer-events-none [&>*+*]:mt-1.5 [mask-image:linear-gradient(to_bottom,black_70%,transparent)]"
-                            dangerouslySetInnerHTML={{ __html: description }}
-                        />
+                        <div className={CARD_DESCRIPTION_CLASS} dangerouslySetInnerHTML={{ __html: description }} />
                     )}
                     {total > 0 && (
                         <div className="mt-2 flex items-center gap-2 opacity-60">
