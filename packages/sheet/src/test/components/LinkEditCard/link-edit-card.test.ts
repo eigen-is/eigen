@@ -44,7 +44,7 @@ const openCard = async ({
             // Its own first sheet, as a test may write into the cells.
             sheets: [isEditing ? { ...SHEETS[0], data: [[null, null]] } : linkedSheet(held), SHEETS[1]],
             dragging,
-            linkTarget: { sheet: 'id_1', row: 0, column: 0 },
+            linkTarget: { sheetId: 'id_1', row: 0, column: 0 },
             linkCard: isEditing
                 ? {
                       sheetId: 'id_1',

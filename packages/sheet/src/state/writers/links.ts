@@ -25,7 +25,7 @@ export function saveLink(
 ): boolean {
     if (!ctx.allowEdit) return false;
     const { linkTarget } = ctx;
-    const sheet = linkTarget && ctx.book.sheet(linkTarget.sheet);
+    const sheet = linkTarget && ctx.book.sheet(linkTarget.sheetId);
     if (!sheet || isCovered(sheet, linkTarget.row, linkTarget.column)) {
         ctx.warning = LINK_CELL_GONE;
         return false;
