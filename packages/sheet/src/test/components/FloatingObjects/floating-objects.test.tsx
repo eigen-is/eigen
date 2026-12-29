@@ -125,11 +125,13 @@ async function mount({
         });
     const written = () => batches().flatMap((ops) => ops.flatMap(({ set }) => Object.keys(set ?? {})));
     const undo = () => act(async () => workbook.current?.undo());
+    const peer = (op: RecordOp) =>
+        act(async () => doc.peers(doc.log.length, { g: 0, now: 45_000, seed: 1, ops: [op] }));
     const insert = (...images: ImageInsert[]) => {
         const grid = workbook.current;
         return grid?.insertImages(images, grid.imagePlace());
     };
-    return { container, frame, content, order, record, batches, written, undo, reported, workbook, insert };
+    return { container, frame, content, order, record, batches, written, undo, peer, reported, workbook, insert };
 }
 
 const fire = (target: EventTarget, type: string, init: PointerEventInit = {}) =>
@@ -244,6 +246,23 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
         expect(written()).toEqual(['x', 'y']);
         await undo();
         expect(record(id)).toEqual(object);
+    });
+
+    test("a move and a turn write only what they changed, so a peer's edit meanwhile stays", async () => {
+        const { container, content, record, peer } = await mount();
+        await fire(content(id), 'pointerdown', { clientX: 10, clientY: 10 });
+        await fire(document, 'pointermove', { clientX: 60, clientY: 10 });
+        await peer({ kind: 'record', sheet: 's1', type: kind, id, set: { y: 200 } });
+        await fire(document, 'pointerup', { clientX: 60, clientY: 10 });
+        expect(record(id)).toMatchObject({ x: object.x + 50, y: 200 });
+        const grip = container.querySelector('.cursor-grab');
+        if (!grip) throw new Error('no rotate grip');
+        Object.defineProperty(grip, 'setPointerCapture', { value: () => {} });
+        await fire(grip, 'pointerdown', { clientX: 0, clientY: -10 });
+        await fire(document, 'pointermove', { clientX: 10, clientY: 0 });
+        await peer({ kind: 'record', sheet: 's1', type: kind, id, set: { x: 300, width: 250 } });
+        await fire(document, 'pointerup', { clientX: 10, clientY: 0 });
+        expect(record(id)).toMatchObject({ x: 300, y: 200, width: 250, angle: 90 });
     });
 
     test('a finger on it unselected pans the grid; a tap selects it, and a drag then moves it', async () => {

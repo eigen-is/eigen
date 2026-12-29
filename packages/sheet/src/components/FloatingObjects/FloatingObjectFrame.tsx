@@ -10,6 +10,7 @@ import { CropOverlay } from '@workspace/ui/components/transform/crop-overlay';
 import { ObjectTransform } from '@workspace/ui/components/transform/object-transform';
 import type { useLongPress } from '@workspace/ui/hooks/use-long-press';
 import { cn } from '@workspace/ui/lib/utils';
+import { pickBy } from 'es-toolkit';
 import type { ReactNode } from 'react';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -76,6 +77,17 @@ export function FloatingObjectFrame({
     const drag = useRef<AbortController | null>(null);
     useEffect(() => () => drag.current?.abort(), []);
 
+    // Only what the gesture changed since the press, so a peer's edit of another field meanwhile stays.
+    const commitBox = (next: Box, start: Box) =>
+        setContext((ctx, apply) =>
+            updateFloatingBox(
+                ctx,
+                apply,
+                ref,
+                pickBy(next, (value, field) => value !== start[field]),
+            ),
+        );
+
     // The press goes on to the page, where an open menu hears it and closes; the cell area leaves a press here alone.
     const startMove = (e: React.PointerEvent) => {
         if (e.button !== 0) return;
@@ -88,20 +100,18 @@ export function FloatingObjectFrame({
         drag.current = controller;
         const start = { x: e.clientX, y: e.clientY };
         const moved = (ev: PointerEvent) => ({
+            ...stored,
             x: Math.max(0, stored.x + ev.clientX - start.x),
             y: Math.max(0, stored.y + ev.clientY - start.y),
         });
         const { signal } = controller;
-        document.addEventListener('pointermove', (ev) => setPreview({ ...stored, ...moved(ev) }), { signal });
+        document.addEventListener('pointermove', (ev) => setPreview(moved(ev)), { signal });
         document.addEventListener(
             'pointerup',
             (ev) => {
                 controller.abort();
                 setPreview(null);
-                const { x, y } = moved(ev);
-                if (x !== stored.x || y !== stored.y) {
-                    setContext((ctx, apply) => updateFloatingBox(ctx, apply, ref, { x, y }));
-                }
+                commitBox(moved(ev), stored);
             },
             { signal },
         );
@@ -226,7 +236,7 @@ export function FloatingObjectFrame({
                             minSize={MIN_SIZE[kind]}
                             onTransform={setPreview}
                             onGestureEnd={() => setPreview(null)}
-                            onCommit={(next) => setContext((ctx, apply) => updateFloatingBox(ctx, apply, ref, next))}
+                            onCommit={commitBox}
                         />
                     ),
                     ringLayer,
