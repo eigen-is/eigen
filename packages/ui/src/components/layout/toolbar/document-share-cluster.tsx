@@ -78,7 +78,7 @@ export function DocumentShareCluster(props: DocumentShareClusterProps) {
     return (
         <div className="flex items-center gap-1">
             {offlineBadge}
-            {onRename && <TooltipButton icon={Pencil} tooltipText="Edit" onClick={onRename} />}
+            {onRename && <TooltipButton icon={Pencil} tooltipText="Rename" onClick={onRename} />}
             <FindInDocumentButton />
             {onToggleActivity && (
                 <TooltipButton
@@ -136,7 +136,7 @@ function MobileClusterKebab({
                                 {onRename && (
                                     <DropdownMenuItem onClick={onRename}>
                                         <Pencil />
-                                        Edit
+                                        Rename
                                     </DropdownMenuItem>
                                 )}
                                 <FindInDocumentMenuItem focusFindBarRef={focusFindBarRef} />

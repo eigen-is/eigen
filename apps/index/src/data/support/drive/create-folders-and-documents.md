@@ -6,7 +6,7 @@ category: Basics
 tags: [drive, folders, documents, sheets, slides, stickies, chat]
 related: [drive/get-started, drive/upload-files]
 order: 40
-updated: 2026-12-13
+updated: 2026-12-29
 ---
 
 The **New** menu in Drive creates a folder, or starts a new document, spreadsheet, presentation, drawing, board, or chat. Open the folder you want it in first: the new item goes wherever you are in Drive.
@@ -25,7 +25,7 @@ Each option in the **New** menu opens a different app:
 
 - **New doc** opens a text document in Docs.
 - **New sheet** opens a spreadsheet in Sheets.
-- **New slide** opens a presentation in Slides.
+- **New slides** opens a presentation in Slides.
 - **New vector** opens a drawing in Vector.
 - **New stickies** opens a board in Stickies.
 - **New chat** opens a chat room in Chat.

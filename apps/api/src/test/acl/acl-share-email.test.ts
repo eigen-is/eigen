@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import type { EigenDocType } from '@workspace/lib/types/drive';
 import type { Notification } from '@workspace/lib/types/notification';
 import { eventLoopTurn } from '../../lib/core';
 import { getHome } from '../../lib/home';
@@ -39,10 +40,16 @@ async function setEmailToggle(key: 'guestOnAclAdd' | 'userOnAclAdd', value: bool
     expect(res.status).toBe(200);
 }
 
-async function createDoc(name: string): Promise<{ id: string }> {
-    return drivePost(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `folder/${aliceRootId}/create/doc`, {
-        fileName: name,
-    });
+async function createDoc(name: string, type: EigenDocType = 'doc'): Promise<{ id: string }> {
+    return drivePost(
+        ctx.alice.user.sessionToken,
+        ctx.alice.user.id,
+        aliceMountId,
+        `folder/${aliceRootId}/create/${type}`,
+        {
+            fileName: name,
+        },
+    );
 }
 
 async function setAcl(
@@ -176,6 +183,17 @@ describe('ACL share email', () => {
         const unshared = unshareList.find((n) => n.type === 'unshare' && n.body === 'share-notify');
         expect(unshared?.title).toBe(`${ctx.alice.user.name} removed your access`);
         expect(unshared?.details).toEqual({ pathType: 'doc' });
+    });
+
+    test('a share notice calls slides a presentation', async () => {
+        const deck = await createDoc('share-deck', 'slides');
+        await setAcl(deck.id, { add: [{ id: ctx.bob.user.email, read: true, write: false }] });
+        const notices = await assertJson<Notification[]>(
+            await authedRequest(ctx.bob.user.sessionToken, `/notifications/${ctx.bob.user.id}`),
+        );
+        expect(notices.find((n) => n.body === 'share-deck')?.title).toBe(
+            `${ctx.alice.user.name} shared a presentation`,
+        );
     });
 
     test('a revoke reaching a home without the row neither notifies nor broadcasts', async () => {

@@ -22,7 +22,6 @@ import {
     useSelection,
     useTool,
 } from '@workspace/ui/components/vector';
-import { Diamond } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { drawingView } from './drawing-view';
 
@@ -144,8 +143,6 @@ export function VectorEditor({
                     onAddComment={addComment}
                     canvasRef={canvasRef}
                     onAccessDialogOpen={onAccessDialogOpen}
-                    createLabel="New vector"
-                    createIcon={Diamond}
                     createType="vector"
                     onToggleComments={comments.column.toggleComments}
                     commentsOpen={comments.column.commentsOpen}

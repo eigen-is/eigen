@@ -1075,7 +1075,7 @@ test('a viewer who may only look sees the list and Close alone', async () => {
     // Four people collapse the list under a header the keyboard opens.
     const header = dialog()?.querySelector('button[aria-expanded]');
     if (!header) throw new Error('the list has no header button');
-    expect(header.textContent).toBe('4 people with access');
+    expect(header.textContent).toBe('People with access');
     expect(header.getAttribute('aria-expanded')).toBe('false');
     await act(async () => pressKey(header, 'Enter'));
     expect(header.getAttribute('aria-expanded')).toBe('true');

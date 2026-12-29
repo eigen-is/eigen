@@ -1,6 +1,9 @@
+// The rows of Drive's create menu, such as New folder, New doc and Upload file. The sidebar's New menu, the phone's +
+// and a right-click on a listing draw them, each only the rows its view hands a callback for.
+
 import { EIGEN_DOC_ICONS } from '@workspace/lib/eigendoc-icons';
 import type { EigenDocType } from '@workspace/lib/types/drive';
-import { EIGEN_DOC_TYPE_INFO } from '@workspace/lib/types/drive';
+import { EIGEN_DOC_TYPES, newDocumentLabel } from '@workspace/lib/types/drive';
 import type { LucideIcon } from 'lucide-react';
 import { FolderPlus, UploadIcon } from 'lucide-react';
 
@@ -13,13 +16,11 @@ export type CreateCallbacks = {
 type CreateMenuKind = 'folder' | 'upload' | EigenDocType;
 type CreateMenuDef = { kind: CreateMenuKind; icon: LucideIcon; label: string; buttonLabel: string };
 
-// Derive each eigendoc entry from the shared registries so adding a doc type is a
-// single-source edit (EIGEN_DOC_TYPE_INFO + EIGEN_DOC_ICONS), not a copy here.
 const CREATE_MENU_DEFS: CreateMenuDef[] = [
     { kind: 'folder', icon: FolderPlus, label: 'New folder', buttonLabel: 'New folder' },
-    ...Object.values(EIGEN_DOC_TYPE_INFO).map((info): CreateMenuDef => {
-        const label = `New ${info.label.toLowerCase()}`;
-        return { kind: info.type, icon: EIGEN_DOC_ICONS[info.type], label, buttonLabel: label };
+    ...EIGEN_DOC_TYPES.map((type): CreateMenuDef => {
+        const label = newDocumentLabel(type);
+        return { kind: type, icon: EIGEN_DOC_ICONS[type], label, buttonLabel: label };
     }),
     { kind: 'upload', icon: UploadIcon, label: 'Upload file', buttonLabel: 'Upload' },
 ];

@@ -2424,6 +2424,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `missingS3Fields` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `MOUNT_STORAGE_TYPES` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `mountStorageIdentity` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
+| `newDocumentLabel` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `orgOwnerId` | `@workspace/lib/types` | packages/lib/src/types/owner.ts |
 | `parseOwnerId` | `@workspace/lib/types` | packages/lib/src/types/owner.ts |
 | `parseReference` | `@workspace/lib/types` | packages/lib/src/types/owner.ts |

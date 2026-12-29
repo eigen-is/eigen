@@ -15,7 +15,7 @@ import { useAuth } from '@workspace/lib/auth';
 import { EIGEN_DOC_ICONS } from '@workspace/lib/eigendoc-icons';
 import type { DocumentPanel } from '@workspace/lib/types/comments';
 import type { EigenDocType } from '@workspace/lib/types/drive';
-import { EIGEN_DOC_TYPE_INFO, EIGEN_DOC_TYPES } from '@workspace/lib/types/drive';
+import { EIGEN_DOC_TYPE_INFO, EIGEN_DOC_TYPES, newDocumentLabel } from '@workspace/lib/types/drive';
 import type { LucideIcon } from 'lucide-react';
 
 export type EigenDocAppConfig = {
@@ -57,7 +57,7 @@ function buildConfig(type: EigenDocType): EigenDocAppConfig {
         appName: info.appName,
         mimeType: info.urlSlug,
         icon: EIGEN_DOC_ICONS[type],
-        newLabel: `New ${info.label.toLowerCase()}`,
+        newLabel: newDocumentLabel(type),
         allLabel: `All ${info.labelPlural.toLowerCase()}`,
         labelPlural: info.labelPlural,
         type: info.type,

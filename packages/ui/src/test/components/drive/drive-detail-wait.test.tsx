@@ -108,7 +108,7 @@ test('an arrow key held down a list asks for each row it passes and nothing else
         const text = document.body.textContent;
         expect(text).toContain(path.name.replace('.eigendoc', ''));
         expect(text).toContain('2.00 KB');
-        expect(text).toContain('1 person with access');
+        expect(text).toContain('People with access1 owner');
     }
 });
 
@@ -128,7 +128,7 @@ test('in an open shared folder, who has access and the location stay in place fr
         requested.length = 0;
         await act(async () => open(path));
         expect(asked()).toEqual([`path/${path.id}`]);
-        expect(document.body.textContent).toContain('2 people with access');
+        expect(document.body.textContent).toContain('People with access1 owner, 1 viewer');
         expect(document.querySelector('dd a')?.textContent).toContain('Shared');
     }
 });

@@ -89,7 +89,6 @@ async function openFileMenu(path: DrivePath = plan, canWrite = true, editorRows?
         onAccessDialogOpen: () => {},
         onImport: () => {},
         onExport: () => {},
-        createLabel: 'New doc',
         createType: 'doc',
         children: editorRows?.map((row) => createElement(DropdownMenuItem, { key: row }, row)),
     });

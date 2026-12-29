@@ -157,8 +157,7 @@ export class ChatRoom {
                 pathId: targetPath.id,
                 chatName: this.containerPath ? this.path.name : undefined,
             };
-            const cut = cutOnTokenEdge(content, 100);
-            const body = cut === content ? content : `${cut}...`;
+            const body = cutOnTokenEdge(content, 100);
 
             // The deliveries open each recipient's home, so they run after the post answers.
             const notify = (userIds: string[], notification: NotificationPersistInput) => {

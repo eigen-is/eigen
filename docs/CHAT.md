@@ -54,7 +54,7 @@ The token comes from the browser, so the server checks it. A post answers 400 wh
 
 An address typed in a message is plain text where it is shown and when it is opened for editing, and it notifies nobody. So a message from before 0.5.0, whose mentions were addresses, shows each one as the plain address and never as the name of whoever holds it today.
 
-**A cut counts a token as ten characters.** A member's token is 35 characters, so three would fill a 100-character notification with nothing a person reads, and the server can't count the shown name without a lookup. `cutOnTokenEdge` keeps a token whole or leaves it out, for the notification body (100) and the `commented` history preview (80).
+**A cut counts a token as ten characters.** A member's token is 35 characters, so three would fill a 100-character notification with nothing a person reads, and the server can't count the shown name without a lookup. `cutOnTokenEdge` keeps a token whole or leaves it out and ends what it cut in "…", for the notification body (100) and the `commented` history preview (80).
 
 ## A whisper or an emote names someone in the room
 

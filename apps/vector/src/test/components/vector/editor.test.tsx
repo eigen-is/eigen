@@ -159,7 +159,7 @@ test('a writer on a wide screen edits an infinite canvas with the vector style d
     expect(seen.docArgs).toEqual(['owner-1', 'm1', 'v1', VECTOR_STYLE_DEFAULTS]);
     expect(seen.canvas).toMatchObject({ canEdit: true, viewport: 'infinite', styleDefaults: VECTOR_STYLE_DEFAULTS });
     expect(seen.shell).toMatchObject({ canWrite: true, canEdit: true });
-    expect(seen.toolbar).toMatchObject({ canEdit: true, createLabel: 'New vector', createType: 'vector' });
+    expect(seen.toolbar).toMatchObject({ canEdit: true, createType: 'vector' });
 });
 
 test('on a phone a writer only views the scene, but keeps the rights that are not editing', async () => {

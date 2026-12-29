@@ -23,7 +23,6 @@ const { act, createElement } = await import('react');
 const { createMemoryHistory, createRootRoute, createRouter, RouterProvider } = await import('@tanstack/react-router');
 const { AuthProvider } = await import('@workspace/lib/auth');
 const { DRIVE_MIME_SLIDES, DRIVE_MIME_VECTOR } = await import('@workspace/lib/types/drive');
-const { PenTool, Presentation } = await import('lucide-react');
 const { drivePath } = await import('../../drive-path');
 const { CommandPaletteProvider } = await import(
     '../../../components/layout/app/command-palette/command-palette-provider'
@@ -56,8 +55,6 @@ async function render(props: Partial<Parameters<typeof CanvasToolbar>[0]> = {}) 
         assignedCommentCount: 0,
         onToggleActivity: () => {},
         activityOpen: false,
-        createLabel: 'New slides',
-        createIcon: Presentation,
         createType: 'slides',
         ...props,
     });
@@ -101,6 +98,17 @@ test("a host's file items sit in the File menu, above Move to trash", async () =
     expect(fileMenuItems().slice(-2)).toEqual(['Page setup…', 'Move to trash']);
 });
 
+test("the deck's File menu makes New slides, and its dialog says the same", async () => {
+    await render();
+    await openFileMenu();
+    const create = document.querySelector<HTMLElement>('[role="menu"] [role="menuitem"]');
+    expect(create?.textContent?.trim()).toBe('New slides');
+    await act(async () => create?.click());
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog?.querySelector('h2')?.textContent).toBe('New slides');
+    expect(dialog?.querySelector('label')?.textContent).toBe('Slides name');
+});
+
 test('a host with no file items, as Vector, has no Page setup', async () => {
     await render();
     await openFileMenu();
@@ -117,8 +125,6 @@ test("the deck's File menu imports, under the one label every editor's has", asy
 test("the drawing's File menu has no import", async () => {
     await render({
         path: drivePath({ name: 'Sketch', mimeType: DRIVE_MIME_VECTOR }),
-        createLabel: 'New vector',
-        createIcon: PenTool,
         createType: 'vector',
     });
     await openFileMenu();
@@ -270,8 +276,6 @@ test("the drawing's File › Download › SVG is the canvas's own image of the w
     let downloads = 0;
     await render({
         path: drivePath({ name: 'Sketch.eigenvector', mimeType: DRIVE_MIME_VECTOR }),
-        createLabel: 'New vector',
-        createIcon: PenTool,
         createType: 'vector',
         canvasRef: {
             current: {
