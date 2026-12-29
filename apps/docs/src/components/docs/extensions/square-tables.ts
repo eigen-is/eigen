@@ -12,6 +12,9 @@ import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import * as Y from 'yjs';
 import { positionOf } from './block-position';
 
+// Goes up with any change to where a cell goes or what it holds, so that no id ever names two different items.
+const CELL_VERSION = 1;
+
 // A client id made from the place a cell goes. It is past 32 bits, where no tab's own id is.
 function clientIdFor(place: unknown[]): number {
     let hash = 0xcbf29ce484222325n;
@@ -33,9 +36,13 @@ function addCell(doc: Y.Doc, row: Y.XmlElement, atStart: boolean) {
     const cell = new Y.XmlElement(name);
     cell.insert(0, [new Y.XmlElement('paragraph')]);
     const own = doc.clientID;
-    doc.clientID = clientIdFor([name, row._item?.id, left?.lastId, right?.id]);
-    row.insertAfter(left, [cell]);
-    doc.clientID = own;
+    doc.clientID = clientIdFor([CELL_VERSION, name, row._item?.id, left?.lastId, right?.id]);
+    try {
+        row.insertAfter(left, [cell]);
+    } finally {
+        // Two tabs that go on typing under one id would lose each other's text.
+        doc.clientID = own;
+    }
 }
 
 function squareTables(binding: ProsemirrorBinding, screen: PMNode) {
