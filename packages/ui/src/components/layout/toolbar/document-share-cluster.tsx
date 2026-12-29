@@ -1,6 +1,6 @@
-// The right end of a document app's bar: the offline badge, the share, comments and activity buttons, and a kebab
-// menu. On a phone the buttons fold into the kebab, with the rows a host has no room for in its own menus, such as
-// Docs' Word count. The kebab opens without blocking the page, as the bar's menus do, so one press moves on from it.
+// The right end of a document app's bar: the offline badge, then buttons such as Comments, with Watch and Share last.
+// On a phone the buttons fold into a kebab menu, with the rows a host has no room for in its own menus, such as Docs'
+// Word count. The kebab opens without blocking the page, as the bar's menus do, so one press moves on from it.
 
 import { useIsMobile } from '@workspace/lib/media';
 import type { DrivePathRef } from '@workspace/lib/types/drive';
@@ -88,7 +88,6 @@ export function DocumentShareCluster(props: DocumentShareClusterProps) {
                     active={activityOpen}
                 />
             )}
-            {watchTarget && <WatchToggleButton {...watchTarget} />}
             {onToggleComments && (
                 <div className="relative">
                     <TooltipButton
@@ -102,6 +101,7 @@ export function DocumentShareCluster(props: DocumentShareClusterProps) {
                     <CountBadge count={assignedCommentCount ?? 0} />
                 </div>
             )}
+            {watchTarget && <WatchToggleButton {...watchTarget} />}
             {canWrite ? (
                 <TooltipButton icon={UserRoundPlus} tooltipText="Share" onClick={onAccessDialogOpen} />
             ) : (

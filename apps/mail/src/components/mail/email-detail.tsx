@@ -56,6 +56,8 @@ export function EmailDetailToolbar({
                 {email.mailbox !== MAILBOX_ARCHIVE && (
                     <TooltipButton icon={Archive} tooltipText="Archive" onClick={() => onArchive(email.id)} />
                 )}
+                {/* Between the two, as the Archive and the Report spam icon look much alike. */}
+                <TooltipButton icon={Trash2} tooltipText="Delete" onClick={() => onDelete(email.id)} />
                 {email.mailbox === MAILBOX_JUNK && (
                     <TooltipButton icon={Inbox} tooltipText="Not spam" onClick={() => onNotSpam(email.id)} />
                 )}
@@ -66,7 +68,6 @@ export function EmailDetailToolbar({
                         onClick={() => onReportSpam(email.id)}
                     />
                 )}
-                <TooltipButton icon={Trash2} tooltipText="Delete" onClick={() => onDelete(email.id)} />
             </div>
             <div className="flex items-center gap-1">
                 <TooltipButton icon={Reply} tooltipText="Reply" onClick={() => onReply(email.id)} />

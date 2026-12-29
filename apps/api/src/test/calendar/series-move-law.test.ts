@@ -22,7 +22,7 @@ const nthFromEnd = (key: string) => Math.ceil((monthLength(monthOf(key)) - dayOf
 
 // A series that names one day of its day, week, month or year, or with `isSet` several days, with a random end, zone and
 // three edited dates, and the save that moves one of its dates up to six weeks either way for all events.
-function moveAtRandom(seed: number, isSet = false) {
+function drawAtRandom(seed: number, isSet: boolean) {
     const random = seededRandom(seed);
     const below = (count: number) => Math.floor(random() * count);
     const pick = <T>(items: readonly T[]): T => items[below(items.length)];
@@ -69,30 +69,39 @@ function moveAtRandom(seed: number, isSet = false) {
     const endTime = new Date(at(start).getTime() + length);
     const master = seriesMaster({ startTime: at(start), endTime, allDay, rrule, timezone: zone });
     const old = datesOf(rrule, master.startTime).map((date) => date.occurrenceDate);
-    const [opened, ...edited] = [1, 2, 3, 4].map(() => old[below(Math.min(old.length, 20))]);
+    const [opened, ...others] = [1, 2, 3, 4].map(() => old[below(Math.min(old.length, 20))]);
     const target = later(opened, pick([1, -1]) * (1 + below(40)));
-    // Beside a set, the opened date is edited too, and so is an extra one, half the time on the day it goes to.
+    // Beside a set, an extra date is edited too, half the time on the day the opened one goes to.
     const extra = below(2) ? target : later(start, 1 + below(20));
-    const keys = [...new Set(isSet ? [...edited, opened, extra] : edited)];
-    const dates = keys.map((key) => ({
-        ...master,
-        ...computeOccurrenceTimes(master, key),
-        id: key,
-        rrule: null,
-        parentEventId: master.id,
-        recurrenceDate: key,
-    }));
     const typed = { startTime: at(target), endTime: new Date(at(target).getTime() + length) };
     const ctx = { now: new Date(0), actorIsOrganizer: true };
-    const { edits } = editSeries(buildResource([master]), { master, dates }, 'all', opened, typed, ctx);
-    const edit = edits?.get(null);
+    const save = (keys: readonly string[]) => {
+        const dates = keys.map((key) => ({
+            ...master,
+            ...computeOccurrenceTimes(master, key),
+            id: key,
+            rrule: null,
+            parentEventId: master.id,
+            recurrenceDate: key,
+        }));
+        return editSeries(buildResource([master]), { master, dates }, 'all', opened, typed, ctx).edits;
+    };
+    const about = `seed ${seed}: ${rrule} from ${start} in ${zone}, ${opened} to ${target}`;
+    const edited = isSet ? [...others, extra] : others;
+    return { about, steps, rrule, interval, start, old, opened, target, edited, master, at, datesOf, save };
+}
+
+function moveAtRandom(seed: number, isSet = false) {
+    const { master, at, datesOf, save, ...drawn } = drawAtRandom(seed, isSet);
+    const { rrule, opened } = drawn;
+    const keys = [...new Set(isSet ? [opened, ...drawn.edited] : drawn.edited)];
+    const edit = save(keys)?.get(null);
     if (edit?.kind !== 'patch') throw new Error('The save left the series alone');
     const moved = datesOf(edit.patch.rrule ?? rrule, edit.patch.startTime ?? master.startTime);
     const now = moved.map((date) => date.occurrenceDate);
     // The clock and the zone stay, so each date starts at the wall-clock time it had.
     expect(moved.map((date) => date.startTime)).toEqual(now.map(at));
-    const about = `seed ${seed}: ${rrule} from ${start} in ${zone}, ${opened} to ${target}, edited ${keys}`;
-    return { about, steps, rrule, interval, start, old, opened, target, keys, now, moves: [...(edit.moves ?? [])] };
+    return { ...drawn, about: `${drawn.about}, edited ${keys}`, keys, now, moves: [...(edit.moves ?? [])] };
 }
 
 // The dates the moved series should have: each as many days on, or the new day of its month as many months on.
@@ -151,4 +160,23 @@ test('a series of several days goes along by whole weeks, and every edited date 
         });
         expect({ about, places }).toEqual({ about, places: wanted });
     }
+});
+
+test('a date of several days without an edit of its own goes along by whole weeks, or its move is refused', () => {
+    let along = 0;
+    for (let seed = 0; seed < 200; seed++) {
+        const { about, rrule, old, opened, target, edited, datesOf, save } = drawAtRandom(seed, true);
+        const days = (Date.parse(target) - Date.parse(opened)) / DAY_MS;
+        const move = () => save(edited.filter((key) => key !== opened))?.get(null);
+        if (!rrule.includes('WEEKLY') || days % 7) {
+            expect(move, about).toThrow('This event repeats on fixed days.');
+            continue;
+        }
+        const edit = move();
+        if (edit?.kind !== 'patch' || !edit.patch.startTime) throw new Error(`Nothing moved: ${about}`);
+        const now = datesOf(edit.patch.rrule ?? rrule, edit.patch.startTime).map((date) => date.occurrenceDate);
+        expect({ about, now }).toEqual({ about, now: old.map((key) => later(key, days)) });
+        along++;
+    }
+    expect(along).toBeGreaterThan(0);
 });

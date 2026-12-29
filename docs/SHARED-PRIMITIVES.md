@@ -2317,6 +2317,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `previewCountLines` | `@workspace/lib/transfer` | packages/lib/src/core/transfer.ts |
 | `remainingLine` | `@workspace/lib/transfer` | packages/lib/src/core/transfer.ts |
 | `reportImportCounts` | `@workspace/lib/transfer` | packages/lib/src/core/transfer.ts |
+| `ACCESS_ROLE_LABELS` | `@workspace/lib/types` | packages/lib/src/types/drive-access.ts |
 | `aclGrants` | `@workspace/lib/types` | packages/lib/src/types/drive-access.ts |
 | `awayReplyState` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `CALENDAR_SHARE_PERMISSIONS` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |

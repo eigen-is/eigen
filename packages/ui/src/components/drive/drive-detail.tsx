@@ -1,4 +1,4 @@
-// The detail column of a Drive view, such as a folder or Recent: Share, Watch and a ⋮ with the item's whole menu in
+// The detail column of a Drive view, such as a folder or Recent: Watch, Share and a ⋮ with the item's whole menu in
 // its bar; the item's preview, name, Open and Download, its details, sharing and recent activity in its body. A
 // layout such as DriveLayout draws it beside the list and says how it closes. A visitor without a login, who may
 // not read who has access, gets no sharing section.
@@ -73,6 +73,7 @@ export function DriveDetail({ path, siblings, actions, onClose }: DriveDetailPro
 
     const bar = (
         <>
+            <WatchToggleButton ownerId={path.ownerId} mountId={path.mountId} pathId={isAnswered ? path.id : ''} />
             {share && (
                 <TooltipButton
                     icon={share.icon}
@@ -80,7 +81,6 @@ export function DriveDetail({ path, siblings, actions, onClose }: DriveDetailPro
                     onClick={() => actions.run(share.id, [path])}
                 />
             )}
-            <WatchToggleButton ownerId={path.ownerId} mountId={path.mountId} pathId={isAnswered ? path.id : ''} />
             <DropdownMenu>
                 <KebabTrigger />
                 <DropdownMenuContent className="w-48">

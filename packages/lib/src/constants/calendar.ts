@@ -2,6 +2,7 @@
 // long a new event starts and the label of each share permission.
 
 import type { CalendarShare } from '../types/calendar';
+import { ACCESS_ROLE_LABELS } from '../types/drive-access';
 
 // A whole `.ics`, shared FE/BE so a surface refuses an oversize file before uploading it.
 export const ICS_MAX_BYTES = 5 * 1024 * 1024;
@@ -23,9 +24,8 @@ export const MAX_RECURRENCE_COUNT = 3650;
 // The rarest date, a 29 February on a given weekday, comes back within 40 years, 2100 included.
 export const LONGEST_REPEAT_GAP_YEARS = 40;
 
-// In the order a person picks from. Editor and Viewer are the words Drive has for the same roles.
+// In the order a person picks from.
 export const CALENDAR_PERMISSION_LABELS: Record<CalendarShare['permission'], string> = {
-    write: 'Editor',
-    read: 'Viewer',
+    ...ACCESS_ROLE_LABELS,
     'free-busy': 'Free/busy',
 };

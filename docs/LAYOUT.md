@@ -31,7 +31,7 @@ A list whose items open a detail is `ListDetailLayout`, as on the contacts, admi
 
 Mail's page is a `ListDetailLayout` too, which `useMailDetail` opens and closes over `?mailId=` and `?mode=compose`. Its virtualized list scrolls itself inside the list's body, and its reader and composer fill the detail's body themselves (`fillDetail`), so the column neither scrolls nor pads them ([MAIL.md](MAIL.md#the-open-message-and-the-composer-share-one-detail-column)).
 
-Drive's `DriveLayout` draws its `DriveDetail` as a `detail` column beside the `flex` list, with Share, Watch and the item's ⋮ in the bar and Open under the name. Every Drive listing and the editor apps' file lists open and close it through `useDetailHistory` in `useDriveListRoute`, so an arrow key's next row replaces the entry like a click on another row, and a delete closes it only when the open item went. The detail draws the listing's own row until the item's own answer (`usePathInfo`) is there, so it never blanks between two rows. Each item gets a column of its own, keyed by its id, so it opens at its top and with its sharing list folded. A listing of many owners writes `?pid=&uid=&mid=` through `selectInSearch`; the folder page, whose URL names the owner and mount, writes `?pid=` alone.
+Drive's `DriveLayout` draws its `DriveDetail` as a `detail` column beside the `flex` list, with Watch, Share and the item's ⋮ in the bar and Open under the name. Every Drive listing and the editor apps' file lists open and close it through `useDetailHistory` in `useDriveListRoute`, so an arrow key's next row replaces the entry like a click on another row, and a delete closes it only when the open item went. The detail draws the listing's own row until the item's own answer (`usePathInfo`) is there, so it never blanks between two rows. Each item gets a column of its own, keyed by its id, so it opens at its top and with its sharing list folded. A listing of many owners writes `?pid=&uid=&mid=` through `selectInSearch`; the folder page, whose URL names the owner and mount, writes `?pid=` alone.
 
 ## A column's width is its role on the page
 
@@ -285,6 +285,8 @@ A properties panel has no Delete button. An object's Delete is its menu's last r
 ## An icon-only button is flat, a button with text has an edge
 
 **An icon-only button is `TooltipButton` as it comes: `ghost`, in the text color, a soft background on hover and its tooltip as its name.** The ⋮ of a bar or a row and the notification bell show theirs the same way, and a menu that closes gives its button the focus back without the tooltip, which would take the next Esc. It is 32px in toolbars, dialog footers and panel rows, and 28px in dense rows and properties panels. A select in a bar is as high as the buttons beside it, through its `size="sm"`, as a height class loses to the select's own. A row of bordered boxes competes with the one action that has a label, and the icon already says what it does.
+
+Watch stands just left of Share in every bar that has both, a document's and Drive's details, so the two are found in one place. In a document someone may only read, the eye takes the place of Share.
 
 A button with text keeps an edge, `outline`, or is filled when it is the main action, so Cancel, Save and Share with team still read as buttons beside flat icons.
 

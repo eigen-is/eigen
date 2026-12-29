@@ -9,6 +9,8 @@ import { waitUntil } from '@workspace/lib/test/wait-until';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_FOLDER } from '@workspace/lib/types/drive';
+import type { DriveAction } from '@workspace/lib/types/drive-actions';
+import { UserRoundPlus } from 'lucide-react';
 import { drivePath } from '../../drive-path';
 import { installHappyDom } from '../../happy-dom';
 import { renderInDocument } from '../../render-in-document';
@@ -101,7 +103,10 @@ mock.module('@workspace/lib/public', () => ({
 // The rest of the panel reads the server; only the details and the sharing are under test.
 mock.module(panelParts[0], () => ({ ...realParts[0], DrivePreview: () => null }));
 mock.module(panelParts[1], () => ({ ...realParts[1], RecentActivity: () => null }));
-mock.module(panelParts[2], () => ({ ...realParts[2], WatchToggleButton: () => null }));
+mock.module(panelParts[2], () => ({
+    ...realParts[2],
+    WatchToggleButton: () => createElement('button', { 'aria-label': 'Watch' }),
+}));
 mock.module(panelParts[3], () => ({
     ...realParts[3],
     useDriveFileActionRunner: () => ({ actions: [], run: () => {}, dialogs: null }),
@@ -143,6 +148,14 @@ const actions = {
     },
     onCreateEigenDoc: {},
     dialogs: null,
+};
+
+const share: DriveAction = {
+    id: 'share',
+    label: 'Share',
+    icon: UserRoundPlus,
+    group: 'collaborate',
+    applies: () => true,
 };
 
 async function location(path: DrivePath): Promise<Element> {
@@ -201,6 +214,17 @@ test('a visitor on a lone public file sees its owner, and nothing asks for the f
     session.user = { id: 'owner-1' };
 });
 
+test('the bell stands just left of Share in the bar, as in a document', async () => {
+    const withShare = { ...actions, actionsFor: () => [share] };
+    ({ unmount } = await renderInDocument(
+        createElement(DriveDetail, { path: plan, siblings: [plan], actions: withShare, onClose }),
+    ));
+    const names = [...document.querySelectorAll('button[aria-label]')].map((button) =>
+        button.getAttribute('aria-label'),
+    );
+    expect(names.slice(0, 4)).toEqual(['Watch', 'Share', 'More actions', 'Close']);
+});
+
 test('X and Esc close the panel', async () => {
     ({ unmount } = await renderInDocument(
         createElement(DriveDetail, { path: plan, siblings: [plan], actions, onClose }),
@@ -240,7 +264,7 @@ test('General access names the folder that opens the file', async () => {
     await openSharing(inPublic);
     await waitUntil(() => generalAccess() !== NOTHING, 'the folders above');
     expect(generalAccess()).toBe(
-        'General accessAnyone with the linkNo sign-in needed · (inherited from /Projects)Can view',
+        'General accessAnyone with the linkNo sign-in needed · (inherited from /Projects)Viewer',
     );
 });
 
