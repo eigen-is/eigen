@@ -16,7 +16,7 @@ Forgot password mails only the recovery address, never the login address. With h
 
 - **A recovery address is never an identity.** It is read only from the account, never looked up by address. So a share with that address is a share with a guest, and nobody learns that it belongs to an account.
 - **It has a table of its own**, `recovery_address` in `users3.db` (`userId`, `address`, `createdAt`). It stays out of `mail_address`, so `addressOwner` (`apps/api/src/lib/user/address-owner.ts`) never reads it.
-- **Codes and links work like the guest code** (`apps/api/src/lib/auth/guest-auth.ts`): stored hashed, used once, short-lived, wrong guesses counted. An account gets a few reset mails per hour, and an IP has a limit, as `checkOtpRateLimit` sets for guests.
+- **Codes and links are stored hashed**, used once and short-lived, and wrong guesses are counted, as for the guest code (`apps/api/src/lib/auth/guest-auth.ts`). An account gets a few reset mails per hour, and an IP has a limit, as `checkOtpRateLimit` sets for guests.
 - **The login address hears everything**: every add, change and removal of a recovery address, and every reset request.
 - **A new address works only after a day**, so a thief with an open session can't add one and use it at once.
 - **A reset keeps 2FA on.** The owner and admins can have a recovery address only with 2FA on, and the owner keeps `./eigen reset-password`.

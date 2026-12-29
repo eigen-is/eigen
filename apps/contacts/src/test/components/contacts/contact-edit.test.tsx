@@ -2,7 +2,7 @@
 // a contact with no name is pointed at, Save shows that it is busy, and leaving with a change asks. A new contact's
 // button says Create, an edited one's Save. A card a phone saved with an international address saves here too. In the
 // lists, Add puts the cursor in the new row, a row taken out leaves the others as typed, and a wrong address reads
-// under its own row until it is right. A name typed while a picture uploads stays once the picture is in.
+// under its own row until it is right. Labels that fail to load say so. A name typed while a picture uploads stays once the picture is in.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { emptyContact } from '@workspace/lib/constants/contact';
 import type { Contact, CreateContactInput } from '@workspace/lib/types/contact';
@@ -15,7 +15,8 @@ import type { ReactNode } from 'react';
 installHappyDom();
 
 const session = { user: { id: 'u1', email: 'me@test.eigen.is', name: 'Me' } };
-const labels = {
+const labels: { data: { id: string; name: string; color: string }[]; error: Error | null } = {
+    error: null,
     data: [
         { id: 'l1', name: 'Family', color: '#ff0000' },
         { id: 'l2', name: 'Work', color: '#00ff00' },
@@ -48,6 +49,7 @@ let unmount = async () => {};
 afterEach(async () => {
     await unmount();
     save.mockClear();
+    labels.error = null;
 });
 
 // The avatar uploads through the provider every app mounts around its routes.
@@ -181,6 +183,14 @@ test('a label picked from the list is added, and one the contact has can not be 
     expect(field('Labels').textContent).toBe('Add label');
     await act(async () => pressEnter(field('First name')));
     expect(save.mock.calls[0]?.[0].labels).toEqual(['l1', 'l2']);
+});
+
+test('labels that fail to load say so under the field', async () => {
+    labels.error = new Error('Server error (500)');
+    await open({});
+    expect([...document.querySelectorAll('[role="alert"]')].map((line) => line.textContent)).toEqual([
+        'Could not load labels.',
+    ]);
 });
 
 test('a name typed back after a sync stays when an upload from before it finishes', async () => {

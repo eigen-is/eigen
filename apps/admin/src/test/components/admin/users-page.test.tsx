@@ -1,5 +1,6 @@
 // A user's dialogs belong to that user: one left open while the page moves to another user, such as with the browser's
-// back, closes, so its confirm can't act on the user the page shows now.
+// back, closes, so its confirm can't act on the user the page shows now. A list that failed to load says so, and never
+// that the user a link names is gone.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -57,7 +58,7 @@ const ada = account('ada', 'Ada');
 const bob = account('bob', 'Bob');
 
 // The page on Ada, with Bob one entry back.
-async function renderPage() {
+async function renderPage(users: AdminUserRow[] | null = [ada, bob], error: Error | null = null, guests = false) {
     const root = router.createRootRoute({ component: router.Outlet });
     const page = router.createRoute({
         getParentRoute: () => root,
@@ -67,7 +68,7 @@ async function renderPage() {
         }),
         component: function UsersRoute() {
             const { userId } = page.useSearch();
-            return createElement(AdminUsersPage, { users: [ada, bob], isLoading: false, userId });
+            return createElement(AdminUsersPage, { users: users ?? undefined, error, userId, guests });
         },
     });
     const memory = router.createRouter({
@@ -86,6 +87,15 @@ const dialog = () => document.querySelector('[role="dialog"]');
 
 const button = (container: HTMLElement, label: string) =>
     [...container.querySelectorAll('button')].find((b) => b.textContent === label);
+
+test.each([
+    { what: 'users', guests: false, wrong: 'User not found' },
+    { what: 'guests', guests: true, wrong: 'Guest not found' },
+])('$what that fail to load say so with the reason, not "$wrong"', async ({ what, guests, wrong }) => {
+    const { container } = await renderPage(null, new Error('Server error (500)'), guests);
+    expect(container.textContent).toContain(`Could not load ${what}. Server error (500)`);
+    expect(container.textContent).not.toContain(wrong);
+});
 
 test("a user's dialog closes when the page goes back to another user", async () => {
     // Remove 2FA and Allow SSO sit in the form Edit opens.

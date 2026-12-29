@@ -14,7 +14,6 @@ const route = () => {
     const path = drivePath({ id: pathId, name: 'Board', type: 'stickies', mimeType: DRIVE_MIME_STICKIES });
     return {
         docInfo: { canRead: true, canWrite: true, path, folderContents: null },
-        isError: false,
         error: null,
         refetch: () => {},
         path,

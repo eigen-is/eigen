@@ -26,7 +26,8 @@
 #     prints when other users share the install folder's group, and the mode of a step's log;
 #   - what status passes the CLI about backups/, what restores kept aside, the files of an unfinished update, the
 #     newest build of main, and its folder;
-#   - the installer script apps/index/public/install on this host, as a file and on stdin, for setup and restore.
+#   - the installer script apps/index/public/install on this host, as a file and on stdin, for setup and restore, and
+#     typed at a terminal on Debian.
 #
 # Usage:  ./docker/test-launcher.sh, or LAUNCHER_SHELLS=dash ./docker/test-launcher.sh for some of the shells (dash,
 #         busybox, host), as each CI job runs one.
@@ -1834,7 +1835,8 @@ $(image_key "$name")=ghcr.io/eigen-is/eigen/$name@sha256:bbb"
     fi
 done
 
-# The installer under this host's /bin/sh; the launcher it hands over to runs under all three above.
+# The installer under this host's /bin/sh, and once under Debian's; the launcher it hands over to runs under all three
+# above.
 header "The installer"
 INSTALLER="$REPO_ROOT/apps/index/public/install"
 mkdir "$FIX/fresh" "$FIX/piped" "$FIX/taken" "$FIX/configured" "$FIX/mirror" "$FIX/empty" "$FIX/nodocker" "$FIX/page" \
@@ -1878,6 +1880,20 @@ installed fresh 'from a file'
 # A command that read stdin would eat the rest of the script.
 run_installer --stdin piped
 installed piped 'on stdin, as curl | sh runs it,'
+# Typed at a terminal, the pipe is a process group of its own, which curl has left when the launcher's first step turns
+# job control on and off. Debian's sh is dash, which ends when that group is gone.
+mkdir "$FIX/typed"
+: >"$FIX/calls.log"
+CODE=0
+OUT=$(docker run --rm -t --user "$(id -u):$(id -g)" -v "$FIX:$FIX" -v "$REPO_ROOT/eigen:$REPO_ROOT/eigen:ro" \
+    -v "$INSTALLER:/install:ro" -w "$FIX/typed" -e PATH="$FIX/bin:/usr/bin:/bin" -e STUB_LOG="$FIX/calls.log" \
+    -e STUB_DIGEST=ddd debian:bookworm-slim bash --norc -ic 'cat /install | sh' 2>&1) || CODE=$?
+CALLS=$(cat "$FIX/calls.log")
+if [ "$CODE" = 0 ] && [ "$(first_setup)" = "$FIRST_SETUP" ]; then
+    ok "the installer typed at a terminal as curl | sh runs ./eigen setup to its end"
+else
+    fail "the installer typed at a terminal: exit $CODE, '$OUT', calls: $(first_setup)"
+fi
 mkdir "$FIX/restored"
 : >"$FIX/calls.log"
 CODE=0

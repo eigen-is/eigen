@@ -3,6 +3,8 @@ import { rangeLabel } from '../../../state/modules/cell';
 import { consumePendingCopy, copySelection } from '../../../state/modules/clipboard';
 import { activeCell, normalizeSelection } from '../../../state/modules/selection';
 import { moveHighlightRange } from '../../../state/modules/selection-move';
+import type { Selection } from '../../../state/types';
+import { reader, workbookOf } from '../../book';
 import { copied } from '../factories/clipboard';
 import type { SheetsContext } from '../factories/context';
 import { contextFactory, loaded } from '../factories/context';
@@ -118,7 +120,7 @@ test('normalizeSelection writes into no selection: a changed one is a new object
     expect(moved[0]).toBe(normalized[0]);
 });
 
-test.each<[string, Parameters<typeof activeCell>[0], ReturnType<typeof activeCell>]>([
+test.each<[string, Selection[] | undefined, ReturnType<typeof activeCell>]>([
     ['no selection', undefined, null],
     ['no range', [], null],
     [
@@ -130,8 +132,14 @@ test.each<[string, Parameters<typeof activeCell>[0], ReturnType<typeof activeCel
         { row: 4, column: 2 },
     ],
     ["the last range's top-left cell, as it has no focus", [{ row: [2, 5], column: [1, 3] }], { row: 2, column: 1 }],
+    [
+        'a merge over the focus, its first cell',
+        [{ row: [6, 7], column: [0, 1], row_focus: 7, column_focus: 1 }],
+        { row: 6, column: 0 },
+    ],
 ])('the active cell of %s', (_name, selections, cell) => {
-    expect(activeCell(selections)).toEqual(cell);
+    const book = reader(workbookOf({ id: 's1', records: { merge: { m: { rect: [6, 0, 7, 1] } } } }));
+    expect(activeCell({ book, currentSheetId: 's1', selections })).toEqual(cell);
 });
 
 describe('state/modules/selection — shift and arrow', () => {

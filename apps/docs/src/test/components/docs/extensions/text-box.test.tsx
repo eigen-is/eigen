@@ -4,6 +4,7 @@
 // synced by hand stand in for two tabs.
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
+import { linkedDocs } from '@workspace/lib/test/linked-docs';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -19,7 +20,7 @@ const { CommentMark } = await import('../../../../components/docs/extensions/com
 const { TextBoxContext } = await import('../../../../components/docs/extensions/text-box');
 const { useOpenStory } = await import('../../../../components/docs/hooks/use-open-story');
 const { drawsStory } = await import('../../../../components/docs/extensions/story');
-const { linkedDocs, NO_MEDIA } = await import('../../../fixtures/doc-editor');
+const { NO_MEDIA } = await import('../../../fixtures/doc-editor');
 
 type TestEditor = InstanceType<typeof Editor>;
 type Target = Parameters<typeof docEditorOptions>[0]['target'];

@@ -26,6 +26,7 @@ import type { ChartSpec, ChartSpecChange, InlineChartData, StoredChartSpec } fro
 import { DialogFooter } from '@workspace/ui/components/dialog';
 import { FieldError } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
+import { isImeKey } from '@workspace/ui/hooks/is-ime-key';
 import { cn } from '@workspace/ui/lib/utils';
 import type { ClipboardEvent, KeyboardEvent, MouseEvent } from 'react';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
@@ -220,7 +221,7 @@ function EditableGrid({ spec, onSave }: { spec: InlineChartSpec; onSave: (change
     const startEditing = (cell: CellRef) => setEditing({ mode: 'in-place', text: cellText(grid, cell) });
 
     const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-        if (e.nativeEvent.isComposing) return;
+        if (isImeKey(e.nativeEvent)) return;
         const arrow = ARROWS[e.key];
         if (editing) {
             if (e.key === 'Escape') {

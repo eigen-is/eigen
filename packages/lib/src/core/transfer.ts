@@ -3,7 +3,7 @@
 
 import { toast } from 'sonner';
 import type { ImportCountsResult } from '../types/transfer';
-import { appErrorFrom } from './api-error';
+import { appErrorFrom, fetchServer } from './api-error';
 
 // What a file's unreadable members are called, spelled once for the import toast and for the counted
 // line a quick look of the same file ends on.
@@ -27,7 +27,7 @@ export function previewCountLines(remaining: number, dropped: number, noun: stri
 
 // The raw body every import route reads: one stream of the file's own bytes, never multipart.
 export async function postImportBytes<R>(url: string, contentType: string, file: Blob): Promise<R> {
-    const response = await fetch(url, {
+    const response = await fetchServer(url, {
         method: 'POST',
         headers: { 'content-type': contentType },
         body: file,
@@ -40,7 +40,7 @@ export async function postImportBytes<R>(url: string, contentType: string, file:
 // A file with no Drive path behind it (a mail part, a chat attachment): the browser carries the bytes
 // from the download URL to the import route.
 export async function fetchImportBlob(url: string): Promise<Blob> {
-    const response = await fetch(url, { credentials: 'include' });
+    const response = await fetchServer(url, { credentials: 'include' });
     if (!response.ok) throw await appErrorFrom(response);
     return await response.blob();
 }

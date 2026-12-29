@@ -7,7 +7,7 @@ tags: [mail, getting-started, email, inbox]
 related: [mail/read-and-reply, mail/compose-and-send, mail/team-mailbox, drive/get-started]
 crossSections: [getting-started]
 order: 10
-updated: 2026-12-21
+updated: 2026-12-29
 ---
 
 Mail is your email in Eigen. You read, write, and organize messages without leaving the browser.
@@ -52,8 +52,8 @@ The toolbar above the message has the actions you'll use most:
 
 - **Reply**, **Reply all**, and **Forward** to respond or pass the message on.
 - **Archive** to move it to the Archive.
-- **Report spam** to move it to Spam. In Spam, **Not spam** takes its place and moves the message back to the Inbox.
 - **Delete** to send it to the Trash.
+- **Report spam** to move it to Spam. In Spam, **Not spam** takes its place and moves the message back to the Inbox.
 
 The **More actions** menu (the **⋮** button) adds **Mark as unread**, **Move to folder**, **Download**, and **Print**.
 

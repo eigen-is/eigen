@@ -68,8 +68,8 @@ describe('Who hears a scoped write of a series', () => {
         return [...mails, ...pushes].toSorted();
     }
 
-    // Eight Mondays with a mailed guest and a member, and a guest of 1 February alone.
-    async function invited() {
+    // Mondays with a mailed guest and a member, and a guest of 1 February alone.
+    async function invited(rrule = 'FREQ=WEEKLY;BYDAY=MO;COUNT=8') {
         const harness = await makeCalendar();
         const member = (await makeCalendar()).instance.home.user;
         const o: Home = {
@@ -85,7 +85,7 @@ describe('Who hears a scoped write of a series', () => {
                 startTime: new Date('2027-01-04T09:00:00Z'),
                 endTime: new Date('2027-01-04T10:00:00Z'),
                 allDay: false,
-                rrule: 'FREQ=WEEKLY;BYDAY=MO;COUNT=8',
+                rrule,
                 timezone: TZ,
                 data: { attendees },
             },
@@ -136,6 +136,69 @@ describe('Who hears a scoped write of a series', () => {
                 'member REQUEST series old',
             ].toSorted(),
         );
+    });
+
+    test('all, moved two days: the guest of one date hears its old day cancelled and its new one', async () => {
+        const { old, update } = await invited();
+        const times = { startTime: new Date('2027-01-13T09:00:00Z'), endTime: new Date('2027-01-13T10:00:00Z') };
+        await update({ scope: 'all', occurrence: '2027-01-11', ...times });
+        expect(await heard(old)).toEqual(
+            [
+                `${DATE_GUEST} CANCEL 02-01 old`,
+                `${DATE_GUEST} REQUEST 02-03 old`,
+                `${SERIES_GUEST} REQUEST series old`,
+                'member REQUEST series old',
+            ].toSorted(),
+        );
+    });
+
+    test.each([
+        ['keeps', 'FREQ=WEEKLY;BYDAY=MO,WE;COUNT=16', []],
+        ['drops', 'FREQ=WEEKLY;BYDAY=TU;COUNT=8', [`${DATE_GUEST} CANCEL 02-01 old`]],
+    ])('all, with a rule that %s it: what the guest of one date hears', async (_, rrule, messages) => {
+        const { old, update } = await invited();
+        await update({ scope: 'all', occurrence: '2027-01-18', rrule });
+        expect((await heard(old)).filter((line) => line.startsWith(DATE_GUEST))).toEqual(messages);
+    });
+
+    test('all, every second week picked on a date moved by hand before: its own guest hears nothing', async () => {
+        const { old, update } = await invited();
+        const tuesday = { startTime: new Date('2027-02-02T09:00:00Z'), endTime: new Date('2027-02-02T10:00:00Z') };
+        await update({ scope: 'this', occurrence: '2027-02-01', ...tuesday });
+        await heard(old);
+        const rrule = 'FREQ=WEEKLY;INTERVAL=2;BYDAY=MO';
+        await update({ scope: 'all', occurrence: '2027-02-01', ...tuesday, rrule });
+        expect(await heard(old)).toEqual(
+            [`${SERIES_GUEST} REQUEST series old`, 'member REQUEST series old'].toSorted(),
+        );
+    });
+
+    test.each([
+        ['one nobody answered', []],
+        ['one a guest accepted', [{ ...guest(SERIES_GUEST), status: 'accepted' as const }]],
+    ])(
+        'all, set to a date with a guest of its own and its weekday, from %s: that guest hears nothing',
+        async (_, answers) => {
+            const { old, update } = await invited('FREQ=WEEKLY;BYDAY=MO,WE,FR;COUNT=16');
+            for (const answer of answers) {
+                await update({ scope: 'this', occurrence: '2027-01-29', data: { attendees: [answer] } });
+            }
+            await heard(old);
+            const monday = { startTime: new Date('2027-02-01T09:00:00Z'), endTime: new Date('2027-02-01T10:00:00Z') };
+            await update({ scope: 'all', occurrence: '2027-01-29', ...monday, rrule: 'FREQ=WEEKLY;BYDAY=MO' });
+            expect((await heard(old)).filter((line) => line.startsWith(DATE_GUEST))).toEqual([]);
+        },
+    );
+
+    test('all, an edited first date moved in a set of weekdays: the guests of the next date hear nothing', async () => {
+        const { old, attendees, update } = await invited('FREQ=WEEKLY;BYDAY=MO,WE;COUNT=12');
+        const next = { attendees: [...attendees, guest('extra@else.test')] };
+        await update({ scope: 'this', occurrence: '2027-01-04', title: 'First' });
+        await update({ scope: 'this', occurrence: '2027-01-06', data: next });
+        await heard(old);
+        const tuesday = { startTime: new Date('2027-01-05T09:00:00Z'), endTime: new Date('2027-01-05T10:00:00Z') };
+        await update({ scope: 'all', occurrence: '2027-01-04', ...tuesday });
+        expect(await heard(old)).toEqual([`${SERIES_GUEST} REQUEST 01-04 old`, 'member REQUEST 01-04 old'].toSorted());
     });
 
     test('all: a guest dropped from the opened date leaves the series', async () => {

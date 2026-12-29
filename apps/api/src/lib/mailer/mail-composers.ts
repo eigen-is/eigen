@@ -13,6 +13,7 @@ import {
     EMAIL_BORDER,
     EMAIL_LINK,
     EMAIL_MUTED,
+    EMAIL_RADIUS,
     EMAIL_TEXT,
     renderEigenEmail,
 } from './mail-template';
@@ -138,25 +139,26 @@ export function composeOtpEmail(
     // text/plain part; 'localhost' skips it, since binding a code to localhost is meaningless.
     domain: string,
 ): OutboundMail {
-    const subject = 'Your guest access code';
-    const intro = 'Use the code below to access your shared documents:';
-    const expiry = 'This code expires in 15 minutes. If you asked for more than one, only the newest works.';
+    const title = "Here's your sign-in code";
+    const intro = `Copy and paste the code below to sign in to ${orgName} and open what was shared with you.`;
+    const lifetime = 'The code works for 1 hour.';
+    const unasked = "Didn't ask for a code? You can ignore this mail.";
     const html = renderEigenEmail({
-        title: subject,
+        title,
+        // Spaced by CSS alone, so a copy holds only the letters.
         bodyHtml:
-            `<p style="font-size:14px;line-height:1.5">${intro}</p>` +
-            `<p style="font-family:ui-monospace,Menlo,monospace;font-size:28px;font-weight:600;letter-spacing:4px;margin:16px 0">${escapeHtml(code)}</p>` +
-            `<p style="font-size:13px;color:${EMAIL_MUTED}">${expiry}</p>`,
+            `<p style="font-size:14px;line-height:1.5">${escapeHtml(intro)}</p>` +
+            `<p style="font-family:ui-monospace,Menlo,monospace;font-size:28px;font-weight:600;letter-spacing:6px;text-align:center;border:1px solid ${EMAIL_BORDER};border-radius:${EMAIL_RADIUS};padding:16px;margin:16px 0">${escapeHtml(code)}</p>` +
+            `<p style="font-size:13px;color:${EMAIL_MUTED}">${lifetime}</p>` +
+            `<p style="font-size:13px;color:${EMAIL_MUTED}">${unasked}</p>`,
         footerLine: orgName,
     });
-    const lines = [`${intro} ${code}`, '', expiry];
-    if (domain !== 'localhost') {
-        lines.push('', `@${domain} #${code}`);
-    }
+    const paragraphs = [title, intro, code, lifetime, unasked];
+    if (domain !== 'localhost') paragraphs.push(`@${domain} #${code}`);
     return {
         to: [{ name: '', address: email }],
-        subject,
-        text: lines.join('\n'),
+        subject: `Your Eigen sign-in code is ${code}`,
+        text: paragraphs.join('\n\n'),
         html,
     };
 }

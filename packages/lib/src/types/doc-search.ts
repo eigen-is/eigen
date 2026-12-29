@@ -12,8 +12,7 @@ export type DocSearchOptions = {
 export type DocSearchMatch = {
     // MUST be self-describing — resolvable from the string alone (`${from}:${to}`,
     // `${sheetId}:${r}:${c}`, an object/card id), never via a cached last-search lookup:
-    // the palette calls search() then reveal(id) with no highlightAll in between,
-    // interleaved with an open bar session on the same controller.
+    // the palette calls search() on the controller an open bar session uses too.
     id: string;
     label: string; // the matched text or card title
     context?: string; // where it is: "To do" / "Sheet1 · B12" / "Slide 3"
@@ -30,7 +29,7 @@ export type DocSearchController = {
     // paints from its own installed prosemirror-search query, not from these ids) — the asymmetry
     // is intended.
     highlightAll(matches: DocSearchMatch[]): void;
-    // scroll-to + flash; MUST tolerate stale ids (validate/clamp/no-op, never throw). MUST NOT
+    // scroll-to, always after a highlightAll(); MUST tolerate stale ids (validate/clamp/no-op, never throw). MUST NOT
     // move focus while a bar session is open — that would break Enter/⌘G stepping (docs uses
     // setTextSelection; never chain .focus()). Reveal centers the match so the bar can't cover it.
     reveal(matchId: string): void;

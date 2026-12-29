@@ -640,6 +640,29 @@ describe('an eigensheets/3 text', () => {
         });
     });
 
+    // The words the fixture lacks, each as v0.5.2's own check of a cell read it.
+    test.each<[string, string, string, object]>([
+        ['equal', 'moreThanThe', 'whole', { condition: 'equal' }],
+        ['notEqualTo', 'moreThanThe', 'whole', { condition: 'notEqual' }],
+        ['lessThan', 'moreThanThe', 'whole', { condition: 'lessThan' }],
+        ['greaterOrEqualTo', 'moreThanThe', 'whole', { condition: 'greaterThanOrEqual' }],
+        ['earlierThan', 'noEarlierThan', 'date', { condition: 'lessThan' }],
+        ['laterThan', 'noEarlierThan', 'date', { condition: 'greaterThan' }],
+        ['noLaterThan', 'noEarlierThan', 'date', { condition: 'lessThanOrEqual' }],
+        ['exclude', 'include', 'text', { match: 'notContains' }],
+    ])('reads the condition word %s in place of %s', (word, held, id, read) => {
+        const main = fixtureWith(`"${held}"`, `"${word}"`)?.sheets[0];
+        expect(main?.records.validation?.[id]?.rule).toMatchObject(read);
+    });
+
+    test("keeps a highlight's fill beside its text color", () => {
+        const filled = fixtureWith('"cellColor": null', '"cellColor": "#ffc7ce"')?.sheets[0];
+        expect(filled?.records.conditionalFormat?.['high']).toHaveProperty('look', {
+            fc: '#9c0006',
+            bg: '#ffc7ce',
+        });
+    });
+
     test('opens with every link naming its sheet by id, and a link to a sheet that is gone left out, its value kept', () => {
         expect(decodeBook(FIXTURE)?.sheets[0].cells).toEqual([
             [
@@ -697,6 +720,10 @@ describe('an eigensheets/3 text', () => {
             [0, 5],
         ]);
         expect(bare?.[1]).toEqual([0, 5, 5]);
+    });
+
+    test('leaves out the link of a formula to a sheet that is gone, the formula and its result kept', () => {
+        expect(decodeBook(FIXTURE)?.sheets[1].cells[1]).toEqual([1, 0, [0, 6], [1, '#DIV/0!', 1], [0]]);
     });
 
     test('leaves out a link the cell guard refuses, its value kept', () => {

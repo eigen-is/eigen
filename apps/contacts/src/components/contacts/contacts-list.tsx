@@ -4,24 +4,24 @@
 // the sort and the menu.
 
 import { useAuth } from '@workspace/lib/auth';
-import { useContacts, useExportContacts } from '@workspace/lib/contacts';
+import { useExportContacts } from '@workspace/lib/contacts';
 import { usePublicConfig } from '@workspace/lib/public';
 import type { Contact } from '@workspace/lib/types/contact';
 import { contactAddress, contactFullName, contactPicture } from '@workspace/lib/types/contact';
 import type { Label } from '@workspace/lib/types/label';
 import { emailReference } from '@workspace/lib/types/owner';
 import { cleanAddress } from '@workspace/lib/validation';
-import { Button } from '@workspace/ui/components/button';
 import { EXPORTING_CONTACTS_TITLE } from '@workspace/ui/components/contacts';
 import { ProgressDialog } from '@workspace/ui/components/drive';
 import {
+    ChoiceMenuItems,
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@workspace/ui/components/dropdown-menu';
-import { EmptyState, ErrorState, LoadingState } from '@workspace/ui/components/layout/app';
-import { KebabTrigger, Toolbar } from '@workspace/ui/components/layout/toolbar';
+import { EmptyState } from '@workspace/ui/components/layout/app';
+import { KebabTrigger, Toolbar, TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { SearchBar } from '@workspace/ui/components/search-bar/search-bar';
 import { PersonList, UserItem } from '@workspace/ui/components/user';
 import { ArrowUpDown, Download, Upload } from 'lucide-react';
@@ -34,11 +34,19 @@ const byFirstName = (contact: Contact) => contact.firstName;
 const byLastName = (contact: Contact) => contact.lastName;
 const searchFieldsOf = (contact: Contact) => [contact.firstName, contact.lastName, ...contact.email.map(cleanAddress)];
 
+export type ContactSort = 'firstName' | 'lastName';
+
+const SORT_OPTIONS = [
+    { value: 'firstName', label: 'First name' },
+    { value: 'lastName', label: 'Last name' },
+] as const;
+
 type ContactsListToolbarProps = {
     searchQuery: string;
     onSearchChange: (query: string) => void;
-    // Without it there is no sort toggle: a team member has one display name.
-    onSortChange?: (sort: 'firstName' | 'lastName') => void;
+    sortBy: ContactSort;
+    // Without it there is no sort button: a team member has one display name.
+    onSortChange?: (sort: ContactSort) => void;
     // Without it there is no import or export menu: team members are not cards this book owns.
     onImportClick?: () => void;
 };
@@ -46,6 +54,7 @@ type ContactsListToolbarProps = {
 export function ContactsListToolbar({
     searchQuery,
     onSearchChange,
+    sortBy,
     onSortChange,
     onImportClick,
 }: ContactsListToolbarProps) {
@@ -62,13 +71,10 @@ export function ContactsListToolbar({
             {onSortChange && (
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0">
-                            <ArrowUpDown className="h-4 w-4" />
-                        </Button>
+                        <TooltipButton icon={ArrowUpDown} tooltipText="Sort by" />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => onSortChange('firstName')}>First name</DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => onSortChange('lastName')}>Last name</DropdownMenuItem>
+                        <ChoiceMenuItems value={sortBy} options={SORT_OPTIONS} onChange={onSortChange} />
                     </DropdownMenuContent>
                 </DropdownMenu>
             )}
@@ -91,10 +97,11 @@ export function ContactsListToolbar({
 }
 
 type ContactsListProps = {
+    contacts: readonly Contact[];
     filterType: string;
     filterId: string;
     searchQuery: string;
-    sortBy: 'firstName' | 'lastName';
+    sortBy: ContactSort;
     activeContactId?: string;
     labels: Label[];
     onEdit: (contact: Contact) => void;
@@ -104,6 +111,7 @@ type ContactsListProps = {
 };
 
 export function ContactsList({
+    contacts,
     filterType,
     filterId,
     searchQuery,
@@ -115,7 +123,6 @@ export function ContactsList({
     onToggleLabel,
     onRowClick,
 }: ContactsListProps) {
-    const { data: contacts = [], isLoading, error } = useContacts();
     const contactMenu = useContactMenu();
     const { user } = useAuth();
     const mailDomain = usePublicConfig().data?.mailDomain;
@@ -126,10 +133,6 @@ export function ContactsList({
         }
         return contacts;
     }, [contacts, filterType, filterId]);
-
-    if (error) {
-        return <ErrorState message="An error occurred while loading contacts." detail={error.message} />;
-    }
 
     return (
         <>
@@ -142,7 +145,7 @@ export function ContactsList({
                 getSearchFields={searchFieldsOf}
                 onRowClick={onRowClick}
                 dragType="contact"
-                emptyState={isLoading ? <LoadingState /> : <EmptyState message="No contacts found" />}
+                emptyState={<EmptyState message="No contacts found" />}
                 renderPerson={(contact) => {
                     const address = contactAddress(contact, mailDomain);
                     return (

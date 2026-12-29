@@ -1,6 +1,6 @@
 # Roadmap
 
-What we plan to build on the road to a trustworthy 1.0, most important first. What waits until after 1.0, or for a trigger, is in [ROADMAP-POST-1.md](ROADMAP-POST-1.md). Bugs and technical debt we know of but don't plan yet are in [KNOWN-ISSUES.md](KNOWN-ISSUES.md). Some apps keep a backlog of their own: [DRIVE-TODO.md](DRIVE-TODO.md), [DOCS-TODO.md](DOCS-TODO.md), [CANVAS-TODO.md](CANVAS-TODO.md) (Slides and Vector), [SHEETS-TODO.md](SHEETS-TODO.md) and [CHARTS-TODO.md](CHARTS-TODO.md).
+What we plan to build on the road to a trustworthy 1.0, most important first. [POLISH-AFTER-0.6.0.md](POLISH-AFTER-0.6.0.md) comes first. What waits until after 1.0, or for a trigger, is in [ROADMAP-POST-1.md](ROADMAP-POST-1.md). Bugs and technical debt we know of but don't plan yet are in [KNOWN-ISSUES.md](KNOWN-ISSUES.md). Some apps keep a backlog of their own: [DRIVE-TODO.md](DRIVE-TODO.md), [DOCS-TODO.md](DOCS-TODO.md), [CANVAS-TODO.md](CANVAS-TODO.md) (Slides and Vector), [SHEETS-TODO.md](SHEETS-TODO.md) and [CHARTS-TODO.md](CHARTS-TODO.md).
 
 **A row is one to three sentences**: what is missing, why it matters and what is already decided. A longer design goes into a proposal or the domain doc the row links. Only work we plan to build gets a row, and a bug only when it loses data, leaks access or can take the server down. When work ships, its row goes in the same commit. The longer notes that rows had before are in `git show 7ac610596a:docs/ROADMAP.md`.
 
@@ -14,7 +14,6 @@ The first readers of the public repository are self-hosters trying an install. N
 
 ### Nothing typed or uploaded gets lost
 
-- **The zombie media sweep can remove a peer's upload** (S–M): A tab removes every `pending:` placeholder still there after 60 s (`useZombieMediaSweep`), so a peer's slow upload disappears for everyone. In Docs, ⌘Z after an upload slower than half a second also brings the placeholder back, over an image inserted or pasted from another document, or in place of the old picture after Replace image, and the next tab that opens the doc then deletes the figure. The fix (owner): Docs, Slides and Vector store the final file name at once, as Sheets does, and the sweep goes.
 - **E2E multi-user collab test suite** ([proposal](proposals/PROPOSAL_E2E_COLLAB_TESTING.md)) (M): Playwright with several clients at once, in CI. Phase 1 is four Docs tests. Add a test for two people who split the same paragraph at once ([DOCS.md](DOCS.md#two-people-who-split-one-paragraph-at-once-double-its-end)).
 
 ### Polish for the first visitors
@@ -22,7 +21,7 @@ The first readers of the public repository are self-hosters trying an install. N
 The help-center row goes last, so its articles cover what the rows before it built.
 
 - **Download a document and upload it again** ([proposal](proposals/PROPOSAL_PORTABLE_DOCUMENTS.md)) (M, freezes each type's stored shape): One zip per document with its content, media and comments. `streamZip` (`apps/api/src/lib/core/zip.ts`) writes the zip and `openStorageFile` (`apps/api/src/lib/storage/deadline.ts`) reads the media, as they do for a folder's download ([STORAGE.md](STORAGE.md#a-streamed-zip-compresses-nothing-and-avoids-what-older-readers-refuse)). No release offers the download before the upload works.
-- **Help center: article gaps** ([HELP-CENTER.md](HELP-CENTER.md)) (S): Missing are the shortcuts of Docs, Sheets and Drive, Docs' import from another doc, a guide to working together, and links from the apps to the right article.
+- **Help center: article gaps** ([HELP-CENTER.md](HELP-CENTER.md)) (S): Missing are the shortcuts of Docs, Sheets and Drive, a guide to working together, and links from the apps to the right article.
 
 ## P0: Data-trust foundation for 1.0
 
@@ -33,7 +32,7 @@ The help-center row goes last, so its articles cover what the rows before it bui
 Includes the bugs that lose data, leak access or can take the server down.
 
 - **A per-home restore cut off by a crash can leave the home empty** (S, a small design): When the disk can't read the note such a restore leaves, the next start deletes it and the home's folder stays empty, while the data sits in the `.pre-restore-` copy beside it (`readRestoringMarker` and `putHomeBack` in `apps/api/src/lib/backup/recovery.ts`). Reproduced with a permission error. Only the note names the owner, so keeping it needs a way to block that home until it can be read.
-- **An address change at the login system can still leave a leaver's account active** (S–M, maybe a stored SCIM link, a *migration*): SCIM deactivates the wrong account, or none, in three cases, each reproduced on Eigen's side: the company moves to a new domain and the old one is no longer proven, so every PUT for its accounts answers 403, disables included; the address changes after the first SSO sign-in but before SCIM first linked the person; and someone who signed in moves to another proven domain (`replaceScimUser` in `apps/api/src/lib/user/scim.ts`). A 404 where the new address is one SSO takes may cover the first, and matching SCIM's `externalId` to the SSO `sub` the other two; the owner picks the design ([SSO.md](SSO.md#scim-finds-a-person-by-address-and-that-has-limits)).
+- **A domain that is no longer proven can leave a leaver's account active** (S): When a company moves to a new domain and its old provider goes, SCIM answers 403 to every PUT for an account on the old domain, a disable included, so an admin deactivates its leavers by hand (`scimMember` in `apps/api/src/lib/user/scim.ts`). A 404 where the new address is one SSO takes would make the login system find the person's new account, but it would forget the old one.
 - **Mail that lives at an existing provider** ([proposal](proposals/PROPOSAL_EXTERNAL_MAIL_PROVIDER.md), [#32](https://github.com/eigen-is/eigen/issues/32)) (L): Eigen's Mail reads a mailbox at another provider over IMAP and sends through it, so trying Eigen doesn't mean moving your MX. The owner wants it before 1.0, and Microsoft and Google sign-in ([SSO.md](SSO.md#what-we-could-add-next)) comes first. Open: providers that only take a password, such as a mail server of one's own, which [#81](https://github.com/eigen-is/eigen/issues/81) asks for. They need a safe place for each person's mail password.
 - **A view-and-comment role** (M, stored sharing format): Commenting needs write access, so nobody can comment without being able to edit. A Commenter level between Viewer and Editor, as Google has, after a short design of what a folder passes down.
 - **CSV import and export in Sheets** (S–M): A `.csv` only previews as text. Import into a new sheet or the current tab, and export the current tab.
@@ -51,6 +50,7 @@ Includes the bugs that lose data, leak access or can take the server down.
 
 An admin can see and enforce how people sign in. The rows are in build order.
 
+- **A login system without a domain, and Connect instead of "Allow SSO"** ([proposal](proposals/PROPOSAL_SIGN_IN.md), [#81](https://github.com/eigen-is/eigen/issues/81)) (S, then M, perhaps a route): Everyone the login system lets in becomes a member, whatever their address. Then a member, an admin or the owner connects their own account to it by typing its password once, which ends the DNS record and member domains. The proposal has five questions the owner answers first. Planned right after 0.6.0 (owner, 29 December 2026).
 - **A password-length setting and a forced change at next sign-in** (S–M, migration): Today the only rule is a fixed minimum length. Regular password expiry stays out on purpose, since people then choose weaker passwords.
 - **Passkeys and hardware security keys** (M, package, migration): First a key as a second factor, then a setting that requires one for chosen users, through better-auth's passkey plugin.
 - **A recovery address, and forgot password through it** ([proposal](proposals/PROPOSAL_RECOVERY_ADDRESS.md)) (M, migration, routes): Today only an admin or `./eigen reset-password` can help someone who forgot their password. Forgot password mails a link to an outside address the person confirmed before.
@@ -66,7 +66,7 @@ The mail basics people expect on day one.
 - **Forwarding** (M, [#76](https://github.com/eigen-is/eigen/issues/76)): A check in the API's delivery, as the away reply runs, with no Sieve. What is still open is in the issue.
 - **Filters** ([proposal](proposals/PROPOSAL_MAIL_FILTERS.md), [#77](https://github.com/eigen-is/eigen/issues/77)) (L): A filter made from a message moves mail like it to a folder at delivery, with no Sieve. Filters by mailing list come after that and need a route.
 - **Conversation view** (M, migration): Group the list by thread and read the whole thread in the reader.
-- **Aliases for a person** ([proposal](proposals/PROPOSAL_MAIL_ALIASES.md), [#35](https://github.com/eigen-is/eigen/issues/35)) (M, route): A team's aliases are built, and a team mailbox writes from them. Next an admin gives a person aliases too, which needs a route and an invitation to an alias reaching that person's calendar.
+- **Aliases for a person** ([proposal](proposals/PROPOSAL_MAIL_ALIASES.md), [#35](https://github.com/eigen-is/eigen/issues/35)) (M, route): An admin gives a person aliases, as a team has. It needs a route, and an invitation to an alias must reach that person's calendar.
 
 ### Admin pack
 
@@ -135,4 +135,3 @@ Calendar does what people do in Google Calendar every day.
 - **Big forms open full screen on a phone** ([FORMS.md](FORMS.md#on-a-phone-a-form-keeps-its-desktop-shell)) (M): New event is a small box over the page now. A long page's Save stays in view.
 - **Dialog cleanup rounds 3 and 4** ([LAYOUT.md](LAYOUT.md#a-dialog-is-wide-unless-it-is-small-and-has-nothing-to-type-in)) (M): One pattern each for confirm texts, pickers, people lists and popovers. Each item needs the owner's go, with screenshots.
 - **Command palette v2** ([proposal](proposals/PROPOSAL_COMMAND_PALETTE.md)) (M): Actions on a result, scopes for events and chats, and paste or drop into the palette.
-- **The owner's text for the About pages** ([HELP-CENTER.md](HELP-CENTER.md#the-about-pages)) (M): The twelve pages are first drafts. The Sheets page's engine section comes back once the formula engine's step 1b ships, by reverting `docs(index): Sheets speed section waits for the engine`.

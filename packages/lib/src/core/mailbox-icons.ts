@@ -1,3 +1,6 @@
+// The one icon of each mailbox, such as Spam's, for the sidebar's folder and for a button that moves mail there, such as
+// Report spam. It is apart from the mailbox constants, which the server reads too and must stay free of React.
+
 import type { StandardMailbox } from '@workspace/lib/constants/mailboxes';
 import {
     MAILBOX_ARCHIVE,
@@ -8,16 +11,14 @@ import {
     MAILBOX_TRASH,
 } from '@workspace/lib/constants/mailboxes';
 import type { LucideIcon } from 'lucide-react';
-import { AlertOctagon, Archive, File, Folder, Inbox, Send, Trash2 } from 'lucide-react';
+import { Archive, ArchiveX, File, Folder, Inbox, Send, Trash2 } from 'lucide-react';
 
-// Sibling-of-SPECIAL_MAILBOXES icon registry. Kept out of constants/mailboxes.ts so that module stays
-// React-free on the BE side. Single source for the lucide icon of each special mailbox.
 export const MAILBOX_ICONS: Record<StandardMailbox, LucideIcon> = {
     [MAILBOX_INBOX]: Inbox,
     [MAILBOX_SENT]: Send,
     [MAILBOX_DRAFTS]: File,
     [MAILBOX_TRASH]: Trash2,
-    [MAILBOX_JUNK]: AlertOctagon,
+    [MAILBOX_JUNK]: ArchiveX,
     [MAILBOX_ARCHIVE]: Archive,
 };
 

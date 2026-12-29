@@ -289,7 +289,7 @@ const click = (target: Element | null | undefined) =>
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
 
 const contactField = () => {
-    const input = dialog()?.querySelector<HTMLInputElement>('input[placeholder="Enter email addresses"]');
+    const input = dialog()?.querySelector<HTMLInputElement>('input[placeholder="Add people by name or email…"]');
     if (!input) throw new Error('the dialog has no contact field');
     return input;
 };
@@ -879,7 +879,7 @@ test('General access offers three choices, and the signed-in one lets people vie
     expect(await generalAccessChoices()).toEqual([RESTRICTED, SIGNED_IN, ANYONE]);
     await chooseGeneralAccess(SIGNED_IN);
     expect(generalAccess().textContent).toBe(SIGNED_IN);
-    await chooseRole('Can edit');
+    await chooseRole('Editor');
     await click(button('Save'));
     await settle();
     expect(updateACL.mock.calls).toEqual([
@@ -895,9 +895,8 @@ test('Anyone with the link waits for Save, with the line under it and no role be
 
     await chooseGeneralAccess(ANYONE);
     expect(updateACL).not.toHaveBeenCalled();
-    expect(dialog()?.textContent).toContain(PUBLIC_LINK_NOTE);
     expect(triggers().map((trigger) => trigger.textContent)).toEqual(['Editor', 'Viewer', ANYONE]);
-    expect(dialog()?.textContent).not.toContain('Can view');
+    expect(generalAccessText()).toBe(`${ANYONE}${PUBLIC_LINK_NOTE} · Add expiry`);
 
     await click(button('Save'));
     await settle();
@@ -1070,7 +1069,7 @@ test('a viewer who may only look sees the list and Close alone', async () => {
     isGuest = true;
     await open();
     expect(dialog()?.textContent).toContain('You can view who has access.');
-    expect(dialog()?.querySelector('input[placeholder="Enter email addresses"]')).toBeNull();
+    expect(dialog()?.querySelector('input[placeholder="Add people by name or email…"]')).toBeNull();
     expect(footerButtons().map((b) => b.textContent)).toEqual(['Close']);
 
     // Four people collapse the list under a header the keyboard opens.
@@ -1090,7 +1089,7 @@ test('the owner of an item in the trash sees the list and Close alone', async ()
     sharedPath = { ...notes, trashedAt: new Date('2026-09-21T09:00:00Z') };
     await open();
     expect(dialog()?.textContent).toContain('You can view who has access.');
-    expect(dialog()?.querySelector('input[placeholder="Enter email addresses"]')).toBeNull();
+    expect(dialog()?.querySelector('input[placeholder="Add people by name or email…"]')).toBeNull();
     expect(footerButtons().map((b) => b.textContent)).toEqual(['Close']);
 });
 
@@ -1101,7 +1100,7 @@ test('a member who may not write sees the list, a line that says so and Close al
     await open();
     expect(dialog()?.textContent).toContain('You can view who has access.');
     expect(dialog()?.textContent).not.toContain('Sharing is restricted by the owner.');
-    expect(dialog()?.querySelector('input[placeholder="Enter email addresses"]')).toBeNull();
+    expect(dialog()?.querySelector('input[placeholder="Add people by name or email…"]')).toBeNull();
     expect(footerButtons().map((b) => b.textContent)).toEqual(['Close']);
 });
 
@@ -1109,7 +1108,7 @@ test('an editor edits the list, unless the owner restricted sharing', async () =
     isEffectiveOwner = false;
     sharedPath = sharedNotes(MY_EDITOR_ENTRY);
     await open();
-    expect(dialog()?.querySelector('input[placeholder="Enter email addresses"]')).not.toBeNull();
+    expect(dialog()?.querySelector('input[placeholder="Add people by name or email…"]')).not.toBeNull();
     expect(footerButtons().map((b) => b.textContent)).toEqual(['Cancel', 'Save']);
     await unmount();
 
@@ -1127,7 +1126,7 @@ test('someone who edits only through the signed-in link, by-name viewer or not, 
         await open();
         await settle();
         expect(dialog()?.textContent).toContain('You can view who has access.');
-        expect(dialog()?.querySelector('input[placeholder="Enter email addresses"]')).toBeNull();
+        expect(dialog()?.querySelector('input[placeholder="Add people by name or email…"]')).toBeNull();
         expect(footerButtons().map((b) => b.textContent)).toEqual(['Close']);
         await unmount();
     }
@@ -1151,7 +1150,7 @@ test('an editor by name, through a team or through a folder above edits the list
         breadcrumb = [...chain];
         await open();
         await settle();
-        expect(dialog()?.querySelector('input[placeholder="Enter email addresses"]')).not.toBeNull();
+        expect(dialog()?.querySelector('input[placeholder="Add people by name or email…"]')).not.toBeNull();
         expect(button('Save')).toBeDefined();
         await unmount();
     }
@@ -1162,19 +1161,19 @@ test('an open link reads the same to whoever opens Share, with the role it gives
     sharedPath = { ...notes, visibility: 'public-read' };
     await open();
     expect(generalAccess().textContent).toBe(SIGNED_IN);
-    expect(dialog()?.textContent).toContain('Can view');
+    expect(field('Link permission').textContent).toBe('Viewer');
     await unmount();
 
     isGuest = true;
     sharedPath = { ...notes, visibility: 'public-write' };
     await open();
-    expect(dialog()?.textContent).toContain(`${SIGNED_IN}They sign in to open itCan edit`);
+    expect(dialog()?.textContent).toContain(`${SIGNED_IN}They sign in to open itEditor`);
     expect(dialog()?.textContent).not.toContain('authenticated');
     await unmount();
 
     sharedPath = { ...notes, visibility: 'link' };
     await open();
-    expect(dialog()?.textContent).toContain(`${ANYONE}No sign-in neededCan view`);
+    expect(dialog()?.textContent).toContain(`${ANYONE}No sign-in neededViewer`);
     expect(dialog()?.textContent).not.toContain(PUBLIC_LINK_NOTE);
 });
 
@@ -1372,7 +1371,7 @@ test('a role switch keeps the date just picked, and another access starts withou
     await click(dayButton('2027-03-30'));
     await click(popoverButton('Done'));
     await settle();
-    await chooseRole('Can edit');
+    await chooseRole('Editor');
     expect(lastDay()).toBe('Access expires 30 Mar 2027');
     await click(button('Save'));
     await settle();
@@ -1396,7 +1395,7 @@ test('a role switch follows the date another sharer sets, and sends it', async (
     setSystemTime(TODAY);
     sharedPath = { ...notes, visibility: 'public-read' };
     await openOnRoute();
-    await chooseRole('Can edit');
+    await chooseRole('Editor');
     const end = endAfter(2027, 2, 31);
     await savedElsewhere({ visibilityExpiresAt: end });
     expect(lastDay()).toBe('Access expires 31 Mar 2027');
@@ -1410,7 +1409,7 @@ test('a role switch follows the date another sharer sets, and sends it', async (
 test('a role switch never reopens an access another sharer closed, nor carries over to another access', async () => {
     sharedPath = { ...notes, visibility: 'public-read' };
     await openOnRoute();
-    await chooseRole('Can edit');
+    await chooseRole('Editor');
     await savedElsewhere({ visibility: 'private' });
     expect(generalAccess().textContent).toBe(RESTRICTED);
     expect(isChanged()).toBe(false);
@@ -1424,12 +1423,12 @@ test('a role switch never reopens an access another sharer closed, nor carries o
 
     sharedPath = { ...notes, visibility: 'public-read' };
     await openOnRoute();
-    await chooseRole('Can edit');
+    await chooseRole('Editor');
     await savedElsewhere({ visibility: 'link' });
     await chooseGeneralAccess(RESTRICTED);
     await chooseGeneralAccess(ANYONE);
     await savedElsewhere({ visibility: 'public-read' });
-    expect(field('Link permission').textContent).toBe('Can view');
+    expect(field('Link permission').textContent).toBe('Viewer');
     expect(isChanged()).toBe(false);
 });
 
@@ -1437,7 +1436,7 @@ test('a general access put back as it was is no change, and follows another shar
     setSystemTime(TODAY);
     sharedPath = { ...notes, visibility: 'public-read', visibilityExpiresAt: endAfter(2027, 0, 20) };
     await openOnRoute();
-    await chooseRole('Can edit');
+    await chooseRole('Editor');
     await click(endTrigger());
     await click(dayButton('2027-01-22'));
     await click(dayButton('2027-01-20'));
@@ -1447,10 +1446,10 @@ test('a general access put back as it was is no change, and follows another shar
     expect(isChanged()).toBe(true);
     await savedElsewhere({ visibilityExpiresAt: endAfter(2027, 2, 31) });
     expect(lastDay()).toBe('Access expires 31 Mar 2027');
-    await chooseRole('Can view');
+    await chooseRole('Viewer');
     expect(isChanged()).toBe(false);
     await savedElsewhere({ visibility: 'public-write' });
-    expect(field('Link permission').textContent).toBe('Can edit');
+    expect(field('Link permission').textContent).toBe('Editor');
 
     await savedElsewhere({ visibility: 'link', visibilityExpiresAt: null });
     await chooseGeneralAccess(RESTRICTED);
@@ -1466,7 +1465,7 @@ test('back on the choice the item has, its role and its date come back with it',
     await openOnRoute();
     await chooseGeneralAccess(ANYONE);
     await chooseGeneralAccess(SIGNED_IN);
-    expect(field('Link permission').textContent).toBe('Can edit');
+    expect(field('Link permission').textContent).toBe('Editor');
     expect(lastDay()).toBe('Access expires 20 Jan 2027');
     expect(isChanged()).toBe(false);
 });
@@ -1515,7 +1514,7 @@ test('someone who may only look sees when the access ends, with nothing to chang
     isGuest = true;
     sharedPath = { ...notes, visibility: 'link', visibilityExpiresAt: endAfter(2027, 0, 20) };
     await open();
-    expect(dialog()?.textContent).toContain(`${ANYONE}No sign-in needed · Access expires 20 Jan 2027Can view`);
+    expect(dialog()?.textContent).toContain(`${ANYONE}No sign-in needed · Access expires 20 Jan 2027Viewer`);
     expect(endTrigger()).toBeUndefined();
     await unmount();
 
@@ -1546,7 +1545,7 @@ test('an item only its folder opens shows the access the folder gives, and the m
     breadcrumb = [projects];
     await open();
     expect(generalAccess().textContent).toBe(ANYONE);
-    expect(generalAccessText()).toBe(`${ANYONE}No sign-in needed · (inherited from /Projects)Can view`);
+    expect(generalAccessText()).toBe(`${ANYONE}No sign-in needed · (inherited from /Projects)Viewer`);
     expect(await generalAccessChoices(INHERITED)).toEqual([INHERITED, SIGNED_IN, ANYONE]);
 });
 
@@ -1555,7 +1554,7 @@ test('an inherited access shows the role it gives and the day it ends', async ()
     breadcrumb = [{ ...shared, visibilityExpiresAt: endAfter(2027, 0, 20) }];
     await open();
     expect(generalAccessText()).toBe(
-        `${SIGNED_IN}They sign in to open it · (inherited from /B) · Access expires 20 Jan 2027Can edit`,
+        `${SIGNED_IN}They sign in to open it · (inherited from /B) · Access expires 20 Jan 2027Editor`,
     );
     expect(endTrigger()).toBeUndefined();
 });
@@ -1565,8 +1564,8 @@ test('a second folder that opens the item for something else has a row under the
     breadcrumb = [{ ...shared, visibilityExpiresAt: endAfter(2027, 0, 20) }, projects];
     await open();
     expect(generalAccessText()).toBe(
-        `${ANYONE}No sign-in needed · (inherited from /Projects)Can view` +
-            `${SIGNED_IN}They sign in to open it · (inherited from /B) · Access expires 20 Jan 2027Can edit`,
+        `${ANYONE}No sign-in needed · (inherited from /Projects)Viewer` +
+            `${SIGNED_IN}They sign in to open it · (inherited from /B) · Access expires 20 Jan 2027Editor`,
     );
 });
 
@@ -1576,9 +1575,9 @@ test('an item with an access of its own keeps it, with a row for what each folde
     await open();
     expect(generalAccess().textContent).toBe(SIGNED_IN);
     expect(generalAccessText()).toBe(
-        `${SIGNED_IN}They sign in to open it · Add expiryCan view` +
-            `${ANYONE}No sign-in needed · (inherited from /Projects)Can view` +
-            `${SIGNED_IN}They sign in to open it · (inherited from /B)Can edit`,
+        `${SIGNED_IN}They sign in to open it · Add expiryViewer` +
+            `${ANYONE}No sign-in needed · (inherited from /Projects)Viewer` +
+            `${SIGNED_IN}They sign in to open it · (inherited from /B)Editor`,
     );
 });
 
@@ -1631,7 +1630,7 @@ test('while public links are off a stored link keeps its note, beside what a fol
     expect(generalAccess().textContent).toBe(ANYONE);
     expect(generalAccessText()).toContain(
         'Public links are turned off on this server, so this link opens nothing. · Add expiry' +
-            `${SIGNED_IN}They sign in to open it · (inherited from /B)Can view`,
+            `${SIGNED_IN}They sign in to open it · (inherited from /B)Viewer`,
     );
 });
 
@@ -1657,7 +1656,7 @@ async function openWithoutFolders() {
     ({ unmount } = await renderInDocument(createElement(QueryClientProvider, { client }, createElement(Harness))));
     await settle();
 }
-const FOLDERS_FAILED = "Couldn't load what the folders above give";
+const FOLDERS_FAILED = 'Could not load what the folders above give';
 
 test('a private item whose folders fail to load says so, and can still be opened to anyone', async () => {
     sharedPath = inFolder;
@@ -1704,13 +1703,13 @@ test.each<{ name: string; own?: DriveVisibility; above: DrivePath[]; links?: boo
     {
         name: "a folder's access",
         above: [{ ...projects, visibilityExpiresAt: endAfter(2027, 0, 20) }],
-        reads: `${ANYONE}No sign-in needed · (inherited from /Projects) · Access expires 20 Jan 2027Can view`,
+        reads: `${ANYONE}No sign-in needed · (inherited from /Projects) · Access expires 20 Jan 2027Viewer`,
     },
     {
         name: "its own and a folder's",
         own: 'link',
         above: [shared],
-        reads: `${ANYONE}No sign-in neededCan view${SIGNED_IN}They sign in to open it · (inherited from /B)Can edit`,
+        reads: `${ANYONE}No sign-in neededViewer${SIGNED_IN}They sign in to open it · (inherited from /B)Editor`,
     },
     {
         name: 'Restricted for an own link while public links are off',
@@ -1724,7 +1723,7 @@ test.each<{ name: string; own?: DriveVisibility; above: DrivePath[]; links?: boo
         own: 'link',
         above: [{ ...shared, visibility: 'public-read' }],
         links: false,
-        reads: `${SIGNED_IN}They sign in to open it · (inherited from /B)Can view`,
+        reads: `${SIGNED_IN}They sign in to open it · (inherited from /B)Viewer`,
     },
 ])('someone who may only look reads $name', async ({ own = 'private', above, links = true, reads }) => {
     isGuest = true;

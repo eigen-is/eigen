@@ -1,7 +1,8 @@
 // The writers of a sheet's floating images and charts and of its comment anchors, each one batch of `record` ops, such
 // as an insert, a move from the grips, a crop, a restack, a chart's spec or a card put on a cell. A new object takes a
-// new id and an index above every image and chart, and lands at the selected cell. The door writes records ahead, so
-// the edit shows, and a new object can be selected, before the worker answers.
+// new id and an index above every image and chart, and lands at the selected cell, an image at the one selected when the
+// person dropped or picked it. The door writes records ahead, so the edit shows, and a new object can be selected, before
+// the worker answers.
 
 import {
     CHART_DEFAULT_SIZE,
@@ -41,29 +42,44 @@ import type { FloatingRef } from '../modules/floating';
 import { changedCrop, imageCropDraft } from '../modules/floating';
 import { lineEdges } from '../modules/location';
 import { activeCell } from '../modules/selection';
+import { LOADING } from '../notices';
 import type { Apply } from '../session';
 import type { GlobalCache } from '../types';
 import { clipToUsedExtent } from '../utils';
 
 const BOX_FIELDS = ['x', 'y', 'width', 'height', 'angle'] as const;
 
-// An image whose upload has settled, at the size it goes in at.
+// An image in the document's media folder, or on its way there, at the size it goes in at.
 export type ImageInsert = Pick<
     EigenClipboardImageItem,
     'mediaName' | 'width' | 'height' | 'angle' | 'crop' | 'flipH' | 'flipV'
 >;
 
-// Images land on the selected cell, each scaled down whole to the largest side an object may have, in one batch. It
-// answers whether they landed, so the host can say an uploaded image did not.
-export function insertImages(ctx: Context, apply: Apply, images: readonly ImageInsert[]): boolean {
-    const sheet = ctx.book.sheet(ctx.currentSheetId);
+// Where an image goes in: a sheet and a corner in its pixels.
+export type ImagePlace = { sheetId: string; x: number; y: number };
+
+// The selected cell. The host asks at the drop or the pick, and the person may go elsewhere while it reads the image.
+export function imagePlace(ctx: Context): ImagePlace {
+    return { sheetId: ctx.currentSheetId, ...cellOrigin(ctx) };
+}
+
+// Images land in one batch, each scaled down whole to the largest side an object may have. It answers whether they
+// landed, so the host uploads none that did not.
+export function insertImages(
+    ctx: Context,
+    apply: Apply,
+    images: readonly ImageInsert[],
+    { sheetId, x, y }: ImagePlace,
+): boolean {
+    // The door refuses the insert without a word.
+    if (ctx.loading) ctx.warning = LOADING;
+    const sheet = ctx.book.sheet(sheetId);
     if (!sheet || images.length === 0) return false;
-    const origin = cellOrigin(ctx, sheet);
     const keys = keysAbove(sheet, images.length);
     return apply(
         images.map(({ mediaName, width, height, angle = 0, crop, flipH, flipV }, at) => {
             const scale = Math.min(1, CHART_MAX_SIDE / width, CHART_MAX_SIDE / height);
-            const box = sheetFloatingBox({ ...origin, width: width * scale, height: height * scale, angle });
+            const box = sheetFloatingBox({ x, y, width: width * scale, height: height * scale, angle });
             const set: ImageRecord = {
                 index: keys[at],
                 mediaName,
@@ -164,12 +180,24 @@ export function deleteFloatingObject(ctx: Context, apply: Apply, ref: FloatingRe
     }
 }
 
+// Every image of one file, on every sheet, for a file that never got to the media folder.
+export function deleteImages(ctx: Context, apply: Apply, mediaName: string): void {
+    const ops = ctx.book
+        .sheets()
+        .flatMap((sheet) =>
+            [...sheet.records('image')]
+                .filter(([, image]) => image.mediaName === mediaName)
+                .map(([id]) => floatingOp(sheet.id, { kind: 'image', id })),
+        );
+    if (ops.length > 0) apply(ops);
+}
+
 // Insert → Chart: a flat column chart of the selection or the table around a cell, placed below it at Google's size
 // and selected, with a seed of its own. A selection that holds no chart inserts nothing and says why.
 export function insertChart(ctx: Context, apply: Apply): void {
     const selection = ctx.selections?.at(-1);
     if (!selection) return;
-    const [{ row, column }] = clipToUsedExtent(ctx, [selection]);
+    const { row, column } = clipToUsedExtent(ctx, selection);
     const ref = currentRegion(
         { sheetId: ctx.currentSheetId, row: [row[0], row[1]], column: [column[0], column[1]] },
         ctx.book,
@@ -201,7 +229,7 @@ export function pasteCharts(
 ): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet || items.length === 0) return;
-    const origin = cellOrigin(ctx, sheet);
+    const origin = cellOrigin(ctx);
     const keys = keysAbove(sheet, items.length);
     const ops = items.map(({ parts, width, height, look }, at) => {
         const own = copied && isEqual(copied.inline, parts);
@@ -302,10 +330,9 @@ function keysAbove(sheet: Sheet, count: number): string[] {
 }
 
 // Where an inserted or pasted object lands: the top-left of the selected cell, or of its merge.
-function cellOrigin(ctx: Context, sheet: Sheet): { x: number; y: number } {
-    const { row, column } = activeCell(ctx.selections) ?? { row: 0, column: 0 };
-    const [top, left] = sheet.merge(row, column) ?? [row, column];
-    const [x] = lineEdges(left, ctx.visibledatacolumn);
-    const [y] = lineEdges(top, ctx.visibledatarow);
+function cellOrigin(ctx: Context): { x: number; y: number } {
+    const { row, column } = activeCell(ctx) ?? { row: 0, column: 0 };
+    const [x] = lineEdges(column, ctx.visibledatacolumn);
+    const [y] = lineEdges(row, ctx.visibledatarow);
     return { x, y };
 }

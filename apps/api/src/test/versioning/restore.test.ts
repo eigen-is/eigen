@@ -61,6 +61,9 @@ async function preRestoreVersion(containerId: string, saved: string): Promise<st
 // What an unclean shutdown leaves: the working copy in tmp/ holds the closed data.db's last edits, which its
 // stored object lacks.
 async function leaveCrashTemp(mount: Mount, dataDbId: string, stored: ArrayBuffer | null): Promise<void> {
+    // The close kicked a reindex, which opens data.db again, and the close after that would delete the temp made here.
+    await mount.reindexQueue?.drain();
+    await mount.closeDatabase(dataDbId, { skipFinalSnapshot: true });
     await Bun.write(mount.getTempPath(dataDbId), (await mount.readFile(dataDbId))!);
     const key = await mount.getStorageKey(dataDbId);
     if (stored) await mount.storage.write(key, stored);

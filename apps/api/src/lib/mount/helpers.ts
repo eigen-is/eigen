@@ -2,7 +2,6 @@
 // the errors of a paths write, and how a mount's settings, config and storage backend are built. Some of them
 // work on a mount that no Home has open, such as for a backup or for sizing a home from its files.
 
-import { Database } from 'bun:sqlite';
 import * as fs from 'node:fs';
 import type { MountConfig, MountSettings } from '@workspace/lib/types';
 import { mapStorageType } from '@workspace/lib/types/settings';
@@ -10,7 +9,7 @@ import type { SQL } from 'drizzle-orm';
 import { sql } from 'drizzle-orm';
 import { PATHS } from '../config/paths';
 import { getS3Config, getServerSettings } from '../config/server-settings';
-import { ApiError, isEnoent } from '../core';
+import { ApiError, isEnoent, sizeUnopenedDatabase } from '../core';
 import type { StorageBackend } from '../storage';
 import { LocalStorage, S3Storage } from '../storage';
 
@@ -78,20 +77,11 @@ export function isSqliteFile(filePath: string): boolean {
     }
 }
 
-// A drive's size read from the file, so a home is sized without opening it; a live Mount reads its folder sizes. The
-// open is read-write because a read-only open of a WAL database nobody holds fails for want of its -shm file.
+const FILE_BYTES = "SELECT COALESCE(SUM(size), 0) AS total FROM paths WHERE type = 'file'";
+
+// A drive's size read from the file, so a home is sized without opening it; a live Mount reads its folder sizes.
 export function readMountTotalSize(metadataPath: string): number {
-    if (!fs.existsSync(metadataPath)) return 0;
-    const db = new Database(metadataPath, { readwrite: true, create: false });
-    try {
-        db.run('PRAGMA busy_timeout = 5000;');
-        const row = db
-            .query<{ total: number }, []>("SELECT COALESCE(SUM(size), 0) AS total FROM paths WHERE type = 'file'")
-            .get();
-        return row?.total ?? 0;
-    } finally {
-        db.close();
-    }
+    return sizeUnopenedDatabase(metadataPath, (db) => db.query<{ total: number }, []>(FILE_BYTES).get()?.total ?? 0);
 }
 
 // A temp an unclean shutdown left holds the stored database and maybe unsynced writes, never a fraction of it, so one

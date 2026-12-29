@@ -4,7 +4,7 @@
 // nothing imported here may open a file on load. The swap, with Eigen stopped, then drops the staged uploads that
 // already reached their bucket.
 
-import { Database } from 'bun:sqlite';
+import type { Database } from 'bun:sqlite';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -12,6 +12,8 @@ import type { ServerArchiveManifest } from '@workspace/lib/types/backup';
 import { BACKUP_OWNER_ID, buildBackupStamp, isSafeFileName } from '@workspace/lib/validation';
 import { HOMES_DIRS, homeDirUnder, ORG_HOMES_DIR, PATHS, SERVER_DIR, SERVER_RUNTIME_FILES } from '../config/paths';
 import { ApiError } from '../core/errors';
+import { isGone } from '../core/local-filesystem';
+import { openDatabaseFile } from '../core/managed-database';
 import { errnoOf } from '../storage/deadline';
 import type { HashedArchiveMember } from './archive';
 import {
@@ -24,7 +26,7 @@ import {
 } from './archive';
 import { archivePaths, readMountPathRows } from './archive-layout';
 import { describeError } from './errors';
-import { materializeMount, mountIdsIn, movePath, openToCheck, redateTrash } from './materialize-mount';
+import { materializeMount, mountIdsIn, movePath, redateTrash } from './materialize-mount';
 import { ARCHIVE_HOME_DIR, buildServerFolderName, INSTALL_FOLDERS, SERVER_ARCHIVE_SERVER_MEMBER } from './paths';
 import { requireVerified, verifyFolder } from './verify';
 
@@ -187,7 +189,7 @@ function stagePendingUploads(mountDir: string, fromFiles: boolean): number {
     const dataDir = path.join(mountDir, PATHS.DRIVE.DATA_DIR);
     const stagingDir = path.join(mountDir, PATHS.DRIVE.STAGING_DIR);
     let missing = 0;
-    const db = new Database(path.join(mountDir, PATHS.DRIVE.METADATA_DB), { readwrite: true, create: false });
+    const db = openDatabaseFile(path.join(mountDir, PATHS.DRIVE.METADATA_DB));
     try {
         const rows = fromFiles ? readMountPathRows(db) : [];
         const archivePath = archivePaths(rows);
@@ -196,7 +198,7 @@ function stagePendingUploads(mountDir: string, fromFiles: boolean): number {
             const staged = path.join(stagingDir, stagingPath);
             const row = byKey.get(storageKey);
             const source = fromFiles ? row && path.join(dataDir, archivePath(row)) : staged;
-            if (!source || !fs.existsSync(source)) {
+            if (!source || isGone(source)) {
                 missing++;
                 continue;
             }
@@ -267,7 +269,7 @@ function readCopy<T>(file: string, read: (db: Database) => T): T {
             if (!found?.isFile()) throw new Error(`${file}${suffix} is not a plain file`);
             fs.copyFileSync(`${file}${suffix}`, `${copy}${suffix}`);
         }
-        const db = openToCheck(copy);
+        const db = openDatabaseFile(copy);
         try {
             return read(db);
         } finally {

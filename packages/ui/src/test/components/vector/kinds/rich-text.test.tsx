@@ -80,6 +80,12 @@ test('a press in the shape away from its text keeps the focus in the text', asyn
     expect([caret?.anchorNode?.textContent, caret?.anchorOffset, caret?.isCollapsed]).toEqual(['Label', 5, true]);
 });
 
+// The scene around it takes none, so without this a click in the text would reach the canvas.
+test('the editor takes the pointer', async () => {
+    const { box } = await render();
+    expect(box.classList.contains('pointer-events-auto')).toBe(true);
+});
+
 test('a press on the text itself is left to the editor, which places the caret there', async () => {
     const { text } = await render();
     expect(await press(text)).toBe(false);

@@ -7,7 +7,7 @@ import { collabApi, getCollabStateUrl } from '@workspace/lib/api';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { CollabDocumentInfo } from '@workspace/lib/types/collab';
 import * as Y from 'yjs';
-import { AppError, appErrorFrom } from '../../api-error';
+import { AppError, appErrorFrom, fetchServer } from '../../api-error';
 import { collabStateEpoch } from '../collab-state';
 import { collabKeys } from './keys';
 
@@ -62,7 +62,7 @@ export function useCollabStoredState(ownerId: string, mountId: string, pathId: s
         queryFn: doc
             ? async ({ client, queryKey }): Promise<CollabStoredState> => {
                   const held = client.getQueryData<CollabStoredState>(queryKey);
-                  const response = await fetch(getCollabStateUrl(ownerId, mountId, pathId), {
+                  const response = await fetchServer(getCollabStateUrl(ownerId, mountId, pathId), {
                       credentials: 'include',
                       headers: held ? { 'If-None-Match': held.etag } : {},
                   });

@@ -885,6 +885,8 @@ describe('Drive — /copy and /import-from-drive', () => {
                 const sourceHome = await getHome(writer.id);
                 const targetHome = await getHome(owner.id);
                 const { mount } = await sourceHome.drive.resolveFile(mountId, source.id);
+                // The search index reads the new file too, and must not be what moves the clock.
+                await mount.reindexQueue?.drain();
                 const read = mount.storage.read.bind(mount.storage);
                 let closingMidCopy: boolean[] | undefined;
                 // The copy reads the source between its checks and its write, which is where the clock jumps.

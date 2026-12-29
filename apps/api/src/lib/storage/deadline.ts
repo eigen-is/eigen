@@ -1,7 +1,7 @@
 // The limits Eigen puts on a storage request, which Bun's S3Client does not: a deadline on a metadata call, on a
-// body that stops delivering bytes and on a PUT, and a few retries of a read, a copy or a batch delete the provider
+// body that stops delivering bytes and on a PUT, and a few retries of a read, a copy or a delete the provider
 // shed. The storage backends and a mount's reads go through here, such as storageRequest for a HEAD, a copy inside
-// the bucket or a batch delete and openStorageFile for a body. So does writeTempWithHash, which hashes the bytes of a
+// the bucket or a delete and openStorageFile for a body. So does writeTempWithHash, which hashes the bytes of a
 // file, such as an upload, a copy or a mail attachment, on their way to a temp file.
 
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -53,7 +53,7 @@ export function withStorageDeadline<T>(
     ]).finally(() => clearTimeout(timer));
 }
 
-// One wait before each retry, so a read gets one attempt more than there are waits.
+// One wait before each retry, so a request gets one attempt more than there are waits.
 const RETRY_WAITS_MS: readonly number[] = [200, 800];
 
 // Bun's S3Client reports a HEAD's 5xx and 403 alike as UnknownError, as a HEAD has no body: both are retried.
@@ -67,8 +67,8 @@ const TRANSIENT_S3_CODES = new Set([
     'ConnectionClosed',
 ]);
 
-// Bun's S3Client never retries a read, while a provider that sheds load answers the same request a second later. A
-// wait stops at the signal, and the last failure is what the caller sees.
+// Bun's S3Client never retries one of these requests, while a provider that sheds load answers the same request a
+// second later. A wait stops at the signal, and the last failure is what the caller sees.
 async function retryStorageRequest<T>(
     op: string,
     key: string,
@@ -92,7 +92,7 @@ async function retryStorageRequest<T>(
     }
 }
 
-// A metadata read, a copy or a batch delete: every attempt inside one deadline, whose signal each attempt gets.
+// A metadata read, a copy or a delete: every attempt inside one deadline, whose signal each attempt gets.
 export function storageRequest<T>(
     op: string,
     key: string,

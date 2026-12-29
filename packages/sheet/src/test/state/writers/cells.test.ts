@@ -280,6 +280,37 @@ describe('autosum', () => {
         expect(batches).toHaveLength(1);
     });
 
+    test('a merge opens on one sum at its first cell, as one cell does', () => {
+        const { ctx, apply, batches } = writerGrid({ cells: { B1: 1, C1: 2 }, merges: ['B2:C3'] });
+        ctx.selections = [{ row: [1, 2], column: [1, 2], row_focus: 2, column_focus: 2 }];
+        const input = document.createElement('div');
+        Object.assign(ctx.getRefs().cellInput, { current: input });
+        autosum(ctx, apply, 'sum');
+        expect([ctx.editingCellPosition, input.textContent, batches]).toEqual([[1, 1], '=SUM(B1)', []]);
+    });
+
+    test('a blank row with a merge in it writes no sum under the merge', () => {
+        const { ctx, apply, sheet } = writerGrid({ cells: { A1: 1, B1: 2, C1: 3 }, merges: ['B2:C2'] });
+        select(ctx, 'A2:C2');
+        autosum(ctx, apply, 'sum');
+        expect([0, 1, 2].map((column) => sheet().formula(1, column))).toEqual(['=SUM(A1)', '=SUM(B1)', null]);
+    });
+
+    test('a sum lands past a merge that reaches under the numbers, not in the cell it covers', () => {
+        const { ctx, apply, sheet } = writerGrid({ cells: { B1: 1, B2: 2 }, merges: ['A3:B4'] });
+        select(ctx, 'B1:B2');
+        autosum(ctx, apply, 'sum');
+        expect([2, 3, 4].map((row) => sheet().formula(row, 1))).toEqual([null, null, '=SUM(B1:B2)']);
+    });
+
+    test('a blank column with nothing to sum opens at the merge its active cell lies in', () => {
+        const { ctx, apply } = writerGrid({ merges: ['B3:B4'] });
+        Object.assign(ctx.getRefs().cellInput, { current: document.createElement('div') });
+        ctx.selections = [{ row: [1, 3], column: [1, 1], row_focus: 3, column_focus: 1 }];
+        autosum(ctx, apply, 'sum');
+        expect(ctx.editingCellPosition).toEqual([2, 1]);
+    });
+
     test('a text stops the walk back for numbers', () => {
         expect(sumOver({ B1: 5, B2: 'x', B3: 1, B4: 2 }, 'B5').input.textContent).toBe('=SUM(B3:B4)');
     });

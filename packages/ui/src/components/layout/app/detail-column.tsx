@@ -71,9 +71,7 @@ export function DetailColumn({ width, rightSlot, title, onBack, actions, onClose
                         )}
                         <div className="flex flex-1 items-center justify-end gap-1">
                             {actions}
-                            {!isMobile && onClose && (
-                                <TooltipButton icon={X} tooltipText="Close" className="ml-2" onClick={onClose} />
-                            )}
+                            {!isMobile && onClose && <TooltipButton icon={X} tooltipText="Close" onClick={onClose} />}
                         </div>
                     </>
                 }

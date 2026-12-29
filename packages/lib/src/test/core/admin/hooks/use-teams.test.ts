@@ -2,6 +2,7 @@ import { afterAll, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '../../../happy-dom';
 import { renderHook } from '../../../render-hook';
 import { hasKey, trackingClient } from '../../../transfer-harness';
+import { waitUntil } from '../../../wait-until';
 
 // react-dom needs a DOM to render the hook into.
 installHappyDom();
@@ -22,6 +23,7 @@ mock.module('../../../../core/auth/hooks/use-auth-client', () => ({
                 added.push(`${teamId}:${userId}`);
                 return { data: { id: `tm-${userId}` }, error: null };
             },
+            listTeams: async () => ({ data: null, error: { status: 500, message: 'Server busy' } }),
             removeTeamMember: async () => ({ data: {}, error: null }),
             // The server's hook refuses the organization's default team.
             removeTeam: async () => ({
@@ -32,7 +34,11 @@ mock.module('../../../../core/auth/hooks/use-auth-client', () => ({
     },
 }));
 
+const realIsGuestModule = { ...(await import('../../../../core/auth/hooks/use-is-guest')) };
+mock.module('../../../../core/auth/hooks/use-is-guest', () => ({ useIsGuest: () => false }));
+
 afterAll(() => {
+    mock.module('../../../../core/auth/hooks/use-is-guest', () => realIsGuestModule);
     mock.module('../../../../core/auth/hooks/use-auth-client', () => realAuthClientModule);
 });
 
@@ -41,7 +47,7 @@ const { act } = await import('react');
 const { getErrorMessage, isRefusal, wasToasted } = await import('../../../../core/api-error');
 const { adminKeys } = await import('../../../../core/admin/hooks/keys');
 const { teamKeys } = await import('../../../../core/team/hooks/keys');
-const { useAddTeamMembers, useRemoveTeam, useRemoveTeamMember } = await import(
+const { useAddTeamMembers, useRemoveTeam, useRemoveTeamMember, useTeams } = await import(
     '../../../../core/admin/hooks/use-teams'
 );
 
@@ -62,6 +68,18 @@ test('adding a selection to a team adds every user it can, reports the one it co
     expect(getErrorMessage(failure)).toBe('User is not a member');
     expect(wasToasted(failure)).toBe(true);
     expect(invalidated.filter((key) => key.join() === adminKeys.users().join())).toHaveLength(1);
+    await unmount();
+});
+
+test('teams that fail to load are an error with its reason, not an empty list', async () => {
+    const seen: { teams?: ReturnType<typeof useTeams> } = {};
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { unmount } = await renderHook(() => {
+        seen.teams = useTeams('org');
+    }, client);
+    await waitUntil(() => seen.teams?.isPending === false, 'the teams to settle');
+    expect(seen.teams?.data).toBeUndefined();
+    expect(seen.teams?.error?.message).toBe('Server busy');
     await unmount();
 });
 

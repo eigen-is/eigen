@@ -90,7 +90,7 @@ test("a row's Download downloads that row's mailbox", async () => {
 test('team mailboxes that failed to load are asked for again', async () => {
     accounts = { accounts: [OWN], isPending: false, error: new Error('Network error') };
     const section = await renderSection();
-    expect(section.textContent).toContain("Couldn't load your team mailboxes.");
+    expect(section.textContent).toContain('Could not load your team mailboxes. Network error');
     const again = [...section.querySelectorAll('button')].find((button) => button.textContent === 'Try again');
     await act(async () => again?.click());
     expect(refetch).toHaveBeenCalledTimes(1);

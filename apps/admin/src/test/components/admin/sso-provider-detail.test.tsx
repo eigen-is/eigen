@@ -41,7 +41,7 @@ const closeDetail = mock(() => {});
 const realSettings = { ...(await import('@workspace/lib/settings')) };
 mock.module('@workspace/lib/settings', () => ({
     ...realSettings,
-    useSsoDnsStep: () => ({ data: step, isError: stepFailed }),
+    useSsoDnsStep: () => ({ data: step, error: stepFailed ? new Error('Boom') : null }),
     useCheckSsoDnsRecord: () => ({ mutate: check, mutateAsync: check, isPending: false }),
     useRemoveSsoProvider: () => ({ mutateAsync: removeProvider, isPending: false }),
 }));
@@ -118,7 +118,7 @@ test('the domain step stays in sight while it loads and says so when its read fa
     await unmount();
     stepFailed = true;
     const failed = await renderDetail();
-    expect(failed.textContent).toContain('Could not load the DNS record for acme.com.');
+    expect(failed.textContent).toContain('Could not load the DNS record for acme.com. Boom');
     expect(button(failed, 'Check record')).toBeUndefined();
 });
 

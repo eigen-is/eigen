@@ -229,6 +229,15 @@ test('a search term is marked inside an address and in the text, and never in a 
     cleanup();
 });
 
+test('a search term is read literally, and in any case', () => {
+    const { body, cleanup } = render('C++ (Beta) or c++ (beta), and Cxx', {
+        contentType: 'text',
+        highlightTerm: 'c++ (beta)',
+    });
+    expect([...body.querySelectorAll('mark')].map((mark) => mark.textContent)).toEqual(['C++ (Beta)', 'c++ (beta)']);
+    cleanup();
+});
+
 test('a search term is marked before the mail is attached, and the first mark is scrolled to once', () => {
     const attach = HTMLElement.prototype.attachShadow;
     const scroll = Element.prototype.scrollIntoView;

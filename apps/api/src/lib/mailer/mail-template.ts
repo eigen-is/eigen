@@ -15,6 +15,7 @@ import {
     stripEigenExtension,
 } from '@workspace/lib/types/drive';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
+import { findWebLinks } from '@workspace/lib/validation';
 import { getPublicAppUrl } from '../config/env';
 import { getPublicOrigin, isMemberDomainAddress } from '../config/server-config';
 
@@ -26,7 +27,7 @@ const EMAIL_PILL_TEXT = '#333';
 const EMAIL_BANNER_BG = '#fce8e6';
 const EMAIL_BANNER_FG = '#c5221f';
 const EMAIL_FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif";
-const EMAIL_RADIUS = '8px';
+export const EMAIL_RADIUS = '8px';
 
 const PAPERCLIP_SVG =
     '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;">' +
@@ -110,11 +111,18 @@ export function renderAttachmentLinksText(references: AttachmentReference[], rec
 }
 
 // An admin's template may hold a URL as plain text. One already in an `<a>` passes through, and the lookbehind skips one in
-// a quoted attribute, such as `<img src>`.
+// a quoted attribute, such as `<img src>`. An escaped quote or angle bracket ends a URL, as the character itself does.
 function autolinkUrls(html: string): string {
     return html.replace(
-        /(<a\s[^>]*>[\s\S]*?<\/a>)|(?<!["'])\b(https?:\/\/[^\s<>"']+)/gi,
-        (_, anchor, url) => anchor ?? `<a href="${url}" style="color:${EMAIL_LINK}">${url}</a>`,
+        /(<a\s[^>]*>[\s\S]*?<\/a>)|(?<!["'])\bhttps?:\/\/(?:(?!&(?:quot|#39|lt|gt);)[^\s<>"'])+/gi,
+        (match, anchor) => {
+            if (anchor) return anchor;
+            // The ; of an &amp; is no punctuation, so the search reads a letter there, which keeps every position.
+            const [link] = findWebLinks(match.replace(/(&#?\w+);/g, '$1x'));
+            if (!link) return match;
+            const url = match.slice(0, link.end);
+            return `<a href="${url}" style="color:${EMAIL_LINK}">${url}</a>${match.slice(link.end)}`;
+        },
     );
 }
 

@@ -1,8 +1,5 @@
-// clipToUsedExtent bounds a header-click (whole-row / whole-column) selection to the used
-// extent so Insert -> Tick box and border-all don't materialize cells past the data. The
-// bordered-extent scan must respect the selection's fixed axis: a border far down in ANOTHER
-// column must not stretch a whole-column selection's rows (a regression that made insertCheckbox
-// seed thousands of empty cells).
+// clipToUsedExtent ends a whole row or column at the sheet's used cells, so Insert > Tick box writes none past the
+// data. A border counts only along the selection's own lines: one far down in another column must not stretch it.
 
 import { describe, expect, test } from 'bun:test';
 import type { Context, Selection } from '../../../state/index';
@@ -45,7 +42,7 @@ describe('clipToUsedExtent detects whole-axis from the header-select flags, not 
     test('a dragged full-height selection on a small sheet is not clipped', () => {
         const ctx = sheet(4, 2, {});
         const dragged: Selection = { row: [0, 499], column: [1, 3], row_focus: 0, column_focus: 1 };
-        const [out] = clipToUsedExtent(ctx, [dragged]);
+        const out = clipToUsedExtent(ctx, dragged);
         expect(out.row).toEqual([0, 499]);
         expect(out.column).toEqual([1, 3]);
     });
@@ -54,21 +51,21 @@ describe('clipToUsedExtent detects whole-axis from the header-select flags, not 
 describe('clipToUsedExtent respects the selection fixed axis', () => {
     test('a border in another column does not stretch a whole-column selection', () => {
         const ctx = sheet(4, 2, { '400_3': { b: SIDE } });
-        expect(clipToUsedExtent(ctx, [wholeColumn(2)])[0].row).toEqual([0, 4]);
+        expect(clipToUsedExtent(ctx, wholeColumn(2)).row).toEqual([0, 4]);
     });
 
     test('a border in the selected column does stretch it', () => {
         const ctx = sheet(4, 2, { '400_2': { b: SIDE } });
-        expect(clipToUsedExtent(ctx, [wholeColumn(2)])[0].row).toEqual([0, 400]);
+        expect(clipToUsedExtent(ctx, wholeColumn(2)).row).toEqual([0, 400]);
     });
 
     test('a border in another row does not stretch a whole-row selection', () => {
         const ctx = sheet(4, 0, { '400_3': { b: SIDE } });
-        expect(clipToUsedExtent(ctx, [wholeRow(7)])[0].column).toEqual([0, 0]);
+        expect(clipToUsedExtent(ctx, wholeRow(7)).column).toEqual([0, 0]);
     });
 
     test('a border in the selected row does stretch it', () => {
         const ctx = sheet(4, 0, { '7_3': { b: SIDE } });
-        expect(clipToUsedExtent(ctx, [wholeRow(7)])[0].column).toEqual([0, 3]);
+        expect(clipToUsedExtent(ctx, wholeRow(7)).column).toEqual([0, 3]);
     });
 });

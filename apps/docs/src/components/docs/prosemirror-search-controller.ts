@@ -1,5 +1,5 @@
 // Find and replace in a doc: the controller over the body's TipTap editor that the find bar and the command palette
-// drive. It finds and paints the matches, flashes one, and replaces text in the editor itself, so a replace is one
+// drive. It finds and paints the matches, and replaces text in the editor itself, so a replace is one
 // undo step and reaches a collaborator as any edit does.
 
 import type { EditorState, Transaction } from '@tiptap/pm/state';
@@ -7,13 +7,12 @@ import { TextSelection } from '@tiptap/pm/state';
 import type { Editor } from '@tiptap/react';
 import { applyPreserveCase, matchContext, matchId, parseMatchId, republishThrottle } from '@workspace/lib/doc-search';
 import type { DocSearchController, DocSearchMatch } from '@workspace/lib/types/doc-search';
-import { getSearchState, SearchQuery, setSearchState } from 'prosemirror-search';
+import { SearchQuery, setSearchState } from 'prosemirror-search';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildDocSearchQuery, searchFlashKey } from './prosemirror-search-highlight';
+import { buildDocSearchQuery } from './prosemirror-search-highlight';
 
 // Installed to clear the highlights.
 const EMPTY_QUERY = new SearchQuery({ search: '' });
-const FLASH_MS = 800;
 
 export function useProseMirrorSearchController(editor: Editor, canWrite: boolean): DocSearchController {
     // The React Compiler drops the document's version, which only the memo's list names, and so never searches again.
@@ -68,25 +67,11 @@ export function useProseMirrorSearchController(editor: Editor, canWrite: boolean
                 const range = parseMatchId(id, view.state.doc.content.size);
                 if (!range) return;
                 const { from, to } = range;
-                // With the bar closed nothing is painted and an unfocused editor hides its selection: flash.
-                const installed = getSearchState(view.state)?.query;
-                const flash = !installed || installed.search === '';
-                const tr = view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to));
-                if (flash) tr.setMeta(searchFlashKey, { from, to });
-                view.dispatch(tr);
+                view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to)));
                 // The painted span exists right after dispatch, and the browser's centering follows the zoom.
-                const el = view.dom.querySelector('.ProseMirror-active-search-match, .search-flash-match');
+                const el = view.dom.querySelector('.ProseMirror-active-search-match');
                 if (el) el.scrollIntoView({ block: 'center', inline: 'nearest' });
                 else view.dispatch(view.state.tr.scrollIntoView());
-                if (flash) {
-                    setTimeout(() => {
-                        if (view.isDestroyed) return;
-                        // Any flash, as an edit since may have moved it off from and to.
-                        if (searchFlashKey.getState(view.state)) {
-                            view.dispatch(view.state.tr.setMeta(searchFlashKey, null));
-                        }
-                    }, FLASH_MS);
-                }
             },
 
             canReplace: canWrite,

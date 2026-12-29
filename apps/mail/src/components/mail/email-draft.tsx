@@ -38,6 +38,7 @@ import { FileDropOverlay } from '@workspace/ui/components/file-drop-overlay';
 import { Input } from '@workspace/ui/components/input';
 import { Toolbar, TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { OptionSelect } from '@workspace/ui/components/option-select';
+import { isImeKey } from '@workspace/ui/hooks/is-ime-key';
 import { useDialogOpen, useMenuOpen } from '@workspace/ui/hooks/use-dialog-open';
 import { useFileDropTarget } from '@workspace/ui/hooks/use-file-drop-target';
 import { useFilePasteTarget } from '@workspace/ui/hooks/use-file-paste-target';
@@ -70,7 +71,7 @@ export function EmailDraftToolbar({
                     <Send className="h-4 w-4" />
                     Send
                 </Button>
-                <TooltipButton icon={Paperclip} tooltipText="Attach file" onClick={onAttach} disabled={isSending} />
+                <TooltipButton icon={Paperclip} tooltipText="Add attachment" onClick={onAttach} disabled={isSending} />
             </div>
             {hasId && <TooltipButton icon={Trash2} tooltipText="Delete" onClick={onDelete} disabled={isSending} />}
         </Toolbar>
@@ -207,23 +208,15 @@ export function EmailDraft({
         const list = files instanceof FileList ? Array.from(files) : files;
         // Uploads run in parallel so small attachments don't wait on each other. The mutation hook reports each
         // error, and one failed upload still lets the others finish.
-        const results = await Promise.all(
-            list.map(async (file) => {
-                const result = await uploadMutation.mutateAsync(file).catch(() => null);
-                return result ? { file, result } : null;
-            }),
-        );
-        for (const entry of results) {
-            if (!entry) continue;
-            const { file, result } = entry;
-            const localUrl = file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined;
+        const results = await Promise.all(list.map((file) => uploadMutation.mutateAsync(file).catch(() => null)));
+        for (const result of results) {
+            if (!result) continue;
             addAttachment({
                 key: `upload-${result.tempId}`,
                 tempId: result.tempId,
                 filename: result.filename,
                 size: result.size,
                 contentType: result.contentType,
-                localUrl,
             });
         }
     });
@@ -493,10 +486,9 @@ export function EmailDraft({
                 // Enter would submit the form, which sends, with any modifier, and on a Mac Ctrl+Enter is not the send
                 // hotkey. Mod+Enter still sends, as the hotkey ignores defaultPrevented.
                 onKeyDown={(e) => {
-                    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
-                    if (!(e.target instanceof HTMLInputElement)) return;
+                    if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement)) return;
                     e.preventDefault();
-                    if (e.target.id === 'subject') focusBodyEditor(e.currentTarget);
+                    if (e.target.id === 'subject' && !isImeKey(e.nativeEvent)) focusBodyEditor(e.currentTarget);
                 }}
             >
                 <div className="space-y-1 app-gutter-x py-2 shrink-0">
@@ -596,7 +588,6 @@ export function EmailDraft({
                 multiSelect
                 onPickFromDrive={handleDriveAttach}
                 onPickFromDevice={(files) => void uploadFiles(files)}
-                multiple
             />
             <FileDropOverlay visible={isDragging} label="Drop files to attach" icon={Paperclip} />
             <ConfirmDialog

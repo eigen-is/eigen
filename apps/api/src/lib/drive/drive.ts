@@ -21,6 +21,7 @@ import {
     DRIVE_TYPE_FILE,
     DRIVE_TYPE_FOLDER,
     isContainerType,
+    isDocumentMediaFolder,
     isDocumentType,
     withEigenExtension,
 } from '@workspace/lib/types/drive';
@@ -444,7 +445,7 @@ export class Drive {
         user: User,
     ): Promise<DrivePath[]> {
         const mount = this.getMount(mountId);
-        await this.personParent(mount, parentId, DRIVE_TYPE_FILE);
+        const [document, folder] = (await this.personParent(mount, parentId, DRIVE_TYPE_FILE)).slice(-2);
 
         const streamed = await streamFilesToTemp(mount, request, maxSize);
         // Without the turn, a storage that answers at once would let every file run in one go, and nobody else gets
@@ -471,7 +472,13 @@ export class Drive {
         // Watchers hear about the batch once. The notification is tagged on the folder, so the
         // last file stands for all of them.
         const last = landed.at(-1);
-        if (last) await this.fanOutUpload(mount, user, last);
+        if (last) {
+            // A picture is named in its document before it lands, and the preview made meanwhile lacks it.
+            if (isDocumentMediaFolder(document, folder)) {
+                await this.touchUpdatedAt(mountId, document.id, new Date());
+            }
+            await this.fanOutUpload(mount, user, last);
+        }
 
         const failed = settled.find((result) => result.status === 'rejected');
         if (failed) throw failed.reason;

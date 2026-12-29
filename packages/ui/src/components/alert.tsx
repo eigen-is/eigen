@@ -1,5 +1,5 @@
-// shadcn's Alert: a bordered note inside a page or dialog, plain or destructive, such as a warning above Admin's
-// backup settings or a notice in Drive's trash.
+// shadcn's Alert: a bordered note inside a page or dialog, plain, a warning or destructive, such as a warning above
+// Admin's backup settings or a notice in Drive's trash.
 
 import { cn } from '@workspace/ui/lib/utils';
 import type { VariantProps } from 'class-variance-authority';
@@ -13,7 +13,7 @@ const alertVariants = cva(
             variant: {
                 default: 'bg-background text-foreground',
                 destructive: 'border-destructive/50 text-destructive dark:border-destructive [&>svg]:text-destructive',
-                warning: 'border-warning/50 text-warning dark:border-warning [&>svg]:text-warning',
+                warning: 'border-warning/50 text-foreground dark:border-warning [&>svg]:text-warning',
             },
         },
         defaultVariants: {

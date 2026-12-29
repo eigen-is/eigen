@@ -169,6 +169,37 @@ test('when the teams fail to load, the team drives are named as failed and the o
     await unmount();
 });
 
+test('when the own drives fail to load, they are named as failed and the team drives still list', async () => {
+    server.failing.add(`/drive/${OWNER}/mounts`);
+    const { trash, unmount } = await openTrash();
+    expect(ids(trash())).toEqual(['teams']);
+    expect(trash().failedDrives).toEqual(['your own drives']);
+    expect(trash().error).toBeNull();
+    await unmount();
+});
+
+test('when the own drives fail to load and no team has trash, the trash is an error, not empty', async () => {
+    server.failing.add(`/drive/${OWNER}/mounts`);
+    server.trash = {};
+    const { trash, unmount } = await openTrash();
+    expect(trash().items).toEqual([]);
+    expect(trash().error?.message).toContain('Storage is gone');
+    await unmount();
+});
+
+test('a failed refetch keeps what is there and names no drive', async () => {
+    const { trash, queryClient, act, flush, unmount } = await openTrash();
+    for (const route of [`/drive/${OWNER}/mounts`, `/home/${OWNER}/my-teams`, ...Object.keys(server.trash)]) {
+        server.failing.add(route);
+    }
+    await act(() => queryClient.refetchQueries());
+    await flush();
+    expect(ids(trash())).toEqual(['archived', 'own', 'teams']);
+    expect(trash().failedDrives).toEqual([]);
+    expect(trash().error).toBeNull();
+    await unmount();
+});
+
 test('when the teams and every own drive fail to load, the trash is an error', async () => {
     server.failing.add(`/home/${OWNER}/my-teams`);
     server.failing.add(`/drive/${OWNER}/default/trash`);

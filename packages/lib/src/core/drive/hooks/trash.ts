@@ -1,6 +1,7 @@
-// The hooks behind Drive's Trash page: what was deleted from every drive the viewer owns or
-// co-owns, and restoring, permanently deleting or emptying it. Each write reaches the item's own drive. A restore or
-// permanent delete takes the items out of the trash before it is sent, and once answered joins the burst of its echo.
+// The hooks behind Drive's Trash page: what was deleted from every drive the viewer owns or co-owns, and restoring,
+// permanently deleting or emptying it. Drives that can't be read are named beside what the others hold, and the page
+// fails only when there is nothing to show. Each write reaches the item's own drive. A restore or permanent delete takes
+// the items out of the trash before it is sent, and once answered joins the burst of its echo.
 
 import type { UseMutationResult } from '@tanstack/react-query';
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query';
@@ -45,18 +46,21 @@ export function useTrash(viewerId: string): {
         // A drive whose trash fails to load is left out and named, so the others still list.
         combine: (results) => ({
             items: results.flatMap((result) => result.data ?? []),
-            failedDrives: results.flatMap((result, index) => (result.error ? [drives[index].name] : [])),
+            failedDrives: results.flatMap((result, index) => (result.isLoadingError ? [drives[index].name] : [])),
             isLoading: results.some((result) => result.isLoading),
-            error: results.every((result) => result.error) ? (results[0]?.error ?? null) : null,
+            error: results.every((result) => result.isLoadingError) ? (results[0]?.error ?? null) : null,
         }),
     });
-    // Without the teams there are no team drives to name, so they are named together.
-    const failedDrives = teams.error ? [...lists.failedDrives, 'your team drives'] : lists.failedDrives;
     return {
         items: lists.items,
-        failedDrives,
+        // A list of drives that failed has no names to give, so its drives are named together.
+        failedDrives: [
+            ...(mounts.isLoadingError ? ['your own drives'] : []),
+            ...lists.failedDrives,
+            ...(teams.isLoadingError ? ['your team drives'] : []),
+        ],
         isLoading: mounts.isLoading || teams.isLoading || lists.isLoading,
-        error: mounts.error ?? lists.error,
+        error: lists.items.length > 0 ? null : mounts.isLoadingError ? mounts.error : lists.error,
     };
 }
 

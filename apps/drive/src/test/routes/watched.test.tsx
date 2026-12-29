@@ -1,4 +1,4 @@
-// Watched lists what the viewer watches. A list that failed to load shows the standard error text alone,
+// Watched lists what the viewer watches. A list that failed to load shows the standard error text and why,
 // instead of claiming there is nothing watched yet, and an empty one shows the standard empty text.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -77,13 +77,21 @@ async function open() {
     return rendered.container;
 }
 
-test('a Watched list that failed to load shows the null vector, with no detail and no empty text', async () => {
+test('a Watched list that failed to load shows the null vector and why, and no empty text', async () => {
     watches.data = undefined;
     watches.error = new Error('The server is unreachable');
     const container = await open();
     expect(container.textContent).toContain('Encountering the null vector: a rendezvous with nothing at all.');
-    expect(container.textContent).not.toContain('The server is unreachable');
+    expect(container.textContent).toContain('Could not load files. The server is unreachable');
     expect(container.textContent).not.toContain('Within this void, all possibilities are yet unobserved.');
+});
+
+test('a Watched list whose refetch failed keeps the rows it has', async () => {
+    watches.data = [drivePath({ id: 'a', name: 'budget.txt', mimeType: 'text/plain' })];
+    watches.error = new Error('The server is unreachable');
+    const container = await open();
+    expect(container.textContent).toContain('budget.txt');
+    expect(container.textContent).not.toContain('Could not load');
 });
 
 test('an empty Watched shows the standard empty text', async () => {

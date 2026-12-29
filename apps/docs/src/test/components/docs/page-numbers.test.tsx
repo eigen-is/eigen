@@ -38,7 +38,7 @@ let editors: Record<BandRoot, Editor> | null = null;
 function Host({ doc }: { doc: InstanceType<typeof Y.Doc> }) {
     const setup = useYMapRead(doc.getMap(PAGE_ROOT), readPageSetup);
     const [undoManager] = useState(() => createDocUndoManager(doc));
-    const media = useDocMedia(drivePath({ name: 'Letter', mimeType: DRIVE_MIME_DOC }));
+    const media = useDocMedia(drivePath({ name: 'Letter', mimeType: DRIVE_MIME_DOC }), doc);
     const bands = useBandEditors({
         media,
         yDoc: doc,

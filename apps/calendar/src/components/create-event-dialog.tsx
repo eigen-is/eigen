@@ -1,7 +1,7 @@
 // The New event dialog, opened from the toolbar, a click on a day or a slot, or a drag over a range of the time grid.
 // It starts at the times the view gives, or else at the next quarter hour, on the clicked day when there is one, for
 // a new event's length, in the default calendar, and saves through useCreateEvent. It shows no form until the
-// calendars have loaded, so the event always has a calendar to go to.
+// calendars have loaded, so the event always has a calendar to go to, and offers to try again when that failed.
 
 import { useAuth } from '@workspace/lib/auth';
 import {
@@ -16,7 +16,7 @@ import {
 import { NEW_EVENT_MINUTES } from '@workspace/lib/constants/calendar';
 import type { Attendee } from '@workspace/lib/types/calendar';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
-import { LoadingState } from '@workspace/ui/components/layout/app';
+import { LoadStatus } from '@workspace/ui/components/layout/app';
 import { useState } from 'react';
 import { AttendeeEditor, useGuestInput } from './attendee-editor';
 import { calendarKey } from './calendar-utils';
@@ -45,7 +45,7 @@ export function CreateEventDialog({ open, onOpenChange, defaultDate, initial }: 
 function CreateEventForm({ defaultDate, initial }: Omit<CreateEventDialogProps, 'open' | 'onOpenChange'>) {
     const { user } = useAuth();
     const ownerId = user?.id ?? '';
-    const { data: calendars } = useCalendars(ownerId);
+    const { data: calendars, error, refetch } = useCalendars(ownerId);
     const { data: sharedCalendars = [] } = useSharedCalendars(ownerId);
     const calendarOptions = useCalendarOptions(ownerId, calendars ?? [], sharedCalendars);
 
@@ -85,7 +85,7 @@ function CreateEventForm({ defaultDate, initial }: Omit<CreateEventDialogProps, 
     const selectedCal = calendarOptions.find((c) => calendarKey(c) === selectedCalKey);
     const createEvent = useCreateEvent(selectedCal?.ownerId ?? ownerId);
 
-    if (!calendars) return <LoadingState />;
+    if (!calendars) return <LoadStatus what="your calendars" error={error} onRetry={refetch} />;
 
     const changed =
         [details.title, details.description, details.location].some((text) => text !== '') ||

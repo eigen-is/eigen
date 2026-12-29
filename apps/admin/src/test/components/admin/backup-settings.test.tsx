@@ -46,7 +46,7 @@ mock.module('@workspace/lib/settings', () => ({
 const realAdmin = { ...(await import('@workspace/lib/admin')) };
 mock.module('@workspace/lib/admin', () => ({
     ...realAdmin,
-    useServerArchives: () => ({ data: { archives: [], hasS3Mounts }, isLoading: false, isError: false }),
+    useServerArchives: () => ({ data: { archives: [], hasS3Mounts }, isLoading: false, error: null }),
     useServerBackupJobs: () => ({ data: [], isError: false }),
     useStartServerBackup: () => mutation,
     useUploadServerArchive: () => mutation,

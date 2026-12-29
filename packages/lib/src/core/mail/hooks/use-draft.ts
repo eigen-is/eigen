@@ -17,7 +17,7 @@ import type {
     SendDraftOptions,
 } from '@workspace/lib/types/mail';
 import { toast } from 'sonner';
-import { AppError, onMutationError } from '../../api-error';
+import { AppError, appErrorFrom, fetchServer, onMutationError } from '../../api-error';
 import { invalidateItemCreated } from '../../drive/hooks/keys';
 import { subjectInfo } from '../../file-subject';
 import { invalidateHomeSize } from '../../home';
@@ -43,12 +43,12 @@ export function createDraftEmail(input: DraftInput): NewDraft {
 async function uploadDraftAttachmentRequest(ownerId: string, file: File): Promise<DraftAttachmentUpload> {
     const formData = new FormData();
     formData.append('file', file);
-    const res = await fetch(getMailDraftAttachmentUploadUrl(ownerId), {
+    const res = await fetchServer(getMailDraftAttachmentUploadUrl(ownerId), {
         method: 'POST',
         body: formData,
         credentials: 'include',
     });
-    if (!res.ok) throw new AppError({ status: res.status, error: { status: res.status, value: await res.text() } });
+    if (!res.ok) throw await appErrorFrom(res);
     return res.json();
 }
 

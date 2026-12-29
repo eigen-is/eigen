@@ -12,7 +12,7 @@ import { getMailIDfromFileName } from '../../lib/mail/mailutils';
 import { boxDir, maildirOf, mailRootOf, makeEml, seedMaildirFile, seedMaildirFolder } from '../mail-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
 import { ensureServer, freshUser } from '../setup';
-import { present } from '../wait-test-helpers';
+import { eventually, present } from '../wait-test-helpers';
 
 beforeAll(async () => {
     await ensureServer();
@@ -85,18 +85,19 @@ describe("A folder's delete", () => {
         expect(existsSync(boxDir(userId, 'Big'))).toBe(false);
     });
 
-    test('a crash left beside the Maildir is finished by the upkeep, its mail in Trash', async () => {
-        const { userId, store, trashIds } = await mailStore();
+    test('cut off by a crash finishes when the Home opens again, its mail in Trash', async () => {
+        const { userId, trashIds } = await mailStore();
+        await evictHome(userId);
         const held = heldFolder(userId);
         writeFileSync(join(held, 'cur', 'read.1:2,S'), makeEml('Read before the crash'));
         writeFileSync(join(held, 'new', 'unread.1'), makeEml('Arrived as it went'));
         writeFileSync(join(held, 'tmp', 'staged.1'), 'half');
         writeFileSync(join(held, 'dovecot-uidlist'), '3 V1 N2\n');
 
-        await store.drainHeldFolders();
+        await getHome(userId);
+        await eventually(async () => !existsSync(held), 'the held folder to go');
 
         expect(trashIds().toSorted()).toEqual(['read.1', 'unread.1']);
-        expect(existsSync(held)).toBe(false);
     });
 
     test('that finds Trash gone as it moves the mail keeps the mail for the next upkeep', async () => {
@@ -231,15 +232,21 @@ describe("A folder's rename", () => {
 });
 
 describe('A folder change on a Home that is closing', () => {
-    test('is refused, and no folder is made or renamed', async () => {
+    test('is refused, and no folder is made, renamed or deleted', async () => {
         const { userId, store } = await mailStore();
         seedMaildirFolder(userId, 'Projects');
+        seedMaildirFolder(userId, 'Empty');
+        const message = seedMaildirFile(userId, 'Projects', 'stays.1', makeEml('Stays'));
         await evictHome(userId);
 
         expect(await statusOf(store.createMailbox('Work'))).toBe(503);
         expect(await statusOf(store.renameMailbox('Projects', 'Work'))).toBe(503);
+        expect(await statusOf(store.deleteMailbox('Projects'))).toBe(503);
+        // Without mail to move, only the step that takes the folder away can refuse.
+        expect(await statusOf(store.deleteMailbox('Empty'))).toBe(503);
 
-        expect(existsSync(boxDir(userId, 'Projects'))).toBe(true);
+        expect(existsSync(message)).toBe(true);
+        expect(existsSync(boxDir(userId, 'Empty'))).toBe(true);
         expect(existsSync(boxDir(userId, 'Work'))).toBe(false);
     });
 });

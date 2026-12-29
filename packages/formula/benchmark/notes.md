@@ -142,7 +142,7 @@ Per engine, how many of Excel's functions it has that we lack, and the other way
 
 {{coverage-gaps}}
 
-Most of what we lack are statistical distributions, engineering and complex-number functions, financial functions such as `PMT`, `NPV` and `IRR`, the database functions such as `DSUM`, and dynamic-array functions such as `SORT`, `UNIQUE` and `SEQUENCE`. They are planned. Until then, a formula from Excel that uses one shows `#NAME?`.
+Most of what we lack are statistical distributions, engineering and complex-number functions, financial functions such as `PMT`, `NPV` and `IRR`, the database functions such as `DSUM`, and dynamic-array functions such as `SORT`, `UNIQUE` and `SEQUENCE`. The engineering and complex-number functions, the bond and coupon functions and the rarer distributions are not planned; the others are. A formula from Excel that uses a function we lack shows `#NAME?`.
 
 Language features, each tested with a probe formula, with the answer in brackets:
 

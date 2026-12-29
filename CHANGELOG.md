@@ -6,124 +6,69 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Added
 
-- **Rules panel in Sheets** — **Format → Conditional formatting** and **Data → Data validation** open a panel with every rule on the sheet. Click a conditional format to edit it, or move it up so it wins
-- **More in conditional formatting** — color cells by a formula of your own, such as `=$A1>10`, and make their text bold, italic, underlined or struck through. **Stop if true** keeps the rules below off those cells
-- **Color scales in Sheets** — a color can stand at a number, a percent or a percentile, typed or read from a cell. Excel files keep such a scale, coming in and going out
-- **Formulas that show dates and money in Sheets** — `=TODAY()` shows a date instead of a number such as 46379, and a sum of euros shows euros
-- **Paste values only in Sheets** — Ctrl+Shift+V (Mac: ⇧⌘V, in Safari ⌥⇧⌘V) or the **Edit** or right-click menu pastes the values of copied cells without formulas or formatting
-- **Drop-down lists in Sheets** — a new list starts with the values its cells already hold. Give an option a color, and its cells show it as a colored pill
-- **Cells that don't fit a rule** — while you edit a data validation rule in Sheets, the panel counts the cells that break it. On a computer, **Show** takes you to the next one
-- **Combo charts** — in Docs, Sheets, Slides and Vector, a **Combo** chart mixes columns, lines and areas, with a second axis on the right if you like. Excel, Word and PowerPoint files keep them, coming in and going out
-- **Lines in charts** — a line can show a dot on each value, be drawn as a curve and have its own width
-- **What an Office file left out** — when you convert an Excel, Word or PowerPoint file in Drive, a message counts what didn't come across, the tracked insertions and deletions it accepted in a Word file, and the Excel formula results that no longer update
 - **OpenDocument files** — Docs, Sheets and Slides open and save `.odt`, `.ods` and `.odp`, the formats of LibreOffice. Import or convert one as you do an Office file, and save one under **File → Download**
-- **Quick preview of a board** — select a Stickies board in Drive and press Space to see its columns and cards
-- **Your own folders in Mail** — **+** beside **Folders** makes one, and a folder's pencil renames or deletes it. A deleted folder's mail moves to Trash
-- **An expiry date on shared links in Drive** — under **General access** in the **Share** dialog, **Add expiry** closes a link after the day you pick. People you added by name keep their access. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Server metrics for Prometheus** — put `EIGEN_METRICS_TOKEN` in `.env.production`, and a monitor reads the version, backups, disk, accounts and failed sign-ins from `/eigen/metrics`. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **People from your login system** — put `EIGEN_SCIM_TOKEN` in `.env.production`, and your login system, such as authentik, creates accounts for new people on your SSO domain and deactivates the ones you remove there. Only an admin can reactivate them. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Mail search by date and attachment** — type `after:2026-12-01`, `before:2027-01-01` or `has:attachment` in ⌘K or in the box above Mail's list, which takes `from:` and `to:` now too. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Mail apps that set themselves up** — Thunderbird finds your mail server also when your mail domain differs from your web address. For that, point `autoconfig.` before the mail domain at your server. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Invitations that were not sent** — when your server can't email a guest about your event, or send your answer to an outside invitation, the bell tells you
-- **Custom repeats in Calendar** — **Custom…** under an event's repeat options sets a schedule of your own, such as every two weeks on Monday and Thursday, until a date or for a number of times
-- **Crop and flip pictures** — in Docs, Sheets, Slides and Vector, double-click a picture to crop it, and right-click to flip it or take the crop off with **Reset image**. A crop hides a part and never removes it
-- **See who is in a document and follow them** — in Docs, Sheets, Slides, Vector and Stickies, the top bar shows the people who have it open. Click a picture, and you see what they see, with their mouse and the comments or cards they open, until you scroll, click or type
-- **Your mouse while you present** — in Slides, people who look at the slide you present see your mouse on it, with your name
-- **Speaker notes in Slides** — with nothing selected, type what you want to say in the panel on the right, with bold, lists and links. PowerPoint files keep the notes, coming in and going out
 - **Any page size in Slides and Docs** — in Slides, **File → Page setup…** makes a deck a poster such as A2, an A4 handout or any size you type, in portrait too, and a PowerPoint file you convert keeps its own size. In Docs, you can type a paper size
-- **All files of a chat** — the **Attachments** icon at the top of a chat shows every file posted in it. Right-click one to download it, save it to Drive or go to its message with **Show in chat**
-- **Private events in Calendar** — tick **Private** in an event's form, and people who can only view the calendar see "Busy" instead of the details
-- **Require 2FA** — the owner can require two-factor authentication under **Sign-in** in Admin's **Settings**. Everyone with an Eigen password then sets it up before going on. Thanks to [Tobias Sattler](https://github.com/seitsu)
+
+## [0.6.0] - 2026-12-29
+
+You can now see who else has a document open, and one click shows you the part they are looking at. You can also crop pictures, choose exactly how an event repeats, make your own folders in Mail and give a shared link an end date. We fixed many bugs, mostly in Sheets, Docs and Calendar, and several security problems, so update soon. Do you run a server? Then first read the two lines marked "breaking", about spreadsheets and about signing in through your organization.
+
+### Added
+
+- **See who is in a document** — the top bar of Docs, Sheets, Slides, Vector and Stickies shows who has it open. Click someone's picture to see the same part they see
+- **Crop and flip pictures** — in Docs, Sheets, Slides and Vector, double-click a picture to crop it, or right-click to flip it
+- **Speaker notes in Slides** — click an empty part of a slide and type notes in the panel on the right. They don't show while you present, and PowerPoint files keep them
+- **Combo charts** — one chart can mix columns, lines and areas, with a second axis
+- **All rules in one list in Sheets** — **Format → Conditional formatting** and **Data → Data validation** show every rule on the sheet. A formula such as `=$A1>10` can decide which cells get a color
+- **Paste values only in Sheets** — Ctrl+Shift+V (Mac: ⇧⌘V, in Safari ⌥⇧⌘V) pastes copied cells without their formulas and formatting
+- **What gets lost from an Office file** — when you convert an Excel, Word or PowerPoint file, a message counts what didn't come across
+- **An end date for shared links** — in Drive's **Share** dialog, **Add expiry** closes a link after the day you pick. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Your own folders in Mail** — **+** beside **Folders** makes one, and a folder's pencil renames or deletes it
+- **Mail search by date and attachment** — search for `after:2026-12-01`, `before:2027-01-01` or `has:attachment`. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Custom repeats in Calendar** — choose how an event repeats, such as every two weeks on Monday and Thursday, until a date or for a number of times
+- **Private events in Calendar** — tick **Private**, and people who can only view your calendar see "Busy" instead of the details
+- **All files of a chat** — the **Attachments** icon at the top of a chat shows every file posted in it
+- **Require 2FA** — the owner of a server can require two-factor authentication for everyone with an Eigen password. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **For people who run a server** — in `.env.production`, `EIGEN_SCIM_TOKEN` lets a login system such as authentik create and deactivate accounts, and `EIGEN_METRICS_TOKEN` lets Prometheus watch the server. Point `autoconfig.<mail domain>` at the server, and Thunderbird finds its settings. Thanks to [Tobias Sattler](https://github.com/seitsu)
 
 ### Changed
 
-- **Spreadsheets after the update (breaking)** — a spreadsheet converts to a new format once someone opens it, and an older Eigen then shows it as unreadable. A recent edit from before the update that touched a rule or a link is lost whole, its cell changes too, also in an older version you restore
-- **Chats on S3 storage (breaking)** — an older Eigen can't open a chat or comment thread that someone opened after the update, until you update again. No message is lost
-- **No Eigen password with SSO (breaking)** — a member's SSO sign-in removes their Eigen password and 2FA. The update does so for members who already use SSO, and signs them out. Delete an unused sign-in provider first, or its members need a password reset. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Speed** — big workbooks, long chats, big folders in Drive, big drawings, long decks and long docs are smoother to work in, long docs also while others type. Mail and Drive build up in fewer steps, menus open at once, without a fade, and a yes/no question closes at once too
-- **Previews in Drive** — the details beside the list no longer go blank between two files. In Quick preview, an arrow key shows the next photo sooner, and seeks in a film or sound you clicked
-- **Filtering cards and comments** — the filter in Stickies, and on comments in Docs, Sheets, Slides and Vector, shows how many match and what you filter by
-- **Typed amounts and dates in Sheets** — €5, (5), 15 Jun 2024 and 25:00 become numbers a formula can add up, also in an older cell once you type them again. Type decimals with a point: €12,50 stays text
-- **Long numbers in Sheets** — a typed or pasted number of more than 15 digits, such as a card or ID number, stays text and keeps every digit. A sum skips it, unless you type it with commas. Thanks to [MikeiasYuri](https://github.com/MikeiasYuri)
-- **Currency as text in formulas** — a formula such as `=A1*2` counts a text such as £5 or 5 €, where it gave `#VALUE!`
-- **Typing over a number format in Sheets** — another kind of number brings its own format: 7 typed over a date shows 7, and $5 over euros shows dollars
-- **Number rules in Sheets** — a **Decimal number** rule in data validation becomes a **Number** rule, which accepts whole numbers too, as Excel's does
-- **Clicking a link while you write** — in a document, mail, card, comment or slide text, a click on a link shows a small card to open, copy, change or remove it. Ctrl+click (Mac: ⌘-click) opens it at once
-- **Search in Mail and ⌘K** — when more emails match than fit, you see the newest ones. Add `before:` with a date for older ones. A search for mail or files starts at the second letter
-- **Softer colors** — Stickies cards, comments, calendar events and drop-down pills share one soft tint per color, and the pickers for text, fill and border colors have a soft row and a dull row
-- **Other browsers and 2FA** — turning on two-factor authentication signs your account out in every other browser. Mail and calendar apps stay connected. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Markdown files in Drive** — **Edit** opens a `.md` file as plain text with highlighting, like other text files, and a save keeps the Markdown as you typed it
+- **Spreadsheets (breaking)** — spreadsheets get a new format. A recent edit from before the update is lost if it changed a rule or a link, also in an older version you restore. If you run a server: have everyone close their spreadsheets two minutes before you update
+- **No Eigen password with SSO (breaking)** — members who sign in through your organization's login system (SSO) lose their Eigen password and 2FA, and the update signs them out once. If you run a server: delete a login system nobody uses before you update, or its members need a new password. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Speed** — big spreadsheets, long chats, big folders, big drawings and long documents work more smoothly
+- **Theme** — Eigen follows your computer's light or dark setting until you pick a theme. To keep it light, click your picture, then **Theme**, and choose **Light**
+- **Links while you write** — a click on a link shows a card to open, change or remove it. Ctrl+click (Mac: ⌘-click) opens it at once
+- **Amounts, dates and long numbers in Sheets** — €5 and 15 Jun 2024 become numbers when you type them, so a formula can use them. A number of more than 15 digits, such as a card number, stays text and keeps every digit. Thanks to [MikeiasYuri](https://github.com/MikeiasYuri)
+- **Markdown files in Drive** — **Edit** opens a `.md` file as plain text and keeps it as you typed it. Thanks to [MikeiasYuri](https://github.com/MikeiasYuri)
 
 ### Fixed
 
-- **Comments that overlap in Docs** — text or an image with a comment can take another, where the new one silently removed the older. Right-click the selected text or the image for **Add comment**. A resolved comment on text opens from the comments column, no longer with a click
-- **Typing around comments** — once you add a comment in Docs, the cursor stands behind the words, so typing on no longer replaces them. In Docs, Sheets, Slides and Vector, text you type no longer lands in a comment's reply when a colleague brings that comment back
-- **Right-clicking commented text in Docs** — a link inside it shows the link's rows too, where only the comment's showed. **Add comment** shows only on the words you selected, where it could land on an older selection elsewhere
-- **Going back to another text file in Drive** — with the editor open, the browser's Back and Forward could leave one file's text under another file's name, and a save could overwrite that file. It no longer happens
-- **Text files in Drive** — after a save, the page shows the new text, where the old one could stay on screen, and Windows line endings stay. A file that isn't UTF-8, such as an old Windows export, shows its text instead of an error. A code or Markdown file that takes too long to format in a preview, or grows too large, shows its plain text
-- **Markdown files with metadata at the top** — lines such as `title:` and `tags:` between two `---` lines show as a block of their own in a preview, no longer as one big heading. Thanks to [MikeiasYuri](https://github.com/MikeiasYuri)
-- **Undo in Docs** — Ctrl+Z (Mac: ⌘Z) works right after a change in a side panel. It no longer removes typed text while a menu or dialog is open, nor someone else's next edit when you press it in the find bar
-- **Working together in Docs** — while others type, your cursor and selection stay on your text or cells, and the page doesn't jump. Before, your next key could overwrite other text, a new table column could lose someone's words in a footnote, and a table could keep adding columns by itself. Undo leaves everyone with the same text. An image someone selects has a frame with their name, and no longer pushes the text down
-- **Pasting into Docs** — paragraphs pasted from another app into a line land as text, not in a new text box
-- **Undo and redo on other keyboards** — Ctrl+Z undoes and Ctrl+Y redoes with a German layout in Sheets, Slides, Vector and Stickies, and with one such as Russian in a side panel's fields in Docs and Sheets and in the find bar. Thanks to [Blazze](https://github.com/blazze-dev)
-- **The text toolbar in Slides and Vector** — the small toolbar over selected text keeps its size and stays upright, where it shrank with the slide and turned with the box. Escape in its link field closes only that field
-- **Typing after a link** — text you type after a link, such as in Docs, Mail and Stickies, is plain text and no longer part of the link
-- **Cropped and flipped pictures from Office** — Slides, Docs and Sheets show them as in the file, also phone photos in PowerPoint and Excel files, no longer squashed or the wrong way round
-- **Arrows in PowerPoint files** — a freely drawn line with an arrowhead keeps it at the right end in Slides, where it could move to the other end
-- **Text boxes from Word files** — white text on a dark box stays white, where it could turn dark and unreadable. Boxes in older files keep a fill or outline stored as a color name, such as black. Thanks to [Volkan Tuncay](https://github.com/volkan-creator)
-- **Quotes in Word files** — a heading, title, caption, code block or ticked task inside a quote in Docs is italic in the exported Word file, in the quote's gray where it has no color of its own
-- **Code in no known language** — a code block in Docs such as `npm install` keeps its text in a Word, PDF or HTML download and in Drive's preview, where it could come out empty. So could the preview of a short file such as `.gitignore`
-- **Long tables in a PDF** — in a PDF or a printout from Docs, a table's header row repeats at the top of every page
-- **Typing in Sheets** — what you type in a cell is saved when you go to another tab before pressing Enter, sort or insert rows from a menu, or when its row or column is hidden. It could be lost or land in another cell
-- **Working together in Sheets** — when someone inserts or deletes rows or columns, the cell you type in, your selection and what you copied stay on their own cells. Your text could land in another cell
-- **The formula bar in Sheets** — text you type or paste there reaches the cell, where it could be lost in a cell with bold or colored words. Those words keep their styles
-- **Picking cells for a formula in Sheets** — drag over cells while you type in the formula bar to put their range in. A drag from the edge of the open cell picks a range too, where it moved the cell, and ⌘-click adds a second one on a Mac
-- **Opening a cell in Sheets** — pressing Enter in a cell you opened but didn't change keeps its value. A date shown as 26/09/2008 turned into text, and 12.345% shown as 12% became 12%
-- **The Menu key in Sheets** — the keyboard's Menu key no longer empties the selected cell, and viewers get the menu too. In a low row or over a long open text, **Delete row** in the menu could delete another row
-- **Links and lists in Sheets** — a link to a range, and a drop-down list that takes its options from cells, follow those cells when you move them, rename their sheet, or insert or delete rows and columns
-- **Number format colors in Sheets** — a color in a number format, such as `[Red]` for negative numbers, also shows in a PDF, an HTML export and Drive's preview. The grid shows the other colors too, such as `[Blue]`
-- **Number formats with a condition in Sheets** — a format of three parts that starts with a condition, such as `[>1]">100%";(0%);0%`, shows as in Excel. 5% showed as (5%), and a minus could show twice
-- **Working days in LibreOffice** — `NETWORKDAYS.INTL` and `WORKDAY.INTL` calculate when you open an Excel file from Sheets in LibreOffice, where they showed `#NAME?`
-- **Selecting rows and columns in Sheets** — Shift-click a row or column header to select everything up to it as whole rows or columns, and keep dragging from there
-- **Dragging cells in Sheets** — a click on the small square at a selection's corner no longer fills the cells beside it. With several ranges selected you drag the last one, where a drag of another moved the wrong cells
-- **Date rules in Sheets** — a conditional format with **Date is** colors the cells that hold that date. It never colored anything before
-- **Keys in a Sheets filter** — once its menu closes, the arrow keys and typing work in the grid without a click. Enter and Space fold and unfold years and months, and a screen reader says whether one is open. Thanks to [Jay](https://github.com/jay23606)
-- **Unusual file names in Drive** — a quick preview of a PDF, video or sound file with # or ? in its name opens, and a file such as `say "hi".txt` keeps its quotes when you upload it
-- **People in a document after a short lost connection** — the cursors of others come back as soon as your connection does. They could stay away for up to 18 seconds
-- **Wide tables in Docs** — a table wider than the page scrolls sideways with the mouse, a trackpad or a finger. Its last columns were cut off
-- **Uploading many files at once** — while someone uploads hundreds of files to Drive in one go, Eigen keeps working for everyone else. It could stand still for seconds
-- **Sharing inside a shared folder** — someone you share a file with keeps it when you stop sharing its folder, whichever you shared first. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Files opened by a link in Drive** — when a folder's link also opens the files in it, their **Share** dialog says so, where it said **Restricted**. **Shared by me** also lists what you shared only with a link
-- **Sharing in a file's activity** — a line shows who opened or closed a link, set its expiry date, gave someone another role or changed **Editors can share**. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Finding a file by its name** — in ⌘K, the file with exactly the name you type comes before newer files that only mention the word
-- **Pop-ups in chat** — a new message in the chat or comment thread you are looking at no longer raises a pop-up. A message that arrives while the tab is in the background stays unread until you come back to it. Thanks to [Prowin7](https://github.com/Prowin7)
-- **The newest message in Chat** — stays in view when you attach a file, type a long message or make the window smaller. The message box could slide over it
-- **Messages that fail to send in Chat** — their files no longer stay behind in the chat, where a second try added them twice
-- **Invitations and share emails** — a long guest list or a share with many people no longer loses emails at a mail server that takes only so many at once. Moving a series no longer drops someone invited to only some of its dates
-- **Repeating events in Calendar** — a link to a daily event in the afternoon opens the right day, not the day before. An invitation to a series with fifty or more deleted dates no longer shows them again
-- **Huge invitations in Calendar** — an invitation with thousands of guests or dates no longer freezes Calendar. It lists at most 500 guests, and a view shows at most 500 dates of one event
-- **Team calendars update live** — a change to a team's calendar, or to one shared with a team, shows for members who have Calendar open, without a reload. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Setting up single sign-on** — when an SSO sign-in is refused because the address isn't on the provider's domain, the login page says so
-- **A full or failing disk** — a file, a mail attachment or a copy that doesn't fit on the server's disk fails with an error instead of being saved cut short. Settings the disk can't read for a moment no longer fall back to the defaults. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **A drive that can't open** — the owner of the server gets a notification that names it, at most once a day, and the team's other drives stay in the sidebar. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Backups that miss a file** — a backup that can't read a file on the server fails or names what it left out, where it ended as a success without it
-- **Restoring a server with S3 drives** — `./eigen restore` no longer puts an older version over a file that finished uploading while the restore was being prepared
-- **Version history** — every version of the last 24 hours stays, where one you saved, or one from before a restore or an import, could be gone within the hour. While you work, Eigen saves one at most every ten minutes
-- **Servers that host no mail** — Eigen no longer gives mail apps its own address as the mail server, which could keep Thunderbird from finding your real provider
-- **Getting edit access back** — what you typed offline while someone took your edit access away is saved once you get it back, if the document was still shared with you and you kept it open
-- **Documents on a slow connection** — a large document opens on a slow connection, where it could keep loading forever. Closing a tab that is still reconnecting warns you about edits that aren't saved yet
+- **Working together in Docs and Sheets** — while others type, sort or insert rows, your cursor stays on your own text or cell. Before, your typing could land somewhere else
+- **Comments in Docs** — a second comment on the same text no longer removes the first
+- **Undo** — Ctrl+Z (Mac: ⌘Z) in Docs also works right after a change in a side panel. In Sheets, Slides, Vector and Stickies it works with a German keyboard. Thanks to [Blazze](https://github.com/blazze-dev)
+- **Wide tables in Docs** — a table wider than the page scrolls sideways. Before, its last columns were cut off
+- **Slow uploads** — a picture no longer disappears when someone opens the document while it uploads
+- **Pictures and text from Office files** — cropped and flipped pictures look as they do in the file, and white text on a dark box in a Word file stays white. Thanks to [Volkan Tuncay](https://github.com/volkan-creator)
+- **Typing in Sheets** — what you type is saved when you go to another tab, right-click another cell or sort from a menu. Before, it could get lost or land in another cell
+- **Cells that changed by themselves in Sheets** — opening a cell and pressing Enter keeps its value. Before, 12.345% shown as 12% became 12%
+- **Sorting in Sheets** — sorting a column after a long paste sorts all of it. Before, it stopped at row 100
+- **Arrow keys in Sheets** — they work right after you close a filter's menu. Thanks to [Jay](https://github.com/jay23606)
+- **Files in Drive** — when you stop sharing a folder, a file in it that you shared by itself stays shared. The text editor no longer saves one file's text in another after the browser's Back or Forward. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Version history** — every version of the last 24 hours stays. Before, one you saved could be gone within the hour
+- **Chat** — a message in the chat you are looking at shows no pop-up, and `/reply` goes to the last person who whispered to you. Thanks to [Prowin7](https://github.com/Prowin7)
+- **Repeating events in Calendar** — moving a monthly or yearly event to another day no longer loses dates, and a link to a daily event opens the right day
+- **Slow connections** — a large document opens instead of loading forever
+- **A full disk and backups on a server** — a file that doesn't fit gives an error instead of being cut short, and a backup that can't read a file fails and names it. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Installing with one line** — `curl -fsSL https://eigen.is/install | sh` works on Debian and Ubuntu again, without "Cannot set tty process group". Thanks to [Tobias Sattler](https://github.com/seitsu)
 
 ### Security
 
-- **Forged cursors** — someone with only read access can no longer use a broken cursor to delete other people's new text in Docs, keep a doc from opening, or close the editor in Slides, Vector and Stickies
-- **Forged content in Docs** — someone who can edit a doc can no longer give its text a color, font or link that covers the whole app, or store a broken table, code block or link that keeps others from opening it
-- **Access you took away** — saving the **Share** dialog in Drive, or a calendar's name or color, no longer gives access back to someone removed in another window after you opened it
-- **Deleted comments on a public link** — a document opened through its public link no longer carries the text and author of comments you deleted
-- **Team calendars** — someone with only **Free/busy** on a team's calendar sees just when the team is busy, also through Eigen's API. One address there gave every member of the team all events in full
-- **Private events on a shared calendar** — people with **Can view** no longer see the details of an event marked private in Outlook or on a phone, only "Busy" and its time
-- **Files picked from Drive in Chat** — a file you pick from Drive goes into the chat when you send the message, no longer when you pick it. People could open one you removed before sending. Comments do the same
-- **Files in a whisper** — a whisper in Chat or a comment no longer takes files, because everyone in the chat could open them
-- **Requests made to slow the server down** — a very large request from someone without an account, or a calendar event, a mail or an upload built for it, no longer holds up Eigen for everyone. A profile picture can be at most 32 MB
+- **Sign-in codes for guests** — a guest signs in with six letters, far harder to guess than six digits. A code works for an hour
+- **People who can only view** — they can no longer delete other people's new text in Docs, or keep a document from opening for others
+- **Access you took away** — saving the **Share** dialog no longer gives access back to someone who was removed meanwhile in another window
+- **Things others could still see** — comments you deleted, on a public link. A Drive file you took out of a chat message before sending it. Details of a team's events with only **Free/busy** access, and of events marked private in another app
+- **Files in a whisper** — a whisper takes no files, as everyone in the chat could open them. That still goes for files in old whispers
+- **Requests made to slow the server down** — a very large request, event, mail or upload no longer slows Eigen down for everyone
 
 ## [0.5.2] - 2026-12-18
 

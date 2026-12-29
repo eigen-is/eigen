@@ -87,7 +87,7 @@ No URL is stored. `resolveNotificationLink` (`packages/lib/src/core/notification
 
 ## The bell counts always and lists on open
 
-`NotificationBell` (`packages/ui/src/components/layout/app/notification-bell.tsx`) sits in the topbar. The unread count is always fetched, since it is the badge. The list is fetched while the popover is open, and by the unread dots of chats and comment cards and by auto-mark-read (`useUnreadChatIds`, `useUnreadCommentChatNames`, `useAutoMarkChatRead` in `packages/lib/src/core/chat/hooks/use-chat-unread.ts`). The list is every unread row plus the newest 50 of any state, newest first (`NotificationCenter.list()` without a `before` cursor). Paging past it isn't offered: a page that mixes all unread rows with the newest read ones has no cursor that neither skips nor repeats a row.
+`NotificationBell` (`packages/ui/src/components/layout/app/notification-bell.tsx`) sits in the topbar. The unread count is always fetched, since it is the badge. The list is fetched while the popover is open, and by the unread dots of chats and comment cards and by auto-mark-read (`useUnreadChatIds`, `useUnreadCommentChatNames`, `useAutoMarkChatRead` in `packages/lib/src/core/chat/hooks/use-chat-unread.ts`). The list is every unread row plus the newest 50 of any state, newest first (`NotificationCenter.list()` without a `before` cursor). Paging past it isn't offered: a page that mixes all unread rows with the newest read ones has no cursor that neither skips nor repeats a row. A list that fails to load shows `LoadErrorState` in the popover, never "No notifications", while a failed refetch keeps the rows ([LAYOUT.md](LAYOUT.md#a-failed-load-has-one-look-in-every-app)).
 
 ## The toast carries just enough to link
 

@@ -6,6 +6,7 @@ import { checkDatabases, UnopenableDatabaseError } from '../../lib/backup/materi
 import { SHARE_REGISTRY_DB_CONFIG } from '../../lib/share/db-config';
 import { rejectionOf } from '../rejection-test-helpers';
 import { runSlow, TEST_DATA_DIR } from '../test-env';
+import { testUnlessRoot, whileUnreadable } from '../unreadable-test-helpers';
 import { countLoopTurns } from '../wait-test-helpers';
 import { holdLock } from './backup-test-helpers';
 
@@ -45,6 +46,16 @@ describe('checkDatabases', () => {
         const text = join(dir, 'text.db');
         writeFileSync(text, 'not a database at all, only text that is long enough to fill a header of one');
         expect(await rejectionOf(check(text))).toBeInstanceOf(UnopenableDatabaseError);
+    });
+
+    // A restore puts the copy in place after this check, so one it cannot read must not pass as absent.
+    testUnlessRoot('fails on a database the disk refuses, and passes over a missing one', async () => {
+        const check = (filePath: string) => checkDatabases([{ filePath, config: SHARE_REGISTRY_DB_CONFIG }]);
+        await check(join(dir, 'missing.db'));
+        const refused = stampedDatabase('refused.db', SHARE_REGISTRY_DB_CONFIG.currentVersion);
+        await whileUnreadable(refused, 'folder', async () => {
+            expect((await rejectionOf(check(refused))).message).toContain('unable to open');
+        });
     });
 
     // A rollback reads this as a check that could not run, so it keeps today's data rather than put a backup back.

@@ -1,6 +1,6 @@
 import { afterAll, afterEach, expect, spyOn, test } from 'bun:test';
 import type { CellLink } from '@workspace/lib/sheets';
-import type { LinesOp, Op } from '@workspace/lib/sheets/ops';
+import type { Op } from '@workspace/lib/sheets/ops';
 import { field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { workers } from '../../workers';
@@ -55,10 +55,12 @@ async function mount(link?: CellLink) {
     };
 }
 
-test.each<[string, LinesOp, [row: number, column: number]]>([
+test.each<[string, Op, [row: number, column: number]]>([
     ['a row inserted above', lines(true, true, 0), [3, 1]],
     ['a row deleted above', lines(true, false, 0), [1, 1]],
     ['a column inserted before', lines(false, true, 0), [2, 2]],
+    ['a sort', { kind: 'reorder', sheet: 's1', rect: [1, 1, 3, 1], rows: true, order: [1, 2, 0] }, [1, 1]],
+    ['a cut-paste', { kind: 'move', sheet: 's1', from: [2, 1, 2, 1], toSheet: 's1', toRow: 5, toColumn: 3 }, [5, 3]],
 ])("Apply writes the link on the cell where %s by a peer moved it, beside the peer's text", async (_, op, to) => {
     const grid = await mount();
     await grid.openDialog();
@@ -69,6 +71,22 @@ test.each<[string, LinesOp, [row: number, column: number]]>([
     await grid.click('Apply');
     expect([grid.content(...to), grid.content(2, 1)]).toEqual([{ v: 'mine', link: PAGE }, { v: 'theirs' }]);
     expect(grid.title()).toBeUndefined();
+});
+
+test('with two ranges selected the link goes on the cell worked in, the last one pressed', async () => {
+    const grid = await mount();
+    await grid.pressCell(3, 1, { ctrlKey: true, metaKey: true });
+    await grid.openDialog();
+    expect(field('Display text')).toHaveProperty('value', 'four');
+});
+
+test('Apply writes the link on the sheet a peer cut the cell to', async () => {
+    const grid = await mount();
+    await grid.openDialog();
+    await grid.peers({ kind: 'move', sheet: 's1', from: [2, 1, 2, 1], toSheet: 's2', toRow: 0, toColumn: 0 });
+    await type('Link address', PAGE.address);
+    await grid.click('Apply');
+    expect([grid.book().sheet('s2')?.content(0, 0), grid.content(0, 0)]).toEqual([{ v: 'three', link: PAGE }, null]);
 });
 
 test('Apply writes the link on the cell where an undo on its way as the dialog opened moved it', async () => {
@@ -87,10 +105,12 @@ test('Apply writes the link on the cell where an undo on its way as the dialog o
 });
 
 test.each<[string, Op]>([
-    ['row', lines(true, false, 2)],
-    ['column', lines(false, false, 1)],
-    ['sheet', { kind: 'sheet', delete: ['s1'] }],
-])('Apply writes nothing once the %s of the cell is deleted, and keeps the text to copy', async (_, op) => {
+    ['with its row', lines(true, false, 2)],
+    ['with its column', lines(false, false, 1)],
+    ['with its sheet', { kind: 'sheet', delete: ['s1'] }],
+    ['under a paste', { kind: 'move', sheet: 's1', from: [3, 1, 3, 1], toSheet: 's1', toRow: 2, toColumn: 1 }],
+    ['under a merge', { kind: 'record', sheet: 's1', type: 'merge', id: 'm', set: { rect: [1, 0, 2, 1] }, whole: 1 }],
+])('Apply writes nothing once the cell is gone %s, and keeps the text to copy', async (_, op) => {
     const grid = await mount();
     await grid.openDialog();
     await grid.peers(op);
@@ -113,6 +133,18 @@ test('a pick a peer inserts a row during comes back to the cell where it stands,
     await grid.click('Apply');
     const link: CellLink = { type: 'range', ref: { sheet: 's1', rect: [5, 3, 5, 3] } };
     expect([grid.content(2, 1), grid.content(3, 1)]).toEqual([{ v: 'two' }, { v: 'three', link }]);
+});
+
+test('a pick for a link on merged cells comes back to the first of them, and Apply lands there', async () => {
+    const grid = await mount(TO_C1);
+    await grid.peers({ kind: 'record', sheet: 's1', type: 'merge', id: 'm', set: { rect: [2, 1, 3, 2] }, whole: 1 });
+    await grid.openDialog();
+    await grid.click('Select cell range');
+    await grid.pressCell(5, 3);
+    await grid.click('Select');
+    expect(grid.selected()).toEqual([[2, 1]]);
+    await grid.click('Apply');
+    expect(grid.content(2, 1)?.link).toEqual({ type: 'range', ref: { sheet: 's1', rect: [5, 3, 5, 3] } });
 });
 
 test.each<[string, Op, selected: [row: number, column: number]]>([

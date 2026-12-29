@@ -68,6 +68,9 @@ export const GENERAL_ACCESS_LABELS: Record<DriveVisibility, string> = {
     link: 'Anyone with the link',
 };
 
+// What each role is called, by the most it allows, for people, teams and links alike.
+export const ACCESS_ROLE_LABELS = { write: 'Editor', read: 'Viewer' } as const;
+
 // A General access that opens an item: its own, or one of a folder above, which it names.
 export type OpenAccess = {
     visibility: Exclude<DriveVisibility, 'private'>;

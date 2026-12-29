@@ -18,7 +18,7 @@ export function anchorCell<T>(
     ctx: Pick<Context, 'book' | 'currentSheetId' | 'selections'>,
     read: (sheet: Sheet, row: number, column: number) => T,
 ): T | null {
-    const cell = activeCell(ctx.selections);
+    const cell = activeCell(ctx);
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!cell || !sheet) return null;
     return read(sheet, cell.row, cell.column);
@@ -49,6 +49,6 @@ export function handleFormatPainter(ctx: Context) {
 
 export function handleLink(ctx: Context) {
     if (!ctx.allowEdit) return;
-    const selection = ctx.selections?.[0];
-    if (selection != null) showLinkCard(ctx, selection.row[0], selection.column[0], true);
+    const cell = activeCell(ctx);
+    if (cell) showLinkCard(ctx, cell.row, cell.column, true);
 }

@@ -147,7 +147,7 @@ type DrawingToolsParams = {
     deleteElements: (ids: string[]) => void;
     setSelectedIds: (ids: string[]) => void;
     undoManager: Y.UndoManager | null;
-    // The keys stand down while a dialog or the detail column has them.
+    // The keys stand down while a dialog, a menu or the detail column has them.
     keysElsewhere: boolean;
 };
 

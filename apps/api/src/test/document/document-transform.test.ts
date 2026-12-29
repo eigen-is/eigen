@@ -1451,7 +1451,7 @@ describe('document transform (docx round trip)', () => {
         expect(imported.media.map((image) => image.contentType)).toEqual(['image/jpeg']);
     });
 
-    // test/import/doc/round-trip.test.ts pins every node; this is the Download path, its media prep and Worker.
+    // test/import/doc/docx/round-trip.test.ts pins every node; this is the Download path, its media prep and Worker.
     test('the all-features doc comes back with all its text, its links into Eigen root-relative', async () => {
         const original = buildAllFeaturesDocJson();
         const { json, media } = await roundTrip('all-features', original);

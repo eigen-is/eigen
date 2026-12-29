@@ -11,7 +11,7 @@ import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
 
-const { accountId, DocumentLayout, MEMBERS, mockAccounts, tabOf } = await import('../../document-people');
+const { DocumentLayout, MEMBERS, mockAccounts, tabOf } = await import('../../document-people');
 await mockAccounts();
 const { act, useState } = await import('react');
 const { useFollow } = await import('../../../components/collab');
@@ -67,7 +67,7 @@ async function openList(trigger: Element | null): Promise<string[]> {
     await act(async () => {
         trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }));
     });
-    return [...document.querySelectorAll('[role^="menuitem"]')].map((row) => row.textContent ?? '');
+    return [...document.querySelectorAll('[role="menuitem"] p')].map((name) => name.textContent ?? '');
 }
 
 describe('the pictures in the top bar', () => {
@@ -105,15 +105,19 @@ describe('the pictures in the top bar', () => {
     test('a phone shows the person you follow, whoever came first', async () => {
         const frames = spyOn(globalThis, 'requestAnimationFrame').mockReturnValue(0);
         const bar = await openDocument({ isMobile: true });
-        const tomInRed = { user: { name: 'tom', color: '#ff0000', userId: accountId('tom') } };
-        await bar.receive({ 1: tabOf('anna'), 2: tomInRed });
-        const shown = () =>
-            bar.list()?.querySelector<HTMLElement>('[data-slot="avatar"]')?.style.getPropertyValue('--peer-color');
-        expect(shown()).toBe('#112233');
+        // A picture is drawn once its image has a size, which happy-dom never gives it.
+        const image = window.HTMLImageElement.prototype;
+        const size = Object.getOwnPropertyDescriptor(image, 'naturalWidth') ?? {};
+        Object.defineProperty(image, 'naturalWidth', { ...size, get: () => 24 });
+        await bar.receive({ 1: tabOf('anna'), 2: tabOf('tom') });
+        const shown = () => bar.list()?.querySelector('img')?.alt;
+        expect(shown()).toBe('anna Account');
         await openList(bar.list());
-        const tom = [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].at(1);
+        const tom = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].at(1);
+        expect(tom?.textContent).toEndWith('Follow');
         await act(async () => tom?.click());
-        expect(shown()).toBe('#ff0000');
+        expect(shown()).toBe('tom Account');
+        Object.defineProperty(image, 'naturalWidth', size);
         frames.mockRestore();
     });
 

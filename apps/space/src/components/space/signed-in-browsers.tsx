@@ -16,20 +16,14 @@ import { formatDate } from '@workspace/lib/date';
 import { Badge } from '@workspace/ui/components/badge';
 import { Button } from '@workspace/ui/components/button';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
-import {
-    ErrorState,
-    LoadingState,
-    SettingRow,
-    SettingsRows,
-    SettingsSection,
-} from '@workspace/ui/components/layout/app';
+import { LoadStatus, SettingRow, SettingsRows, SettingsSection } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@workspace/ui/components/table';
 import { LogOut } from 'lucide-react';
 import { useState } from 'react';
 
 export function SignedInBrowsers() {
-    const { data, isError } = useSignedInBrowsers();
+    const { data, error } = useSignedInBrowsers();
     const { data: hasPassword } = useHasPassword();
     const signOut = useSignOutBrowser();
     const signOutOthers = useSignOutOtherBrowsers();
@@ -48,7 +42,7 @@ export function SignedInBrowsers() {
         });
     };
 
-    if (!data) return isError ? <ErrorState message="Failed to load your signed-in browsers." /> : <LoadingState />;
+    if (!data) return <LoadStatus what="your signed-in browsers" error={error} />;
 
     return (
         <SettingsSection

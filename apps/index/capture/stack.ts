@@ -1,7 +1,8 @@
 // A throwaway Eigen for the capture tool, beside the owner's own dev stack: it seeds the Tuimel demo world into a fresh
-// data root, then runs the API and the vite of each app the scenes need on agent ports, 86xx and 36xx. Each server
-// runs in its own process group, so stop() also ends the children bun and vite start. A signal such as Ctrl-C or a
-// closed terminal stops it too, even while it is still starting.
+// data root, then runs the API and the vite of each app the scenes need on agent ports, 86xx and 36xx. The browser
+// opens each app at its usual dev address, the only ones the API takes writes from, and CHROME_ARGS leads it to the
+// agent port. Each server runs in its own process group, so stop() also ends the children bun and vite start. A signal
+// such as Ctrl-C or a closed terminal stops it too, even while it is still starting.
 
 import type { ChildProcess } from 'node:child_process';
 import { spawn } from 'node:child_process';
@@ -26,7 +27,11 @@ const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
 
 const logOf = (name: string) => join(LOG_DIR, `${name}.log`);
 const capturePort = (app: string) => 3600 + APP_PORTS[app] - 3000;
-const appUrlFor = (app: string) => `http://localhost:${capturePort(app)}${app === 'index' ? '' : `/${app}`}`;
+const urlAt = (port: number, app: string) => `http://localhost:${port}${app === 'index' ? '' : `/${app}`}`;
+const appUrlFor = (app: string) => urlAt(APP_PORTS[app], app);
+
+const PORT_RULES = Object.keys(APP_PORTS).map((app) => `MAP localhost:${APP_PORTS[app]} localhost:${capturePort(app)}`);
+export const CHROME_ARGS = [`--host-resolver-rules=${PORT_RULES.join(',')}`];
 
 export async function startStack({ apps }: { apps: readonly string[] }): Promise<Stack> {
     const unknown = apps.filter((app) => !(app in APP_PORTS));
@@ -89,7 +94,7 @@ export async function startStack({ apps }: { apps: readonly string[] }): Promise
                 { ...process.env, ...appUrls, VITE_API_HOST: apiUrl },
             );
             children.push(vite);
-            waits.push(waitForAnswer(app, vite, `${appUrlFor(app)}/`));
+            waits.push(waitForAnswer(app, vite, `${urlAt(capturePort(app), app)}/`));
         }
         console.log(`Starting the API and ${apps.join(', ')}…`);
         await Promise.all(waits);

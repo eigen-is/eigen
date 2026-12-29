@@ -99,7 +99,6 @@ export function CanvasDocumentShell({
                                         }
                                         onPickFromDevice={(files) => canvasRef.current?.insertFiles(files)}
                                         accept="image/*"
-                                        multiple
                                     />
                                 )}
                             </Column>

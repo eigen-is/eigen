@@ -1,10 +1,10 @@
-# Proposal: Aliases for a team or a person
+# Proposal: Aliases for a person
 
-This proposal lets an org admin give a team or a person email aliases. Mail to `contact@`, `privacy@` and `press@` can then land in the `support@` team mailbox, and mail to `jo@` in the mailbox of `johanna@`.
+This proposal lets an org admin give a person email aliases, as a team has them, so mail to `jo@` lands in the mailbox of `johanna@`.
 
-**Status:** steps 1 (teams) and 2 (writing from a team's alias) are built, step 3 is proposed. It builds on a team's mail as it is today ([ORGANISATIONS-AND-TEAMS.md](../ORGANISATIONS-AND-TEAMS.md#a-teams-mail-is-off-a-copy-to-every-member-or-a-mailbox)). Asked for in [#35](https://github.com/eigen-is/eigen/issues/35). Mail is described in [MAIL.md](../MAIL.md).
+**Status:** aliases for a person are proposed. They build on a team's aliases ([ORGANISATIONS-AND-TEAMS.md](../ORGANISATIONS-AND-TEAMS.md#a-teams-aliases-are-marked-rows-of-the-same-table)) and on writing from one ([MAIL.md](../MAIL.md#a-team-mailbox-is-one-mailbox-its-members-share)), which work today. Asked for in [#35](https://github.com/eigen-is/eigen/issues/35). Mail is described in [MAIL.md](../MAIL.md).
 
-> **TLDR:** A team and a person each have one main address and up to 30 aliases. **Mail to an alias goes wherever mail to the main address goes.** Signing in and organizing events stay with the main address. Postfix rewrites an alias, as it already rewrites a team's address to its members, so delivery doesn't change. Aliases are rows in the address table that exists, with one new column. Teams come first, because they need little more than that. Writing mail from an alias comes second, so `press@` can answer as `press@`. People come third, because an outside invitation to an alias must reach their calendar.
+> **TLDR:** A team and a person each have one main address and up to 30 aliases. **Mail to an alias goes wherever mail to the main address goes.** Signing in and organizing events stay with the main address. Postfix rewrites an alias, as it already rewrites a team's address to its members, so delivery doesn't change. Aliases are marked rows of the address table. A person's need more than a team's, because an outside invitation to an alias must reach their calendar.
 
 ## What a user sees
 
@@ -20,9 +20,9 @@ An alias is not a secret. A colleague who types `jo@` in a share dialog sees Joh
 
 ### An alias is a row with a mark
 
-The `mail_address` table in `users3.db` maps an address to a team or a user. Today it holds team rows only, one per team. One new column, `alias`, marks a row as an alias. A team's unmarked row is its main address and alone holds the `mailbox` and `internal_only` choices. A marked row stores both as off, and nothing reads them there. A person's main address stays in `user.email`, so every row with a `user_id` is marked. The address is the table's primary key, so no address has two owners. A unique index allows one unmarked row per team.
+The `mail_address` table in `users3.db` maps an address to a team or a user. Today it holds team rows only. Its column `alias` marks a row as an alias. A team's unmarked row is its main address and alone holds the `mailbox` and `internal_only` choices. A marked row stores both as off, and nothing reads them there. A person's main address stays in `user.email`, so every row with a `user_id` is marked. The address is the table's primary key, so no address has two owners. A unique index allows one unmarked row per team.
 
-An alias may hold what an account's address on the mail domain may: letters, digits, dots, hyphens and underscores (`isSsoAddress`), minus the names reserved for everyone (`reservedLocalPart`). One new check in `username.ts` says so, for the Admin form and the server, with no minimum length, since an SSO account has none. The checks for a username and for a team's address refuse an underscore, and then the address of a leaver who signed in through SSO, such as `anna_b@`, could not pass to a colleague.
+An alias may hold what an account's address on the mail domain may: letters, digits, dots, hyphens and underscores (`isSsoAddress`), minus the names reserved for everyone (`reservedLocalPart`). `validateAliasLocalPart` in `username.ts` says so, for the Admin form and the server, with no minimum length, since an SSO account has none. The checks for a username and for a team's address refuse an underscore, and then the address of a leaver who signed in through SSO, such as `anna_b@`, could not pass to a colleague.
 
 ### `addressOwner` answers for it
 
@@ -38,32 +38,9 @@ Postfix asks the API's `alias` map about every recipient (`lookupRecipient`). Fo
 
 Accepted: after the rewrite nothing says which address a message was sent to. Its To or Cc line usually does, but not for Bcc or a mailing list. Without the rewrite a message to two addresses of one mailbox would arrive twice.
 
-## Step 1: teams
+## What a person's alias takes
 
-This is what #35 asks for.
-
-- **One request per change.** `PUT /team/:ownerId/address` takes the main address, or `{ add }` or `{ remove }` with one alias, so there is no new route, and the team's settings answer gains the list. Two admins can't undo each other's aliases, and an Admin tab from before the update removes nothing. Adding an address the team has, or removing one it doesn't have, does nothing.
-- **A section of its own.** Admin lists them under the team's settings, where Add opens a dialog for one address and a button on each row removes it after a question.
-- **A renamed address stays as an alias**, so its mail still arrives until an admin removes it. Making an alias the main one swaps the two.
-- **The mode doesn't touch the list.** Switching between a mailbox and copies keeps the aliases. Turning the team's mail off removes them, and Admin says so before the save.
-- **One unmarked row per team.** `getTeamAddress` reads it, and `setTeamAddress` marks the old main row as an alias and writes the new one in one transaction.
-- **An address in use is refused both ways.** `setTeamAddress` already asks `addressOwner`, and the dialog shows the refusal under its field. The account hook and a restore already refuse a team's address, so they refuse its aliases too.
-- **Signing in stays with the main address.** `verifyMailLogin` must refuse an alias, which it would otherwise accept.
-- **Reply all in a team mailbox leaves the aliases out**, or an answer to a mail for `press@` goes to `press@` again. `MyTeam` carries them to the Mail app.
-- **The security log names them.** `team.address-added` and `team.address-removed` name one each, and `team.address-changed` names those that go when the team's mail is turned off. Otherwise an admin could point a leaver's address at anyone, themselves included, without a trace.
-- **A team has at most 30**, which only adding one checks, so a rename always works.
-- **The calendar needs nothing.** An invitation to a team stays a plain message, whichever address it was sent to, and a team still organizes as its main address.
-
-## Step 2: writing from an alias
-
-In a team mailbox the composer gets a From choice. An answer starts with the alias when only that one is on the To or Cc line, else with the main one. A team on copies writes nothing as the team, so it gets no choice.
-
-- **The API checks the address.** A draft keeps the From it is given, and a send refuses one unless `mailboxOf` says its mail lands in this mailbox. Reading the table alone would let a team send as a colleague whose account has the same address.
-- **A mail app needs no new map.** On submission a regexp let a login send only as itself. The `mailbox` map now answers with the login of the mailbox an address lands in, for an alias the team's main address, and Postfix asks it as `smtpd_sender_login_maps` too, so a login sends from any address whose mail lands in its mailbox.
-
-## Step 3: people
-
-The address part is small: one admin route beside the other `/settings/user/:userId` routes, and the same list in Admin. The person's own list travels in an answer the Mail app already loads, for reply all and the From choice. The account hook must learn to refuse an alias itself, since it leaves a taken address to better-auth, which knows main addresses only. The route takes the same `add` and `remove`, has the same cap and writes its own security log line. It takes a removal with hosted mail off too, as clearing a team's address does, or an address left from before would keep an account of that name from being made.
+The address part is small: one admin route beside the other `/settings/user/:userId` routes, and the same list in Admin as a team has. The person's own list travels in an answer the Mail app already loads, for reply all and the From choice. The account hook must learn to refuse an alias itself, since it leaves a taken address to better-auth, which knows main addresses only. The route takes `add` and `remove` as a team's does ([ORGANISATIONS-AND-TEAMS.md](../ORGANISATIONS-AND-TEAMS.md#a-teams-aliases-are-marked-rows-of-the-same-table)), has the same cap of 30 and writes its own security log line. It takes a removal with hosted mail off too, as clearing a team's address does, or an address left from before would keep an account of that name from being made.
 
 The work is in the places that compare with `user.email` instead of asking who owns an address. They ask `addressOwner` and compare the account's id.
 
@@ -101,12 +78,6 @@ Mail to a removed address is refused, and the address is free for anyone. Deleti
 
 Changing a person's main address. The old one could stay behind as an alias, but [other things break too](../IDENTITY.md#an-address-cannot-change) when an address changes. A column that says who proved an address, an admin or a sign-in provider, belongs to that work.
 
-## Size and order
+## Size
 
-| Step | What | Size |
-|---|---|---|
-| 1 | The column and index, the lookup, a team's list in Admin, reply all | S–M |
-| 2 | From choice, the API's check, Postfix's sender lookup | S–M |
-| 3 | A person's list, its route, invitations | M |
-
-Each step carries its docs, help articles and tests. The migration in step 1 and the route in step 3 each need the owner's yes before they are built.
+M: a person's list in Admin, its route, and invitations, with their docs, help articles and tests. The route needs the owner's yes before it is built.

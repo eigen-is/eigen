@@ -16,7 +16,7 @@ const { WebsocketProvider } = await import('y-websocket');
 const { act, createElement, Fragment, useEffect, useRef, useState } = await import('react');
 const realCollab = await import('@workspace/lib/collab');
 const { MediaResolverProvider } = await import('@workspace/lib/drive');
-const { generateNKeysBetween, readVectorFromDoc, VECTOR_STYLE_DEFAULTS, writeElementInDoc } = await import(
+const { generateNKeysBetween, parsePoints, readVectorFromDoc, VECTOR_STYLE_DEFAULTS, writeElementInDoc } = await import(
     '@workspace/lib/vector'
 );
 type VectorTool = import('../../../components/vector/hooks/use-tool').VectorTool;
@@ -224,6 +224,37 @@ test('keys pressed in an open File menu leave the selected shape and the tool al
     expect(readVectorFromDoc(doc).elements.map(({ id, x, y }) => ({ id, x, y }))).toEqual([{ id: 'box', x: 0, y: 0 }]);
     expect(toolPicks).toEqual([]);
     expect(selection).toEqual(['box']);
+});
+
+// A selected point of a line takes Delete before the canvas's own keys do.
+test('Delete in an open File menu leaves the selected point of a line alone', async () => {
+    const [key] = generateNKeysBetween(null, null, 1);
+    const points = '[[0,0],[100,0],[100,100]]';
+    writeElementInDoc(
+        doc,
+        { type: 'line', x: 200, y: 0, width: 100, height: 100, points },
+        key,
+        VECTOR_STYLE_DEFAULTS,
+        'line',
+    );
+    const pointCount = () => {
+        const line = readVectorFromDoc(doc).elements.find((el) => el.type === 'line');
+        return line?.type === 'line' && parsePoints(line.points).length;
+    };
+    await render('select', ['line']);
+    const vertex = container.querySelectorAll('.eigen-vertex-handle')[1];
+    for (const type of ['pointerdown', 'pointerup']) {
+        await act(async () => vertex?.dispatchEvent(pointer(type, 300, 0)));
+    }
+    await openFile();
+    await pressKeyAtFocus('Delete');
+    expect(pointCount()).toBe(3);
+
+    // With the menu closed Delete takes the point.
+    await clickRow('Print');
+    await nextTask();
+    await pressKeyAtFocus('Delete');
+    expect(pointCount()).toBe(2);
 });
 
 // Any key the canvas hears after the pick counts once: the tool changes and the closed select takes no letter. The Style

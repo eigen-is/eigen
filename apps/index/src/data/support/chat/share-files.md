@@ -6,7 +6,7 @@ category: Files
 tags: [chat, files, attachments, drive, sharing]
 related: [chat/get-started, chat/send-messages, drive/get-started]
 order: 50
-updated: 2026-12-28
+updated: 2026-12-29
 ---
 
 Attach files to a chat message from Drive or from your computer. The people in the room can preview them, download them, or save them to their own Drive.
@@ -25,7 +25,7 @@ You can also paste an image straight into the message box.
 A document, spreadsheet, presentation, or other Eigen file you attach from Drive is shared as a link, not a copy. The other person sees an **Open [filename]** chip and needs access to the file to open it, so [share it with them](/support/drive/share-a-file) first.
 
 ::: grid columns="1"
-![A spreadsheet shared in a room as a link, with its Open chip under the message](/data/about/media/chat-still-volunteers.webp)
+![A document shared in a room as a link, with its Open chip under the message](/data/about/media/chat-still-volunteers.webp)
 :::
 
 ## Open a received attachment
@@ -34,13 +34,11 @@ Click a chip to open a preview of the file. Right-click a chip for an uploaded f
 
 ## See all files in a chat
 
-Click the **Attachments** icon at the top right of a chat to see every file posted in it beside the messages, with the newest first. Click a file to select it, and click it again to preview it. Right-click it to download it or save it to Drive. To see a list instead of a grid, or to sort the files another way, click the **⋮** at the top of the column. Click the icon again to close the list.
+Click the **Attachments** icon at the top right of a chat to see every file posted in it beside the messages, with the newest first. Click a file, and the chat scrolls to the message it came with and highlights it. Click the file again to preview it. Right-click it to download it or save it to Drive. To see a list instead of a grid, or to sort the files another way, click the **⋮** at the top of the column. Click the icon again to close the list.
 
 To download several files as one zip file, or save them to Drive together, hold Ctrl (Cmd on a Mac) and click each one. Then right-click one of them.
 
-On a phone, the files fill the screen. Press and hold a file, or tap its **⋮** button, for its menu. Tap **‹ Attachments** at the top to go back to the messages.
-
-To see the message a file came with, right-click the file and choose **Show in chat**. The chat scrolls to that message.
+On a phone, the files fill the screen. Press and hold a file, or tap its **⋮** button, for its menu. Choose **Show in chat** there to go to the message it came with. Tap **‹ Attachments** at the top to go back to the messages.
 
 Eigen documents are shared as links, so you find those in the messages and not in this list.
 

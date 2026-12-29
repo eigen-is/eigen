@@ -53,7 +53,7 @@ export function ContactsSidebar({ condensed = false, onAssignLabel }: ContactsSi
                 {loading ? (
                     <SidebarSection condensed={condensed} loading />
                 ) : error ? (
-                    <SidebarSection condensed={condensed} error="An error occurred while loading labels." />
+                    <SidebarSection condensed={condensed} error="Could not load labels." />
                 ) : (
                     <LabelManager labels={labels} condensed={condensed} onItemDrop={onAssignLabel} />
                 )}

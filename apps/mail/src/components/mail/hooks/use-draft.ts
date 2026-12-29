@@ -374,7 +374,6 @@ function mergeServerAttachments(
             filename,
             size: a.size,
             contentType: a.contentType,
-            localUrl: prevMatch?.localUrl,
         };
     });
 

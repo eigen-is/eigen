@@ -155,8 +155,8 @@ test('the icon of a shared link stands clear of the people, so it reads whole', 
         const { container } = await renderSummary({ visibility });
         // The icon, then the two people.
         const [, first, second] = container.querySelectorAll('[data-slot="tooltip-trigger"]');
-        expect(first?.className).not.toContain('-ml-');
-        expect(second?.className).toContain('-ml-4');
+        // The row whose pictures overlap holds the people and not the icon.
+        expect([...(first?.parentElement?.children ?? [])]).toEqual([first, second]);
         await unmount();
     }
 });

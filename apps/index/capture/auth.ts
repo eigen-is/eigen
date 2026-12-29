@@ -1,11 +1,10 @@
 // Signs demo personas in for the capture tool and opens a browser context as one of them, for a scene to film. A
-// persona, or the seeded admin who runs the server, signs in through the API's own email sign-in, from Node, because
-// the API trusts no capture port as an origin. The CLI signs each persona in once per run, since the API allows only
-// a few sign-ins a minute. Before each context opens, the persona's own theme setting is saved as the scene's, since a
-// signed-in user's setting outranks the browser's copy. The session token then goes into the context with the scene's
-// viewport at double density and that copy set, so the first frame is drawn in the theme too, and a video's or a
-// pointing still's context gets the visible cursor. Chrome's spellcheck is off, or it underlines the demo's made-up
-// names mid-film.
+// persona, or the seeded admin who runs the server, signs in through the API's own email sign-in, from Node, before any
+// page opens. The CLI signs each persona in once per run, since the API allows only a few sign-ins a minute. Before
+// each context opens, the persona's own theme setting is saved as the scene's, since a signed-in user's setting
+// outranks the browser's copy. The session token then goes into the context with the scene's viewport at double density
+// and that copy set, so the first frame is drawn in the theme too, and a video's or a pointing still's context gets the
+// visible cursor. Chrome's spellcheck is off, or it underlines the demo's made-up names mid-film.
 
 import type { Browser, BrowserContext } from 'playwright-core';
 import { THEME_COPY_KEY } from '../../../packages/lib/src/constants/theme';

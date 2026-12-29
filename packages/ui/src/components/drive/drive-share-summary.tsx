@@ -7,8 +7,9 @@
 import { useDriveAccess } from '@workspace/lib/drive';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workspace/ui/components/tooltip';
+import { AvatarStack } from '@workspace/ui/components/user/avatar-stack';
 import { UserAvatar } from '@workspace/ui/components/user/user-avatar';
-import { cn, HOVER_REVEAL_CLASS } from '@workspace/ui/lib/utils';
+import { HOVER_REVEAL_CLASS } from '@workspace/ui/lib/utils';
 import { UserRoundPlus } from 'lucide-react';
 import { GENERAL_ACCESS } from './drive-access-list';
 
@@ -34,8 +35,7 @@ export function DriveShareSummary({
     const isShared = allEntries.length > 1 || !!access;
     const avatarCount = access ? 3 : 4;
 
-    // Spans, since the summary may sit in a button. Each person overlaps the one before and a later sibling paints on
-    // top, so the overlap needs no z-index; the icon stands clear, since a person over it would hide it.
+    // Spans, since the summary may sit in a button. The icon stands clear of the people, who would hide it.
     const summary = isShared ? (
         <span className="flex items-center gap-1 -my-0.5">
             {access && (
@@ -48,16 +48,11 @@ export function DriveShareSummary({
                     <TooltipContent>{access.label}</TooltipContent>
                 </Tooltip>
             )}
-            {allEntries.slice(0, avatarCount).map((entry, index) => (
-                <UserAvatar
-                    key={entry.id}
-                    reference={entry.id}
-                    size="sm"
-                    // Two neighbors can have one color, so a ring keeps them apart.
-                    className={cn('ring-2 ring-background', index > 0 && '-ml-4')}
-                    tooltip
-                />
-            ))}
+            <AvatarStack>
+                {allEntries.slice(0, avatarCount).map((entry) => (
+                    <UserAvatar key={entry.id} reference={entry.id} size="sm" tooltip />
+                ))}
+            </AvatarStack>
             {allEntries.length > avatarCount && (
                 <span className="text-xs text-muted-foreground ml-1">+{allEntries.length - avatarCount}</span>
             )}

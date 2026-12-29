@@ -12,7 +12,7 @@ import type {
     SharedCalendar,
     SharedWithMeCalendar,
 } from '@workspace/lib/types/calendar';
-import { EVENT_VISIBILITIES, RECURRENCE_SCOPES } from '@workspace/lib/types/calendar';
+import { CALENDAR_SHARE_PERMISSIONS, EVENT_VISIBILITIES, RECURRENCE_SCOPES } from '@workspace/lib/types/calendar';
 import { ICS_CONTENT_TYPE, isIcsFile } from '@workspace/lib/types/file-kinds';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
 import { truncateText } from '@workspace/lib/validation';
@@ -37,7 +37,7 @@ import { getHome } from '../lib/home';
 import { getMemberships } from '../lib/user';
 import { calendarPersonOf, referenceOfUser } from '../lib/user/references';
 import { betterAuth } from './auth';
-import { importFromDriveSchema, integerParam, optionalEnum } from './shared-schemas';
+import { enumOf, importFromDriveSchema, integerParam, optionalEnum } from './shared-schemas';
 
 // Field bounds in front of the event ceiling. TEXT is for the ids and keys Eigen mints. Anything a CalDAV PUT
 // may store is capped at the ceiling itself, or an event a device wrote could not be edited here.
@@ -53,7 +53,7 @@ const LoadedEtag = t.Optional(t.String({ ...TEXT, minLength: 1 }));
 
 const CalendarShareSchema = t.Object({
     targetId: t.String(TEXT),
-    permission: t.Union([t.Literal('free-busy'), t.Literal('read'), t.Literal('write')]),
+    permission: enumOf(CALENDAR_SHARE_PERMISSIONS),
 });
 
 const CreateCalendarSchema = t.Object({

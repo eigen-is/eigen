@@ -66,7 +66,7 @@ test('a reader sees the gone message without the version list or the restore ins
     expect(rows).toEqual([]);
 });
 
-test("a document that can't be shown ends in the server's message under the gate, with no spinner", async () => {
+test("a document that can't be shown ends in the server's reason under the gate, with no spinner", async () => {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
@@ -74,12 +74,14 @@ test("a document that can't be shown ends in the server's message under the gate
         loaded: false,
         storageUnavailable: false,
         storageGone: false,
-        loadError: 'Document too large to show',
+        loadError: new Error('Document too large to show'),
     };
     await act(async () => {
         root.render(createElement(CollabDocumentGate, { collab, path, canWrite: false, children: 'the editor' }));
     });
-    expect(container.textContent).toBe('Document too large to show');
+    expect(container.textContent).toBe(
+        'Encountering the null vector: a rendezvous with nothing at all.Could not load this document. Document too large to show',
+    );
     expect(container.querySelector('svg')).toBeNull();
     await act(async () => root.unmount());
     container.remove();
