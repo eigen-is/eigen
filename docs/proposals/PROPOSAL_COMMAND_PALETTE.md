@@ -2,16 +2,15 @@
 
 The command palette is the ⌘K dialog of Eigen's apps: one keyboard entry point to jump somewhere, create something, or search mail, files and help. This page lists what is left to build on it.
 
-**Status:** the palette is built, and [COMMAND-PALETTE.md](../COMMAND-PALETTE.md) describes it. This page designs the six items below; only item 3 is built.
+**Status:** the palette is built, and [COMMAND-PALETTE.md](../COMMAND-PALETTE.md) describes it. This page designs the five items below, none of them built.
 
 | # | Item                                        | Effort | Blocked on                                    |
 |---|---------------------------------------------|--------|-----------------------------------------------|
 | 1 | Sub-action sheet (`→`)                      | S      | — buildable now                               |
 | 2 | `event:` / `chat:` result kinds + prefixes  | S      | ROADMAP.md search rows (no backend yet)       |
-| 3 | Per-user recents                            | S      | — built (recent files in the empty state)     |
-| 4 | Content-aware input (paste / drop / image URLs) | M  | — global-helper half buildable now            |
-| 5 | Smart-parser growth (datetime, math, units) | M      | telemetry showing demand                      |
-| 6 | Pinned commands, per-command hotkeys, aliases | L    | 5 (telemetry)                                 |
+| 3 | Content-aware input (paste / drop / image URLs) | M  | — global-helper half buildable now            |
+| 4 | Smart-parser growth (datetime, math, units) | M      | telemetry showing demand                      |
+| 5 | Pinned commands, per-command hotkeys, aliases | L    | 4 (telemetry)                                 |
 
 AI assist ("ask Eigen anything") stays out of palette scope — see [SEARCH.md](../SEARCH.md).
 
@@ -49,13 +48,7 @@ Blocked: calendar and chat indexing sit in [ROADMAP.md](../ROADMAP.md) (calendar
 
 Each is additive and small — richer results per the "arrives for free" design; the palette never changes for indexing depth, only for new *kinds*.
 
-## 3. Per-user recents
-
-Built: the empty state shows Recent files from the Drive **Recent files** page's query, and typed text matches them at once ([COMMAND-PALETTE.md](../COMMAND-PALETTE.md#recent-files-share-drives-query-and-read-only-while-the-palette-is-open)).
-
-Action ranking's recency boost is not covered: it needs per-command usage, which the recent files table doesn't hold (open question 4 below).
-
-## 4. Content-aware input
+## 3. Content-aware input
 
 Today the input reads only text. Two upgrades turn the palette into a clipboard-aware action launcher — Raycast-style.
 
@@ -84,7 +77,7 @@ The paste/drop wiring should reuse the shared `useFilePasteTarget` / `useFileDro
 - **Browser support**: pasted *images* are reliable; arbitrary files copied from the OS file manager are only partially supported — drag-and-drop onto the palette is the more dependable sibling.
 - **Sequencing**: the global-helper wins (save image/file to Drive) are simpler and come first; the in-editor insert and send-by-mail-with-attachment need the extra seams above and come last.
 
-## 5. Smart-parser growth
+## 4. Smart-parser growth
 
 The shipped parser recognizes exactly two shapes — an email address and a URL — deliberately. Every added pattern carries risk-of-wrong-suggestion that erodes trust faster than its convenience pays back, so growth is gated on telemetry showing demand. Candidates, roughly in order:
 
@@ -93,7 +86,7 @@ The shipped parser recognizes exactly two shapes — an email address and a URL 
 - Natural-language datetime → "New event …"
 - Math / unit / currency conversion
 
-## 6. Pinned commands, per-command hotkeys, aliases
+## 5. Pinned commands, per-command hotkeys, aliases
 
 Raycast-style personalization: pin favourite commands, bind per-command hotkeys, define aliases. The `Command` type gains the corresponding fields; `Mod+K` stays hard-coded until this lands (per-user rebinding is part of it). Depends on the same telemetry as smart-parser growth — usage data should drive what's worth pinning surface for.
 
@@ -106,6 +99,6 @@ Raycast-style personalization: pin favourite commands, bind per-command hotkeys,
 1. **Top Hit confidence threshold**: the exact bar (how strong a prefix/contains match must be), tuned with telemetry. The shape is in [COMMAND-PALETTE.md § The Top Hit is a sure parse or a strong title match, never a guess](../COMMAND-PALETTE.md#the-top-hit-is-a-sure-parse-or-a-strong-title-match-never-a-guess).
 2. **Mobile dialog form**: the dialog *form* on small screens is undecided — full-screen sheet vs. bottom drawer.
 3. **`⌘↵` new tab as a modifier**: today new-tab exists only as a discrete "Open in new tab" command. Whether `⌘↵` on any focused result opens its URL in a new tab — and what it means for actions, which have no URL — is undecided.
-4. **Telemetry**: per-command usage would feed ranking, the Top-Hit bar, and the phase gates for smart-parser growth and pinning. A recents-style table is the clean place for it.
+4. **Telemetry**: per-command usage would feed ranking (a recency boost for actions, which the recent files table can't give), the Top-Hit bar, and the phase gates for smart-parser growth and pinning. A recents-style table is the clean place for it.
 5. **Content-aware remote-image fetch strategy**: server-side fetch is an SSRF surface; client-side fetch hits CORS on many hosts. Decide before building "Save image to Drive". And: pasting an image URL into the palette competes with pasting it straight into the editor — the palette flow must be clearly better (uniformity, discoverability) to justify itself.
 6. **Full-page search results**: each palette section caps at 6, with nowhere to send a user who wants all matches until dedicated per-app search pages exist. The current answer is "refine the query"; per-app search pages are separate work — once they exist, each section can grow a `↳ Show all N in <App>` footer that navigates there with the query pre-filled.

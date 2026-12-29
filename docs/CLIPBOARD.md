@@ -125,7 +125,7 @@ A copy event cannot fetch bytes, and a live URL (an owner-scoped preview, a tab-
 
 Accepted: an SVG file from a stranger can name a picture it guesses is in your doc's `media/`, so copying that drawing on to a doc they can read takes the picture along. It takes an insert and a copy by you, and an HTML export of the doc embeds the same.
 
-The menu Copy and Cut also append `<img src="data:image/svg+xml;base64,…">` with every image inlined (`inlineClipboardSvgMedia`), so a foreign rich editor shows the drawing. Past a soft cap on the inlined bytes the flavor is skipped. The `<img>` carries `EIGEN_CLIPBOARD_RENDER_ATTR`, which `hasRichHtmlBeyondMarker` ignores, or docs would store a shape copy as a base64 figure. ⌘C cannot write it: the sync event cannot fetch, and the async writer cannot set the custom type. Mail compose shows neither, because its editor has no image node. The fix is an `image/png` flavor, listed in [CANVAS-TODO.md](CANVAS-TODO.md).
+The menu Copy and Cut also append `<img src="data:image/svg+xml;base64,…">` with every image inlined (`inlineClipboardSvgMedia`), so a foreign rich editor shows the drawing. Past a soft cap on the inlined bytes the flavor is skipped. The `<img>` carries `EIGEN_CLIPBOARD_RENDER_ATTR`, which `hasRichHtmlBeyondMarker` ignores, or docs would store a shape copy as a base64 figure. ⌘C cannot write it: the sync event cannot fetch, and the async writer cannot set the custom type. Mail compose shows neither, because its editor has no image node. The fix is a Copy as image row that writes a PNG, planned in [ROADMAP.md](ROADMAP.md#documents-and-drive).
 
 ## What we could add next
 
