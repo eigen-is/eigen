@@ -6,7 +6,7 @@ category: Files
 tags: [chat, files, attachments, drive, sharing]
 related: [chat/get-started, chat/send-messages, drive/get-started]
 order: 50
-updated: 2026-12-28
+updated: 2026-12-29
 ---
 
 Attach files to a chat message from Drive or from your computer. The people in the room can preview them, download them, or save them to their own Drive.
@@ -25,7 +25,7 @@ You can also paste an image straight into the message box.
 A document, spreadsheet, presentation, or other Eigen file you attach from Drive is shared as a link, not a copy. The other person sees an **Open [filename]** chip and needs access to the file to open it, so [share it with them](/support/drive/share-a-file) first.
 
 ::: grid columns="1"
-![A spreadsheet shared in a room as a link, with its Open chip under the message](/data/about/media/chat-still-volunteers.webp)
+![A document shared in a room as a link, with its Open chip under the message](/data/about/media/chat-still-volunteers.webp)
 :::
 
 ## Open a received attachment

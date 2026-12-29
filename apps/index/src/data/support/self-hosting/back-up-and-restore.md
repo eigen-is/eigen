@@ -71,7 +71,7 @@ Backups land in `backups/` in the install folder, named `server-<why>-<level>-<d
 The list under **Server backups** shows each backup with its date, its level, and why it was made: **Scheduled**, **Manual**, or **Before an update**. It shows the size, and whether the backup verified and reached the bucket. Click **Not in this backup** on a row for any user or team that failed, or **Warnings** for files that were left out. **Restore** shows the commands for that backup, ready to copy. The **⋮** menu has **Upload to the bucket**, which sends a good backup again even if the bucket has it, and **Delete**. There is no download: a backup leaves the server by the bucket, or by a copy you make with `scp`.
 
 ::: grid columns="1"
-![Backups: the nightly backup turned on, and a backup of the whole server made by hand, verified](/data/about/media/admin-still-backups.webp)
+![Backups: seven nightly backups kept, and a backup of the whole server made by hand, verified](/data/about/media/admin-still-backups.webp)
 :::
 
 ## What a backup leaves out

@@ -42,7 +42,7 @@ export const calendarHero = {
         await Bun.sleep(1000);
         // A calendar's row in the sidebar starts with its tick box.
         const teamRow = page.locator('div.group', { has: page.getByText('festival crew', { exact: true }) });
-        const toggle = await pointOn(teamRow.getByRole('button'));
+        const toggle = await pointOn(teamRow.getByRole('checkbox'));
         await cursor.click(toggle);
         await Bun.sleep(2000);
         await cursor.click(toggle);

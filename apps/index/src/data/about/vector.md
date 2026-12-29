@@ -19,8 +19,8 @@ The festival's site plan is such a drawing. A power line runs from the generator
 Everything is drawn with a slightly wobbly line, as if by hand. Fills can be hatched. The [sketch style](/support/vector/style-objects) goes from Architect, which is clean, to Cartoonist, the roughest.
 
 ::: carousel
-![The whole site plan, zoomed out and back in](/data/about/media/vector-zoom)
-![The barn stage selected, with its cross-hatched fill in the panel beside it](/data/about/media/vector-still-sketch.webp)
+![The site plan, zoomed out and back in](/data/about/media/vector-zoom)
+![The barn stage selected, cross-hatched and set at an angle, with its settings in the panel beside it](/data/about/media/vector-still-sketch.webp)
 :::
 
 ## From a sheet to a drawing

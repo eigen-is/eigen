@@ -43,7 +43,7 @@ export const mailHero = {
         await Bun.sleep(700);
         await cursor.click(await pointOn(page.getByRole('menuitem', { name: 'Convert to sheet' })));
         await Bun.sleep(900);
-        await cursor.click(await pointOn(page.getByRole('button', { name: /festival crew/ })));
+        await cursor.click(await pointOn(page.getByRole('button', { name: 'festival', exact: true })));
         await Bun.sleep(700);
         await cursor.click(await pointOn(page.getByRole('button', { name: 'Save and convert' })));
         await page.waitForURL(/\/sheet\//);

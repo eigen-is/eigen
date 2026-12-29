@@ -11,7 +11,7 @@ import { cursor } from './lib/cursor';
 import type { Scene, SceneContext, Stack } from './lib/scene';
 import { recordVideo, takeStill } from './record';
 import { SCENES } from './scenes';
-import { startStack } from './stack';
+import { CHROME_ARGS, startStack } from './stack';
 
 const missingTools = ['ffmpeg', 'cwebp'].filter((tool) => !Bun.which(tool));
 if (missingTools.length) {
@@ -31,8 +31,7 @@ const stack = await startStack({ apps: [...new Set(scenes.flatMap((scene) => sce
 try {
     const sessions: Record<string, Session> = {};
     for (const key of new Set(scenes.flatMap((scene) => scene.personas))) sessions[key] = await signIn(stack, key);
-    // The API trusts no capture port as an origin, so the pages reach it with CORS off.
-    const browser = await chromium.launch({ channel: 'chrome', args: ['--disable-web-security'] });
+    const browser = await chromium.launch({ channel: 'chrome', args: CHROME_ARGS });
     try {
         for (const scene of scenes) {
             console.log(`Filming ${scene.name}`);

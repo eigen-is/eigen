@@ -26,7 +26,7 @@ async function openPublicShare(page: Page, appUrl: string) {
     await page.getByText('marketing', { exact: true }).first().dispatchEvent('click');
     await page.getByRole('button', { name: 'Open' }).dispatchEvent('click');
     await page.getByText(DRAFT, { exact: true }).first().dispatchEvent('click');
-    await page.getByRole('heading', { name: DRAFT }).waitFor();
+    await page.getByRole('heading', { name: DRAFT, exact: true }).waitFor();
     await Bun.sleep(2000);
     await page.getByRole('button', { name: 'Share' }).first().click();
     const dialog = page.getByRole('dialog');
