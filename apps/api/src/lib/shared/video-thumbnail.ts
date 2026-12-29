@@ -16,8 +16,7 @@ export type VideoFrameResult = {
 
 export async function extractVideoFrame(
     localPath: string,
-    tmpDir: string,
-    pathId: string,
+    scratchDir: string,
     deadline: number,
 ): Promise<VideoFrameResult | null> {
     if (!(await isFfmpegAvailable())) return null;
@@ -25,19 +24,10 @@ export async function extractVideoFrame(
     const probed = await probe(localPath, deadline);
     if (!probed) return null;
 
-    const outPath = path.join(tmpDir, `${pathId}-video-frame.jpg`);
-    try {
-        let ok = await extractFrame(localPath, outPath, 1, deadline);
-        if (!ok) ok = await extractFrame(localPath, outPath, 0, deadline);
-        if (!ok) return null;
-
-        const data = await fs.readFile(outPath);
-        return { data, ...probed };
-    } finally {
-        try {
-            await fs.unlink(outPath);
-        } catch {}
-    }
+    const outPath = path.join(scratchDir, 'frame.jpg');
+    let ok = await extractFrame(localPath, outPath, 1, deadline);
+    if (!ok) ok = await extractFrame(localPath, outPath, 0, deadline);
+    return ok ? { data: await fs.readFile(outPath), ...probed } : null;
 }
 
 let cachedAvailable: boolean | null = null;

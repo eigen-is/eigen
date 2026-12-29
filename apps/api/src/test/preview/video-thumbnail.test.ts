@@ -27,7 +27,7 @@ describe('video-thumbnail', () => {
 
     test('extractVideoFrame returns dims + duration + JPEG buffer from 2s fixture', async () => {
         if (!ffmpegAvailable) return;
-        const result = await extractVideoFrame(TINY, TMP_DIR, 'tiny-pathid', Date.now() + 20_000);
+        const result = await extractVideoFrame(TINY, TMP_DIR, Date.now() + 20_000);
         expect({ width: result?.width, height: result?.height }).toEqual({ width: 160, height: 120 });
         expect(result?.duration).toBeGreaterThan(1.9);
         expect(result?.duration).toBeLessThan(2.5);
@@ -37,7 +37,7 @@ describe('video-thumbnail', () => {
 
     test('extractVideoFrame falls back to -ss 0 for sub-second video', async () => {
         if (!ffmpegAvailable) return;
-        const result = await extractVideoFrame(VERY_SHORT, TMP_DIR, 'short-pathid', Date.now() + 20_000);
+        const result = await extractVideoFrame(VERY_SHORT, TMP_DIR, Date.now() + 20_000);
         expect({ width: result?.width, height: result?.height }).toEqual({ width: 160, height: 120 });
         expect(result?.duration).toBeGreaterThan(0.3);
         expect(result?.duration).toBeLessThan(1.0);
@@ -47,13 +47,13 @@ describe('video-thumbnail', () => {
         if (!ffmpegAvailable) return;
         const garbage = path.join(TMP_DIR, 'garbage.bin');
         fs.writeFileSync(garbage, Buffer.from('not a video at all'));
-        const result = await extractVideoFrame(garbage, TMP_DIR, 'garbage-pathid', Date.now() + 20_000);
+        const result = await extractVideoFrame(garbage, TMP_DIR, Date.now() + 20_000);
         expect(result).toBeNull();
     });
 
     test('extractVideoFrame returns null for missing file', async () => {
         if (!ffmpegAvailable) return;
-        const result = await extractVideoFrame('/does/not/exist.mp4', TMP_DIR, 'missing-pathid', Date.now() + 20_000);
+        const result = await extractVideoFrame('/does/not/exist.mp4', TMP_DIR, Date.now() + 20_000);
         expect(result).toBeNull();
     });
 
@@ -65,7 +65,7 @@ describe('video-thumbnail', () => {
         const fifo = path.join(TMP_DIR, 'hung.mp4');
         Bun.spawnSync(['mkfifo', fifo]);
         const started = Date.now();
-        const result = await extractVideoFrame(fifo, TMP_DIR, 'hung-pathid', started + 1000);
+        const result = await extractVideoFrame(fifo, TMP_DIR, started + 1000);
 
         expect(result).toBeNull();
         expect(Date.now() - started).toBeLessThan(3000);
@@ -74,6 +74,6 @@ describe('video-thumbnail', () => {
 
     test('a deadline already passed gets no frame, even from a good video', async () => {
         if (!ffmpegAvailable) return;
-        expect(await extractVideoFrame(TINY, TMP_DIR, 'late-pathid', Date.now() - 1)).toBeNull();
+        expect(await extractVideoFrame(TINY, TMP_DIR, Date.now() - 1)).toBeNull();
     });
 });

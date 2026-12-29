@@ -5,13 +5,13 @@
 
 import type { JSONContent } from '@tiptap/core';
 import { chartSearchText, readChartSpec } from '@workspace/lib/charts';
-import { truncateToBytes } from '@workspace/lib/validation';
 import type { ElementKindRegistry, VectorElement } from '@workspace/lib/vector';
 import type { Book } from '@workspace/sheet/engine';
 import type * as Y from 'yjs';
 import type { readStoredEquation } from '../document/equation';
 import type { ExtractTextJob, TransformWarning } from '../document/transform/protocol';
-import { CONTENT_INDEX_MAX_BYTES } from './limits';
+import type { CappedText } from './limits';
+import { appendCapped, CONTENT_INDEX_MAX_BYTES } from './limits';
 
 // Body text for one collab document, capped at about 100 KB. Sheets index what their cells show and their charts'
 // text, as the read computes them in the time it has.
@@ -52,22 +52,6 @@ export async function extractCollabText(
             return { text: collectCanvasText(ordered, ELEMENT_KINDS, CONTENT_INDEX_MAX_BYTES), warnings: [] };
         }
     }
-}
-
-// The cap is a UTF-8 byte budget, and a leaf is arbitrarily large: whatever the
-// collectors keep is cloned to the main thread and inserted into FTS, so each leaf is
-// cut to the budget that is left (the ' ' join separators included) instead of being
-// appended whole and measured afterwards.
-type CappedText = { parts: string[]; bytes: number };
-
-function appendCapped(out: CappedText, text: string, cap: number): boolean {
-    const separator = out.parts.length > 0 ? 1 : 0;
-    const remaining = cap - out.bytes - separator;
-    if (remaining <= 0) return false;
-    const fitting = truncateToBytes(text, remaining);
-    out.parts.push(fitting);
-    out.bytes += separator + Buffer.byteLength(fitting);
-    return out.bytes < cap;
 }
 
 // `attributeText` and `readEquation` ride in from the caller's dynamic import, which keeps the doc schema out of the

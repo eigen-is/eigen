@@ -1,3 +1,7 @@
+// The XML the CalDAV and CardDAV handlers answer with, such as the multistatus of a PROPFIND or a REPORT, a row with
+// its found and missing properties, and the properties of a principal. WebDAV builds its own multistatus and takes only
+// the plain pieces from here, such as xmlResponse and davError.
+
 import { escapeXml } from '@workspace/lib/xml';
 import { addressbookHomeHref, calendarHomeHref, principalHref } from './href';
 import type { PropMap } from './propfind';
@@ -23,24 +27,17 @@ export function propMap(fragments: string[]): PropMap {
     return new Map(fragments.map((fragment) => [fragment.slice(1, fragment.search(/[\s/>]/)), fragment]));
 }
 
-function multistatus(responses: string[], extra?: string): string {
-    return `${XML_DECLARATION}\n<D:multistatus ${NS}>${responses.join('')}${extra ?? ''}</D:multistatus>`;
+export function xmlResponse(status: number, body: string): Response {
+    return new Response(body, { status, headers: { 'Content-Type': XML_CONTENT_TYPE } });
 }
 
-// The 207 envelope every PROPFIND/REPORT answer ships in.
-export function multistatusResponse(responses: string[], extra?: string): Response {
-    return new Response(multistatus(responses, extra), {
-        status: 207,
-        headers: { 'Content-Type': XML_CONTENT_TYPE },
-    });
+export function multistatusResponse(responses: string[], extra = ''): Response {
+    return xmlResponse(207, `${XML_DECLARATION}\n<D:multistatus ${NS}>${responses.join('')}${extra}</D:multistatus>`);
 }
 
 // DAV:error wrapping one precondition element (RFC 3253 § 1.6), bound like the multistatus so the body stands alone.
 export function davError(status: number, element: string): Response {
-    return new Response(`${XML_DECLARATION}<D:error ${NS}>${element}</D:error>`, {
-        status,
-        headers: { 'Content-Type': XML_CONTENT_TYPE },
-    });
+    return xmlResponse(status, `${XML_DECLARATION}<D:error ${NS}>${element}</D:error>`);
 }
 
 export function response(href: string, propstats: string[]): string {

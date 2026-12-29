@@ -44,14 +44,13 @@ async function getExiftoolPath(deadline: number): Promise<string | null> {
 // deadline must fall before the thread's own end. No call starts after it.
 export async function extractEmbeddedPreview(
     filePath: string,
-    tmpDir: string,
-    pathId: string,
+    scratchDir: string,
     deadline: number,
 ): Promise<string | null> {
     try {
         const bin = await getExiftoolPath(deadline);
         if (!bin) return null;
-        const extractPath = path.join(tmpDir, `${pathId}-extract.jpg`);
+        const extractPath = path.join(scratchDir, 'extract.jpg');
 
         // Try PreviewImage (largest), then JpgFromRaw, then ThumbnailImage
         for (const tag of ['-PreviewImage', '-JpgFromRaw', '-ThumbnailImage']) {
@@ -76,15 +75,5 @@ export async function extractEmbeddedPreview(
         return null;
     } catch {
         return null;
-    }
-}
-
-export async function cleanupExtract(extractPath: string): Promise<void> {
-    try {
-        if (fs.existsSync(extractPath)) {
-            fs.unlinkSync(extractPath);
-        }
-    } catch {
-        /* best-effort: a temp file already gone is nothing to clean up */
     }
 }

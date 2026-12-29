@@ -4,6 +4,7 @@
 
 import { isSearchableTextFile } from '@workspace/lib/constants';
 import { VCARD_MAX_BYTES } from '@workspace/lib/constants/contact';
+import { stripTagsServer } from '@workspace/lib/html';
 import { contactFullName } from '@workspace/lib/types/contact';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_CHAT, isDocumentType } from '@workspace/lib/types/drive';
@@ -17,7 +18,8 @@ import { readStickiesContent } from '../document/stickies';
 import { runFileTransformToText, runTransformToExtractedText } from '../document/transform/run-transform';
 import type { Mount } from '../mount';
 import { parseVCardPreview } from '../preview/vcard-preview';
-import { CONTENT_INDEX_MAX_BYTES } from './limits';
+import type { CappedText } from './limits';
+import { appendCapped, CONTENT_INDEX_MAX_BYTES } from './limits';
 
 // Nobody waits on a reindex, so the heavy extracts run at background priority. A failed one leaves the row dirty
 // for a later drain; there is no main-thread fallback.
@@ -53,20 +55,13 @@ export async function extractText(mount: Mount, path: DrivePath): Promise<string
 }
 
 export function collectStickiesText(content: StickiesContent, cap: number): string {
-    const parts: string[] = [];
-    let total = 0;
-    const push = (s?: string) => {
-        if (s && total < cap) {
-            parts.push(s);
-            total += s.length;
-        }
-    };
+    const out: CappedText = { parts: [], bytes: 0 };
+    const push = (text: string) => text === '' || appendCapped(out, text, cap);
     for (const column of content.columns) push(column.title);
     for (const task of content.tasks) {
-        push(task.title);
-        push(task.description);
+        if (!push(task.title) || !push(stripTagsServer(task.description))) break;
     }
-    return parts.join(' ');
+    return out.parts.join(' ');
 }
 
 // A .vcf's raw body is mostly base64 photo, so it indexes by its cards. One too large or unreadable indexes as
@@ -88,15 +83,12 @@ async function extractVCardText(mount: Mount, path: DrivePath): Promise<string> 
     }
     if (!body) return '';
 
-    const parts: string[] = [];
-    let total = 0;
+    const out: CappedText = { parts: [], bytes: 0 };
     for (const { contact } of parseVCardPreview(body).cards) {
-        if (total >= CONTENT_INDEX_MAX_BYTES) break;
         const line = [contactFullName(contact), ...contact.email.map(cleanAddress), contact.company, contact.jobTitle]
             .filter(Boolean)
             .join(' ');
-        parts.push(line);
-        total += line.length;
+        if (!appendCapped(out, line, CONTENT_INDEX_MAX_BYTES)) break;
     }
-    return parts.join(' ');
+    return out.parts.join(' ');
 }

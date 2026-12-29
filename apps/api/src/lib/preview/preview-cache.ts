@@ -331,7 +331,7 @@ export async function getScreenPreview(mount: Mount, drivePath: DrivePath): Prom
             async () => {
                 const file = await mount.readFile(drivePath.id);
                 if (!file) return null;
-                const result = await generateImagePreview(file, mime, drivePath.name, mount.previewsDir, drivePath.id, {
+                const result = await generateImagePreview(file, mime, drivePath.name, drivePath.id, {
                     maxSize: SCREEN_PREVIEW_MAX_SIZE,
                     quality: 85,
                 });
