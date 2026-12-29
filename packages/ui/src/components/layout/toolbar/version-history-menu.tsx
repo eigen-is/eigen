@@ -22,7 +22,7 @@ import {
     DropdownMenuSubContent,
     DropdownMenuSubTrigger,
 } from '../../dropdown-menu';
-import { LoadErrorState } from '../app/error-state';
+import { LoadErrorLine, LoadErrorState } from '../app/error-state';
 import { LoadingState } from '../app/loading-state';
 
 // Only the menu rows. Its owner renders RestoreVersionDialog and DeleteHistoryDialog outside the menu's content,
@@ -169,7 +169,7 @@ export function StorageGoneVersions({ path }: { path: DrivePath }) {
     const restoreDialog = useDialogValue<Snapshot>();
 
     // A line, as the screen around it already is an error in full.
-    if (error && !versions) return <p className="text-sm text-destructive">Could not load the version history.</p>;
+    if (error && !versions) return <LoadErrorLine what="the version history" />;
     if (!versions?.length) return null;
 
     return (

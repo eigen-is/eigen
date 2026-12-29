@@ -316,7 +316,7 @@ An opened item's body is built from the parts in `packages/ui/src/components/lay
 
 ## A choice is a submenu with a check
 
-**A row that shows a current option or an on state draws a check at its right edge, and nothing else does.** So every label and icon of a menu starts on one line, with no empty place in front of a choice's rows, and a menu reads as a select or a list of people does, whose check is at the right too, in the color of the text (the owner, 28 Dec 2026; Google's menus have it at the left). The place at the right is always kept free, so nothing jumps, and a shortcut or a count stands beside the check. A toggle in a menu of actions gets an icon, as its neighbours have. A screen reader hears each row as checked or not.
+**A row that shows a current option or an on state draws a check at its right edge, and nothing else does.** So every label and icon of a menu starts on one line, with no empty place in front of a choice's rows, and a menu reads as a select or a list of people does, whose check is at the right too, in the color of the text (Google's menus have it at the left). The place at the right is always kept free, so nothing jumps, and a shortcut or a count stands beside the check. A toggle in a menu of actions gets an icon, as its neighbours have. A screen reader hears each row as checked or not.
 
 - A choice goes through `ChoiceMenuItems` in `dropdown-menu.tsx`: one row per option, the current one checked, each a `menuitemradio`. In a menu of actions it is `ChoiceMenuSub`, a submenu named for the property (Theme ▸, Assign to ▸). A menu whose trigger already names the choice lists the options directly.
 - An on/off setting is one `DropdownMenuCheckboxItem`. A label only some of the selection has is `checked="indeterminate"`.
@@ -330,12 +330,12 @@ Only `apps/drive` mounts `DriveLayout` directly. Docs, Stickies, Slides and Shee
 
 ## A failed load has one look in every app
 
-A page, list or panel that fails to load shows `LoadErrorState`: `ErrorState`'s default sentence in red, and under it, muted, what failed and why, such as "Could not load emails. Server error (500)". The caller passes `what` and the `error`, never a sentence. A page that waits for its first data returns `LoadStatus`, which is the loader or that error, and a page of a list and its details `ListPageStatus`, which also keeps a phone's way back to the sidebar. So a query's error carries only the reason: `authFailure` gets no fallback in a query, or the line would say twice that it failed. A retry button is `onRetry`, for a document, a chat's room, an app that can't start or a dialog. A list has none.
+A page, list or panel that fails to load shows `LoadErrorState`: `ErrorState`'s default sentence in red, and under it, muted, what failed and why, such as "Could not load emails. Server error (500)". The caller passes `what` and the `error`, never a sentence. A page that waits for its first data returns `LoadStatus`, which is the loader or that error, and a page of a list and its details `ListPageStatus`, which also keeps a phone's way back to the sidebar. So a query's error carries only the reason: `authFailure` gets no fallback in a query, or the line would say twice that it failed. A retry button is `onRetry`, for a document, a chat's room, an open email, an app that can't start, a dialog or Space's mail download. A list page has none.
 
 - It shows only when there is no data. A failed refetch keeps the rows on screen.
 - A list beside a detail says it once: a detail that reads its item from the list closes when the list failed, so it never says "not found" about something nobody could look up.
 - When a page reads several sources and some fail, it shows what it has under a warning line that names the others, as Drive's Trash and Calendar's views do.
-- A small spot, such as a sidebar section or a line in a form, keeps one short line, "Could not load labels."
+- A small spot, such as a sidebar section or a line in a form, keeps one short line, "Could not load labels." In a settings section or above a detail it is `LoadErrorLine`.
 - The bell's list and the Version history submenu show the whole look too, in a box of one width, so the sentence wraps.
 - A screen that is no failed load, such as an invite link that expired or the error boundary, keeps `ErrorState` or `EmptyState` with its own words.
 
@@ -347,7 +347,7 @@ A page, list or panel that fails to load shows `LoadErrorState`: `ErrorState`'s 
 
 ## An empty side panel is one line of text
 
-A panel beside a document, a board or a chat with nothing to list shows `EmptyState` with "No" and what it lists, in the middle and without an icon: "No comments", "No activity", "No headings", "No attachments" (the owner, 28 Dec 2026). A button that helps goes under it as `action`, such as **Add rule** in Sheets, or the line that says how many comments the filter hides. An icon there said nothing the panel's title doesn't.
+A panel beside a document, a board or a chat with nothing to list shows `EmptyState` with "No" and what it lists, in the middle and without an icon: "No comments", "No activity", "No headings", "No attachments". A button that helps goes under it as `action`, such as **Add rule** in Sheets, or the line that says how many comments the filter hides. An icon there said nothing the panel's title doesn't.
 
 ## A loader waits 300 ms before it shows
 

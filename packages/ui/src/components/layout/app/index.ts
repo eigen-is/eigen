@@ -11,7 +11,7 @@ export { EigenApp } from './eigen-app';
 export { EigenDocEditorRoute } from './eigen-doc-editor-route';
 export { EmptyState } from './empty-state';
 export { ErrorBoundary } from './error-boundary';
-export { ErrorState, LoadErrorState, LoadStatus } from './error-state';
+export { ErrorState, LoadErrorLine, LoadErrorState, LoadStatus } from './error-state';
 export { LayoutContext, useApp, useLayout } from './layout-context';
 export { LeaveGuard } from './leave-guard';
 export { ListDetailLayout } from './list-detail-layout';
