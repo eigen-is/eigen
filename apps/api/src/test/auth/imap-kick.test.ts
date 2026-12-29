@@ -23,6 +23,7 @@ import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
     app,
+    appPasswordOf,
     assertJson,
     authedRequest,
     call,
@@ -99,13 +100,6 @@ afterEach(() => {
 
 async function member(local: string): Promise<TestUser> {
     return createTestUser(freshAddress(local), PASSWORD, local);
-}
-
-async function appPasswordOf(person: TestUser): Promise<{ id: string; key: string }> {
-    return auth.api.createApiKey({
-        body: { name: 'phone' },
-        headers: { cookie: `better-auth.session_token=${person.sessionToken}` },
-    });
 }
 
 async function opensImap(email: string, password: string): Promise<boolean> {

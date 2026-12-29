@@ -17,10 +17,10 @@ import { lyingReferences } from '../lying-references';
 import { mailing } from '../mail-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
+    annaAndHerSuccessor,
     assertJson,
     call,
     createTestGuest,
-    createTestUser,
     driveGet,
     drivePost,
     firstMountId,
@@ -115,18 +115,6 @@ async function writeOldAcl(chatId: string, acl: DriveACL[]): Promise<void> {
     const { drive } = await getHome(alice().id);
     const mount = findOrFail(drive.getMounts(), (m) => m.id === mountId);
     await mount.updatePath(chatId, { acl });
-}
-
-async function annaAndHerSuccessor(): Promise<{ oldAnna: TestUser; newAnna: () => Promise<TestUser> }> {
-    const email = `anna-${crypto.randomUUID()}@test.eigen.is`;
-    const oldAnna = await createTestUser(email, 'testpassword123', 'Anna Jansen');
-    return {
-        oldAnna,
-        newAnna: async () => {
-            await deleteUserCompletely(oldAnna.id);
-            return createTestUser(email, 'testpassword123', 'Anna Bakker');
-        },
-    };
 }
 
 describe('New Anna gets nothing of old Anna in a chat', () => {

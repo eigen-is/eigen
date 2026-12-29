@@ -10,6 +10,7 @@ import { guestCodeIn, mailing } from '../mail-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     app,
+    appPasswordOf,
     assertJson,
     authedRequest,
     createTestGuest,
@@ -108,13 +109,6 @@ function setActiveAs(sessionToken: string, userId: string, active: unknown): Pro
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ active }),
-    });
-}
-
-async function appPasswordOf(person: TestUser): Promise<{ key: string }> {
-    return auth.api.createApiKey({
-        body: { name: 'phone' },
-        headers: { cookie: `better-auth.session_token=${person.sessionToken}` },
     });
 }
 

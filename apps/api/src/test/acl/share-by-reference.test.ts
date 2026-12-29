@@ -27,6 +27,7 @@ import { lyingReferences } from '../lying-references';
 import { mailing } from '../mail-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
+    annaAndHerSuccessor,
     assertJson,
     authedRequest,
     bulkFailures,
@@ -96,19 +97,6 @@ async function canRead(user: TestUser, pathId: string): Promise<boolean> {
 async function sharedWithMe(user: TestUser): Promise<string[]> {
     const res = await authedRequest(user.sessionToken, `/drive/${user.id}/shared/with-me`);
     return (await assertJson<DrivePath[]>(res)).map((path) => path.id);
-}
-
-// Old Anna, deleted, and new Anna, a new account at her address.
-async function annaAndHerSuccessor(): Promise<{ oldAnna: TestUser; newAnna: () => Promise<TestUser> }> {
-    const email = `anna-${crypto.randomUUID()}@test.eigen.is`;
-    const oldAnna = await createTestUser(email, 'testpassword123', 'Anna Jansen');
-    return {
-        oldAnna,
-        newAnna: async () => {
-            await deleteUserCompletely(oldAnna.id);
-            return createTestUser(email, 'testpassword123', 'Anna Bakker');
-        },
-    };
 }
 
 describe('A share entry names its person by reference', () => {

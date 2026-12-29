@@ -31,16 +31,12 @@ import {
     driveUpload,
     driveUploadMultiple,
     getTestContext,
+    notificationsFor,
 } from '../setup';
 import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 function fileEventTag(ownerId: string, mountId: string, pathId: string): string {
     return `file-event:${ownerId}:${mountId}:${pathId}`;
-}
-
-async function notificationsFor(userId: string): Promise<Notification[]> {
-    const home = await getHome(userId);
-    return home.notifications.list();
 }
 
 // The watcher deliveries run after the request answers, so wait until the rows the test needs have landed.

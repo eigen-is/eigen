@@ -18,7 +18,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { BACKUP_ARTIFACT_EXTENSION, FAILED_RESTORE_SUFFIX, PRE_RESTORE_SUFFIX } from '@workspace/lib/validation';
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { member as memberSchema, user as userScheme } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { packFolder } from '../../lib/backup/archive';
@@ -40,6 +40,7 @@ import {
     driveUpload,
     freshUser,
     getTestContext,
+    membership,
     removeTeam,
     TEST_PNG_BYTES,
 } from '../setup';
@@ -748,11 +749,6 @@ describe('Backup routes', () => {
     // but for a team's backup and download.
     describe("the owner's home", () => {
         let admin: TestUser;
-
-        function membership(userId: string) {
-            const orgId = getPublicConfig().orgId;
-            return and(eq(memberSchema.userId, userId), eq(memberSchema.organizationId, orgId));
-        }
 
         async function startAndFinishAs(caller: TestUser, path: string, body?: Record<string, unknown>) {
             const res = await authedRequest(caller.sessionToken, path, {

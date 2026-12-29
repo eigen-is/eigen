@@ -32,6 +32,7 @@ import {
     driveTrash,
     driveUpload,
     getTestContext,
+    notificationsFor,
 } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
 import { eventually, findOrFail, present } from '../wait-test-helpers';
@@ -866,11 +867,6 @@ describe('file-event notifications carry the event details', () => {
         });
         parentId = parent.id;
     });
-
-    async function notificationsFor(userId: string): Promise<Notification[]> {
-        const home = await getHome(userId);
-        return home.notifications.list();
-    }
 
     // The watcher delivery runs after the request answers, so wait until the row has the title the test expects.
     async function rowsWithTitle(userId: string, pathId: string, title: string): Promise<Notification[]> {

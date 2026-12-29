@@ -29,6 +29,7 @@ import {
     firstMountId,
     freshUser,
     getTestContext,
+    notificationsFor,
 } from '../setup';
 import { eventually, findOrFail } from '../wait-test-helpers';
 
@@ -46,11 +47,6 @@ function patchAssignee(
         body: JSON.stringify(title === undefined ? { assignee } : { assignee, title }),
         headers: { 'Content-Type': 'application/json' },
     });
-}
-
-async function notificationsFor(userId: string): Promise<Notification[]> {
-    const home = await getHome(userId);
-    return home.notifications.list();
 }
 
 describe('Comment assignee', () => {
