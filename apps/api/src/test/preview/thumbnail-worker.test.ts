@@ -22,9 +22,8 @@ afterAll(() => {
     fs.rmSync(TMP_DIR, { recursive: true, force: true });
 });
 
-// A JPEG only exiftool can read: a real EXIF thumbnail in the given color plus a truncated scan, so sharp's
-// own decode fails and the worker falls through to the exiftool fallback — its only path that needs a file
-// on disk. The color makes each conversion's output traceable back to its own input.
+// A JPEG only exiftool can read: a real EXIF thumbnail in the given color plus a truncated scan, so sharp's own decode
+// fails and the worker falls through to exiftool, its only path that needs a file on disk. The color makes each conversion's output traceable back to its own input.
 async function thumbnailOnlyJpeg(name: string, background: { r: number; g: number; b: number }): Promise<Buffer> {
     fs.mkdirSync(TMP_DIR, { recursive: true });
     const thumbPath = path.join(TMP_DIR, `${name}-thumb.jpg`);
@@ -101,101 +100,42 @@ describe('thumbnail worker scratch files', () => {
         expect(bluePixel.b).toBeGreaterThan(150);
         expect(bluePixel.r).toBeLessThan(100);
     });
-});
 
-// The stubs stand in for ffprobe and ffmpeg, so a test decides when an ffmpeg ends. The conversions run in a child with
-// a temp folder of its own, as parallel test files convert in the shared one.
-describe('video scratch files', () => {
-    // `ffmpeg` is a shell script with two helpers: write_frame copies the video, which is its own frame, to the output,
-    // and wait_for waits until a file is there.
-    async function convertWithStubs(videos: Record<string, Buffer>, ffmpeg: string, script: string) {
+    // The Worker is terminated while its exiftool still runs, so nothing in the Worker cleans up. The test fires the
+    // timeout itself, in a process of its own, once the fake exiftool has the source.
+    test('a conversion that times out leaves nothing behind', async () => {
         fs.mkdirSync(TMP_DIR, { recursive: true });
-        const dir = fs.mkdtempSync(path.join(TMP_DIR, 'video-'));
-        for (const folder of ['bin', 'tmp', 'thumbs']) fs.mkdirSync(path.join(dir, folder));
-        for (const [name, frame] of Object.entries(videos)) fs.writeFileSync(path.join(dir, name), frame);
-        const stubs = {
-            ffprobe: `echo '{"streams":[{"width":16,"height":16}],"format":{"duration":"2"}}'`,
-            ffmpeg: [
-                '[ "$1" = "-version" ] && exit 0',
-                'video=$6; for out in "$@"; do :; done',
-                'write_frame() { cp "$video" "$out" && touch "$video.written"; }',
-                'wait_for() { while [ ! -e "$1" ]; do sleep 0.01; done; }',
-                ffmpeg,
-            ].join('\n'),
-        };
-        for (const [name, body] of Object.entries(stubs)) {
-            fs.writeFileSync(path.join(dir, 'bin', name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
-        }
-        const thumbnail = `
-            const { saveThumbnail } = await import(process.env.THUMBNAILS);
-            const thumbnail = async (video) => {
-                const signal = new AbortController().signal;
-                const result = await saveThumbnail('thumbs', 'path-id', process.cwd() + '/' + video, 'video/mp4', video, signal);
-                return result && result.data.toString('base64');
-            };
+        const dir = fs.mkdtempSync(path.join(TMP_DIR, 'timeout-'));
+        const tmpdir = path.join(dir, 'tmp');
+        fs.mkdirSync(tmpdir);
+        fs.writeFileSync(
+            path.join(dir, 'exiftool'),
+            '#!/bin/sh\nif [ "$1" = "-ver" ]; then echo 13.0; exit 0; fi\ncp "$3" got-source\nexec sleep 3\n',
+            { mode: 0o755 },
+        );
+        const script = `
+            const { generateImagePreview } = await import(process.env.THUMBNAILS);
+            const { setTimeout } = globalThis;
+            let timeOut;
+            globalThis.setTimeout = (fn, ms) => (ms === ${THUMBNAIL_TIMEOUT_SECONDS * 1000} ? (timeOut = fn) : setTimeout(fn, ms));
+            const slow = generateImagePreview(Buffer.from('not an image'), 'image/x-raw', 'photo.raw', 'slow');
+            while (!(await Bun.file('got-source').exists())) await Bun.sleep(5);
+            timeOut();
+            console.log(JSON.stringify(await slow));
+            process.exit(0);
         `;
-        const child = Bun.spawn([process.execPath, '-e', `${thumbnail}${script}\nprocess.exit(0);`], {
+        const child = Bun.spawn([process.execPath, '-e', script], {
             cwd: dir,
             env: {
                 ...process.env,
-                PATH: `${path.join(dir, 'bin')}:${process.env['PATH']}`,
-                TMPDIR: path.join(dir, 'tmp'),
+                PATH: `${dir}:${process.env['PATH']}`,
+                TMPDIR: tmpdir,
                 THUMBNAILS: Bun.resolveSync('../../lib/shared/thumbnails', import.meta.dir),
             },
             stderr: 'ignore',
         });
-        const output: (string | null)[] = JSON.parse(await new Response(child.stdout).text());
-        const left = ['tmp', 'thumbs'].flatMap((folder) => fs.readdirSync(path.join(dir, folder)));
-        return { output, left };
-    }
-
-    const solidJpeg = (background: { r: number; g: number; b: number }) =>
-        sharp({ create: { width: 16, height: 16, channels: 3, background } })
-            .jpeg()
-            .toBuffer();
-
-    // The red ffmpeg ends only once the blue one has written its frame, so in a file they shared red would read blue.
-    test('two versions of one video at once each keep their own frame', async () => {
-        const red = await solidJpeg({ r: 220, g: 20, b: 20 });
-        const blue = await solidJpeg({ r: 20, g: 20, b: 220 });
-        const { output, left } = await convertWithStubs(
-            { red, blue },
-            `case "$video" in
-                */red) write_frame; wait_for blue.written ;;
-                */blue) wait_for red.written; write_frame; wait_for red.read ;;
-            esac`,
-            `
-            const red = thumbnail('red').finally(() => Bun.write('red.read', ''));
-            console.log(JSON.stringify(await Promise.all([red, thumbnail('blue')])));
-            `,
-        );
-
-        const [ofRed, ofBlue] = output;
-        if (!ofRed || !ofBlue) throw new Error('a version had no thumbnail');
-        expect((await firstPixel(Buffer.from(ofRed, 'base64'))).r).toBeGreaterThan(150);
-        expect((await firstPixel(Buffer.from(ofBlue, 'base64'))).b).toBeGreaterThan(150);
-        expect(left).toEqual(['path-id.webp']);
-    });
-
-    // The Worker is terminated while its ffmpeg still runs, so nothing in the Worker cleans up. The test fires the
-    // timeout itself, once the frame is there.
-    test('a conversion that times out leaves nothing behind', async () => {
-        const { output, left } = await convertWithStubs(
-            { slow: await solidJpeg({ r: 20, g: 220, b: 20 }) },
-            'write_frame; exec sleep 3',
-            `
-            let timeOut;
-            const { setTimeout } = globalThis;
-            globalThis.setTimeout = (fn, ms) => (ms === ${THUMBNAIL_TIMEOUT_SECONDS * 1000} ? (timeOut = fn) : setTimeout(fn, ms));
-            const slow = thumbnail('slow');
-            while (!(await Bun.file('slow.written').exists())) await Bun.sleep(5);
-            timeOut();
-            console.log(JSON.stringify([await slow]));
-            `,
-        );
-
-        expect(output).toEqual([null]);
-        expect(left).toEqual([]);
+        expect((await new Response(child.stdout).text()).trim()).toBe('null');
+        expect(fs.readdirSync(tmpdir)).toEqual([]);
     });
 });
 
@@ -229,10 +169,10 @@ describe('exiftool deadline', () => {
                 },
             });
             const { extractEmbeddedPreview } = await import(process.env.EXIFTOOL_PREVIEW);
-            await extractEmbeddedPreview(process.env.BIN + '/other.raw', process.env.BIN, Date.now() + 60_000);
+            await extractEmbeddedPreview(process.env.BIN + '/other.raw', Date.now() + 60_000);
             spawned.length = 0;
             const started = Date.now();
-            const extract = await extractEmbeddedPreview(process.env.SOURCE, process.env.BIN, started + 1000);
+            const extract = await extractEmbeddedPreview(process.env.SOURCE, started + 1000);
             console.log(JSON.stringify({ extract, ms: Date.now() - started, spawned }));
         `;
         const child = Bun.spawn([process.execPath, '-e', script], {
@@ -262,14 +202,13 @@ describe('exiftool deadline', () => {
             const calls = [];
             childProcess.execFile = (...args) => (calls.push(args[1]), execFile(...args));
             const { extractEmbeddedPreview } = await import(process.env.EXIFTOOL_PREVIEW);
-            const extract = await extractEmbeddedPreview('photo.raw', process.env.TMP_DIR, Date.now() - 1);
+            const extract = await extractEmbeddedPreview('photo.raw', Date.now() - 1);
             console.log(JSON.stringify({ extract, calls }));
         `;
         const child = Bun.spawn([process.execPath, '-e', script], {
             env: {
                 ...process.env,
                 EXIFTOOL_PREVIEW: Bun.resolveSync('../../lib/preview/exiftool-preview', import.meta.dir),
-                TMP_DIR,
             },
         });
         const result = JSON.parse(await new Response(child.stdout).text());

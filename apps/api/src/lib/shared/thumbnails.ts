@@ -37,9 +37,8 @@ export async function generateImagePreview(
 ): Promise<ImageResult | null> {
     if (!isExiftoolCandidate(mimeType, fileName) && !isVideoCandidate(mimeType)) return null;
 
-    // A file on local disk goes to the Worker as its path, so sharp reads it there. Bytes in memory, and an S3 object
-    // read into memory, go as an ArrayBuffer that postMessage hands over rather than copies. A Buffer is copied into
-    // one of its own first, because it may share its memory with other Buffers.
+    // postMessage hands an ArrayBuffer over rather than copying it. A Buffer is copied into one of its own first,
+    // because it may share its memory with other Buffers.
     let resolvedSource: string | ArrayBuffer;
     if (typeof source === 'string') {
         resolvedSource = source;
@@ -58,7 +57,6 @@ export async function generateImagePreview(
             return await runWorker({
                 source: resolvedSource,
                 mimeType,
-                fileName,
                 scratchDir,
                 pathId,
                 options: { ...DEFAULT_OPTIONS, ...options },

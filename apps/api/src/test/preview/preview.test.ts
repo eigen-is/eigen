@@ -286,13 +286,7 @@ describe('Preview', () => {
         expect(path.thumbnail).toBe(`${uploaded.id}.webp`);
     });
 
-    test('upload video generates thumbnail with duration', async () => {
-        const { isFfmpegAvailable } = await import('../../lib/shared/video-thumbnail');
-        if (!(await isFfmpegAvailable())) {
-            console.warn('Skipping: ffmpeg not installed');
-            return;
-        }
-
+    test.skipIf(!Bun.which('ffmpeg'))('upload video generates thumbnail with duration', async () => {
         const fs = await import('node:fs/promises');
         const fixturePath = `${import.meta.dir}/../fixtures/tiny-video.mp4`;
         const bytes = await fs.readFile(fixturePath);
@@ -629,7 +623,7 @@ describe('generateImagePreview', () => {
         expect(webpMagic(result.data)).toEqual(['RIFF', 'WEBP']);
     });
 
-    // Only exiftool and ffmpeg need a file on disk, so a full or missing temp folder costs a plain image nothing.
+    // Only exiftool needs a file on disk, so a full or missing temp folder costs a plain image nothing.
     test('converts an image sharp reads without a temp folder', async () => {
         process.env['TMPDIR'] = join(tmpDir, 'missing');
         const image = await generateImagePreview(Buffer.from(TEST_PNG_BYTES), 'image/png', 'test.png', 'test-no-tmp');
@@ -688,13 +682,7 @@ describe('saveThumbnail (video)', () => {
     const fixtureDir = `${import.meta.dir}/../fixtures`;
     const thumbsDir = mkdtempSync('/tmp/eigen-video-thumbs-test-');
 
-    test('generates a webp thumbnail for an mp4', async () => {
-        const { isFfmpegAvailable } = await import('../../lib/shared/video-thumbnail');
-        if (!(await isFfmpegAvailable())) {
-            console.warn('Skipping: ffmpeg not installed');
-            return;
-        }
-
+    test.skipIf(!Bun.which('ffmpeg'))('generates a webp thumbnail for an mp4', async () => {
         const result = await saveThumbnail(
             thumbsDir,
             'video-test-pathid',
