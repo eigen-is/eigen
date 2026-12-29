@@ -1,7 +1,7 @@
 // A document's comments column: the comments or activity list, which drills into one comment's thread in the same
-// column, with "‹ Comments" back to the list. Where a thread is wider than the list, the column eases to it, and the list stays mounted
-// under it, so back finds it scrolled where it was. The thread's actions sit in the bar, and Edit opens the
-// card's form in a dialog. useCommentsColumn holds what it shows; a shell puts it at the right, or over a phone.
+// column, with "‹ Comments" back to the list. Where a thread is wider than the list, the column eases to it, and the
+// list stays mounted under it, so back finds it scrolled where it was. The thread's actions sit in the bar, and Edit
+// opens the card's form in a dialog. useCommentsColumn holds what it shows; a shell puts it at the right, or over a phone.
 
 import { useMyReference } from '@workspace/lib/auth';
 import type { useCommentFilter } from '@workspace/lib/comments';
@@ -79,7 +79,7 @@ export function CommentsColumn({
 
     const listActions = showComments && (
         <>
-            {onAddComment && <TooltipButton icon={Plus} tooltipText="New comment" onClick={onAddComment} />}
+            {onAddComment && <TooltipButton icon={Plus} tooltipText="Add comment" onClick={onAddComment} />}
             <CommentFilterButton filter={filter} shown={shown.length} members={lifecycle.members} />
         </>
     );

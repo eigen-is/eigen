@@ -23,7 +23,6 @@ function AddCard() {
     return createElement(CardFormDialog, {
         open,
         onOpenChange: setOpen,
-        dialogTitle: 'Add card',
         submitLabel: 'Add card',
         onSave: save,
     });
@@ -46,6 +45,7 @@ test('Add card keeps the dialog contract', async () => {
 test('a new card hands on its trimmed title and the first color', async () => {
     save.mockClear();
     await renderInDocument(createElement(AddCard));
+    expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe('Add card');
     await type('Title', '  Order fencing ');
     const add = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Add card');
     await act(async () => add?.click());
