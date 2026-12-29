@@ -3,7 +3,7 @@ title: "Back up and restore the whole server"
 description: "Back up all of Eigen every night while it runs, keep a copy in a bucket of its own, know what a backup leaves out, and put one back with ./eigen restore."
 type: how-to
 category: Maintenance
-tags: [self-hosting, backup, restore, s3, cron]
+tags: [self-hosting, backup, restore, s3, cron, rsync, rclone]
 related: [self-hosting/move-to-another-server, self-hosting/update, admin/server-settings, admin/back-up-home, admin/backup-contents]
 order: 90
 updated: 2026-12-29
@@ -47,6 +47,30 @@ Each backup goes to `<prefix>/<your web address>/` in the bucket as soon as it i
 
 </div>
 
+### Copy backups without a bucket
+
+You can also copy the backups to another computer, a NAS, or a cloud drive, with a cron job on the server. Let it run a few hours after the nightly backup. A backup gets its name in `backups/` only when it is fully written, so the job never copies half of one. One that is still being made goes along the next night.
+
+Both examples expect Eigen in `/opt/eigen` and run as root, since only root and Eigen can read the backups. Put one of them in `/etc/cron.d/eigen-backup-copy`.
+
+Use `rsync` for a computer or NAS you reach over SSH. Root on the server needs an SSH key without a passphrase that the other side accepts:
+
+```bash
+0 6 * * * root rsync -a /opt/eigen/backups/server-*.tar backup@nas.example.com:eigen-backups/
+```
+
+Use [rclone](https://rclone.org) for a cloud drive or any other storage it supports. Run `sudo rclone config` first to add that storage, here under the name `offsite`:
+
+```bash
+0 6 * * * root rclone copy /opt/eigen/backups offsite:eigen-backups --include "/server-*.tar"
+```
+
+Run the command once by hand with `sudo` first. SSH then asks you to accept the other side's key, which it cannot do from cron.
+
+Each run sends only the backups the other side does not have yet. It deletes nothing there, so the copies grow by at least one backup a night until you remove old ones. Eigen cannot tell you when a copy fails, so check now and then that the newest backup arrived.
+
+Backups are not encrypted. Send them only to a place you trust, or through an [rclone crypt remote](https://rclone.org/crypt/). Keep that remote's passwords somewhere other than this server: without them nobody can read the copies.
+
 ## Back up now
 
 In **Backups**, under **Server backups**, click **Back up now**. When a drive is in an S3 bucket, pick **Full** or **Full + S3** first. Or, on the server, run this in the install folder:
@@ -68,7 +92,7 @@ Backups land in `backups/` in the install folder, named `server-<why>-<level>-<d
 
 `./eigen backup` needs Eigen running. With Eigen stopped, a copy of `data/` and `.env.production` is a backup too.
 
-The list under **Server backups** shows each backup with its date, its level, and why it was made: **Scheduled**, **Manual**, or **Before an update**. It shows the size, and whether the backup verified and reached the bucket. Click **Not in this backup** on a row for any user or team that failed, or **Warnings** for files that were left out. **Restore** shows the commands for that backup, ready to copy. The **⋮** menu has **Upload to the bucket**, which sends a good backup again even if the bucket has it, and **Delete**. There is no download: a backup leaves the server by the bucket, or by a copy you make with `scp`.
+The list under **Server backups** shows each backup with its date, its level, and why it was made: **Scheduled**, **Manual**, or **Before an update**. It shows the size, and whether the backup verified and reached the bucket. Click **Not in this backup** on a row for any user or team that failed, or **Warnings** for files that were left out. **Restore** shows the commands for that backup, ready to copy. The **⋮** menu has **Upload to the bucket**, which sends a good backup again even if the bucket has it, and **Delete**. There is no download: a backup leaves the server by the bucket, or by [a copy you make yourself](#copy-backups-without-a-bucket).
 
 ::: grid columns="1"
 ![Backups: seven nightly backups kept, and a backup of the whole server made by hand, verified](/data/about/media/admin-still-backups.webp)
