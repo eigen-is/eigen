@@ -36,6 +36,7 @@ import {
 } from '../../lib/preview/preview-cache';
 import { isVideoCandidate } from '../../lib/preview/video-preview';
 import { generateImagePreview, saveThumbnail } from '../../lib/shared/thumbnails';
+import { restoreEnvAfterEach } from '../env-test-helpers';
 import { createGetLocalDatabase } from '../fault-storage-helpers';
 import {
     buildGoldenVectorScene,
@@ -607,6 +608,7 @@ function webpMagic(data: Uint8Array): string[] {
 
 describe('generateImagePreview', () => {
     const tmpDir = mkdtempSync('/tmp/eigen-preview-test-');
+    restoreEnvAfterEach(['TMPDIR']);
 
     async function writeTempFile(name: string, data: Buffer): Promise<string> {
         const { mkdirSync } = await import('node:fs');
@@ -625,6 +627,13 @@ describe('generateImagePreview', () => {
         );
         expect({ width: result.width, height: result.height }).toEqual({ width: 4, height: 4 });
         expect(webpMagic(result.data)).toEqual(['RIFF', 'WEBP']);
+    });
+
+    // Only exiftool and ffmpeg need a file on disk, so a full or missing temp folder costs a plain image nothing.
+    test('converts an image sharp reads without a temp folder', async () => {
+        process.env['TMPDIR'] = join(tmpDir, 'missing');
+        const image = await generateImagePreview(Buffer.from(TEST_PNG_BYTES), 'image/png', 'test.png', 'test-no-tmp');
+        expect(webpMagic(present(image, 'the png preview').data)).toEqual(['RIFF', 'WEBP']);
     });
 
     test('returns null for non-image mime', async () => {

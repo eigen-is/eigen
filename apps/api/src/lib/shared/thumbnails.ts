@@ -52,8 +52,8 @@ export async function generateImagePreview(
     }
 
     return imageWorkerSemaphore.run(async () => {
-        // Made and removed here, because a Worker terminated at its timeout removes nothing.
-        const scratchDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'eigen-thumb-'));
+        // The Worker makes it when it needs one. It is removed here, as a Worker terminated at its timeout can't.
+        const scratchDir = path.join(os.tmpdir(), `eigen-thumb-${crypto.randomUUID()}`);
         try {
             return await runWorker({
                 source: resolvedSource,
