@@ -12,7 +12,7 @@ import {
 import { ColorPickerMenuItem, IDENTITY_COLORS } from '@workspace/ui/components/media';
 import { isImeKey } from '@workspace/ui/hooks/is-ime-key';
 import { cn } from '@workspace/ui/lib/utils';
-import { ChevronDown } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronDown, CopyPlus, EyeOff, Palette, Pencil, Trash2 } from 'lucide-react';
 import type React from 'react';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
@@ -124,9 +124,11 @@ export const SheetItem: React.FC<{ id: string }> = ({ id }) => {
                             renamePicked.current = true;
                         }}
                     >
+                        <Pencil className="size-4" />
                         Rename
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => setContext((ctx, apply) => duplicateSheet(ctx, apply, id))}>
+                        <CopyPlus className="size-4" />
                         Duplicate
                     </DropdownMenuItem>
                 </>
@@ -135,12 +137,14 @@ export const SheetItem: React.FC<{ id: string }> = ({ id }) => {
                 <>
                     <ColorPickerMenuItem
                         label="Change color"
+                        icon={Palette}
                         value={color ?? ''}
                         colors={IDENTITY_COLORS}
                         resetLabel="Reset color"
                         onChange={(color) => setContext((ctx, apply) => colorSheet(ctx, apply, id, color))}
                     />
                     <DropdownMenuItem onClick={() => setContext((ctx, apply) => hideSheet(ctx, apply, id))}>
+                        <EyeOff className="size-4" />
                         Hide
                     </DropdownMenuItem>
                 </>
@@ -148,9 +152,11 @@ export const SheetItem: React.FC<{ id: string }> = ({ id }) => {
             arrange={
                 <>
                     <DropdownMenuItem onClick={() => setContext((ctx, apply) => moveSheet(ctx, apply, id, false))}>
+                        <ArrowLeft className="size-4" />
                         Move left
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => setContext((ctx, apply) => moveSheet(ctx, apply, id, true))}>
+                        <ArrowRight className="size-4" />
                         Move right
                     </DropdownMenuItem>
                 </>
@@ -179,6 +185,7 @@ export const SheetItem: React.FC<{ id: string }> = ({ id }) => {
                         });
                     }}
                 >
+                    <Trash2 className="size-4" />
                     Delete
                 </DropdownMenuItem>
             }

@@ -59,18 +59,30 @@ test('an Enter that finishes a composed word keeps the rename open', async () =>
     expect(document.activeElement?.id).toBe('sheet-rich-text-editor');
 });
 
-// Picks a row of the first tab's menu, and waits out the tick after which Radix runs its close focus.
-async function pick(row: string) {
-    await act(async () => {
+// Right-clicks the first tab.
+const openMenu = () =>
+    act(async () => {
         document
             .querySelector('[role="button"]')
             ?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     });
+
+// Picks a row of the first tab's menu, and waits out the tick after which Radix runs its close focus.
+async function pick(row: string) {
+    await openMenu();
     const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === row);
     if (!item) throw new Error(`no ${row} item`);
     await act(async () => item.click());
     await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
 }
+
+test('every row of the menu leads with an icon, as in the other menus', async () => {
+    await renderTabs([sheet('a', 'First')]);
+    await openMenu();
+    const bare = [...document.querySelectorAll('[role="menuitem"]')].filter((row) => !row.querySelector('svg.lucide'));
+    expect(document.querySelectorAll('[role="menuitem"]')).toHaveLength(7);
+    expect(bare.map((row) => row.textContent)).toEqual([]);
+});
 
 test('Duplicate leaves the focus on the grid, so the next keys reach a cell and not the menu', async () => {
     await renderTabs([sheet('a', 'First'), sheet('b', 'Second')]);
