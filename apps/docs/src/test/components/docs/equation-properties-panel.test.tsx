@@ -5,6 +5,7 @@
 // one is. A peer's write, text and delete come from a second tab on a Y.Doc synced by hand.
 import { afterEach, expect, test } from 'bun:test';
 import { readEquation } from '@workspace/lib/docs/eigendoc';
+import { linkedDocs } from '@workspace/lib/test/linked-docs';
 import { type as typeInto } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -19,7 +20,6 @@ const { NodeSelection } = await import('@tiptap/pm/state');
 const { MATH_LIMITS, MATHML_NAMESPACE, readLatex, writeMathml } = await import('@workspace/math');
 const { Equation } = await import('../../../components/docs/extensions/equation');
 const { EquationPropertiesPanel } = await import('../../../components/docs/equation-properties-panel');
-const { linkedDocs } = await import('../../fixtures/doc-editor');
 
 let unmount = async () => {};
 afterEach(() => unmount());

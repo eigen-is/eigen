@@ -4,6 +4,7 @@
 import { afterAll, afterEach, describe, expect, jest, mock, test } from 'bun:test';
 import { answerUploads } from '@workspace/lib/test/answered-upload';
 import { countWrites } from '@workspace/lib/test/count-writes';
+import { linkedDocs } from '@workspace/lib/test/linked-docs';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { CANVAS_PROPS } from '../../canvas-props';
 import { drivePath } from '../../drive-path';
@@ -76,14 +77,9 @@ afterAll(() => {
     mock.module('@workspace/lib/collab', () => realCollab);
 });
 
-// Two tabs' copies of one drawing: each hears the other's changes at once.
+// Two tabs' copies of one drawing, which openTab opens by name.
 function linkedDrawings() {
-    const [mine, theirs] = [new Y.Doc(), new Y.Doc()];
-    const send = (to: YDoc) => (update: Uint8Array, origin: unknown) => {
-        if (origin !== 'peer') Y.applyUpdate(to, update, 'peer');
-    };
-    mine.on('update', send(theirs));
-    theirs.on('update', send(mine));
+    const { mine, theirs } = linkedDocs();
     docs.set('mine', mine).set('theirs', theirs);
     return { mine, theirs };
 }

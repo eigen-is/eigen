@@ -4,6 +4,7 @@
 import { afterAll, afterEach, expect, jest, test } from 'bun:test';
 import { answerUploads } from '@workspace/lib/test/answered-upload';
 import { countWrites } from '@workspace/lib/test/count-writes';
+import { linkedDocs } from '@workspace/lib/test/linked-docs';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
@@ -24,7 +25,7 @@ const { renderInDocument } = await import('@workspace/ui/test/render-in-document
 const { useDocEditor } = await import('../../../components/docs/doc-editor');
 const { useDocMedia } = await import('../../../components/docs/doc-media');
 const { createDocUndoManager } = await import('../../../components/docs/page-setup');
-const { destroyDocEditors, figureNames, linkedDocs, mountDocEditor } = await import('../../fixtures/doc-editor');
+const { destroyDocEditors, figureNames, mountDocEditor } = await import('../../fixtures/doc-editor');
 
 type QueryClient = import('@tanstack/react-query').QueryClient;
 type YDoc = ReturnType<typeof linkedDocs>['mine'];
