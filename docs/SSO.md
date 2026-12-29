@@ -283,7 +283,7 @@ The API tests in `apps/api/src/test/auth/` stub DNS and the login system. `docke
 
 ## What we could add next
 
-What SSO could gain is in these rows and not in the roadmap (owner, 8 Dec 2026). Each ships on its own. The roadmap keeps one, a leaver on a domain that is no longer proven.
+What SSO could gain is in these rows and not in the roadmap (owner, 8 Dec 2026). Each ships on its own. The roadmap keeps two: a leaver on a domain that is no longer proven, and a login system without a domain with Connect, which is planned right after 0.6.0 (owner, 29 Dec 2026).
 
 | Item | Size | What it is |
 |---|---|---|

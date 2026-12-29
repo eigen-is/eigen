@@ -25,6 +25,10 @@ Each row says why the patches keep coming, so the next bug there is a reason to 
 - **Preview versions**: Leave the collab state's number and the picture previews out, or a large server draws every thumbnail again after each update, and never fall back on a constant when the build has no commit.
 - **SCIM and the Share dialog** also needed many fixes. SCIM now finds a person by their SSO id ([SSO.md](SSO.md#scim-finds-a-person-by-their-sub-and-else-by-address)), and neither has a better design yet for the rest. SCIM breaks on what another login system concludes from an answer, and on an address or admin change between two syncs. Share breaks on a save at the same time, a folder above, and an expired date. Test those cases first with any change there.
 
+## Sign-in
+
+- [ ] **A login system without a domain, then Connect instead of "Allow SSO"** (S, then M, about 200 to 250 lines more and then about 260 fewer): the rule that an address's domain says who is a member goes, and the DNS record and member domains with it. It is a feature, so it is planned in [ROADMAP.md](ROADMAP.md#security-pack). Start with the five questions for the owner in [the proposal](proposals/PROPOSAL_SIGN_IN.md#questions-for-the-owner).
+
 ## Clean-ups
 
 - [ ] **`ObjectTransform` writes one drag twice** (S, about -40): with the drags above.

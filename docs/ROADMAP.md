@@ -50,6 +50,7 @@ Includes the bugs that lose data, leak access or can take the server down.
 
 An admin can see and enforce how people sign in. The rows are in build order.
 
+- **A login system without a domain, and Connect instead of "Allow SSO"** ([proposal](proposals/PROPOSAL_SIGN_IN.md), [#81](https://github.com/eigen-is/eigen/issues/81)) (S, then M, perhaps a route): Everyone the login system lets in becomes a member, whatever their address. Then a member, an admin or the owner connects their own account to it by typing its password once, which ends the DNS record and member domains. The proposal has five questions the owner answers first. Planned right after 0.6.0 (owner, 29 December 2026).
 - **A password-length setting and a forced change at next sign-in** (S–M, migration): Today the only rule is a fixed minimum length. Regular password expiry stays out on purpose, since people then choose weaker passwords.
 - **Passkeys and hardware security keys** (M, package, migration): First a key as a second factor, then a setting that requires one for chosen users, through better-auth's passkey plugin.
 - **A recovery address, and forgot password through it** ([proposal](proposals/PROPOSAL_RECOVERY_ADDRESS.md)) (M, migration, routes): Today only an admin or `./eigen reset-password` can help someone who forgot their password. Forgot password mails a link to an outside address the person confirmed before.
