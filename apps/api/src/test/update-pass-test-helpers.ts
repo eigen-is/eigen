@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { CALENDAR_DB_CONFIG } from '../lib/calendar/db-config';
 import { PATHS, SERVER_DATABASES, SERVER_DIR } from '../lib/config/paths';
@@ -43,6 +43,10 @@ export function writeAccounts(root: string, accounts: { id: string; email: strin
         db.close();
     }
 }
+
+// The bytes and the write time of a file, which a database nobody wrote to keeps.
+export const stateOf = (filePath: string): string =>
+    `${Bun.hash(readFileSync(filePath))} ${statSync(filePath).mtimeMs}`;
 
 export function mountDbPath(root: string, homesDir: string, folder: string, mountId = 'default'): string {
     return join(root, homesDir, folder, PATHS.DRIVE.ROOT, mountId, PATHS.DRIVE.METADATA_DB);
