@@ -78,6 +78,8 @@ test("the color row shows the dots of the filter row, marks the card's color, an
             onChangedChange,
         }),
     );
+    const group = document.querySelector('button[aria-pressed]')?.closest('[role="group"]');
+    expect(document.getElementById(group?.getAttribute('aria-labelledby') ?? '')?.textContent).toBe('Color');
     const dots = [...document.querySelectorAll<HTMLElement>('button[aria-pressed]')];
     expect(dots.map((dot) => dot.style.backgroundColor)).toEqual(
         EIGEN_STICKIES_COLORS[0].map(({ value }) => softMark(value)),

@@ -101,6 +101,7 @@ export function CardForm({
     // form, or it would write the rewrite back.
     const [loadedDescription, setLoadedDescription] = useState(initial.description);
     const descriptionLabelId = useId();
+    const colorLabelId = useId();
 
     // Edit mode seeds the drafts with the card's own attachments, so comparing by identity finds any change.
     const draftsChanged =
@@ -192,10 +193,10 @@ export function CardForm({
                         to its own line. */}
                     <div className="flex min-w-0 flex-wrap items-center justify-between gap-4">
                         <div className="flex shrink-0 items-center gap-2">
-                            <Label>Color</Label>
+                            <Label id={colorLabelId}>Color</Label>
                             {/* The strong dot of each color, as the filter shows it: the pale ones a card stores look
                                 alike in dark mode. */}
-                            <div className="flex gap-1">
+                            <div role="group" aria-labelledby={colorLabelId} className="flex gap-1">
                                 {EIGEN_STICKIES_COLORS[0].map((c) => (
                                     <ColorSwatch
                                         key={c.value}
