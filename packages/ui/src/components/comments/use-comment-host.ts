@@ -133,7 +133,9 @@ export function useCommentHost({ listPanel, ...lifecycleArgs }: CommentHostArgs)
             },
             // A deleted card can stay active for a moment, and its changed form would ask before the thread closes.
             openCardEditing: !gone && !!openCardId && openCardId === editCardId,
-            setOpenCardEditing: (editing) => setEditCardId(editing ? openCardId : null),
+            // A slow save of a card you left ends only its own edit.
+            setOpenCardEditing: (editing) =>
+                setEditCardId((id) => (editing ? openCardId : id === openCardId ? null : id)),
             setHasDraft,
             closeDeleted: (chatName) =>
                 setShown((prev) => (prev.chat === chatName ? { chat: chatName, deleted: true } : prev)),

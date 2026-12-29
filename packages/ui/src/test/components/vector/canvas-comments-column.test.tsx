@@ -8,13 +8,14 @@
 // opens its thread the way a list row does. While you follow someone, the list and the thread open and close with theirs.
 import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
+import { answerUploads } from '@workspace/lib/test/answered-upload';
 import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { DocSearchController } from '@workspace/lib/types/doc-search';
 import type { Follow } from '../../../components/collab';
 import { NO_FOLLOW, receivePeers } from '../../awareness-peers';
 import { contextMenuEvent } from '../../context-menu-event';
 import { drivePath } from '../../drive-path';
-import { type } from '../../form-contract';
+import { field, type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
 import { LAYOUT } from '../../layout-value';
 import { clickRow, openSubmenu } from '../../menu-rows';
@@ -199,6 +200,7 @@ type Options = {
     initialSearchTerm?: string;
     browser?: boolean;
     canEdit?: boolean;
+    mediaFolderId?: string | null;
 };
 
 // The shell and its comments host under a route that reads the editor search, as the slide and vector routes do.
@@ -211,6 +213,7 @@ async function openCanvas(
         initialSearchTerm,
         browser = false,
         canEdit = false,
+        mediaFolderId = null,
     }: Options = {},
 ) {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
@@ -227,7 +230,7 @@ async function openCanvas(
             ownerId: 'owner',
             path,
             canWrite: true,
-            mediaFolderId: null,
+            mediaFolderId,
             chatFolderId: 'chats',
             doc: canvas,
             follow: { ...NO_FOLLOW, ...follow },
@@ -241,7 +244,7 @@ async function openCanvas(
             path,
             canWrite: true,
             canEdit,
-            mediaFolderId: null,
+            mediaFolderId,
             searchController,
             initialSearchTerm,
             imagePickerOpen: false,
@@ -274,7 +277,7 @@ async function openCanvas(
                 createElement(MediaResolverProvider, {
                     ownerId: 'owner',
                     mountId: 'mount',
-                    mediaFolderId: null,
+                    mediaFolderId,
                     chatFolderId: 'chats',
                     children: createElement(
                         CommandPaletteProvider,
@@ -837,6 +840,29 @@ test('Discard on back closes the column, and the thread opens again in its view'
     await settle();
     expect(search().get('chat')).toBe('thread-1.eigenchat');
     expect(editDialog()).toBeUndefined();
+});
+
+test("a save that lands after you left its comment leaves the next one's form open", async () => {
+    const uploads = answerUploads(path);
+    addCard('card-2', 'thread-2.eigenchat', 'The second');
+    await openCanvas(['/?chat=thread-1.eigenchat'], { browser: true, mediaFolderId: 'media' });
+    await click(button('Edit'));
+    const clipboardData = { files: [new File(['pixels'], 'roof.png', { type: 'image/png' })], types: ['Files'] };
+    const paste = Object.assign(new Event('paste', { bubbles: true, cancelable: true }), { clipboardData });
+    await act(async () => field('Title').dispatchEvent(paste));
+    await click([...(editDialog()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Save'));
+    await act(async () => openCard('card-2'));
+    await settle();
+    await answer('Discard');
+    await click(button('Edit'));
+    await type('Title', 'A new title');
+
+    await act(async () => uploads.land());
+    await settle();
+    const saved = doc.getMap('comments').get('card-1');
+    expect(saved instanceof Y.Map && saved.get('attachments')).toEqual(['roof.png']);
+    expect(search().get('chat')).toBe('thread-2.eigenchat');
+    expect(editDialog()?.querySelector('input')?.value).toBe('A new title');
 });
 
 describe('following someone', () => {
