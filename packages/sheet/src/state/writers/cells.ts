@@ -100,7 +100,8 @@ export function moveCells(ctx: Context, apply: Apply, id: string, from: Rect, to
 }
 
 // Split text: each text of the first selected column cut at the pattern, its pieces written across `width` columns, a
-// short row's rest emptied. A row whose cell is empty is left as it is, as Excel leaves it.
+// short row's rest emptied. A row whose cell is empty is left as it is, as Excel leaves it, and a cell with only one
+// piece is left untouched while the cells to its right are still emptied.
 export function splitText(ctx: Context, apply: Apply, pattern: string, width: number): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const selection = ctx.selections?.[0];
@@ -113,7 +114,8 @@ export function splitText(ctx: Context, apply: Apply, pattern: string, width: nu
     for (const [first, last] of runsOutside(top, bottom, filteredRows(sheet))) {
         for (const { r } of sheet.values([first, column, last, column])) {
             const pieces = split(r);
-            for (let at = 0; at < width; at += 1) typed.push([r, column + at, pieces[at] ?? '']);
+            for (let at = pieces.length === 1 ? 1 : 0; at < width; at += 1)
+                typed.push([r, column + at, pieces[at] ?? '']);
         }
     }
     const ops = typedCells(ctx.book, sheet, typed);
