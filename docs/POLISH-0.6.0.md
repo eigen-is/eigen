@@ -11,5 +11,4 @@ No new features until 0.6.0 ships: we make what is there solid, consistent and s
 - [ ] **Update a copy of a real 0.5.2 server**: spreadsheets, chats on S3 and SSO passwords change for good, so look at real data after the update, and at a restore of the backup the update makes.
 - [ ] **Run the MinIO tests by hand** (`scripts/s3-local/README.md`): CI never runs them.
 - [ ] **Search once more for things that look different between apps**, with pictures side by side: a rule for new work doesn't find old differences.
-- [ ] **Take the pictures of Calendar, Mail, Drive, Docs, Sheets, Slides and Vector again**, in the help center and on the site: Calendar's show the small month at the foot of the sidebar and the old height of the lists that open, Mail's have Report spam before Delete, and the others have Share before the bell or the bell before the comments.
 - [ ] **By hand on real devices**: hold and drag a slide on an iPad, follow someone on a Stickies board on an iPhone, and open an exported Excel, Word and PowerPoint file in Office.
