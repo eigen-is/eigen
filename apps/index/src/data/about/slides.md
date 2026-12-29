@@ -14,7 +14,7 @@ A slide holds text, images, charts, [shapes and arrows](/support/slides/draw-sha
 
 The festival's sponsor deck is seven slides, from who comes to what a sponsor gets. Mees writes one line on each. The place has a photo of the dunes beside its line, and This year's sponsors a column chart of Bram's numbers from the budget.
 
-Slides runs on the same canvas as eigen|vector⟩, so shapes have the same hand-drawn look, which you can [turn down to clean lines](/support/slides/style-objects).
+Slides runs on the same canvas as eigen|vector⟩, so a shape, which starts with clean lines, can [get the same hand-drawn look](/support/slides/style-objects).
 
 ## From a sheet to a slide
 

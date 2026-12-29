@@ -6,7 +6,7 @@ category: Reference
 tags: [vector, shortcuts, keyboard, zoom, navigation, search]
 related: [vector/get-started, vector/arrange-and-align]
 order: 60
-updated: 2026-12-28
+updated: 2026-12-29
 ---
 
 Move around the canvas, find text in a drawing, and look up the keyboard shortcuts for tools, editing, and the view.
@@ -23,7 +23,7 @@ Panning and zooming never change the drawing, so move around freely.
 
 The bottom-right corner shows the current zoom. Click it to go back to 100%.
 
-::: video src="/data/about/media/vector-zoom" caption="A drawing zoomed out to see all of it, and back in."
+::: video src="/data/about/media/vector-zoom" caption="A drawing zoomed out to see more of it, and back in."
 :::
 
 ## Find text in a drawing
