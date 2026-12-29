@@ -72,8 +72,8 @@ function MatchesInView({ left, top, width, height, fixedLeft, fixedTop }: Props)
             <div
                 key={`${match.r}_${match.c}`}
                 className={cn(
-                    'sheet-search-highlight eigen-search-match',
-                    match === active && 'eigen-search-match-active',
+                    'sheet-search-highlight',
+                    match === active ? 'eigen-search-match-active' : 'eigen-search-match',
                 )}
                 style={box}
             />
