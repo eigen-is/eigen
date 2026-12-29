@@ -25,16 +25,17 @@ import { sheetChartSvg } from '../../../state/modules/chart';
 import { conditionalStyles } from '../../../state/modules/condition-format';
 import { createFilterOptions } from '../../../state/modules/filter';
 import { showLinkCard } from '../../../state/modules/hyperlink';
-import { extendWholeLines } from '../../../state/modules/selection';
+import { calcSelectionInfo, extendWholeLines, selectAll } from '../../../state/modules/selection';
 import { handleFormatPainter } from '../../../state/modules/toolbar';
 import { CELL_GONE } from '../../../state/notices';
 import type { Recipe } from '../../../state/session';
 import { mayEdit, Session, warmBookWorker } from '../../../state/session';
+import type { Axis } from '../../../state/types';
 import * as view from '../../../state/view';
 import { reachView } from '../../../state/view';
 import { fill } from '../../../state/writers/blocks';
 import { clearCells, toggleTickBox } from '../../../state/writers/cells';
-import { sortRange } from '../../../state/writers/data';
+import { sortRange, sortSelection } from '../../../state/writers/data';
 import { addSheet, deleteSheet, duplicateSheet, placeSheet } from '../../../state/writers/layout';
 import { deleteLines, insertLines } from '../../../state/writers/lines';
 import { removeLink } from '../../../state/writers/links';
@@ -2163,6 +2164,67 @@ describe('the door: an edit shows at once', () => {
         // The typed -0's post lands while the paste is still on its way.
         land(1);
         expect(zeros()).toEqual([true, true, true]);
+    });
+});
+
+describe('the door: values written past the last line laid out', () => {
+    const LINES = 400;
+    const counted = Array.from({ length: LINES }, (_, at) => at + 1);
+    // The first column or row counts from 1, pasted from another program or landing as a peer's batch.
+    const own =
+        (axis: Axis): Recipe =>
+        (ctx, apply, derive) => {
+            ctx.selections = [{ row: [0, 0], column: [0, 0] }];
+            const text = counted.join(axis === 'column' ? '\n' : '\t');
+            const clipboard = { getData: (type: string) => (type === 'text/plain' ? text : ''), files: [] };
+            pasteCells(ctx, apply, derive, clipboard, false);
+        };
+    const peers = (axis: Axis) =>
+        peersBatch(
+            inputOp('S', {
+                cells: counted.map((v, at) => (axis === 'column' ? [at, 0, { v }] : [0, at, { v }])),
+            }),
+        );
+    const pressHeader =
+        (axis: Axis): Recipe =>
+        (ctx) => {
+            ctx.selections = [{ row: [0, 0], column: [0, 0] }];
+            extendWholeLines(ctx, axis, 0);
+        };
+    const summed = (session: Session) => calcSelectionInfo(session.context()).numberCount;
+
+    test.each<[Axis]>([['column'], ['row']])('a whole %s pressed after an own paste holds all of it', (axis) => {
+        const { session } = door([{ id: 'S' }]);
+        session.step(own(axis));
+        const [pasted] = session.context().selections ?? [];
+        expect([pasted.width_move, pasted.height_move].every(Number.isFinite)).toBe(true);
+        session.step(pressHeader(axis));
+        expect(summed(session)).toBe(LINES);
+        session.step(selectAll);
+        expect(summed(session)).toBe(LINES);
+    });
+
+    test.each<[string, Recipe, Axis]>([
+        ['column', pressHeader('column'), 'column'],
+        ['row', pressHeader('row'), 'row'],
+        ['sheet', selectAll, 'column'],
+        ['sheet', selectAll, 'row'],
+    ])("a whole %s selected before a peer's paste takes it in", (_, select, axis) => {
+        const { session, land, document } = door([{ id: 'S' }]);
+        session.step(select);
+        document.peers(0, peers(axis));
+        land();
+        expect(summed(session)).toBe(LINES);
+    });
+
+    test("a sort of a column selected before a peer's paste sorts all of it", () => {
+        const { session, sheet, land, document } = door([{ id: 'S' }]);
+        session.step(pressHeader('column'));
+        document.peers(0, peers('column'));
+        land();
+        session.step((ctx, _, derive) => sortSelection(ctx, derive, false));
+        land();
+        expect([0, 1, LINES - 1].map((row) => sheet().value(row, 0))).toEqual([LINES, LINES - 1, 1]);
     });
 });
 
