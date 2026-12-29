@@ -51,7 +51,7 @@ type Probe = {
 const FROM = Date.UTC(2026, 2, 12) / 1000;
 const TO = FROM + 86_400;
 
-// Bob's mail, calendar, chat, comment and search routes, each called by Alice with Bob's own ids under Bob's :ownerId.
+// Bob's mail, calendar, chat, comment and search routes and his lists of shared files, each called by Alice with Bob's own ids under Bob's :ownerId.
 const ON_ANOTHER_OWNER: Probe[] = [
     { route: 'GET /mail/:ownerId/export', status: 403 },
     { route: 'POST /mail/:ownerId/mailboxes', body: () => ({ name: 'Not yours' }), status: 403 },
@@ -180,6 +180,8 @@ const ON_ANOTHER_OWNER: Probe[] = [
         body: () => ({ assignee: null }),
         status: 403,
     },
+    { route: 'GET /drive/:ownerId/shared/by-me', status: 403 },
+    { route: 'GET /drive/:ownerId/shared/with-me', status: 403 },
 ];
 
 // The routes under an :ownerId the table above leaves out, each with where its refusal is proven or why it has none.
@@ -429,10 +431,12 @@ describe("another owner's routes, called with that owner's ids", () => {
         });
     }
 
-    test('every mail, calendar, chat, comment and search route under an :ownerId is in the table or named', () => {
+    test('every mail, calendar, chat, comment, search and shared-files route under an :ownerId is in the table or named', () => {
         const owned = app.routes
             .map(({ method, path }) => `${method} ${path}`)
-            .filter((route) => /^\w+ \/(?:mail|calendar|chat|collab|search)\/:ownerId\b/.test(route));
+            .filter((route) =>
+                /^\w+ \/(?:(?:mail|calendar|chat|collab|search)\/:ownerId|drive\/:ownerId\/shared)\b/.test(route),
+            );
         const listed = [...ON_ANOTHER_OWNER.map((probe) => probe.route), ...Object.keys(NOT_IN_THE_TABLE)];
         expect(owned.toSorted()).toEqual(listed.toSorted());
     });

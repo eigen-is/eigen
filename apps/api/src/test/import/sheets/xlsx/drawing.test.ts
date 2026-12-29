@@ -406,26 +406,6 @@ describe('a worksheet chart', () => {
         expect(charged).toEqual(charts.map(text));
     });
 
-    // Placing an anchor walks the tracks before its corners, so a far one costs its columns and rows.
-    test('anchors far down the grid are charged their tracks, and those past the budget left out', () => {
-        const far = (REFERENCE_COLUMN_COUNT - 2 + REFERENCE_ROW_COUNT - 2) * 2;
-        const count = Math.floor(MAX_ELEMENTS / far) + 3;
-        const { sheets, warnings } = read(
-            workbook({
-                sheets: [{ name: 'Data', data: DATA }],
-                anchors: twoCell(
-                    [REFERENCE_COLUMN_COUNT - 2, 0, REFERENCE_ROW_COUNT - 2, 0],
-                    [REFERENCE_COLUMN_COUNT - 1, 0, REFERENCE_ROW_COUNT - 1, 0],
-                    graphicFrame('rId1'),
-                ).repeat(count),
-                charts: [column('Data')],
-            }),
-        );
-        const placed = chartsOf(sheets[0]).length;
-        expect(placed).toBeLessThan(count - 2);
-        expect(warnings).toEqual([{ code: 'charts-dropped', count: count - placed }]);
-    });
-
     test("mc:AlternateContent reads the branch in the drawing's vocabulary; shapes are not read", () => {
         const picture = `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="3" name="Picture"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId7"/></xdr:blipFill><xdr:spPr/></xdr:pic>`;
         const shape =
@@ -498,6 +478,28 @@ function readPictures(bytes: Uint8Array, maxMediaBytes = 1024 * 1024) {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+// Placing an anchor walks the tracks before its corners, so a far one costs its columns and rows. One small part may be
+// named by any number of anchors.
+describe('anchors far down the grid', () => {
+    test.each([
+        ['chart', graphicFrame('rId1'), chartsOf, 'charts-dropped'],
+        ['picture', pic('rIdP'), imagesOf, 'images-dropped'],
+    ] as const)('of a %s are charged their tracks, and those past the budget left out', (_, body, placedOn, code) => {
+        const far = (REFERENCE_COLUMN_COUNT - 2 + REFERENCE_ROW_COUNT - 2) * 2;
+        const count = Math.floor(MAX_ELEMENTS / far) + 3;
+        const anchor = twoCell(
+            [REFERENCE_COLUMN_COUNT - 2, 0, REFERENCE_ROW_COUNT - 2, 0],
+            [REFERENCE_COLUMN_COUNT - 1, 0, REFERENCE_ROW_COUNT - 1, 0],
+            body,
+        );
+        const { sheets, warnings } = read(pictures(anchor.repeat(count), [['rIdP', '../media/image1.png', PIXEL_PNG]]));
+        const placed = placedOn(sheets[0]).length;
+        expect(placed).toBeGreaterThan(0);
+        expect(placed).toBeLessThan(count - 2);
+        expect(warnings).toEqual([{ code, count: count - placed }]);
+    });
+});
 
 describe('a worksheet picture', () => {
     // As the docx reader reads one, the branch the reader understands, here the fallback.
