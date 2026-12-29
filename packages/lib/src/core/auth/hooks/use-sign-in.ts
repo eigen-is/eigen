@@ -92,7 +92,7 @@ export function usePasswordSignIn() {
         mutationFn: async ({ email, password }: { email: string; password: string }) => {
             const { success, error } = await login(email, password);
             if (success) return;
-            // better-auth answers a refusal with a plain object; better-fetch throws when there is no connection.
+            // better-auth answers a refusal with a plain object.
             if (!isRecord(error) || typeof error.status !== 'number') throw new Error('Login failed');
             throw new AppError({ status: error.status, error: { status: error.status, value: error } });
         },
@@ -134,7 +134,7 @@ export function useRequestGuestCode() {
                 { email },
                 { fetch: { credentials: 'same-origin' } },
             );
-            throwFailure(res, 'Failed to send code');
+            if (res.error) throw new AppError(res);
         },
         onError: (error) => {
             if (!isRefusedAddress(error)) onMutationError(error);
@@ -145,19 +145,11 @@ export function useRequestGuestCode() {
 export function useVerifyGuestCode() {
     return useMutation({
         mutationFn: async ({ email, otp }: { email: string; otp: string }) => {
-            throwFailure(await api['guest-auth']['verify-otp'].post({ email, otp }), 'Verification failed');
+            const res = await api['guest-auth']['verify-otp'].post({ email, otp });
+            if (res.error) throw new AppError(res);
         },
         onError: (error) => {
             if (!isRefusedCode(error) && !isRefusedAccount(error)) onMutationError(error);
         },
     });
-}
-
-// Eden answers a lost connection with no response at all, which `offline` names.
-function throwFailure(
-    res: { error: { status: unknown; value: unknown } | null; status: number; response?: Response },
-    offline: string,
-) {
-    if (!res.error) return;
-    throw res.response ? new AppError(res) : new Error(offline);
 }

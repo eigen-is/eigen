@@ -220,7 +220,8 @@ test('a trash where every drive failed shows only that error, with no line namin
     trash.failedDrives = ['My Drive'];
     const container = await open();
     expect(container.textContent).toContain('Encountering the null vector: a rendezvous with nothing at all.');
-    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(container.querySelectorAll('[role="alert"]').length).toBe(1);
+    expect(container.textContent).not.toContain('Could not load the trash of');
 });
 
 test('Empty trash asks first, then empties every mount of the viewer', async () => {

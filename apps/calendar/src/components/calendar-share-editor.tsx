@@ -14,6 +14,7 @@ import { parseReference } from '@workspace/lib/types/owner';
 import { cleanAddress, FIELD_MESSAGES } from '@workspace/lib/validation';
 import type { AddedPerson } from '@workspace/ui/components/contacts';
 import { ContactAddRow, useContactInput } from '@workspace/ui/components/contacts';
+import { Label } from '@workspace/ui/components/label';
 import {
     Select,
     SelectContent,
@@ -87,6 +88,9 @@ export function CalendarShareEditor({ shares, onChange, input }: CalendarShareEd
         <div className="space-y-3">
             <h4 className="text-sm font-medium">Sharing</h4>
 
+            <Label htmlFor="share-contact" className="sr-only">
+                Add people
+            </Label>
             <ContactAddRow
                 id="share-contact"
                 value={input.value}

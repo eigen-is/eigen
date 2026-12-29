@@ -552,7 +552,7 @@ test("a guest's rate limit, a server error or no connection is a toast, with no 
         ],
         [refusal('Failed to send verification code', 500), 'Failed to send verification code'],
         [refusal('Not from here', 403), 'Not from here'],
-        [offline, 'Failed to send code'],
+        [offline, "Can't reach the server"],
     ] as const) {
         answers['request-otp'] = answer;
         await act(async () => pressEnter(field('Email')));
@@ -566,7 +566,7 @@ test("a guest's rate limit, a server error or no connection is a toast, with no 
     await type('One-time code', 'RTFWWQ');
     for (const [answer, toast] of [
         [refusal('Failed to create guest user', 500), 'Failed to create guest user'],
-        [offline, 'Verification failed'],
+        [offline, "Can't reach the server"],
     ] as const) {
         answers['verify-otp'] = answer;
         await act(async () => pressEnter(field('One-time code')));

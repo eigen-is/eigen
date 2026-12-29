@@ -1,5 +1,8 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
+import { homeApi } from '../../core/api';
 import { AppError, appErrorFrom, getErrorMessage, isRefusal } from '../../core/api-error';
+import { authClient } from '../../core/auth/hooks/use-auth-client';
+import { fetchImportBlob } from '../../core/transfer';
 
 describe('AppError messages', () => {
     test('reads the message a body carries', () => {
@@ -147,6 +150,30 @@ describe('appErrorFrom a fetch response', () => {
 
         expect(error.status).toBe(409);
         expect(error.message).toBe('A file with that name exists');
+    });
+});
+
+// fetch throws in the browser's own words then, "Failed to fetch" in Chrome and "Load failed" in Safari.
+describe('a request that gets no answer', () => {
+    afterEach(() => mock.restore());
+
+    const requests: [string, () => Promise<unknown>][] = [
+        ['through Eden', async () => Promise.reject(new AppError(await homeApi({ ownerId: 'u1' }).size.get()))],
+        ['through better-auth', () => authClient.getSession()],
+        ['through a plain fetch', () => fetchImportBlob('http://localhost/file')],
+    ];
+
+    test.each(requests)("%s says the server can't be reached, and is worth another try", async (_how, request) => {
+        spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+        const error = await request().catch((caught: unknown) => caught);
+        expect(getErrorMessage(error)).toBe("Can't reach the server");
+        expect(isRefusal(error)).toBe(false);
+    });
+
+    test('a request its caller aborted keeps its own error', async () => {
+        const aborted = new DOMException('The operation was aborted.', 'AbortError');
+        spyOn(globalThis, 'fetch').mockRejectedValue(aborted);
+        expect(await fetchImportBlob('http://localhost/file').catch((caught: unknown) => caught)).toBe(aborted);
     });
 });
 

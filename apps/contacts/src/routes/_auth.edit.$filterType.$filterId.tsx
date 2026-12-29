@@ -46,23 +46,23 @@ function EditContactRoute() {
         await backToContact(true);
     };
 
-    if (!contacts) {
-        return <LoadStatus what="this contact" error={error} />;
-    }
-
-    if (!contact) {
+    if (contacts && !contact) {
         return null;
     }
 
     return (
         <SettingsPage title="Edit contact" onBack={() => backToContact(false)}>
-            <ContactEdit
-                key={contactId}
-                contact={contact}
-                isNew={false}
-                onSave={handleSave}
-                onCancel={() => backToContact(true)}
-            />
+            {contact ? (
+                <ContactEdit
+                    key={contactId}
+                    contact={contact}
+                    isNew={false}
+                    onSave={handleSave}
+                    onCancel={() => backToContact(true)}
+                />
+            ) : (
+                <LoadStatus what="this contact" error={error} />
+            )}
         </SettingsPage>
     );
 }

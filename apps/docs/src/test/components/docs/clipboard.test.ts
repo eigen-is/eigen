@@ -218,18 +218,21 @@ test.each([
     expect(h).toBeCloseTo(height, 6);
 });
 
-// Neither has an item, so a cut and paste beside another picture lost it.
-test('a figure whose file is not there yet, and one in a note, paste under the name they had', () => {
-    const note = { type: 'footnote', content: [paragraph(figure('noted.png'))] };
+// Neither the uploading picture nor the note's has an item. Another document may hold a file of its own under that name.
+test.each([
+    ['its own document', '', ['uploading.png', 'image.png', 'chart.png']],
+    ['another document', 'copy-', ['copy-chart.png']],
+])('a paste into %s shows no picture but the ones copied', (_where, prefix, expected) => {
+    const note = { type: 'footnote', content: [paragraph(figure('image.png'))] };
     const target = paste(
         copy([paragraph(figure('uploading.png'), note), paragraph(figure('chart.png'))]),
-        (item) => `copy-${item.mediaName}`,
+        (item) => `${prefix}${item.mediaName}`,
     );
     const names: string[] = [];
     target.state.doc.descendants((node) => {
         if (node.type.name === 'figure') names.push(node.attrs.mediaName);
     });
-    expect(names).toEqual(['uploading.png', 'noted.png', 'copy-chart.png']);
+    expect(names).toEqual(expected);
 });
 
 // Slides and sheets read the text item, so an equation beside an image keeps its linear form there.

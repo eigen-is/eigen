@@ -36,7 +36,6 @@ function ServicesComponent() {
                     : 'Use your calendars, contacts and files in other apps, such as Thunderbird or Finder.'}{' '}
                 Every app signs in with your username and an app password.
             </p>
-            {!teams && teamsError && <LoadErrorLine what="your teams" />}
 
             <AppPasswords email={user.email} />
 
@@ -107,6 +106,7 @@ function ServicesComponent() {
                     )}
                 </SettingsRows>
                 {!personalMounts && mountsError && <LoadErrorLine what="your drives" />}
+                {!teams && teamsError && <LoadErrorLine what="your team drives" />}
             </SettingsSection>
         </SettingsPage>
     );

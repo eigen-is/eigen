@@ -73,7 +73,7 @@ afterAll(() => {
     process.off('unhandledRejection', onUnhandled);
 });
 
-const { act, createElement, useState } = await import('react');
+const { act, createElement, useReducer, useState } = await import('react');
 const { onMutationError } = await import('@workspace/lib/api-error');
 
 // A mutation hook toasts its failure before the dialog sees it, and the dialog drops only a toasted error.
@@ -97,7 +97,9 @@ beforeEach(() => {
 
 // The dialog under a parent that owns `open`, as the calendar route does, so a test can close and reopen it.
 let setOpen = (_open: boolean) => {};
+let render = () => {};
 function Harness() {
+    [, render] = useReducer((renders: number) => renders + 1, 0);
     const [open, setOpenState] = useState(true);
     setOpen = setOpenState;
     return createElement(CreateEventDialog, {
@@ -412,6 +414,10 @@ test('calendars that fail to load say why, with a way to try again', async () =>
     calendars = failed;
     await open();
     expect(dialog()?.textContent).toContain('Could not load your calendars. Server error (500)');
+    refetch.mockImplementation(() => {
+        calendars = loaded;
+        render();
+    });
     await act(async () => button('Try again')?.click());
-    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(document.activeElement === titleField()).toBe(true);
 });
