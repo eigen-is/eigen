@@ -152,6 +152,15 @@ describe('Who hears a scoped write of a series', () => {
         );
     });
 
+    test.each([
+        ['keeps', 'FREQ=WEEKLY;BYDAY=MO,WE;COUNT=16', []],
+        ['drops', 'FREQ=WEEKLY;BYDAY=TU;COUNT=8', [`${DATE_GUEST} CANCEL 02-01 old`]],
+    ])('all, with a rule that %s it: what the guest of one date hears', async (_, rrule, messages) => {
+        const { old, update } = await invited();
+        await update({ scope: 'all', occurrence: '2027-01-18', rrule });
+        expect((await heard(old)).filter((line) => line.startsWith(DATE_GUEST))).toEqual(messages);
+    });
+
     test('all, an edited first date moved in a set of weekdays: the guests of the next date hear nothing', async () => {
         const { old, attendees, update } = await invited('FREQ=WEEKLY;BYDAY=MO,WE;COUNT=12');
         const next = { attendees: [...attendees, guest('extra@else.test')] };

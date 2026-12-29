@@ -15,18 +15,27 @@ import {
     DAY_MS,
     expandWallClock,
     fromWallClock,
+    laterInZone,
     ruleYields,
     seriesDay,
 } from '../ical/wall-clock';
 import { eventForResource, validateEventInput } from './event-input';
-import { firstFrom, isSeriesMove, lengthOf, movedRule, seriesMoves, settleRule, truncateRRule } from './recurrence';
+import type { Yields } from './recurrence';
+import {
+    daysBetween,
+    firstFrom,
+    isSeriesMove,
+    lengthOf,
+    movedRule,
+    pickedMoves,
+    seriesMoves,
+    settleRule,
+    truncateRRule,
+} from './recurrence';
 import { dateOf } from './series';
 import type { CreateEventArgs, Series } from './types';
 
 type Edits = Map<string | null, VEventEdit>;
-
-// Whether the series' rule, as it was before the edit, yields a date by its key.
-type Yields = ReturnType<typeof ruleYields>;
 
 // `scope` and `key` are what the write took: a split from the first date is the whole series. `edits` null means the
 // whole series goes.
@@ -167,35 +176,33 @@ function seriesEdits(
     const clock = clockOf(now) !== clockOf(was) || to.allDay !== date.allDay ? clockOf(now) : clockOf(held);
     const switched = allDay !== master.allDay || timezone !== master.timezone;
     const picked = typed.rrule !== stored.rrule && typed.rrule;
-    const opened = key ?? occurrenceDateToString(seriesDay(master));
+    const first = occurrenceDateToString(seriesDay(master));
+    const opened = key ?? first;
     // A date on a day of its own hands on only what the user typed now, so the move is that of its slot.
     const slot = { ...master, ...computeOccurrenceTimes(master, opened) };
     const move = { from: new Date(opened), to: new Date(dayOf(wall(slot)) + typedDays) };
     const kept = master.rrule ? movedRule(master.rrule, master, { allDay, timezone }, move) : null;
-    const isMoved = !!kept?.along.days || clock !== clockOf(held) || switched;
-    // A picked rule starts where the user put the date, but in the months the old one keeps.
-    const goesByRule = kept && (!picked || kept.along.months !== null);
-    const wallStart = (goesByRule ? kept.start.getTime() : dayOf(held) + typedDays) + clock;
+    const goesAlong = !!kept && kept.along(move.from).getTime() !== move.from.getTime();
+    // Under a picked rule a series still begins where it began, or on the day the user put its first date.
+    const from = opened === first ? now : Math.min(now, held);
+    const day = picked ? dayOf(from) : (kept?.start.getTime() ?? dayOf(held) + typedDays);
     // A series nothing moved keeps its instant, which a wall clock can't always name twice.
     const startTime =
-        wallStart === held && !switched ? master.startTime : fromWallClock(new Date(wallStart), zone({ allDay }));
+        day + clock === held && !switched ? master.startTime : fromWallClock(new Date(day + clock), zone({ allDay }));
     const length = lengthOf(to) === lengthOf(date) ? lengthOf(master) : lengthOf(to);
     const endTime = new Date(startTime.getTime() + length);
+    const isMoved = goesAlong || clock !== clockOf(held) || switched;
     const rrule = picked || (isMoved && kept ? kept.rrule : master.rrule);
     const placed = { startTime, endTime, allDay, timezone, rrule };
     validateEventInput(placed);
-    const goal = picked ? goalOf(picked, move.to, new Date(dayOf(now))) : undefined;
+    // A picked interval counts from the first day its rule has, from the one the opened date shows on.
+    const anchor = picked ? firstFrom(picked, new Date(dayOf(now))) : undefined;
     // An imported start its rule leaves out stays where it is until the user moves the series or picks a rule.
-    const isSameDay = seriesDay(placed).getTime() === seriesDay(master).getTime();
-    const after = goal || !isSameDay ? settleRule(placed, goal) : placed;
-    const { moves, patches } =
-        kept && isSeriesMove(master, after)
-            ? seriesMoves(series, yields, after, {
-                  move,
-                  along: kept.along,
-                  picked: goal && { goal, shown: new Date(dayOf(was)) },
-              })
-            : { moves: new Map<string, string | null>(), patches: new Map<string, EventPatch>() };
+    const after = picked || goesAlong ? settleRule(placed, anchor) : placed;
+    const shown = occurrenceDateToString(new Date(now));
+    let moves = new Map<string, string | null>();
+    if (picked) moves = pickedMoves(series, yields, after, opened, shown);
+    else if (kept && isSeriesMove(master, after)) moves = seriesMoves(series, yields, after, opened, kept.along);
     const attendees = typed.data?.attendees;
     const patch = {
         ...moved({ ...typed, ...after, timezone: timezone ?? typed.timezone }, stored),
@@ -203,6 +210,23 @@ function seriesEdits(
         data: typed.data && { ...typed.data, attendees: attendees && seriesGuests(master, date, attendees) },
     };
     const edits: Edits = new Map([[null, { kind: 'patch', patch, ctx, moves: new Map([...dropped, ...moves]) }]]);
+    const patches = new Map<string, EventPatch>();
+    for (const row of series.dates) {
+        const at = row.recurrenceDate;
+        const place = at && moves.get(at);
+        if (!place || row.status === 'cancelled') continue;
+        // A date at its old slot takes the new one. A time of its own goes along, and stays under a picked rule, the
+        // opened date's too, which may show on another day than its key.
+        const atSlot = row.startTime.getTime() === computeOccurrenceTimes(master, at).startTime.getTime();
+        const days = picked ? 0 : daysBetween(new Date(at), new Date(place));
+        const startTime = atSlot
+            ? computeOccurrenceTimes(after, place).startTime
+            : laterInZone(row.startTime, row.timezone ?? 'UTC', days);
+        const ownLength = lengthOf(row) === lengthOf(master) ? lengthOf(after) : lengthOf(row);
+        const times = { startTime, endTime: new Date(startTime.getTime() + ownLength) };
+        validateEventInput(times);
+        patches.set(at, { ...times, ...(atSlot && { allDay: after.allDay, timezone: after.timezone }) });
+    }
     for (const [at, shifted] of patches) edits.set(at, { kind: 'patch', patch: shifted, ctx });
     if (key && date.parentEventId && date.status !== 'cancelled') {
         const shifted = patches.get(key);
@@ -216,12 +240,6 @@ function seriesEdits(
         edits.set(key, { kind: 'patch', patch: { ...own, ...times, rrule: undefined }, ctx });
     }
     return edits;
-}
-
-// The day a picked rule gives the opened date: the one its series gives it when the rule names that, else the first the
-// rule names from the day the date shows on, since the user may have moved it by hand before.
-function goalOf(picked: string, slot: Date, shown: Date): Date {
-    return firstFrom(picked, slot).getTime() === slot.getTime() ? slot : firstFrom(picked, shown);
 }
 
 // The form and an organizer's message restate every field, so a bound is written only where it moved against the row. An
