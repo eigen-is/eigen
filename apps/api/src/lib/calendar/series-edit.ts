@@ -207,7 +207,7 @@ function seriesEdits(
     // Tuesdays picked for a date moved to Tuesday, or another end alone, is that move and no other rule.
     if (picked && !(kept && withoutEnd(picked) === withoutEnd(kept.rrule))) {
         // A date moved by hand before is still that of its own day in a rule that has it, else of the day it shows on.
-        const own = [move.to, new Date(now.day)].find((to) => firstFrom(picked, to).getTime() === to.getTime());
+        const own = [move.to, new Date(now.day)].find((at) => firstFrom(picked, at).getTime() === at.getTime());
         day = own && occurrenceDateToString(own);
         const counted = own ?? firstFrom(picked, new Date(now.day));
         // The series still begins where it began, or on the day the user put its first date.
