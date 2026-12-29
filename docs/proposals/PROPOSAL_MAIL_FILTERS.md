@@ -2,9 +2,9 @@
 
 This proposal lets a person say once where a kind of mail belongs, from a message they are looking at. New mail like it then goes there by itself.
 
-**Status:** proposed. Step 1, making a folder in the web app, is built, with renaming and deleting one ([MAIL.md](../MAIL.md#the-web-app-makes-renames-and-deletes-folders-the-way-a-mail-app-does)); the filters are not. The owner chose the small version, its first route and the subscriptions file on 2026-12-18 ([§ What the owner decides](#what-the-owner-decides)). Asked for in [#77](https://github.com/eigen-is/eigen/issues/77). Mail is described in [MAIL.md](../MAIL.md).
+**Status:** proposed, in the small version the owner chose. The folders a filter needs are made, renamed and deleted in the web app ([MAIL.md](../MAIL.md#the-web-app-makes-renames-and-deletes-folders-the-way-a-mail-app-does)). Asked for in [#77](https://github.com/eigen-is/eigen/issues/77). Mail is described in [MAIL.md](../MAIL.md).
 
-> **TLDR:** A filter is one sentence: **mail from *this sender* goes to *this folder***. You make it from a message, and the dialog shows which mail in your Inbox it would have caught before you save. When two filters match, the newest wins unless an older one is more precise, so making a filter is also how you correct one. There are no and/or trees, no order to manage and no separate exceptions: "keep this in the Inbox" is a filter like any other. Only mail that lands in the Inbox notifies. Making a folder in the web app comes first, because without folders a filter has nowhere to send anything.
+> **TLDR:** A filter is one sentence: **mail from *this sender* goes to *this folder***. You make it from a message, and the dialog shows which mail in your Inbox it would have caught before you save. When two filters match, the newest wins unless an older one is more precise, so making a filter is also how you correct one. There are no and/or trees, no order to manage and no separate exceptions: "keep this in the Inbox" is a filter like any other. Only mail that lands in the Inbox notifies.
 
 ## What people like and miss
 
@@ -63,7 +63,7 @@ In your Inbox now: 8 messages
 
 - *From billing@vercel.com*, the usual first choice
 - *From anyone at vercel.com*, subdomains included
-- *From the list "…"*, when it has a `List-Id` (step 3). It is the first choice when another message in the Inbox has the same one
+- *From the list "…"*, when it has a `List-Id` (step 2). It is the first choice when another message in the Inbox has the same one
 - *Sent to support@…*, for each of the first five addresses in To and Cc that aren't the person's own. It is the first choice when the person's own address isn't there, such as on the copy a team address sends each member
 - *From another sender…*, which opens a field for an address or a domain
 - *Any sender, by subject*
@@ -97,13 +97,13 @@ Receipts
   From billing@vercel.com                                 Edit  Delete
   Any sender · subject has invoice, receipt or factuur    Edit  Delete
 Reading
-  From the list "The Pragmatic Engineer" (step 3)         Edit  Delete
+  From the list "The Pragmatic Engineer" (step 2)         Edit  Delete
 Kept in Inbox
   From david@acme.com                                     Edit  Delete
                                                           [New filter]
 ```
 
-**New filter** opens the same dialog with *From another sender* picked, for somebody who brings their filters along from another mail app. Delete works at once, and its toast has Undo. A folder that is gone shows in red above its filters, with one picker that repairs them all.
+**New filter** opens the same dialog with *From another sender* picked, for somebody who brings their filters along from another mail app. Delete works at once, and its toast has Undo. A folder that is gone shows in red above its filters, with one picker that repairs them all. A renamed folder takes its filters along.
 
 ### Why the list stays short
 
@@ -171,42 +171,20 @@ Only the list id is missing from those rows, which is why lists are a step of th
 
 | Step | What | Size | Needs |
 |---|---|---|---|
-| 1 | Make a folder in the web app (built) | S–M | A route |
-| 2 | Filters by sender, domain, sent to and subject: matcher, delivery, dialog, the toasts, the reader's line, Space | L | |
-| 3 | Filters by list: the `List-Id` header, and the preview for it | S–M | A route |
-| 4 | Filters for a team mailbox | S–M | A ruling |
+| 1 | Filters by sender, domain, sent to and subject: matcher, delivery, dialog, the toasts, the reader's line, Space | L | |
+| 2 | Filters by list: the `List-Id` header, and the preview for it | S–M | A route |
+| 3 | Filters for a team mailbox | S–M | A ruling |
 
-**Step 1 is a must, and it is built.** Without it the dialog would have only Archive to offer. Its design is [below](#step-1-make-a-folder).
+**Step 2 proves itself on real mail first.** Lists matter for GitHub projects and for mailing lists where many people post. They may also split an airline's promotions from its gate changes, but nobody has checked that, nor how many senders change their `List-Id` with every mailing. A look through one full mailbox answers both.
 
-**Step 3 proves itself on real mail first.** Lists matter for GitHub projects and for mailing lists where many people post. They may also split an airline's promotions from its gate changes, but nobody has checked that, nor how many senders change their `List-Id` with every mailing. A look through one full mailbox answers both.
-
-**Step 4 waits for a ruling.** Any member can read and move a team's mail, but only a team admin saves the team's settings, so somebody has to say who may change the filters of `support@`. Until then a team mailbox shows no menu row and no line.
-
-## Step 1: make a folder
-
-The sidebar's Folders heading gets a plus button, and shows also when there are no folders yet. *New folder* is also the last row of Move to folder, where it makes the folder and moves the mail in one go, and later of the filter's Move to. Each opens one small dialog with a name and Create. In a team mailbox any member can do it, as they already can from a mail app.
-
-- **The name** is written the way mail apps write it, so `Ärger` becomes `&AMQ-rger` on disk. Only the reading half of that exists (`decodeModifiedUtf7`), so the writing half goes beside it. A name with a `.` or `/` is refused, because it would nest the folder, and so is the name of a standard folder, in capitals or not, or one that exists. The reason shows under the field.
-- **Making it** is `createMailboxDir`, which the standard folders already use, under the store's lock.
-- **Renaming and deleting** are built with it, from a pencil on each folder. A delete moves the folder's mail, and its subfolders' mail, to Trash. When filters come, a filter follows its folder: a rename takes it along, and a filter whose folder is deleted shows as one whose folder is gone ([§ In Space](#in-space)).
-
-**A mail app sees the folder, but some hide it.** Tested with our Dovecot image: a folder laid out as Eigen does is in the full list (`LIST`) at once, accents and `&` included. It is not among the subscribed folders (`LSUB`), and Thunderbird has an option to show only those, which a bug report describes as on by default. There, mail a filter moved would seem gone. **Ruled by the owner (2026-12-18): Eigen adds the folder's name to Dovecot's `subscriptions` file.** IMAP.md names the exception in the same commit. The three ways were:
-
-| Way | What it means |
-|---|---|
-| Eigen adds the folder's name to Dovecot's `subscriptions` file | Tested: Dovecot picks it up at once, writes names there as on disk (`&AMQ-rger`), and waits while a `subscriptions.lock` exists. It breaks [our rule](../IMAP.md#eigen-touches-dovecots-files-only-to-change-a-folder) that Eigen never writes Dovecot's files, for this one file, and Eigen has to take that lock too, or a subscribe at the same moment could get lost |
-| Ask Dovecot to do it, through the API we use to end sessions | Keeps the rule, but Dovecot finds a person's mailbox only while they log in, so its user lookup has to change, and that API's key may then do more than end sessions |
-| Leave it, and explain it in the help article | No code, but mail seems lost to whoever doesn't read it |
-
-A line in Dovecot's config that subscribes every folder doesn't work: it makes a folder named `*`.
+**Step 3 waits for a ruling.** Any member can read and move a team's mail, but only a team admin saves the team's settings, so somebody has to say who may change the filters of `support@`. Until then a team mailbox shows no menu row and no line.
 
 ## What the owner decides
 
-1. **A route to make a folder**, `POST /mail/:ownerId/mailboxes`. **Ruled: yes** (2026-12-18), for when step 1 is built.
-2. **A route for the list preview**, `GET /mail/:ownerId/filter-preview`. Open, to be asked when step 3 starts. Recommended: yes, but only after the look at real mail. A no costs lists and nothing else.
-3. **Trash as a folder to pick.** It is what "I never want to see this shop again" asks for, and Gmail has it. Eigen never empties Trash, so #77's reason against it is not right, but a mail app on somebody's phone may. **Ruled: not in the first version** (2026-12-18), as part of keeping it small. Archive with Mark as read keeps such mail out of sight and deletes nothing, and Trash is easy to add.
+1. **A route for the list preview**, `GET /mail/:ownerId/filter-preview`. Open, to be asked when step 2 starts. Recommended: yes, but only after the look at real mail. A no costs lists and nothing else.
+2. **Trash as a folder to pick.** It is what "I never want to see this shop again" asks for, and Gmail has it. Eigen never empties Trash, so #77's reason against it is not right, but a mail app on somebody's phone may. **Ruled: not in the first version** (2026-12-18), as part of keeping it small. Archive with Mark as read keeps such mail out of sight and deletes nothing, and Trash is easy to add.
 
-Who may change a team mailbox's filters is a question for step 4, not for now. No migration and no package.
+Who may change a team mailbox's filters is a question for step 3, not for now. No migration and no package.
 
 ## Not now
 

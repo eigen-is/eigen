@@ -206,7 +206,6 @@ published.
 
 ### Modified: `../../apps/api/src/index.ts`
 
-- Read port from `PORT` env var (default 8000)
 - Log cluster mode and `CLUSTER_SELF` on startup
 
 ## Docker Compose
@@ -271,7 +270,7 @@ Per-process fd limits are therefore a hard input to any cluster sizing here.
 2. Add the internal relay and get endpoints to `../../apps/api/src/routes/internal.ts` (with `:ownerId` in path)
 3. Refactor `../../apps/api/src/lib/home/home-relay.ts` — extract `dispatchToLocalHome()`, add Caddy
    relay for cluster mode
-4. Update `../../apps/api/src/index.ts` — configurable port, cluster logging
+4. Update `../../apps/api/src/index.ts` — cluster logging
 5. Update `Caddyfile` — `map` + `request_header` + `lb_policy header`, internal `:8080` listener
 6. Create `docker-compose.cluster.yml` — 3 API instances with cluster env vars and a `ulimits: nofile:`
    block on each

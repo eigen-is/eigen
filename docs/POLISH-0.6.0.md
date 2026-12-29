@@ -2,7 +2,7 @@
 
 No new features until 0.6.0 ships: we make what is there solid, consistent and simple. This list comes from audits of everything that changed since 0.5.2, done on 28 December 2026 at `52aac3614b` and `b4bfc224e7`. What waits until right after the release is in [POLISH-AFTER-0.6.0.md](POLISH-AFTER-0.6.0.md), the design for sign-in in [its proposal](proposals/PROPOSAL_SIGN_IN.md).
 
-**One round is one subject**: a branch of its own, all reviews of the [orchestrate skill](../.claude/skills/orchestrate/SKILL.md), and the owner's yes before it lands, so `develop` can ship at any moment. The rounds are in order: first what loses someone's work, then what people see, then the clean-ups. A finished row goes in the commit that finishes it, a finished round goes whole, and the file goes with the release.
+**One round is one subject**: a branch of its own, all reviews of the [orchestrate skill](../.claude/skills/orchestrate/SKILL.md), and the owner's yes before it lands, so `develop` can ship at any moment. A finished row goes in the commit that finishes it, a finished round goes whole, and the file goes with the release.
 
 **How sure a row is** stands in it. *Run* means it was reproduced against the real code, *read* means nobody ran it, so reproduce it first. A fix named here is a hint, not a spec. Line counts are estimates. Effort is XS / S / M / L.
 
