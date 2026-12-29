@@ -5,6 +5,7 @@
 import { formatDate } from '@workspace/lib/date';
 import type { OrgTeam } from '@workspace/lib/types/admin';
 import { teamOwnerId } from '@workspace/lib/types/owner';
+import { textMatcher } from '@workspace/lib/types/search';
 import { EmptyState, LIST_SCROLL_ID } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { SearchBar } from '@workspace/ui/components/search-bar/search-bar';
@@ -70,12 +71,11 @@ export function AdminTeamsTable({ teams, searchQuery, activeTeamId, onRowClick }
     };
 
     const visible = useMemo(() => {
-        const q = searchQuery.trim().toLowerCase();
-        const filtered = q ? teams.filter((t) => t.name.toLowerCase().includes(q)) : teams;
+        const matches = textMatcher(searchQuery);
         const compare = (a: OrgTeam, b: OrgTeam): number =>
             sort.col === 'name' ? a.name.localeCompare(b.name) : a.createdAt.getTime() - b.createdAt.getTime();
         const factor = sort.dir === 'asc' ? 1 : -1;
-        return [...filtered].sort((a, b) => compare(a, b) * factor);
+        return teams.filter((t) => matches(t.name)).sort((a, b) => compare(a, b) * factor);
     }, [teams, searchQuery, sort]);
 
     if (visible.length === 0) {

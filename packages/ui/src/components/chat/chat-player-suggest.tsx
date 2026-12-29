@@ -5,6 +5,7 @@
 import { useContactSuggestions } from '@workspace/lib/contacts';
 import type { RoomMember } from '@workspace/lib/types/chat';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
+import { textMatcher } from '@workspace/lib/types/search';
 import { cleanAddress } from '@workspace/lib/validation';
 import { useEffect, useMemo } from 'react';
 import { ContactSuggestList } from '../contacts/contact-suggest-list';
@@ -35,12 +36,9 @@ export function ChatPlayerSuggest({
     const items = useMemo(() => {
         if (!visible) return [];
 
-        const q = query.toLowerCase();
+        const matches = textMatcher(query);
         const memberSuggestions: ContactSuggestion[] = roomMembers
-            .filter((m) => {
-                if (!q) return true;
-                return m.email.toLowerCase().includes(q) || m.displayName.toLowerCase().includes(q);
-            })
+            .filter((m) => matches(m.displayName, m.email))
             .map((m) => ({
                 // A room member is no team member, so it opens as a personal contact, not on a team's page.
                 kind: 'personal',

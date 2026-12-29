@@ -7,6 +7,7 @@ import { useAddTeamMembers, useTeams } from '@workspace/lib/admin';
 import { usePublicConfig } from '@workspace/lib/public';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import { teamOwnerId } from '@workspace/lib/types/owner';
+import { textMatcher } from '@workspace/lib/types/search';
 import { Button } from '@workspace/ui/components/button';
 import { FormDialog } from '@workspace/ui/components/form-dialog';
 import { Input } from '@workspace/ui/components/input';
@@ -70,9 +71,8 @@ function TeamPicker({ users, organizationId, defaultTeamId, onAdded }: TeamPicke
         [teams, users],
     );
     const filtered = useMemo(() => {
-        if (!search) return available;
-        const q = search.toLowerCase();
-        return available.filter((t) => t.name.toLowerCase().includes(q));
+        const matches = textMatcher(search);
+        return available.filter((team) => matches(team.name));
     }, [available, search]);
 
     let emptyText = 'No teams match your search.';

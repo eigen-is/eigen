@@ -8,6 +8,7 @@ import { formatDate, formatTimeAgo } from '@workspace/lib/date';
 import { formatFileSize } from '@workspace/lib/format';
 import type { AdminUserRow, OrgRole } from '@workspace/lib/types/admin';
 import { referenceOf } from '@workspace/lib/types/owner';
+import { textMatcher } from '@workspace/lib/types/search';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
 import { Badge } from '@workspace/ui/components/badge';
 import { ContextMenuAnchor } from '@workspace/ui/components/context-menu';
@@ -172,11 +173,7 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
     };
 
     const visible = useMemo(() => {
-        const q = searchQuery.trim().toLowerCase();
-        const filtered = q
-            ? users.filter((u) => u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q))
-            : users;
-
+        const matches = textMatcher(searchQuery);
         const diskUsed = (u: AdminUserRow) => usage?.[u.id]?.total.used ?? 0;
         const compare = (a: AdminUserRow, b: AdminUserRow): number => {
             switch (sort.col) {
@@ -199,7 +196,7 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
             }
         };
         const factor = sort.dir === 'asc' ? 1 : -1;
-        return [...filtered].sort((a, b) => compare(a, b) * factor);
+        return users.filter((u) => matches(u.name, u.email)).sort((a, b) => compare(a, b) * factor);
     }, [users, usage, searchQuery, sort]);
 
     // Only org members can join a team. A guest or an orphan without a member row still shows, but takes no part in

@@ -4,7 +4,9 @@
 // that instead. The waitlist, the teams and the sign-in providers say why they failed to load, and never that there are
 // none or that the one a link names is not found.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { WaitlistEntry } from '@workspace/lib/types/waitlist';
+import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -138,6 +140,18 @@ test('with nothing opened the list stands alone, with no detail column', async (
     expect(entryRow()).toBeDefined();
     expect(detailColumn()).toBeNull();
     expect(document.body.textContent).not.toContain('Select an entry');
+});
+
+test('a search finds an entry by its notes, typed without their accents', async () => {
+    const zoe = { ...entry, id: 'w2', notes: 'Friend of Zoë' };
+    Object.assign(waitlist, { data: [entry, zoe] });
+    await open('/waitlist');
+    const search = document.querySelector('input[placeholder="Search waitlist..."]');
+    if (!(search instanceof HTMLInputElement)) throw new Error('no search');
+    await type(search, 'zoe');
+    // The field tells the page after a short pause.
+    await waitUntil(() => entryRow() === undefined, 'the other entry to go');
+    expect(document.body.textContent).toContain('Friend of Zoë');
 });
 
 test('a row opens its entry on a new entry, and X goes back to the list without rejecting it', async () => {

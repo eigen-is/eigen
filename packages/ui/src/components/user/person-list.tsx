@@ -4,6 +4,7 @@
 // states and the detail beside the list.
 
 import { nameCollator } from '@workspace/lib/collator';
+import { textMatcher } from '@workspace/lib/types/search';
 import { useKeyboardListNavigation } from '@workspace/ui/hooks/use-keyboard-list-navigation';
 import { useListDrag } from '@workspace/ui/hooks/use-list-drag';
 import { useListSelection } from '@workspace/ui/hooks/use-list-selection';
@@ -72,8 +73,8 @@ export function PersonList<T>({
     );
     const shown = useMemo(() => {
         if (!searchQuery) return sorted;
-        const query = foldForSearch(searchQuery);
-        return sorted.filter(({ item }) => getSearchFields(item).some((field) => foldForSearch(field).includes(query)));
+        const matches = textMatcher(searchQuery);
+        return sorted.filter(({ item }) => matches(...getSearchFields(item)));
     }, [sorted, searchQuery, getSearchFields]);
     const visible = useMemo(() => shown.map(({ item }) => item), [shown]);
     const startsLetter = (index: number) => index === 0 || shown[index - 1].letter !== shown[index].letter;
@@ -187,14 +188,6 @@ export function PersonList<T>({
             )}
         </div>
     );
-}
-
-// Blind to case and accents, as the sort is, so "emile" finds "Émile".
-function foldForSearch(text: string): string {
-    return text
-        .normalize('NFD')
-        .replace(/\p{Diacritic}/gu, '')
-        .toLowerCase();
 }
 
 // A name's letter header: diacritics fold (É → E), and anything outside A–Z goes under #.

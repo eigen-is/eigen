@@ -12,6 +12,8 @@ Every FTS5 table is an external-content table over its source (`content='<source
 
 Contacts have no index. The palette caches them and filters on the client.
 
+**Every list that finds a person or a team as you type asks one rule, `textMatcher` (`packages/lib/src/types/search.ts`)**, such as Contacts, an address field, a chat's @-mention and Admin's lists. It finds the typed text anywhere in the name or the address, blind to case and to accents on Latin, Greek and Cyrillic letters, so `петр` finds `Пётр`. The full-text indexes fold Latin letters only, since that is what `unicode61` does, and so does an exact file name ([§ Inside one mount](#inside-one-mount-a-name-match-outranks-a-body-match)): there a wrong hit takes the first place, where in a list of people it is one more row. The marks of other scripts always count, because `バ` and `パ` are two letters.
+
 ## Query text becomes prefix phrases
 
 FTS5 reads punctuation as operators, so raw input never reaches `MATCH`. `sanitizeFtsQuery` (`apps/api/src/lib/core/fts.ts`) turns every run of non-letters and non-digits into a space, phrase-quotes each token and appends a prefix wildcard: `q3 budget!` becomes `"q3"* "budget"*`. The text is put in composed Unicode (NFC) first. In decomposed form an accent is a character of its own and no letter, so the split would cut a word such as `résumé` in pieces. Mail, drive and comment search all go through it.

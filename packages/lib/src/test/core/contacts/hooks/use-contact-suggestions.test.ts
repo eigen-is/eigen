@@ -23,7 +23,7 @@ mock.module('@workspace/lib/auth', () => ({
 mock.module('@workspace/lib/home', () => ({
     ...realHome,
     useMyTeams: () => ({
-        data: [{ id: 't1', members: [{ ref: 'kim-ref', email: 'kim@acme.com', name: 'Kim Teammate' }] }],
+        data: [{ id: 't1', members: [{ ref: 'kim-ref', email: 'kim@acme.com', name: 'Kim Téammate' }] }],
     }),
 }));
 mock.module('@workspace/lib/public', () => ({
@@ -77,6 +77,16 @@ test('an internal-only list keeps a teammate on an SSO domain and a card on the 
 
 test('a card with the `xn--` spelling is found by the domain as people read it', async () => {
     expect(await suggested(false, 'kim@mü')).toEqual(['kim@münchen.de']);
+});
+
+test('a teammate and a card are found by a name typed without its accents', async () => {
+    book.push({ ...card('Zoë', 'z@example.org'), firstName: 'Renée' });
+    try {
+        expect(await suggested(false, 'teammate')).toEqual(['kim@acme.com']);
+        expect(await suggested(false, 'renee zoe')).toEqual(['z@example.org']);
+    } finally {
+        book.length = 3;
+    }
 });
 
 // Cleaning every address of a book of thousands on each key press lags the field.

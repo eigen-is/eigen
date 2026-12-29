@@ -13,7 +13,7 @@ installHappyDom();
 const BOB = testRef('bob0123456789abcdefghijklmnopqrs');
 const CAROL = testRef('carol0123456789abcdefghijklmnopq');
 const NAMES: Record<string, string> = { [BOB]: 'Bob Jansen', [CAROL]: 'Carol Smit' };
-const ROOM: RoomMember[] = [{ ref: BOB, email: 'bob@acme.com', displayName: 'Bob Jansen' }];
+const ROOM: RoomMember[] = [{ ref: BOB, email: 'bob@acme.com', displayName: 'Bób Jansen' }];
 // What the address suggestions know: Bob as a team member and Carol, each by reference.
 const CAROL_EMAIL = 'carol@xn--mnchen-3ya.de';
 const KNOWN: ContactSuggestion[] = [
@@ -73,4 +73,8 @@ test("an /invite lists a room member once and offers the people who aren't in th
 test('an /invite of a whole address shows no list, in either spelling of its domain', async () => {
     expect(await namesListed('carol@xn--mnchen-3ya.de')).toEqual([]);
     expect(await namesListed('carol@münchen.de')).toEqual([]);
+});
+
+test('a room member is found by a name typed without its accents', async () => {
+    expect(await namesListed('bob jan')).toEqual(['Bob Jansen', 'Carol Smit']);
 });

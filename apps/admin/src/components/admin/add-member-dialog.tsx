@@ -5,6 +5,7 @@
 import { useAddTeamMembers } from '@workspace/lib/admin';
 import type { OrgMember } from '@workspace/lib/types/admin';
 import { referenceOf } from '@workspace/lib/types/owner';
+import { textMatcher } from '@workspace/lib/types/search';
 import { Button } from '@workspace/ui/components/button';
 import { FormDialog } from '@workspace/ui/components/form-dialog';
 import { Input } from '@workspace/ui/components/input';
@@ -44,10 +45,8 @@ function MemberPicker({ teamId, availableMembers }: { teamId: string; availableM
     const addMembers = useAddTeamMembers();
 
     const filtered = useMemo(() => {
-        const sorted = [...availableMembers].sort((a, b) => a.name.localeCompare(b.name));
-        if (!search) return sorted;
-        const q = search.toLowerCase();
-        return sorted.filter((m) => m.name.toLowerCase().includes(q) || m.email.toLowerCase().includes(q));
+        const matches = textMatcher(search);
+        return availableMembers.filter((m) => matches(m.name, m.email)).sort((a, b) => a.name.localeCompare(b.name));
     }, [availableMembers, search]);
 
     return (

@@ -110,6 +110,11 @@ test('a search matches a name or an email, in any case', async () => {
     expect(names(await renderTable({ searchQuery: 'torvalds' }))).toEqual(['Linus']);
 });
 
+test('a search ignores accents', async () => {
+    const zoe = user({ id: U1, name: 'Zoë', email: 'z@test.eigen.is' });
+    expect(names(await renderTable({ users: [zoe, grace], searchQuery: 'zoe' }))).toEqual(['Zoë']);
+});
+
 test('an account outside the organization says so where its role would be', async () => {
     const table = await renderTable({ users: [linus] });
     expect(table.textContent).toContain('No organization');
