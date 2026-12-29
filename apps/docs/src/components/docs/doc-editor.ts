@@ -49,6 +49,7 @@ import type { FootnoteOptions } from './extensions/footnote';
 import { Footnote } from './extensions/footnote';
 import { PageNumber } from './extensions/page-number';
 import { PositionedFigures } from './extensions/positioned-figure';
+import { SquareTables } from './extensions/square-tables';
 import { StoryDecorations, StoryFormatting } from './extensions/story';
 import { cellPosAt, EditorTable } from './extensions/table';
 import type { TableOfContentsOptions } from './extensions/table-of-contents';
@@ -217,6 +218,7 @@ export function docEditorOptions({
             ),
             ...(note ? [StoryDocument] : []),
             EditorTable.configure({ resizable: !coarsePointer, pageless, paperWidth }),
+            SquareTables,
             Figure.configure(figure),
             ...(band ? [] : [Chart.configure(chart)]),
             Equation.configure(equation),
