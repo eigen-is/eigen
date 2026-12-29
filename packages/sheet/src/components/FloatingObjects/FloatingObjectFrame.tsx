@@ -9,7 +9,9 @@ import { ARROW_KEYS, NUDGE_STEP, NUDGE_STEP_LARGE, serializeCrop } from '@worksp
 import { CropOverlay } from '@workspace/ui/components/transform/crop-overlay';
 import { ObjectTransform } from '@workspace/ui/components/transform/object-transform';
 import type { useLongPress } from '@workspace/ui/hooks/use-long-press';
+import { usePointerDrag } from '@workspace/ui/hooks/use-pointer-drag';
 import { cn } from '@workspace/ui/lib/utils';
+import { pickBy } from 'es-toolkit';
 import type { ReactNode } from 'react';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -72,48 +74,41 @@ export function FloatingObjectFrame({
         if (selection) container.current?.focus({ preventScroll: true });
     }, [selection]);
 
-    // A peer deleting the object mid-drag unmounts it; the document listeners go with it.
-    const drag = useRef<AbortController | null>(null);
-    useEffect(() => () => drag.current?.abort(), []);
+    // Only what the gesture changed since the press, so a peer's edit of another field meanwhile stays.
+    const commitBox = (next: Box, start: Box) =>
+        setContext((ctx, apply) =>
+            updateFloatingBox(
+                ctx,
+                apply,
+                ref,
+                pickBy(next, (value, field) => value !== start[field]),
+            ),
+        );
 
-    // The press goes on to the page, where an open menu hears it and closes; the cell area leaves a press here alone.
+    const startDrag = usePointerDrag();
     const startMove = (e: React.PointerEvent) => {
         if (e.button !== 0) return;
         // A finger on an object not yet selected pans the grid; the tap that follows selects it (onClick).
         if (e.pointerType === 'touch' && !active) return;
         if (!active) setContext((ctx) => selectFloatingObject(ctx, ref));
         if (!getContext().allowEdit) return;
-        const controller = new AbortController();
-        drag.current?.abort();
-        drag.current = controller;
-        const start = { x: e.clientX, y: e.clientY };
-        const moved = (ev: PointerEvent) => ({
-            x: Math.max(0, stored.x + ev.clientX - start.x),
-            y: Math.max(0, stored.y + ev.clientY - start.y),
+        let latest: Box = stored;
+        startDrag(e, {
+            threshold: 0,
+            move: (at) => {
+                latest = {
+                    ...stored,
+                    x: Math.max(0, stored.x + at.clientX - e.clientX),
+                    y: Math.max(0, stored.y + at.clientY - e.clientY),
+                };
+                setPreview(latest);
+            },
+            end: () => {
+                setPreview(null);
+                commitBox(latest, stored);
+            },
+            cancel: () => setPreview(null),
         });
-        const { signal } = controller;
-        document.addEventListener('pointermove', (ev) => setPreview({ ...stored, ...moved(ev) }), { signal });
-        document.addEventListener(
-            'pointerup',
-            (ev) => {
-                controller.abort();
-                setPreview(null);
-                const { x, y } = moved(ev);
-                if (x !== stored.x || y !== stored.y) {
-                    setContext((ctx, apply) => updateFloatingBox(ctx, apply, ref, { x, y }));
-                }
-            },
-            { signal },
-        );
-        // A touch the browser took for a pan never ends in pointerup, so the next tap would commit a move.
-        document.addEventListener(
-            'pointercancel',
-            () => {
-                controller.abort();
-                setPreview(null);
-            },
-            { signal },
-        );
     };
 
     const crop = (change: CropChange, start?: CropDraft) =>
@@ -226,7 +221,7 @@ export function FloatingObjectFrame({
                             minSize={MIN_SIZE[kind]}
                             onTransform={setPreview}
                             onGestureEnd={() => setPreview(null)}
-                            onCommit={(next) => setContext((ctx, apply) => updateFloatingBox(ctx, apply, ref, next))}
+                            onCommit={commitBox}
                         />
                     ),
                     ringLayer,

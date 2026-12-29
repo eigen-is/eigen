@@ -73,21 +73,23 @@ test('a chart whose data does not parse draws the placeholder', async () => {
     expect(box.querySelector('svg text')?.textContent).toBe("This chart can't be shown");
 });
 
-// ObjectTransform's grips listen on the document once pressed; happy-dom has no pointer capture.
-async function drag(box: HTMLElement, corner: string, dx: number, dy: number) {
+// ObjectTransform's grips listen on the document once pressed. `during` runs between the move and the release.
+async function drag(box: HTMLElement, corner: string, dx: number, dy: number, during = async () => {}) {
     const grip = [...box.querySelectorAll<HTMLElement>('.eigen-selection-handle')].find((el) =>
         corner.split(' ').every((c) => el.classList.contains(c)),
     );
     if (!grip) throw new Error(`no ${corner} grip`);
-    grip.setPointerCapture = () => {};
     const at = (type: string, x: number, y: number, target: EventTarget) =>
-        target.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId: 1 }));
+        target.dispatchEvent(
+            new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1 }),
+        );
     await act(async () => {
         at('pointerdown', 0, 0, grip);
     });
     await act(async () => {
         at('pointermove', dx, dy, document);
     });
+    await during();
     await act(async () => {
         at('pointerup', dx, dy, document);
     });
@@ -108,6 +110,19 @@ test('a corner grip resizes a selected chart freely and writes its width and hei
     expect(editor.state.doc.nodeAt(2)?.attrs).toMatchObject({ width: 600, height: 100 });
 });
 
+test("a side grip writes its own side alone, so a peer's edit of the other meanwhile stays", async () => {
+    // A width typed in cm, which is no whole px.
+    const { editor, box } = await mount({ attrs: { width: 377.95 } });
+    await act(async () => {
+        editor.commands.setNodeSelection(2);
+    });
+    const peer = (attrs: object) => () => act(async () => void editor.commands.resizeFigure(2, attrs));
+    await drag(box, 'left-1/2 -bottom-2.5', 0, 50, peer({ width: 300 }));
+    expect(editor.state.doc.nodeAt(2)?.attrs).toMatchObject({ width: 300, height: 300 });
+    await drag(box, 'top-1/2 -right-2.5', 50, 0, peer({ height: 400 }));
+    expect(editor.state.doc.nodeAt(2)?.attrs).toMatchObject({ width: 350, height: 400 });
+});
+
 test('a grip held on a selected chart shows its size in cm, as the image grips do', async () => {
     const { editor, box } = await mount();
     await act(async () => {
@@ -115,9 +130,10 @@ test('a grip held on a selected chart shows its size in cm, as the image grips d
     });
     const grip = box.querySelector<HTMLElement>('.eigen-selection-handle');
     if (!grip) throw new Error('no grip');
-    grip.setPointerCapture = () => {};
     await act(async () => {
-        grip.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, button: 0 }));
+        grip.dispatchEvent(
+            new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1, button: 0 }),
+        );
     });
     expect(box.querySelector('.top-full')?.textContent).toBe('10.6 × 6.6 cm');
     await act(async () => {

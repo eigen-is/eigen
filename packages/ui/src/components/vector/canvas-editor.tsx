@@ -552,18 +552,22 @@ export function CanvasEditor({
         };
     }, [textEditing, frozenRef, onTextEditingChange]);
 
-    // Safety net: any pointerup ends the freeze and drops leftover previews, because ObjectTransform's Escape and a
-    // press that never moved fire no onCommit. A blur can swallow the pointerup, so it finishes a live gesture first.
+    // A grip or the crop let go, whether it landed or was canceled.
+    const endTransform = useCallback(() => {
+        frozenRef.current = false;
+        transformStartedRef.current = false;
+        setPreviews((p) => (Object.keys(p).length ? {} : p));
+        setSnapLines((l) => (l.length ? [] : l));
+    }, [frozenRef]);
+
+    // Safety net: any pointerup ends the freeze and drops leftover previews. A blur can swallow the pointerup, so it
+    // finishes a live gesture first.
     useEffect(() => {
         const clear = () => {
             // An open text session owns the freeze until it ends: the opening click's pointerup and every caret click
             // must not lift it.
             if (editingRef.current || richTextEditRef.current) return;
-            frozenRef.current = false;
-            transformStartedRef.current = false;
-            setPreviews((p) => (Object.keys(p).length ? {} : p));
-            // A resize canceled with Escape fires no onCommit, so its guide lines are cleared here.
-            setSnapLines((l) => (l.length ? [] : l));
+            endTransform();
         };
         const onBlur = () => {
             // The textarea's own onBlur commits a label session, and a rich-text session ends on its own click-away or
@@ -587,10 +591,9 @@ export function CanvasEditor({
             document.removeEventListener('pointercancel', onCancel);
             window.removeEventListener('blur', onBlur);
         };
-    }, [frozenRef]);
+    }, [endTransform]);
 
-    // ObjectTransform claims Escape during a resize or rotate in the capture phase, so this never fires during a grip
-    // drag.
+    // A handle's drag claims Escape in the capture phase, so this never fires during one.
     const escRef = useRef({ cropping, hasSelection: false, tool, toolLocked });
     escRef.current = { cropping, hasSelection: selectedIds.length > 0, tool, toolLocked };
     useEffect(() => {
@@ -1043,6 +1046,8 @@ export function CanvasEditor({
     const focusCanvas = () => containerRef.current?.focus();
 
     const onPointerDown = (e: React.PointerEvent) => {
+        // A handle took this press.
+        if (e.defaultPrevented) return;
         // Read first: Radix closes the menu on this same press, and a touch handler may take its turn before the check.
         const closesMenu = pressClosesMenu();
         // Focus the container, which has tabIndex -1, so a paste after this lands on our onPaste. A bare canvas div
@@ -1528,7 +1533,7 @@ export function CanvasEditor({
                         }}
                     />
                 ))}
-                {/* A grip, a handle and the crop overlay stop their presses, so the canvas takes the focus here. */}
+                {/* The canvas skips a press a grip, a handle or the crop overlay took, so it takes the focus here. */}
                 <div className="contents" onPointerDownCapture={focusCanvas}>
                     {showTransform && single && (
                         <ObjectTransform
@@ -1549,8 +1554,6 @@ export function CanvasEditor({
                                 setPreviews({ [single.id]: next });
                             }}
                             onCommit={(next, start) => {
-                                transformStartedRef.current = false;
-                                frozenRef.current = false;
                                 // Only the fields the gesture changed are written, so a rotate never writes stale
                                 // values over a peer's move or resize.
                                 const fields: VectorElementPatch = {};
@@ -1577,9 +1580,8 @@ export function CanvasEditor({
                                     updateElement(single.id, fields);
                                     undoManager?.stopCapturing(); // the trailing seal
                                 }
-                                setPreviews({});
-                                setSnapLines([]);
                             }}
+                            onGestureEnd={endTransform}
                         />
                     )}
                     {single && cropDraft && (
@@ -1604,11 +1606,7 @@ export function CanvasEditor({
                                     onCropTransform(change, start);
                                 }}
                                 onCommit={onCropCommit}
-                                onGestureEnd={() => {
-                                    frozenRef.current = false;
-                                    setPreviews({});
-                                    setSnapLines([]);
-                                }}
+                                onGestureEnd={endTransform}
                             />
                         </div>
                     )}

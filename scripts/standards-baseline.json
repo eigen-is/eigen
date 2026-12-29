@@ -237,7 +237,6 @@
     "packages/ui/src/test/components/tooltip.test.tsx": 1,
     "packages/ui/src/test/components/vector/canvas-comment-hover.test.tsx": 1,
     "packages/ui/src/test/components/vector/canvas-comments-column.test.tsx": 1,
-    "packages/ui/src/test/components/vector/canvas-menu-dismiss.test.tsx": 1,
     "packages/ui/src/test/components/vector/canvas-object-menu.test.tsx": 1,
     "packages/ui/src/test/form-contract.ts": 2,
     "packages/ui/src/test/happy-dom.ts": 1,

@@ -16,8 +16,6 @@ const { Editor, EditorContent } = await import('@tiptap/react');
 const { DEFAULT_PAGE_SETUP, getDocExtensions } = await import('@workspace/lib/docs/eigendoc');
 const { Figure } = await import('../../../../components/docs/extensions/figure');
 const { PositionedFigures } = await import('../../../../components/docs/extensions/positioned-figure');
-// happy-dom has no pointer capture.
-Object.defineProperty(window.HTMLElement.prototype, 'setPointerCapture', { configurable: true, value: () => {} });
 
 let unmount = async () => {};
 afterEach(() => unmount());

@@ -31,10 +31,11 @@ import { CommentIndicator } from '@workspace/ui/components/comments';
 import type { CoupledSize } from '@workspace/ui/components/properties-panel';
 import type { ObjectTransformProps } from '@workspace/ui/components/transform/object-transform';
 import { ObjectTransform } from '@workspace/ui/components/transform/object-transform';
+import { usePointerDrag } from '@workspace/ui/hooks/use-pointer-drag';
 import { cn } from '@workspace/ui/lib/utils';
 import type React from 'react';
 import type { ReactNode } from 'react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { cornerMarkOf, SHOWN_CARD_ATTRIBUTE } from './comment-mark';
 import type { PaperRoom } from './positioned-figure';
 import { roomOnPaper } from './positioned-figure';
@@ -177,15 +178,14 @@ export type FigureResize<T extends FigureSize = FigureSize> = {
 };
 
 // A resize previews locally and writes once, at the commit. `fit` turns a dragged box into the fitted size, and `stored`
-// picks what the node keeps of it, which the commit writes with the offsets a west or a north grip moved.
+// picks what the node keeps of it. The commit writes the sides that changed, and the offsets a west or a north grip moved.
 export function useFigureResize<T extends FigureSize>({
     editor,
     getPos,
-    node,
     getMaxWidth,
     fit,
     stored,
-}: Pick<NodeViewProps, 'editor' | 'getPos' | 'node'> & {
+}: Pick<NodeViewProps, 'editor' | 'getPos'> & {
     getMaxWidth: () => number;
     fit: (box: Box, maxWidth: number) => T;
     stored: (size: T) => Partial<FigureSize>;
@@ -217,11 +217,20 @@ export function useFigureResize<T extends FigureSize>({
         (next: Box, start: Box) => {
             const box = keptOnPaper(next, start, gestureRoom.current);
             const size = fit(box, gestureMaxWidth.current);
-            const offsets = shiftedOffsets(readFigureFrameAttrs(node.attrs), shiftOf(box, start, size));
             const pos = getPos();
-            if (pos !== undefined) editor.commands.resizeFigure(pos, { ...stored(size), ...offsets });
+            // The figure as it is now, which a peer may have edited since the press.
+            const node = pos === undefined ? null : editor.state.doc.nodeAt(pos);
+            if (pos === undefined || !node) return;
+            const sides = stored(size);
+            for (const side of ['width', 'height'] as const) {
+                // A side the grip left alone stays as stored. A picture with no height yet takes the one it drew at.
+                const isStored = readFrameSide(node.attrs[side]) !== null;
+                if (isStored && sides[side] === Math.round(start[side])) delete sides[side];
+            }
+            const offsets = shiftedOffsets(readFigureFrameAttrs(node.attrs), shiftOf(box, start, size));
+            editor.commands.resizeFigure(pos, { ...sides, ...offsets });
         },
-        [editor, getPos, node.attrs, fit, stored],
+        [editor, getPos, fit, stored],
     );
 
     // Every gesture ends here, an Escape or a click that commits nothing too, and a deselect mid-drag unmounts the
@@ -234,7 +243,7 @@ export function useFigureResize<T extends FigureSize>({
     return { preview, onTransform, onCommit, onGestureEnd };
 }
 
-// How far, in screen px, a press travels before it is a drag rather than a click.
+// The furthest, in screen px, a press travels and is still a click.
 const CLICK_SLOP = 3;
 
 // A drag of a figure in front of or behind the text previews its travel in page px and writes once, at the release.
@@ -244,59 +253,37 @@ function useFigureMove({ editor, getPos, selected }: Pick<NodeViewProps, 'editor
     startMove: (e: React.PointerEvent, onClick?: (e: React.PointerEvent) => void) => void;
 } {
     const [travel, setTravel] = useState<FigureShift | null>(null);
-    // The gesture's document listeners end with it, or with the view.
-    const gesture = useRef<AbortController | null>(null);
-    useEffect(() => () => gesture.current?.abort(), []);
+    const startDrag = usePointerDrag();
 
     const startMove = (e: React.PointerEvent, onClick?: (e: React.PointerEvent) => void) => {
         const pos = getPos();
         if (e.button !== 0 || !editor.isEditable || pos === undefined) return;
         // A finger on an image that isn't selected scrolls the page.
         if (e.pointerType === 'touch' && !selected) return;
-        // ProseMirror then sees no mousedown, so it neither selects text nor starts the browser's drag.
-        e.preventDefault();
         if (!selected) {
             editor.view.focus();
             editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, pos)));
         }
         const scale = pageScale(editor.view.dom);
-        const { clientX, clientY, pointerId } = e;
         let moved: FigureShift | null = null;
-        gesture.current?.abort();
-        const controller = new AbortController();
-        gesture.current = controller;
-        const end = (commit: boolean) => {
-            controller.abort();
-            setTravel(null);
-            const at = getPos();
-            if (commit && moved && at !== undefined) editor.commands.moveFigure(at, moved);
-            else if (commit && onClick) onClick(e);
-        };
-        const { signal } = controller;
-        document.addEventListener(
-            'pointermove',
-            (me) => {
-                if (me.pointerId !== pointerId) return;
-                const still = Math.hypot(me.clientX - clientX, me.clientY - clientY) <= CLICK_SLOP;
-                if (onClick && !moved && still) return;
-                moved = { dx: (me.clientX - clientX) / scale, dy: (me.clientY - clientY) / scale };
+        // It prevents the press, so ProseMirror sees no mousedown and neither selects text nor starts the browser's drag.
+        startDrag(e, {
+            threshold: 0,
+            move: (at) => {
+                const dx = at.clientX - e.clientX;
+                const dy = at.clientY - e.clientY;
+                if (onClick && !moved && Math.hypot(dx, dy) <= CLICK_SLOP) return;
+                moved = { dx: dx / scale, dy: dy / scale };
                 setTravel(moved);
             },
-            { signal },
-        );
-        document.addEventListener('pointerup', (pe) => pe.pointerId === pointerId && end(true), { signal });
-        document.addEventListener('pointercancel', (pe) => pe.pointerId === pointerId && end(false), { signal });
-        // Ahead of the editor's keymap, whose Escape would put the caret beside the figure mid-drag.
-        document.addEventListener(
-            'keydown',
-            (ke) => {
-                if (ke.key !== 'Escape') return;
-                ke.preventDefault();
-                ke.stopPropagation();
-                end(false);
+            end: () => {
+                setTravel(null);
+                const at = getPos();
+                if (moved && at !== undefined) editor.commands.moveFigure(at, moved);
+                else onClick?.(e);
             },
-            { signal, capture: true },
-        );
+            cancel: () => setTravel(null),
+        });
     };
 
     return { travel, startMove };
@@ -427,7 +414,8 @@ export function FigureFrame({
     const press =
         (move: ((e: React.PointerEvent, onClick?: (e: React.PointerEvent) => void) => void) | undefined) =>
         (e: React.PointerEvent) => {
-            if (e.target instanceof Element && e.target.closest('button')) return;
+            // A grip took this press, or the comment mark's button does.
+            if (e.defaultPrevented || (e.target instanceof Element && e.target.closest('button'))) return;
             const edge = contentRef.current;
             const inside = dragSurface?.onInsidePress;
             if (!dragSurface || !edge || inEdgeBand(edge, dragSurface.text, e)) move?.(e);

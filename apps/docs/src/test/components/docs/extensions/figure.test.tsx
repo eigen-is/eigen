@@ -172,10 +172,10 @@ test('a grip held on a selected figure shows its size in cm', async () => {
 
     const grip = box.querySelector('.eigen-selection-handle');
     if (!grip) throw new Error('no grip');
-    // happy-dom has no pointer capture.
-    Object.defineProperty(grip, 'setPointerCapture', { value: () => {} });
     await act(async () => {
-        grip.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, button: 0 }));
+        grip.dispatchEvent(
+            new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1, button: 0 }),
+        );
     });
     expect(box.querySelector('.top-full')?.textContent).toBe('7.9 × 4 cm');
     await act(async () => {
@@ -223,9 +223,10 @@ test.each([
 
     const grip = box.querySelectorAll('.eigen-selection-handle')[3];
     if (!grip) throw new Error('no south-east grip');
-    Object.defineProperty(grip, 'setPointerCapture', { value: () => {} });
     await act(async () => {
-        grip.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, button: 0, clientX: 100 }));
+        grip.dispatchEvent(
+            new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX: 100 }),
+        );
     });
     await act(async () => {
         document.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientX: 150 }));
@@ -249,15 +250,38 @@ test('an unlocked grip stretches a picture and stores its height', async () => {
     });
     const grip = box.querySelectorAll('.eigen-selection-handle')[3];
     if (!grip) throw new Error('no south-east grip');
-    Object.defineProperty(grip, 'setPointerCapture', { value: () => {} });
     await act(async () => {
-        grip.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, button: 0, clientX: 100 }));
+        grip.dispatchEvent(
+            new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX: 100 }),
+        );
     });
     await act(async () => {
         document.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientX: 150 }));
         document.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, clientX: 150 }));
     });
     expect(editor.state.doc.nodeAt(2)?.attrs).toMatchObject({ width: 250, height: 100 });
+});
+
+// The offsets follow the edge a north-west grip moves, from where the figure is at the drop.
+test("a grip on an image in front of the text keeps a peer's move made meanwhile", async () => {
+    const attrs = { ...figure.attrs, height: 100, layout: 'front', offsetX: 20, offsetY: 40 };
+    const { editor } = await mount([paragraph({ ...figure, attrs }, text('a'))]);
+    await act(async () => {
+        editor.commands.setNodeSelection(1);
+    });
+    const at = (type: string, target: EventTarget | null, clientX: number, clientY: number) =>
+        act(async () => {
+            target?.dispatchEvent(
+                new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX, clientY }),
+            );
+        });
+    await at('pointerdown', document.querySelector('[data-figure-chrome] .eigen-selection-handle'), 0, 0);
+    await at('pointermove', document, 50, 25);
+    await act(async () => {
+        editor.view.dispatch(editor.state.tr.setNodeAttribute(1, 'offsetX', 200));
+    });
+    await at('pointerup', document, 50, 25);
+    expect(editor.state.doc.nodeAt(1)?.attrs).toMatchObject({ width: 150, height: 75, offsetX: 250, offsetY: 65 });
 });
 
 // An image has no floor but a pixel a side, so a grip can draw a thin divider, as a docx brings one, or a small icon.
@@ -323,9 +347,10 @@ test("a grip and Shift with an arrow keep a cropped figure in its frame's ratio,
     });
     const grip = box.querySelectorAll('.eigen-selection-handle')[3];
     if (!grip) throw new Error('no south-east grip');
-    Object.defineProperty(grip, 'setPointerCapture', { value: () => {} });
     await act(async () => {
-        grip.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, button: 0, clientX: 100 }));
+        grip.dispatchEvent(
+            new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX: 100 }),
+        );
     });
     await act(async () => {
         document.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientX: 150 }));
@@ -349,9 +374,10 @@ test('a figure deselected mid-drag draws at its stored width again', async () =>
     });
     const grip = box.querySelectorAll('.eigen-selection-handle')[3];
     if (!grip) throw new Error('no south-east grip');
-    Object.defineProperty(grip, 'setPointerCapture', { value: () => {} });
     await act(async () => {
-        grip.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, button: 0, clientX: 100 }));
+        grip.dispatchEvent(
+            new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX: 100 }),
+        );
         document.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientX: 150 }));
     });
     expect(img.style.width).toBe('250px');
@@ -448,9 +474,10 @@ test('a grip on a figure drawn at 350 px of its stored 700 px moves it twice its
 
     const grip = box.querySelectorAll('.eigen-selection-handle')[3];
     if (!grip) throw new Error('no south-east grip');
-    Object.defineProperty(grip, 'setPointerCapture', { value: () => {} });
     await act(async () => {
-        grip.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, button: 0, clientX: 100 }));
+        grip.dispatchEvent(
+            new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX: 100 }),
+        );
     });
     await act(async () => {
         document.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientX: 140 }));
@@ -633,6 +660,18 @@ test('Escape drops a drag in progress', async () => {
     expect(editor.state.doc.nodeAt(4)?.attrs['offsetX']).toBe(30);
 });
 
+test('a window that loses the focus in a drag lands it once, and the bare mouse then moves nothing', async () => {
+    const { editor, box } = await mountPositioned();
+    await pointer(box, 'pointerdown', 200, 200);
+    await pointer(document, 'pointermove', 250, 200);
+    await act(async () => window.dispatchEvent(new Event('blur')));
+    expect(editor.state.doc.nodeAt(4)?.attrs['offsetX']).toBe(80);
+    await pointer(document, 'pointermove', 300, 300);
+    expect(placeOf(box).left).toBe('80px');
+    await pointer(document, 'pointerup', 300, 300);
+    expect(editor.state.doc.nodeAt(4)?.attrs).toMatchObject({ offsetX: 80, offsetY: 40 });
+});
+
 // The north-west grip keeps the bottom right corner where it is, so the offsets follow the size.
 test('a north-west grip that grows a positioned figure moves its offsets by the growth', async () => {
     const { editor, box } = await mountPositioned();
@@ -641,7 +680,6 @@ test('a north-west grip that grows a positioned figure moves its offsets by the 
     });
     const grip = box.nextElementSibling?.querySelector('.eigen-selection-handle');
     if (!grip) throw new Error('no north-west grip');
-    Object.defineProperty(grip, 'setPointerCapture', { value: () => {} });
     await pointer(grip, 'pointerdown', 130, 160);
     await pointer(document, 'pointermove', 80, 135);
     await pointer(document, 'pointerup', 80, 135);
@@ -662,7 +700,6 @@ test.each([
         });
         const grip = box.nextElementSibling?.querySelectorAll('.eigen-selection-handle')[index];
         if (!grip) throw new Error('no grip');
-        Object.defineProperty(grip, 'setPointerCapture', { value: () => {} });
         await pointer(grip, 'pointerdown', 200, 200);
         await pointer(document, 'pointermove', 200 + dx, 200 + dx / 2);
         expect(placeOf(box)).toEqual({ left: `${x}px`, width: `${width}px` });

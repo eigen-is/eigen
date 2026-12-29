@@ -3,10 +3,11 @@
 // the click a browser sends after the drag, or after Escape while the pointer stays captured, from opening anything;
 // the next press forgets it, so a click that never came can't eat a later one.
 
+import type { DragPoint } from '@workspace/ui/hooks/use-pointer-drag';
 import { usePointerDrag } from '@workspace/ui/hooks/use-pointer-drag';
 import { useRef } from 'react';
 
-type DragSteps = { move: (e: PointerEvent) => void; land: () => void; stop: () => void };
+type DragSteps = { move: (at: DragPoint) => void; land: () => void; stop: () => void };
 
 type UseViewDragReturn = {
     runDrag: (e: React.PointerEvent<HTMLElement>, steps: DragSteps) => void;

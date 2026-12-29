@@ -1,13 +1,15 @@
 // The selection ring of one object with its resize and rotate grips, such as a picture on a slide or a chart on a
-// sheet. It owns the look, the pointer from press to release, and Shift, Alt and Escape meanwhile. The host says where
-// its units are on screen, draws each preview and stores the result once. It works on one box, so a host draws a plain
-// ring around several objects itself.
+// sheet. It owns the look and what a drag of a grip makes of the box, with Shift and Alt, over the usePointerDrag every
+// such drag shares. The host says where its units are on screen, draws each preview and stores the result once. It works
+// on one box, so a host draws a plain ring around several objects itself.
 
 import type { Box } from '@workspace/lib/vector';
 import { normalizeAngle, resizeRotatedRect, snapAngle } from '@workspace/lib/vector';
 import { cn } from '@workspace/ui/lib/utils';
 import { RotateCw } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import type { DragPoint } from '../../hooks/use-pointer-drag';
+import { usePointerDrag } from '../../hooks/use-pointer-drag';
 
 // By a handle's direction, one step per 45° of turn.
 const RESIZE_CURSORS = ['ns-resize', 'nesw-resize', 'ew-resize', 'nwse-resize'] as const;
@@ -79,7 +81,7 @@ export type ObjectTransformProps = {
     // that changed and a peer's edit of the others stays.
     onCommit: (next: Box, start: Box) => void;
     // Once per gesture, however it ends, an unmount among them. A host clears its preview here.
-    onGestureEnd?: () => void;
+    onGestureEnd: () => void;
 };
 
 export function ObjectTransform({
@@ -96,195 +98,71 @@ export function ObjectTransform({
     onCommit,
     onGestureEnd,
 }: ObjectTransformProps) {
-    const [rotating, setRotating] = useState(false);
-    // The side grips stay during a drag, or a box made small would take away the one that holds the pointer.
-    const [dragging, setDragging] = useState(false);
+    const [gesture, setGesture] = useState<'resize' | 'rotate' | null>(null);
     const ringRef = useRef<HTMLDivElement>(null);
-    // The listeners are the document's, so an unmount during a drag, such as on a peer's delete, has to remove them.
-    const dragAbort = useRef<AbortController | null>(null);
-    const gestureEnd = useRef(onGestureEnd);
-    gestureEnd.current = onGestureEnd;
-    useEffect(
-        () => () => {
-            if (!dragAbort.current || dragAbort.current.signal.aborted) return;
-            dragAbort.current.abort();
-            gestureEnd.current?.();
-        },
-        [],
-    );
+    const startDrag = usePointerDrag();
+
+    const startGesture = (e: React.PointerEvent, kind: 'resize' | 'rotate', boxAt: (at: DragPoint) => Box) => {
+        let latest = box;
+        const started = startDrag(e, {
+            threshold: 0,
+            move: (at) => {
+                latest = boxAt(at);
+                onTransform(latest);
+            },
+            end: () => {
+                setGesture(null);
+                if (!sameBox(latest, box)) onCommit({ ...latest, angle: normalizeAngle(latest.angle) }, box);
+                onGestureEnd();
+            },
+            cancel: () => {
+                setGesture(null);
+                onGestureEnd();
+            },
+        });
+        if (!started) return;
+        setGesture(kind);
+        onTransform(box);
+    };
 
     const startResize = (e: React.PointerEvent, mode: string) => {
-        if (e.button !== 0) return;
-        e.preventDefault();
-        e.stopPropagation();
-        // A second finger on another grip starts nothing.
-        if (dragAbort.current && !dragAbort.current.signal.aborted) return;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        const controller = new AbortController();
-        dragAbort.current = controller;
-        const { signal } = controller;
-        setDragging(true);
-        const pointerId = e.pointerId;
-        const snapshot = box;
-        const startX = e.clientX;
-        const startY = e.clientY;
-        const cursor = { clientX: e.clientX, clientY: e.clientY, altKey: e.altKey, shiftKey: e.shiftKey };
         const dir = mode.slice('resize-'.length);
-        let latest: Box | null = null;
-
-        const update = () => {
-            const { dx, dy } = screenDeltaToScene(cursor.clientX - startX, cursor.clientY - startY);
-            const keepAspect =
-                resizeMode === 'aspect' || (resizeMode === 'aspect-default' ? !cursor.shiftKey : cursor.shiftKey);
-            let next = resizeRotatedRect(mode, dx, dy, snapshot, { fromCenter: cursor.altKey, keepAspect }, minSize);
-            if (snapBox && !cursor.altKey && !keepAspect) {
-                const snapped = snapBox(next);
-                const width = Math.max(minSize, snapped.width);
-                const height = Math.max(minSize, snapped.height);
-                // A side held to the smallest size grows back at the dragged edge, so the opposite one holds still.
-                const x = dir.includes('w') ? snapped.x + snapped.width - width : snapped.x;
-                const y = dir.includes('n') ? snapped.y + snapped.height - height : snapped.y;
-                next = { x, y, width, height, angle: snapped.angle };
-            }
-            latest = next;
-            onTransform(next);
-        };
-
-        const onMove = (me: PointerEvent) => {
-            if (me.pointerId !== pointerId) return;
-            cursor.clientX = me.clientX;
-            cursor.clientY = me.clientY;
-            cursor.altKey = me.altKey;
-            cursor.shiftKey = me.shiftKey;
-            update();
-        };
-        // In the capture phase, so the host's own Escape doesn't also deselect the object.
-        const onKey = (ke: KeyboardEvent) => {
-            if (ke.key === 'Escape') {
-                ke.preventDefault();
-                ke.stopPropagation();
-                return cancel();
-            }
-            if (ke.key !== 'Alt' && ke.key !== 'Shift') return;
-            cursor.altKey = ke.altKey;
-            cursor.shiftKey = ke.shiftKey;
-            update();
-        };
-        const teardown = () => {
-            setDragging(false);
-            controller.abort();
-        };
-        const commit = () => {
-            teardown();
-            if (latest && !sameBox(latest, snapshot)) {
-                onCommit({ ...latest, angle: normalizeAngle(latest.angle) }, snapshot);
-            }
-            onGestureEnd?.();
-        };
-        const cancel = () => {
-            teardown();
-            onTransform(snapshot);
-            onGestureEnd?.();
-        };
-        const onEnd = (pe: PointerEvent) => {
-            if (pe.pointerId === pointerId) commit();
-        };
-
-        document.addEventListener('pointermove', onMove, { signal });
-        document.addEventListener('pointerup', onEnd, { signal });
-        document.addEventListener('pointercancel', onEnd, { signal });
-        document.addEventListener('keydown', onKey, { signal, capture: true });
-        document.addEventListener('keyup', onKey, { signal });
-        // Browsers can drop the pointerup of a window that loses the focus, such as on Alt+Tab.
-        window.addEventListener('blur', commit, { signal });
-        onTransform(snapshot);
+        startGesture(e, 'resize', ({ clientX, clientY, altKey, shiftKey }) => {
+            const { dx, dy } = screenDeltaToScene(clientX - e.clientX, clientY - e.clientY);
+            const keepAspect = resizeMode === 'aspect' || (resizeMode === 'aspect-default' ? !shiftKey : shiftKey);
+            const next = resizeRotatedRect(mode, dx, dy, box, { fromCenter: altKey, keepAspect }, minSize);
+            if (!snapBox || altKey || keepAspect) return next;
+            const snapped = snapBox(next);
+            const width = Math.max(minSize, snapped.width);
+            const height = Math.max(minSize, snapped.height);
+            // A side held to the smallest size grows back at the dragged edge, so the opposite one holds still.
+            const x = dir.includes('w') ? snapped.x + snapped.width - width : snapped.x;
+            const y = dir.includes('n') ? snapped.y + snapped.height - height : snapped.y;
+            return { x, y, width, height, angle: snapped.angle };
+        });
     };
 
     const startRotate = (e: React.PointerEvent) => {
-        if (e.button !== 0) return;
-        e.preventDefault();
-        e.stopPropagation();
-        if (dragAbort.current && !dragAbort.current.signal.aborted) return;
         const ring = ringRef.current;
         if (!ring) return;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        const controller = new AbortController();
-        dragAbort.current = controller;
-        const { signal } = controller;
         // A turn keeps the center, so the middle of the ring on screen is the pivot.
         const rect = ring.getBoundingClientRect();
         const pivotX = rect.left + rect.width / 2;
         const pivotY = rect.top + rect.height / 2;
-        const pointerId = e.pointerId;
-        const snapshot = box;
         const startAngle = Math.atan2(e.clientY - pivotY, e.clientX - pivotX);
-        const cursor = { clientX: e.clientX, clientY: e.clientY, shiftKey: e.shiftKey };
-        let latest: Box | null = null;
-        setRotating(true);
-        setDragging(true);
-
-        const update = () => {
-            const angleRad = Math.atan2(cursor.clientY - pivotY, cursor.clientX - pivotX);
-            const deltaDeg = ((angleRad - startAngle) * 180) / Math.PI;
-            let angle = snapshot.angle + deltaDeg;
-            if (cursor.shiftKey) angle = snapAngle(angle);
-            const next = { ...snapshot, angle };
-            latest = next;
-            onTransform(next);
-        };
-
-        const onMove = (me: PointerEvent) => {
-            if (me.pointerId !== pointerId) return;
-            cursor.clientX = me.clientX;
-            cursor.clientY = me.clientY;
-            cursor.shiftKey = me.shiftKey;
-            update();
-        };
-        const onKey = (ke: KeyboardEvent) => {
-            if (ke.key === 'Escape') {
-                ke.preventDefault();
-                ke.stopPropagation();
-                return cancel();
-            }
-            if (ke.key !== 'Shift') return;
-            cursor.shiftKey = ke.shiftKey;
-            update();
-        };
-        const teardown = () => {
-            setRotating(false);
-            setDragging(false);
-            controller.abort();
-        };
-        const commit = () => {
-            teardown();
-            if (latest && !sameBox(latest, snapshot)) {
-                onCommit({ ...latest, angle: normalizeAngle(latest.angle) }, snapshot);
-            }
-            onGestureEnd?.();
-        };
-        const cancel = () => {
-            teardown();
-            onTransform(snapshot);
-            onGestureEnd?.();
-        };
-        const onEnd = (pe: PointerEvent) => {
-            if (pe.pointerId === pointerId) commit();
-        };
-
-        document.addEventListener('pointermove', onMove, { signal });
-        document.addEventListener('pointerup', onEnd, { signal });
-        document.addEventListener('pointercancel', onEnd, { signal });
-        document.addEventListener('keydown', onKey, { signal, capture: true });
-        document.addEventListener('keyup', onKey, { signal });
-        window.addEventListener('blur', commit, { signal });
-        onTransform(snapshot);
+        startGesture(e, 'rotate', ({ clientX, clientY, shiftKey }) => {
+            const turned = Math.atan2(clientY - pivotY, clientX - pivotX) - startAngle;
+            const angle = box.angle + (turned * 180) / Math.PI;
+            return { ...box, angle: shiftKey ? snapAngle(angle) : angle };
+        });
     };
 
     // The scene units one pixel on screen stands for.
     const perPx = screenDeltaToScene(1, 1);
     const screenW = perPx.dx !== 0 ? box.width / perPx.dx : Number.POSITIVE_INFINITY;
     const screenH = perPx.dy !== 0 ? box.height / perPx.dy : Number.POSITIVE_INFINITY;
-    const showSides = dragging || (screenW >= SIDE_GRIP_MIN_SCREEN_PX && screenH >= SIDE_GRIP_MIN_SCREEN_PX);
+    // The side grips stay during a drag, or a box made small would take away the one that holds the pointer.
+    const showSides = gesture !== null || (screenW >= SIDE_GRIP_MIN_SCREEN_PX && screenH >= SIDE_GRIP_MIN_SCREEN_PX);
 
     return (
         <div
@@ -325,7 +203,7 @@ export function ObjectTransform({
                     </div>
                 </>
             )}
-            {rotating && (
+            {gesture === 'rotate' && (
                 // Turned back, so the text stays upright.
                 <div
                     className="absolute left-1/2 -top-16 pointer-events-none whitespace-nowrap rounded bg-foreground px-1.5 py-0.5 text-xs text-background"
@@ -334,7 +212,7 @@ export function ObjectTransform({
                     {Math.round(normalizeAngle(box.angle))}°
                 </div>
             )}
-            {dragging && !rotating && formatSize && (
+            {gesture === 'resize' && formatSize && (
                 <div
                     className="absolute left-1/2 top-full mt-2 pointer-events-none whitespace-nowrap rounded bg-foreground px-1.5 py-0.5 text-xs text-background"
                     style={{ transform: `translateX(-50%) rotate(${-box.angle}deg)` }}

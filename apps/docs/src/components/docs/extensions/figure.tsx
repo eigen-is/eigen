@@ -105,7 +105,7 @@ function FigureView(props: NodeViewProps) {
             locked && !height ? { width: size.width } : { width: size.width, height: Math.round(size.height) },
         [locked, height],
     );
-    const resize = useFigureResize({ editor, getPos, node, getMaxWidth, fit, stored });
+    const resize = useFigureResize({ editor, getPos, getMaxWidth, fit, stored });
 
     const handleImageLoad = useCallback(() => {
         // The Image panel reads the picture's own size off this <img>, and a load is no transaction that tells it.

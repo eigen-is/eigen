@@ -27,7 +27,7 @@ import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { useNow } from '@workspace/ui/hooks/use-now';
 import { cn } from '@workspace/ui/lib/utils';
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { cellAt, isDragPointer } from './calendar-utils';
 import type { NewEventTimes } from './create-event-dialog';
 import type { EventSurfaceProps } from './event-chip';
@@ -86,8 +86,6 @@ export function TimeGrid({
     const [ghost, setGhost] = useState<CalendarEventOccurrence | null>(null);
     const nudgeFrameRef = useRef(0);
     const { runDrag: runViewDrag, rootProps } = useViewDrag();
-
-    useEffect(() => () => cancelAnimationFrame(nudgeFrameRef.current), []);
 
     useLayoutEffect(() => {
         const scroller = scrollerRef.current;
