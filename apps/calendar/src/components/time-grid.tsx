@@ -295,8 +295,7 @@ export function TimeGrid({
                     <div className="relative flex" style={{ height: 24 * HOUR_HEIGHT }}>
                         <div className={cn(GUTTER, 'relative')}>
                             {HOUR_LABELS.map((label, hour) => {
-                                // Centered on its line, but midnight's stays inside the grid.
-                                const center = Math.max(hour * HOUR_HEIGHT, LABEL_HEIGHT / 2);
+                                const center = labelCenter(hour * HOUR_HEIGHT);
                                 if (todayIndex !== -1 && Math.abs(nowTop - center) < LABEL_HEIGHT) return null;
                                 return (
                                     <span
@@ -311,7 +310,7 @@ export function TimeGrid({
                             {todayIndex !== -1 && (
                                 <span
                                     className="absolute right-0.5 -translate-y-1/2 rounded-full bg-(--app-current-color) px-1 text-xs font-medium text-white tabular-nums"
-                                    style={{ top: nowTop }}
+                                    style={{ top: labelCenter(nowTop) }}
                                 >
                                     {formatTime(now)}
                                 </span>
@@ -394,6 +393,11 @@ export function TimeGrid({
             {dropHostProps && <EventDropHost {...dropHostProps} />}
         </>
     );
+}
+
+// A label is centered on its line, but near midnight it stays inside the grid, whose top would cut it.
+function labelCenter(top: number): number {
+    return Math.max(top, LABEL_HEIGHT / 2);
 }
 
 // Minutes from the column's midnight under a pointer; the column's box moves with the scroller, so it holds the scroll.

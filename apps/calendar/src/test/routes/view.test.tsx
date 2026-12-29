@@ -1066,6 +1066,22 @@ test.each([
     },
 );
 
+// The label of the current time is a 16px line centered on its place, and the grid cuts what rises above its top.
+test.each([
+    { time: '00:05', minutes: 5, label: 8 },
+    { time: '11:15', minutes: 11 * 60 + 15, label: 11.25 * HOUR_HEIGHT },
+])(
+    'at $time the label of the current time is whole and its line is at the minute',
+    async ({ time, minutes, label }) => {
+        setSystemTime(new Date(2026, 9, 14, 0, minutes));
+        const { container } = await open('/view/week/2026-10-13');
+        const spans = [...container.querySelectorAll<HTMLElement>('.overflow-y-auto span')];
+        const shown = spans.find((span) => span.textContent === time);
+        const line = container.querySelector<HTMLElement>('.overflow-y-auto [class~="h-0.5"]');
+        expect([shown?.style.top, line?.style.top]).toEqual([`${label}px`, `${(minutes * HOUR_HEIGHT) / 60}px`]);
+    },
+);
+
 test('a week without today shows every hour', async () => {
     setSystemTime(new Date(2026, 9, 14, 11, 11));
     const { container } = await open('/view/week/2026-10-20');
