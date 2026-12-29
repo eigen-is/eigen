@@ -3,7 +3,7 @@ import type { Literal, SheetSource } from '../../index';
 import { EditRefusal, Engine } from '../../index';
 import { parseStored, sheetFinder } from '../../text';
 import { oneSpan } from '../edit/support';
-import { keyOf } from '../text/support';
+import { dice, keyOf } from '../text/support';
 import { addSheet } from './support';
 
 // The law of formulas that work a reference out as they run: a workbook of OFFSET, INDIRECT, colons between calls
@@ -24,16 +24,6 @@ type Counts = Record<string, number>;
 
 const letter = (column: number) => String.fromCharCode(65 + column);
 const quoted = (name: string) => (/^[A-Za-z]+$/.test(name) ? name : `'${name}'`);
-
-function random(seed: number): () => number {
-    let a = seed | 0;
-    return () => {
-        a = (a + 0x6d2b79f5) | 0;
-        let t = Math.imul(a ^ (a >>> 15), 1 | a);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-}
 
 // Typed formulas over a small block of every sheet, most of them with a reference worked out from values.
 function generator(next: () => number) {
@@ -120,7 +110,7 @@ function shown(value: Literal | null): Literal | null {
 }
 
 function run(seed: number, steps: number, counts: Counts): void {
-    const { pick, of, formula, value } = generator(random(seed * 7919 + 13));
+    const { pick, of, formula, value } = generator(dice(seed * 7919 + 13).random);
     const bump = (what: string) => {
         counts[what] = (counts[what] ?? 0) + 1;
     };
@@ -367,7 +357,7 @@ function run(seed: number, steps: number, counts: Counts): void {
 
 describe('formulas that resolve a reference, held against a fresh load', () => {
     test('the generator writes formulas that parse', () => {
-        const { formula } = generator(random(1));
+        const { formula } = generator(dice(1).random);
         const tabs = NAMES.map((name) => ({ id: name, name }));
         for (let i = 0; i < 2000; i += 1) {
             expect(parseStored(keyOf(formula(), 3, 3, sheetFinder(tabs)))).not.toHaveProperty('reason');

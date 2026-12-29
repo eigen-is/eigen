@@ -3,7 +3,7 @@ import type { Literal, SheetSource } from '../../index';
 import { EditRefusal, Engine, REF } from '../../index';
 import { sheetFinder } from '../../text';
 import { oneSpan } from '../edit/support';
-import { keyOf } from '../text/support';
+import { dice, keyOf } from '../text/support';
 import { addSheet } from './support';
 
 // The truth law of who reads a sheet: an engine that went through random writes and edits holds, whenever its
@@ -22,22 +22,12 @@ type Held = readonly [row: number, column: number, value: Literal | null, formul
 type Tab = { id: string; name: string; hidden: number[]; filtered: number[] };
 type Counts = Record<string, number>;
 
-function random(seed: number): () => number {
-    let a = seed | 0;
-    return () => {
-        a = (a + 0x6d2b79f5) | 0;
-        let t = Math.imul(a ^ (a >>> 15), 1 | a);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-}
-
 const label = (row: number, column: number) => `${String.fromCharCode(65 + column)}${row + 1}`;
 const quoted = (name: string) => (name.includes(' ') ? `'${name}'` : name);
 const shown = (value: Literal | null) => (typeof value === 'object' && value !== null ? value.text : value);
 
 function run(seed: number, steps: number, counts: Counts): void {
-    const next = random(seed * 104729 + 7);
+    const next = dice(seed * 104729 + 7).random;
     const pick = (n: number) => Math.floor(next() * n);
     const of = <T>(list: readonly T[]): T => list[pick(list.length)];
     const bump = (what: string, by = 1) => {

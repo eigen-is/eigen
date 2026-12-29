@@ -2,16 +2,9 @@ import { expect, test } from 'bun:test';
 import type { Literal } from '../../index';
 import { DIV0, NA } from '../../index';
 import { engineOf } from '../recalc/support';
+import { random } from '../store/support';
 import type { Dense, Expr, Grid, Plain } from './dense';
 import { aggregate, dense, label, match, print, SIZE, sumproduct } from './dense';
-
-function random(seed: number): () => number {
-    let state = seed;
-    return () => {
-        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-        return state / 2 ** 32;
-    };
-}
 
 type Dice = {
     readonly next: () => number;
