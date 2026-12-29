@@ -1042,6 +1042,8 @@ export function CanvasEditor({
     const focusCanvas = () => containerRef.current?.focus();
 
     const onPointerDown = (e: React.PointerEvent) => {
+        // A handle took this press.
+        if (e.defaultPrevented) return;
         // Read first: Radix closes the menu on this same press, and a touch handler may take its turn before the check.
         const closesMenu = pressClosesMenu();
         // Focus the container, which has tabIndex -1, so a paste after this lands on our onPaste. A bare canvas div
@@ -1527,7 +1529,7 @@ export function CanvasEditor({
                         }}
                     />
                 ))}
-                {/* A grip, a handle and the crop overlay stop their presses, so the canvas takes the focus here. */}
+                {/* The canvas skips a press a grip, a handle or the crop overlay took, so it takes the focus here. */}
                 <div className="contents" onPointerDownCapture={focusCanvas}>
                     {showTransform && single && (
                         <ObjectTransform

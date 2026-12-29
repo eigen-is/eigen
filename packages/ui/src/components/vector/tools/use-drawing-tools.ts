@@ -395,8 +395,7 @@ export function useDrawingTools(params: DrawingToolsParams): DrawingTools {
     };
     const onPointerDown = (e: React.PointerEvent, scene: Point): boolean => {
         if (!canEdit) return false;
-        // Any pointerdown that reaches the surface clears the point selection. Handles stopPropagation, so a handle
-        // click keeps its own.
+        // A press on a handle never comes here, so it keeps its own point selected.
         setSelectedPointIndex(null);
         if (tool === 'freedraw') {
             containerRef.current?.setPointerCapture(e.pointerId);

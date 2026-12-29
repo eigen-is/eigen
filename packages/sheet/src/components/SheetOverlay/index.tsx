@@ -339,13 +339,13 @@ export const SheetOverlay: React.FC = () => {
                     onContextMenu={cellAreaContextMenu}
                     onScroll={onCellAreaScroll}
                     {...cellAreaLongPress}
-                    // A press on an image, a chart or an open text is its own: a long press there must not take the cell
-                    // under it.
+                    // A press on an image, a chart or an open text is its own, and so is one a grip took: a long press
+                    // there must not take the cell under it.
                     onPointerDown={(event) => {
                         const own = '[data-floating-id], .sheet-input-box';
-                        if (!(event.target instanceof Element && event.target.closest(own))) {
-                            cellAreaLongPress.onPointerDown(event);
-                        }
+                        if (event.defaultPrevented) return;
+                        if (event.target instanceof Element && event.target.closest(own)) return;
+                        cellAreaLongPress.onPointerDown(event);
                     }}
                 >
                     <div className="sheet-cell-overlay-layer">

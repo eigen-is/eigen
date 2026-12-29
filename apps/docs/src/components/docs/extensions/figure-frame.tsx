@@ -427,7 +427,8 @@ export function FigureFrame({
     const press =
         (move: ((e: React.PointerEvent, onClick?: (e: React.PointerEvent) => void) => void) | undefined) =>
         (e: React.PointerEvent) => {
-            if (e.target instanceof Element && e.target.closest('button')) return;
+            // A grip took this press, or the comment mark's button does.
+            if (e.defaultPrevented || (e.target instanceof Element && e.target.closest('button'))) return;
             const edge = contentRef.current;
             const inside = dragSurface?.onInsidePress;
             if (!dragSurface || !edge || inEdgeBand(edge, dragSurface.text, e)) move?.(e);

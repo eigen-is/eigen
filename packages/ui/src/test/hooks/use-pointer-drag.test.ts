@@ -11,8 +11,11 @@ const { usePointerDrag } = await import('../../hooks/use-pointer-drag');
 let unmount = async () => {};
 afterEach(() => unmount());
 
+const down = (init: PointerEventInit = {}) =>
+    new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1, clientX: 0, clientY: 0, ...init });
+
 // Presses a target that starts a drag with `threshold` and returns what the caller heard, in order.
-async function press(threshold?: number) {
+async function press(threshold?: number, event = down()) {
     const heard: string[] = [];
     function Harness() {
         const startDrag = usePointerDrag();
@@ -31,9 +34,7 @@ async function press(threshold?: number) {
     const target = document.getElementById('target');
     if (!target) throw new Error('no target');
     await act(async () => {
-        target.dispatchEvent(
-            new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1, clientX: 0, clientY: 0 }),
-        );
+        target.dispatchEvent(event);
     });
     return heard;
 }
@@ -97,4 +98,49 @@ test('a cancelled pointer after travel cancels and never ends', async () => {
     });
     await release();
     expect(heard).toEqual(['move 20', 'cancel']);
+});
+
+// An open menu closes on a press the document hears, and a surface under the target leaves a prevented one alone.
+test('a press goes on to the document, prevented', async () => {
+    const prevented: boolean[] = [];
+    const listen = (e: Event) => prevented.push(e.defaultPrevented);
+    document.addEventListener('pointerdown', listen);
+    await press();
+    document.removeEventListener('pointerdown', listen);
+    expect(prevented).toEqual([true]);
+});
+
+test('a right button starts nothing and is left to the page', async () => {
+    const event = down({ button: 2 });
+    const heard = await press(0, event);
+    await moveTo(20);
+    await release();
+    expect(heard).toEqual([]);
+    expect(event.defaultPrevented).toBe(false);
+});
+
+test('a second pointer neither moves nor ends the drag, nor starts one of its own', async () => {
+    const heard = await press(0);
+    await act(async () => {
+        document.getElementById('target')?.dispatchEvent(down({ pointerId: 2 }));
+        document.dispatchEvent(new PointerEvent('pointermove', { pointerId: 2, clientX: 50 }));
+        document.dispatchEvent(new PointerEvent('pointerup', { pointerId: 2 }));
+    });
+    await moveTo(20);
+    await release();
+    expect(heard).toEqual(['move 20', 'end']);
+});
+
+test('an unmount during a drag cancels it once, and one after it cancels nothing', async () => {
+    const heard = await press();
+    await moveTo(20);
+    await unmount();
+    await release();
+    expect(heard).toEqual(['move 20', 'cancel']);
+
+    const ended = await press();
+    await release();
+    await unmount();
+    unmount = async () => {};
+    expect(ended).toEqual(['end']);
 });

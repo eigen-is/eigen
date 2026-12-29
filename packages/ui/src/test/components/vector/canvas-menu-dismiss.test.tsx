@@ -140,7 +140,7 @@ async function openFile() {
         trigger?.dispatchEvent(pointer('pointerdown', 0, 0));
     });
     // Radix starts listening for a press outside a new menu a tick after it opens.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    await nextTask();
     expect(document.querySelectorAll('[role="menu"]').length).toBe(1);
 }
 
@@ -211,10 +211,7 @@ test('a finger that closes File still counts toward a pinch', async () => {
     expect(elementIds()).toEqual(['box']);
 });
 
-test.each([
-    ['a grip', 'box', '.eigen-selection-handle'],
-    ['a dot', 'line', '.eigen-vertex-handle'],
-])('a finger that drags %s is no first finger of a pinch, and keeps the selection', async (_, selected, handle) => {
+const addLine = () => {
     const [key] = generateNKeysBetween(null, null, 1);
     writeElementInDoc(
         doc,
@@ -223,9 +220,58 @@ test.each([
         VECTOR_STYLE_DEFAULTS,
         'line',
     );
+};
+// How the scene is panned and zoomed.
+const view = () => container.querySelector<HTMLElement>('.origin-top-left')?.style.transform;
+
+// The menu of the selected element, by a right-click on it. Radix hears a press outside from a tick after it opens.
+async function openObjectMenu(clientX: number, clientY: number) {
+    const selected = selection;
+    await act(async () => {
+        surface().dispatchEvent(
+            new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX, clientY }),
+        );
+    });
+    expect(selection).toEqual(selected);
+    await nextTask();
+    expect(document.querySelectorAll('[role="menu"]').length).toBe(1);
+}
+
+// The menu keeps the focus and every press on the page but one on a handle, which takes presses of its own.
+test('a press on a dot closes an open context menu and drags the dot', async () => {
+    addLine();
+    await render('select', ['line']);
+    await openObjectMenu(250, 50);
+    await act(async () => container.querySelector('.eigen-vertex-handle')?.dispatchEvent(pointer('pointerdown', 0, 0)));
+    expect(document.querySelectorAll('[role="menu"]').length).toBe(0);
+    await act(async () => document.dispatchEvent(pointer('pointermove', 50, 0)));
+    await act(async () => document.dispatchEvent(pointer('pointerup', 50, 0)));
+    expect(readVectorFromDoc(doc).elements.find((el) => el.id === 'line')).toMatchObject({ x: 50, width: 250 });
+});
+
+test('the canvas pans again once a peer deletes the line whose dot is dragged', async () => {
+    addLine();
+    await render('select', ['line']);
+    await act(async () => container.querySelector('.eigen-vertex-handle')?.dispatchEvent(pointer('pointerdown', 0, 0)));
+    const wheel = () =>
+        act(async () => {
+            surface().dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 40 }));
+        });
+    const before = view();
+    await wheel();
+    expect(view()).toBe(before);
+    await act(async () => void doc.getMap('elements').delete('line'));
+    await wheel();
+    expect(view()).not.toBe(before);
+});
+
+test.each([
+    ['a grip', 'box', '.eigen-selection-handle'],
+    ['a dot', 'line', '.eigen-vertex-handle'],
+])('a finger that drags %s is no first finger of a pinch, and keeps the selection', async (_, selected, handle) => {
+    addLine();
     await render('select', [selected]);
     const target = container.querySelector(handle);
-    const view = () => container.querySelector<HTMLElement>('.origin-top-left')?.style.transform;
     const before = view();
     await touch('pointerdown', 1, 300, 300, target);
     await touch('pointerdown', 2, 100, 100);
