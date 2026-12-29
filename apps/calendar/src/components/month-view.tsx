@@ -134,9 +134,7 @@ export function MonthView({
                                                 search
                                                 className={cn(
                                                     'text-xs font-medium w-6 h-6 flex items-center justify-center rounded-full',
-                                                    today
-                                                        ? 'bg-(--app-current-color) text-background'
-                                                        : 'hover:bg-accent',
+                                                    today ? 'bg-(--app-current-color) text-white' : 'hover:bg-accent',
                                                     !isCurrentMonth && !today && 'text-muted-foreground',
                                                 )}
                                             >

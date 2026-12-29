@@ -55,7 +55,7 @@ export function DateCalendar({ className, classNames, ...props }: React.Componen
                     defaultClassNames.day_button,
                 ),
                 today: cn(
-                    '[&>button]:bg-(--app-current-color) [&>button]:text-background [&>button]:hover:bg-(--app-current-color)',
+                    '[&>button]:bg-(--app-current-color) [&>button]:text-white [&>button]:hover:bg-(--app-current-color)',
                     defaultClassNames.today,
                 ),
                 selected: cn(
