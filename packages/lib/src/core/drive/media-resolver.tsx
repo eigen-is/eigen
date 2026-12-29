@@ -6,9 +6,11 @@
 
 import type { ReactNode } from 'react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { EigenClipboardImageItem } from '../../types/clipboard';
 import type { DrivePath } from '../../types/drive';
 import { mayStillUpload, newMediaName } from '../../validation';
 import { getDrivePreviewUrl, getDriveThumbnailUrl } from '../api';
+import { reUploadImage } from '../clipboard';
 import { useFolderLookup } from './hooks/reads';
 import { useUploadFile } from './hooks/writes';
 
@@ -35,8 +37,12 @@ type MediaResolverValue = {
     mediaFolderId: string | null;
     // Returns the name the file is stored under, which resolves at once. `remove` takes it out of the caller's document.
     startUpload: (file: File, remove: (mediaName: string) => void) => string;
-    // For an upload under a name the document holds already, once it failed.
-    removeUnlessStored: (mediaName: string, remove: (mediaName: string) => void) => Promise<DrivePath | undefined>;
+    // Copies an image pasted from another document into this one's media folder, under a name the document holds already.
+    uploadPasted: (
+        item: EigenClipboardImageItem,
+        mediaName: string,
+        remove: (mediaName: string) => void,
+    ) => Promise<void>;
 };
 
 const MediaResolverContext = createContext<MediaResolverValue>({
@@ -50,8 +56,8 @@ const MediaResolverContext = createContext<MediaResolverValue>({
     startUpload: () => {
         throw new Error('startUpload called outside MediaResolverProvider');
     },
-    removeUnlessStored: () => {
-        throw new Error('removeUnlessStored called outside MediaResolverProvider');
+    uploadPasted: () => {
+        throw new Error('uploadPasted called outside MediaResolverProvider');
     },
 });
 
@@ -133,6 +139,15 @@ export function MediaResolverProvider({
         [mediaFolderId, uploadMutateAsync, removeUnlessStored],
     );
 
+    const uploadPasted = useCallback(
+        async (item: EigenClipboardImageItem, mediaName: string, remove: (mediaName: string) => void) => {
+            if (!mediaFolderId) return;
+            const stored = await reUploadImage(item, mediaFolderId, uploadMutateAsync, mediaName);
+            if (!stored) await removeUnlessStored(mediaName, remove);
+        },
+        [mediaFolderId, uploadMutateAsync, removeUnlessStored],
+    );
+
     // The listing goes before what an upload returned, because it knows the thumbnail the server made since.
     const resolveMediaPath = useCallback(
         (name: string): DrivePath | undefined =>
@@ -172,7 +187,7 @@ export function MediaResolverProvider({
             isChatMissing: (name: string) => !chatFolderId || chat.isMissing(name),
             mediaFolderId,
             startUpload,
-            removeUnlessStored,
+            uploadPasted,
         }),
         [
             resolveMediaUrl,
@@ -183,7 +198,7 @@ export function MediaResolverProvider({
             mediaFolderId,
             chatFolderId,
             startUpload,
-            removeUnlessStored,
+            uploadPasted,
         ],
     );
 

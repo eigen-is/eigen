@@ -3,7 +3,7 @@
 // editing, paste and drop, and the keyboard. A gesture previews in local state and writes one Yjs transaction when it
 // ends, so one gesture is one undo step.
 
-import { resolveMediaUrlByPath, useCopyToMediaFolder, useMediaResolver, useUploadFile } from '@workspace/lib/drive';
+import { resolveMediaUrlByPath, useCopyToMediaFolder, useMediaResolver } from '@workspace/lib/drive';
 import { useIsCoarsePointer } from '@workspace/lib/media';
 import type { ChartPresetName } from '@workspace/lib/types/chart';
 import type { CommentCard, CommentHoverTarget } from '@workspace/lib/types/comments';
@@ -328,10 +328,7 @@ export function CanvasEditor({
     });
     // A coarse pointer, a finger or a stylus, gets a larger hit slop and drives the touch policy below.
     const coarse = useIsCoarsePointer();
-    const { resolveMediaUrl, resolveMediaPath, isMediaMissing, startUpload, removeUnlessStored, mediaFolderId } =
-        useMediaResolver();
-    // A paste from another mount uploads a copied image's bytes into our media folder. mutateAsync is stable.
-    const uploadFile = useUploadFile(ownerId, mountId);
+    const { resolveMediaUrl, resolveMediaPath, isMediaMissing, startUpload, mediaFolderId } = useMediaResolver();
     // The toolbar's Add image copies a Drive pick into the media folder first. mutateAsync is stable.
     const { mutateAsync: copyToMediaFolder } = useCopyToMediaFolder(ownerId, mountId);
 
@@ -867,11 +864,6 @@ export function CanvasEditor({
         undoManager,
         viewportCenterScene,
         insertImageFiles,
-        mediaFolderId,
-        resolveMediaPath,
-        resolveMediaUrl,
-        uploadFile: uploadFile.mutateAsync,
-        removeUnlessStored,
     });
 
     // The menus act on the whole selection through the same writes as the keys, each in one undo step.

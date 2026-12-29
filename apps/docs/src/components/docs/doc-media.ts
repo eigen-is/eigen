@@ -6,7 +6,7 @@
 import type { ChainedCommands, Editor } from '@tiptap/react';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import type { ClassifiedSvg } from '@workspace/lib/clipboard';
-import { materializeClipboardSvg, needsReUpload, reUploadImage } from '@workspace/lib/clipboard';
+import { materializeClipboardSvg, needsReUpload } from '@workspace/lib/clipboard';
 import { BAND_ROOTS } from '@workspace/lib/docs/eigendoc';
 import { useCopyToMediaFolder, useMediaResolver, useUploadFile } from '@workspace/lib/drive';
 import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
@@ -35,7 +35,7 @@ export type DocMedia = {
 export function useDocMedia(path: DrivePath, yDoc: Y.Doc): DocMedia {
     const uploadFile = useUploadFile(path.ownerId, path.mountId);
     const { mutateAsync: copyToMediaFolder } = useCopyToMediaFolder(path.ownerId, path.mountId);
-    const { mediaFolderId, startUpload, removeUnlessStored, resolveMediaPath } = useMediaResolver();
+    const { mediaFolderId, startUpload, uploadPasted, resolveMediaPath } = useMediaResolver();
     const removeFigures = (mediaName: string) => deleteFigures(yDoc, mediaName);
 
     const uploadWith =
@@ -89,9 +89,7 @@ export function useDocMedia(path: DrivePath, yDoc: Y.Doc): DocMedia {
         pastedMediaName: (item) => {
             if (!needsReUpload(item.sourceParentId, mediaFolderId) || !mediaFolderId) return item.mediaName;
             const mediaName = newMediaName(item.mediaName);
-            void reUploadImage(item, mediaFolderId, uploadFile.mutateAsync, mediaName).then((stored) => {
-                if (!stored) return removeUnlessStored(mediaName, removeFigures);
-            });
+            void uploadPasted(item, mediaName, removeFigures);
             return mediaName;
         },
     };
