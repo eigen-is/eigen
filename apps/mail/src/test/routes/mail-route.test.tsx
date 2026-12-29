@@ -550,6 +550,17 @@ test('in Spam, Not spam takes the place of Report spam and moves to the inbox', 
     expect(moves).toEqual(['INBOX', 'INBOX', 'INBOX']);
 });
 
+// Delete stands between the two icons that look alike.
+test.each([
+    ['inbox', ['Archive', 'Delete', 'Report spam']],
+    ['junk', ['Archive', 'Delete', 'Not spam']],
+])('in %s, the bar of an open message starts with %p', async (box, labels) => {
+    await open(`/${ME}/${box}`);
+    await clickRow(0);
+    const bar = [...(button('Archive')?.parentElement?.querySelectorAll('button') ?? [])];
+    expect(bar.map((item) => item.getAttribute('aria-label'))).toEqual(labels);
+});
+
 const offeredItems = () => [...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent);
 
 test.each(['sent', 'drafts'])("in %s, the toolbar and the open message's menu offer no Report spam", async (box) => {
