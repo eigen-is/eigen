@@ -1,25 +1,23 @@
 // The list of accounts on the Admin app's users and guests pages, with the toolbar above it that
 // searches the list, creates a user and allows SSO for every member who may use it. A click on a row opens
-// that account's detail; a Shift- or Cmd-click selects several users, and the context menu on the selection
-// adds them to a team. Columns appear as the list grows wider, so a narrow list beside an open detail keeps
+// that account's detail, as the arrow keys do; a Shift- or Cmd-click selects several users, and the context menu
+// on the selection adds them to a team. Columns appear as the list grows wider, so a narrow list beside an open detail keeps
 // only the name.
 
 import { formatDate, formatTimeAgo } from '@workspace/lib/date';
 import { formatFileSize } from '@workspace/lib/format';
 import type { AdminUserRow, OrgRole } from '@workspace/lib/types/admin';
 import { referenceOf } from '@workspace/lib/types/owner';
-import { textMatcher } from '@workspace/lib/types/search';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
 import { Badge } from '@workspace/ui/components/badge';
 import { ContextMenuAnchor } from '@workspace/ui/components/context-menu';
 import { DropdownMenuItem } from '@workspace/ui/components/dropdown-menu';
-import { EmptyState, LIST_SCROLL_ID } from '@workspace/ui/components/layout/app';
+import { EmptyState } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { SearchBar } from '@workspace/ui/components/search-bar/search-bar';
-import type { SortDir } from '@workspace/ui/components/sort-header';
-import { nextSortDir, SortHeader, SortHeaderRow } from '@workspace/ui/components/sort-header';
 import { UserAvatar } from '@workspace/ui/components/user';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
+import { useKeyboardListNavigation } from '@workspace/ui/hooks/use-keyboard-list-navigation';
 import { useListSelection } from '@workspace/ui/hooks/use-list-selection';
 import { useLongPress } from '@workspace/ui/hooks/use-long-press';
 import { useSelectableContextMenu } from '@workspace/ui/hooks/use-selectable-context-menu';
@@ -30,6 +28,8 @@ import { AddToTeamDialog } from './add-to-team-dialog';
 import { AllowSsoDialog } from './allow-sso-dialog';
 import { CreateUserDialog } from './create-user-dialog';
 import { ROLE_LABELS } from './role-select';
+import type { SortColumn } from './sort-table';
+import { SortTable, SortTableRow, useSortTable } from './sort-table';
 
 const roleBadgeVariant: Record<OrgRole, 'default' | 'secondary' | 'outline'> = {
     owner: 'default',
@@ -83,22 +83,6 @@ export function AdminUsersToolbar({ searchQuery, onSearchChange, guests, users }
     );
 }
 
-type SortCol = 'name' | 'email' | 'role' | 'twoFactor' | 'teams' | 'disk' | 'lastActive' | 'joined';
-type SortState = { col: SortCol; dir: SortDir };
-
-// Sorting works as in Drive: the active column clicked again flips its direction, and a new column starts at
-// its default, ascending for text and descending for sizes and dates.
-const DEFAULT_DIR: Record<SortCol, SortDir> = {
-    name: 'asc',
-    email: 'asc',
-    role: 'asc',
-    twoFactor: 'asc',
-    teams: 'asc',
-    disk: 'desc',
-    lastActive: 'desc',
-    joined: 'desc',
-};
-
 // Whole class names, so Tailwind's JIT sees each one. A hidden cell takes no track, so the tracks at each width line
 // up with the cells visible there. The 2FA cell follows Role in the row but appears at 650px, after Email, so from then
 // on its track is the third.
@@ -115,7 +99,7 @@ const gridCols = cn(
 
 // Per-column visibility, shared by header and body cells so they collapse together. Name is
 // always visible; the rest appear at the width their track is added above.
-const COL_VISIBILITY: Record<Exclude<SortCol, 'name'>, string> = {
+const COL_VISIBILITY = {
     role: 'hidden @[420px]:flex',
     email: 'hidden @[550px]:flex',
     twoFactor: 'hidden @[650px]:flex',
@@ -153,6 +137,35 @@ const TWO_FACTOR_SPOKEN: Record<AdminUserRow['twoFactor'], string> = {
     sso: '2FA through SSO',
 };
 
+const searchFieldsOf = (u: AdminUserRow) => [u.name, u.email];
+
+function columnsOf(
+    visibility: typeof COL_VISIBILITY,
+    usage: Record<string, HomeSizeResponse> = {},
+): SortColumn<AdminUserRow>[] {
+    return [
+        { label: 'Name', dir: 'asc', value: (u) => u.name, className: 'flex' },
+        { label: 'Role', dir: 'asc', value: (u) => u.role ?? '', className: visibility.role },
+        {
+            label: '2FA',
+            tooltip: '2FA for password sign-in',
+            dir: 'asc',
+            value: (u) => TWO_FACTOR_ORDER[u.twoFactor],
+            className: visibility.twoFactor,
+        },
+        { label: 'Email', dir: 'asc', value: (u) => u.email, className: visibility.email },
+        { label: 'Disk', dir: 'desc', value: (u) => usage[u.id]?.total.used ?? 0, className: visibility.disk },
+        { label: 'Teams', dir: 'asc', value: teamNames, className: visibility.teams },
+        {
+            label: 'Last active',
+            dir: 'desc',
+            value: (u) => u.lastActiveAt?.getTime() ?? 0,
+            className: visibility.lastActive,
+        },
+        { label: 'Joined', dir: 'desc', value: (u) => u.createdAt.getTime(), className: visibility.joined },
+    ];
+}
+
 type AdminUsersTableProps = {
     users: readonly AdminUserRow[];
     usage?: Record<string, HomeSizeResponse>;
@@ -163,48 +176,36 @@ type AdminUsersTableProps = {
 };
 
 export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRowClick, guests }: AdminUsersTableProps) {
-    const [sort, setSort] = useState<SortState>({ col: 'name', dir: 'asc' });
     const picker = useDialogValue<readonly AdminUserRow[]>();
     const grid = guests ? guestGridCols : gridCols;
     const visibility = guests ? GUEST_COL_VISIBILITY : COL_VISIBILITY;
 
-    const handleSort = (col: SortCol) => {
-        setSort((prev) => ({ col, dir: nextSortDir(col, prev.col, prev.dir, DEFAULT_DIR).dir }));
-    };
-
-    const visible = useMemo(() => {
-        const matches = textMatcher(searchQuery);
-        const diskUsed = (u: AdminUserRow) => usage?.[u.id]?.total.used ?? 0;
-        const compare = (a: AdminUserRow, b: AdminUserRow): number => {
-            switch (sort.col) {
-                case 'name':
-                    return a.name.localeCompare(b.name);
-                case 'email':
-                    return a.email.localeCompare(b.email);
-                case 'role':
-                    return (a.role ?? '').localeCompare(b.role ?? '');
-                case 'twoFactor':
-                    return TWO_FACTOR_ORDER[a.twoFactor] - TWO_FACTOR_ORDER[b.twoFactor];
-                case 'teams':
-                    return teamNames(a).localeCompare(teamNames(b));
-                case 'disk':
-                    return diskUsed(a) - diskUsed(b);
-                case 'lastActive':
-                    return (a.lastActiveAt?.getTime() ?? 0) - (b.lastActiveAt?.getTime() ?? 0);
-                case 'joined':
-                    return a.createdAt.getTime() - b.createdAt.getTime();
-            }
-        };
-        const factor = sort.dir === 'asc' ? 1 : -1;
-        return users.filter((u) => matches(u.name, u.email)).sort((a, b) => compare(a, b) * factor);
-    }, [users, usage, searchQuery, sort]);
+    const columns = useMemo(() => columnsOf(visibility, usage), [visibility, usage]);
+    const table = useSortTable(users, columns, searchQuery, searchFieldsOf);
 
     // Only org members can join a team. A guest or an orphan without a member row still shows, but takes no part in
     // the selection or its menu.
-    const selectableUsers = useMemo(() => (guests ? [] : visible.filter((u) => u.role !== null)), [visible, guests]);
-    const selection = useListSelection({ items: selectableUsers, getId: (u) => u.id, openId: activeUserId });
-    const { contextMenu, handleContextMenu, openAt } = useSelectableContextMenu({ selection, getId: (u) => u.id });
+    const isSelectable = (u: AdminUserRow) => !guests && u.role !== null;
+    const selection = useListSelection({
+        items: table.list.items.filter(isSelectable),
+        getId: (u) => u.id,
+        openId: activeUserId,
+    });
+    const { contextMenu, handleContextMenu, openAt, openBelow } = useSelectableContextMenu({
+        selection,
+        getId: (u) => u.id,
+    });
     const longPress = useLongPress(openAt);
+    const { selectedIndex, handleKeyDown } = useKeyboardListNavigation({
+        ...table.list,
+        activeId: activeUserId,
+        getId: (u) => u.id,
+        onSelect: onRowClick,
+        selection,
+        onMenu: (u, _index, row) => {
+            if (isSelectable(u)) openBelow(row, u);
+        },
+    });
 
     const menuUsers = contextMenu.item
         ? selection.selectedCount > 1
@@ -212,83 +213,22 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
             : [contextMenu.item]
         : [];
 
-    if (visible.length === 0) {
+    if (table.list.items.length === 0) {
         const none = guests ? 'No guest users' : 'No users found';
         const noMatch = guests ? 'No guests match your search.' : 'No users match your search.';
         return <EmptyState message={searchQuery ? noMatch : none} />;
     }
 
     return (
-        <div
-            data-scroll-restoration-id={LIST_SCROLL_ID}
-            className="@container flex-1 overflow-auto relative w-full text-sm focus:outline-none"
-        >
-            <SortHeaderRow className={grid}>
-                <SortHeader
-                    label="Name"
-                    active={sort.col === 'name'}
-                    dir={sort.dir}
-                    onClick={() => handleSort('name')}
-                    className="flex pr-2"
-                />
-                <SortHeader
-                    label="Role"
-                    active={sort.col === 'role'}
-                    dir={sort.dir}
-                    onClick={() => handleSort('role')}
-                    className={cn('pr-2', visibility.role)}
-                />
-                <SortHeader
-                    label="2FA"
-                    tooltip="2FA for password sign-in"
-                    active={sort.col === 'twoFactor'}
-                    dir={sort.dir}
-                    onClick={() => handleSort('twoFactor')}
-                    className={cn('pr-2', visibility.twoFactor)}
-                />
-                <SortHeader
-                    label="Email"
-                    active={sort.col === 'email'}
-                    dir={sort.dir}
-                    onClick={() => handleSort('email')}
-                    className={cn('pr-2', visibility.email)}
-                />
-                <SortHeader
-                    label="Disk"
-                    active={sort.col === 'disk'}
-                    dir={sort.dir}
-                    onClick={() => handleSort('disk')}
-                    className={cn('pr-2', visibility.disk)}
-                />
-                <SortHeader
-                    label="Teams"
-                    active={sort.col === 'teams'}
-                    dir={sort.dir}
-                    onClick={() => handleSort('teams')}
-                    className={cn('pr-2', visibility.teams)}
-                />
-                <SortHeader
-                    label="Last active"
-                    active={sort.col === 'lastActive'}
-                    dir={sort.dir}
-                    onClick={() => handleSort('lastActive')}
-                    className={cn('pr-2', visibility.lastActive)}
-                />
-                <SortHeader
-                    label="Joined"
-                    active={sort.col === 'joined'}
-                    dir={sort.dir}
-                    onClick={() => handleSort('joined')}
-                    className={cn('pr-2', visibility.joined)}
-                />
-            </SortHeaderRow>
-
-            {visible.map((u) => {
-                const selectable = !guests && u.role !== null;
+        <SortTable table={table} gridCols={grid} onKeyDown={handleKeyDown}>
+            {table.list.items.map((u, index) => {
+                const selectable = isSelectable(u);
                 return (
-                    <button
+                    <SortTableRow
                         key={u.id}
-                        type="button"
+                        index={index}
+                        active={activeUserId === u.id}
+                        cursor={selectedIndex === index}
                         onClick={(e) => {
                             // A Shift- or Cmd-click builds the selection; a plain click opens the detail too.
                             if (selectable) {
@@ -299,12 +239,7 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
                         }}
                         onContextMenu={selectable ? (e) => handleContextMenu(e, u) : undefined}
                         {...(selectable ? longPress.bind(u) : undefined)}
-                        className={cn(
-                            'grid w-full app-gutter-x items-center text-left eigen-list-item',
-                            grid,
-                            activeUserId === u.id && 'eigen-list-item-active',
-                            selectable && selection.isSelected(u.id) && 'eigen-list-item-selected',
-                        )}
+                        className={cn(grid, selectable && selection.isSelected(u.id) && 'eigen-list-item-selected')}
                     >
                         <div className="flex min-w-0 items-center gap-3 py-2 pr-2">
                             <UserAvatar
@@ -378,7 +313,7 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
                         <div className={cn('items-center text-muted-foreground pr-2', visibility.joined)}>
                             {formatDate(u.createdAt)}
                         </div>
-                    </button>
+                    </SortTableRow>
                 );
             })}
 
@@ -398,6 +333,6 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
                     <AddToTeamDialog open={picker.open} onOpenChange={picker.setOpen} users={picker.value ?? []} />
                 </>
             )}
-        </div>
+        </SortTable>
     );
 }

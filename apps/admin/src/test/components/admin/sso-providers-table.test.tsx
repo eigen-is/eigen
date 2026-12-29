@@ -80,6 +80,17 @@ test('Issuer sorts A to Z by host, and Status puts the unverified first', async 
     expect(domains(table)[0]).toBe('acme.org');
 });
 
+test('the arrow keys open the next provider', async () => {
+    const onRowClick = mock((_providerId: string) => {});
+    const table = await renderTable('', onRowClick);
+    await act(async () => {
+        table
+            .querySelector('[tabindex="0"]')
+            ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    });
+    expect(onRowClick.mock.calls).toEqual([['sso-1']]);
+});
+
 test('a search matches a domain or an issuer host, in any case', async () => {
     expect(domains(await renderTable('ACME.ORG'))).toEqual(['acme.org']);
     await unmount();

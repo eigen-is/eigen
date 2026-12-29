@@ -1,7 +1,8 @@
 // The users list sorts by name until a header is clicked: a text column then sorts A to Z, a size or date
 // column largest or newest first, and a second click flips it. A search matches a name or an email. An
 // account outside the organization says so, and an empty list says whether the search or the server
-// left it empty, naming guests on the guests page. Only a member of the organization joins the selection. A member who
+// left it empty, naming guests on the guests page. The arrow keys open the next row as the list shows them, and the
+// menu key opens a member's menu. Only a member of the organization joins the selection. A member who
 // signs in with SSO has a badge beside the role, and a deactivated account's name is struck through, on both pages. The
 // toolbar offers Allow SSO for everyone only while a member may be allowed, and it asks first, naming how many and
 // what to do with an account that may not be its member's, then allows exactly those. The 2FA column shows a check for on, a dash for off and SSO for
@@ -11,6 +12,7 @@ import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { menuRows } from '@workspace/ui/test/menu-rows';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
@@ -57,7 +59,15 @@ let unmount = async () => {};
 afterEach(() => unmount());
 beforeEach(() => allowSso.mockClear());
 
-async function renderTable(props: { users?: AdminUserRow[]; searchQuery?: string; guests?: boolean } = {}) {
+async function renderTable(
+    props: {
+        users?: AdminUserRow[];
+        searchQuery?: string;
+        guests?: boolean;
+        activeUserId?: string;
+        onRowClick?: (id: string) => void;
+    } = {},
+) {
     let container: HTMLElement;
     ({ container, unmount } = await renderInDocument(
         createElement(
@@ -67,7 +77,8 @@ async function renderTable(props: { users?: AdminUserRow[]; searchQuery?: string
                 users: props.users ?? [grace, linus, ada],
                 usage,
                 searchQuery: props.searchQuery ?? '',
-                onRowClick: () => {},
+                activeUserId: props.activeUserId,
+                onRowClick: props.onRowClick ?? (() => {}),
                 guests: props.guests,
             }),
         ),
@@ -134,6 +145,35 @@ test('a Cmd-click selects a member but not an account outside the organization',
     }
     const selected = [...table.querySelectorAll('button.eigen-list-item-selected .truncate.font-medium')];
     expect(selected.map((cell) => cell.textContent)).toEqual(['Ada Lovelace', 'Grace Hopper']);
+});
+
+const press = (container: HTMLElement, key: string) =>
+    act(async () => {
+        container
+            .querySelector('[tabindex="0"]')
+            ?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        // The menu waits for the next frame.
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
+
+test('the arrow keys open the rows in the order the list shows them', async () => {
+    const opened: string[] = [];
+    const table = await renderTable({ onRowClick: (id) => opened.push(id) });
+    await sortBy(table, 'Disk');
+    await press(table, 'ArrowDown');
+    await press(table, 'ArrowDown');
+    expect(opened).toEqual([U2, U3]);
+    const cursor = [...table.querySelectorAll('.eigen-list-item-cursor .truncate.font-medium')];
+    expect(cursor.map((cell) => cell.textContent)).toEqual(['Linus']);
+});
+
+test('the menu key opens the menu of a member, and none for an account outside the organization', async () => {
+    const outside = await renderTable({ activeUserId: U3 });
+    await press(outside, 'ContextMenu');
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    await unmount();
+    await press(await renderTable({ activeUserId: U2 }), 'ContextMenu');
+    expect(menuRows()).toEqual(['Add to team…']);
 });
 
 test('an empty list says whether the search or the server left it empty', async () => {
