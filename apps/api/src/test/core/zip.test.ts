@@ -10,6 +10,7 @@ import { MAX_DECOMPRESSED_BYTES, MAX_ZIP_ENTRIES, openZip, writeZip, ZipError } 
 import { peakRss } from '../../lib/document/transform/peak-rss';
 import type { RawPart } from '../fixtures/raw-zip';
 import { build, deflated, deflatedZeros, stored } from '../fixtures/raw-zip';
+import { seededRandom } from '../seeded-random';
 
 const GiB = 2 ** 30;
 const MiB = 2 ** 20;
@@ -772,17 +773,6 @@ describe('a bomb stays within its peak RSS', () => {
     });
 });
 
-// mulberry32
-function random(seed: number): () => number {
-    let state = seed >>> 0;
-    return () => {
-        state = (state + 0x6d2b79f5) | 0;
-        let t = Math.imul(state ^ (state >>> 15), 1 | state);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-}
-
 describe('openZip under fuzzing', () => {
     test('2,000 seeded mutations of a docx and its ZIP64 twin open, read or throw a ZipError, within the memory bound', () => {
         const files = [
@@ -816,7 +806,7 @@ describe('openZip under fuzzing', () => {
         const peakBefore = peakRss();
         for (let round = 0; round < 2000; round++) {
             const { source, headers, values } = sources[round % 2];
-            const next = random(round + 1);
+            const next = seededRandom(round + 1);
             const pick = (n: number) => Math.floor(next() * n);
             let bytes = Buffer.from(source);
             for (let step = 0, steps = 1 + pick(3); step < steps; step++) {

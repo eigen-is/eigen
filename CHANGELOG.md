@@ -63,6 +63,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **`/reply` in Chat and comments** — goes to the last person who whispered to you. It kept going to the one you first replied to
 - **Invitations and share emails** — the bell tells you when your server can't email a guest about your event. A long guest list or share no longer loses emails at a mail server that takes few at once
 - **Repeating events in Calendar** — a link to a daily event in the afternoon opens the right day, not the day before. An invitation to a series with fifty or more deleted dates no longer shows them again
+- **Moving a repeating event in Calendar** — a monthly or yearly series moved to another day keeps its dates and skips only months without that day. Picking another schedule keeps the occurrences you changed or deleted on days it still has
 - **Huge invitations in Calendar** — an invitation with thousands of guests or dates no longer freezes Calendar. It lists at most 500 guests, and a view at most 500 dates of one event
 - **Team calendars** — a change shows for members who have Calendar open, without a reload. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **A full or failing disk** — a file, mail attachment or copy that doesn't fit on the server's disk fails with an error instead of being cut short. The server's owner hears which drive can't open. Thanks to [Tobias Sattler](https://github.com/seitsu)

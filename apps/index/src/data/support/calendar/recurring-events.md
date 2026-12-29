@@ -5,7 +5,7 @@ type: how-to
 tags: [calendar, events, recurring, repeat]
 related: [calendar/create-event]
 order: 80
-updated: 2026-12-24
+updated: 2026-12-29
 ---
 
 Set up an event once and Calendar repeats it on a schedule. Later you can change or delete one occurrence, all of them from a given date, or the whole series.
@@ -22,7 +22,7 @@ Set up an event once and Calendar repeats it on a schedule. Later you can change
    - **Annually on [day] [month]**: the same date each year, for example "Annually on 8 June".
    - **Every weekday (Monday to Friday)**: each working day.
    - **Custom…**: a schedule of your own, such as every two weeks on Monday and Thursday.
-5. Click **Create**. On an existing event, click **Save** and choose which occurrences to update, as below.
+5. Click **Create**. On an existing event, click **Save**. If it already repeats, choose which occurrences to update, as below.
 
 The options name the day and month of the start date you set.
 
@@ -41,14 +41,18 @@ The first occurrence falls on the first day your schedule names. When you pick o
 1. Click the occurrence you want to change.
 2. Click **Edit event**, make your changes, and click **Save**.
 3. Calendar asks which occurrences to update:
-   - **This event**: this occurrence only. It is then separate from the rest of the series.
+   - **This event**: this occurrence only. The others stay as they are.
    - **This and following events**: this occurrence and all that come after it. They become a series of their own.
    - **All events in series**: every occurrence.
 4. Click **OK**. If the event has guests who will hear of the change, Calendar then asks **Send update emails to guests?**. Click **Send** to save and tell them, or **Cancel** to change nothing.
 
-You get all three choices on every occurrence, also on one you already changed on its own. When you change how the event repeats or change whether it is private, **This event** is left out, since the choice is for the series. Only the changes you make are copied to the other occurrences, so an occurrence keeps its own title or time unless you change that too.
+You get all three choices on every occurrence, also on one you already changed on its own. When you change how the event repeats or change whether it is private, **This event** is left out, since the choice is for the series. Only the changes you make are copied to the other occurrences, so an occurrence you gave its own title or time before keeps it.
 
-To move a repeating event to another day, change the date of one occurrence and choose **This and following events** or **All events in series**. The series then repeats on the new day, and occurrences you changed or deleted on their own move along with it. A schedule with several weekdays keeps its days: to change them, choose **Custom…** again.
+To move a repeating event to another day, change the date of one occurrence and choose **This and following events** or **All events in series**. The series then repeats on the new day, and occurrences you changed or deleted on their own move along with it. A month without the new day, such as April for the 31st, has no occurrence, and one you changed there is deleted. A schedule with several weekdays keeps its days when you move one occurrence to another day of the week. To change the days, choose **Custom…** again.
+
+To change how the event repeats, open an occurrence, pick another schedule and choose **This and following events** or **All events in series**. The new schedule counts from the occurrence you opened. Occurrences you changed or deleted stay as they are on days the new schedule still has, and the changes on other days are dropped. When an event repeats weekly on one day, you can also move it to a Tuesday and pick **Weekly on Tuesday**. That is a move, and they all move along.
+
+If the new schedule stops too early, Calendar doesn't save it and says "This schedule ends before the date you opened. Choose a later end, or This and following events."
 
 To stop a series from a given date, open an occurrence after the first one, set the dropdown to **Does not repeat** and choose **This and following events**. That occurrence becomes a single event, and the ones after it are deleted.
 

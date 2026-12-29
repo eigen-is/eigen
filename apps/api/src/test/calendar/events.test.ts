@@ -71,6 +71,36 @@ describe('a patch that changes nothing', () => {
     });
 });
 
+test("a later start with the same end shortens a client's event that states a DURATION", async () => {
+    const harness = await makeCalendar();
+    const calendarId = await defaultCalendarId(harness);
+    const calendar = harness.instance;
+    const body = vcal(['BEGIN:VEVENT', 'UID:length', 'DTSTART:20260401T100000Z', 'DURATION:PT1H', 'END:VEVENT']);
+    await putResource(calendar, calendarId, 'length.ics', body);
+    const [{ id, endTime }] = storedEvents(calendar, calendarId);
+    const startTime = new Date('2026-04-01T10:30:00Z');
+
+    await calendar.updateEvent(calendarId, id, { startTime, endTime });
+
+    const [saved] = storedEvents(calendar, calendarId);
+    expect([saved.startTime, saved.endTime]).toEqual([startTime, endTime]);
+});
+
+test('an event that ends past the year 9999, which a file cannot say, is refused and keeps what it had', async () => {
+    const harness = await makeCalendar();
+    const calendarId = await defaultCalendarId(harness);
+    const calendar = harness.instance;
+    const times = { startTime: new Date('2027-01-04T00:00:00Z'), endTime: new Date('2027-01-05T00:00:00Z') };
+    const past = { title: 'Long', allDay: true, ...times, endTime: new Date(Date.UTC(10000, 0, 1)) };
+    const { id } = await calendar.createEvent(calendarId, { ...past, ...times }, calendar.home.user);
+
+    expect(await rejectionOf(calendar.updateEvent(calendarId, id, past))).toMatchObject({ status: 400 });
+    expect(await rejectionOf(calendar.createEvent(calendarId, past, calendar.home.user))).toMatchObject({
+        status: 400,
+    });
+    expect(storedEvents(calendar, calendarId)).toMatchObject([{ id, ...times }]);
+});
+
 describe("the first web save of a client's event", () => {
     const GUEST = 'guest@example.com';
     const AMSTERDAM = [

@@ -5,7 +5,7 @@ type: how-to
 tags: [calendar, events, recurring, attendees]
 related: [calendar/get-started, calendar/invite-people, calendar/recurring-events]
 order: 30
-updated: 2026-12-28
+updated: 2026-12-29
 ---
 
 Add an event to your calendar, fill in when it is and who comes, and change or delete it later.
@@ -38,7 +38,7 @@ On an event someone else invited you to, only the organizer can change the detai
 
 With a mouse or a pen, drag an event to another time or day, or drag its bottom edge to change when it ends. Press Escape while dragging to put it back.
 
-On a repeating event, Calendar first asks which occurrences to move. If the event has guests, Calendar then asks **Send update emails to guests?**. Click **Send** to move it and tell them, or **Cancel** to put it back.
+On a repeating event, Calendar first asks which occurrences to move. An event that repeats on several weekdays keeps those days when you choose **All events in series**. To change them, see [Create a recurring event](/support/calendar/recurring-events). If the event has guests, Calendar then asks **Send update emails to guests?**. Click **Send** to move it and tell them, or **Cancel** to put it back.
 
 ## Make an event private
 

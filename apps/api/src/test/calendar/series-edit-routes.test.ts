@@ -138,6 +138,27 @@ describe('PUT and DELETE of an event take a scope and a date', () => {
         ]);
     });
 
+    test('a monthly series moved over the end of a month shows the same dates to its owner and a guest', async () => {
+        const { organizer, guest, url, guestUrl, series } = await invited();
+        const read = async (user: TestUser, eventsUrl: string) => {
+            const range = `/event-range/${Date.UTC(2027, 0, 1) / 1000}/${Date.UTC(2028, 0, 1) / 1000}`;
+            const rows = await drawnFrom(await call(user, 'GET', eventsUrl.replace(/\/events$/, range)));
+            return rows.map((row) => `${row.occurrenceDate} ${row.title}`).toSorted();
+        };
+        const put = async (body: object) =>
+            expect((await call(organizer, 'PUT', `${url}/${series.id}`, body)).status).toBe(200);
+        await put({ scope: 'all', rrule: 'FREQ=MONTHLY;INTERVAL=3;BYMONTHDAY=28;COUNT=4' });
+        await put({ scope: 'this', occurrence: '2027-07-28', title: 'Renamed' });
+        const moved = { startTime: new Date('2027-05-01T09:00:00Z'), endTime: new Date('2027-05-01T10:00:00Z') };
+        await put({ scope: 'all', occurrence: '2027-04-28', ...moved });
+        const dates = ['2027-02-01 Weekly', '2027-05-01 Weekly', '2027-08-01 Renamed', '2027-11-01 Weekly'];
+        expect(await read(organizer, url)).toEqual(dates);
+        await eventually(
+            async () => (await read(guest, guestUrl)).join() === dates.join(),
+            "the member's copy to move",
+        );
+    });
+
     test('a date the series does not hold is a 404, and an edited date by its own id a 400', async () => {
         const user = await freshUser('Scoped refusals');
         const url = `/calendar/${user.id}/calendars/${await defaultCalendarOf(user)}/events`;
