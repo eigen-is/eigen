@@ -27,10 +27,7 @@ export function DataMenu() {
         saveEditThen(setContext, (ctx, _, derive) => sortSelection(ctx, derive, ascending));
     // A sort works on one selected range.
     const sortable = useWorkbook((c) => c.selections?.length === 1);
-    const customSort = () =>
-        saveEditThen(setContext, ({ selections: [selection] = [] }) => {
-            if (selection) showDialog(<CustomSort selection={selection} />);
-        });
+    const customSort = () => saveEditThen(setContext, () => showDialog(<CustomSort />));
 
     return (
         <>

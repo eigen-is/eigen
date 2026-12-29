@@ -1,6 +1,6 @@
 // The Custom sort dialog keeps the dialog contract. It sorts the selected range by the column picked under Sort by,
-// ascending or descending, and closes. With a header row ticked, it names the columns by their header and leaves that row in place, and two columns
-// with the same header are still two choices. Cancel closes it with the range as it was.
+// ascending or descending, and closes. With a header row ticked, it names the columns by their header and leaves that
+// row in place, and two columns with the same header are still two choices. Cancel closes it with the range as it was.
 
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { expectFormContract } from '@workspace/ui/test/form-contract';
@@ -22,7 +22,7 @@ const A1_B3 = { row: [0, 2], column: [0, 1], row_focus: 0, column_focus: 0 };
 
 // A1:B3 selected, with a header row whose two columns share a name.
 const openWithHeaders = () =>
-    renderSheetDialog((d) => d.showDialog(createElement(CustomSort, { selection: A1_B3 })), {
+    renderSheetDialog((d) => d.showDialog(createElement(CustomSort)), {
         sheets: [
             {
                 name: 'sheet',
@@ -53,11 +53,10 @@ const LETTERS = [
         ],
     },
 ];
-const openSort: Parameters<typeof sheetDialogForm>[0] = (d) =>
-    d.showDialog(createElement(CustomSort, { selection: A1_B3 }));
+const openSort: Parameters<typeof sheetDialogForm>[0] = (d) => d.showDialog(createElement(CustomSort));
 
-// A1:B3 selected. The sheet's own selection may differ from the dialog's.
-const openCustomSort = (selections = [A1_B3]) => renderSheetDialog(openSort, { sheets: LETTERS, selections });
+// A1:B3 selected.
+const openCustomSort = () => renderSheetDialog(openSort, { sheets: LETTERS, selections: [A1_B3] });
 
 const tickHeaderRow = () =>
     act(async () => document.querySelector<HTMLElement>('[role="dialog"] [role="checkbox"]')?.click());
@@ -114,6 +113,22 @@ test('Sort hands the worker the range and its keys, each its own way, and closes
         },
     ]);
     expect(dialog.dialogs()).toHaveLength(0);
+});
+
+test('a sort follows the rows and columns a peer adds while it is open', async () => {
+    const whole = { row: [0, 2], column: [0, 0], column_select: true };
+    const dialog = await renderSheetDialog(openSort, { sheets: LETTERS, selections: [whole] });
+    await dialog.setContext((ctx) => {
+        const [sheet] = ctx.sheets;
+        ctx.sheets = [{ ...sheet, data: [...(sheet.data ?? []), [cell('d'), cell(4)]] }];
+        // What the grid makes of a selection as a column comes in before it.
+        ctx.selections = [{ ...whole, column: [1, 1] }];
+    });
+    expect(dialog.dialogs()[0]?.textContent).toContain('Sort range from B1 to B4');
+    await dialog.click('Sort');
+    expect(dialog.derived()).toMatchObject([
+        { kind: 'sort', rect: [0, 1, 3, 1], keys: [{ column: 1, ascending: true }] },
+    ]);
 });
 
 test('a ticked header row stays in place and only the rows below it sort, and a removed key goes', async () => {

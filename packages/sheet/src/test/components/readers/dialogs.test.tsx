@@ -36,18 +36,14 @@ const tickHeaderRow = () =>
     act(async () => document.querySelector<HTMLElement>('[role="dialog"] [role="checkbox"]')?.click());
 
 test("Custom sort names a column by the header row's text", async () => {
-    await open(
-        createElement(CustomSort, { selection: A1_B3 }),
-        { cells: { A1: 'Name', B1: 7 } },
-        { selections: [A1_B3] },
-    );
+    await open(createElement(CustomSort), { cells: { A1: 'Name', B1: 7 } }, { selections: [A1_B3] });
     await tickHeaderRow();
     expect(sortBy()).toBe('Name');
 });
 
 test('Custom sort names a column by its value where the format shows none', async () => {
     await open(
-        createElement(CustomSort, { selection: A1_B3 }),
+        createElement(CustomSort),
         { cells: { A1: 7 }, looks: [['A1', { fa: ';;;' }]] },
         { selections: [A1_B3] },
     );

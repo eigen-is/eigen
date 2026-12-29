@@ -5,6 +5,15 @@ import { useEffect, useState } from 'react';
 import { useWorkbook } from '../../context';
 import { activeCell, selectionName } from '../../state';
 
+// "A1:BB100" becomes "A. 1: BB. 100", "A:A" "Column A" and "3:4" "Rows 3 to 4", which a screen reader reads better: it
+// can take 3:4 for a time.
+function spokenRange(name: string): string {
+    const [, first, last] = name.match(/^([A-Z]+|\d+):([A-Z]+|\d+)$/) ?? [];
+    if (!first) return name.replace(/([A-Z]+)(\d+)/g, '$1. $2');
+    const kind = /\d/.test(first) ? 'Row' : 'Column';
+    return first === last ? `${kind} ${first}` : `${kind}s ${first} to ${last}`;
+}
+
 export function SelectionAnnouncer() {
     const book = useWorkbook((c) => c.book);
     const currentSheetId = useWorkbook((c) => c.currentSheetId);
@@ -13,8 +22,7 @@ export function SelectionAnnouncer() {
     const [lastRangeText, setLastRangeText] = useState('');
     const [lastCellValue, setLastCellValue] = useState('');
 
-    // "A1:BB100" becomes "A. 1: BB. 100", which a screen reader reads better.
-    const rangeText = selectionName({ book, currentSheetId, selections }).replace(/([A-Z]+)(\d+)/g, '$1. $2');
+    const rangeText = spokenRange(selectionName({ book, currentSheetId, selections }));
     const cell = activeCell({ book, currentSheetId, selections });
     const cellValue = (cell && book.sheet(currentSheetId)?.display(cell.row, cell.column)) ?? '';
 

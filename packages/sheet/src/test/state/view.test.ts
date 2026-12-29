@@ -15,7 +15,9 @@ import type { Context } from '../../state/context';
 import { sheetChartSvg } from '../../state/modules/chart';
 import { conditionalStyles } from '../../state/modules/condition-format';
 import { freezeOf, getFrozenHandleLeft, getFrozenHandleTop } from '../../state/modules/freeze';
+import { extendWholeLines } from '../../state/modules/selection';
 import { moveHighlightCell, moveHighlightRange } from '../../state/modules/selection-move';
+import type { Axis } from '../../state/types';
 import type { Changed } from '../../state/view';
 import { bothChanged, changeSheet, firstVisibleSheetId, reachView, settleView } from '../../state/view';
 import type { SheetSpec } from '../book';
@@ -58,8 +60,10 @@ describe('the layout of a load', () => {
     test('a layout that comes out the same keeps its arrays, and one that does not brings new ones', () => {
         const workbook = workbookOf({ rows: [[[3, 3], { size: 40 }]] });
         const ctx = bookContext(workbook);
-        const { visibledatarow, visibledatacolumn } = ctx;
+        extendWholeLines(ctx, 'column', 1);
+        const { visibledatarow, visibledatacolumn, selections } = ctx;
         settleView(ctx, [['s1', [0, 0, 0, 0]]], true);
+        expect(ctx.selections).toBe(selections);
         expect(ctx.visibledatarow).toBe(visibledatarow);
         expect(ctx.visibledatacolumn).toBe(visibledatacolumn);
         version(
@@ -352,6 +356,43 @@ describe('the grid follows the selection and the scroll past its end, as Excel h
         settleView(ctx, 'all', true);
         expect([ctx.visibledatarow.length, ctx.visibledatacolumn.length]).toEqual([301, 41]);
         expect(ctx.selections?.[1]).toMatchObject({ row: [50, 300], column: [10, 40] });
+    });
+
+    test.each<[Axis]>([['column'], ['row']])(
+        'a whole %s ends where the grid does as a scroll grows it and comes back',
+        (axis) => {
+            const ctx = bookContext(workbookOf({}));
+            Object.assign(ctx, { cellmainHeight: 400, cellmainWidth: 800 });
+            extendWholeLines(ctx, axis, 0);
+            const ends = () => {
+                const [{ row, column }] = ctx.selections ?? [];
+                const lines = axis === 'column' ? ctx.visibledatarow : ctx.visibledatacolumn;
+                return [axis === 'column' ? row : column, lines.length];
+            };
+            const shown = axis === 'column' ? 100 : 26;
+            ctx.scrollTop = ctx.visibledatarow[99];
+            ctx.scrollLeft = ctx.visibledatacolumn[25];
+            reachView(ctx);
+            const [grown, lines] = ends();
+            expect(lines).toBeGreaterThan(shown);
+            expect(grown).toEqual([0, Number(lines) - 1]);
+            ctx.scrollTop = 0;
+            ctx.scrollLeft = 0;
+            settleView(ctx, 'all', true);
+            expect(ends()).toEqual([[0, shown - 1], shown]);
+        },
+    );
+
+    test.each<[Axis]>([['column'], ['row']])('a whole %s keeps the grid laid out up to its focus', (axis) => {
+        const ctx = bookContext(workbookOf({}));
+        ctx.selections = [{ row: [149, 149], column: [49, 49] }];
+        settleView(ctx, 'all', true);
+        extendWholeLines(ctx, axis, 0);
+        settleView(ctx, 'all', true);
+        expect([ctx.visibledatarow.length, ctx.visibledatacolumn.length]).toEqual([150, 50]);
+        const [{ top, height, left, width }] = ctx.selections ?? [];
+        const [rowHeight, colWidth] = [ctx.defaultrowlen, ctx.defaultcollen];
+        expect([top, height, left, width]).toEqual([149 * rowHeight, rowHeight - 1, 49 * colWidth, colWidth - 1]);
     });
 
     test('Shift and an arrow key stretch the range past the end, and no further than the grid can', () => {
