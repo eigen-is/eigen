@@ -3,6 +3,7 @@
 // the code that asks a kind for its bounds or its outline sits on top of it. Angles are degrees wherever a value
 // enters or leaves a function, and radians stay inside function bodies.
 
+import { pickBy } from 'es-toolkit';
 import { isTransparentFill, parseFill } from './fill';
 import { getLineHeightPx } from './font-metrics';
 import { distanceToSegment, pointInPolygon } from './outline';
@@ -14,6 +15,11 @@ export type Point = { x: number; y: number };
 // The transform every element shares. The stored element fields have the same shape, so a host passes an element where
 // a Box is asked for.
 export type Box = { x: number; y: number; width: number; height: number; angle: number };
+
+// What a gesture writes, so a colleague's edit of another field meanwhile stays.
+export function changedFields(next: Box, start: Box): Partial<Box> {
+    return pickBy(next, (value, field) => value !== start[field]);
+}
 
 export type Bounds = { minX: number; minY: number; maxX: number; maxY: number };
 

@@ -30,13 +30,7 @@ async function pressGrip(props: { formatSize?: (box: Box) => string } = {}) {
             ...props,
         }),
     ));
-    const grip = document.querySelector('.eigen-selection-handle');
-    if (!grip) throw new Error('no grip');
-    await act(async () => {
-        grip.dispatchEvent(
-            new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1, button: 0 }),
-        );
-    });
+    await pointer('pointerdown', document.querySelector('.eigen-selection-handle'));
     return document.querySelector('.top-full')?.textContent;
 }
 
@@ -63,12 +57,7 @@ async function gesture(grip: 'resize' | 'rotate', end: () => void, button = 0) {
         }),
     ));
     const target = document.querySelector(grip === 'resize' ? '.eigen-selection-handle' : '.cursor-grab');
-    if (!target) throw new Error('no grip');
-    await act(async () => {
-        target.dispatchEvent(
-            new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1, button }),
-        );
-    });
+    await pointer('pointerdown', target, 0, 0, { button });
     await act(async () => end());
     return heard;
 }

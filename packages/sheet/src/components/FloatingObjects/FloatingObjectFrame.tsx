@@ -5,13 +5,12 @@
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
 import { sheetFloatingBox } from '@workspace/lib/sheets';
 import type { Box, CropChange, CropDraft } from '@workspace/lib/vector';
-import { ARROW_KEYS, NUDGE_STEP, NUDGE_STEP_LARGE, serializeCrop } from '@workspace/lib/vector';
+import { ARROW_KEYS, changedFields, NUDGE_STEP, NUDGE_STEP_LARGE, serializeCrop } from '@workspace/lib/vector';
 import { CropOverlay } from '@workspace/ui/components/transform/crop-overlay';
 import { ObjectTransform } from '@workspace/ui/components/transform/object-transform';
 import type { useLongPress } from '@workspace/ui/hooks/use-long-press';
 import { usePointerDrag } from '@workspace/ui/hooks/use-pointer-drag';
 import { cn } from '@workspace/ui/lib/utils';
-import { pickBy } from 'es-toolkit';
 import type { ReactNode } from 'react';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -74,16 +73,8 @@ export function FloatingObjectFrame({
         if (selection) container.current?.focus({ preventScroll: true });
     }, [selection]);
 
-    // Only what the gesture changed since the press, so a peer's edit of another field meanwhile stays.
     const commitBox = (next: Box, start: Box) =>
-        setContext((ctx, apply) =>
-            updateFloatingBox(
-                ctx,
-                apply,
-                ref,
-                pickBy(next, (value, field) => value !== start[field]),
-            ),
-        );
+        setContext((ctx, apply) => updateFloatingBox(ctx, apply, ref, changedFields(next, start)));
 
     const startDrag = usePointerDrag();
     const startMove = (e: React.PointerEvent) => {
@@ -103,11 +94,10 @@ export function FloatingObjectFrame({
                 };
                 setPreview(latest);
             },
-            end: () => {
+            end: (landed) => {
                 setPreview(null);
-                commitBox(latest, stored);
+                if (landed) commitBox(latest, stored);
             },
-            cancel: () => setPreview(null),
         });
     };
 

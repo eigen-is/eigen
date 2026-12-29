@@ -2,9 +2,10 @@
 // changed, so a colleague's change of the same shape meanwhile stays, and it is one undo step that takes back only
 // yours.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
-import type { VectorElementPatch } from '@workspace/lib/vector';
+import type { NewVectorElement, VectorElementPatch } from '@workspace/lib/vector';
 import { offlinePresence } from '../../awareness-peers';
 import { CANVAS_PROPS } from '../../canvas-props';
+import { colleague, loadedCollabDoc } from '../../collab-doc';
 import { pointer } from '../../crop-gestures';
 import { installHappyDom } from '../../happy-dom';
 import { renderInDocument } from '../../render-in-document';
@@ -12,22 +13,15 @@ import { renderInDocument } from '../../render-in-document';
 installHappyDom();
 
 const Y = await import('yjs');
-const { act, createElement, useEffect, useRef } = await import('react');
+const { act, createElement } = await import('react');
 const realCollab = { ...(await import('@workspace/lib/collab')) };
 const { readVectorFromDoc, VECTOR_STYLE_DEFAULTS, writeElementInDoc } = await import('@workspace/lib/vector');
 
 let doc = new Y.Doc();
 let undoManager = new Y.UndoManager(doc.getMap('elements'));
 const provider = offlinePresence();
-mock.module('@workspace/lib/collab', () => ({
-    ...realCollab,
-    useCollabDoc: ({ onInit }: Parameters<typeof realCollab.useCollabDoc>[0]) => {
-        const docRef = useRef(doc);
-        const init = useRef(onInit);
-        useEffect(() => init.current?.({ doc, provider, undoManager }), []);
-        return { doc, docRef, provider, undoManager, synced: true, loaded: true };
-    },
-}));
+const useCollabDoc = await loadedCollabDoc(() => ({ doc, provider, undoManager }));
+mock.module('@workspace/lib/collab', () => ({ ...realCollab, useCollabDoc }));
 afterAll(() => {
     mock.module('@workspace/lib/collab', () => realCollab);
     provider.destroy();
@@ -37,9 +31,9 @@ const { CanvasEditor, useCanvasDoc } = await import('../../../components/vector'
 
 const BOX = { x: 10, y: 20, width: 100, height: 60, angle: 0 };
 let unmount = async () => {};
-beforeEach(async () => {
+async function open(element: NewVectorElement) {
     doc = new Y.Doc();
-    writeElementInDoc(doc, { type: 'rectangle', ...BOX }, 'a0', VECTOR_STYLE_DEFAULTS, 'box');
+    writeElementInDoc(doc, element, 'a0', VECTOR_STYLE_DEFAULTS, 'box');
     // It merges every edit nothing seals off, however fast the run.
     undoManager = new Y.UndoManager(doc.getMap('elements'), { captureTimeout: Number.POSITIVE_INFINITY });
     function Host() {
@@ -52,7 +46,8 @@ beforeEach(async () => {
         });
     }
     ({ unmount } = await renderInDocument(createElement(Host)));
-});
+}
+beforeEach(() => open({ type: 'rectangle', ...BOX }));
 afterEach(() => unmount());
 
 const stored = () => {
@@ -69,14 +64,6 @@ const edit = (to: InstanceType<typeof Y.Doc>, fields: VectorElementPatch) => {
 const recolor = (strokeColor: string) => act(async () => edit(doc, { strokeColor }));
 const color = () => readVectorFromDoc(doc).elements[0].strokeColor;
 const undo = () => act(async () => void undoManager.undo());
-// What a colleague did in their tab, as it comes in over the wire.
-const colleague = (fields: VectorElementPatch) =>
-    act(async () => {
-        const theirs = new Y.Doc();
-        Y.applyUpdate(theirs, Y.encodeStateAsUpdate(doc));
-        edit(theirs, fields);
-        Y.applyUpdate(doc, Y.encodeStateAsUpdate(theirs, Y.encodeStateVector(doc)), 'colleague');
-    });
 
 const grips = () => [...document.querySelectorAll('.eigen-selection-handle')];
 // happy-dom lays nothing out, so the ring's middle, which a turn goes around, is the page's corner.
@@ -100,7 +87,9 @@ test.each([
         await recolor('#112233');
         await pointer('pointerdown', grip(), from[0], from[1]);
         await pointer('pointermove', document, to[0] / 2, to[1] / 2);
-        await colleague(theirs);
+        const tab = colleague(doc);
+        edit(tab.theirs, theirs);
+        await tab.arrive();
         await pointer('pointermove', document, to[0], to[1]);
         await pointer('pointerup', document, to[0], to[1]);
 
@@ -111,3 +100,13 @@ test.each([
         expect([color(), stored()]).toEqual(['#112233', { ...BOX, ...theirs }]);
     },
 );
+
+test('a resize of a line stretches its points with its box', async () => {
+    await unmount();
+    await open({ type: 'line', ...BOX, points: '[[0,0],[50,60],[100,0]]' });
+    await pointer('pointerdown', grips()[7]);
+    await pointer('pointermove', document, 100, 0);
+    await pointer('pointerup', document, 100, 0);
+    expect(stored()).toEqual({ ...BOX, width: 200 });
+    expect(readVectorFromDoc(doc).elements[0]).toMatchObject({ points: '[[0,0],[100,60],[200,0]]' });
+});

@@ -110,13 +110,9 @@ export function ObjectTransform({
                 latest = boxAt(at);
                 onTransform(latest);
             },
-            end: () => {
+            end: (landed) => {
                 setGesture(null);
-                if (!sameBox(latest, box)) onCommit({ ...latest, angle: normalizeAngle(latest.angle) }, box);
-                onGestureEnd();
-            },
-            cancel: () => {
-                setGesture(null);
+                if (landed && !sameBox(latest, box)) onCommit({ ...latest, angle: normalizeAngle(latest.angle) }, box);
                 onGestureEnd();
             },
         });

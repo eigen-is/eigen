@@ -5,6 +5,7 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
 import { linkedDocs } from '@workspace/lib/test/linked-docs';
+import { drag, pointer } from '@workspace/ui/test/crop-gestures';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -109,13 +110,6 @@ function laidOutBox(editor: TestEditor): HTMLElement {
     return span;
 }
 
-const pressAt = (target: Element, x: number, y: number) =>
-    act(async () => {
-        target.dispatchEvent(
-            new PointerEvent('pointerdown', { clientX: x, clientY: y, button: 0, bubbles: true, cancelable: true }),
-        );
-    });
-
 const boxText = (editor: TestEditor) => {
     let found = '';
     editor.state.doc.descendants((node) => {
@@ -147,7 +141,7 @@ const press = (editor: TestEditor, key: string) =>
 
 async function opened() {
     const context = await setup();
-    await pressAt(laidOutBox(context.a), 150, 150);
+    await pointer('pointerdown', laidOutBox(context.a), 150, 150);
     return context;
 }
 
@@ -179,7 +173,7 @@ test('a press on its text opens it in place in the boxâ€™s editor, with the boxâ
 
 test('a press on its edge band opens nothing', async () => {
     const { a, session } = await setup([paragraph(box('front'), text('Anchor'))]);
-    await pressAt(laidOutBox(a), 102, 150);
+    await pointer('pointerdown', laidOutBox(a), 102, 150);
     expect(session.current?.anchor).toBeNull();
     expect(a.state.selection.toJSON()).toEqual({ type: 'node', anchor: 1 });
 });
@@ -188,18 +182,18 @@ test('a box with less padding than the edge band keeps the band off its text', a
     const tight = { ...box('front'), attrs: { id: 'box-1', layout: 'front', paddingX: 0, paddingY: 2 } };
     const { a, session } = await setup([paragraph(tight, text('Anchor'))]);
     // On its text, 2 px in from the left edge.
-    await pressAt(laidOutBox(a), 102, 150);
+    await pointer('pointerdown', laidOutBox(a), 102, 150);
     expect(session.current?.anchor).toMatchObject({ type: 'textBox', pos: 1 });
     await act(async () => session.current?.close());
     // In its 2 px padding along the top.
-    await pressAt(laidOutBox(a), 150, 101);
+    await pointer('pointerdown', laidOutBox(a), 150, 101);
     expect(session.current?.anchor).toBeNull();
     expect(a.state.selection.toJSON()).toEqual({ type: 'node', anchor: 1 });
 });
 
 // A box with no padding and no outline has no edge band, so a drag from inside a selected one moves it, as in Google
 // Docs; a click there still opens it.
-test('a drag inside a selected box moves it, and a click inside it opens it', async () => {
+test('a drag inside a selected box moves it, a click opens it, and a press the window loses does neither', async () => {
     const bare = {
         ...box('front'),
         attrs: { id: 'box-1', layout: 'front', offsetX: 10, offsetY: 10, paddingX: 0, paddingY: 0 },
@@ -211,29 +205,22 @@ test('a drag inside a selected box moves it, and a click inside it opens it', as
     laidOutBox(a);
     const chrome = a.view.dom.querySelector('[data-figure-chrome]');
     if (!chrome) throw new Error('no chrome');
-    const pointer = (type: string, x: number, y: number) =>
-        act(async () => {
-            const event = new PointerEvent(type, {
-                pointerId: 1,
-                clientX: x,
-                clientY: y,
-                button: 0,
-                bubbles: true,
-                cancelable: true,
-            });
-            (type === 'pointerdown' ? chrome : document).dispatchEvent(event);
-        });
-    await pointer('pointerdown', 150, 150);
-    await pointer('pointermove', 180, 170);
-    await pointer('pointerup', 180, 170);
+    await pointer('pointerdown', chrome, 150, 150);
+    await pointer('pointermove', document, 180, 170);
+    await pointer('pointerup', document, 180, 170);
     expect(session.current?.anchor).toBeNull();
     expect(a.state.doc.nodeAt(1)?.attrs).toMatchObject({ offsetX: 40, offsetY: 30 });
 
-    await pointer('pointerdown', 150, 150);
+    await pointer('pointerdown', chrome, 150, 150);
+    await act(async () => window.dispatchEvent(new Event('blur')));
+    await pointer('pointerup', document, 150, 150);
+    expect(session.current?.anchor).toBeNull();
+
+    await pointer('pointerdown', chrome, 150, 150);
     expect(session.current?.anchor).toBeNull();
     // A hand's jitter, up to 3 px, is no drag.
-    await pointer('pointermove', 153, 150);
-    await pointer('pointerup', 153, 150);
+    await pointer('pointermove', document, 153, 150);
+    await pointer('pointerup', document, 153, 150);
     expect(session.current?.anchor).toMatchObject({ type: 'textBox', pos: 1 });
     expect(a.state.doc.nodeAt(1)?.attrs).toMatchObject({ offsetX: 40, offsetY: 30 });
 });
@@ -364,7 +351,7 @@ test("a press on the box's comment mark opens no box, as the mark is a button of
     laidOutBox(a);
     const mark = a.view.dom.querySelector('button[aria-label="Open comment"]');
     if (!mark) throw new Error('no comment mark');
-    await pressAt(mark, 150, 150);
+    await pointer('pointerdown', mark, 150, 150);
     expect(session.current?.anchor).toBeNull();
 });
 
@@ -493,7 +480,7 @@ test('opening a box closes an open note, and opening the note closes the box', a
     });
     await act(async () => session.current?.open(notePos, { focus: true, at: null, selection: null }));
     expect(session.current?.anchor?.type).toBe('footnote');
-    await pressAt(laidOutBox(a), 150, 150);
+    await pointer('pointerdown', laidOutBox(a), 150, 150);
     expect(session.current?.anchor?.type).toBe('textBox');
     await act(async () => session.current?.open(notePos, { focus: true, at: null, selection: null }));
     expect(session.current?.anchor?.type).toBe('footnote');
@@ -502,7 +489,7 @@ test('opening a box closes an open note, and opening the note closes the box', a
 
 test('a remount of the open box, as a re-anchor makes, keeps it open with the focus in its editor', async () => {
     const { a, boxEditor, session } = await setup([...DOC, paragraph(text('Next'))]);
-    await pressAt(laidOutBox(a), 150, 150);
+    await pointer('pointerdown', laidOutBox(a), 150, 150);
     await act(async () => {
         boxEditor.commands.focus('end');
     });
@@ -625,8 +612,7 @@ function drawnAsLaidOut(editor: TestEditor): { inset: number } {
     return laidOut;
 }
 
-// ObjectTransform's grips listen on the document once pressed. `during` runs between the move and the release, and `end`
-// ends the gesture, a release by default.
+// `during` runs between the move and the end of the gesture, a release by default.
 async function dragGrip(
     editor: TestEditor,
     position: string,
@@ -638,21 +624,10 @@ async function dragGrip(
         position.split(' ').every((name) => element.classList.contains(name)),
     );
     if (!grip) throw new Error(`no ${position} grip`);
-    const at = (type: string, x: number, y: number, target: EventTarget) =>
-        target.dispatchEvent(
-            new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1 }),
-        );
-    await act(async () => {
-        at('pointerdown', 0, 0, grip);
-    });
-    await act(async () => {
-        at('pointermove', dx, dy, document);
-    });
+    await drag(grip, dx, dy, false);
     await during();
-    await act(async () => {
-        if (end === 'release') at('pointerup', dx, dy, document);
-        else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    });
+    if (end === 'release') await pointer('pointerup', document, dx, dy);
+    else await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
 }
 
 const BOTTOM = '-bottom-2.5 left-1/2';
@@ -685,12 +660,10 @@ test('a press on a grip of a selected box in the flow resizes it and opens nothi
     const { a, session } = await selectedBox(200);
     laidOutBox(a);
     const grip = a.view.dom.querySelectorAll('.eigen-selection-handle')[3];
-    await pressAt(grip, 150, 150);
+    await pointer('pointerdown', grip, 150, 150);
     expect(session.current?.anchor).toBeNull();
-    await act(async () => {
-        document.dispatchEvent(new PointerEvent('pointermove', { clientX: 190, clientY: 150 }));
-        document.dispatchEvent(new PointerEvent('pointerup', { clientX: 190, clientY: 150 }));
-    });
+    await pointer('pointermove', document, 190, 150);
+    await pointer('pointerup', document, 190, 150);
     expect(a.state.doc.nodeAt(BOX)?.attrs['width']).toBe(240);
 });
 

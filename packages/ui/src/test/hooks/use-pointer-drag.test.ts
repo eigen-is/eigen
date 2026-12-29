@@ -25,8 +25,7 @@ async function press(threshold?: number, event = down()) {
                 startDrag(e, {
                     threshold,
                     move: (at) => heard.push(`move ${at.clientX}${at.shiftKey ? ' Shift' : ''}`),
-                    end: () => heard.push('end'),
-                    cancel: () => heard.push('cancel'),
+                    end: (landed) => heard.push(landed ? 'land' : 'drop'),
                 }),
         });
     }
@@ -52,7 +51,7 @@ test('a press that stays under the default threshold ends as a click', async () 
     const heard = await press();
     await moveTo(DRAG_THRESHOLD_PX - 1);
     await release();
-    expect(heard).toEqual(['end']);
+    expect(heard).toEqual(['land']);
 });
 
 test('a press past the threshold moves and ends', async () => {
@@ -61,14 +60,14 @@ test('a press past the threshold moves and ends', async () => {
     await moveTo(DRAG_THRESHOLD_PX);
     await moveTo(DRAG_THRESHOLD_PX + 3);
     await release();
-    expect(heard).toEqual([`move ${DRAG_THRESHOLD_PX}`, `move ${DRAG_THRESHOLD_PX + 3}`, 'end']);
+    expect(heard).toEqual([`move ${DRAG_THRESHOLD_PX}`, `move ${DRAG_THRESHOLD_PX + 3}`, 'land']);
 });
 
 test('a zero threshold is live from the first move', async () => {
     const heard = await press(0);
     await moveTo(1);
     await release();
-    expect(heard).toEqual(['move 1', 'end']);
+    expect(heard).toEqual(['move 1', 'land']);
 });
 
 // Ctrl and Cmd don't, since they are part of a shortcut.
@@ -84,7 +83,7 @@ test('Shift moves again where the pointer rests, once the drag is live and until
     await key('keydown', 'Control');
     await release();
     await key('keydown', 'Shift', true);
-    expect(heard).toEqual(['move 20', 'move 20 Shift', 'move 20', 'end']);
+    expect(heard).toEqual(['move 20', 'move 20 Shift', 'move 20', 'land']);
 });
 
 test('Escape cancels, and the release after it ends nothing', async () => {
@@ -94,7 +93,24 @@ test('Escape cancels, and the release after it ends nothing', async () => {
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
     await release();
-    expect(heard).toEqual(['move 20', 'cancel']);
+    expect(heard).toEqual(['move 20', 'drop']);
+});
+
+test('an Escape already held at the press and let go during the drag cancels nothing', async () => {
+    const heard = await press();
+    await moveTo(20);
+    await act(async () => {
+        document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', bubbles: true }));
+    });
+    await release();
+    expect(heard).toEqual(['move 20', 'land']);
+});
+
+test('a window that loses the focus before the pointer travelled is no click', async () => {
+    const heard = await press();
+    await act(async () => window.dispatchEvent(new Event('blur')));
+    await release();
+    expect(heard).toEqual(['drop']);
 });
 
 test('a window that loses the focus ends the drag, and the release after it ends nothing', async () => {
@@ -103,7 +119,7 @@ test('a window that loses the focus ends the drag, and the release after it ends
     await act(async () => window.dispatchEvent(new Event('blur')));
     await moveTo(40);
     await release();
-    expect(heard).toEqual(['move 20', 'end']);
+    expect(heard).toEqual(['move 20', 'land']);
 });
 
 test('a cancelled pointer after travel cancels and never ends', async () => {
@@ -113,7 +129,7 @@ test('a cancelled pointer after travel cancels and never ends', async () => {
         document.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1 }));
     });
     await release();
-    expect(heard).toEqual(['move 20', 'cancel']);
+    expect(heard).toEqual(['move 20', 'drop']);
 });
 
 // An open menu closes on a press the document hears, and a surface under the target leaves a prevented one alone.
@@ -144,7 +160,7 @@ test('a second pointer neither moves nor ends the drag, nor starts one of its ow
     });
     await moveTo(20);
     await release();
-    expect(heard).toEqual(['move 20', 'end']);
+    expect(heard).toEqual(['move 20', 'land']);
 });
 
 test('an unmount during a drag cancels it once, and one after it cancels nothing', async () => {
@@ -152,11 +168,11 @@ test('an unmount during a drag cancels it once, and one after it cancels nothing
     await moveTo(20);
     await unmount();
     await release();
-    expect(heard).toEqual(['move 20', 'cancel']);
+    expect(heard).toEqual(['move 20', 'drop']);
 
     const ended = await press();
     await release();
     await unmount();
     unmount = async () => {};
-    expect(ended).toEqual(['end']);
+    expect(ended).toEqual(['land']);
 });

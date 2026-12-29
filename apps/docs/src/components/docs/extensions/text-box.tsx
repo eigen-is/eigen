@@ -144,9 +144,8 @@ function openEditorIn(dom: globalThis.Node | null): Editor | null {
 // Letters, digits and the underscore, which a double-click selects a run of.
 const WORD_CHARACTER = /[\p{L}\p{N}_]/u;
 
-// A press on an open box behind the text lands on the text's layer above it, so the browser never puts the box's
-// selection down. Here the caret goes where it pressed and a drag selects on from there, and a double or a triple
-// press selects the word or the paragraph.
+// The text's layer above takes a press on an open box behind it, so the browser never puts the selection in the box.
+// This does: the caret, a drag on from it, and the word or the paragraph of a double or a triple press.
 function pressInto(story: EditorView, event: MouseEvent) {
     const at = ({ clientX, clientY }: MouseEvent) => story.posAtCoords({ left: clientX, top: clientY })?.pos;
     const anchor = at(event);

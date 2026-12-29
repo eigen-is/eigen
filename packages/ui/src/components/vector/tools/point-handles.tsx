@@ -59,16 +59,12 @@ export function LinePointHandles({
                 setDrag({ base, index, local });
                 onPreview(next, index);
             },
-            end: () => {
+            end: (landed) => {
                 setDrag(null);
-                if (latest) {
+                if (landed && latest) {
                     onCommit(latest, index);
                     onSelect(index);
                 } else onPreview(null, index);
-            },
-            cancel: () => {
-                setDrag(null);
-                onPreview(null, index);
             },
         });
     };

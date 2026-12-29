@@ -66,7 +66,6 @@ export function CropOverlay({
         onTransform(change, start);
     };
     const endGesture = () => {
-        if (!draggingRef.current) return;
         draggingRef.current = false;
         onGestureEnd();
     };
@@ -80,11 +79,10 @@ export function CropOverlay({
                 change = { kind: 'photo', ...snapPhotoToFrame(start, delta, flips, threshold) };
                 onTransform(change, start);
             },
-            end: () => {
-                if (change) onCommit(change, start);
+            end: (landed) => {
+                if (landed && change) onCommit(change, start);
                 onGestureEnd();
             },
-            cancel: onGestureEnd,
         });
     };
 

@@ -7,6 +7,7 @@ import { getIdArray, getIdArrayRoot, getItemMapRoot, readBoard } from '@workspac
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { DRIVE_MIME_STICKIES } from '@workspace/lib/types/drive';
 import { offlinePresence } from '@workspace/ui/test/awareness-peers';
+import { colleague, loadedCollabDoc } from '@workspace/ui/test/collab-doc';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { LAYOUT } from '@workspace/ui/test/layout-value';
@@ -15,7 +16,7 @@ import * as Y from 'yjs';
 
 installHappyDom();
 
-const { act, createElement, useEffect, useRef } = await import('react');
+const { act, createElement } = await import('react');
 const router = await import('@tanstack/react-router');
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realCollab = { ...(await import('@workspace/lib/collab')) };
@@ -29,16 +30,8 @@ let chats = 0;
 
 const session = { user: { id: 'ann'.padEnd(32, '0'), email: 'ann@example.com' } };
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session }));
-// A board that loaded, with no server behind it.
-mock.module('@workspace/lib/collab', () => ({
-    ...realCollab,
-    useCollabDoc: ({ onInit }: Parameters<typeof realCollab.useCollabDoc>[0]) => {
-        const docRef = useRef(doc);
-        const init = useRef(onInit);
-        useEffect(() => init.current?.({ doc, provider, undoManager }), []);
-        return { doc, docRef, provider, undoManager, loaded: true };
-    },
-}));
+const useCollabDoc = await loadedCollabDoc(() => ({ doc, provider, undoManager }));
+mock.module('@workspace/lib/collab', () => ({ ...realCollab, useCollabDoc }));
 const createChat = { mutateAsync: async () => ({ name: `new-${++chats}.eigenchat` }) };
 const history = { mutate: (event: object) => recorded.push(event) };
 mock.module('@workspace/lib/drive', () => ({
@@ -277,22 +270,11 @@ test('an Alt-drop leaves the card and puts a copy with a thread of its own in on
     expect(read(copyId)).toBeUndefined();
 });
 
-// A colleague's tab on the same document. What it does arrives here when it says so.
-function colleague() {
-    const theirs = new Y.Doc();
-    Y.applyUpdate(theirs, Y.encodeStateAsUpdate(doc));
-    const arrive = () =>
-        act(async () => {
-            Y.applyUpdate(doc, Y.encodeStateAsUpdate(theirs, Y.encodeStateVector(doc)), 'colleague');
-        });
-    return { theirs, arrive };
-}
-
 // The card added above pushes the others down, so another card is under the mouse at the drop.
 test('a drop lands on the card under the mouse when a colleague changes both columns during the drag, and undo keeps theirs', async () => {
     await openBoard();
     const drop = await carry('card:b', 'card:e');
-    const { theirs, arrive } = colleague();
+    const { theirs, arrive } = colleague(doc);
     addCard(theirs, 'doing', 'x', 0);
     columnOf(theirs, 'todo').cards.delete(0, 1);
     columnOf(theirs, 'done').cards.push(['a']);
@@ -306,7 +288,7 @@ test('a drop lands on the card under the mouse when a colleague changes both col
 
 test('a card you and a colleague moved at once is in one column again after the next drop', async () => {
     await openBoard();
-    const { theirs, arrive } = colleague();
+    const { theirs, arrive } = colleague(doc);
     columnOf(theirs, 'todo').cards.delete(0, 1);
     columnOf(theirs, 'done').cards.push(['a']);
     await drag('card:a', 'card:d');

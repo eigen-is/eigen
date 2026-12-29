@@ -28,15 +28,11 @@ export function useViewDrag(): UseViewDragReturn {
                     travelled = true;
                     move(me);
                 },
-                end: () => {
+                end: (landed) => {
                     stop();
-                    if (!travelled) return;
+                    if (landed && !travelled) return;
                     swallowRef.current = true;
-                    land();
-                },
-                cancel: () => {
-                    stop();
-                    swallowRef.current = true;
+                    if (landed) land();
                 },
             });
         },
