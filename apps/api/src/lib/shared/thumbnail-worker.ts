@@ -1,7 +1,7 @@
 // The thumbnail Worker: one image or video in, a resized preview out, posted back to the main thread that started it.
 // It tries sharp first, then a HEIC decode, then the preview exiftool finds embedded in the file, or for a video a
-// frame ffmpeg grabs. The main thread runs one Worker per image under a semaphore, names a scratch folder
-// for each that it removes afterwards, and terminates it at its timeout.
+// frame ffmpeg grabs. The main thread runs one Worker per image under a semaphore, names a scratch folder for each
+// that it removes afterwards, and terminates it at its timeout.
 
 /// <reference path="./heic-convert.d.ts" />
 import * as fs from 'node:fs';
@@ -19,7 +19,6 @@ export type ThumbnailFormat = 'webp' | 'jpeg' | 'png' | 'gif';
 export type WorkerInput = {
     source: string | ArrayBuffer;
     mimeType: string;
-    fileName: string;
     scratchDir: string;
     pathId: string;
     // A still keeps only the first frame, even in a format that can hold animation.
@@ -64,8 +63,7 @@ self.onmessage = async (event: MessageEvent<WorkerInput>) => {
 async function processVideo(input: WorkerInput, deadline: number): Promise<ImageResult | null> {
     if (typeof input.source !== 'string') return null;
 
-    makeScratchDir(input);
-    const frame = await extractVideoFrame(input.source, input.scratchDir, deadline);
+    const frame = await extractVideoFrame(input.source, deadline);
     if (!frame) return null;
 
     const resized = await sharpResize(frame.data, input.options);
@@ -88,20 +86,15 @@ async function processImage(input: WorkerInput, deadline: number): Promise<Image
         }
     }
 
-    // exiftool reads a file on disk.
-    makeScratchDir(input);
     let filePath = source;
     if (typeof filePath !== 'string') {
+        // exiftool reads a file on disk. Only for its owner, as other users of the machine may share its temp folder.
+        fs.mkdirSync(input.scratchDir, { mode: 0o700 });
         filePath = path.join(input.scratchDir, 'source');
         await Bun.write(filePath, source);
     }
-    const preview = await extractEmbeddedPreview(filePath, input.scratchDir, deadline);
+    const preview = await extractEmbeddedPreview(filePath, deadline);
     return preview === null ? null : sharpResize(preview, input.options);
-}
-
-// Only for its owner, because other users of the machine may share the system's temp folder.
-function makeScratchDir(input: WorkerInput): void {
-    fs.mkdirSync(input.scratchDir, { mode: 0o700 });
 }
 
 async function heicToJpeg(source: Buffer | string): Promise<Buffer | null> {

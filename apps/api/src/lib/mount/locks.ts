@@ -19,9 +19,8 @@ export function folderLocks(folder: string): FolderLocks {
 
 export class FolderLocks {
     public readonly tree = new RWLock();
-    // One map holds three kinds of lock key: a path id, a path id behind `acl:` for its sharing, and a folder id with a
-    // folded name for a create. Ids are UUIDs, so the kinds never collide. A key's promise is the end of its last call,
-    // so each call waits for the one right before it.
+    // By a path id, one behind `acl:` for its sharing, or a folder id with a folded name for a create. The promise is the
+    // end of the key's last call, so each call waits for the one right before it.
     private readonly paths = new Map<string, Promise<void>>();
 
     public async withPath<T>(key: string, fn: () => Promise<T>): Promise<T> {

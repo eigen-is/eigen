@@ -27,9 +27,8 @@ export function isExactTitle(title: string, query: string): boolean {
     return wanted !== '' && foldWords(title) === wanted;
 }
 
-// Whether any of the texts holds the typed one, blind to case and accents, as every list that finds a person or a team
-// as you type asks. Unlike in an exact title, an accent on a Greek or Cyrillic letter doesn't count either, since people
-// leave those out too, such as Петр for Пётр.
+// Whether any text holds the typed one, blind to case and accents, as every list that finds a person or a team asks.
+// Unlike in an exact title, Greek and Cyrillic accents don't count either, since people leave those out, as in Петр.
 export function textMatcher(typed: string): (...texts: readonly string[]) => boolean {
     const wanted = withoutAccents(typed.trim());
     return (...texts) => texts.some((text) => withoutAccents(text).includes(wanted));

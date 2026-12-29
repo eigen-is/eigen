@@ -1,8 +1,7 @@
-// The list of accounts on the Admin app's users and guests pages, with the toolbar above it that
-// searches the list, creates a user and allows SSO for every member who may use it. A click on a row opens
-// that account's detail, as the arrow keys do; a Shift- or Cmd-click selects several users, and the context menu
-// on the selection adds them to a team. Columns appear as the list grows wider, so a narrow list beside an open detail keeps
-// only the name.
+// The list of accounts on the Admin app's users and guests pages, with the toolbar above it that searches the list,
+// creates a user and allows SSO for every member who may use it. A click on a row opens that account's detail, as the
+// arrow keys do; a Shift- or Cmd-click selects several users, and the context menu on the selection adds them to a
+// team. Columns appear as the list grows wider, so a narrow list beside an open detail keeps only the name.
 
 import { formatDate, formatTimeAgo } from '@workspace/lib/date';
 import { formatFileSize } from '@workspace/lib/format';
@@ -83,9 +82,8 @@ export function AdminUsersToolbar({ searchQuery, onSearchChange, guests, users }
     );
 }
 
-// Whole class names, so Tailwind's JIT sees each one. A hidden cell takes no track, so the tracks at each width line
-// up with the cells visible there. The 2FA cell follows Role in the row but appears at 650px, after Email, so from then
-// on its track is the third.
+// Whole class names, so Tailwind's JIT sees each one. A hidden cell takes no track, so from 650px on, where the 2FA
+// cell shows, its track is the third.
 const gridCols = cn(
     'grid-cols-[minmax(0,1fr)]',
     '@[420px]:grid-cols-[minmax(0,1fr)_120px]',

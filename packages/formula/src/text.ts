@@ -7,7 +7,7 @@ export { bindSheet, repointSheet } from './edit/sheets';
 export type { LineEdit, SheetEdit } from './edit/transform';
 export { hostClasses, sheetEdit, transformLines } from './edit/transform';
 export { MOST_TEXT } from './store/workbook';
-export { columnIndex, columnLabel, GRID_COLUMNS, GRID_ROWS, isLine, rangeToA1, toA1 } from './text/a1';
+export { columnIndex, columnLabel, GRID_COLUMNS, GRID_ROWS, isLine, rangeToA1, rectToA1, toA1 } from './text/a1';
 export { ERROR_LITERALS, Token } from './text/lexer';
 export { openFormulaText, parseOpenRange, printOpenFormula } from './text/openformula';
 export type { RangeText, SheetFinder } from './text/parser';

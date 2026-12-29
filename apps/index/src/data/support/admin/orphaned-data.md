@@ -8,7 +8,7 @@ order: 100
 updated: 2026-12-13
 ---
 
-An orphaned account belongs neither to your organization nor to a guest. It shows in the [**Users**](/admin/users) list in Admin with a **no organization** badge where a member would show a role. You can review these accounts and delete the ones you no longer need, as an admin or the owner.
+An orphaned account belongs neither to your organization nor to a guest. It shows in the [**Users**](/admin/users) list in Admin with a **No organization** badge where a member would show a role. You can review these accounts and delete the ones you no longer need, as an admin or the owner.
 
 ## Review an account
 

@@ -14,9 +14,9 @@ import { appendCapped } from '../search/limits';
 
 const CHAT_CONTENT_PAGE = 512;
 
-// The newest searchable messages of a chat, up to capBytes, because they best answer a search for the chat
-// that mentioned something. It reads from the end through idx_messages_createdAt and never scans the chat.
-export async function readChatContent(mount: Mount, drivePath: DrivePath, capBytes: number): Promise<string> {
+// The newest searchable messages of a chat, up to the index's cap, because they best answer a search for the chat that
+// mentioned something. It reads from the end through idx_messages_createdAt and never scans the chat.
+export async function readChatContent(mount: Mount, drivePath: DrivePath): Promise<string> {
     const dataDbPath = await mount.getChildByName(drivePath.id, CONTAINER_DATA_DB);
     if (!dataDbPath) return '';
 
@@ -43,7 +43,7 @@ export async function readChatContent(mount: Mount, drivePath: DrivePath, capByt
                 .all();
             for (const row of page) {
                 const line = `${await nameOf(row.author)}: ${await searchableMessageText(row, nameOf)}`;
-                if (!appendCapped(out, line, capBytes)) return out.parts.join('\n');
+                if (!appendCapped(out, line)) return out.parts.join('\n');
             }
             if (page.length < CHAT_CONTENT_PAGE) return out.parts.join('\n');
             before = page[page.length - 1];

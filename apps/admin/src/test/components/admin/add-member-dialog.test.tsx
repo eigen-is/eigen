@@ -1,22 +1,21 @@
-// Add member opens on its search, and a click on a user, or the arrow keys and Enter, adds that one to the team and
-// clears the search, while the dialog stays open for the next. While an add runs, that user's row is busy and the other rows wait.
+// Add member adds one user after another: a click, or the arrow keys and Enter, adds one and clears the search, and
+// the dialog stays open for the next. While an add runs its row is busy, and a pick waits for it.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { OrgMember } from '@workspace/lib/types/admin';
 import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
+import type { Add } from '../../add-team-members';
 
 installHappyDom();
 
-type Add = { teamId: string; userIds: string[] };
-const addMembers = mock((_add: Add) => {});
-// The add that is running, if any.
-let running: Add | undefined;
+const addMembers = mock(async (_add: Add) => {});
+const { useStubbedAdd } = await import('../../add-team-members');
 // A copy, because mock.module rewrites a loaded module's exports in place, and afterAll puts the original back.
 const realAdmin = { ...(await import('@workspace/lib/admin')) };
 mock.module('@workspace/lib/admin', () => ({
     ...realAdmin,
-    useAddTeamMembers: () => ({ isPending: running !== undefined, variables: running, mutate: addMembers }),
+    useAddTeamMembers: () => useStubbedAdd(addMembers),
 }));
 // Each member as a user id the server makes, and the name a row shows for it: the rows ask the lookup, which this
 // test has no server for.
@@ -38,10 +37,7 @@ const { AddMemberDialog } = await import('../../../components/admin/add-member-d
 
 let unmount = async () => {};
 afterEach(() => unmount());
-beforeEach(() => {
-    addMembers.mockClear();
-    running = undefined;
-});
+beforeEach(() => addMembers.mockClear());
 
 const member = (userId: string, name: string): OrgMember => ({
     id: `m-${userId}`,
@@ -70,7 +66,16 @@ const search = () => {
     return field;
 };
 const row = (name: string) =>
-    [...document.querySelectorAll('[role="option"]')].find((b) => b.textContent?.includes(name));
+    [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((b) => b.textContent?.includes(name));
+const click = (name: string) => act(async () => row(name)?.click());
+const press = (key: string) =>
+    act(async () => search().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
+// Keeps the next add running until the test ends it.
+function holdAdd() {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    addMembers.mockImplementationOnce(() => promise);
+    return () => act(async () => resolve());
+}
 
 test('the search has the focus as the dialog opens, and the users are listed by name', async () => {
     await open();
@@ -85,7 +90,7 @@ test('a click adds that user to the team, clears the search and keeps the dialog
     await open();
     await type(search(), 'ád');
     expect(row('Grace')).toBeUndefined();
-    await act(async () => row('Ada')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    await click('Ada');
     expect(addMembers.mock.calls).toEqual([[{ teamId: 'team-1', userIds: [ADA] }]]);
     expect(search().value).toBe('');
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
@@ -93,19 +98,31 @@ test('a click adds that user to the team, clears the search and keeps the dialog
 
 test('the arrow keys move over the users by name, and Enter adds the one they are on', async () => {
     await open();
-    const press = (key: string) =>
-        act(async () => search().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
     await press('ArrowDown');
     await press('Enter');
     expect(addMembers.mock.calls).toEqual([[{ teamId: 'team-1', userIds: [GRACE] }]]);
 });
 
 test('while an add runs its row shows a spinner, and no row adds anything more', async () => {
-    running = { teamId: 'team-1', userIds: [ADA] };
+    const end = holdAdd();
     await open();
-    expect(row('Ada')?.querySelector('.eigen-late')).not.toBeNull();
-    expect(row('Grace')?.querySelector('.eigen-late')).toBeNull();
-    for (const name of ['Ada', 'Grace'])
-        await act(async () => row(name)?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-    expect(addMembers).not.toHaveBeenCalled();
+    await click('Ada');
+    expect(row('Ada')?.querySelectorAll('.eigen-late, .eigen-until-late')).toHaveLength(2);
+    expect(row('Grace')?.querySelectorAll('.eigen-late, .eigen-until-late')).toHaveLength(0);
+    for (const name of ['Ada', 'Grace']) await click(name);
+    await end();
+    expect(addMembers.mock.calls).toEqual([[{ teamId: 'team-1', userIds: [ADA] }]]);
+});
+
+test('a user searched for while an add runs is added by Enter once it has ended', async () => {
+    const end = holdAdd();
+    await open();
+    await type(search(), 'ada');
+    await press('Enter');
+    await type(search(), 'gra');
+    await press('Enter');
+    expect(search().value).toBe('gra');
+    await end();
+    await press('Enter');
+    expect(addMembers.mock.calls.map(([{ userIds }]) => userIds)).toEqual([[ADA], [GRACE]]);
 });

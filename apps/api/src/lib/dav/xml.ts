@@ -52,7 +52,8 @@ export function propstatNotFound(props: string[]): string {
     return `<D:propstat><D:prop>${props.join('')}</D:prop><D:status>HTTP/1.1 404 Not Found</D:status></D:propstat>`;
 }
 
-// Not interchangeable: a multiget names the prop it could not serve, a sync-collection removal carries a bare status (RFC 6578 § 3.2).
+// Not interchangeable: a multiget names the prop it could not serve, a sync-collection removal carries a bare status
+// (RFC 6578 § 3.2).
 export const notFoundRow = (href: string) => response(href, [propstatNotFound(['<D:getetag/>'])]);
 export const removedRow = (href: string) => response(href, ['<D:status>HTTP/1.1 404 Not Found</D:status>']);
 
@@ -84,7 +85,8 @@ export function principalProps(userId: string): string[] {
     ];
 }
 
-// Apple's AddressBook and Calendar read editability from these props: a server that omits them is read-only, and every edit lands as a new resource with a fresh UID.
+// Apple's AddressBook and Calendar read editability from these props: a server that omits them is read-only, and every
+// edit lands as a new resource with a fresh UID.
 export function ownershipProps(ownerId: string): string[] {
     return [
         `<D:current-user-privilege-set><D:privilege><D:all/></D:privilege><D:privilege><D:read/></D:privilege><D:privilege><D:write/></D:privilege><D:privilege><D:write-content/></D:privilege><D:privilege><D:bind/></D:privilege><D:privilege><D:unbind/></D:privilege></D:current-user-privilege-set>`,

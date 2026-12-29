@@ -26,8 +26,8 @@ type Unplaced<R> = R extends unknown ? Omit<R, 'order' | 'ranges'> : never;
 export type ReadFormat = Unplaced<ConditionalFormatRecord>;
 export type ReadCondition = Pick<DefaultRuleRecord, 'conditionName' | 'conditionValue'>;
 
-// The stored key of a rule's A1 formula, read at a cell with the workbook's names written in, or undefined when it can't
-// be stored.
+// The stored key of a rule's A1 formula, read at a cell with the workbook's names written in. Undefined when it can't be
+// stored.
 export type RuleKey = (text: string, row: number, column: number) => string | undefined;
 
 const COMPARISONS: Record<Exclude<ValueCondition, 'between' | 'notBetween'>, string> = {
@@ -156,9 +156,8 @@ export function listRule(
     return { ...note, type: 'list', source };
 }
 
-// A rule on a number, a length or a date by its bounds, whose text is a literal: a whole number, a length and a date to
-// its integer. A reference or a calculation has no literal to validate against, so the rule goes. A rule the book would
-// refuse, such as a date before 1900, is left for the caller to drop. `days` shifts a date that counts from another year.
+// Undefined when a bound is a reference or a calculation, which leaves no literal to validate against. `days` shifts a
+// date that counts from another year.
 export function boundsRule(
     type: 'whole' | 'decimal' | 'length' | 'date',
     condition: ValueCondition,

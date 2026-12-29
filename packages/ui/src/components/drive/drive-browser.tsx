@@ -171,8 +171,6 @@ export function DriveBrowser({
                         openFolder(await createFolder.mutateAsync({ ownerId, mountId, parentId: folderId, folderName }))
                     }
                     type="Folder"
-                    ownerId={ownerId}
-                    mountId={mountId}
                     folder={breadcrumbPaths}
                 />
             )}

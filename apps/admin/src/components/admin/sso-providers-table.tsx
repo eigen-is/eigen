@@ -1,7 +1,7 @@
 // The list of the owner's sign-in providers on the single sign-on page, with the toolbar above it that searches the
 // list by domain or issuer and adds a provider, as the empty list's button does. The table follows the teams table:
-// sortable headers, arrow keys, a badge that says whether each domain is verified, and an issuer column that appears as the list
-// grows wider. A click on a row opens that provider's detail, which shows the same badge.
+// sortable headers, arrow keys, and an issuer column that appears as the list grows wider. A click on a row opens that
+// provider's detail, which shows the same badge for its domain.
 
 import type { SsoProvider } from '@workspace/lib/types/sso';
 import { Avatar, AvatarFallback } from '@workspace/ui/components/avatar';

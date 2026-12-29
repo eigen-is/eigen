@@ -1,7 +1,7 @@
 // A sheet of an ods around its rows: its tab, its view, its filter, its links and its columns, each run of them with its
 // width, its hidden flag and the look its cells wear unless they name their own.
 
-import { inQuotes, rangeToA1 } from '@workspace/formula/text';
+import { inQuotes, rectToA1 } from '@workspace/formula/text';
 import type { CellLink } from '@workspace/lib/sheets';
 import {
     REFERENCE_COLUMN_COUNT,
@@ -79,8 +79,7 @@ function locationOf(
 ): string | undefined {
     const name = sheetName(link.type === 'sheet' ? link.sheet : link.ref.sheet);
     if (name === undefined) return undefined;
-    const [top, left, bottom, right] = link.type === 'sheet' ? [0, 0, 0, 0] : link.ref.rect;
-    return `#${inQuotes(name)}.${rangeToA1({ row: [top, bottom], column: [left, right] })}`;
+    return `#${inQuotes(name)}.${link.type === 'sheet' ? 'A1' : rectToA1(link.ref.rect)}`;
 }
 
 // Every style the sheet will name, asked for before the first sheet is written.

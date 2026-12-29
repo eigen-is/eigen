@@ -4,8 +4,6 @@
 // system's exiftool, else the one the exiftool-vendored package ships.
 
 import { execFile } from 'node:child_process';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
 import { promisify } from 'node:util';
 import { isExiftoolExtension } from '@workspace/lib/constants';
 
@@ -39,18 +37,12 @@ async function getExiftoolPath(deadline: number): Promise<string | null> {
     return cachedExiftoolPath;
 }
 
-// execFile kills an exiftool still running at `deadline`, a Date.now() time, with SIGKILL, so a hostile file can't keep
-// one running. Its timer lives in the caller's thread, which terminate() stops without stopping the child, so the
-// deadline must fall before the thread's own end. No call starts after it.
-export async function extractEmbeddedPreview(
-    filePath: string,
-    scratchDir: string,
-    deadline: number,
-): Promise<string | null> {
+// `deadline` is a Date.now() time. The timer that kills an exiftool then lives in the caller's thread, which terminate()
+// stops without stopping the child, so the deadline must fall before that thread's own end.
+export async function extractEmbeddedPreview(filePath: string, deadline: number): Promise<Buffer | null> {
     try {
         const bin = await getExiftoolPath(deadline);
         if (!bin) return null;
-        const extractPath = path.join(scratchDir, 'extract.jpg');
 
         // Try PreviewImage (largest), then JpgFromRaw, then ThumbnailImage
         for (const tag of ['-PreviewImage', '-JpgFromRaw', '-ThumbnailImage']) {
@@ -63,10 +55,7 @@ export async function extractEmbeddedPreview(
                     timeout: left,
                     killSignal: 'SIGKILL',
                 });
-                if (stdout && stdout.length > 0) {
-                    fs.writeFileSync(extractPath, stdout);
-                    return extractPath;
-                }
+                if (stdout.length > 0) return stdout;
             } catch {
                 /* tag not present, try next */
             }

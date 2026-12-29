@@ -16,11 +16,8 @@ import { encodeExportImage, WEBP_SCAN_BYTES } from './export-image';
 
 const TOO_LARGE = "This document's images are too large to export";
 
-// The transform process gets exact buffers, and sanitizes an SVG and makes the data: URIs there. The HTML download
-// takes the viewer's cached WebP, which a browser draws, an animated GIF still moving. The bytes are held in the API's
-// heap and copied over IPC, so what is sent is held to MAX_DECOMPRESSED_BYTES as it is prepared. An SVG travels as its
-// own bytes, so the SVGs' declared sizes are charged before any read. One file at a time, so an export holds at most
-// one of the thumbnail slots uploads and previews share.
+// An SVG travels as its own bytes, so the SVGs' declared sizes are charged before any read. One file at a time, so an
+// export holds at most one of the thumbnail slots uploads and previews share.
 export async function collectExportMedia(
     mount: Mount,
     drivePath: DrivePath,
@@ -49,15 +46,13 @@ export async function collectExportMedia(
 async function previewMedia(mount: Mount, name: string, file: DrivePath): Promise<ExportMedia | null> {
     const result = await getScreenPreview(mount, file);
     if (result?.type !== 'image') return null;
-    // The preview Buffer can be a view over a larger pool, and IPC serializes the WHOLE backing buffer, so it goes as
-    // an exact copy. An SVG is the file's own bytes, its siblings inlined, which the transform process sanitizes
-    // (sanitizeExportMedia).
+    // The preview Buffer can be a view over a larger pool, and IPC serializes the whole backing buffer, so it goes as
+    // an exact copy.
     return { name, contentType: result.contentType, data: toTransferableBuffer(result.data) };
 }
 
-// A raster is made again from its source, never from the lossy WebP the viewer shows: Office for the web and Google's
-// editors draw no WebP, and WeasyPrint embeds a JPEG as it is but decodes a WebP and writes it out as a PNG. The source
-// is read whole, so one past the cap alone is left out unread, and the document counts it as an image it dropped.
+// A raster is made again from its source, never from the WebP the viewer shows, which Office for the web and Google's
+// editors don't draw. The source is read whole, so one past the cap alone is left out unread.
 async function prepareMedia(mount: Mount, name: string, file: DrivePath): Promise<ExportMedia | null> {
     const mime = file.mimeType || '';
     if (mime === 'image/svg+xml') return previewMedia(mount, name, file);

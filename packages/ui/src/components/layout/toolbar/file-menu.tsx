@@ -1,9 +1,8 @@
-// The File menu on the toolbar of an open Eigen document, such as a doc, a sheet or a board. It
-// creates, opens, copies, renames, downloads, shares and trashes the document, and opens its version history.
-// Open recent lists the newest files of the same kind from the viewer's recent list, which Drive's Recent page reads.
-// Its Drive rows, such as Rename and Move to trash, come from the Drive action catalog with Drive's
-// gates. It also hands the document and those rows to the command palette, so both offer the same ones. A visitor
-// without a login keeps only the editor's own rows, such as Print.
+// The File menu on the toolbar of an open Eigen document, such as a doc, a sheet or a board. It creates, opens, copies,
+// renames, downloads, shares and trashes the document, and opens its version history. Its Drive rows, such as Rename
+// and Move to trash, come from the Drive action catalog with Drive's gates. It also hands the document and those rows
+// to the command palette, so both offer the same ones. A visitor without a login keeps only the editor's own rows, such
+// as Print.
 
 import { useNavigate } from '@tanstack/react-router';
 import { getDriveShareUrl, openDocument, openMailComposeWith } from '@workspace/lib/api';
@@ -95,9 +94,8 @@ export function FileMenu({
     const canExport = !!onExport && downloadFormats.length > 0;
     const canDownload = canExport || !!onDownloadSvg;
     const navigate = useNavigate();
-    // The document stands where Drive's folder browser stands on a folder: the viewer's write access
-    // to it gates the writes, and an item shared with the viewer is removed rather than trashed. Rename and Make a copy
-    // write in the folder around it, which write on the document alone doesn't give. Only a writer asks the server.
+    // Rename and Make a copy write in the folder around the document, which write on the document alone doesn't give.
+    // Only a writer asks the server.
     const askedFolder = (canWrite && path.parentId) || DRIVE_ROOT_ALIAS;
     const writesBeside = useCanWriteFolder(path.ownerId, path.mountId, askedFolder) === true && canWrite;
     const actionsFor = useDriveActionsFor({
@@ -107,8 +105,8 @@ export function FileMenu({
     });
     const { mutate: makeCopy } = useMakeCopy();
 
-    // The Drive rows this menu can run, through the dialogs it owns. Copy link and Mail to go to the palette
-    // only, and so does Download as, which the menu draws as its own Download submenu.
+    // Copy link and Mail to go to the palette only, and so does Download as, which the menu draws as its own Download
+    // submenu.
     const runs: Partial<Record<DriveActionId, (format?: ExportFormat) => void>> = {
         rename: () => setRenameOpen(true),
         'download-as':

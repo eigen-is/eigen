@@ -1,18 +1,6 @@
-// The month view draws the visible calendars' events and the shared ones, as many to a day as its row fits with a count
-// of the rest. A deep link opens its event, a free/busy block opens nothing, deleting one occurrence of a series
-// cancels that day alone, and a click on a day creates an event there. The previous and next buttons are named for the
-// view, and a calendar's options button in the sidebar shows on hover only, beside a checkbox with the calendar's name.
-// The URL names the view and its day: a computer picks the view in the toolbar and a phone in the sidebar, both keeping
-// the day, an unknown view or day is not found, and the start page opens the view last picked on that kind of device.
-// The schedule lists only the days with events, opens an event's detail on a click, and says when the days are empty.
-// The time grid draws a column per day under a link to that day, timed events as blocks at their minutes, multi-day
-// all-day events as one bar, and the current time only while today is in view, in place of an hour it would cover. Google's keys switch the view on the
-// same day, go to today and open New event, and do nothing while a dialog is open. The sidebar's mini month sits over
-// the calendar lists at full width, marks the view's days, browses months on its own, and opens a clicked day in the
-// current view. With an event open, a click on it opens Edit event, one on empty grid only closes it and a drag still
-// creates, a save that re-keys it moves the URL with it or closes it when nothing is left, every view navigation keeps
-// it, and the view keys stand down while the focus is in its column. Own calendars or events that fail to load show why in
-// place of the grid, and a shared calendar that fails is named above it.
+// The calendar's pages as the URL names them: the month, the schedule and the time grid with the events they draw, and
+// how a person moves between them and through an event, by click, drag, key, sidebar or link. What fails to load says so
+// in its place.
 import { afterAll, afterEach, beforeEach, expect, mock, setSystemTime, test } from 'bun:test';
 import type {
     CalendarEventOccurrence,
