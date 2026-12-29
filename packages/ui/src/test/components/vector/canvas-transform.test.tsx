@@ -2,7 +2,7 @@
 // changed, so a colleague's change of the same shape meanwhile stays, and it is one undo step that takes back only
 // yours.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
-import type { VectorElementPatch } from '@workspace/lib/vector';
+import type { NewVectorElement, VectorElementPatch } from '@workspace/lib/vector';
 import { offlinePresence } from '../../awareness-peers';
 import { CANVAS_PROPS } from '../../canvas-props';
 import { colleague, loadedCollabDoc } from '../../collab-doc';
@@ -31,9 +31,9 @@ const { CanvasEditor, useCanvasDoc } = await import('../../../components/vector'
 
 const BOX = { x: 10, y: 20, width: 100, height: 60, angle: 0 };
 let unmount = async () => {};
-beforeEach(async () => {
+async function open(element: NewVectorElement) {
     doc = new Y.Doc();
-    writeElementInDoc(doc, { type: 'rectangle', ...BOX }, 'a0', VECTOR_STYLE_DEFAULTS, 'box');
+    writeElementInDoc(doc, element, 'a0', VECTOR_STYLE_DEFAULTS, 'box');
     // It merges every edit nothing seals off, however fast the run.
     undoManager = new Y.UndoManager(doc.getMap('elements'), { captureTimeout: Number.POSITIVE_INFINITY });
     function Host() {
@@ -46,7 +46,8 @@ beforeEach(async () => {
         });
     }
     ({ unmount } = await renderInDocument(createElement(Host)));
-});
+}
+beforeEach(() => open({ type: 'rectangle', ...BOX }));
 afterEach(() => unmount());
 
 const stored = () => {
@@ -99,3 +100,13 @@ test.each([
         expect([color(), stored()]).toEqual(['#112233', { ...BOX, ...theirs }]);
     },
 );
+
+test('a resize of a line stretches its points with its box', async () => {
+    await unmount();
+    await open({ type: 'line', ...BOX, points: '[[0,0],[50,60],[100,0]]' });
+    await pointer('pointerdown', grips()[7]);
+    await pointer('pointermove', document, 100, 0);
+    await pointer('pointerup', document, 100, 0);
+    expect(stored()).toEqual({ ...BOX, width: 200 });
+    expect(readVectorFromDoc(doc).elements[0]).toMatchObject({ points: '[[0,0],[100,60],[200,0]]' });
+});

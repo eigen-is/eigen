@@ -30,6 +30,7 @@ import {
     arrowRoute,
     boxCenter,
     canvasImageName,
+    changedFields,
     computeSnapTargets,
     cornerRadius,
     elementBounds,
@@ -1554,27 +1555,13 @@ export function CanvasEditor({
                                 setPreviews({ [single.id]: next });
                             }}
                             onCommit={(next, start) => {
-                                // Only the fields the gesture changed are written, so a rotate never writes stale
-                                // values over a peer's move or resize.
-                                const fields: VectorElementPatch = {};
-                                if (next.x !== start.x) fields.x = next.x;
-                                if (next.y !== start.y) fields.y = next.y;
-                                if (next.angle !== start.angle) fields.angle = next.angle;
-                                if (isLinearElement(single)) {
-                                    // A linear element scales its points to the new box through resizeLinear, which
-                                    // reads the committed element so the total scale is exact.
-                                    if (next.width !== start.width || next.height !== start.height) {
-                                        const base = visibleRef.current.find((b) => b.id === single.id);
-                                        if (base && isLinearElement(base)) {
-                                            const r = resizeLinear(base, next);
-                                            fields.width = r.width;
-                                            fields.height = r.height;
-                                            fields.points = r.points;
-                                        }
-                                    }
-                                } else {
-                                    if (next.width !== start.width) fields.width = next.width;
-                                    if (next.height !== start.height) fields.height = next.height;
+                                const fields: VectorElementPatch = changedFields(next, start);
+                                const resized = fields.width !== undefined || fields.height !== undefined;
+                                // The committed element, so the points scale by the whole gesture.
+                                const base = resized && visibleRef.current.find((b) => b.id === single.id);
+                                if (base && isLinearElement(base)) {
+                                    const { width, height, points } = resizeLinear(base, next);
+                                    Object.assign(fields, { width, height, points });
                                 }
                                 if (Object.keys(fields).length) {
                                     updateElement(single.id, fields);
@@ -1692,9 +1679,8 @@ export function CanvasEditor({
                     Enter or double-click to finish · Esc to cancel
                 </HintPill>
             )}
-            {/* Bottom right, because the router devtools badge owns the bottom left in dev. A framed page always shows
-                the whole page, so it has no zoom and no readout. The viewport writes the percentage itself, as it does
-                the transforms above. */}
+            {/* Bottom right, as the router devtools badge owns the bottom left in dev. A framed page has no zoom, and the
+                viewport writes the percentage itself, as it does the transforms above. */}
             {viewport === 'infinite' && (
                 <HintPill className={cn(CANVAS_PAPER_CLASS, 'bottom-3 right-3')} title="Reset zoom" onClick={resetZoom}>
                     <span ref={zoomTextRef} />

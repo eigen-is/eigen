@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2980 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2983 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1375,7 +1375,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1641)
+## Utilities & constants (1644)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2591,6 +2591,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `canvasPtToPx` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
 | `canvasPxToPt` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
 | `capabilitiesOf` | `@workspace/lib/vector` | packages/lib/src/vector/kinds/index.ts |
+| `changedFields` | `@workspace/lib/vector` | packages/lib/src/vector/geometry.ts |
 | `chartImageName` | `@workspace/lib/vector` | packages/lib/src/vector/canvas-image.ts |
 | `chromeTransform` | `@workspace/lib/vector` | packages/lib/src/vector/viewport.ts |
 | `clamp` | `@workspace/lib/vector` | packages/lib/src/vector/outline.ts |
@@ -2970,6 +2971,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `clickLink` | `@workspace/ui/test/click-link` | packages/ui/src/test/click-link.ts |
 | `closingDialog` | `@workspace/ui/test/closing-dialog` | packages/ui/src/test/closing-dialog.ts |
 | `holdClosingDialogs` | `@workspace/ui/test/closing-dialog` | packages/ui/src/test/closing-dialog.ts |
+| `colleague` | `@workspace/ui/test/collab-doc` | packages/ui/src/test/collab-doc.ts |
+| `loadedCollabDoc` | `@workspace/ui/test/collab-doc` | packages/ui/src/test/collab-doc.ts |
 | `contextMenuEvent` | `@workspace/ui/test/context-menu-event` | packages/ui/src/test/context-menu-event.ts |
 | `KEY_SOURCES` | `@workspace/ui/test/context-menu-event` | packages/ui/src/test/context-menu-event.ts |
 | `POINTER_SOURCES` | `@workspace/ui/test/context-menu-event` | packages/ui/src/test/context-menu-event.ts |
