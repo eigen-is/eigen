@@ -259,7 +259,7 @@ A link made by address can be a colleague's account, when two people shared an a
 
 Accepted: the account at the old address stays behind, active and marked, until an admin deletes it. Someone the login system later gives that address gets it, with whatever was shared to it. Eigen doesn't deactivate it, because that would lock that person out. Reopen if someone gets an account that way with things in it that weren't theirs.
 
-One case is open: a domain that is no longer proven, whose logins went with its provider ([roadmap](ROADMAP.md#p1-high-value-per-effort-start-next)).
+One case is open: a domain that is no longer proven, whose logins went with its provider ([roadmap](ROADMAP.md#p1-high-value-per-effort-start-next)). A 404 there would make the login system forget the old account, whose app passwords still work.
 
 Accepted: a few rarer cases also reach the wrong account. Reopen if a team reports one, or once somebody can test with a real Entra ID or Okta.
 
