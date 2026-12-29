@@ -789,10 +789,25 @@ td.xl67 , .xl68 { background : #ED7D31 ; font-style:italic }
 
     test('is parsed into an inert document, so an image in it never loads', () => {
         const { sheet, paste } = pasting({});
-        const fired: string[] = [];
-        Object.assign(globalThis, { pasteFired: (what: string) => fired.push(what) });
-        paste('A1', { html: table('<tr><td><img src=x onerror="pasteFired(\'img\')">a</td></tr>') });
-        expect([fired, sheet().value(0, 0)]).toEqual([[], 'a']);
+        // happy-dom loads no image, so this reads what a browser would load one from: HTML on an element of the page,
+        // attached or not.
+        const written: string[] = [];
+        const innerHTML = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+        if (!innerHTML) throw new Error('no innerHTML to watch');
+        Object.defineProperty(Element.prototype, 'innerHTML', {
+            ...innerHTML,
+            set(this: Element, html: string) {
+                if (this.ownerDocument === document) written.push(html);
+                innerHTML.set?.call(this, html);
+            },
+        });
+        try {
+            paste('A1', { html: table('<tr><td><img src=x onerror="alert(1)">a</td></tr>') });
+        } finally {
+            Object.defineProperty(Element.prototype, 'innerHTML', innerHTML);
+        }
+        expect(written.filter((html) => html.includes('<img'))).toEqual([]);
+        expect(sheet().value(0, 0)).toBe('a');
     });
 
     test('a first row narrower than the rows below keeps their columns, a span from above included', () => {
