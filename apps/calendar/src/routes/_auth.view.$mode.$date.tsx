@@ -89,7 +89,9 @@ function CalendarView() {
     const ownError = ownQueries.find((query) => query.isLoadingError)?.error ?? null;
     const ownMissing = ownQueries.some((query) => !query.data);
     const sharedLabel = useSharedCalendarLabel(failedShared);
-    const notLoaded = sharedFailed ? 'the calendars shared with you' : failedShared.map(sharedLabel).join(', ');
+    const failedNames = failedShared.map(sharedLabel).join(', ');
+    const failedCalendars = failedNames && `the calendar${failedShared.length === 1 ? '' : 's'} ${failedNames}`;
+    const notLoaded = sharedFailed ? 'the calendars shared with you' : failedCalendars;
 
     const allEvents = useMemo(() => {
         const visibleCalendarIds = new Set(calendars.filter((c) => c.visible).map((c) => c.id));

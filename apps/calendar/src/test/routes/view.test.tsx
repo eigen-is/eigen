@@ -341,6 +341,7 @@ test.each([
         const { container } = await open(`${OCTOBER}?eventId=e1`);
         expect(container.textContent).toContain('Could not load your calendar. Server error (500)');
         expect(container.textContent?.includes('Could not load calendars.')).toBe(inSidebar);
+        expect(container.querySelectorAll('[role="alert"]')).toHaveLength(1);
         expect(container.textContent).not.toContain("This event isn't in this view");
         expect(pills(container)).toEqual([]);
     },
@@ -350,9 +351,15 @@ test('a shared calendar that fails to load is named above the grid, which keeps 
     failedShared = [shared];
     ownEvents.data = [event({ title: 'Standup', startTime: at(13, 9) })];
     const { container } = await open(`${OCTOBER}?eventId=elsewhere`);
-    expect(document.querySelector('[role="alert"]')?.textContent).toBe('Could not load Team.');
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe('Could not load the calendar Team.');
     expect(pills(container)).toContain('Standup');
     expect(container.textContent).not.toContain("This event isn't in this view");
+});
+
+test('two shared calendars that fail to load are both named', async () => {
+    failedShared = [shared, { ...shared, calendarId: 'c2', calendarName: 'Projects' }];
+    await open();
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe('Could not load the calendars Team, Projects.');
 });
 
 test('shared calendars whose list fails to load are said to be missing above the grid', async () => {
