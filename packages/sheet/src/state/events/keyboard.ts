@@ -19,11 +19,12 @@ import {
 } from '@workspace/lib/constants/hotkeys';
 import { formatTime } from '@workspace/lib/date';
 import type { Context } from '../context';
+import { mergeOrCell } from '../modules/cell';
 import { openCellEditor } from '../modules/cell-editor';
 import { getCellDataValidation, placeListAnchor } from '../modules/data-validation';
 import { freezeOf } from '../modules/freeze';
 import { lineAt, lineEdges } from '../modules/location';
-import { normalizeSelection, selectAll } from '../modules/selection';
+import { activeCell, focusOf, normalizeSelection, selectAll } from '../modules/selection';
 import { extendFocusTo, focusCell, moveHighlightCell, moveHighlightRange } from '../modules/selection-move';
 import type { Apply } from '../session';
 import { fill } from '../writers/blocks';
@@ -97,9 +98,9 @@ export function handleGlobalEnter(ctx: Context, apply: Apply, e: KeyboardEvent) 
     if (ctx.editingCellPosition.length > 0) {
         if (!e.altKey && !e.metaKey && commitAndSelect(ctx, apply)) moveHighlightCell(ctx, 'down', 1);
     } else {
-        const last = ctx.selections?.at(-1);
-        if (last?.row_focus == null || last.column_focus == null) return;
-        openCellEditor(ctx, last.row_focus, last.column_focus, { caret: 'end' });
+        const cell = activeCell(ctx);
+        if (!cell) return;
+        openCellEditor(ctx, cell.row, cell.column, { caret: 'end' });
     }
     e.preventDefault();
 }
@@ -107,14 +108,15 @@ export function handleGlobalEnter(ctx: Context, apply: Apply, e: KeyboardEvent) 
 // ⌘ and an arrow jump from the selection's side to the next edge of a block of values, or to the grid's end, which is
 // the view's, as Home and End take it. With Shift the range grows there.
 function handleControlPlusArrowKey(ctx: Context, e: KeyboardEvent) {
-    if (ctx.editingCellPosition.length > 0) return;
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const last = ctx.selections?.at(-1);
-    if (!sheet || ctx.visibledatarow.length === 0 || last?.row_focus == null || last.column_focus == null) return;
+    const cell = activeCell(ctx);
+    if (!sheet || ctx.visibledatarow.length === 0 || !last || !cell) return;
     const [direction, step] = arrowStep(e.key);
     const vertical = direction === 'down';
     const [first, end] = vertical ? last.row : last.column;
-    const across = vertical ? last.column_focus : last.row_focus;
+    const { row, column } = cell;
+    const across = vertical ? column : row;
     const count = (vertical ? ctx.visibledatarow : ctx.visibledatacolumn).length;
     const value = (line: number) => (vertical ? sheet.value(line, across) : sheet.value(across, line));
     let line = step < 0 ? first - 1 : end + 1;
@@ -122,8 +124,14 @@ function handleControlPlusArrowKey(ctx: Context, e: KeyboardEvent) {
         if (value(line) !== null && (value(line - step) === null || value(line + step) === null)) break;
         line += step;
     }
-    if (e.shiftKey) extendFocusTo(ctx, vertical ? { row: line } : { column: line });
-    else moveHighlightCell(ctx, direction, line - (vertical ? last.row_focus : last.column_focus));
+    if (e.shiftKey) {
+        extendFocusTo(ctx, vertical ? { row: line } : { column: line });
+        return;
+    }
+    // A move out of a merge counts its steps from the merge's last line, or from its first one back.
+    const [top, left, bottom, right] = mergeOrCell(sheet, row, column);
+    const [from, to] = vertical ? [top, bottom] : [left, right];
+    moveHighlightCell(ctx, direction, line - (step < 0 ? from : to));
 }
 
 // The first line from `from` on, walking `step`, that takes room on screen: a hidden line or one a filter leaves out
@@ -139,8 +147,8 @@ function shownLine(edges: number[], from: number, step: 1 | -1) {
 // Home and End move as in Google Sheets. Google's Shift+Home and Shift+End do nothing, so with Shift each grows the
 // range there as in Excel.
 function handleHomeEnd(ctx: Context, e: KeyboardEvent) {
-    const row = ctx.selections?.at(-1)?.row_focus;
-    if (row == null) return;
+    const cell = activeCell(ctx);
+    if (!cell) return;
     const rows = ctx.visibledatarow;
     const columns = ctx.visibledatacolumn;
     const freeze = freezeOf(ctx);
@@ -150,7 +158,7 @@ function handleHomeEnd(ctx: Context, e: KeyboardEvent) {
         : shownLine(columns, freeze?.columns?.boundary ?? 0, 1);
     const whole = e.ctrlKey || e.metaKey;
     const toRow = !whole
-        ? row
+        ? cell.row
         : end
           ? shownLine(rows, rows.length - 1, -1)
           : shownLine(rows, freeze?.rows?.boundary ?? 0, 1);
@@ -165,11 +173,12 @@ function handleHomeEnd(ctx: Context, e: KeyboardEvent) {
 // view cannot scroll further it goes to the grid's last row or its first past the frozen ones, as in Excel.
 function handlePage(ctx: Context, e: KeyboardEvent) {
     const last = ctx.selections?.at(-1);
-    if (last?.row_focus == null || last.column_focus == null) return;
+    const cell = activeCell(ctx);
+    if (!last || !cell) return;
     const rows = ctx.visibledatarow;
     const frozen = freezeOf(ctx)?.rows;
     const [start, end] = last.row;
-    const from = !e.shiftKey ? last.row_focus : last.row_focus === start ? end : start;
+    const from = !e.shiftKey ? cell.row : focusOf(last).row === start ? end : start;
     const down = e.key === 'PageDown';
     const band = frozen?.pos ?? 0;
     const screen = ctx.cellmainHeight - band;
@@ -189,20 +198,22 @@ function handlePage(ctx: Context, e: KeyboardEvent) {
                 : first
             : Math.min(Math.max(shownLine(rows, from + passed, down ? 1 : -1), first), lastShown);
     if (e.shiftKey) extendFocusTo(ctx, { row: to });
-    else focusCell(ctx, to, last.column_focus);
+    else focusCell(ctx, to, cell.column);
     ctx.scrollRequest = { ...ctx.scrollRequest, top: scroll };
 }
 
 function handleWithCtrlOrMetaKey(ctx: Context, apply: Apply, e: KeyboardEvent) {
     if (ARROW_KEYS.has(e.key)) {
+        // In an open cell the key is the text's.
+        if (ctx.editingCellPosition.length > 0) return;
         handleControlPlusArrowKey(ctx, e);
     } else if (e.key === ';' || e.key === ':') {
         // Excel's keys: the date, and with Shift, which some layouts report as ':', the time.
-        const last = ctx.selections?.at(-1);
-        if (last?.row_focus == null || last.column_focus == null) return;
+        const cell = activeCell(ctx);
+        if (!cell) return;
         const now = new Date();
         const html = e.shiftKey || e.key === ':' ? formatTime(now) : toLocalDateString(now);
-        openCellEditor(ctx, last.row_focus, last.column_focus, { html, caret: 'end' });
+        openCellEditor(ctx, cell.row, cell.column, { html, caret: 'end' });
     } else if (matchesKeyboardEvent(e, SHEET_HOTKEYS.copy)) {
         // A selected chart or image copies itself in the Workbook's copy listener, and the cells behind it are not
         // marked copied.
@@ -253,9 +264,8 @@ function handleWithCtrlOrMetaKey(ctx: Context, apply: Apply, e: KeyboardEvent) {
 function toggleFocusedCheckbox(ctx: Context, apply: Apply, key: string) {
     if (key !== ' ' && key !== 'Enter') return false;
     if (ctx.editingCellPosition.length > 0) return false;
-    const selection = ctx.selections?.at(-1);
-    if (selection?.row_focus == null || selection.column_focus == null) return false;
-    return toggleTickBox(ctx, apply, selection.row_focus, selection.column_focus);
+    const cell = activeCell(ctx);
+    return cell !== null && toggleTickBox(ctx, apply, cell.row, cell.column);
 }
 
 // Alt+Down opens the focused cell's list, as in Excel and Google Sheets. The list's hidden anchor is
@@ -263,11 +273,9 @@ function toggleFocusedCheckbox(ctx: Context, apply: Apply, key: string) {
 function openFocusedDropdown(ctx: Context, e: KeyboardEvent) {
     if (!e.altKey || e.key !== 'ArrowDown') return false;
     if (ctx.editingCellPosition.length > 0 || !ctx.allowEdit) return false;
-    const selection = ctx.selections?.at(-1);
-    if (selection?.row_focus == null || selection.column_focus == null) return false;
-    const { row_focus: r, column_focus: c } = selection;
-    if (getCellDataValidation(ctx, r, c)?.type !== 'list') return false;
-    placeListAnchor(ctx, r, c);
+    const cell = activeCell(ctx);
+    if (!cell || getCellDataValidation(ctx, cell.row, cell.column)?.type !== 'list') return false;
+    placeListAnchor(ctx, cell.row, cell.column);
     ctx.validationListOpen = true;
     return true;
 }
@@ -337,10 +345,9 @@ export function handleGlobalKeyDown(
         }
         e.preventDefault();
     } else if (key === 'F2') {
-        const last = ctx.selections?.at(-1);
-        if (last?.row_focus == null || last.column_focus == null) return;
-
-        openCellEditor(ctx, last.row_focus, last.column_focus, { caret: 'end' });
+        const cell = activeCell(ctx);
+        if (!cell) return;
+        openCellEditor(ctx, cell.row, cell.column, { caret: 'end' });
         e.preventDefault();
     } else if (key === 'Escape') {
         // The key bubbles to the document, where the find bar's Escape hotkey dismisses it.
@@ -371,10 +378,8 @@ export function handleGlobalKeyDown(
             if (!e.altKey) e.preventDefault();
         }
     } else if (typesIntoEditor(e)) {
-        const last = ctx.selections?.at(-1);
-        if (last?.row_focus != null && last.column_focus != null) {
-            openCellEditor(ctx, last.row_focus, last.column_focus, { html: '' });
-        }
+        const cell = activeCell(ctx);
+        if (cell) openCellEditor(ctx, cell.row, cell.column, { html: '' });
         // A key that opened no cell, with no selection or on a read-only grid, must not land in the hidden editor. A
         // key typed into another field of the workbook, such as a toolbar input, still reaches that field.
         if (ctx.editingCellPosition.length === 0 && e.target === cellInput) {

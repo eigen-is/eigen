@@ -54,6 +54,7 @@ import type { Recipe } from '../../state/session';
 import { Session } from '../../state/session';
 import { deleteFloatingObject, pasteCharts } from '../../state/writers/objects';
 import { pasteCells } from '../../state/writers/paste/paste';
+import { saveEditThen } from '../../state/writers/typing';
 import { FilterMenu } from '../ContextMenu/FilterMenu';
 import { FxEditor } from '../FxEditor';
 import { WorkbookMenuBar } from '../MenuBar';
@@ -168,7 +169,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 if (!getContext().allowEdit) return;
                 const hooks = hooksRef.current;
                 const toCells = (cells: DataTransfer) =>
-                    setContext((ctx, apply, derive) =>
+                    saveEditThen(setContext, (ctx, apply, derive) =>
                         pasteCells(ctx, apply, derive, cells, valuesOnly, hooks.onPasteImageFile),
                     );
 

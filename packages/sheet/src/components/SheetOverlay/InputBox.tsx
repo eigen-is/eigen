@@ -10,6 +10,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState 
 import { useWorkbook, WorkbookContext } from '../../context';
 import { useFormulaAutocomplete } from '../../hooks/useFormulaAutocomplete';
 import {
+    activeCell,
     closeCellEditor,
     editedCellLook,
     forgetEditorSelection,
@@ -45,8 +46,9 @@ export const InputBox: React.FC = () => {
     const editingLook = useWorkbook(editedCellLook);
     // The editor opens on the last selected range, so its box and style follow that one.
     const selection = selections?.at(-1);
-    const focusRow = selection?.row_focus;
-    const focusColumn = selection?.column_focus;
+    const cell = activeCell({ book, currentSheetId, selections });
+    const focusRow = cell?.row;
+    const focusColumn = cell?.column;
     const editing = editingCellPosition.length > 0;
 
     const inputBoxStyle = useMemo(() => {
@@ -72,12 +74,13 @@ export const InputBox: React.FC = () => {
 
     // The selection is kept for a toolbar control that takes the focus, such as the size box.
     useEffect(() => {
-        const input = cellInputRef.current;
-        if (!input) return;
-        const remember = () => rememberEditorSelection(input);
-        input.ownerDocument.addEventListener('selectionchange', remember);
-        return () => input.ownerDocument.removeEventListener('selectionchange', remember);
-    }, [cellInputRef]);
+        // The formula bar's caret too, as the open edit can be typed there.
+        const remember = () => {
+            for (const { current } of [cellInputRef, fxInputRef]) if (current) rememberEditorSelection(current);
+        };
+        document.addEventListener('selectionchange', remember);
+        return () => document.removeEventListener('selectionchange', remember);
+    }, [cellInputRef, fxInputRef]);
 
     // Text typed where a format left a pending style, or over a styled selection, is inserted in its style,
     // so the browser's own insert is replaced by one that goes through the same input event.

@@ -15,9 +15,9 @@ export const NOTICES: Record<Notice, string> = {
     'too-large': 'This edit is too large.',
 };
 
-// Why a text whose row or column was deleted under the open editor is typed nowhere.
+// Why a text is typed nowhere whose cell was deleted, or came under a cut-paste or a merge, while it was typed.
 export const CELL_GONE =
-    'The row or column you were typing in is gone. Copy your text, then clear it and press Enter, or press Escape.';
+    'The cell you were typing in is gone. Copy your text, then clear it and press Enter, or press Escape.';
 
 // Why the workbook refused the tab's own edit, as the person is told.
 export const REFUSED: Record<RefusalKey, string> = {

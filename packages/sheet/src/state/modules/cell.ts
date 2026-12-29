@@ -38,6 +38,17 @@ export function mergeBorder(ctx: GridView, row: number, column: number) {
     };
 }
 
+// The merge a cell lies in, which holds its text in its first cell, or the cell alone.
+export function mergeOrCell(sheet: Sheet | undefined, row: number, column: number): Rect {
+    return sheet?.merge(row, column) ?? [row, column, row, column];
+}
+
+// Whether a merge covers the cell, so its first cell holds the text and this one shows none.
+export function isCovered(sheet: Sheet, row: number, column: number): boolean {
+    const [top, left] = mergeOrCell(sheet, row, column);
+    return top !== row || left !== column;
+}
+
 export function rectOf({ row, column }: SingleRange): Rect {
     return [row[0], column[0], row[1], column[1]];
 }

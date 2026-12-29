@@ -53,7 +53,7 @@ export function InsertFunctionDialog() {
         if (functions.length === 0) return false;
         const name = functions[highlight].n;
         setContext((ctx) => {
-            const { row, column } = activeCell(ctx.selections) ?? { row: 0, column: 0 };
+            const { row, column } = activeCell(ctx) ?? { row: 0, column: 0 };
             const html = functionCallHtml(name);
             if (!openCellEditor(ctx, row, column, { html, caret: name.length + 2 })) return;
             ctx.functionHint = name;

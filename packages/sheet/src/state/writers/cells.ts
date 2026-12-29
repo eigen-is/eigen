@@ -7,11 +7,12 @@ import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { applyPreserveCase, buildSearchRegex } from '@workspace/lib/doc-search';
 import { escapeHtml } from '@workspace/lib/html';
 import type { Op, Placed, Rect } from '@workspace/lib/sheets/ops';
+import { sameRect } from '@workspace/lib/sheets/rect';
 import type { DocSearchOptions } from '@workspace/lib/types/doc-search';
 import { cutsMerge, filteredRows, runsOutside } from '../../engine/book/block-ops';
 import type { Sheet } from '../../engine/book/handle';
 import type { Context } from '../context';
-import { rangeLabel, rectOf } from '../modules/cell';
+import { isCovered, mergeOrCell, rangeLabel, rectOf } from '../modules/cell';
 import { openCellEditor } from '../modules/cell-editor';
 import { rangeColor } from '../modules/color';
 import { getCellDataValidation, holdsTickBox, isCheckboxChecked } from '../modules/data-validation';
@@ -162,8 +163,8 @@ export function replaceCells(
     return [...bySheet.values()].reduce((count, typed) => count + typed.length, 0);
 }
 
-// Autosum: on one cell it opens the editor on a sum of the numbers above or to the left, an empty call with none; on a
-// range it writes each sum straight past the range, in one batch.
+// Autosum: on one cell or one merge it opens the editor on a sum of the numbers above or to the left, an empty call with
+// none; on a range it writes each sum straight past the range, in one batch.
 export function autosum(ctx: Context, apply: Apply, name: string): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet || !ctx.allowEdit) return;
@@ -188,7 +189,7 @@ export function autosum(ctx: Context, apply: Apply, name: string): void {
     const referenceTo = ([top, left, bottom, right]: Rect) =>
         rangeLabel(ctx, sheet.id, { row: [top, bottom], column: [left, right] });
     const write = (r: number, c: number, range: Rect) => {
-        sums.set(`${r}_${c}`, [r, c, `=${call}(${referenceTo(range)})`]);
+        if (!isCovered(sheet, r, c)) sums.set(`${r}_${c}`, [r, c, `=${call}(${referenceTo(range)})`]);
     };
     const open = (r: number, c: number, range?: Rect) => {
         if (!range) {
@@ -213,7 +214,8 @@ export function autosum(ctx: Context, apply: Apply, name: string): void {
             // From an end of the line, though the active cell can be anywhere in it.
             const from = focus === last ? last : first;
             if (numbersStart(from, line, down) === undefined) {
-                open(...cell(focus));
+                const [r, c] = mergeOrCell(sheet, ...cell(focus));
+                open(r, c);
                 return;
             }
             for (let step = 0; step <= last - first; step += 1) {
@@ -229,19 +231,14 @@ export function autosum(ctx: Context, apply: Apply, name: string): void {
         // The sum lands on the first free cell past the line, or it would read itself.
         const end = down ? GRID_ROWS : GRID_COLUMNS;
         let at = last + 1;
-        while (at < end && held(...cell(at))) at += 1;
+        while (at < end && (held(...cell(at)) || isCovered(sheet, ...cell(at)))) at += 1;
         if (at < end) write(...cell(at), down ? [first, line, last, line] : [line, first, line, last]);
     };
     for (const { row, column, row_focus, column_focus } of ctx.selections ?? []) {
         const [top, bottom] = row;
         const [left, right] = column;
-        if (top !== bottom && left !== right) {
-            for (let r = top; r <= bottom; r += 1) sumLine(false, r, column, column_focus ?? left, false);
-            for (let c = left; c <= right; c += 1) sumLine(true, c, row, row_focus ?? top, false);
-        } else if (top !== bottom) sumLine(true, left, row, row_focus ?? top, true);
-        else if (left !== right) sumLine(false, top, column, column_focus ?? left, true);
-        else {
-            // One cell sums the numbers above it, unless only the cell to its left holds a number.
+        if (sameRect(mergeOrCell(sheet, top, left), [top, left, bottom, right])) {
+            // It sums the numbers above it, unless only the cell to its left holds a number.
             const above = numbersStart(left, top, false);
             const before = numbersStart(top, left, true);
             const leftNumber = left > 0 && number(top, left - 1);
@@ -249,7 +246,11 @@ export function autosum(ctx: Context, apply: Apply, name: string): void {
                 open(top, left, [above, left, top - 1, left]);
             } else if (before !== undefined) open(top, left, [top, before, top, left - 1]);
             else open(top, left);
-        }
+        } else if (top !== bottom && left !== right) {
+            for (let r = top; r <= bottom; r += 1) sumLine(false, r, column, column_focus ?? left, false);
+            for (let c = left; c <= right; c += 1) sumLine(true, c, row, row_focus ?? top, false);
+        } else if (top !== bottom) sumLine(true, left, row, row_focus ?? top, true);
+        else sumLine(false, top, column, column_focus ?? left, true);
     }
     if (sums.size === 0) return;
     const ops = typedCells(ctx.book, sheet, [...sums.values()]);

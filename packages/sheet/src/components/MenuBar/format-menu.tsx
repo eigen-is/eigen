@@ -48,6 +48,7 @@ import { useEditorSelectionStyle } from '../../hooks/useEditorSelectionStyle';
 import { anchorLook, HORIZONTAL_ALIGNS, NUMBER_MENU_PRESETS, SHEET_HOTKEYS, VERTICAL_ALIGNS } from '../../state';
 import type { MergeType } from '../../state/writers/looks';
 import { clearFormat, drawBorders, formatCells, mergeCells, toggleLook } from '../../state/writers/looks';
+import { saveEditThen } from '../../state/writers/typing';
 import { CustomCurrencies } from '../FormatDialogs/CustomCurrencies';
 import { CustomDateTimeFormats } from '../FormatDialogs/CustomDateTimeFormats';
 import { CustomNumberFormats } from '../FormatDialogs/CustomNumberFormats';
@@ -403,7 +404,7 @@ function MergeCellsSubmenu() {
                 {MERGES.map(({ text, value }) => (
                     <DropdownMenuItem
                         key={value}
-                        onClick={() => setContext((ctx, apply) => mergeCells(ctx, apply, value))}
+                        onClick={() => saveEditThen(setContext, (ctx, apply) => mergeCells(ctx, apply, value))}
                     >
                         {text}
                     </DropdownMenuItem>
