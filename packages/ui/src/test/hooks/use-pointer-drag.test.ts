@@ -97,6 +97,16 @@ test('Escape cancels, and the release after it ends nothing', async () => {
     expect(heard).toEqual(['move 20', 'cancel']);
 });
 
+test('an Escape already held at the press and let go during the drag cancels nothing', async () => {
+    const heard = await press();
+    await moveTo(20);
+    await act(async () => {
+        document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', bubbles: true }));
+    });
+    await release();
+    expect(heard).toEqual(['move 20', 'end']);
+});
+
 test('a window that loses the focus ends the drag, and the release after it ends nothing', async () => {
     const heard = await press();
     await moveTo(20);

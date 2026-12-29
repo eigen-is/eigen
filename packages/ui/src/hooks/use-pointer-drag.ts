@@ -62,6 +62,8 @@ export function usePointerDrag(draggingRef?: MutableRefObject<boolean>): StartPo
         };
         const onKey = (ke: KeyboardEvent) => {
             if (ke.key === 'Escape') {
+                // An Escape held since before the press is let go here too.
+                if (ke.type === 'keyup') return;
                 ke.preventDefault();
                 ke.stopPropagation();
                 abandon();
