@@ -83,6 +83,7 @@
     "./test/canvas-image": "./src/test/canvas-image.ts",
     "./test/click-link": "./src/test/click-link.ts",
     "./test/closing-dialog": "./src/test/closing-dialog.ts",
+    "./test/collab-doc": "./src/test/collab-doc.ts",
     "./test/context-menu-event": "./src/test/context-menu-event.ts",
     "./test/crop-gestures": "./src/test/crop-gestures.ts",
     "./test/drive-path": "./src/test/drive-path.ts",
