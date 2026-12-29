@@ -61,7 +61,11 @@ type CanvasHandle = import('../../../components/vector').CanvasHandle;
 const picture = new File(['png'], 'photo.png', { type: 'image/png' });
 const uploads = answerUploads(drivePath({ name: 'Plan', mimeType: 'image/png', ownerId: 'owner', mountId: 'mount' }));
 // Any other request is a pasted picture's download.
-const fetched = uploads.answerFetch(async () => new Response(picture));
+let downloads = 0;
+const fetched = uploads.answerFetch(async () => {
+    downloads++;
+    return new Response(picture);
+});
 
 afterEach(() => {
     jest.useRealTimers();
@@ -86,11 +90,15 @@ function linkedDrawings() {
 
 async function openTab(pathId: 'mine' | 'theirs') {
     const canvasRef: { current: CanvasHandle | null } = { current: null };
-    const shown: { undo?: () => void; redo?: () => void } = {};
+    const shown: { undo?: () => void; redo?: () => void; selectedIds?: string[] } = {};
     function Host() {
         const doc = useCanvasDoc('owner', 'mount', pathId, VECTOR_STYLE_DEFAULTS);
         const [selectedIds, setSelectedIds] = useState<string[]>([]);
-        Object.assign(shown, { undo: () => doc.undoManager?.undo(), redo: () => doc.undoManager?.redo() });
+        Object.assign(shown, {
+            undo: () => doc.undoManager?.undo(),
+            redo: () => doc.undoManager?.redo(),
+            selectedIds,
+        });
         // A host mounts the canvas once the drawing has been read.
         if (!doc.loaded) return null;
         return createElement(CanvasEditor, { ...CANVAS_PROPS, doc, canvasRef, selectedIds, setSelectedIds });
@@ -155,27 +163,30 @@ test('a picture without its file shows whether it is on its way or gone', async 
 });
 
 const insertFile = ({ canvasRef }: Awaited<ReturnType<typeof openTab>>) => canvasRef.current?.insertFiles([picture]);
-function pasteItem() {
+function pasteItems(...mediaNames: string[]) {
     const event = new ClipboardEvent('paste', { clipboardData: new DataTransfer(), bubbles: true, cancelable: true });
     const source = { sourcePathId: 'p', sourceParentId: 'elsewhere', sourceOwnerId: 'o', sourceMountId: 'm' };
     writeEigenClipboard(event, {
         version: 1,
-        items: [{ type: 'image', mediaName: 'photo.png', ...source, width: 120, height: 40 }],
+        items: mediaNames.map((mediaName) => ({ type: 'image', mediaName, ...source, width: 120, height: 40 })),
     });
     document.dispatchEvent(event);
 }
 
 describe.each([
     ['inserted', insertFile],
-    ['pasted from another drawing', pasteItem],
+    ['pasted from another drawing', () => pasteItems('photo.png')],
 ])('a picture %s', (_how, insert) => {
     test('is written once, under the name it is stored by, and is one undo step', async () => {
         const { mine, theirs } = linkedDrawings();
         const tab = await openTab('mine');
+        // The person's own edit a moment before, which is a step of its own.
+        const other = { type: 'image', mediaName: 'other.png' } as const;
+        await act(async () => void writeElementInDoc(mine, other, 'a0', VECTOR_STYLE_DEFAULTS, 'other'));
         const wrote = countWrites(mine);
         await act(async () => insert(tab));
-        await waitUntil(() => mediaNames(mine).length === 1, 'the picture');
-        const [name] = mediaNames(mine);
+        await waitUntil(() => mediaNames(mine).length === 2, 'the picture');
+        const [name] = mediaNames(mine).filter((stored) => stored !== 'other.png');
         await waitUntil(() => {
             uploads.land();
             return uploads.stored.some((file) => file.name === name);
@@ -183,13 +194,16 @@ describe.each([
         // The turns in which a write after the upload would come.
         for (let turn = 0; turn < 3; turn++) await act(async () => {});
         expect(name).toMatch(/^photo~.+\.png$/);
-        expect([mine, theirs].map(mediaNames)).toEqual([[name], [name]]);
+        expect([mine, theirs].map(mediaNames)).toEqual([
+            ['other.png', name],
+            ['other.png', name],
+        ]);
         expect(wrote()).toBe(1);
 
         await act(async () => tab.shown.undo?.());
-        expect(mediaNames(mine)).toEqual([]);
+        expect(mediaNames(mine)).toEqual(['other.png']);
         await act(async () => tab.shown.redo?.());
-        expect(mediaNames(mine)).toEqual([name]);
+        expect(mediaNames(mine)).toEqual(['other.png', name]);
     });
 
     test('whose upload fails leaves both drawings with its copy, and undo does not bring it back', async () => {
@@ -244,4 +258,32 @@ describe.each([
             [name, name],
         ]);
     });
+});
+
+test('of the files put in at once only the pictures go in, selected', async () => {
+    const { mine } = linkedDrawings();
+    const { canvasRef, shown } = await openTab('mine');
+    const plan = new File(['%PDF'], 'plan.pdf', { type: 'application/pdf' });
+    await act(async () => canvasRef.current?.insertFiles([plan, picture, picture]));
+    await waitUntil(() => mediaNames(mine).length > 0, 'the pictures');
+    expect(mediaNames(mine)).toEqual([expect.stringMatching(/^photo~/), expect.stringMatching(/^photo~/)]);
+    expect(shown.selectedIds).toEqual(readVectorFromDoc(mine).elements.map((el) => el.id));
+});
+
+// Any web page can write the clipboard, so a paste may not start hundreds of copies together.
+test('of six pictures pasted from another drawing four are copied at a time, until all are stored', async () => {
+    const { mine } = linkedDrawings();
+    await openTab('mine');
+    const before = downloads;
+    await act(async () => pasteItems('a.png', 'b.png', 'c.png', 'd.png', 'e.png', 'f.png'));
+    const names = mediaNames(mine);
+    expect(names).toHaveLength(6);
+    await waitUntil(() => downloads - before >= 4, 'the first copies');
+    // The turns in which a fifth would start.
+    for (let turn = 0; turn < 3; turn++) await act(async () => {});
+    expect(downloads - before).toBe(4);
+    await waitUntil(() => {
+        uploads.land();
+        return names.every((name) => uploads.stored.some((file) => file.name === name));
+    }, 'every picture to be stored');
 });
