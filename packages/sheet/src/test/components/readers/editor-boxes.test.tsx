@@ -84,6 +84,12 @@ test('the name box names rows a header selected across a merge in their first ce
     expect(nameBox()).toBe('3:4');
 });
 
+test('the name box names the whole sheet by the columns of the grid', async () => {
+    const all: Selection = { row: [0, 99], column: [0, 25], row_focus: 0, column_focus: 0 };
+    await render({}, { ...all, row_select: true, column_select: true }, createElement(NameBox));
+    expect(nameBox()).toBe('A:XFD');
+});
+
 test('the name box names the selection where the book holds no merge', async () => {
     await render({}, B3_C4, createElement(NameBox));
     expect(nameBox()).toBe('B3:C4');
