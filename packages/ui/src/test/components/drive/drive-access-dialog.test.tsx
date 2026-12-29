@@ -1110,6 +1110,8 @@ test('an editor edits the list, unless the owner restricted sharing', async () =
     await open();
     expect(dialog()?.querySelector('input[placeholder="Add people by name or email…"]')).not.toBeNull();
     expect(footerButtons().map((b) => b.textContent)).toEqual(['Cancel', 'Save']);
+    // Only an owner sets who may share.
+    expect(dialog()?.textContent).not.toContain('Editors can share');
     await unmount();
 
     sharedPath = { ...sharedNotes(MY_EDITOR_ENTRY), sharingRestricted: true };

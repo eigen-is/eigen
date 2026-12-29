@@ -334,8 +334,14 @@ test("the security log's days save as a whole number within the bounds, and say 
     ]);
 });
 
+const switchNames = () =>
+    [...document.querySelectorAll('[role="switch"]')].map(
+        ({ id }) => document.querySelector(`label[for="${id}"]`)?.textContent,
+    );
+
 test('the owner requires 2FA with a switch, and a change of the log days in the same save keeps it', async () => {
     await openPage();
+    expect(switchNames()).toContain('Require two-factor authentication');
     const required = field('Require two-factor authentication');
     expect(required.getAttribute('aria-checked')).toBe('false');
     await act(async () => required.click());
@@ -349,7 +355,7 @@ test('the owner requires 2FA with a switch, and a change of the log days in the 
 test('an owner without 2FA gets the way to set it up in place of the switch', async () => {
     ownerHasTwoFactor = false;
     await openPage();
-    expect(document.querySelector('[role="switch"][aria-label="Require two-factor authentication"]')).toBeNull();
+    expect(switchNames()).not.toContain('Require two-factor authentication');
     const link = [...document.querySelectorAll('a')].find((a) => a.textContent === 'Set up two-factor authentication');
     expect(link?.getAttribute('href')).toEndWith('/security/2fa');
 });
