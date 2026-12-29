@@ -74,7 +74,7 @@ export function withInlineScriptHashes(html: string): string {
     const hashes: string[] = [];
     for (const [, attrs, body] of html.matchAll(INLINE_SCRIPT)) {
         if (NON_JS_TYPE.test(attrs)) continue;
-        // The browser hashes the text its parser hands on, and the router writes NUL into match ids on purpose.
+        // The browser hashes the text its parser hands on.
         const parsed = body.replace(/\r\n?/g, '\n').replaceAll('\0', '\uFFFD');
         hashes.push(`'sha256-${createHash('sha256').update(parsed).digest('base64')}'`);
     }

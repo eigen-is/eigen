@@ -17,8 +17,8 @@ export const Route = createFileRoute('/login-2fa')({
     beforeLoad: async ({ context, search }) => {
         if (!context.auth.isAuthenticated) return;
         const target = search.redirect || fallback;
-        // A full URL, such as Mail's page that sent the user here, leaves by a page load.
-        throw URL.canParse(target) ? redirect({ href: target }) : redirect({ to: target });
+        // A full URL, such as Mail's page that sent the user here, leaves by a page load: this router has no such page.
+        throw URL.canParse(target) ? redirect({ href: target, reloadDocument: true }) : redirect({ to: target });
     },
 });
 

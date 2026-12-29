@@ -210,7 +210,12 @@ async function main() {
     });
     try {
         const { render } = (await vite.ssrLoadModule('/src/entry-server.tsx')) as typeof EntryServer;
-        const shell = readFileSync(join(DIST, 'index.html'), 'utf-8');
+        // The router writes the doctype itself and adds its script after the HTML it is given, so it gets the page
+        // without the doctype and up to </body>.
+        const [shell, shellEnd] = readFileSync(join(DIST, 'index.html'), 'utf-8')
+            .replace(/^<!doctype html>\s*/i, '')
+            .split(/(?=<\/body>)/);
+        if (!shell || !shellEnd) throw new Error('index.html has no </body>');
         // index.html holds the site's description, which the home page and the blog index keep and every other page
         // replaces in the meta description and og:description.
         const shellDescription = shell.match(/<meta name="description"\s+content="([^"]*)"/)?.[1];
@@ -219,12 +224,6 @@ async function main() {
         // A demo page says so on its <html>, so its first client render matches it.
         const prerenderPage = async (route: PrerenderRoute, demo: boolean): Promise<string> => {
             const article = route.article ? readArticle(route.article) : null;
-            const { appHtml, dehydrationHtml } = await render(route.path, article, demo);
-            // The browser's React hoists the <link rel="preload"> it emits for an image into <head>, but
-            // renderToString leaves it atop #app, so it moves to <head> here or hydration mismatches and the page
-            // renders twice.
-            const hoisted = appHtml.match(/^(?:\s*<link\b[^>]*>)+/)?.[0] ?? '';
-            const appBody = appHtml.slice(hoisted.length);
             // The page's own body is inlined so the first client render has it at once, with </ escaped so the body
             // cannot close the script tag.
             const inlined = article
@@ -232,17 +231,24 @@ async function main() {
                 : '';
             const canonicalUrl = route.canonical ?? route.meta.url;
             const canonical = canonicalUrl ? `<link rel="canonical" href="${escapeHtml(canonicalUrl)}"/>` : '';
-            const page = withMeta(
+            const shellWithMeta = withMeta(
                 demo ? shell.replace('<html lang="en">', '<html lang="en" data-demo>') : shell,
                 route.meta,
                 shellDescription,
-            )
-                .replace('</head>', `${hoisted}${canonical}${jsonLd(route.meta)}</head>`)
-                // TanStack's dehydration script is a plain inline script, so it sets window.$_TSR as the HTML parses,
-                // before the deferred entry module runs RouterClient's hydrate().
-                .replace('<div id="app"></div>', `<div id="app">${appBody}</div>${inlined}${dehydrationHtml}`);
+            );
+            // TanStack's dehydration script is a plain inline script at the end of the body, so it sets window.$_TSR
+            // as the HTML parses, before the deferred entry module runs RouterClient's hydrate().
+            const page = await render(route.path, article, demo, (appHtml) => {
+                // The browser's React hoists the <link rel="preload"> it emits for an image into <head>, but
+                // renderToString leaves it atop #app, so it moves to <head> here or hydration mismatches and the page
+                // renders twice.
+                const hoisted = appHtml.match(/^(?:\s*<link\b[^>]*>)+/)?.[0] ?? '';
+                return shellWithMeta
+                    .replace('</head>', `${hoisted}${canonical}${jsonLd(route.meta)}</head>`)
+                    .replace('<div id="app"></div>', `<div id="app">${appHtml.slice(hoisted.length)}</div>${inlined}`);
+            });
             // The dehydration scripts differ per page, so the CSP meta gets this page's hashes.
-            return withInlineScriptHashes(page);
+            return withInlineScriptHashes(`${page}${shellEnd}`);
         };
 
         const all = routes(shellDescription);
