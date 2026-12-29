@@ -350,6 +350,18 @@ describe('Editing a whole series from one of its dates', () => {
         expect(await shown(o)).toEqual(EDITED.map((line) => line.replace(/T(09|14):00/, 'T15:00')));
     });
 
+    test('an edited date of a set of weekdays that gets a new start alone keeps its length', async () => {
+        const o = await organizer();
+        const { id } = await series(o, { rrule: 'FREQ=WEEKLY;BYDAY=MO,WE' });
+        await update(o, id, { scope: 'this', occurrence: '2027-01-11', title: 'Renamed' });
+        await update(o, id, { scope: 'all', occurrence: '2027-01-11', startTime: new Date('2027-01-14T09:00:00Z') });
+        const renamed = findOrFail(storedEvents(o.calendar, o.calendarId), (row) => row.title === 'Renamed');
+        expect([renamed.startTime, renamed.endTime]).toEqual([
+            new Date('2027-01-14T09:00:00Z'),
+            new Date('2027-01-14T10:00:00Z'),
+        ]);
+    });
+
     test('from a date in its own zone, a new title moves no date', async () => {
         const o = await organizer();
         const { id } = await series(o);

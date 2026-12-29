@@ -152,9 +152,11 @@ function seriesEdits(
     const { master } = series;
     const date = key ? dateOf(series, key) : master;
     // Every clock is read in the series' own zone, where its rule steps, so a date at its own time or in its own zone
-    // gives the series neither.
+    // gives the series neither. A new start alone keeps the date's length.
+    const start = typed.startTime ?? date.startTime;
     const to = {
-        startTime: typed.startTime ?? date.startTime,
+        startTime: start,
+        endTime: typed.endTime ?? new Date(start.getTime() + lengthOf(date)),
         allDay: typed.allDay ?? date.allDay,
         timezone: typed.timezone ?? date.timezone,
     };
@@ -181,8 +183,8 @@ function seriesEdits(
     // A series nothing moved keeps its instant, which a wall clock can't always name twice.
     const startTime =
         wallStart === held && !switched ? master.startTime : fromWallClock(new Date(wallStart), zone({ allDay }));
-    const typedLength = typed.endTime ? typed.endTime.getTime() - to.startTime.getTime() : lengthOf(date);
-    const endTime = new Date(startTime.getTime() + (typedLength === lengthOf(date) ? lengthOf(master) : typedLength));
+    const length = lengthOf(to) === lengthOf(date) ? lengthOf(master) : lengthOf(to);
+    const endTime = new Date(startTime.getTime() + length);
     const rrule = picked || (isMoved && kept ? kept.rrule : master.rrule);
     const placed = { startTime, endTime, allDay, timezone, rrule };
     validateEventInput(placed);
@@ -208,7 +210,7 @@ function seriesEdits(
     for (const [at, shifted] of patches) edits.set(at, { kind: 'patch', patch: shifted, ctx });
     if (key && date.parentEventId && date.status !== 'cancelled') {
         const shifted = patches.get(key);
-        const own = moved(typed, date);
+        const own = moved({ ...typed, endTime: to.endTime }, date);
         const times = {
             startTime: own.startTime ?? shifted?.startTime,
             endTime: own.endTime ?? shifted?.endTime,
