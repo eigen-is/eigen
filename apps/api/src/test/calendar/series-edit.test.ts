@@ -576,6 +576,34 @@ describe('A rule kept on a series that moves to another day', () => {
             'all',
             ['2027-01-04', '2027-01-06', '2027-01-18', '2027-01-20'],
         ],
+        [
+            'on the first and third Monday, which are no Wednesdays of one week',
+            'FREQ=MONTHLY;BYDAY=MO;BYSETPOS=1,3;COUNT=4',
+            ['2027-01-18', '2027-01-20'],
+            'all',
+            ['2027-01-04', '2027-01-18', '2027-02-01', '2027-02-15'],
+        ],
+        [
+            'on the second Monday of two months together',
+            'FREQ=YEARLY;BYMONTH=1,2;BYDAY=MO;BYSETPOS=2',
+            ['2027-01-11', '2027-01-13'],
+            'all',
+            ['2027-01-11'],
+        ],
+        [
+            'on a day counted in the year',
+            'FREQ=YEARLY;BYYEARDAY=11',
+            ['2027-01-11', '2027-01-13'],
+            'all',
+            ['2027-01-11'],
+        ],
+        [
+            'on a week counted in the year',
+            'FREQ=YEARLY;BYWEEKNO=2;COUNT=7',
+            ['2027-01-12', '2027-01-14'],
+            'all',
+            ['2027-01-11', '2027-01-12', '2027-01-13', '2027-01-14', '2027-01-15', '2027-01-16', '2027-01-17'],
+        ],
     ])('a rule of several days stays when a date moves: %s', async (_, rrule, [occurrence, moved], scope, expected) => {
         const o = await organizer();
         const { id } = await series(o, { rrule });
