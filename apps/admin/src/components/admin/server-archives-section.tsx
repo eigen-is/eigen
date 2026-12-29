@@ -87,7 +87,7 @@ export function ServerArchivesSection({ uploadSaved }: { uploadSaved: boolean })
                 }
                 jobs={shown}
                 jobsFailed={jobsFailed}
-                count={data?.archives.length}
+                names={data?.archives.map(({ name }) => name)}
                 error={error}
             >
                 <DetailList>

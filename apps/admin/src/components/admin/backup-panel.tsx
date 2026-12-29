@@ -13,11 +13,11 @@ type BackupPanelProps = {
     description: string;
     // SettingRows, such as New backup with its button. Absent for an admin who may make none.
     controls?: ReactNode;
-    // A finished job keeps its line until it is dismissed.
+    // A finished job keeps its line until it is dismissed or the backup it is about is gone.
     jobs: BackupJob[];
     jobsFailed: boolean;
-    // Undefined until the backups are there, or when they failed to load.
-    count: number | undefined;
+    // Of every backup in the list, undefined until they are there or when they failed to load.
+    names: readonly string[] | undefined;
     error: Error | null;
     // DetailLists, newest backup first.
     children: ReactNode;
@@ -29,21 +29,22 @@ export function BackupPanel({
     controls,
     jobs,
     jobsFailed,
-    count,
+    names,
     error,
     children,
 }: BackupPanelProps) {
     const [dismissed, setDismissed] = useState<string[]>([]);
 
     let list = children;
-    if (count === undefined) list = <LoadStatus what="the backups" error={error} />;
-    else if (count === 0) list = <p className="text-sm text-muted-foreground">No backups yet.</p>;
+    if (names === undefined) list = <LoadStatus what="the backups" error={error} />;
+    else if (names.length === 0) list = <p className="text-sm text-muted-foreground">No backups yet.</p>;
 
     return (
         <SettingsSection title={title} description={description}>
             {controls && <SettingsRows>{controls}</SettingsRows>}
             {jobs
                 .filter((job) => job.state === 'running' || !dismissed.includes(job.id))
+                .filter((job) => !names || !isAboutGoneBackup(job, names))
                 .map((job) => (
                     <BackupJobStatus key={job.id} job={job} onDismiss={() => setDismissed((ids) => [...ids, job.id])} />
                 ))}
@@ -51,4 +52,10 @@ export function BackupPanel({
             {list}
         </SettingsSection>
     );
+}
+
+// Whether a job made or checked a backup that is no longer in the list, such as one deleted since.
+function isAboutGoneBackup({ kind, state, artifact }: BackupJob, names: readonly string[]): boolean {
+    const madeOrChecked = kind === 'backup' || kind === 'verify' || kind === 'server-backup';
+    return state === 'done' && madeOrChecked && !!artifact && !names.includes(artifact);
 }
