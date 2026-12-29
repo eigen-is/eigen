@@ -45,21 +45,7 @@ Looks double and should stay two: the row and the column header; the upload and 
 
 ## Tests
 
-**Pass though they should fail** (S together, mostly proven by breaking the code): `import/sheets/xlsx/import-law` with every insert refused; `collab/collab-restore-race` with every restore failing; `collab/collab-state-route`, which never makes the snapshot it promises; two in `import/doc/docx/limits` that can't tell which guard refused, delete them; "copies are charged" in the same file; the random law of `import/doc/docx/round-trip`, which never counts what it skips; `calendar/calendar-inbound-request`, "another organizer", which passes because the mail is old; `webdav/locks`, "LOCK refresh"; `drive/drive-is-inside-container`, which tests a function written in the test.
-
-**Rules without a test**: a mail folder's rename and delete reach the disk (`mail/mail-durability`, 25 lines); an upload that timed out and then fails or never answers (`storage/upload-queue-failure-injection`, 50 lines); the owner check of "Shared by me" and "Shared with me" (`acl/foreign-routes`, 2 lines, no leak); pictures in the element budget of an Excel import (`import/sheets/xlsx/drawing`, 10 lines); two tests that only run as root, which no workflow does (`cli/configure`, `cli/restore`).
-
-**Slow, or by the clock**
-
-| Test | In CI | Why | Fix |
-|---|---|---|---|
-| `export/doc-export` | 86 s | starts Python about 46 times | one Python that stays up |
-| `import/doc/docx/limits` | 84 s | two tests that prove nothing | delete them, -14 s |
-| `drive/empty-trash` | 29 s | six tests with 1,001 loose files | one trashed folder of 1,000 |
-| `contacts/contacts-bulk` | 20 s | repeats what two others prove | fold them |
-| `drive/zip-download` | 30 s | waits for a timeout of 10 s | 1 s, then 4 s in all |
-| `ical/recurrence-limits` | 15 s | walks each old series five times | walk once |
-| `scripts/docx-audit`, `scripts/xlsx-audit` | | time a computation by the clock | a ratio |
+**Slow**: `export/doc-export` takes 86 s in CI, as it starts Python about 46 times. 32 of those could share one that stays up, which saves about 14 s of computing but needs a second way to talk to Python, with a restart after a crash.
 
 **For the whole suite**
 
