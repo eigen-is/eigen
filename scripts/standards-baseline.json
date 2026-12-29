@@ -229,7 +229,7 @@
     "apps/api/src/test/backup/backup-test-helpers.ts": 1,
     "apps/api/src/test/backup/pack-verify.test.ts": 1,
     "apps/api/src/test/backup/restore.test.ts": 1,
-    "apps/api/src/test/backup/routes.test.ts": 3,
+    "apps/api/src/test/backup/routes.test.ts": 2,
     "apps/api/src/test/backup/server-job.test.ts": 2,
     "apps/api/src/test/backup/upload.test.ts": 1,
     "apps/api/src/test/calendar-test-helpers.ts": 1,
