@@ -23,7 +23,7 @@ export const driveShare = {
         await page.getByText('marketing', { exact: true }).first().dispatchEvent('click');
         await page.getByRole('button', { name: 'Open' }).dispatchEvent('click');
         await page.getByText('press release draft', { exact: true }).first().dispatchEvent('click');
-        await page.getByRole('heading', { name: 'press release draft' }).waitFor();
+        await page.getByRole('heading', { name: 'press release draft', exact: true }).waitFor();
         await Bun.sleep(2000);
         await cursor.moveTo(REST, { duration: 1 });
     },
