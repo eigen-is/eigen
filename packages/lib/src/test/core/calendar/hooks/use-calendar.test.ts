@@ -226,6 +226,30 @@ describe('shared calendars of which one fails to load', () => {
         expect(seen.events?.data.map((event) => event.id)).toEqual(['s1']);
     });
 
+    test('one the server refuses to show, such as a share that was taken back, is no failed load', async () => {
+        const answer = (message: string, status: number) => Response.json({ message }, { status });
+        spyOn(globalThis, 'fetch').mockImplementation(
+            Object.assign(
+                async (input: URL | RequestInfo) =>
+                    String(input instanceof Request ? input.url : input).includes('/broken/')
+                        ? answer('Server busy', 500)
+                        : answer('No access to this calendar', 403),
+                { preconnect: fetch.preconnect },
+            ),
+        );
+        const broken = { ...shared, id: 'share2', calendarId: 'broken' };
+        const seen: { events?: ReturnType<typeof useAllSharedCalendarEvents> } = {};
+        const { unmount } = await renderHook(
+            () => {
+                seen.events = useAllSharedCalendarEvents([shared, broken], 1, 2);
+            },
+            new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+        );
+        await waitUntil(() => seen.events?.isLoading === false, 'both calendars to settle');
+        await unmount();
+        expect(seen.events?.failed).toEqual([broken]);
+    });
+
     test('one whose later fetch failed keeps its events and is not named', async () => {
         spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ message: 'Server busy' }, { status: 500 }));
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });

@@ -26,7 +26,7 @@ import type {
 } from '@workspace/lib/types/calendar';
 import { parseReference } from '@workspace/lib/types/owner';
 import { useCallback, useMemo } from 'react';
-import { AppError, onEtagWriteError, onMutationError } from '../../api-error';
+import { AppError, isRefusal, onEtagWriteError, onMutationError } from '../../api-error';
 import { usePeople } from '../../public';
 import { formatFreeBusyTitle, occurrenceDateToString, occurrencesOf, writableShares } from '../calendar-utils';
 import {
@@ -274,7 +274,8 @@ export function useAllSharedCalendarEvents(
 
     const allEvents = results.flatMap((r) => r.data ?? []);
     const isLoading = results.some((r) => r.isLoading);
-    const failed = visibleShared.filter((_, i) => results[i].error && !results[i].data);
+    // A calendar the server refuses is no failed load: it says so each time, and there is nothing to wait for.
+    const failed = visibleShared.filter((_, i) => results[i].error && !results[i].data && !isRefusal(results[i].error));
 
     return { data: allEvents, isLoading, failed };
 }
