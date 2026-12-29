@@ -149,7 +149,6 @@ function CommentThreadInner({
                 onOpenChange={setFilePickerOpen}
                 title="Attach file"
                 multiSelect
-                multiple
                 onPickFromDrive={chat.addDriveAttachments}
                 onPickFromDevice={(files) => inputRef.current?.addFiles(files)}
             />

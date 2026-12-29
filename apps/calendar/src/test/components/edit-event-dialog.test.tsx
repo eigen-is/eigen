@@ -581,7 +581,9 @@ test('a new start on an edited date offers every scope and sends no rule', async
     await save();
     expect(scopeOptions()).toEqual(['This event', 'This and following events', 'All events in series']);
     await pickScope('this-and-following');
-    expect(sentUpdates()).toMatchObject([{ scope: 'this-and-following', startTime: new Date(2026, 9, 10, 14, 0) }]);
+    expect(sentUpdates()).toMatchObject([
+        { scope: 'this-and-following', startTime: new Date(2026, 9, 10, 14, 0), timezone: 'Europe/Amsterdam' },
+    ]);
     expect(sentUpdates()[0]).not.toHaveProperty('rrule');
 });
 

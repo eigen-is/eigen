@@ -100,13 +100,12 @@ test('Description is named by its label and shows its placeholder', async () => 
             pending: false,
             onCancel: () => {},
             onChangedChange: () => {},
-            placeholderDescription: 'Add details',
         }),
     );
     const editor = document.querySelector('[contenteditable="true"]');
     const label = document.getElementById(editor?.getAttribute('aria-labelledby') ?? '');
     expect(label?.textContent).toBe('Description');
-    expect(editor?.getAttribute('data-placeholder')).toBe('Add details');
+    expect(editor?.getAttribute('data-placeholder')).toBe('Enter description');
 });
 
 test('an assignee the host learns after the edit opened is no change, and Save leaves it alone', async () => {

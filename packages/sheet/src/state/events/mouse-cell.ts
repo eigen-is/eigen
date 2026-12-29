@@ -4,6 +4,7 @@
 // and a right click or a long press selects the cell for the context menu. The sheet overlay calls these from its DOM
 // handlers.
 
+import { detectPlatform } from '@tanstack/react-hotkeys';
 import { pressClosesMenu } from '@workspace/ui/components/menubar';
 import type { Context } from '../context';
 import { deselectFloatingObject, getCellDataValidation, placeListAnchor } from '../modules';
@@ -26,7 +27,7 @@ import {
 import type { Apply } from '../session';
 import type { GlobalCache, Selection } from '../types';
 import { toggleTickBox } from '../writers/cells';
-import { commitEdit } from '../writers/typing';
+import { commitEdit, restoreEditor, saveEdit } from '../writers/typing';
 
 // A glyph outranks the selection's drag handles, so a handle asks this before its mousedown starts a drag, outside a
 // recipe. The press then bubbles to the cell area, whose handleCellAreaMouseDown does the glyph's job.
@@ -92,7 +93,7 @@ export function handleCellAreaMouseDown(
 
     // While a cell edit is open the click belongs to the edit, so it fires no glyph. A toggle would write the cell and
     // recalculate behind the formula the user is still typing.
-    const firesGlyph = e.button !== 2 && ctx.editingCellPosition.length === 0 && !ctx.pickingRange;
+    const firesGlyph = ctx.editingCellPosition.length === 0 && !ctx.pickingRange;
     const glyph = firesGlyph ? cellGlyphAt(ctx, x, y) : undefined;
 
     if (glyph === 'checkbox') toggleTickBox(ctx, apply, row, column);
@@ -109,9 +110,6 @@ export function handleCellAreaMouseDown(
         if (top < ctx.scrollTop) request.top = top;
         if (request.left != null || request.top != null) ctx.scrollRequest = request;
     }
-
-    // A right-click inside the selection keeps it for the menu.
-    if (e.button === 2 && inSelection(ctx, row, column)) return;
 
     if (ctx.editingCellPosition.length > 0) {
         if (takesFormulaReference(ctx)) {
@@ -159,7 +157,7 @@ export function handleCellAreaDoubleClick(ctx: Context, e: MouseEvent, cellArea:
     const column = lineAt(x, ctx.visibledatacolumn)[2];
     if (getCellDataValidation(ctx, row, column)?.type === 'tickBox') return;
 
-    const active = activeCell(ctx.selections);
+    const active = activeCell(ctx);
     const { r, c } = cellAt(ctx, x, y);
     openCellEditor(ctx, active?.row ?? r, active?.column ?? c, { caret: 'end' });
 }
@@ -168,8 +166,8 @@ export function handleCellAreaDoubleClick(ctx: Context, e: MouseEvent, cellArea:
 // whole row, which a selection of whole rows or whole columns across it doesn't hold.
 function holds({ row, column, row_select, column_select }: Selection, r: number | null, c: number | null): boolean {
     return (
-        (r === null ? !row_select : r >= row[0] && r <= row[1]) &&
-        (c === null ? !column_select : c >= column[0] && c <= column[1])
+        (r === null ? column_select === true : r >= row[0] && r <= row[1]) &&
+        (c === null ? row_select === true : c >= column[0] && c <= column[1])
     );
 }
 
@@ -189,27 +187,48 @@ export type ContextMenuPoint = {
 // What a right click lands on: a cell, a row's or a column's header, or the select-all corner.
 export type SheetMenuArea = 'cell' | 'row' | 'column' | 'corner';
 
+// Whether a mouse press is one that opens a menu: the right button's, or on a Mac the left one's with Ctrl.
+export function isMenuPress({ button, ctrlKey }: { button: number; ctrlKey: boolean }): boolean {
+    return button === 2 || (button === 0 && ctrlKey && detectPlatform() === 'mac');
+}
+
+// Selects what the press lies on for the menu it opens, and saves an open text first, as a left press does. False where
+// no menu opens: a field picks a range, or the edit stays open, as its text is refused or a formula waits for its cells.
 export function handleContextMenu(
     ctx: Context,
+    apply: Apply,
     point: ContextMenuPoint,
     cellArea: HTMLDivElement,
     area: SheetMenuArea,
-) {
+): boolean {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (!sheet) return;
+    if (!sheet) return false;
     // A menu opened from the cell editor, by a key or on an open text, is for the selected cell, whatever cell lies there.
-    if (point.target instanceof Node && ctx.getRefs().cellInput.current?.contains(point.target)) return;
+    if (point.target instanceof Element && point.target.closest('.sheet-input-box')) return !ctx.pickingRange;
 
+    // Read before the text is saved, as a row that grows with it moves the cells under the pointer.
     const { x, y } = sheetPoint(ctx, point, cellArea);
     const row = lineAt(y, ctx.visibledatarow)[2];
     const column = lineAt(x, ctx.visibledatacolumn)[2];
 
+    if (ctx.editingCellPosition.length > 0) {
+        // WebKit moves the caret between the press and the menu, and a formula is read at its caret.
+        restoreEditor(ctx);
+        if (takesFormulaReference(ctx) || !saveEdit(ctx, apply)) return false;
+    }
+    deselectFloatingObject(ctx);
+    selectForMenu(ctx, point, area, row, column);
+    return !ctx.pickingRange;
+}
+
+function selectForMenu(ctx: Context, point: ContextMenuPoint, area: SheetMenuArea, row: number, column: number) {
     if (area === 'cell') {
         // A right-click inside the selection keeps it for the menu.
         if (inSelection(ctx, row, column)) return;
         const pressed = cellSelection(ctx, row, column);
-        if (!(point.metaKey || point.ctrlKey)) ctx.selections = [pressed];
-        else if (ctx.selections) ctx.selections = [...ctx.selections, pressed];
+        // On a Mac Ctrl makes a click a right click, and adds no range.
+        const adds = point.metaKey || (point.ctrlKey && detectPlatform() !== 'mac');
+        ctx.selections = adds && ctx.selections ? [...ctx.selections, pressed] : [pressed];
     } else if (area === 'row') {
         if (inSelection(ctx, row, null)) return;
         ctx.selections = [{ row: [row, row], column: [0, 0] }];

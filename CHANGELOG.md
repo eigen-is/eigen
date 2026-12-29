@@ -73,8 +73,8 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Quotes in Word files** — a heading, title, caption, code block or ticked task inside a quote in Docs is italic in the exported Word file, in the quote's gray where it has no color of its own
 - **Code in no known language** — a code block in Docs such as `npm install` keeps its text in a Word, PDF or HTML download and in Drive's preview, where it could come out empty. So could the preview of a short file such as `.gitignore`
 - **Long tables in a PDF** — in a PDF or a printout from Docs, a table's header row repeats at the top of every page
-- **Typing in Sheets** — what you type in a cell is saved when you go to another tab before pressing Enter, sort or insert rows from a menu, or when its row or column is hidden. It could be lost or land in another cell
-- **Working together in Sheets** — when someone inserts or deletes rows or columns, the cell you type in, your selection and what you copied stay on their own cells. Your text could land in another cell
+- **Typing in Sheets** — what you type in a cell is saved when you go to another tab before pressing Enter, right-click another cell, sort, paste or insert rows from a menu, or when its row or column is hidden. In a merged cell it stays in that cell, whichever way you selected it. It could be lost or land in another cell
+- **Working together in Sheets** — when someone inserts or deletes rows or columns, the cell you type in, your selection and what you copied stay on their own cells, and the cell you type in also follows when someone sorts. Your text could land in another cell
 - **The formula bar in Sheets** — text you type or paste there reaches the cell, where it could be lost in a cell with bold or colored words. Those words keep their styles
 - **Picking cells for a formula in Sheets** — drag over cells while you type in the formula bar to put their range in. A drag from the edge of the open cell picks a range too, where it moved the cell, and ⌘-click adds a second one on a Mac
 - **Opening a cell in Sheets** — pressing Enter in a cell you opened but didn't change keeps its value. A date shown as 26/09/2008 turned into text, and 12.345% shown as 12% became 12%
@@ -89,6 +89,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Keys in a Sheets filter** — once its menu closes, the arrow keys and typing work in the grid without a click. Enter and Space fold and unfold years and months, and a screen reader says whether one is open. Thanks to [Jay](https://github.com/jay23606)
 - **Unusual file names in Drive** — a quick preview of a PDF, video or sound file with # or ? in its name opens, and a file such as `say "hi".txt` keeps its quotes when you upload it
 - **People in a document after a short lost connection** — the cursors of others come back as soon as your connection does. They could stay away for up to 18 seconds
+- **Pictures that upload slowly** — in Docs, Slides and Vector, a picture stays when someone opens the document while it uploads. After a minute, their tab could remove it for everyone. One undo in Docs takes it out, where a loader stayed
 - **Wide tables in Docs** — a table wider than the page scrolls sideways with the mouse, a trackpad or a finger. Its last columns were cut off
 - **Uploading many files at once** — while someone uploads hundreds of files to Drive in one go, Eigen keeps working for everyone else. It could stand still for seconds
 - **Sharing inside a shared folder** — someone you share a file with keeps it when you stop sharing its folder, whichever you shared first. Thanks to [Tobias Sattler](https://github.com/seitsu)
@@ -107,7 +108,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Setting up single sign-on** — when an SSO sign-in is refused because the address isn't on the provider's domain, the login page says so
 - **A full or failing disk** — a file, a mail attachment or a copy that doesn't fit on the server's disk fails with an error instead of being saved cut short. Settings the disk can't read for a moment no longer fall back to the defaults. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **A drive that can't open** — the owner of the server gets a notification that names it, at most once a day, and the team's other drives stay in the sidebar. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Backups that miss a file** — a backup that can't read a file on the server fails or names what it left out, where it ended as a success without it
+- **Backups that miss a file** — a backup that can't read a file on the server fails and names the file, where it ended as a success without it. A file that is gone, or a switched-off drive that can't be read, is left out and named
 - **Restoring a server with S3 drives** — `./eigen restore` no longer puts an older version over a file that finished uploading while the restore was being prepared
 - **Version history** — every version of the last 24 hours stays, where one you saved, or one from before a restore or an import, could be gone within the hour. While you work, Eigen saves one at most every ten minutes
 - **Servers that host no mail** — Eigen no longer gives mail apps its own address as the mail server, which could keep Thunderbird from finding your real provider

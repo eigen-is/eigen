@@ -67,7 +67,7 @@ export function DataMenu() {
                     <ShieldCheck className="h-4 w-4" /> Data validation
                 </DropdownMenuItem>
             )}
-            <DropdownMenuItem onClick={() => showDialog(<SplitColumn />)}>
+            <DropdownMenuItem onClick={() => saveEditThen(setContext, () => showDialog(<SplitColumn />))}>
                 <Columns2 className="h-4 w-4" /> Split text
             </DropdownMenuItem>
         </>

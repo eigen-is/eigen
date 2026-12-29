@@ -205,7 +205,7 @@ export const collabRouter = new Elysia({
                     return false;
                 };
                 // Later checks read the session's row, not the user the socket opened with: an ACL entry outlives its
-                // user, and matches on the email.
+                // user.
                 const checkSession = async (): Promise<boolean> => checkAccess(await getSessionUser(sessionId));
                 if (!(await checkAccess(user))) return;
                 // Only a live reader holds the Home, until cleanupSession lets go. A Home that closes anyway,

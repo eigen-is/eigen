@@ -212,7 +212,6 @@ function ChatRoomView({ canWrite }: { canWrite: boolean }) {
                 multiSelect
                 onPickFromDrive={chat.addDriveAttachments}
                 onPickFromDevice={(files) => chatInputRef.current?.addFiles(files)}
-                multiple
             />
         </>
     );

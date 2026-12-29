@@ -61,8 +61,6 @@ type CardFormProps = {
     onDelete?: () => void;
     // A title above the form. A host that has its own, such as the card dialog, omits it.
     dialogTitle?: string;
-    placeholderTitle?: string;
-    placeholderDescription?: string;
     submitLabel?: string;
 };
 
@@ -81,8 +79,6 @@ export function CardForm({
     onChangedChange,
     onDelete,
     dialogTitle,
-    placeholderTitle = 'Enter title',
-    placeholderDescription = 'Enter description',
     submitLabel = 'Save',
 }: CardFormProps) {
     const me = useMyReference();
@@ -165,7 +161,7 @@ export function CardForm({
                         label="Title"
                         value={title}
                         onChange={setTitle}
-                        placeholder={placeholderTitle}
+                        placeholder="Enter title"
                         autoFocus
                         problem={problem}
                     />
@@ -182,7 +178,7 @@ export function CardForm({
                                 labelledBy={descriptionLabelId}
                                 submitOnModEnter
                                 taskList
-                                placeholder={placeholderDescription}
+                                placeholder="Enter description"
                                 containerClassName="relative flex flex-col min-h-[120px]"
                                 className="px-3 py-2"
                             />
@@ -252,7 +248,6 @@ export function CardForm({
                                         open={pickerOpen}
                                         onOpenChange={setPickerOpen}
                                         multiSelect
-                                        multiple
                                         onPickFromDrive={(paths) => setDrafts((prev) => withDrivePicks(prev, paths))}
                                         onPickFromDevice={stageFiles}
                                     />

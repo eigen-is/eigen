@@ -6,7 +6,7 @@ installHappyDom();
 const { act } = await import('react');
 const { CELL_EDITOR, EDITORS, FORMULA_BAR, mountWorkbook } = await import('../mounted-workbook');
 const { functionCallHtml, openCellEditor, selectionText } = await import('../../../state');
-const { selectTextOffsets } = await import('../../../state/modules/cursor');
+const { selectionTextOffsets, selectTextOffsets } = await import('../../../state/modules/cursor');
 
 const CELLS = '.sheet-cell-table';
 
@@ -56,6 +56,8 @@ describe.each(EDITORS)('a formula typed in the %s', (_, selector) => {
         await grid.pressCell(5, 1);
         await grid.pressCell(6, 1);
         expect(grid.text()).toBe('=B7');
+        // The next key goes on behind the reference.
+        expect(selectionTextOffsets(grid.find(selector))).toEqual({ start: 3, end: 3 });
         expect(grid.context().editingCellPosition).toEqual([4, 3]);
         expect(grid.batches).toEqual([]);
     });

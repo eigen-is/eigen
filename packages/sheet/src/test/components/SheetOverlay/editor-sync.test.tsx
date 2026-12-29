@@ -1,4 +1,5 @@
 import { afterAll, afterEach, expect, spyOn, test } from 'bun:test';
+import { SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
 import type { CellContent, Op } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import type { Hooks } from '../../../state';
@@ -347,6 +348,21 @@ test.each<[string, Op, [row: number, column: number]]>([
     expect([sheet?.value(...to), sheet?.value(to[0] + 1, to[1])]).toEqual(['mine', 'theirs']);
 });
 
+test("the editor is drawn over the row a peer's sort took its cell to, past the rows laid out", async () => {
+    const grid = await mount();
+    // The sheet opened empty, on a hundred rows.
+    const names = Array.from({ length: 200 }, (_, row): [number, number, { v: string }] => [
+        row,
+        3,
+        { v: `name ${row}` },
+    ]);
+    await grid.type(CELL_EDITOR, 'mine');
+    const order = [...names.keys()].reverse();
+    const sort: Op = { kind: 'reorder', sheet: 's1', rect: [0, 3, 199, 3], rows: true, order };
+    await grid.peers({ kind: 'input', sheet: 's1', cells: names }, sort);
+    expect(grid.find('.sheet-input-box').style.top).toBe(`${195 * SHEET_DEFAULT_ROW_HEIGHT}px`);
+});
+
 test('Delete clears the selected cell where a row a peer inserted moved it', async () => {
     const grid = await mount({ v: 'mine' });
     await grid.peers(lines(true, true, 0), { kind: 'input', sheet: 's1', cells: [[4, 3, { v: 'theirs' }]] });
@@ -364,9 +380,7 @@ test.each([
     await grid.peers(op);
     await grid.enter(CELL_EDITOR);
     expect(toastError.mock.calls).toEqual([
-        [
-            'The row or column you were typing in is gone. Copy your text, then clear it and press Enter, or press Escape.',
-        ],
+        ['The cell you were typing in is gone. Copy your text, then clear it and press Enter, or press Escape.'],
     ]);
     // A press on another cell saves the text first too, and selects nothing while it is refused.
     await grid.pressCell(7, 5);
@@ -392,11 +406,14 @@ test('a cell whose row is gone closes once its text is cleared, and types nothin
 });
 
 // F9 stands under the 8 a sum would read.
-test('a sum takes no place of a text whose row is gone', async () => {
+test.each<[string, Op]>([
+    ['whose row is gone', lines(true, false, 8)],
+    ['under a merge', { kind: 'record', sheet: 's1', type: 'merge', id: 'm', set: { rect: [7, 4, 8, 5] }, whole: 1 }],
+])('a sum takes no place of a text %s', async (_, op) => {
     const grid = await mount();
     await grid.pressCell(8, 5);
     await grid.type(CELL_EDITOR, 'mine');
-    await grid.peers(lines(true, false, 8));
+    await grid.peers(op);
     await grid.step((ctx, apply) => autosum(ctx, apply, 'sum'));
     await grid.enter(CELL_EDITOR);
     expect([grid.text(CELL_EDITOR), grid.batches]).toEqual(['mine', []]);

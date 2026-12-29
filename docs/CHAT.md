@@ -205,7 +205,7 @@ A "someone shared a file with you" email for being added to a chat has the wrong
 
 ### A team chat takes its members from the team
 
-Picking a team in the footer switches the wizard to team mode. The people rows collapse to **Everyone in <team> is a member**, the name becomes required (a topic, like a channel), and the location defaults to the team drive's `chats` folder. Instead of the member matcher, the panel lists the team's existing chats from the sidebar aggregate, and the primary button opens the first one, as in person mode. The create goes through the same rooms route with the team's `ownerId`, gated by `requireTeamAccess`. It skips the ACL step and so sends no share email, because team membership is implicit.
+Picking a team in the footer switches the wizard to team mode. The people rows collapse to **Everyone in <team> is a member**, the name becomes required (a topic, like a channel), and the location defaults to the team drive's `chats` folder. Instead of the member matcher, the panel lists the team's existing chats from the sidebar aggregate, and the primary button opens the first one, as in person mode. The create goes through the same rooms route with the team's `ownerId`, for the team's members alone (`requireSelfOrMember`): an org admin outside the team is refused, as from the team's drive and mailbox. It skips the ACL step and so sends no share email, because team membership is implicit.
 
 ### Contacts open an existing chat directly
 

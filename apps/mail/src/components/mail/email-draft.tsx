@@ -208,23 +208,15 @@ export function EmailDraft({
         const list = files instanceof FileList ? Array.from(files) : files;
         // Uploads run in parallel so small attachments don't wait on each other. The mutation hook reports each
         // error, and one failed upload still lets the others finish.
-        const results = await Promise.all(
-            list.map(async (file) => {
-                const result = await uploadMutation.mutateAsync(file).catch(() => null);
-                return result ? { file, result } : null;
-            }),
-        );
-        for (const entry of results) {
-            if (!entry) continue;
-            const { file, result } = entry;
-            const localUrl = file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined;
+        const results = await Promise.all(list.map((file) => uploadMutation.mutateAsync(file).catch(() => null)));
+        for (const result of results) {
+            if (!result) continue;
             addAttachment({
                 key: `upload-${result.tempId}`,
                 tempId: result.tempId,
                 filename: result.filename,
                 size: result.size,
                 contentType: result.contentType,
-                localUrl,
             });
         }
     });
@@ -596,7 +588,6 @@ export function EmailDraft({
                 multiSelect
                 onPickFromDrive={handleDriveAttach}
                 onPickFromDevice={(files) => void uploadFiles(files)}
-                multiple
             />
             <FileDropOverlay visible={isDragging} label="Drop files to attach" icon={Paperclip} />
             <ConfirmDialog

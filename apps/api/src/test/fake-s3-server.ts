@@ -45,7 +45,7 @@ export class FakeS3Server {
     public readonly copies: [string, string][] = [];
     // The keys of every DeleteObjects request that reached the server, one array per request.
     public readonly batchDeletes: string[][] = [];
-    // How many of a key's next HEADs, GETs, copies out of it and DeleteObjects naming it answer 503 SlowDown, as
+    // How many of a key's next HEADs, GETs, DELETEs, copies out of it and DeleteObjects naming it answer 503 SlowDown, as
     // Hetzner sheds load.
     public readonly slowDowns = new Map<string, number>();
     // Held requests whose client closed the connection itself.
@@ -192,7 +192,7 @@ export class FakeS3Server {
         if (method === 'HEAD') this.heads.set(key, (this.heads.get(key) ?? 0) + 1);
         if (method === 'DELETE') this.deletes.set(key, (this.deletes.get(key) ?? 0) + 1);
         const slowDowns = this.slowDowns.get(key) ?? 0;
-        if (slowDowns > 0 && (method === 'GET' || method === 'HEAD')) {
+        if (slowDowns > 0) {
             this.slowDowns.set(key, slowDowns - 1);
             reply(socket, method, '503 Slow Down', 'SlowDown');
             return;

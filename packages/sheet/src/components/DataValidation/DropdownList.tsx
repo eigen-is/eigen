@@ -18,7 +18,7 @@ import { typeCell } from '../../state/writers/typing';
 
 // The list the focus cell's rule offers, with the items the cell holds, or null without a rule there.
 function listAt(ctx: Pick<Context, 'book' | 'currentSheetId' | 'selections'>) {
-    const cell = activeCell(ctx.selections);
+    const cell = activeCell(ctx);
     const rule = cell && getCellDataValidation(ctx, cell.row, cell.column);
     if (!rule) return null;
     const { row, column } = cell;

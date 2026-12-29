@@ -360,8 +360,8 @@ function addColor(colors: Map<string, FilterColor>, shown: string, row: number, 
     }
 }
 
-// A color as six-digit hex, so one color written as rgb(), #rgb or #rrggbb lists once.
+// A color as six-digit hex in small letters, so one color written as rgb(), #rgb or #RRGGBB lists once.
 function toHexColor(color: string) {
-    const hex = rgbToHex(color);
+    const hex = rgbToHex(color).toLowerCase();
     return hex.length === 4 ? hex[0] + hex[1].repeat(2) + hex[2].repeat(2) + hex[3].repeat(2) : hex;
 }

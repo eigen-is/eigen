@@ -2,6 +2,7 @@
 // the page builds it, on a Y.Doc of the test's, with uploads that do nothing. Import after happy-dom is installed: the
 // editor loads with this file.
 
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { Editor } from '@tiptap/react';
 import * as Y from 'yjs';
 import { docEditorOptions } from '../../components/docs/doc-editor';
@@ -11,10 +12,10 @@ type Options = Parameters<typeof docEditorOptions>[0];
 export const NO_MEDIA: ReturnType<Options['media']> = {
     mediaFolderId: 'media',
     resolveMediaPath: () => undefined,
-    uploadImage: async () => {},
+    uploadImage: () => {},
     uploadSvg: async () => {},
     insertFromDrive: async () => {},
-    replaceImage: async () => {},
+    replaceImage: () => {},
     replaceFromDrive: async () => {},
     pastedMediaName: () => '',
 };
@@ -58,6 +59,15 @@ export function linkedDocs(deliver = (to: Y.Doc, update: Uint8Array) => Y.applyU
         Y.applyUpdate(mine, fromTheirs, 'peer');
     };
     return { mine, theirs, apart };
+}
+
+// The media names of the figures in a node, such as the whole doc, in order.
+export function figureNames(node: ProseMirrorNode): unknown[] {
+    const names: unknown[] = [];
+    node.descendants((child) => {
+        if (child.type.name === 'figure') names.push(child.attrs.mediaName);
+    });
+    return names;
 }
 
 // For afterEach: every editor the test mounted.

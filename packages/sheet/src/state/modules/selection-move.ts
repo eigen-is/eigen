@@ -8,7 +8,7 @@ import type { Sheet } from '../../engine/book/handle';
 import type { Context } from '../context';
 import type { Axis } from '../types';
 import { reachView } from '../view';
-import { grownOverMerges, mergeBorder } from './cell';
+import { grownOverMerges, mergeBorder, mergeOrCell } from './cell';
 import { freezeOf } from './freeze';
 import { lineEdges } from './location';
 import { cellSelection, extendSelection, replaceLast, reshaped } from './selection';
@@ -41,7 +41,7 @@ export function moveHighlightCell(ctx: Context, direction: 'down' | 'right', ste
     else column = lineOnScreen(sheet, 'column', column + steps, steps);
     reachView(ctx, row, column);
 
-    const [top, left, bottom, right] = sheet.merge(row, column) ?? [row, column, row, column];
+    const [top, left, bottom, right] = mergeOrCell(sheet, row, column);
     replaceLast(ctx, {
         ...reshaped(last, [top, bottom], [left, right]),
         row_focus: top,

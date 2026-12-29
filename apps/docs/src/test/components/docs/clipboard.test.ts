@@ -30,11 +30,11 @@ const text = (t: string, ...marks: object[]) => ({ type: 'text', text: t, ...(ma
 const figure = (mediaName: string) => ({ type: 'figure', attrs: { mediaName, width: 200 } });
 
 // A docs editor holding `content`, all of it selected, whose copy and cut write the clipboard as the editor's do.
-// Every image but a pending upload resolves.
+// Every image but one still uploading resolves.
 function source(content: object[]) {
     const write = (view: EditorView, event: ClipboardEvent) =>
         writeDocsClipboard(view, event, (name) =>
-            name.startsWith('pending:') ? undefined : drivePath({ name, mimeType: 'image/png' }),
+            name === 'uploading.png' ? undefined : drivePath({ name, mimeType: 'image/png' }),
         );
     const editor = new Editor({
         extensions: getDocExtensions(),
@@ -222,7 +222,7 @@ test.each([
 test('a figure that does not resolve is left out', () => {
     const clipboard = copy([
         paragraph(text('One')),
-        paragraph(figure('pending:upload')),
+        paragraph(figure('uploading.png')),
         paragraph(text('Two'), figure('chart.png')),
     ]);
     expect(blocks(paste(clipboard))).toEqual([['One'], [], ['Two', 'chart.png']]);

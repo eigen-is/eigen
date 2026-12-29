@@ -44,8 +44,8 @@ export type BackupManifest = {
     }[];
     // Every file under the folder except manifest.json itself, relative to the folder root.
     entries: BackupEntry[];
-    // What the home lacks that its live drives list: rows that do not reach a drive's root, left out, and files whose
-    // object is gone, kept without bytes. The archive restores, and is not complete (isCompleteArchive).
+    // What the home lacks that its drives list: rows that do not reach a drive's root, left out, files whose object is
+    // gone, kept without bytes, and a switched-off drive nobody could read. The archive restores, and is not complete (isCompleteArchive).
     warnings?: string[];
 };
 

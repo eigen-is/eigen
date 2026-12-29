@@ -5,7 +5,7 @@
 import type React from 'react';
 import { useWorkbook } from '../../context';
 import type { Freeze, OverlayRegionSpec } from '../../state';
-import { overlayRegionForCell } from '../../state';
+import { activeCell, overlayRegionForCell } from '../../state';
 import { OverlayRegion } from './OverlayRegion';
 
 type Props = {
@@ -18,8 +18,8 @@ type Props = {
 
 export function FocusRegion({ regions, freeze, popup = false, children }: Props) {
     const region = useWorkbook((c) => {
-        const focus = c.selections?.at(-1);
-        return overlayRegionForCell(regions, freeze, focus?.row_focus ?? 0, focus?.column_focus ?? 0);
+        const cell = activeCell(c);
+        return overlayRegionForCell(regions, freeze, cell?.row ?? 0, cell?.column ?? 0);
     });
     if (!popup) return <OverlayRegion {...region}>{children}</OverlayRegion>;
     return (

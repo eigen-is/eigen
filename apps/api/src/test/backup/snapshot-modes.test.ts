@@ -9,10 +9,11 @@ import { teamOwnerId } from '@workspace/lib/types/owner';
 import { parseBackupManifest } from '@workspace/lib/validation';
 import { MAILDIR_ROOT } from '../../lib/backup/archive-layout';
 import * as captureModule from '../../lib/backup/capture';
+import { describeError } from '../../lib/backup/errors';
 import { archiveHomePath, archiveMountPath } from '../../lib/backup/paths';
 import { snapshotHome } from '../../lib/backup/snapshot-home';
 import { verifyFolder } from '../../lib/backup/verify';
-import { getAvatarsDir } from '../../lib/config/paths';
+import { getAvatarsDir, PATHS } from '../../lib/config/paths';
 import { getPublicConfig } from '../../lib/config/server-config';
 import type { Home } from '../../lib/home';
 import { evictHome, getHome, getTeamHome } from '../../lib/home/get-home';
@@ -250,13 +251,33 @@ describe('Backup capture modes', () => {
 
     // An archive that says nothing of what it lacks would pass as a complete one.
     testUnlessRoot.each([
-        ['staging/ of an s3 mount', () => s3Mount.stagingDir, 'EACCES'],
-        ['avatar', () => join(getAvatarsDir(), avatarFileName(user.id)), 'Storage unavailable'],
-    ])('the %s that is there and cannot be read fails the capture', async (_what, unreadable, message) => {
-        await writeAvatar(user.id, Buffer.from(TEST_PNG_BYTES));
-        await whileUnreadable(unreadable(), 'folder', async () => {
-            expect((await rejectionOf(snapshotInto(home, 'full'))).message).toContain(message);
+        ['staging/ of an s3 mount', () => s3Mount.stagingDir],
+        ['avatar', () => join(getAvatarsDir(), avatarFileName(user.id))],
+    ])(
+        'the %s that is there and cannot be read fails the capture, and the admin reads which',
+        async (_what, unreadable) => {
+            await writeAvatar(user.id, Buffer.from(TEST_PNG_BYTES));
+            const refused = unreadable();
+            await whileUnreadable(refused, 'folder', async () => {
+                const read = describeError(await rejectionOf(snapshotInto(home, 'full')));
+                expect(read).toContain('EACCES');
+                expect(read).toContain(refused);
+            });
+        },
+    );
+
+    // A home opens its own databases as it boots, and an open one stays readable on Linux, so this one is of a kind that
+    // a team's home never opens.
+    testUnlessRoot('a home database that is there and cannot be read fails the capture', async () => {
+        const ownerId = teamOwnerId(await createTeam(await getTestContext(), getPublicConfig().orgId, 'Modes Locked'));
+        const teamHome = await getTeamHome(ownerId);
+        const database = join(teamHome.homeDir, PATHS.CONTACTS.DB);
+        await Bun.write(database, 'cards');
+        await whileUnreadable(database, 'folder', async () => {
+            expect((await rejectionOf(snapshotInto(teamHome, 'full'))).message).toContain('unable to open');
         });
+        rmSync(database);
+        await evictHome(ownerId);
     });
 
     // A mail client's first look moves a message from new/ to cur/, and a flag change renames it inside cur/. In a

@@ -4,10 +4,10 @@
 
 import { newChartSpecParts } from '@workspace/lib/charts';
 import { clipboardTextItemHasContent, needsReUpload, readClipboardBox } from '@workspace/lib/clipboard';
-import { pendingMediaName } from '@workspace/lib/drive';
 import { textToParagraphHtml } from '@workspace/lib/html';
 import { sanitizeToLightEditorHtml } from '@workspace/lib/html-dom';
 import type { EigenClipboardImageItem, EigenClipboardItem } from '@workspace/lib/types/clipboard';
+import { newMediaName } from '@workspace/lib/validation';
 import type { NewVectorElement, Point, StyleDefaults, TextAlign, VectorElement } from '@workspace/lib/vector';
 import { canvasPtToPx, IMAGE_CASCADE_OFFSET, readClipboardTypography, textBoxDefaults } from '@workspace/lib/vector';
 import type { VectorTextFont } from '../text-measure';
@@ -19,8 +19,8 @@ export type PastePlan = {
     // The id each partial had when it was copied, by the partial's index, for remapPastedArrows.
     cloneIds: Map<number, string>;
     arrowRemaps: PastedArrow[];
-    // Images whose bytes live in another container, by the partial's index, with the typed item that can fetch them.
-    crossMount: { index: number; item: EigenClipboardImageItem }[];
+    // Images whose bytes live in another container: the name each is stored under here, and the item that can fetch it.
+    crossMount: { mediaName: string; item: EigenClipboardImageItem }[];
     // Text boxes sized by a measure of their text as the paste landed. Each keeps the text, its font and the width it
     // was given, so the hook can measure it again once the slices of that text load.
     measuredText: { index: number; text: string; font: Required<VectorTextFont>; width: number }[];
@@ -48,9 +48,9 @@ export function planElementsPaste(
             if (!item) continue;
             // An image from another media/ folder, or naming none, is uploaded again here; a failed upload drops it.
             if (needsReUpload(item.sourceParentId, mediaFolderId)) {
-                // Optimistic add under a pending name; the hook swaps the real one in once it lands.
-                partial.mediaName = pendingMediaName();
-                plan.crossMount.push({ index: plan.partials.length, item });
+                const mediaName = newMediaName(item.mediaName);
+                partial.mediaName = mediaName;
+                plan.crossMount.push({ mediaName, item });
             }
         }
         if (el.type === 'arrow') {
@@ -90,23 +90,22 @@ export function planForeignPaste(
             // the image is dropped rather than pasted broken (insertImageFiles bails the same way).
             if (!mediaFolderId) continue;
             const { width, height } = box;
-            const index = plan.partials.length;
             const crossMount = needsReUpload(item.sourceParentId, mediaFolderId);
+            const mediaName = crossMount ? newMediaName(item.mediaName) : item.mediaName;
             plan.partials.push({
                 type: 'image',
                 ...placeAt(width, height),
                 width,
                 height,
                 angle,
-                // Added at once under a pending name. The hook swaps the real name in once the upload lands.
-                mediaName: crossMount ? pendingMediaName() : item.mediaName,
+                mediaName,
                 // The item's box is what shows, stretched or cropped, so the picture fills it.
                 objectFit: 'fill',
                 ...(item.crop && { crop: item.crop }),
                 ...(item.flipH && { flipH: true }),
                 ...(item.flipV && { flipV: true }),
             });
-            if (crossMount) plan.crossMount.push({ index, item });
+            if (crossMount) plan.crossMount.push({ mediaName, item });
             continue;
         }
         // A chart keeps its parts as they came, its font included, and its look as the element's own fields.

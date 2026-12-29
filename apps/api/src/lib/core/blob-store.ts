@@ -3,9 +3,8 @@
 // the precondition check, the sync generation, a store's size for a Home nobody booted, and the results a PUT or a
 // DELETE answers with.
 
-import { Database } from 'bun:sqlite';
-import * as fs from 'node:fs';
 import { matchesIfMatch, matchesIfNoneMatch } from './http';
+import { sizeUnopenedDatabase } from './managed-database';
 import { isSafePathSegment } from './path-utils';
 
 // macOS clients send the same name in NFD form in a URL, so one resource would otherwise answer under two spellings.
@@ -25,22 +24,19 @@ export function newSyncGen(): number {
 }
 
 // Sizes one domain's blobs without booting the Home: the admin usage view sizes every home at once, and a boot
-// apiece is seconds each. Read-write, because a read-only open of a WAL database nobody holds open fails outright.
+// apiece is seconds each.
 export function readBlobTableSize(dbPath: string, table: string, column: string): number {
-    if (!fs.existsSync(dbPath)) return 0;
-    const db = new Database(dbPath, { readwrite: true, create: false });
-    try {
-        db.run('PRAGMA busy_timeout = 5000;');
-        const [row] = db
-            .query<{ total: number }, []>(`SELECT COALESCE(SUM(length(${column})), 0) AS total FROM ${table}`)
-            .all();
-        return row.total;
-    } catch {
-        // A database this build does not recognise is sized by the build that does: the column may not exist yet.
-        return 0;
-    } finally {
-        db.close();
-    }
+    return sizeUnopenedDatabase(dbPath, (db) => {
+        try {
+            const [row] = db
+                .query<{ total: number }, []>(`SELECT COALESCE(SUM(length(${column})), 0) AS total FROM ${table}`)
+                .all();
+            return row.total;
+        } catch {
+            // A database this build does not recognize is sized by the build that does: the column may not exist yet.
+            return 0;
+        }
+    });
 }
 
 // The two conditional headers both DAV write paths evaluate.

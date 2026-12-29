@@ -6,7 +6,7 @@
 import { sortedIndex } from 'es-toolkit/compat';
 import type { Context, GridView } from '../context';
 import type { CellRect } from '../types';
-import { mergeBorder } from './cell';
+import { mergeBorder, mergeOrCell } from './cell';
 import type { OverlayRegionSpec } from './freeze';
 import { freezeOf } from './freeze';
 
@@ -88,6 +88,6 @@ export function getCellRowColumn(ctx: Context, e: MouseEvent, cellArea: HTMLDivE
 export function cellAt(ctx: GridView, x: number, y: number): { r: number; c: number } {
     const row = lineAt(y, ctx.visibledatarow)[2];
     const column = lineAt(x, ctx.visibledatacolumn)[2];
-    const [r, c] = ctx.book.sheet(ctx.currentSheetId)?.merge(row, column) ?? [row, column];
+    const [r, c] = mergeOrCell(ctx.book.sheet(ctx.currentSheetId), row, column);
     return { r, c };
 }

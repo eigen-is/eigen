@@ -15,7 +15,7 @@ import type { SheetSpec } from '../../book';
 import { reader, workbookOf } from '../../book';
 import { DrawnCases, seedChunks } from '../../seeds';
 import { listRule } from '../../state/factories/validations';
-import { below, linesOp, randomOf } from './book-fixtures';
+import { below, linesOp, moveOp, randomOf } from './book-fixtures';
 import { bytes } from './bytes';
 import { scaleRule } from './records-fixtures';
 
@@ -226,7 +226,7 @@ describe('entries the log gained', () => {
     });
 });
 
-describe('the lines that moved under the tab', () => {
+describe('the cells that moved under the tab', () => {
     const above = linesOp(true, true, 0, 1);
     const lower = linesOp(true, true, 5, 1);
     const lastRow = typed([GRID_ROWS - 1, 0], 'last');
@@ -234,14 +234,14 @@ describe('the lines that moved under the tab', () => {
     test('a batch on top and a press name their line edits in order and whose they are, and a refused one names none', () => {
         const tab = tabOf(spec);
         const landed = [above, lower];
-        expect(tab.end(false, above, typed([9, 9], 1), lower)?.lines).toEqual({ takenBack: [], landed, own: false });
-        expect(tab.end(false, typed([9, 9], 2))?.lines).toBeUndefined();
-        expect(tab.end(true, above)?.lines).toEqual({ takenBack: [], landed: [above], own: true });
+        expect(tab.end(false, above, typed([9, 9], 1), lower)?.moved).toEqual({ takenBack: [], landed, own: false });
+        expect(tab.end(false, typed([9, 9], 2))?.moved).toBeUndefined();
+        expect(tab.end(true, above)?.moved).toEqual({ takenBack: [], landed: [above], own: true });
         const back = linesOp(true, false, 0, 1);
-        expect(tab.press().lines).toEqual({ takenBack: [], landed: [back], own: true });
-        expect(tab.press(true).lines).toMatchObject({ takenBack: [], landed: [above], own: true });
+        expect(tab.press().moved).toEqual({ takenBack: [], landed: [back], own: true });
+        expect(tab.press(true).moved).toMatchObject({ takenBack: [], landed: [above], own: true });
         tab.end(true, typed([9, 9], 3));
-        expect(tab.press().lines).toBeUndefined();
+        expect(tab.press().moved).toBeUndefined();
         tab.end(false, lastRow);
         // The book refuses an insert that would push the last row's value off the grid.
         expect(tab.end(false, above)).toEqual({ wrote: [above] });
@@ -253,15 +253,26 @@ describe('the lines that moved under the tab', () => {
         const theirs = linesOp(true, false, 7, 2);
         tab.end(true, above, columns);
         tab.end(false, lower);
-        const lines = tab.take(0, false, textOf(theirs))?.lines;
-        expect(lines).toEqual({
+        const moved = tab.take(0, false, textOf(theirs))?.moved;
+        expect(moved).toEqual({
             takenBack: [lower, columns, above],
             landed: [theirs, above, columns, lower],
             own: false,
         });
         // One object in both lists, by which an address on a line that lands again finds it.
-        expect(lines?.takenBack.map((op) => lines.landed.indexOf(op))).toEqual([3, 2, 1]);
+        expect(moved?.takenBack.map((op) => moved.landed.indexOf(op))).toEqual([3, 2, 1]);
         tab.same();
+    });
+
+    test('a sort and a cut-paste are named as a line edit is, a sort the worker built and its undo too', () => {
+        const tab = tabOf(spec);
+        const sort: Op = { kind: 'reorder', sheet: 'S', rect: [0, 0, 2, 0], rows: true, order: [1, 2, 0] };
+        const move = moveOp([0, 0, 0, 0], 4, 1);
+        const landed = [sort, move];
+        expect(tab.end(false, ...landed)?.moved).toEqual({ takenBack: [], landed, own: false });
+        expect(tab.log.derive([sort], 45_000, 1).moved).toEqual({ takenBack: [], landed: [sort], own: true });
+        const back = { ...sort, order: [2, 0, 1] };
+        expect(tab.log.press(false, 45_000, 1).moved).toEqual({ takenBack: [], landed: [back], own: true });
     });
 
     test('a replay that refuses an edit it took back lands no line for it', () => {
@@ -269,7 +280,7 @@ describe('the lines that moved under the tab', () => {
         tab.end(true, above);
         const late = tab.take(0, false, textOf(lastRow));
         expect(late?.notice).toBe('edit-lost');
-        expect(late?.lines).toEqual({ takenBack: [above], landed: [], own: false });
+        expect(late?.moved).toEqual({ takenBack: [above], landed: [], own: false });
         tab.same();
     });
 });

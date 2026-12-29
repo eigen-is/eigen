@@ -25,6 +25,7 @@ import {
     handleOverlayMouseMove,
     handleOverlayMouseUp,
     hasComment,
+    isMenuPress,
     notePress,
     reachView,
     restoreEditorSelection,
@@ -72,6 +73,14 @@ export const SheetOverlay: React.FC = () => {
     } = useSheetContextMenu('corner');
     const cornerLongPress = useLongPress<null>((_item, x, y) => cornerOpenAt(x, y)).bind(null);
     const containerRef = useRef<HTMLDivElement>(null);
+    // An open edit keeps the focus through a right press, which may leave it open.
+    const keepEditorFocus = useCallback(
+        (event: React.MouseEvent) => {
+            if (isMenuPress(event) && getContext().editingCellPosition.length > 0) event.preventDefault();
+        },
+        [getContext],
+    );
+
     const cellAreaMouseDown = useCallback(
         (event: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
             const { nativeEvent } = event;
@@ -79,7 +88,7 @@ export const SheetOverlay: React.FC = () => {
             // A click inside a floating UI, such as a validation dropdown, must not move the selection.
             if (event.target instanceof Element && event.target.closest('.sheet-mousedown-cancel')) return;
             if (getContext().pickingRange) event.preventDefault();
-            if (event.button !== 2) {
+            if (!isMenuPress(event)) {
                 setContext((draftCtx, apply) => {
                     // The recipe can run after the grid unmounts, and then its refs are unset.
                     const cellInput = cellInputRef.current;
@@ -301,6 +310,7 @@ export const SheetOverlay: React.FC = () => {
             tabIndex={-1}
             // Radix closes an open menu on the pointerdown, before the mousedown of the cells or a header reads this.
             onPointerDownCapture={() => notePress(globalCache)}
+            onMouseDownCapture={keepEditorFocus}
             style={{
                 width: tableContentSize[0],
                 height: tableContentSize[1],
