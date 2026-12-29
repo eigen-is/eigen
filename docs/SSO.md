@@ -211,6 +211,10 @@ A DELETE keeps the account, because one wrong click at the login system would ot
 
 The lists are empty, so the key can't be used to read who is on the server. authentik asks for them only to find people it has no id for yet, and a POST gives it that too. The group list must answer all the same, or authentik retries its whole sync.
 
+Pocket ID asks for the list of people at every sync, and sends a DELETE only for someone in it whom it doesn't know. So someone deleted there, or taken out of the client's groups, stays active here. Someone disabled there while still in the groups is deactivated, because Pocket ID POSTs people Eigen doesn't list, a disabled one with `active: false`. It leaves out those who must still verify their address. The help article therefore says to disable first, check in Admin and then delete. This is read in Pocket ID's code (3.5.0), not run.
+
+Accepted: a leaver who is only deleted at Pocket ID keeps their account until an admin deactivates it. A list of ids would end that for people who signed in by SSO, but each id leads to a name and an address through `GET /Users/:id`. It would also let a routine change deactivate everyone who signs in by SSO at once, such as a move to a new login system or a changed setting there, and only an admin could bring them back, one by one. Reopen if Pocket ID remembers whom it sent and sends the DELETE itself, or if leavers stay active this way.
+
 Accepted: one key covers every proven domain. With two login systems, the one that holds the key can deactivate the other's members. Reopen with a key per provider when a server has two.
 
 Accepted: the API's limit of 1000 requests a minute per IP address holds for SCIM too, so in a first sync of more than about a thousand people the rest wait for the next one. Reopen if a team that size asks.
@@ -271,7 +275,7 @@ Accepted: a few rarer cases also reach the wrong account. Reopen if a team repor
 - A new address in a PATCH, which is how Entra ID sends it, is ignored, because the 404 is proven for authentik alone.
 - A sign-in, or a removal at the login system, that crosses the address change by a moment can leave one of the two accounts active.
 
-Accepted: an account an admin deletes in Eigen comes back empty at the login system's next change to that person. The help article says to take the person out of the application first. Reopen if a team deletes accounts it still provisions.
+Accepted: an account an admin deletes in Eigen comes back empty the next time the login system sends that person. The help article says to take the person out of the application first. Reopen if a team deletes accounts it still provisions.
 
 ## A scratch install with authentik tests the whole sign-in and SCIM
 

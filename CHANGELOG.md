@@ -24,7 +24,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Private events in Calendar** — tick **Private** in an event's form, and people who can only view the calendar see "Busy" instead of the details
 - **All files of a chat** — the **Attachments** icon at the top of a chat shows every file posted in it. Click one to go to its message, or right-click it to download it or save it to Drive
 - **Require 2FA** — the owner can require two-factor authentication under **Sign-in** in Admin's **Settings**. Everyone with an Eigen password then sets it up before going on. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **People from your login system** — with `EIGEN_SCIM_TOKEN` in `.env.production`, a login system such as authentik creates accounts for new people on your SSO domain and deactivates the ones you remove there. Only an admin can reactivate them. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **People from your login system** — with `EIGEN_SCIM_TOKEN` in `.env.production`, a login system such as authentik creates accounts for new people on your SSO domain and deactivates the ones you disable there. Only an admin can reactivate them. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Server metrics for Prometheus** — with `EIGEN_METRICS_TOKEN` in `.env.production`, a monitor reads the version, backups, disk, accounts and failed sign-ins from `/eigen/metrics`. Thanks to [Tobias Sattler](https://github.com/seitsu)
 
 ### Changed

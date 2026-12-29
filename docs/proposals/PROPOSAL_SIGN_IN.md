@@ -1,6 +1,6 @@
 # Proposal: who gets into Eigen, and how SSO, guests and passwords fit together
 
-**Status:** step 2 is built but for question 6. Steps 1 and 3 are features, have no yes from the owner, and wait. How it works today: [SSO.md](../SSO.md), [IDENTITY.md](../IDENTITY.md), [GUEST-ACCESS.md](../GUEST-ACCESS.md). It answers most of [#81](https://github.com/eigen-is/eigen/issues/81).
+**Status:** step 2 is built. Steps 1 and 3 are features, have no yes from the owner, and wait. How it works today: [SSO.md](../SSO.md), [IDENTITY.md](../IDENTITY.md), [GUEST-ACCESS.md](../GUEST-ACCESS.md). It answers most of [#81](https://github.com/eigen-is/eigen/issues/81).
 
 Three designs were made apart from each other, merged, attacked and doubted. This is what survived.
 
@@ -38,7 +38,7 @@ No step should need a package or a database change. Together they make Eigen mor
 - A former guest is refused until an admin deletes the guest account.
 - Deleting the login system deletes its logins, and adding it again finds every address taken. Until step 3 those people need a password from an admin, and the delete dialog must say so.
 
-**2. SCIM and SSO know the same person** (built). SCIM looks a person up by the login their SSO sign-in made, so the login table that exists is enough ([SSO.md](../SSO.md#scim-finds-a-person-by-their-sub-and-else-by-address)). The first plan had SCIM write that login too, on the accounts it makes. It doesn't: where the two ids differ, as with Entra ID, everyone SCIM made would be refused at their first sign-in, and all it saves is the unused account an early address change leaves behind. Someone deleted at Pocket ID still stays active in Eigen (read in both sources, not run), which is question 6.
+**2. SCIM and SSO know the same person** (built). SCIM looks a person up by the login their SSO sign-in made, so the login table that exists is enough ([SSO.md](../SSO.md#scim-finds-a-person-by-their-sub-and-else-by-address)). The first plan had SCIM write that login too, on the accounts it makes. It doesn't: where the two ids differ, as with Entra ID, everyone SCIM made would be refused at their first sign-in, and all it saves is the unused account an early address change leaves behind. Someone deleted at Pocket ID stays active in Eigen unless a sync passed on that they were disabled first (read in both sources, not run), and that stays so: question 6.
 
 **3. Connect instead of "Allow SSO"** (M). The password, typed at that moment, plus a sign-in at the login system. Then the DNS record, member domains, the delete of all guests on a domain, Allow SSO for people with a password, and the password at a promotion go: an estimated 230 lines in and 490 out. The library part was tried and works. What it can't do without:
 
@@ -61,7 +61,7 @@ Step 3 also ends the roadmap's row "The owner adds a member domain by hand", as 
 4. **Should a guest who becomes a member keep their shares?** Eigen would have to change shares in other people's homes, about 200 lines. *Advice: not until a second server asks.*
 5. **Should the login system decide who is owner or admin?** #81 asks for it. A mistake there gives away the server. *Advice: no; Connect gives them SSO on the owner account.*
 
-6. **May the SCIM key read who is on the server?** Pocket ID deletes the people it finds in `GET /scim/v2/Users` and no longer knows, so with an empty list it can't switch off someone it deleted. For the same reason the list may hold only its own people. *Advice: yes, but only who signed in by SSO, by id and without name or address, and only on a server with one login system. That needs nothing stored, about 25 lines. Members who never signed in by SSO stay off the list, so someone deleted there who still has an Eigen password stays active.*
+6. **May the SCIM key read who is on the server?** Settled: no, the list stays empty. The help article says how to remove someone at Pocket ID, and [SSO.md](../SSO.md#a-login-system-deactivates-the-people-it-removes-over-scim) says why.
 
 ## Not checked
 
