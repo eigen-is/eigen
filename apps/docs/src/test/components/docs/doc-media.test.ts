@@ -18,6 +18,7 @@ const { handleDriveSSEvent, MediaResolverProvider } = await import('@workspace/l
 const { DRIVE_MIME_DOC } = await import('@workspace/lib/types/drive');
 const { SSEventType } = await import('@workspace/lib/types/sse');
 const { newMediaName } = await import('@workspace/lib/validation');
+const { eigenMediaHref } = await import('@workspace/lib/vector');
 const { drivePath } = await import('@workspace/ui/test/drive-path');
 const { renderInDocument } = await import('@workspace/ui/test/render-in-document');
 const { useDocEditor } = await import('../../../components/docs/doc-editor');
@@ -183,6 +184,24 @@ test('a picture that landed before the doc told of it takes one look, and no mor
     expect(uploads.listing.asked).toBe(asked);
 });
 
+test('a tab whose first look at the media folder failed draws the picture once a look succeeds', async () => {
+    jest.useFakeTimers();
+    uploads.listing.fails = true;
+    const visitor = await openTab(linkedDocs().theirs);
+    const name = newMediaName('photo.png');
+    uploads.stored.push({ ...path, id: 'first', name, parentId: 'media', mimeType: 'image/png' });
+    await act(
+        async () => void visitor.editor.commands.insertContentAt(0, { type: 'figure', attrs: { mediaName: name } }),
+    );
+    // Every look asks twice, a second apart.
+    for (let second = 0; second < 5; second++) await pass(1_000);
+    expect(visitor.drawn()).toEqual(['loader']);
+
+    uploads.listing.fails = false;
+    await pass(3_000);
+    expect(visitor.drawn()).toEqual([expect.stringContaining('/preview')]);
+});
+
 test('a picture whose tab closed during the upload stays in every tab, unwritten, is missing after an hour, and then no tab asks for it', async () => {
     jest.useFakeTimers();
     const { mine, theirs } = linkedDocs();
@@ -200,6 +219,10 @@ test('a picture whose tab closed during the upload stays in every tab, unwritten
 
     await pass(61_000);
     expectUntouched();
+    // After its first minute the two other tabs ask once in half a minute, not every three seconds.
+    const { asked: askedBefore } = uploads.listing;
+    for (let second = 0; second < 15; second += 3) await pass(3_000);
+    expect(uploads.listing.asked - askedBefore).toBeLessThanOrEqual(2);
     await pass(58 * 60_000);
     expect([colleague, halfway].map((tab) => tab.drawn())).toEqual([['loader'], ['loader']]);
     await pass(60_000);
@@ -236,9 +259,11 @@ test('a failed upload takes the picture and its copies, one in a header too, out
 
 type Tab = Awaited<ReturnType<typeof openTab>>;
 
-function pastePicture({ editor }: Tab) {
+const ELSEWHERE = { sourcePathId: 'p', sourceParentId: 'elsewhere', sourceOwnerId: 'o', sourceMountId: 'm' };
+
+function pastePicture({ editor }: Tab, sourceParentId = ELSEWHERE.sourceParentId) {
     const event = new ClipboardEvent('paste', { clipboardData: new DataTransfer(), bubbles: true });
-    const source = { sourcePathId: 'p', sourceParentId: 'elsewhere', sourceOwnerId: 'o', sourceMountId: 'm' };
+    const source = { ...ELSEWHERE, sourceParentId };
     writeEigenClipboard(event, {
         version: 1,
         items: [{ type: 'image', mediaName: 'photo.png', ...source, width: 120, height: 40 }],
@@ -307,3 +332,46 @@ test.each<[string, 'lose' | 'fail', string[]]>([
         expect(tabs.map((tab) => tab.drawn())).toEqual([after, after]);
     },
 );
+
+test('a picture whose upload failed stays when no listing can be read for an hour, and then its tab asks no more', async () => {
+    jest.useFakeTimers();
+    const { editor, media } = await openTab(linkedDocs().mine);
+    await pass(0);
+    uploads.listing.fails = true;
+    await act(async () => media.uploadImage(() => editor, picture));
+    const names = figureNames(editor.state.doc);
+    await act(async () => uploads.fail());
+    // The first look and the last, which each ask twice, a second apart.
+    for (const wait of [1_000, 60 * 60_000, 1_000, 1_000]) await pass(wait);
+    const { asked } = uploads.listing;
+    for (let look = 0; look < 3; look++) await pass(60_000);
+    expect(uploads.listing.asked).toBe(asked);
+    expect(names).toHaveLength(1);
+    expect(figureNames(editor.state.doc)).toEqual(names);
+});
+
+test('a picture copied and pasted within one doc goes in under the name it has there', async () => {
+    const tab = await openTab(linkedDocs().mine);
+    await act(async () => pastePicture(tab, 'media'));
+    expect(figureNames(tab.editor.state.doc)).toEqual(['photo.png']);
+});
+
+test('a file that is no picture puts nothing in the doc', async () => {
+    const { editor, media } = await openTab(linkedDocs().mine);
+    await act(async () => media.uploadImage(() => editor, new File(['%PDF'], 'plan.pdf', { type: 'application/pdf' })));
+    expect(figureNames(editor.state.doc)).toEqual([]);
+});
+
+test('a pasted drawing goes in as a picture once the pictures it names are stored', async () => {
+    const { editor, media } = await openTab(linkedDocs().mine);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg"><image href="${eigenMediaHref('cat.png')}"/></svg>`;
+    const cat = { type: 'image' as const, mediaName: 'cat.png', ...ELSEWHERE, width: 120, height: 40 };
+    await act(async () => void media.uploadSvg(() => editor, { svg, items: [cat] }));
+    expect(figureNames(editor.state.doc)).toEqual([]);
+    await waitUntil(() => {
+        uploads.land();
+        return figureNames(editor.state.doc).length > 0;
+    }, 'the drawing');
+    expect(uploads.stored.map((file) => file.name)).toContain('cat.png');
+    expect(figureNames(editor.state.doc)).toEqual([expect.stringMatching(/~.+\.svg$/)]);
+});

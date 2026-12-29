@@ -866,6 +866,27 @@ test.each([
     });
 });
 
+test('Replace image from Drive replaces nothing when another image is selected before the copy is there', async () => {
+    const copied = Promise.withResolvers<void>();
+    uploads.answerFetch(async () => {
+        await copied.promise;
+        return Response.json({ copies: [{ ...path, name: 'logo-9.png' }], failed: [] });
+    });
+    const { editor, media } = await renderBody();
+    const figures = [old, { mediaName: 'other.png' }].map((attrs) => ({ type: 'figure', attrs }));
+    await act(async () => {
+        editor.commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content: figures }] });
+        editor.commands.setNodeSelection(1);
+    });
+    const replaced = media.replaceFromDrive(() => editor, [drivePath({ name: 'logo.png', mimeType: 'image/png' })]);
+    await act(async () => {
+        editor.commands.setNodeSelection(2);
+        copied.resolve();
+        await replaced;
+    });
+    expect(figureNames(editor.state.doc)).toEqual(['old.png', 'other.png']);
+});
+
 // A paragraph of "ab", the old picture and "cd", with the picture selected or the caret right before it.
 async function renderOldPicture(place: 'over' | 'before') {
     const rendered = await renderBody();
