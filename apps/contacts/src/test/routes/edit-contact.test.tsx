@@ -9,7 +9,9 @@ import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
-installHappyDom().happyDOM.setViewport({ width: 1440, height: 900 });
+const { happyDOM } = installHappyDom();
+const DESKTOP = { width: 1440, height: 900 };
+happyDOM.setViewport(DESKTOP);
 
 const ada: Contact = {
     id: 'c1',
@@ -99,7 +101,10 @@ function SyncButton() {
 }
 
 let unmount = async () => {};
-afterEach(() => unmount());
+afterEach(async () => {
+    await unmount();
+    happyDOM.setViewport(DESKTOP);
+});
 beforeEach(() => {
     server.contact = ada;
     server.revision = 1;
@@ -162,11 +167,14 @@ test('the page edits a contact that exists: without one it leaves for the list',
     }
 });
 
-test('a book that fails to load keeps the edit page with the reason', async () => {
+test("a book that fails to load keeps the edit page with the reason, and a phone's way back", async () => {
+    happyDOM.setViewport({ width: 390, height: 844 });
     server.broken = true;
     const page = await open();
     expect(page.pathname()).toBe('/edit/book/all');
     expect(page.text()).toContain('Could not load this contact. Service unavailable');
+    await act(async () => document.querySelector<HTMLElement>('button[aria-label="Back"]')?.click());
+    expect(page.pathname()).toBe('/book/all');
 });
 
 test('the contacts page asks once for a book that fails to load', async () => {
