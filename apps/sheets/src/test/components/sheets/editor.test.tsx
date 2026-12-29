@@ -742,6 +742,7 @@ test('a pasted image shows its upload in a chip and goes in once it settles, und
         configurable: true,
         value: async () => ({ width: 40, height: 30, close: () => {} }),
     });
+    const insert = spyOn(workbook, 'insertImages');
     try {
         const grid = await renderEditor(['/'], { mediaFolderId: 'media-1' });
         const inserted = () => calls.filter((call) => Array.isArray(call) && call[0] === 'insert images');
@@ -753,6 +754,7 @@ test('a pasted image shows its upload in a chip and goes in once it settles, und
         settleUpload({ name: 'cat-1.png' });
         await act(async () => pasted);
         expect(inserted()).toEqual([['insert images', ['cat-1.png']]]);
+        expect(insert.mock.calls[0][0]).toMatchObject([{ width: 40, height: 30 }]);
         expect(chips[0]?.told).toEqual([50, 'done']);
         const failed = grid.hooks.onPasteImageFile?.(file);
         await settle();
@@ -761,8 +763,16 @@ test('a pasted image shows its upload in a chip and goes in once it settles, und
         expect(inserted()).toHaveLength(1);
         expect(chips[1]?.told).toEqual([50, ['failed', undefined]]);
     } finally {
+        insert.mockRestore();
         Reflect.deleteProperty(globalThis, 'createImageBitmap');
     }
+});
+
+test('a dropped file that is no image is not uploaded', async () => {
+    await renderEditor(['/'], { mediaFolderId: 'media-1' });
+    await run(() => seen.drop?.([new File(['%PDF'], 'plan.pdf', { type: 'application/pdf' })]));
+    expect(uploadedAs).toBeUndefined();
+    expect(chips).toEqual([]);
 });
 
 // A grid that takes no edit when the upload settles, as while a sort waits or the document loads again.
@@ -838,7 +848,7 @@ test("the pasted images of this sheet's own media go in as one insert, and the o
     const item = (mediaName: string, sourceParentId: string): EigenClipboardImageItem => ({
         type: 'image',
         mediaName,
-        sourcePathId: 'p1',
+        sourcePathId: `of-${mediaName}`,
         sourceParentId,
         sourceOwnerId: 'owner-1',
         sourceMountId: 'm1',
@@ -855,24 +865,36 @@ test("the pasted images of this sheet's own media go in as one insert, and the o
         ]),
     );
     expect(calls).toEqual([['insert images', ['a.png', 'b.png']]]);
+    const downloads = fetchSpy.mock.calls.map(([url]) => String(url)).filter((url) => url.includes('/of-'));
+    expect(downloads).toEqual([expect.stringContaining('/of-far.png/')]);
     calls.length = 0;
     await run(() => grid.hooks.onPasteEigenImages?.([item('c.png', 'media-1')]));
     expect(calls).toEqual([['insert images', ['c.png']]]);
 });
 
 // The server numbers a taken name after its mark, and a download then keeps the mark.
-test("a picture pasted from another document is stored under the person's own name", async () => {
+test("a picture pasted from another document is stored under the person's own name, and one that fails does not go in", async () => {
     fetchSpy.mockImplementation(
         Object.assign(async () => new Response(new Blob(['png'])), { preconnect: fetch.preconnect }),
     );
     const grid = await renderEditor(['/'], { mediaFolderId: 'media-1' });
     const source = { sourcePathId: 'p1', sourceParentId: 'media-2', sourceOwnerId: 'owner-1', sourceMountId: 'm1' };
     const mediaName = newMediaName('photo.png');
-    await run(() => grid.hooks.onPasteEigenImages?.([{ type: 'image', mediaName, ...source, width: 40, height: 30 }]));
-    await waitUntil(() => uploadedAs !== undefined, 'the upload');
+    const paste = async () => {
+        uploadedAs = undefined;
+        const item: EigenClipboardImageItem = { type: 'image', mediaName, ...source, width: 40, height: 30 };
+        await run(() => grid.hooks.onPasteEigenImages?.([item]));
+        await waitUntil(() => uploadedAs !== undefined, 'the upload');
+    };
+    await paste();
     expect(uploadedAs).toBe('photo.png');
     await act(async () => settleUpload({ name: 'photo (1).png' }));
     expect(calls).toContainEqual(['insert images', ['photo (1).png']]);
+
+    await paste();
+    calls.length = 0;
+    await act(async () => settleUpload(null));
+    expect(calls).toEqual([]);
 });
 
 test('a pasted image takes its crop and its flips into the sheet', async () => {
