@@ -551,6 +551,47 @@ test('a table that crossing edits left ragged is stored squared once, with the n
     expect(peer.getJSON()).toEqual(me.getJSON());
 });
 
+const mergedOverRows: JSONContent = {
+    type: 'table',
+    content: [
+        {
+            type: 'tableRow',
+            content: [
+                { type: 'tableCell', content: [paragraph('a')] },
+                { type: 'tableCell', attrs: { rowspan: 2 }, content: [paragraph('b')] },
+            ],
+        },
+        { type: 'tableRow', content: [{ type: 'tableCell', content: [paragraph('c')] }] },
+    ],
+};
+
+// Both tabs miss the same cell. Stored as a cell of each, the two leave the table ragged again, at every letter that
+// crosses.
+test.each([
+    ['a new row', table(['a', 'b'], ['c', 'd']), 'addRowAfter', [3, 3, 3]],
+    ['a new first row', table(['a', 'b'], ['c', 'd']), 'addRowBefore', [3, 3, 3]],
+    ['a second row', table(['a', 'b']), 'addRowAfter', [3, 3]],
+    ['a row inside a merged cell', mergedOverRows, 'addRowAfter', [3, 2, 2]],
+] as const)('a table that %s and a column left ragged grows no more while two people type at once', (...row) => {
+    const [, content, addRow, cellsPerRow] = row;
+    const { me, peer, apart } = twoTabs(content);
+    apart(() => {
+        caret(0, 0)(me);
+        me.commands[addRow]();
+        caret(0, 0)(peer);
+        peer.commands.addColumnAfter();
+    });
+    for (let round = 0; round < 6; round++) {
+        apart(() => {
+            type(me, 'x');
+            type(peer, 'y');
+        });
+    }
+    expect(me.state.doc.child(0).children.map((tableRow) => tableRow.childCount)).toEqual([...cellsPerRow]);
+    expect(textOf(me).join('').match(/[xy]/g)).toHaveLength(12);
+    expect(peer.getJSON()).toEqual(me.getJSON());
+});
+
 // Yjs holds a selected cell by its own item, so the cell that squares the table is stored as it is selected.
 test('only the selected cells of a table that crossing edits left ragged are cleared after a peer types', () => {
     const { me, peer, apart } = twoTabs(table(['a', 'b'], ['c', 'd']), paragraph('Theirs'));
